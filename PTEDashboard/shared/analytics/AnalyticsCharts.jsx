@@ -1,12 +1,18 @@
 import { useState } from 'react';
+import { usePortal } from '../portalContext';
 import {
   ANALYTICS_SKILL_COLORS,
   formatMinutesSeconds,
 } from './analyticsConstants';
 
 export function SkillLegend() {
+  const { portalDarkMode: darkMode } = usePortal();
   return (
-    <div className="flex flex-wrap items-center justify-center gap-5 text-xs sm:text-sm font-medium text-slate-600">
+    <div
+      className={`flex flex-wrap items-center justify-center gap-5 text-xs sm:text-sm font-medium ${
+        darkMode ? 'text-zinc-300' : 'text-slate-600'
+      }`}
+    >
       {Object.entries(ANALYTICS_SKILL_COLORS).map(([skill, color]) => (
         <span key={skill} className="inline-flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
@@ -22,6 +28,7 @@ export function SkillLegend() {
  * simultaneously across dates and scores 0–90.
  */
 export function ProgressAreaChart({ dates, seriesBySkill }) {
+  const { portalDarkMode: darkMode } = usePortal();
   const [hoveredIdx, setHoveredIdx] = useState(null);
   const width = 1080;
   const height = 310;
@@ -32,6 +39,9 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
   const yTicks = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90];
+  const gridLineColor = darkMode ? '#262c38' : '#e2e8f0';
+  const baseLineColor = darkMode ? '#475569' : '#94a3b8';
+  const dotStroke = darkMode ? '#14171c' : '#ffffff';
 
   const getX = (idx) =>
     dates.length <= 1 ? padL + innerW / 2 : padL + (idx / (dates.length - 1)) * innerW;
@@ -69,7 +79,7 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
                   y1={y}
                   x2={width - padR}
                   y2={y}
-                  stroke={tick === 0 ? '#94a3b8' : '#e2e8f0'}
+                  stroke={tick === 0 ? baseLineColor : gridLineColor}
                   strokeDasharray={tick === 0 ? undefined : '4 4'}
                   strokeWidth={1}
                 />
@@ -124,7 +134,7 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
                     cy={pt.y}
                     r={pt.val > 0 || hoveredIdx === idx ? 4 : 2.2}
                     fill={ANALYTICS_SKILL_COLORS[skill]}
-                    stroke="#ffffff"
+                    stroke={dotStroke}
                     strokeWidth={1.2}
                   />
                 ))}
@@ -194,6 +204,7 @@ export function TaskVerticalBarChart({
   questionFilter,
   timeframe,
 }) {
+  const { portalDarkMode: darkMode } = usePortal();
   const [hoveredCode, setHoveredCode] = useState(null);
   const width = 760;
   const height = 310;
@@ -203,6 +214,8 @@ export function TaskVerticalBarChart({
   const padB = 56;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
+  const gridLineColor = darkMode ? '#262c38' : '#e2e8f0';
+  const baseLineColor = darkMode ? '#475569' : '#94a3b8';
 
   const isAllTime = timeframe === 'Last 60 days' || timeframe === 'Last 30 days';
   const filterScale = questionFilter === 'New' ? 0.8 : questionFilter === 'Prediction' ? 0.9 : 1;
@@ -230,7 +243,7 @@ export function TaskVerticalBarChart({
                   y1={y}
                   x2={width - padR}
                   y2={y}
-                  stroke={tick === 0 ? '#94a3b8' : '#e2e8f0'}
+                  stroke={tick === 0 ? baseLineColor : gridLineColor}
                   strokeDasharray={tick === 0 ? undefined : '3 3'}
                   strokeWidth={1}
                 />
@@ -309,6 +322,7 @@ export function HalfCircleGauge({
   progressRatio = 0,
   arcColor = '#eb8c44',
 }) {
+  const { portalDarkMode: darkMode } = usePortal();
   const clamped = Math.max(0, Math.min(1, progressRatio));
   const arcLen = Math.PI * 54;
   const dashOffset = arcLen * (1 - clamped);
@@ -319,7 +333,7 @@ export function HalfCircleGauge({
         <path
           d="M 16 70 A 54 54 0 0 1 124 70"
           fill="none"
-          stroke="#eef2f6"
+          stroke={darkMode ? '#262c38' : '#eef2f6'}
           strokeWidth="7"
           strokeLinecap="round"
         />
@@ -336,7 +350,9 @@ export function HalfCircleGauge({
         )}
       </svg>
       <div className="-mt-8 text-center">
-        <span className="text-xl font-extrabold text-slate-800">{centerText}</span>
+        <span className={`text-xl font-extrabold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
+          {centerText}
+        </span>
         {subText && <span className="text-xs font-medium text-slate-400 ml-1">/ {subText}</span>}
       </div>
     </div>
@@ -347,6 +363,7 @@ export function HalfCircleGauge({
  * Community 24-hour task volume bar chart rendered at the bottom of analytics pages.
  */
 export function Last24HoursCommunityChart({ tasks }) {
+  const { portalDarkMode: darkMode } = usePortal();
   const [hoveredCode, setHoveredCode] = useState(null);
   const width = 1220;
   const height = 270;
@@ -357,6 +374,8 @@ export function Last24HoursCommunityChart({ tasks }) {
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
   const maxVal = 523000;
+  const gridLineColor = darkMode ? '#262c38' : '#eef2f6';
+  const baseLineColor = darkMode ? '#475569' : '#94a3b8';
   const yTicks = [
     { val: 0, label: '0' },
     { val: 58000, label: '58K' },
@@ -385,7 +404,7 @@ export function Last24HoursCommunityChart({ tasks }) {
                   y1={y}
                   x2={width - padR}
                   y2={y}
-                  stroke={t.val === 0 ? '#94a3b8' : '#eef2f6'}
+                  stroke={t.val === 0 ? baseLineColor : gridLineColor}
                   strokeWidth={1}
                 />
                 <text x={padL - 8} y={y + 4} textAnchor="end" className="fill-slate-400 text-[11px]">

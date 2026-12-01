@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   PORTAL_DARK_MODE_KEY,
   PORTAL_MODE_KEY,
@@ -22,13 +22,28 @@ function readInitialDark() {
   }
 }
 
+function syncDocumentDarkClass(isDark) {
+  if (typeof document === 'undefined') return;
+  const active = Boolean(isDark);
+  document.documentElement.classList.toggle('dark', active);
+  document.documentElement.style.colorScheme = active ? 'dark' : 'light';
+}
+
 /**
  * Persists active dashboard track ('academic' for PTE A/UKVI vs 'core' for PTE Core)
- * and portal dark theme across all student portal routes.
+ * and dark theme across the entire website cleanly.
  */
 export default function PortalProvider({ children }) {
   const [portalMode, setModeState] = useState(readInitialMode);
-  const [portalDarkMode, setDarkState] = useState(readInitialDark);
+  const [portalDarkMode, setDarkState] = useState(() => {
+    const initial = readInitialDark();
+    syncDocumentDarkClass(initial);
+    return initial;
+  });
+
+  useEffect(() => {
+    syncDocumentDarkClass(portalDarkMode);
+  }, [portalDarkMode]);
 
   const setPortalMode = useCallback((nextMode) => {
     const valid = nextMode === 'core' ? 'core' : 'academic';
@@ -43,6 +58,7 @@ export default function PortalProvider({ children }) {
   const setPortalDarkMode = useCallback((nextVal) => {
     setDarkState((prev) => {
       const resolved = typeof nextVal === 'function' ? Boolean(nextVal(prev)) : Boolean(nextVal);
+      syncDocumentDarkClass(resolved);
       try {
         localStorage.setItem(PORTAL_DARK_MODE_KEY, String(resolved));
       } catch {

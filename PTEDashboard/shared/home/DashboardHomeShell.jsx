@@ -11,14 +11,18 @@ import DashboardHomeRightRail from './DashboardHomeRightRail';
  * (PTEAcademic vs PTECore).
  */
 export default function DashboardHomeShell({ data, showExpiryToast = false }) {
-  const { portalMode } = usePortal();
+  const { portalMode, portalDarkMode: darkMode } = usePortal();
   const isCoreMode = portalMode === 'core';
   const [expiryToastVisible, setExpiryToastVisible] = useState(showExpiryToast);
   const [activeVideo, setActiveVideo] = useState(null);
   const [showReferModal, setShowReferModal] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#f5f7fb] text-slate-800 flex flex-col font-sans">
+    <div
+      className={`min-h-screen flex flex-col font-sans transition-colors ${
+        darkMode ? 'bg-[#090b0f] text-zinc-100' : 'bg-[#f5f7fb] text-slate-800'
+      }`}
+    >
       <PTEDashboardHeader onOpenReferModal={() => setShowReferModal(true)} />
 
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -33,16 +37,33 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
         </div>
       </main>
 
-      <footer className="bg-white border-t border-slate-200 px-6 py-6 mt-10">
-        <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-[13px] text-slate-500">
+      <footer
+        className={`border-t px-6 py-6 mt-10 transition-colors ${
+          darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
+        }`}
+      >
+        <div
+          className={`max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-[13px] ${
+            darkMode ? 'text-zinc-400' : 'text-slate-500'
+          }`}
+        >
           <div className="flex items-center gap-3.5">
-            <Link to="/" className="text-2xl font-black tracking-tighter text-[#0f3554]">
+            <Link
+              to="/"
+              className={`text-2xl font-black tracking-tighter ${
+                darkMode ? 'text-white' : 'text-[#0f3554]'
+              }`}
+            >
               ninety<span className="text-[#00b4c6]">pte</span>
             </Link>
             <span>All rights reserved &copy; NinetyPTE Education, 2026</span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-5 font-medium text-slate-600">
+          <div
+            className={`flex flex-wrap items-center justify-center gap-5 font-medium ${
+              darkMode ? 'text-zinc-300' : 'text-slate-600'
+            }`}
+          >
             <Link to={isCoreMode ? '/v1/core/contact' : '/v1/contact'} className="hover:text-[#0097a7] transition">
               Contact
             </Link>
@@ -73,7 +94,7 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
           </p>
           <Link
             to={isCoreMode ? '/v1/core/buy-subscription' : '/v1/buy-subscription'}
-            className="shrink-0 rounded-lg bg-white text-[#7e22ce] px-3.5 py-1.5 text-xs font-bold hover:bg-purple-50 transition"
+            className="shrink-0 rounded-lg bg-white dark:bg-white text-[#7e22ce] dark:text-[#7e22ce] px-3.5 py-1.5 text-xs font-bold hover:bg-purple-50 transition"
           >
             Renew
           </Link>

@@ -122,7 +122,7 @@ export default function QuestionFooterControls({
             onClick={onShuffle}
             title="Shuffle random question"
             aria-label="Jump to random question"
-            className="w-8 h-8 rounded-full bg-slate-300 hover:bg-slate-400 text-white flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-full bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 text-white flex items-center justify-center transition cursor-pointer"
           >
             <Shuffle className="w-3.5 h-3.5" />
           </button>

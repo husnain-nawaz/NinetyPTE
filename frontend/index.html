@@ -4,6 +4,14 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      try {
+        if (localStorage.getItem('ninetypte_portal_dark') === 'true') {
+          document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = 'dark';
+        }
+      } catch (e) {}
+    </script>
     <title>NinetyPTE - AI Powered PTE Academic & Core Practice Platform</title>
     <meta name="description" content="Master PTE Academic & Core with official exam simulation, real question bank, instant AI scoring, and full-length mock tests." />
     <link rel="preconnect" href="https://fonts.googleapis.com">

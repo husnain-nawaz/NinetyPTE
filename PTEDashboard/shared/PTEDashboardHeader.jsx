@@ -227,7 +227,11 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
               <button
                 type="button"
                 title="Portal Language: English"
-                className="hidden sm:inline-flex p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+                className={`hidden sm:inline-flex p-2 rounded-lg transition cursor-pointer ${
+                  darkMode
+                    ? 'text-zinc-300 hover:text-white hover:bg-zinc-800'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                }`}
               >
                 <Languages className="w-[18px] h-[18px]" />
               </button>
@@ -237,11 +241,15 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                 type="button"
                 onClick={() => setNotifOpen(true)}
                 aria-label="Open notifications"
-                className="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 relative cursor-pointer"
+                className={`p-2 rounded-lg relative transition cursor-pointer ${
+                  darkMode
+                    ? 'text-zinc-300 hover:text-white hover:bg-zinc-800'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                }`}
               >
                 <Bell className="w-[18px] h-[18px]" />
                 {unreadCount > 0 && (
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#0d0f12]" />
                 )}
               </button>
 
@@ -252,7 +260,11 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                   onClick={() => setVariantOpen((prev) => !prev)}
                   aria-expanded={variantOpen}
                   aria-label="Switch exam dashboard"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#eef7fc] hover:bg-[#e1f1fa] px-4 py-2 text-xs sm:text-[13px] font-semibold text-[#0c4a7e] transition cursor-pointer"
+                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-[13px] font-semibold transition cursor-pointer ${
+                    darkMode
+                      ? 'bg-[#1a1f28] hover:bg-[#232a36] text-zinc-100 border border-zinc-700/80'
+                      : 'bg-[#eef7fc] hover:bg-[#e1f1fa] text-[#0c4a7e]'
+                  }`}
                 >
                   <span>{activeTrackLabel}</span>
                   <ChevronDown
@@ -263,7 +275,9 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                 {variantOpen && (
                   <div
                     onMouseLeave={() => setVariantOpen(false)}
-                    className="absolute right-0 top-full mt-2 w-40 rounded-xl border border-slate-100 bg-white py-1.5 shadow-xl z-50 overflow-hidden"
+                    className={`absolute right-0 top-full mt-2 w-40 rounded-xl border py-1.5 shadow-xl z-50 overflow-hidden ${
+                      darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-100 bg-white'
+                    }`}
                   >
                     {EXAM_TRACK_OPTIONS.map((option) => {
                       const selected = portalMode === option.id;
@@ -274,8 +288,12 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                           onClick={() => handleSelectTrack(option.id)}
                           className={`block w-full px-4 py-2.5 text-center text-xs sm:text-[13px] transition cursor-pointer ${
                             selected
-                              ? 'bg-[#e1f7f6] font-semibold text-slate-900'
-                              : 'text-slate-700 hover:bg-slate-50'
+                              ? darkMode
+                                ? 'bg-[#1a3339] font-semibold text-cyan-300'
+                                : 'bg-[#e1f7f6] font-semibold text-slate-900'
+                              : darkMode
+                                ? 'text-zinc-300 hover:bg-zinc-800'
+                                : 'text-slate-700 hover:bg-slate-50'
                           }`}
                         >
                           {option.label}
@@ -290,11 +308,15 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
               <button
                 type="button"
                 onClick={onOpenReferModal || (() => navigate('/v1/profile/share-and-earn'))}
-                className="hidden md:inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:text-[13px] font-semibold text-slate-700 hover:border-cyan-400 cursor-pointer"
+                className={`hidden md:inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs sm:text-[13px] font-semibold transition cursor-pointer ${
+                  darkMode
+                    ? 'border-zinc-700/80 bg-[#1a1f28] text-zinc-100 hover:border-cyan-400'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'
+                }`}
               >
                 <span>Refer &amp; Earn</span>
-                <Gift className="w-4 h-4 text-slate-500" />
-                <span className="font-bold text-slate-800">0</span>
+                <Gift className={`w-4 h-4 ${darkMode ? 'text-zinc-300' : 'text-slate-500'}`} />
+                <span className={`font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>0</span>
               </button>
 
               {/* Student ID + Premium + Avatar Menu */}
@@ -302,10 +324,12 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                 <button
                   type="button"
                   onClick={() => setProfileOpen((prev) => !prev)}
-                  className="flex items-center gap-2.5 rounded-full pl-2 pr-1 py-1 hover:bg-slate-50 transition cursor-pointer"
+                  className={`flex items-center gap-2.5 rounded-full pl-2 pr-1 py-1 transition cursor-pointer ${
+                    darkMode ? 'hover:bg-zinc-800/70' : 'hover:bg-slate-50'
+                  }`}
                 >
                   <div className="hidden sm:block text-right leading-tight">
-                    <div className="text-xs font-bold text-slate-800">#002087161</div>
+                    <div className={`text-xs font-bold ${darkMode ? 'text-cyan-400' : 'text-slate-800'}`}>#002087161</div>
                     <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-500 tracking-wide">
                       <Crown className="w-3 h-3 fill-amber-400" />
                       PREMIUM
@@ -369,7 +393,11 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                         to="/v1/profile/my-profile"
                         onClick={() => setProfileOpen(false)}
                         aria-label="Edit profile"
-                        className="p-1.5 rounded-lg text-slate-500 hover:bg-white hover:text-[#0c4a7e] transition shrink-0"
+                        className={`p-1.5 rounded-lg transition shrink-0 ${
+                          darkMode
+                            ? 'text-zinc-400 hover:bg-zinc-700 hover:text-cyan-300'
+                            : 'text-slate-500 hover:bg-white hover:text-[#0c4a7e]'
+                        }`}
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </Link>
@@ -477,7 +505,13 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
 
         {/* Mobile Nav Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-white border-b border-slate-200 px-5 py-4 space-y-2.5 text-xs font-semibold text-slate-700 shadow-md">
+          <div
+            className={`lg:hidden border-b px-5 py-4 space-y-2.5 text-xs font-semibold shadow-md ${
+              darkMode
+                ? 'bg-[#14171c] border-zinc-800 text-zinc-200'
+                : 'bg-white border-slate-200 text-slate-700'
+            }`}
+          >
             <Link to={homePath} onClick={() => setMobileMenuOpen(false)} className="block text-[#00b4c6]">
               Home ({activeTrackLabel})
             </Link>

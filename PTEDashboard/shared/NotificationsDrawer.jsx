@@ -42,7 +42,7 @@ export default function NotificationsDrawer({
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[430px] sm:max-w-[460px] h-full bg-white shadow-2xl flex flex-col"
+        className="w-full max-w-[430px] sm:max-w-[460px] h-full bg-white dark:bg-[#14171c] dark:text-zinc-100 dark:border-l dark:border-zinc-800 shadow-2xl flex flex-col"
       >
         <div className="px-6 pt-5 pb-3.5 flex items-center justify-between">
           <h2 className="text-lg sm:text-xl font-extrabold text-[#47d1c6]">

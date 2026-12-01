@@ -41,20 +41,27 @@ const QUICK_TOOL_ICON = {
   'timed-mock': Timer,
 };
 
-function DonutRing({ pct }) {
+function DonutRing({ pct, darkMode = false }) {
   const radius = 15;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (pct / 100) * circumference;
 
   return (
     <svg className="w-12 h-12 -rotate-90 shrink-0" viewBox="0 0 38 38" aria-hidden="true">
-      <circle cx="19" cy="19" r={radius} fill="none" stroke="#dbe7f3" strokeWidth="4.5" />
       <circle
         cx="19"
         cy="19"
         r={radius}
         fill="none"
-        stroke="#0c4a7e"
+        stroke={darkMode ? '#272e3a' : '#dbe7f3'}
+        strokeWidth="4.5"
+      />
+      <circle
+        cx="19"
+        cy="19"
+        r={radius}
+        fill="none"
+        stroke={darkMode ? '#38bdf8' : '#0c4a7e'}
         strokeWidth="4.5"
         strokeDasharray={circumference}
         strokeDashoffset={offset}
@@ -68,7 +75,7 @@ function DonutRing({ pct }) {
  * Parameterized left main column shared by PTEAcademic and PTECore home dashboards.
  */
 export default function DashboardHomeMain({ data, onSelectVideo }) {
-  const { portalMode } = usePortal();
+  const { portalMode, portalDarkMode: darkMode } = usePortal();
   const isCoreMode = portalMode === 'core';
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSkillTab, setActiveSkillTab] = useState('Speaking');
@@ -133,7 +140,7 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
                 <span className="text-xs font-bold text-[#0c4a7e]">{stat.pct}%</span>
               </div>
             </div>
-            <DonutRing pct={stat.pct} />
+            <DonutRing pct={stat.pct} darkMode={darkMode} />
           </button>
         ))}
       </div>

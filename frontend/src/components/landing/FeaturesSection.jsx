@@ -109,8 +109,8 @@ export default function FeaturesSection() {
                   <span className="text-slate-500 font-mono text-[11px]">30-50 Mins</span>
                 </div>
                 <div className="p-3 bg-cyan-50/80 rounded-xl border border-cyan-200 flex items-center justify-between text-xs">
-                  <span className="font-extrabold text-cyan-900">Custom Mock Test Builder</span>
-                  <span className="text-cyan-700 font-bold text-[10px] bg-white px-2 py-0.5 rounded">Exclusive</span>
+                  <span className="font-extrabold text-cyan-900 dark:text-cyan-300">Custom Mock Test Builder</span>
+                  <span className="text-cyan-700 dark:text-cyan-300 font-bold text-[10px] bg-white dark:bg-[#0d131d] px-2 py-0.5 rounded">Exclusive</span>
                 </div>
               </div>
             </div>

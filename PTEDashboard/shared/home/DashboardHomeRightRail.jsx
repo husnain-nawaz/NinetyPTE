@@ -478,14 +478,14 @@ export default function DashboardHomeRightRail({ data, onSelectVideo }) {
             { label: 'Instagram', short: 'IG', color: 'text-pink-500' },
             { label: 'WhatsApp', short: 'WA', color: 'text-emerald-500' },
             { label: 'LinkedIn', short: 'in', color: 'text-blue-600' },
-            { label: 'X', short: 'X', color: 'text-slate-900' },
+            { label: 'X', short: 'X', color: 'text-slate-900 dark:text-white' },
             { label: 'Facebook', short: 'f', color: 'text-blue-700' },
           ].map((social) => (
             <a
               key={social.label}
               href={`#${social.label.toLowerCase()}`}
               aria-label={social.label}
-              className={`w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center text-xs font-extrabold hover:scale-110 transition ${social.color}`}
+              className={`w-9 h-9 rounded-full border border-slate-200 dark:border-zinc-700 bg-transparent dark:bg-[#1a1f28] flex items-center justify-center text-xs font-extrabold hover:scale-110 transition ${social.color}`}
             >
               {social.short}
             </a>

@@ -1,12 +1,14 @@
 import { useState, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronDown, ChevronRight, Headphones, Menu, ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Headphones, Menu, Moon, ShieldCheck, Sun, X } from 'lucide-react';
 import ProductsMegaMenu from './ProductsMegaMenu';
 import LanguageDropdown from './LanguageDropdown';
+import { usePortal } from '../../../../PTEDashboard/shared/portalContext';
 import { getStoredUser, isSuperAdmin } from '../../utils/auth';
 
 export default function Navbar() {
   const location = useLocation();
+  const { portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [productsOpen, setProductsOpen] = useState(false);
   const hoverTimeoutRef = useRef(null);
@@ -94,6 +96,16 @@ export default function Navbar() {
 
             <LanguageDropdown variant="business" />
 
+            <button
+              type="button"
+              onClick={() => setPortalDarkMode((prev) => !prev)}
+              aria-label="Toggle dark mode"
+              title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="w-8 h-8 rounded-full border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1a1f28] text-slate-700 dark:text-cyan-300 hover:border-cyan-400 flex items-center justify-center transition cursor-pointer"
+            >
+              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
             {currentUser ? (
               <Link
                 to={showSuperDashboard ? '/super-dashboard' : '/dashboard'}
@@ -143,6 +155,16 @@ export default function Navbar() {
                   <span>Support</span>
                 </Link>
                 <LanguageDropdown variant="business" />
+
+            <button
+              type="button"
+              onClick={() => setPortalDarkMode((prev) => !prev)}
+              aria-label="Toggle dark mode"
+              title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="w-8 h-8 rounded-full border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1a1f28] text-slate-700 dark:text-cyan-300 hover:border-cyan-400 flex items-center justify-center transition cursor-pointer"
+            >
+              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
               </div>
               
               {currentUser ? (
@@ -225,12 +247,12 @@ export default function Navbar() {
           </div>
         </div>
 
-        {/* Right Action Items: White Circle Headset, White 文A, Log in >, Start Free Trial > */}
+        {/* Right Action Items: White Circle Headset, White 文A, Theme Toggle, Log in >, Start Free Trial > */}
         <div className="hidden sm:flex items-center gap-4 xl:gap-5">
           {/* Headset in White Circle */}
           <Link 
             to="/contact"
-            className="w-8 h-8 rounded-full bg-white hover:bg-slate-50 text-cyan-600 flex items-center justify-center shadow-xs transition" 
+            className="w-8 h-8 rounded-full bg-white dark:bg-[#0d131d] hover:bg-slate-50 dark:hover:bg-[#172131] text-cyan-600 dark:text-cyan-300 flex items-center justify-center shadow-xs transition" 
             title="Contact Us & Guidance"
           >
             <Headphones className="w-4 h-4 stroke-[2.5]" />
@@ -238,6 +260,16 @@ export default function Navbar() {
 
           {/* Language / Translation Dropdown */}
           <LanguageDropdown variant="consumer" />
+
+          <button
+            type="button"
+            onClick={() => setPortalDarkMode((prev) => !prev)}
+            aria-label="Toggle dark mode"
+            title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
+          >
+            {darkMode ? <Sun className="w-4 h-4 text-cyan-200" /> : <Moon className="w-4 h-4" />}
+          </button>
 
           {/* User Auth / Dashboard Button */}
           {currentUser ? (
@@ -253,7 +285,7 @@ export default function Navbar() {
               )}
               <Link
                 to="/dashboard"
-                className="px-5 py-2 rounded-full bg-white hover:bg-cyan-50 text-[#00a8b5] font-extrabold text-xs sm:text-sm shadow-sm transition flex items-center gap-1"
+                className="px-5 py-2 rounded-full bg-white dark:bg-[#0d131d] hover:bg-cyan-50 dark:hover:bg-[#172131] text-[#00a8b5] dark:text-cyan-300 font-extrabold text-xs sm:text-sm shadow-sm transition flex items-center gap-1"
               >
                 <span>Dashboard</span>
                 <ChevronRight className="w-3.5 h-3.5 stroke-[3]" />
@@ -273,7 +305,7 @@ export default function Navbar() {
               {/* Start Free Trial > Pill Button (White Background, Cyan Text) */}
               <Link
                 to="/signup"
-                className="px-5 py-2 rounded-full bg-white hover:bg-cyan-50 text-[#00a8b5] font-extrabold text-xs sm:text-sm shadow-sm transition flex items-center gap-1 group"
+                className="px-5 py-2 rounded-full bg-white dark:bg-[#0d131d] hover:bg-cyan-50 dark:hover:bg-[#172131] text-[#00a8b5] dark:text-cyan-300 font-extrabold text-xs sm:text-sm shadow-sm transition flex items-center gap-1 group"
               >
                 <span>Start Free Trial</span>
                 <ChevronRight className="w-3.5 h-3.5 stroke-[3] group-hover:translate-x-0.5 transition-transform" />
@@ -333,7 +365,7 @@ export default function Navbar() {
                 <Link
                   to="/dashboard"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full py-2.5 rounded-full bg-white text-[#00a8b5] font-extrabold text-center text-sm shadow-md block"
+                  className="w-full py-2.5 rounded-full bg-white dark:bg-[#0d131d] text-[#00a8b5] dark:text-cyan-300 font-extrabold text-center text-sm shadow-md block"
                 >
                   Dashboard &gt;
                 </Link>
@@ -342,7 +374,7 @@ export default function Navbar() {
               <Link 
                 to="/signup" 
                 onClick={() => setMobileMenuOpen(false)}
-                className="w-full py-2.5 rounded-full bg-white text-[#00a8b5] font-extrabold text-center text-sm shadow-md block"
+                className="w-full py-2.5 rounded-full bg-white dark:bg-[#0d131d] text-[#00a8b5] dark:text-cyan-300 font-extrabold text-center text-sm shadow-md block"
               >
                 Start Free Trial &gt;
               </Link>

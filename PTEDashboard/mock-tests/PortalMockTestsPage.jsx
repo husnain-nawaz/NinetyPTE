@@ -66,29 +66,42 @@ const DIFFICULTY_PILL_CLASSES = {
 const getAttemptsCount = (item, attemptsCountMap) =>
   (item?.attempts || 0) + (attemptsCountMap[item?.id] || 0);
 
-function MockProgressRing({ percent }) {
+function MockProgressRing({ percent, darkMode = false }) {
   const radius = 14;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset =
     circumference - (Math.max(0, Math.min(100, percent)) / 100) * circumference;
 
   return (
-    <div className="relative w-9 h-9 rounded-full bg-[#eef3f8]/70 shrink-0 flex items-center justify-center">
+    <div
+      className={`relative w-9 h-9 rounded-full shrink-0 flex items-center justify-center ${
+        darkMode ? 'bg-[#1e2430]' : 'bg-[#eef3f8]/70'
+      }`}
+    >
       <svg className="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
-        <circle cx="18" cy="18" r={radius} fill="none" stroke="#dce4ef" strokeWidth="3.5" />
         <circle
           cx="18"
           cy="18"
           r={radius}
           fill="none"
-          stroke="#0b4a7b"
+          stroke={darkMode ? '#2c3442' : '#dce4ef'}
+          strokeWidth="3.5"
+        />
+        <circle
+          cx="18"
+          cy="18"
+          r={radius}
+          fill="none"
+          stroke={darkMode ? '#38bdf8' : '#0b4a7b'}
           strokeWidth="3.5"
           strokeDasharray={circumference}
           strokeDashoffset={strokeDashoffset}
           strokeLinecap="round"
         />
       </svg>
-      <span className="absolute text-[9px] font-extrabold text-[#0b4a7b]">{percent}%</span>
+      <span className={`absolute text-[9px] font-extrabold ${darkMode ? 'text-sky-400' : 'text-[#0b4a7b]'}`}>
+        {percent}%
+      </span>
     </div>
   );
 }
@@ -160,7 +173,9 @@ function MockTestListRow({
           )
         )}
 
-        {inProgressPercent !== null && <MockProgressRing percent={inProgressPercent} />}
+        {inProgressPercent !== null && (
+          <MockProgressRing percent={inProgressPercent} darkMode={darkMode} />
+        )}
 
         <button
           type="button"
@@ -709,7 +724,7 @@ export default function PortalMockTestsPage({
                       {dataset.freeFullTest.trackLabel}
                     </span>
                     {freeInProgressPercent !== null && (
-                      <MockProgressRing percent={freeInProgressPercent} />
+                      <MockProgressRing percent={freeInProgressPercent} darkMode={darkMode} />
                     )}
                     <button
                       type="button"
