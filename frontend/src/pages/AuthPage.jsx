@@ -1,15 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { 
-  Eye, 
-  EyeOff, 
   FileCheck2, 
   Sparkles, 
-  HelpCircle, 
-  Check, 
-  Globe2, 
-  Star,
-  ChevronDown
+  HelpCircle
 } from 'lucide-react';
 import LanguageDropdown from '../components/navbar/LanguageDropdown';
 import {

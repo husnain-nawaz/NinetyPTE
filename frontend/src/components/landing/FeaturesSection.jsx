@@ -3,13 +3,8 @@ import {
   Sparkles, 
   Mic, 
   PenTool, 
-  BookOpen, 
   Headphones, 
-  Award, 
   BarChart2, 
-  Layers, 
-  Smartphone,
-  CheckCircle2,
   Apple
 } from 'lucide-react';
 
