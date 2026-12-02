@@ -1,13 +1,7 @@
 import { Link } from 'react-router-dom';
 import { 
-  Globe, 
-  MapPin, 
-  Phone, 
   Apple, 
-  Share2, 
-  Navigation, 
-  ChevronRight,
-  ExternalLink
+  Navigation
 } from 'lucide-react';
 
 export default function Footer() {
