@@ -4,7 +4,11 @@ import {
   listUserAiEvaluations,
   saveAiEvaluation,
 } from './aiEvaluation.model.js';
-import { getAiScoringStatusForUser, scoreAndPersistAttempt } from './aiScoring.service.js';
+import {
+  getAiScoringStatusForUser,
+  scoreAndPersistAttempt,
+  updateAdminAiSettings,
+} from './aiScoring.service.js';
 
 export const getUserEvaluations = asyncHandler(async (req, res) => {
   await ensureAiEvaluationTables();
@@ -23,6 +27,11 @@ export const evaluatePracticeAttempt = asyncHandler(async (req, res) => {
   }
   const scored = await scoreAndPersistAttempt(req.user, req.body);
   return sendSuccess(res, scored, 'Attempt scored successfully', 201);
+});
+
+export const updateAiEngineConfig = asyncHandler(async (req, res) => {
+  const status = await updateAdminAiSettings(req.body || {}, req.user);
+  return sendSuccess(res, status, 'Updated AI scoring settings cleanly');
 });
 
 export const createDirectEvaluation = asyncHandler(async (req, res) => {

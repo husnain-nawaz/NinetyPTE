@@ -13,6 +13,8 @@ import {
 export default function AiScoringPanel({ darkMode }) {
   const [status, setStatus] = useState(null);
   const [dailyLimitInput, setDailyLimitInput] = useState('10');
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [modelInput, setModelInput] = useState('gemini-3.5-flash-lite');
   const [samplePrompt, setSamplePrompt] = useState(
     'Some cities offer free public transportation to cut traffic congestion and carbon emissions.'
   );
@@ -31,6 +33,9 @@ export default function AiScoringPanel({ darkMode }) {
       if (data?.quota?.dailyLimit != null) {
         setDailyLimitInput(String(data.quota.dailyLimit));
       }
+      if (data?.model) {
+        setModelInput(data.model);
+      }
     } catch (err) {
       setError(err.message || 'Unable to inspect AI scoring status.');
     }
@@ -46,11 +51,16 @@ export default function AiScoringPanel({ darkMode }) {
     setError('');
     setBusy(true);
     try {
-      await saveAiScoringSettings({ freeDailyLimit: Math.max(1, Number(dailyLimitInput) || 10) });
-      await loadStatus();
-      setNotice('Updated free-user daily AI limit in u340392193_npte_admin.');
+      const updated = await saveAiScoringSettings({
+        ...(apiKeyInput.trim() ? { geminiApiKey: apiKeyInput.trim() } : {}),
+        geminiModel: modelInput.trim() || 'gemini-3.5-flash-lite',
+        freeDailyLimit: Math.max(1, Number(dailyLimitInput) || 10),
+      });
+      setStatus(updated);
+      setApiKeyInput('');
+      setNotice('Saved Gemini configuration & free daily limit securely in u340392193_npte_admin.');
     } catch (err) {
-      setError(err.message || 'Failed to save limit.');
+      setError(err.message || 'Failed to save AI configuration.');
     } finally {
       setBusy(false);
     }
@@ -124,6 +134,7 @@ export default function AiScoringPanel({ darkMode }) {
           </div>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             Model: {status?.model || 'gemini-3.5-flash-lite'}
+            {status?.maskedKey ? ` · ${status.maskedKey}` : ''}
           </p>
         </div>
 
@@ -135,31 +146,69 @@ export default function AiScoringPanel({ darkMode }) {
           </p>
         </div>
 
-        <form onSubmit={handleSaveLimit} className={`${cardClass} space-y-2`}>
-          <p className="text-[11px] font-bold uppercase text-cyan-500">Free User Daily AI Cap</p>
-          <div className="flex items-center gap-2 pt-1">
+        <div className={cardClass}>
+          <p className="text-[11px] font-bold uppercase text-cyan-500">Free User Daily Cap</p>
+          <p className={`text-xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {status?.quota?.dailyLimit || dailyLimitInput} / day
+          </p>
+          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            Key Source: {status?.keySource || 'env'}
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSaveLimit} className={`${cardClass} space-y-3`}>
+        <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+          Gemini Key & Daily Quota Settings (Stored Privately in Admin DB)
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div className="md:col-span-2">
+            <label className="block text-[11px] font-bold mb-1 opacity-80">
+              Gemini API Key {status?.maskedKey ? `(Current: ${status.maskedKey})` : '(Required on Hostinger)'}
+            </label>
             <input
-              type="number"
-              min="1"
-              max="200"
-              value={dailyLimitInput}
-              onChange={(e) => setDailyLimitInput(e.target.value)}
+              type="password"
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder="Paste new AIza... key only to update"
               className={inputClass}
             />
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-bold shrink-0 cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>Save</span>
-            </button>
           </div>
-          <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            Applies to non-premium accounts per UTC day.
-          </p>
-        </form>
-      </div>
+          <div>
+            <label className="block text-[11px] font-bold mb-1 opacity-80">Model</label>
+            <select
+              value={modelInput}
+              onChange={(e) => setModelInput(e.target.value)}
+              className={inputClass}
+            >
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Cheapest)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+              <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold mb-1 opacity-80">Free User Daily Cap</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min="1"
+                max="200"
+                value={dailyLimitInput}
+                onChange={(e) => setDailyLimitInput(e.target.value)}
+                className={inputClass}
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-bold shrink-0 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </form>
 
       <div className={`${cardClass} space-y-4`}>
         <div className="flex items-center gap-2">

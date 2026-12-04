@@ -55,6 +55,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [appearedModalOpen, setAppearedModalOpen] = useState(false);
   const [appearedLogsById, setAppearedLogsById] = useState({});
   const [bannerToast, setBannerToast] = useState('');
+  const [bannerToastType, setBannerToastType] = useState('success');
   const [recorderState, setRecorderState] = useState('idle'); // 'idle' | 'recording' | 'recorded'
   const [prepSecondsLeft, setPrepSecondsLeft] = useState(DEFAULT_PREP_SECONDS);
   const [recordElapsed, setRecordElapsed] = useState(0);
@@ -322,9 +323,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
       recordTodayPracticeAttempt(isCoreMode ? 'core' : 'academic', taskMeta.code);
     } catch (err) {
+      setBannerToastType('error');
       setBannerToast(err.message || 'Unable to score attempt right now.');
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
-      submitTimerRef.current = setTimeout(() => setBannerToast(''), 4000);
+      submitTimerRef.current = setTimeout(() => {
+        setBannerToast('');
+        setBannerToastType('success');
+      }, 4500);
     } finally {
       setIsSubmitting(false);
     }
@@ -565,14 +570,18 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       )}
 
       {bannerToast && (
-        <div className="fixed top-20 right-6 z-50 w-64 rounded-lg bg-white shadow-xl border border-slate-100 overflow-hidden">
+        <div className="fixed top-20 right-6 z-50 w-72 rounded-lg bg-white shadow-xl border border-slate-100 overflow-hidden">
           <div className="px-4 py-3 flex items-center gap-3">
-            <span className="w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-bold flex items-center justify-center shrink-0">
-              ✓
+            <span
+              className={`w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 ${
+                bannerToastType === 'error' ? 'bg-rose-500' : 'bg-emerald-500'
+              }`}
+            >
+              {bannerToastType === 'error' ? '!' : '✓'}
             </span>
             <span className="text-xs font-semibold text-slate-600">{bannerToast}</span>
           </div>
-          <div className="h-1 bg-emerald-500 w-2/3" />
+          <div className={`h-1 w-2/3 ${bannerToastType === 'error' ? 'bg-rose-500' : 'bg-emerald-500'}`} />
         </div>
       )}
 

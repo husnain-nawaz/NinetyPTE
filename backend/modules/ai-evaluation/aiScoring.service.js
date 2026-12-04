@@ -3,7 +3,9 @@ import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
   countTodayUserAiEvaluations,
   ensureAiEvaluationTables,
+  getPrivateAiConfig,
   saveAiEvaluation,
+  savePrivateAiConfig,
 } from './aiEvaluation.model.js';
 import { evaluateWithGemini, getGeminiProviderStatus } from './providers/gemini.provider.js';
 import {
@@ -14,17 +16,30 @@ import {
 
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
 
-async function resolveRuntimeDailyLimit() {
+async function resolveRuntimeAiConfig() {
+  const privateCfg = await getPrivateAiConfig();
+  let uiCtrlLimit = null;
   try {
     const ctrl = await findUiControlByKey('ai_scoring_settings');
-    const custom = Number(ctrl?.config?.freeDailyLimit);
-    if (Number.isFinite(custom) && custom >= 0) {
-      return Math.floor(custom);
+    const parsed = Number(ctrl?.config?.freeDailyLimit);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      uiCtrlLimit = Math.floor(parsed);
     }
   } catch {
-    // Fall back cleanly to env default
+    // Ignore optional UI control fallback error
   }
-  return env.aiScoreFreeDailyLimit || 10;
+
+  const apiKey = String(privateCfg?.geminiApiKey || env.geminiApiKey || '').trim();
+  const model = String(privateCfg?.geminiModel || env.geminiModel || 'gemini-3.5-flash-lite').trim();
+  const freeDailyLimit =
+    privateCfg?.freeDailyLimit || uiCtrlLimit || env.aiScoreFreeDailyLimit || 10;
+
+  return {
+    apiKey,
+    model,
+    freeDailyLimit,
+    keySource: privateCfg?.geminiApiKey ? 'admin-db' : env.geminiApiKey ? 'env' : 'none',
+  };
 }
 
 function requiresAiModel(skill, taskSlug) {
@@ -78,9 +93,10 @@ export async function scoreAndPersistAttempt(user, body = {}) {
 
     // 2. Call Gemini if pre-check passed
     if (!evaluated) {
+      const runtimeCfg = await resolveRuntimeAiConfig();
       const isUnlimited = user?.role === 'superadmin' || String(user?.plan || '').toLowerCase() === 'premium';
       const usedToday = await countTodayUserAiEvaluations(user.id);
-      const dailyLimit = await resolveRuntimeDailyLimit();
+      const dailyLimit = runtimeCfg.freeDailyLimit;
 
       if (!isUnlimited && usedToday >= dailyLimit) {
         const err = new Error(
@@ -101,6 +117,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         audioBase64: response.audioBase64,
         audioMimeType: response.audioMimeType,
         durationSeconds: response.durationSeconds,
+        apiKeyOverride: runtimeCfg.apiKey,
+        modelOverride: runtimeCfg.model,
       });
       evaluated.usedAiQuota = true;
     }
@@ -125,7 +143,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   });
 
   const usedToday = await countTodayUserAiEvaluations(user.id);
-  const dailyLimit = await resolveRuntimeDailyLimit();
+  const runtimeCfg = await resolveRuntimeAiConfig();
+  const dailyLimit = runtimeCfg.freeDailyLimit;
 
   return {
     evaluationId: saved.evaluationId,
@@ -144,10 +163,14 @@ export async function scoreAndPersistAttempt(user, body = {}) {
 
 export async function getAiScoringStatusForUser(user) {
   await ensureAiEvaluationTables();
-  const usedToday = await countTodayUserAiEvaluations(user.id);
-  const dailyLimit = await resolveRuntimeDailyLimit();
+  const [usedToday, runtimeCfg] = await Promise.all([
+    countTodayUserAiEvaluations(user.id),
+    resolveRuntimeAiConfig(),
+  ]);
+  const dailyLimit = runtimeCfg.freeDailyLimit;
   return {
-    ...getGeminiProviderStatus(),
+    ...getGeminiProviderStatus({ apiKey: runtimeCfg.apiKey, model: runtimeCfg.model }),
+    keySource: runtimeCfg.keySource,
     quota: {
       usedToday,
       dailyLimit,
@@ -155,4 +178,9 @@ export async function getAiScoringStatusForUser(user) {
       unlimited: user?.role === 'superadmin' || String(user?.plan || '').toLowerCase() === 'premium',
     },
   };
+}
+
+export async function updateAdminAiSettings({ geminiApiKey, geminiModel, freeDailyLimit }, user) {
+  await savePrivateAiConfig({ geminiApiKey, geminiModel, freeDailyLimit });
+  return getAiScoringStatusForUser(user);
 }

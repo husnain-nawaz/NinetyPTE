@@ -2,9 +2,10 @@ import { getPool } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
 const getAiPool = () => getPool('aiEval');
+const getAdminPool = () => getPool('admin');
 
 /**
- * Ensures AI scoring & feedback table exists inside `u340392193_npte_ai_eval`.
+ * Ensures AI scoring & feedback table (`u340392193_npte_ai_eval`) and private admin AI key store (`u340392193_npte_admin`) exist.
  */
 export async function ensureAiEvaluationTables() {
   const pool = getAiPool();
@@ -31,6 +32,60 @@ export async function ensureAiEvaluationTables() {
       KEY idx_ai_eval_user (user_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+
+  const adminPool = getAdminPool();
+  await adminPool.query(`
+    CREATE TABLE IF NOT EXISTS admin_ai_config (
+      id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+      gemini_api_key VARCHAR(255) NULL,
+      gemini_model VARCHAR(80) NULL,
+      free_daily_limit INT UNSIGNED NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+}
+
+export async function getPrivateAiConfig() {
+  try {
+    const adminPool = getAdminPool();
+    const [rows] = await adminPool.query(
+      `SELECT gemini_api_key AS geminiApiKey, gemini_model AS geminiModel, free_daily_limit AS freeDailyLimit
+       FROM admin_ai_config WHERE id = 1 LIMIT 1`
+    );
+    return rows?.[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function savePrivateAiConfig({ geminiApiKey, geminiModel, freeDailyLimit }) {
+  await ensureAiEvaluationTables();
+  const adminPool = getAdminPool();
+  const existing = await getPrivateAiConfig();
+  const nextKey =
+    typeof geminiApiKey === 'string' && geminiApiKey.trim()
+      ? geminiApiKey.trim()
+      : existing?.geminiApiKey || null;
+  const nextModel =
+    typeof geminiModel === 'string' && geminiModel.trim()
+      ? geminiModel.trim()
+      : existing?.geminiModel || null;
+  const nextLimit =
+    freeDailyLimit != null && Number.isFinite(Number(freeDailyLimit))
+      ? Math.max(1, Math.floor(Number(freeDailyLimit)))
+      : existing?.freeDailyLimit || null;
+
+  await adminPool.query(
+    `INSERT INTO admin_ai_config (id, gemini_api_key, gemini_model, free_daily_limit)
+     VALUES (1, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       gemini_api_key = VALUES(gemini_api_key),
+       gemini_model = VALUES(gemini_model),
+       free_daily_limit = VALUES(free_daily_limit)`,
+    [nextKey, nextModel, nextLimit]
+  );
+
+  return getPrivateAiConfig();
 }
 
 export async function listUserAiEvaluations(userId) {

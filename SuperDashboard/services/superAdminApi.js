@@ -61,10 +61,10 @@ export function fetchAiScoringStatus() {
   return apiRequest('/api/ai-eval/status');
 }
 
-export function saveAiScoringSettings(config) {
-  return apiRequest('/api/ui-control/ai_scoring_settings', {
+export function saveAiScoringSettings(payload) {
+  return apiRequest('/api/ai-eval/config', {
     method: 'PUT',
-    body: JSON.stringify({ config }),
+    body: JSON.stringify(payload),
   });
 }
 

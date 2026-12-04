@@ -47,14 +47,24 @@ function parseJsonResponse(rawText) {
   }
 }
 
+export function maskApiKey(key = '') {
+  const clean = String(key || '').trim();
+  if (!clean) return '';
+  if (clean.length <= 10) return '****';
+  return `${clean.slice(0, 6)}...${clean.slice(-4)}`;
+}
+
 /**
  * Returns non-secret Gemini configuration status for dashboards.
  */
-export function getGeminiProviderStatus() {
+export function getGeminiProviderStatus({ apiKey = env.geminiApiKey, model = env.geminiModel } = {}) {
+  const effectiveKey = String(apiKey || env.geminiApiKey || '').trim();
+  const effectiveModel = String(model || env.geminiModel || 'gemini-3.5-flash-lite').trim();
   return {
     provider: 'google-gemini',
-    configured: Boolean(env.geminiApiKey),
-    model: env.geminiModel || 'gemini-3.5-flash-lite',
+    configured: Boolean(effectiveKey),
+    maskedKey: maskApiKey(effectiveKey),
+    model: effectiveModel,
     supportsAudioInput: true,
     tierMode: 'free-or-low-cost',
   };
@@ -74,16 +84,27 @@ export async function evaluateWithGemini({
   audioBase64 = '',
   audioMimeType = 'audio/webm',
   durationSeconds = 0,
+  apiKeyOverride = '',
+  modelOverride = '',
 }) {
-  if (!env.geminiApiKey) {
-    const err = new Error('GEMINI_API_KEY is not configured in backend environment variables.');
+  const activeApiKey = String(apiKeyOverride || env.geminiApiKey || '').trim();
+  if (!activeApiKey) {
+    const err = new Error(
+      'GEMINI_API_KEY is missing. Add it in backend/.env, Hostinger Environment Variables, or Super Admin -> AI Scoring.'
+    );
     err.statusCode = 503;
     throw err;
   }
 
-  const primaryModel = env.geminiModel || 'gemini-3.5-flash-lite';
+  const primaryModel = String(modelOverride || env.geminiModel || 'gemini-3.5-flash-lite').trim();
   const modelCandidates = Array.from(
-    new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'])
+    new Set([
+      primaryModel,
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-flash',
+      'gemini-3.1-flash-lite',
+      'gemini-flash-lite-latest',
+    ])
   );
 
   const parts = [
@@ -117,7 +138,7 @@ export async function evaluateWithGemini({
 
   for (const candidateModel of modelCandidates) {
     usedModel = candidateModel;
-    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
+    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -138,9 +159,12 @@ export async function evaluateWithGemini({
     }
 
     const apiMessage = payload?.error?.message || `Gemini API returned HTTP ${response.status}`;
-    const isModelUnavailable =
+    const isFallbackEligible =
       response.status === 404 ||
-      /no longer available|not found for api version|not supported for generateContent/i.test(apiMessage);
+      response.status === 503 ||
+      /no longer available|not found for api version|not supported for generateContent|high demand|overloaded|unavailable/i.test(
+        apiMessage
+      );
 
     if (response.status === 429) {
       const err = new Error('Free AI scoring rate limit reached briefly. Please retry in a few seconds.');
@@ -149,8 +173,8 @@ export async function evaluateWithGemini({
     }
 
     lastError = new Error(apiMessage);
-    lastError.statusCode = 502;
-    if (!isModelUnavailable) {
+    lastError.statusCode = response.status === 503 ? 503 : 502;
+    if (!isFallbackEligible) {
       throw lastError;
     }
   }

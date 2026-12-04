@@ -1,16 +1,18 @@
 import { Router } from 'express';
-import { requireAuth } from '../auth/auth.middleware.js';
+import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
   createDirectEvaluation,
   evaluatePracticeAttempt,
   getScoringEngineStatus,
   getUserEvaluations,
+  updateAiEngineConfig,
 } from './aiEvaluation.controller.js';
 
 const aiEvaluationRouter = Router();
 
 aiEvaluationRouter.get('/', requireAuth, getUserEvaluations);
 aiEvaluationRouter.get('/status', requireAuth, getScoringEngineStatus);
+aiEvaluationRouter.put('/config', requireSuperAdmin, updateAiEngineConfig);
 aiEvaluationRouter.post('/score', requireAuth, evaluatePracticeAttempt);
 aiEvaluationRouter.post('/', requireAuth, createDirectEvaluation);
 
