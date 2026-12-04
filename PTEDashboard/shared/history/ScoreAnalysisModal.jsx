@@ -266,6 +266,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 audioUrl={row.audioUrl || ''}
                 waveformBars={row.waveformBars || null}
                 durationLabel={row.duration}
+                durationSeconds={row.durationSeconds || 0}
                 isSilent={Boolean(row.isSilent || (row.scores?.Speaking ?? 1) === 0)}
               />
 

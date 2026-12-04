@@ -137,13 +137,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }, 1000);
 
     const waveTimer = setInterval(() => {
-      const amp = voiceRecorderRef.current?.sampleLiveAmplitude?.() ?? 0.02;
+      const amp = voiceRecorderRef.current?.sampleLiveAmplitude?.() ?? 0.015;
       setLiveWaveformSamples((prev) => {
-        const next = prev.length >= 100 ? prev.slice(prev.length - 99) : [...prev];
+        const next = prev.length >= 240 ? prev.slice(prev.length - 239) : [...prev];
         next.push(amp);
         return next;
       });
-    }, 85);
+    }, 55);
 
     return () => {
       clearInterval(elapsedTimer);
@@ -385,6 +385,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         audioBase64: latestAudio?.audioBase64 || '',
         audioMimeType: latestAudio?.mimeType || 'audio/webm',
         isSilent: Boolean(latestAudio?.isSilent) || scored.overallScore <= 0,
+        durationSeconds: latestAudio?.exactDurationSec || latestAudio?.durationSeconds || recordElapsed || 0,
         durationLabel: `00:${String(Math.max(latestAudio?.durationSeconds || recordElapsed || 1, 1)).padStart(2, '0')}`,
         shareToken: Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12),
         likes: 0,
@@ -499,6 +500,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             recordElapsed={recordElapsed}
             recordedAudioUrl={recordedAudioData?.objectUrl || ''}
             recordedAudioBlob={recordedAudioData?.blob || null}
+            recordedDurationSec={recordedAudioData?.exactDurationSec || recordedAudioData?.durationSeconds || 0}
             recordedWaveformBars={recordedAudioData?.waveformBars || null}
             recordedIsSilent={Boolean(recordedAudioData?.isSilent)}
             liveWaveformSamples={liveWaveformSamples}

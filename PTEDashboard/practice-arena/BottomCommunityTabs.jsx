@@ -69,6 +69,7 @@ function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       qid: `#${activeQuestion.id}`,
       title: activeQuestion.title,
       duration: scoreItem.durationLabel || '00:00',
+      durationSeconds: scoreItem.durationSeconds || 0,
       questionText: activeQuestion.contentSnippet || taskMeta.promptText,
       aiFeedbackComment: scoreItem.feedbackSummary || '',
       audioUrl: scoreItem.audioUrl || '',

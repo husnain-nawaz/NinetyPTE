@@ -185,7 +185,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         speechTokens,
         wordStats,
         coverageRatio,
-        waveformBars: Array.isArray(response.waveformBars) ? response.waveformBars.slice(0, 180) : null,
+        waveformBars: Array.isArray(response.waveformBars) ? response.waveformBars.slice(0, 360) : null,
       };
     }
   }

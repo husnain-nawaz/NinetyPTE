@@ -5,18 +5,29 @@ import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
 const SPEED_OPTIONS = ['0.5', '0.8', '1.0', '1.2', '1.5', '2.0'];
 
 function formatSec(sec) {
-  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  if (!Number.isFinite(sec) || sec < 0) return '00:00';
+  const s = Math.floor(sec);
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+function parseDurationLabelToSec(label = '') {
+  const parts = String(label || '').split(':').map(Number);
+  if (parts.length === 2 && parts.every((n) => Number.isFinite(n) && n >= 0)) {
+    return parts[0] * 60 + parts[1];
+  }
+  return 0;
+}
+
 /**
- * Interactive recording waveform & audio player backed by continuous mirrored canvas rendering,
- * real stored/recorded audio playback, click-to-seek, 0.5x–2.0x speed selector, and volume control.
+ * Interactive WaveSurfer-style mirrored audio player supporting real Hostinger-stored
+ * recordings, finite duration fallback (preventing Infinity:NaN on WebM streams),
+ * 60fps cursor sweep, click/drag scrubbing, speed control, and volume slider.
  */
 export default function AudioWaveformPlayer({
   audioUrl = '',
   waveformBars = null,
   durationLabel = '00:00',
+  durationSeconds = 0,
   isSilent = false,
   compact = false,
 }) {
@@ -27,6 +38,14 @@ export default function AudioWaveformPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const audioRef = useRef(null);
+  const rafRef = useRef(null);
+
+  const effectiveTotalDuration =
+    Number.isFinite(audioDuration) && audioDuration > 0
+      ? audioDuration
+      : durationSeconds > 0
+        ? durationSeconds
+        : parseDurationLabelToSec(durationLabel);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -39,6 +58,25 @@ export default function AudioWaveformPlayer({
       audioRef.current.volume = Math.max(0, Math.min(1, volumePct / 100));
     }
   }, [volumePct]);
+
+  // Smooth 60fps cursor animation while audio is playing
+  useEffect(() => {
+    if (!playing || !audioUrl) {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      return undefined;
+    }
+
+    const tick = () => {
+      if (audioRef.current && Number.isFinite(audioRef.current.currentTime)) {
+        setCurrentTime(audioRef.current.currentTime);
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [playing, audioUrl]);
 
   const handleTogglePlay = () => {
     if (audioUrl && audioRef.current) {
@@ -56,13 +94,14 @@ export default function AudioWaveformPlayer({
   };
 
   const handleSeekRatio = (ratio) => {
-    if (!audioRef.current || !audioDuration) return;
-    const nextSec = ratio * audioDuration;
+    if (!audioRef.current || !effectiveTotalDuration) return;
+    const nextSec = ratio * effectiveTotalDuration;
     audioRef.current.currentTime = nextSec;
     setCurrentTime(nextSec);
   };
 
-  const progressRatio = audioDuration > 0 ? Math.min(1, currentTime / audioDuration) : 0;
+  const progressRatio =
+    effectiveTotalDuration > 0 ? Math.min(1, currentTime / effectiveTotalDuration) : 0;
 
   return (
     <div className="space-y-2.5">
@@ -71,8 +110,18 @@ export default function AudioWaveformPlayer({
           ref={audioRef}
           src={audioUrl}
           preload="metadata"
-          onLoadedMetadata={(e) => setAudioDuration(e.currentTarget.duration || 0)}
-          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
+          onLoadedMetadata={(e) => {
+            const dur = e.currentTarget.duration;
+            if (Number.isFinite(dur) && dur > 0) {
+              setAudioDuration(dur);
+            }
+          }}
+          onDurationChange={(e) => {
+            const dur = e.currentTarget.duration;
+            if (Number.isFinite(dur) && dur > 0) {
+              setAudioDuration(dur);
+            }
+          }}
           onEnded={() => {
             setPlaying(false);
             setCurrentTime(0);
@@ -82,14 +131,15 @@ export default function AudioWaveformPlayer({
       )}
 
       {!compact && (
-        <div className="rounded-xl border border-slate-200/80 bg-white px-3 py-2 overflow-hidden">
+        <div className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 overflow-hidden">
           <RealtimeWaveformCanvas
             samples={waveformBars}
             progressRatio={progressRatio}
             isSilent={isSilent}
-            height={78}
-            activeColor="#24b9ae"
-            idleColor="#b5b9c2"
+            height={82}
+            activeColor="#38c6bd"
+            idleColor="#b9bdc5"
+            cursorColor="#0e9f98"
             onSeekRatio={audioUrl ? handleSeekRatio : null}
           />
         </div>
@@ -106,7 +156,8 @@ export default function AudioWaveformPlayer({
             {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
           </button>
           <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-            {formatSec(currentTime)} / {audioDuration > 0 ? formatSec(audioDuration) : durationLabel}
+            {formatSec(currentTime)} /{' '}
+            {effectiveTotalDuration > 0 ? formatSec(effectiveTotalDuration) : durationLabel}
           </span>
         </div>
 

@@ -19,7 +19,8 @@ const VOICE_OPTIONS = [
 ];
 
 function formatTimer(sec) {
-  const s = Math.max(0, Math.floor(sec));
+  if (!Number.isFinite(sec) || sec < 0) return '00:00';
+  const s = Math.floor(sec);
   const mins = String(Math.floor(s / 60)).padStart(2, '0');
   const rem = String(s % 60).padStart(2, '0');
   return `${mins}:${rem}`;
@@ -38,6 +39,7 @@ export default function SpeakingRecorderPanel({
   recordElapsed,
   recordedAudioUrl = '',
   recordedAudioBlob = null,
+  recordedDurationSec = 0,
   recordedWaveformBars = null,
   recordedIsSilent = false,
   liveWaveformSamples = [],
@@ -55,6 +57,31 @@ export default function SpeakingRecorderPanel({
   const [difficultyInfoOpen, setDifficultyInfoOpen] = useState(false);
   const promptAudioElRef = useRef(null);
   const playbackAudioElRef = useRef(null);
+  const rafPlaybackRef = useRef(null);
+
+  const effectivePlaybackTotal =
+    Number.isFinite(playbackDuration) && playbackDuration > 0
+      ? playbackDuration
+      : recordedDurationSec > 0
+        ? recordedDurationSec
+        : recordElapsed;
+
+  useEffect(() => {
+    if (!playbackPlaying || !recordedAudioUrl) {
+      if (rafPlaybackRef.current) cancelAnimationFrame(rafPlaybackRef.current);
+      return undefined;
+    }
+    const tick = () => {
+      if (playbackAudioElRef.current && Number.isFinite(playbackAudioElRef.current.currentTime)) {
+        setPlaybackCurrent(playbackAudioElRef.current.currentTime);
+      }
+      rafPlaybackRef.current = requestAnimationFrame(tick);
+    };
+    rafPlaybackRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafPlaybackRef.current) cancelAnimationFrame(rafPlaybackRef.current);
+    };
+  }, [playbackPlaying, recordedAudioUrl]);
 
   const promptContent = activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText;
 
@@ -315,19 +342,22 @@ export default function SpeakingRecorderPanel({
       {/* Recorder Box: Idle / Live Mic Recording vs Real Post-Record Waveform Player */}
       {recorderState === 'recorded' ? (
         <div className="rounded-xl border border-[#8ce2dc] bg-white overflow-hidden">
-          <div className="px-4 py-2 border-b border-[#ccf0ed]">
+          <div className="px-3 py-2 border-b border-[#ccf0ed]">
             <RealtimeWaveformCanvas
               samples={recordedWaveformBars}
-              progressRatio={playbackDuration > 0 ? Math.min(1, playbackCurrent / playbackDuration) : 0}
+              progressRatio={
+                effectivePlaybackTotal > 0 ? Math.min(1, playbackCurrent / effectivePlaybackTotal) : 0
+              }
               isSilent={recordedIsSilent}
               height={84}
-              activeColor="#24b9ae"
-              idleColor="#b5b9c2"
+              activeColor="#38c6bd"
+              idleColor="#b9bdc5"
+              cursorColor="#0e9f98"
               onSeekRatio={
-                recordedAudioUrl && playbackDuration > 0
+                recordedAudioUrl && effectivePlaybackTotal > 0
                   ? (ratio) => {
                       if (!playbackAudioElRef.current) return;
-                      const nextSec = ratio * playbackDuration;
+                      const nextSec = ratio * effectivePlaybackTotal;
                       playbackAudioElRef.current.currentTime = nextSec;
                       setPlaybackCurrent(nextSec);
                     }
@@ -343,8 +373,14 @@ export default function SpeakingRecorderPanel({
                   ref={playbackAudioElRef}
                   src={recordedAudioUrl}
                   preload="metadata"
-                  onLoadedMetadata={(e) => setPlaybackDuration(e.currentTarget.duration || 0)}
-                  onTimeUpdate={(e) => setPlaybackCurrent(e.currentTarget.currentTime || 0)}
+                  onLoadedMetadata={(e) => {
+                    const dur = e.currentTarget.duration;
+                    if (Number.isFinite(dur) && dur > 0) setPlaybackDuration(dur);
+                  }}
+                  onDurationChange={(e) => {
+                    const dur = e.currentTarget.duration;
+                    if (Number.isFinite(dur) && dur > 0) setPlaybackDuration(dur);
+                  }}
                   onEnded={() => {
                     setPlaybackPlaying(false);
                     setPlaybackCurrent(0);
@@ -361,7 +397,7 @@ export default function SpeakingRecorderPanel({
                 {playbackPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
               </button>
               <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-                {formatTimer(playbackCurrent)} / {formatTimer(playbackDuration || recordElapsed)}
+                {formatTimer(playbackCurrent)} / {formatTimer(effectivePlaybackTotal)}
               </span>
             </div>
 
