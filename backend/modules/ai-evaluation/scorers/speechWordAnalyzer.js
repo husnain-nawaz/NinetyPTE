@@ -152,8 +152,8 @@ export function buildSpeechTokensAndStats({
 }
 
 /**
- * Calibrates Read Aloud scores against strict passage coverage so off-script speech
- * or heavily skipped passages cannot inflate Content/Overall scores.
+ * Strict PTE exam calibration for Speaking tasks:
+ * prevents lenient scores when a passage is largely skipped, incomplete, or off-script.
  */
 export function calibrateSpeakingScoresWithCoverage({
   skill,
@@ -161,8 +161,9 @@ export function calibrateSpeakingScoresWithCoverage({
   evaluated,
   detectedTranscript = '',
   coverageRatio = 1,
+  totalRefWords = 0,
 }) {
-  if (skill !== 'speaking' || taskSlug !== 'read-aloud') return evaluated;
+  if (skill !== 'speaking') return evaluated;
   const wordsSpoken = String(detectedTranscript || '')
     .trim()
     .split(/\s+/)
@@ -178,10 +179,36 @@ export function calibrateSpeakingScoresWithCoverage({
     };
   }
 
-  const maxStrictContent = Math.round(coverageRatio * 90);
-  const contentScore = Math.min(evaluated.contentScore ?? maxStrictContent, Math.max(10, maxStrictContent));
-  const pronunciationScore = evaluated.pronunciationScore ?? evaluated.overallScore;
-  const fluencyScore = evaluated.fluencyScore ?? evaluated.overallScore;
+  // Only enforce strict passage-coverage ceiling on scripted reading/repetition tasks
+  const isScriptedTask = taskSlug === 'read-aloud' || taskSlug === 'repeat-sentence';
+  if (!isScriptedTask || totalRefWords <= 0) {
+    return evaluated;
+  }
+
+  const matchedCount = coverageRatio * totalRefWords;
+  const offScriptWords = Math.max(0, wordsSpoken - matchedCount);
+  const offScriptPenalty = Math.min(25, Math.round((offScriptWords / Math.max(1, totalRefWords)) * 30));
+
+  const strictContentCap = Math.max(5, Math.round(coverageRatio * 90) - offScriptPenalty);
+  const contentScore = Math.min(evaluated.contentScore ?? strictContentCap, strictContentCap);
+
+  // Strict exam ceiling on Fluency & Pronunciation when less than 75% of the prompt is covered
+  let skillCeiling = 90;
+  if (coverageRatio < 0.35) {
+    skillCeiling = Math.round(10 + coverageRatio * 55);
+  } else if (coverageRatio < 0.75) {
+    skillCeiling = Math.round(18 + coverageRatio * 68);
+  }
+
+  const pronunciationScore = Math.min(
+    evaluated.pronunciationScore ?? skillCeiling,
+    skillCeiling
+  );
+  const fluencyScore = Math.min(
+    evaluated.fluencyScore ?? skillCeiling,
+    skillCeiling
+  );
+
   const calibratedOverall = Math.round(
     contentScore * 0.4 + pronunciationScore * 0.3 + fluencyScore * 0.3
   );
@@ -189,7 +216,9 @@ export function calibrateSpeakingScoresWithCoverage({
   return {
     ...evaluated,
     contentScore,
-    overallScore: Math.min(evaluated.overallScore, Math.max(10, calibratedOverall + 6)),
+    pronunciationScore,
+    fluencyScore,
+    overallScore: Math.max(0, Math.min(evaluated.overallScore, calibratedOverall)),
   };
 }
 

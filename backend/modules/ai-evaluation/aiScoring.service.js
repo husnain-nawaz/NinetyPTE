@@ -178,6 +178,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         evaluated,
         detectedTranscript: evaluated.breakdown?.detectedTranscript || '',
         coverageRatio,
+        totalRefWords: wordStats?.total || 0,
       });
 
       evaluated.breakdown = {

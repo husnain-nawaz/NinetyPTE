@@ -71,8 +71,8 @@ function buildScoringPrompt({
     durationSeconds ? `Recorded Audio Duration: ${durationSeconds}s` : '',
     responseText ? `Student Written/Spoken Response:\n${responseText.slice(0, 3500)}` : '',
     isSpeaking
-      ? 'CRITICAL: Transcribe literally what is actually in the audio. Do NOT hallucinate prompt words the speaker skipped or replaced with off-script speech/other languages. Penalize off-script insertions, hesitations, and missed words severely.'
-      : 'Score strictly: off-topic or incoherent attempts receive <= 20; strong accurate responses receive 75-90.',
+      ? 'CRITICAL STRICT EXAMINER RULES: Judge like an actual official Pearson PTE examiner (strict, NEVER lenient). Transcribe verbatim what is spoken without auto-correcting mistakes or inventing skipped words. If the candidate skips >50% of the passage or stops before finishing even 1 sentence cleanly, keep Content, Fluency, Pronunciation, and Overall <= 25. Penalize hesitations, restarts, mispronounced endings, and off-script chatter firmly.'
+      : 'Score strictly like an official PTE examiner: off-topic or incoherent attempts receive <= 20; strong accurate responses receive 75-90.',
   ];
   return lines.filter(Boolean).join('\n');
 }
