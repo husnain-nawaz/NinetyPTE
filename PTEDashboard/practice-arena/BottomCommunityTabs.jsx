@@ -34,6 +34,25 @@ const COMMUNITY_SORT_OPTIONS = [
 ];
 
 function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
+  const fallbackWords = String(activeQuestion.contentSnippet || taskMeta.promptText || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const tokens =
+    Array.isArray(scoreItem.speechTokens) && scoreItem.speechTokens.length
+      ? scoreItem.speechTokens
+      : fallbackWords.map((w, idx) => ({
+          index: idx,
+          text: w,
+          status: scoreItem.score <= 0 ? 'bad' : 'good',
+          accuracy: scoreItem.score <= 0 ? 0 : 90,
+        }));
+  const wordStats = scoreItem.wordStats || {
+    good: tokens.filter((t) => t.status === 'good').length,
+    avg: tokens.filter((t) => t.status === 'avg').length,
+    bad: tokens.filter((t) => t.status === 'bad').length,
+  };
+
   return {
     meta: {
       code: taskMeta.code,
@@ -41,7 +60,9 @@ function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       skill: taskMeta.skill,
       buttonLabel: 'AI Score',
       modalType: taskMeta.skill === 'speaking' ? 'speaking' : 'objective',
-      scoreLabels: [taskMeta.skill === 'speaking' ? 'Speaking' : taskMeta.skill === 'writing' ? 'Writing' : 'Score'],
+      scoreLabels: [
+        taskMeta.skill === 'speaking' ? 'Speaking' : taskMeta.skill === 'writing' ? 'Writing' : 'Score',
+      ],
     },
     row: {
       id: scoreItem.id,
@@ -49,7 +70,12 @@ function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       title: activeQuestion.title,
       duration: scoreItem.durationLabel || '00:00',
       questionText: activeQuestion.contentSnippet || taskMeta.promptText,
-      feedbackSummary: scoreItem.feedbackSummary || '',
+      aiFeedbackComment: scoreItem.feedbackSummary || '',
+      audioUrl: scoreItem.audioUrl || '',
+      audioBase64: scoreItem.audioBase64 || '',
+      audioMimeType: scoreItem.audioMimeType || 'audio/webm',
+      waveformBars: scoreItem.waveformBars || null,
+      isSilent: Boolean(scoreItem.isSilent || scoreItem.score <= 0),
       scores: {
         [taskMeta.skill === 'speaking' ? 'Speaking' : taskMeta.skill === 'writing' ? 'Writing' : 'Score']:
           scoreItem.score,
@@ -66,16 +92,8 @@ function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
               ...(scoreItem.grammar != null ? [{ label: 'Grammar', score: scoreItem.grammar }] : []),
               ...(scoreItem.vocabulary != null ? [{ label: 'Vocabulary', score: scoreItem.vocabulary }] : []),
             ],
-      speechTokens: [
-        {
-          text:
-            scoreItem.detectedTranscript ||
-            activeQuestion.contentSnippet ||
-            taskMeta.promptText,
-          status: 'good',
-        },
-      ],
-      wordStats: { good: 59, avg: 5, bad: 0 },
+      speechTokens: tokens,
+      wordStats,
     },
   };
 }

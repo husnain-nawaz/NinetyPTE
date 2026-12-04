@@ -2,7 +2,7 @@ import { env } from '../../../config/env.js';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-function clampPteScore(value, min = 10, max = 90) {
+function clampPteScore(value, min = 0, max = 90) {
   const num = Number(value);
   if (!Number.isFinite(num)) return min;
   if (num <= 0) return 0;
@@ -20,16 +20,21 @@ function buildScoringPrompt({
   durationSeconds,
 }) {
   const trackLabel = track === 'core' ? 'PTE Core' : 'PTE Academic';
+  const isSpeaking = skill === 'speaking';
   const lines = [
-    `You are an official ${trackLabel} examiner scoring a "${taskTitle || taskSlug}" (${skill}) attempt on the 10-90 PTE scale.`,
+    `You are an official ${trackLabel} examiner scoring a "${taskTitle || taskSlug}" (${skill}) attempt on the 0-90 PTE scale.`,
     'Return ONLY a compact JSON object with keys:',
-    'overallScore (integer 10-90), contentScore (integer 0-90), pronunciationScore (integer 0-90 or null if writing/text), fluencyScore (integer 0-90 or null if writing/text), grammarScore (integer 0-90 or null if speaking), spellingScore (integer 0-90 or null if speaking), vocabularyScore (integer 0-90 or null if speaking), feedbackSummary (concise 1-2 sentence coaching tip), detectedTranscript (string or null).',
+    isSpeaking
+      ? 'overallScore (integer 0-90, MUST be 0 if audio is silent/noise-only/unintelligible), contentScore (integer 0-90), pronunciationScore (integer 0-90), fluencyScore (integer 0-90), feedbackSummary (concise 1-2 sentence coaching tip), detectedTranscript (exact spoken words heard or "" if silent), wordScores (array of { "w": "<word>", "a": <0-100 accuracy integer> } for each word in the prompt text in order).'
+      : 'overallScore (integer 10-90), contentScore (integer 0-90), grammarScore (integer 0-90), spellingScore (integer 0-90), vocabularyScore (integer 0-90), feedbackSummary (concise 1-2 sentence coaching tip), detectedTranscript (null).',
     '',
     promptText ? `Task Prompt:\n${promptText.slice(0, 1800)}` : '',
     transcriptText ? `Reference Script:\n${transcriptText.slice(0, 1200)}` : '',
     durationSeconds ? `Recorded Audio Duration: ${durationSeconds}s` : '',
     responseText ? `Student Written/Spoken Response:\n${responseText.slice(0, 3500)}` : '',
-    'Score strictly: off-topic, silent, or incoherent attempts receive <= 20; strong accurate responses receive 75-90.',
+    isSpeaking
+      ? 'If no intelligible words are spoken, return overallScore=0, contentScore=0, pronunciationScore=0, fluencyScore=0, detectedTranscript="", and wordScores with a=0.'
+      : 'Score strictly: off-topic or incoherent attempts receive <= 20; strong accurate responses receive 75-90.',
   ];
   return lines.filter(Boolean).join('\n');
 }
@@ -139,18 +144,26 @@ export async function evaluateWithGemini({
   for (const candidateModel of modelCandidates) {
     usedModel = candidateModel;
     const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 280,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: skill === 'speaking' ? 2400 : 400,
+            responseMimeType: 'application/json',
+          },
+        }),
+      });
+    } catch (fetchErr) {
+      lastError = new Error(fetchErr?.message || 'Gemini request timed out');
+      lastError.statusCode = 504;
+      continue;
+    }
 
     payload = await response.json().catch(() => null);
     if (response.ok) {
@@ -192,8 +205,9 @@ export async function evaluateWithGemini({
   }
 
   const isSpeaking = skill === 'speaking';
+  const minScore = isSpeaking ? 0 : 10;
   return {
-    overallScore: clampPteScore(parsed.overallScore, 10, 90),
+    overallScore: clampPteScore(parsed.overallScore, minScore, 90),
     contentScore: clampPteScore(parsed.contentScore ?? parsed.overallScore, 0, 90),
     pronunciationScore: isSpeaking
       ? clampPteScore(parsed.pronunciationScore ?? parsed.overallScore, 0, 90)
@@ -213,8 +227,114 @@ export async function evaluateWithGemini({
     feedbackSummary: String(parsed.feedbackSummary || 'AI evaluation complete.').slice(0, 500),
     breakdown: {
       provider: 'gemini',
-      detectedTranscript: parsed.detectedTranscript || null,
+      detectedTranscript: parsed.detectedTranscript ?? null,
+      wordScores: Array.isArray(parsed.wordScores) ? parsed.wordScores : [],
     },
     modelVersion: usedModel,
   };
+}
+
+/**
+ * Generates real IPA + phoneme-by-phoneme pronunciation breakdown for a single clicked word.
+ */
+export async function analyzeWordPronunciationWithGemini({
+  word,
+  wordAccuracy = 65,
+  referenceText = '',
+  audioBase64 = '',
+  audioMimeType = 'audio/webm',
+  apiKeyOverride = '',
+  modelOverride = '',
+}) {
+  const activeApiKey = String(apiKeyOverride || env.geminiApiKey || '').trim();
+  if (!activeApiKey) {
+    const err = new Error('GEMINI_API_KEY is missing.');
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const primaryModel = String(modelOverride || env.geminiModel || 'gemini-3.5-flash-lite').trim();
+  const modelCandidates = Array.from(
+    new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-lite-latest'])
+  );
+
+  const prompt = [
+    `Analyze the English pronunciation of the target word "${word}" (overall word score ~${Math.round(wordAccuracy)}%) in the context of: "${referenceText.slice(0, 350)}".`,
+    'Return ONLY valid JSON with keys:',
+    'word (string), accuracy (integer 0-100), rating ("Good" | "Average" | "Poor"), usIpa (e.g. "/mɪsəndəˈstændɪŋ/"), ukIpa (e.g. "/mɪsʌndəˈstændɪŋ/"), phonemes (array of objects for each phoneme sound in the word: { "symbol": "<IPA symbol e.g. s, ɪ, z, dʒ, ə, æ, ŋ>", "soundLabel": "<short learner label e.g. Sound: M, Sound: Short I, Sound: Uh, Sound: Er, Sound: Short A, Sound: NG>", "accuracy": <0-100 integer>, "status": "<good|avg|bad>" }).',
+    Number(wordAccuracy) === 0
+      ? 'Note: the student missed or mispronounced this word completely, so keep phoneme accuracies low (0-25).'
+      : 'Ensure phoneme accuracies average reasonably close to the overall word accuracy.',
+  ].join('\n');
+
+  const parts = [{ text: prompt }];
+  if (audioBase64) {
+    const normalizedBase64 = audioBase64.includes(',') ? audioBase64.split(',').pop() : audioBase64;
+    parts.push({
+      inlineData: {
+        mimeType: audioMimeType || 'audio/webm',
+        data: normalizedBase64,
+      },
+    });
+  }
+
+  for (const candidateModel of modelCandidates) {
+    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 1200,
+            responseMimeType: 'application/json',
+          },
+        }),
+      });
+    } catch {
+      continue;
+    }
+
+    const payload = await response.json().catch(() => null);
+    if (response.ok) {
+      const parsed = parseJsonResponse(payload?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.phonemes)) {
+        const acc = Math.round(Math.max(0, Math.min(100, Number(parsed.accuracy ?? wordAccuracy))));
+        const wrapIpa = (val) => {
+          const s = String(val || `/${word}/`).trim();
+          return s.startsWith('/') ? s : `/${s}/`;
+        };
+        return {
+          word: String(parsed.word || word),
+          accuracy: acc,
+          rating: parsed.rating || (acc >= 80 ? 'Good' : acc >= 50 ? 'Average' : 'Poor'),
+          usIpa: wrapIpa(parsed.usIpa),
+          ukIpa: wrapIpa(parsed.ukIpa || parsed.usIpa),
+          phonemes: parsed.phonemes.map((ph) => {
+            const pAcc = Math.round(Math.max(0, Math.min(100, Number(ph.accuracy ?? acc))));
+            return {
+              symbol: String(ph.symbol || '?'),
+              soundLabel: String(ph.soundLabel || 'Sound'),
+              accuracy: pAcc,
+              status: pAcc >= 80 ? 'good' : pAcc >= 50 ? 'avg' : 'bad',
+            };
+          }),
+          source: candidateModel,
+        };
+      }
+    }
+    if (response.status === 429) {
+      const err = new Error('AI rate limit reached briefly.');
+      err.statusCode = 429;
+      throw err;
+    }
+  }
+
+  const err = new Error('Unable to analyze word phonemes right now.');
+  err.statusCode = 502;
+  throw err;
 }

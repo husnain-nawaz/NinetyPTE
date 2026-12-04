@@ -19,7 +19,10 @@ import { recordTodayPracticeAttempt } from '../shared/history/practiceHistoryDat
 import { emitPortalNotification } from '../shared/notificationsData';
 import TranslateModal from './TranslateModal';
 import { buildTaskQuestionList, resolvePracticeTask } from './practiceTaskCatalog';
-import { submitAttemptForScoring } from './services/aiScoringApi';
+import {
+  fetchQuestionEvaluationHistory,
+  submitAttemptForScoring,
+} from './services/aiScoringApi';
 import { createVoiceRecorderController } from './services/audioRecorder';
 import { fetchDynamicTaskQuestions } from './services/practiceApi';
 
@@ -153,6 +156,57 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     };
   }, [isCoreMode, taskMeta.skill, taskMeta.slug]);
 
+  // Load user's persisted real-time AI scores from u340392193_npte_ai_eval for the active question
+  useEffect(() => {
+    let active = true;
+    const activeQid = activeQuestion?.id;
+    if (!activeQid) return undefined;
+
+    fetchQuestionEvaluationHistory({
+      skill: taskMeta.skill,
+      taskSlug: taskMeta.slug,
+      questionId: activeQid,
+    }).then((rows) => {
+      if (!active || !rows.length) return;
+      const mapped = rows.map((ev) => {
+        const dt = ev.createdAt ? new Date(ev.createdAt) : new Date();
+        const ts = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')} ${dt.toLocaleDateString('en-GB')}`;
+        const overall = Math.round(Number(ev.overallScore) || 0);
+        return {
+          id: `eval-${ev.id}`,
+          timestamp: ts,
+          score: overall,
+          content: ev.contentScore != null ? Math.round(Number(ev.contentScore)) : overall,
+          fluency: ev.fluencyScore != null ? Math.round(Number(ev.fluencyScore)) : overall,
+          pronunciation:
+            ev.pronunciationScore != null ? Math.round(Number(ev.pronunciationScore)) : overall,
+          grammar: ev.grammarScore,
+          spelling: ev.spellingScore,
+          vocabulary: ev.vocabularyScore,
+          feedbackSummary: ev.feedbackSummary || '',
+          modelVersion: ev.modelVersion,
+          detectedTranscript: ev.breakdown?.detectedTranscript || null,
+          speechTokens: Array.isArray(ev.breakdown?.speechTokens) ? ev.breakdown.speechTokens : null,
+          wordStats: ev.breakdown?.wordStats || null,
+          isSilent: overall <= 0,
+          durationLabel: '00:10',
+          shareToken: `eval-${ev.id}`,
+          likes: 0,
+          liked: false,
+        };
+      });
+      setMyScoresByQuestion((prev) => {
+        const existing = prev[activeQid] || [];
+        const localUnsaved = existing.filter((x) => !String(x.id).startsWith('eval-'));
+        return { ...prev, [activeQid]: [...localUnsaved, ...mapped] };
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [activeQuestion?.id, taskMeta.skill, taskMeta.slug]);
+
   useEffect(() => {
     return () => {
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
@@ -281,6 +335,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           audioBase64: latestAudio?.audioBase64 || '',
           audioMimeType: latestAudio?.mimeType || 'audio/webm',
           durationSeconds: Math.max(latestAudio?.durationSeconds || recordElapsed || 0, 0),
+          isSilent: Boolean(latestAudio?.isSilent),
         },
       });
 
@@ -290,7 +345,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       ).padStart(2, '0')} ${now.toLocaleDateString('en-GB')}`;
 
       const newAttempt = {
-        id: `score-${Date.now()}`,
+        id: scored.evaluationId ? `eval-${scored.evaluationId}` : `score-${Date.now()}`,
         timestamp: timeStr,
         score: scored.overallScore,
         content: scored.contentScore ?? scored.overallScore,
@@ -302,6 +357,15 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         feedbackSummary: scored.feedbackSummary,
         modelVersion: scored.modelVersion,
         detectedTranscript: scored.breakdown?.detectedTranscript || null,
+        speechTokens: Array.isArray(scored.breakdown?.speechTokens)
+          ? scored.breakdown.speechTokens
+          : null,
+        wordStats: scored.breakdown?.wordStats || null,
+        waveformBars: latestAudio?.waveformBars || null,
+        audioUrl: latestAudio?.objectUrl || '',
+        audioBase64: latestAudio?.audioBase64 || '',
+        audioMimeType: latestAudio?.mimeType || 'audio/webm',
+        isSilent: Boolean(latestAudio?.isSilent) || scored.overallScore <= 0,
         durationLabel: `00:${String(Math.max(latestAudio?.durationSeconds || recordElapsed || 1, 1)).padStart(2, '0')}`,
         shareToken: Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12),
         likes: 0,

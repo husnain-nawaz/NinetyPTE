@@ -7,12 +7,20 @@ import {
   saveAiEvaluation,
   savePrivateAiConfig,
 } from './aiEvaluation.model.js';
-import { evaluateWithGemini, getGeminiProviderStatus } from './providers/gemini.provider.js';
+import {
+  analyzeWordPronunciationWithGemini,
+  evaluateWithGemini,
+  getGeminiProviderStatus,
+} from './providers/gemini.provider.js';
 import {
   evaluateObjectiveAttempt,
   precheckSpeakingAttempt,
   precheckWritingAttempt,
 } from './scorers/deterministicScorer.js';
+import {
+  buildFallbackWordDetail,
+  buildSpeechTokensAndStats,
+} from './scorers/speechWordAnalyzer.js';
 
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
 
@@ -78,13 +86,30 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       response,
     });
   } else {
-    // 1. Pre-check empty/too-short attempts for $0 before spending API quota
+    // 1. Pre-check empty/silent/too-short attempts for $0 before spending API quota
     if (skill === 'speaking') {
-      evaluated = precheckSpeakingAttempt({
-        durationSeconds: response.durationSeconds,
-        audioBase64: response.audioBase64,
-        responseText: response.responseText,
-      });
+      if (response.isSilent) {
+        evaluated = {
+          overallScore: 0,
+          contentScore: 0,
+          pronunciationScore: 0,
+          fluencyScore: 0,
+          grammarScore: null,
+          spellingScore: null,
+          vocabularyScore: null,
+          feedbackSummary:
+            'No clear voice detected in your recording. Speak clearly into your microphone and retry.',
+          breakdown: { reason: 'silent_recording', detectedTranscript: '' },
+          modelVersion: 'deterministic-precheck',
+          usedAiQuota: false,
+        };
+      } else {
+        evaluated = precheckSpeakingAttempt({
+          durationSeconds: response.durationSeconds,
+          audioBase64: response.audioBase64,
+          responseText: response.responseText,
+        });
+      }
     } else {
       evaluated = precheckWritingAttempt({
         responseText: response.responseText,
@@ -121,6 +146,23 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         modelOverride: runtimeCfg.model,
       });
       evaluated.usedAiQuota = true;
+    }
+
+    // Build real word-by-word tokens + stats for Speaking tasks
+    if (skill === 'speaking') {
+      const refForAlignment = transcriptText || promptText;
+      const { speechTokens, wordStats } = buildSpeechTokensAndStats({
+        referenceText: refForAlignment,
+        detectedTranscript: evaluated.breakdown?.detectedTranscript || '',
+        modelWordScores: evaluated.breakdown?.wordScores || [],
+        overallScore: evaluated.overallScore,
+        isSilent: Boolean(response.isSilent) || evaluated.overallScore <= 0,
+      });
+      evaluated.breakdown = {
+        ...evaluated.breakdown,
+        speechTokens,
+        wordStats,
+      };
     }
   }
 
@@ -183,4 +225,32 @@ export async function getAiScoringStatusForUser(user) {
 export async function updateAdminAiSettings({ geminiApiKey, geminiModel, freeDailyLimit }, user) {
   await savePrivateAiConfig({ geminiApiKey, geminiModel, freeDailyLimit });
   return getAiScoringStatusForUser(user);
+}
+
+/**
+ * Generates real-time IPA & phoneme breakdown when clicking any word in the AI Score modal.
+ */
+export async function getWordPronunciationDetail(body = {}) {
+  const word = String(body.word || '').trim();
+  const wordAccuracy = Number(body.accuracy ?? 65);
+  const referenceText = String(body.referenceText || '');
+  const runtimeCfg = await resolveRuntimeAiConfig();
+
+  if (!runtimeCfg.apiKey) {
+    return buildFallbackWordDetail(word, wordAccuracy);
+  }
+
+  try {
+    return await analyzeWordPronunciationWithGemini({
+      word,
+      wordAccuracy,
+      referenceText,
+      audioBase64: body.audioBase64 || '',
+      audioMimeType: body.audioMimeType || 'audio/webm',
+      apiKeyOverride: runtimeCfg.apiKey,
+      modelOverride: runtimeCfg.model,
+    });
+  } catch {
+    return buildFallbackWordDetail(word, wordAccuracy);
+  }
 }

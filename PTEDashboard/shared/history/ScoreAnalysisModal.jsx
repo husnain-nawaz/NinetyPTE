@@ -1,19 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
   Info,
   Monitor,
-  Pause,
-  Play,
-  Volume2,
+  Sparkles,
   X,
 } from 'lucide-react';
-
-const WAVEFORM_BARS = [
-  14, 24, 18, 32, 46, 28, 38, 52, 22, 44, 58, 30, 48, 26, 54, 42, 34, 56, 40, 28,
-  50, 36, 44, 22, 48, 54, 30, 40, 26, 36, 52, 28, 42, 18, 30, 46, 24, 34, 20, 16,
-];
+import { fetchWordPronunciationDetail } from '../../practice-arena/services/aiScoringApi';
+import AudioWaveformPlayer from './AudioWaveformPlayer';
+import WordPronunciationModal from './WordPronunciationModal';
 
 function ScoreRingCard({ label, score, max = 90, accentClass, ringColor, wideLabel }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((score / max) * 100))) : 0;
@@ -113,70 +109,6 @@ function CollapsibleTealSection({ title, defaultOpen = false, rightIcon = null, 
   );
 }
 
-function AudioWaveformBar({ durationLabel = '00:04', compact = false }) {
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState('1.0');
-
-  useEffect(() => {
-    if (!playing) return undefined;
-    const timer = setTimeout(() => setPlaying(false), 3000);
-    return () => clearTimeout(timer);
-  }, [playing]);
-
-  return (
-    <div className="space-y-2.5">
-      {!compact && (
-        <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3 flex items-center justify-center gap-1.5 h-20 overflow-hidden">
-          {WAVEFORM_BARS.map((h, i) => (
-            <span
-              key={i}
-              className={`w-1 rounded-full transition-colors ${
-                playing && i < 18 ? 'bg-[#eb8c44]' : 'bg-slate-300'
-              }`}
-              style={{ height: `${h}px` }}
-            />
-          ))}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setPlaying((p) => !p)}
-            aria-label={playing ? 'Pause recording' : 'Play recording'}
-            className="w-7 h-7 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer"
-          >
-            {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-          </button>
-          <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-            {playing ? '00:02' : '00:00'} / {durationLabel}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() =>
-              setSpeed((s) => (s === '1.0' ? '1.2' : s === '1.2' ? '1.5' : s === '1.5' ? '0.8' : '1.0'))
-            }
-            className="rounded-full bg-[#45d0c7] px-2.5 py-0.5 text-[11px] font-bold text-white cursor-pointer"
-          >
-            {speed}x
-          </button>
-          <div className="inline-flex items-center gap-1.5 text-[#45d0c7]">
-            <Volume2 className="w-4 h-4" />
-            <div className="w-16 h-1.5 rounded-full bg-[#c9f1ee] relative">
-              <div className="w-14 h-full rounded-full bg-[#45d0c7]" />
-              <span className="w-3 h-3 rounded-full bg-white border-2 border-[#45d0c7] absolute right-0 top-1/2 -translate-y-1/2" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function renderHighlightedKeywords(text, keywords = []) {
   if (!keywords.length) return text;
   const escaped = keywords.map((kw) => kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
@@ -207,7 +139,39 @@ function getHeaderSkillStyle(skillLabel) {
 export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
   const [dictationTab, setDictationTab] = useState('your');
   const [selectedWordToken, setSelectedWordToken] = useState(null);
+  const [wordDetailLoading, setWordDetailLoading] = useState(false);
+  const [wordDetailData, setWordDetailData] = useState(null);
+  const [showFeedbackPanel, setShowFeedbackPanel] = useState(Boolean(row.aiFeedbackComment));
+  const wordCacheRef = useRef({});
   const modalTitle = taskMeta.buttonLabel === 'Score' ? 'Score Analysis' : 'AI Score';
+
+  const handleInspectWord = async (tok) => {
+    const cacheKey = `${row.id}-${tok.index ?? tok.text}`;
+    setSelectedWordToken(tok);
+    if (wordCacheRef.current[cacheKey]) {
+      setWordDetailData(wordCacheRef.current[cacheKey]);
+      setWordDetailLoading(false);
+      return;
+    }
+
+    setWordDetailData(null);
+    setWordDetailLoading(true);
+    try {
+      const detail = await fetchWordPronunciationDetail({
+        word: tok.text,
+        accuracy: tok.accuracy ?? (tok.status === 'good' ? 90 : tok.status === 'avg' ? 68 : 25),
+        referenceText: row.questionText || '',
+        audioBase64: row.audioBase64 || '',
+        audioMimeType: row.audioMimeType || 'audio/webm',
+      });
+      wordCacheRef.current[cacheKey] = detail;
+      setWordDetailData(detail);
+    } catch {
+      setWordDetailData(null);
+    } finally {
+      setWordDetailLoading(false);
+    }
+  };
 
   return (
     <div
@@ -298,7 +262,12 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 <p>{row.questionText}</p>
               </CollapsibleTealSection>
 
-              <AudioWaveformBar durationLabel={row.duration} />
+              <AudioWaveformPlayer
+                audioUrl={row.audioUrl || ''}
+                waveformBars={row.waveformBars || null}
+                durationLabel={row.duration}
+                isSilent={Boolean(row.isSilent || (row.scores?.Speaking ?? 1) === 0)}
+              />
 
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="bg-[#45d0c7] px-4 py-2 text-xs font-bold text-white flex items-center justify-between">
@@ -310,18 +279,18 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 <div className="p-4 text-xs sm:text-[13px] leading-relaxed text-slate-600 space-y-3">
                   {row.speechTokens && (
                     <>
-                      <p className="flex flex-wrap gap-x-1 gap-y-1">
+                      <p className="flex flex-wrap gap-x-1.5 gap-y-1">
                         {row.speechTokens.map((tok, i) => (
                           <button
-                            key={i}
+                            key={`${tok.index ?? i}-${tok.text}`}
                             type="button"
-                            onClick={() => setSelectedWordToken(tok)}
+                            onClick={() => handleInspectWord(tok)}
                             className={`rounded px-0.5 hover:bg-slate-100 transition cursor-pointer ${
                               tok.status === 'good'
-                                ? 'text-emerald-600'
+                                ? 'text-emerald-600 font-medium'
                                 : tok.status === 'avg'
-                                ? 'text-amber-500'
-                                : 'text-rose-500'
+                                ? 'text-amber-500 font-medium'
+                                : 'text-rose-500 font-medium'
                             }`}
                           >
                             {tok.text}
@@ -333,30 +302,10 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                         Click any word to explore your pronunciation accuracy in detail.
                       </p>
 
-                      {selectedWordToken && (
-                        <div className="rounded-lg border border-[#bceee9] bg-[#f4fdfc] px-3 py-2 text-[11px] text-slate-600 flex items-center justify-between gap-2">
-                          <span>
-                            Word clarity for{' '}
-                            <strong className="text-[#0b4a7b]">{selectedWordToken.text}</strong>:{' '}
-                            {selectedWordToken.status === 'good'
-                              ? '90/90 (Clear Pronunciation)'
-                              : selectedWordToken.status === 'avg'
-                              ? '68/90 (Moderate Vowel Stress)'
-                              : '32/90 (Needs Stress & Ending Clarity)'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedWordToken(null)}
-                            className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                          >
-                            Dismiss
-                          </button>
-                        </div>
-                      )}
                       <div className="border-t border-slate-100 pt-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] font-semibold">
                         <span className="text-emerald-600">Good: {row.wordStats?.good ?? 0} words</span>
                         <span className="text-amber-500">Average: {row.wordStats?.avg ?? 0} word</span>
-                        <span className="text-rose-500">Bad/Missed: {row.wordStats?.bad ?? 0} word</span>
+                        <span className="text-rose-500">Bad/Missed: {row.wordStats?.bad ?? 0} words</span>
                         {row.wordStats?.pauses && (
                           <span className="text-slate-700">Pauses: {row.wordStats.pauses}</span>
                         )}
@@ -379,7 +328,20 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 </div>
               </div>
 
-              {row.aiFeedbackComment && (
+              {row.aiFeedbackComment && !showFeedbackPanel && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowFeedbackPanel(true)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#45d0c7] hover:bg-[#32b9b0] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Generate AI Feedback</span>
+                  </button>
+                </div>
+              )}
+
+              {row.aiFeedbackComment && showFeedbackPanel && (
                 <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                   <div className="bg-[#45d0c7] py-2 text-center text-xs font-bold text-white">
                     AI Feedback
@@ -398,7 +360,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               <CollapsibleTealSection title="Question" defaultOpen>
                 {row.audioDuration && (
                   <div className="mb-3 rounded-lg bg-[#f3fbfb] px-3 py-2">
-                    <AudioWaveformBar durationLabel={row.audioDuration} compact />
+                    <AudioWaveformPlayer durationLabel={row.audioDuration} compact />
                   </div>
                 )}
 
@@ -540,7 +502,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               </div>
 
               <CollapsibleTealSection title="Question" defaultOpen>
-                <AudioWaveformBar durationLabel={row.audioDuration} compact />
+                <AudioWaveformPlayer durationLabel={row.audioDuration} compact />
               </CollapsibleTealSection>
 
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -616,6 +578,16 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
           )}
         </div>
       </div>
+
+      {selectedWordToken && (
+        <WordPronunciationModal
+          word={selectedWordToken.text}
+          loading={wordDetailLoading}
+          detail={wordDetailData}
+          userAudioUrl={row.audioUrl || ''}
+          onClose={() => setSelectedWordToken(null)}
+        />
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {
 } from './aiEvaluation.model.js';
 import {
   getAiScoringStatusForUser,
+  getWordPronunciationDetail,
   scoreAndPersistAttempt,
   updateAdminAiSettings,
 } from './aiScoring.service.js';
@@ -32,6 +33,14 @@ export const evaluatePracticeAttempt = asyncHandler(async (req, res) => {
 export const updateAiEngineConfig = asyncHandler(async (req, res) => {
   const status = await updateAdminAiSettings(req.body || {}, req.user);
   return sendSuccess(res, status, 'Updated AI scoring settings cleanly');
+});
+
+export const evaluateWordPronunciation = asyncHandler(async (req, res) => {
+  if (!req.body?.word) {
+    return sendError(res, 'word is required for pronunciation breakdown.', 400);
+  }
+  const detail = await getWordPronunciationDetail(req.body);
+  return sendSuccess(res, detail, 'Loaded word pronunciation breakdown');
 });
 
 export const createDirectEvaluation = asyncHandler(async (req, res) => {
