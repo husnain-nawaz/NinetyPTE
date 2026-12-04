@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronsLeft } from 'lucide-react';
+import CyanBarsLoader from '../shared/CyanBarsLoader';
 import PTEDashboardHeader from '../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
 import BottomCommunityTabs from './BottomCommunityTabs';
@@ -20,7 +21,7 @@ import { emitPortalNotification } from '../shared/notificationsData';
 import TranslateModal from './TranslateModal';
 import { buildTaskQuestionList, resolvePracticeTask } from './practiceTaskCatalog';
 import {
-  fetchQuestionEvaluationHistory,
+  fetchTaskEvaluationsGrouped,
   submitAttemptForScoring,
 } from './services/aiScoringApi';
 import { createVoiceRecorderController } from './services/audioRecorder';
@@ -28,6 +29,44 @@ import { fetchDynamicTaskQuestions } from './services/practiceApi';
 
 const DEFAULT_PREP_SECONDS = 34;
 const DEFAULT_RECORD_SECONDS = 35;
+
+function mapStoredEvaluations(rawRows = []) {
+  return rawRows.map((ev) => {
+    const dt = ev.createdAt ? new Date(ev.createdAt) : new Date();
+    const ts = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')} ${dt.toLocaleDateString('en-GB')}`;
+    const overall = Math.round(Number(ev.overallScore) || 0);
+    const durSec = Number(ev.breakdown?.durationSeconds) || 0;
+    const durLabel = durSec > 0
+      ? `00:${String(Math.min(59, Math.max(1, Math.round(durSec)))).padStart(2, '0')}`
+      : '00:10';
+
+    return {
+      id: `eval-${ev.id}`,
+      timestamp: ts,
+      score: overall,
+      content: ev.contentScore != null ? Math.round(Number(ev.contentScore)) : overall,
+      fluency: ev.fluencyScore != null ? Math.round(Number(ev.fluencyScore)) : overall,
+      pronunciation:
+        ev.pronunciationScore != null ? Math.round(Number(ev.pronunciationScore)) : overall,
+      grammar: ev.grammarScore,
+      spelling: ev.spellingScore,
+      vocabulary: ev.vocabularyScore,
+      feedbackSummary: ev.feedbackSummary || '',
+      modelVersion: ev.modelVersion,
+      detectedTranscript: ev.breakdown?.detectedTranscript || null,
+      speechTokens: Array.isArray(ev.breakdown?.speechTokens) ? ev.breakdown.speechTokens : null,
+      wordStats: ev.breakdown?.wordStats || null,
+      waveformBars: Array.isArray(ev.breakdown?.waveformBars) ? ev.breakdown.waveformBars : null,
+      audioUrl: ev.recordingUrl || '',
+      durationSeconds: durSec,
+      isSilent: overall <= 0,
+      durationLabel: durLabel,
+      shareToken: `eval-${ev.id}`,
+      likes: 0,
+      liked: false,
+    };
+  });
+}
 
 /**
  * Unified Practice Arena shell rendering every task from Read Aloud through Write from Dictation
@@ -43,9 +82,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const initialQuestions = useMemo(() => buildTaskQuestionList(taskMeta), [taskMeta]);
 
   const [dbQuestions, setDbQuestions] = useState([]);
+  const [hydratedTaskKey, setHydratedTaskKey] = useState('');
   const [questionsById, setQuestionsById] = useState({});
   const [selectedQuestion, setSelectedQuestion] = useState(() => initialQuestions[0]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
+  const isInitialHydrating = hydratedTaskKey !== taskKey;
 
   const [micAutoStart] = useState(true);
   const [selectedMicId, setSelectedMicId] = useState('comm-realtek');
@@ -80,6 +123,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [myScoresByQuestion, setMyScoresByQuestion] = useState({});
   const submitTimerRef = useRef(null);
   const voiceRecorderRef = useRef(null);
+  const startRecordingRef = useRef(null);
+  const stopRecordingRef = useRef(null);
 
   const mergedInitialQuestions = useMemo(() => {
     if (!dbQuestions.length) return initialQuestions;
@@ -105,23 +150,22 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const currentMyScores = myScoresByQuestion[activeQuestion.id] || [];
 
-  // Prep countdown timer during idle Speaking state
+  // Prep countdown timer during idle Speaking state (starts only after DB hydration settles)
   useEffect(() => {
-    if (taskMeta.skill !== 'speaking' || recorderState !== 'idle' || !micAutoStart) {
+    if (isInitialHydrating || taskMeta.skill !== 'speaking' || recorderState !== 'idle' || !micAutoStart) {
       return undefined;
     }
     const timer = setInterval(() => {
       setPrepSecondsLeft((prev) => {
         if (prev <= 1) {
-          setRecorderState('recording');
-          setRecordElapsed(0);
+          startRecordingRef.current?.();
           return DEFAULT_PREP_SECONDS;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [taskMeta.skill, recorderState, micAutoStart]);
+  }, [isInitialHydrating, taskMeta.skill, recorderState, micAutoStart]);
 
   // Recording elapsed timer & live microphone waveform meter while recording
   useEffect(() => {
@@ -129,7 +173,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     const elapsedTimer = setInterval(() => {
       setRecordElapsed((prev) => {
         if (prev + 1 >= DEFAULT_RECORD_SECONDS) {
-          setRecorderState('recorded');
+          stopRecordingRef.current?.();
           return DEFAULT_RECORD_SECONDS;
         }
         return prev + 1;
@@ -151,77 +195,37 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     };
   }, [recorderState]);
 
-  // Fetch Super Admin sample questions added to Academic/Core DB for this task
+  // Hydrate Super Admin DB questions + student's saved AI evaluation history atomically before rendering
   useEffect(() => {
     let active = true;
     const track = isCoreMode ? 'core' : 'academic';
-    fetchDynamicTaskQuestions({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug }).then((rows) => {
+    Promise.all([
+      fetchDynamicTaskQuestions({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug }).catch(() => []),
+      fetchTaskEvaluationsGrouped({ skill: taskMeta.skill, taskSlug: taskMeta.slug }).catch(() => ({})),
+    ]).then(([rows, groupedHistory]) => {
       if (!active) return;
+
       setDbQuestions(rows);
-      if (rows.length > 0) {
-        setSelectedQuestion(rows[0]);
-        if (Array.isArray(rows[0]?.modelAnswer?.reorderParagraphs)) {
-          setParagraphOrder(rows[0].modelAnswer.reorderParagraphs);
-        }
+      const firstQuestion = rows.length > 0 ? rows[0] : initialQuestions[0];
+      if (firstQuestion) {
+        setSelectedQuestion(firstQuestion);
+        setParagraphOrder(
+          firstQuestion?.modelAnswer?.reorderParagraphs || taskMeta.reorderParagraphs || []
+        );
       }
-    });
-    return () => {
-      active = false;
-    };
-  }, [isCoreMode, taskMeta.skill, taskMeta.slug]);
 
-  // Load user's persisted real-time AI scores from u340392193_npte_ai_eval for the active question
-  useEffect(() => {
-    let active = true;
-    const activeQid = activeQuestion?.id;
-    if (!activeQid) return undefined;
-
-    fetchQuestionEvaluationHistory({
-      skill: taskMeta.skill,
-      taskSlug: taskMeta.slug,
-      questionId: activeQid,
-    }).then((rows) => {
-      if (!active || !rows.length) return;
-      const mapped = rows.map((ev) => {
-        const dt = ev.createdAt ? new Date(ev.createdAt) : new Date();
-        const ts = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')} ${dt.toLocaleDateString('en-GB')}`;
-        const overall = Math.round(Number(ev.overallScore) || 0);
-        return {
-          id: `eval-${ev.id}`,
-          timestamp: ts,
-          score: overall,
-          content: ev.contentScore != null ? Math.round(Number(ev.contentScore)) : overall,
-          fluency: ev.fluencyScore != null ? Math.round(Number(ev.fluencyScore)) : overall,
-          pronunciation:
-            ev.pronunciationScore != null ? Math.round(Number(ev.pronunciationScore)) : overall,
-          grammar: ev.grammarScore,
-          spelling: ev.spellingScore,
-          vocabulary: ev.vocabularyScore,
-          feedbackSummary: ev.feedbackSummary || '',
-          modelVersion: ev.modelVersion,
-          detectedTranscript: ev.breakdown?.detectedTranscript || null,
-          speechTokens: Array.isArray(ev.breakdown?.speechTokens) ? ev.breakdown.speechTokens : null,
-          wordStats: ev.breakdown?.wordStats || null,
-          waveformBars: Array.isArray(ev.breakdown?.waveformBars) ? ev.breakdown.waveformBars : null,
-          audioUrl: ev.recordingUrl || '',
-          isSilent: overall <= 0,
-          durationLabel: '00:10',
-          shareToken: `eval-${ev.id}`,
-          likes: 0,
-          liked: false,
-        };
-      });
-      setMyScoresByQuestion((prev) => {
-        const existing = prev[activeQid] || [];
-        const localUnsaved = existing.filter((x) => !String(x.id).startsWith('eval-'));
-        return { ...prev, [activeQid]: [...localUnsaved, ...mapped] };
-      });
+      const hydratedScores = {};
+      for (const [qid, evalRows] of Object.entries(groupedHistory || {})) {
+        hydratedScores[qid] = mapStoredEvaluations(evalRows);
+      }
+      setMyScoresByQuestion(hydratedScores);
+      setHydratedTaskKey(taskKey);
     });
 
     return () => {
       active = false;
     };
-  }, [activeQuestion?.id, taskMeta.skill, taskMeta.slug]);
+  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, taskMeta.reorderParagraphs, initialQuestions]);
 
   useEffect(() => {
     return () => {
@@ -296,6 +300,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       }
     }
   };
+
+  useEffect(() => {
+    startRecordingRef.current = handleStartRecording;
+    stopRecordingRef.current = handleStopRecording;
+  });
 
   const handleSubmitAttempt = async () => {
     if (!activeQuestion || isSubmitting) return;
@@ -457,6 +466,21 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     Array.isArray(taskMeta.mcqOptions) ||
     Array.isArray(taskMeta.reorderParagraphs);
 
+  if (isInitialHydrating) {
+    return (
+      <div className="min-h-screen bg-[#f8fbfd] text-slate-800 flex flex-col font-sans">
+        <PTEDashboardHeader />
+        <div className="flex-1 flex flex-col items-center justify-center py-24 gap-3">
+          <CyanBarsLoader />
+          <p className="text-xs font-semibold text-slate-500">
+            Loading {taskMeta.title} questions and AI score history...
+          </p>
+        </div>
+        <PTEDashboardTealFooter />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f8fbfd] text-slate-800 flex flex-col font-sans relative">
       <PTEDashboardHeader />
@@ -492,6 +516,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
         {taskMeta.skill === 'speaking' ? (
           <SpeakingRecorderPanel
+            key={activeQuestion.id}
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
             showAnswer={showAnswer}

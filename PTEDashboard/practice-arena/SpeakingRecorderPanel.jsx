@@ -138,6 +138,8 @@ export default function SpeakingRecorderPanel({
         utterance.pitch = voiceOpt.pitch;
         utterance.rate = 0.96;
         utterance.volume = volumePct / 100;
+        utterance.onend = () => setPromptPlaying(false);
+        utterance.onerror = () => setPromptPlaying(false);
         window.speechSynthesis.speak(utterance);
       }
     } catch {

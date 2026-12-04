@@ -45,16 +45,18 @@ export function fetchWordPronunciationDetail(payload) {
 }
 
 /**
- * Loads past AI-scored attempts for a given question from `u340392193_npte_ai_eval`.
+ * Loads past AI-scored attempts for a given task grouped by questionId from `u340392193_npte_ai_eval`.
  */
-export async function fetchQuestionEvaluationHistory({ skill, taskSlug, questionId }) {
+export async function fetchTaskEvaluationsGrouped({ skill, taskSlug }) {
   const rows = await authFetchJson('/api/ai-eval').catch(() => []);
-  if (!Array.isArray(rows)) return [];
-  const qStr = String(questionId || '');
-  return rows.filter(
-    (r) =>
-      r.skill === skill &&
-      r.taskSlug === taskSlug &&
-      (!qStr || String(r.sourceRefId) === qStr)
-  );
+  if (!Array.isArray(rows)) return {};
+  const grouped = {};
+  for (const r of rows) {
+    if (r.skill !== skill || r.taskSlug !== taskSlug) continue;
+    const key = String(r.sourceRefId || '');
+    if (!key) continue;
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push(r);
+  }
+  return grouped;
 }
