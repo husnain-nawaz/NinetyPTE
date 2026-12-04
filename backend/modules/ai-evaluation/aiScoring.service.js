@@ -40,7 +40,7 @@ async function resolveRuntimeAiConfig() {
   }
 
   const apiKey = String(privateCfg?.geminiApiKey || env.geminiApiKey || '').trim();
-  const model = String(privateCfg?.geminiModel || env.geminiModel || 'gemini-3.5-flash-lite').trim();
+  const model = 'gemini-3.5-flash-lite';
   const freeDailyLimit =
     privateCfg?.freeDailyLimit || uiCtrlLimit || env.aiScoreFreeDailyLimit || 10;
 
@@ -249,8 +249,8 @@ export async function getAiScoringStatusForUser(user) {
   };
 }
 
-export async function updateAdminAiSettings({ geminiApiKey, geminiModel, freeDailyLimit }, user) {
-  await savePrivateAiConfig({ geminiApiKey, geminiModel, freeDailyLimit });
+export async function updateAdminAiSettings({ geminiApiKey, freeDailyLimit }, user) {
+  await savePrivateAiConfig({ geminiApiKey, geminiModel: 'gemini-3.5-flash-lite', freeDailyLimit });
   return getAiScoringStatusForUser(user);
 }
 

@@ -71,7 +71,7 @@ export const env = {
     `ninetypte:${databases.auth.database}:${defaultPassword || 'fallback'}:session-key`,
   googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
-  geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
+  geminiModel: 'gemini-3.5-flash-lite',
   aiScoreFreeDailyLimit: Math.max(Number(process.env.AI_SCORE_FREE_DAILY_LIMIT) || 10, 1),
   dbConnectionLimit,
   db: databases.auth,

@@ -1,6 +1,44 @@
 import { env } from '../../../config/env.js';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const LOCKED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
+async function postGeminiGenerateContent(endpoint, body, timeoutMs = 15000) {
+  let response = null;
+  let payload = null;
+  const retryDelays = [0, 750, 1500];
+
+  for (let attempt = 0; attempt < retryDelays.length; attempt += 1) {
+    if (retryDelays[attempt] > 0) {
+      await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+    }
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify(body),
+      });
+    } catch (fetchErr) {
+      if (attempt === retryDelays.length - 1) {
+        const err = new Error(fetchErr?.message || 'Gemini request timed out');
+        err.statusCode = 504;
+        throw err;
+      }
+      continue;
+    }
+
+    payload = await response.json().catch(() => null);
+    if (response.ok || (response.status !== 503 && attempt === retryDelays.length - 1)) {
+      break;
+    }
+    if (response.status !== 503) {
+      break;
+    }
+  }
+
+  return { response, payload };
+}
 
 function clampPteScore(value, min = 0, max = 90) {
   const num = Number(value);
@@ -62,21 +100,20 @@ export function maskApiKey(key = '') {
 /**
  * Returns non-secret Gemini configuration status for dashboards.
  */
-export function getGeminiProviderStatus({ apiKey = env.geminiApiKey, model = env.geminiModel } = {}) {
+export function getGeminiProviderStatus({ apiKey = env.geminiApiKey } = {}) {
   const effectiveKey = String(apiKey || env.geminiApiKey || '').trim();
-  const effectiveModel = String(model || env.geminiModel || 'gemini-3.5-flash-lite').trim();
   return {
     provider: 'google-gemini',
     configured: Boolean(effectiveKey),
     maskedKey: maskApiKey(effectiveKey),
-    model: effectiveModel,
+    model: LOCKED_GEMINI_MODEL,
     supportsAudioInput: true,
     tierMode: 'free-or-low-cost',
   };
 }
 
 /**
- * Calls Google Gemini (`gemini-2.5-flash-lite` by default) to grade Speaking audio or Writing text.
+ * Calls Google Gemini (`gemini-3.5-flash-lite` exclusively) to grade Speaking audio or Writing text.
  */
 export async function evaluateWithGemini({
   track = 'academic',
@@ -90,7 +127,6 @@ export async function evaluateWithGemini({
   audioMimeType = 'audio/webm',
   durationSeconds = 0,
   apiKeyOverride = '',
-  modelOverride = '',
 }) {
   const activeApiKey = String(apiKeyOverride || env.geminiApiKey || '').trim();
   if (!activeApiKey) {
@@ -100,17 +136,6 @@ export async function evaluateWithGemini({
     err.statusCode = 503;
     throw err;
   }
-
-  const primaryModel = String(modelOverride || env.geminiModel || 'gemini-3.5-flash-lite').trim();
-  const modelCandidates = Array.from(
-    new Set([
-      primaryModel,
-      'gemini-3.5-flash-lite',
-      'gemini-3.5-flash',
-      'gemini-3.1-flash-lite',
-      'gemini-flash-lite-latest',
-    ])
-  );
 
   const parts = [
     {
@@ -137,63 +162,30 @@ export async function evaluateWithGemini({
     });
   }
 
-  let usedModel = primaryModel;
-  let payload = null;
-  let lastError = null;
+  const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(LOCKED_GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+  const { response, payload } = await postGeminiGenerateContent(
+    endpoint,
+    {
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: skill === 'speaking' ? 2400 : 400,
+        responseMimeType: 'application/json',
+      },
+    },
+    15000
+  );
 
-  for (const candidateModel of modelCandidates) {
-    usedModel = candidateModel;
-    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
-    let response;
-    try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: skill === 'speaking' ? 2400 : 400,
-            responseMimeType: 'application/json',
-          },
-        }),
-      });
-    } catch (fetchErr) {
-      lastError = new Error(fetchErr?.message || 'Gemini request timed out');
-      lastError.statusCode = 504;
-      continue;
-    }
-
-    payload = await response.json().catch(() => null);
-    if (response.ok) {
-      lastError = null;
-      break;
-    }
-
-    const apiMessage = payload?.error?.message || `Gemini API returned HTTP ${response.status}`;
-    const isFallbackEligible =
-      response.status === 404 ||
-      response.status === 503 ||
-      /no longer available|not found for api version|not supported for generateContent|high demand|overloaded|unavailable/i.test(
-        apiMessage
-      );
-
-    if (response.status === 429) {
+  if (!response?.ok) {
+    const apiMessage = payload?.error?.message || `Gemini API returned HTTP ${response?.status || 502}`;
+    if (response?.status === 429) {
       const err = new Error('Free AI scoring rate limit reached briefly. Please retry in a few seconds.');
       err.statusCode = 429;
       throw err;
     }
-
-    lastError = new Error(apiMessage);
-    lastError.statusCode = response.status === 503 ? 503 : 502;
-    if (!isFallbackEligible) {
-      throw lastError;
-    }
-  }
-
-  if (lastError) {
-    throw lastError;
+    const err = new Error(apiMessage);
+    err.statusCode = response?.status === 503 ? 503 : 502;
+    throw err;
   }
 
   const textPart = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -230,12 +222,12 @@ export async function evaluateWithGemini({
       detectedTranscript: parsed.detectedTranscript ?? null,
       wordScores: Array.isArray(parsed.wordScores) ? parsed.wordScores : [],
     },
-    modelVersion: usedModel,
+    modelVersion: LOCKED_GEMINI_MODEL,
   };
 }
 
 /**
- * Generates real IPA + phoneme-by-phoneme pronunciation breakdown for a single clicked word.
+ * Generates real IPA + phoneme-by-phoneme pronunciation breakdown for a single clicked word using gemini-3.5-flash-lite.
  */
 export async function analyzeWordPronunciationWithGemini({
   word,
@@ -244,7 +236,6 @@ export async function analyzeWordPronunciationWithGemini({
   audioBase64 = '',
   audioMimeType = 'audio/webm',
   apiKeyOverride = '',
-  modelOverride = '',
 }) {
   const activeApiKey = String(apiKeyOverride || env.geminiApiKey || '').trim();
   if (!activeApiKey) {
@@ -252,11 +243,6 @@ export async function analyzeWordPronunciationWithGemini({
     err.statusCode = 503;
     throw err;
   }
-
-  const primaryModel = String(modelOverride || env.geminiModel || 'gemini-3.5-flash-lite').trim();
-  const modelCandidates = Array.from(
-    new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-lite-latest'])
-  );
 
   const prompt = [
     `Analyze the English pronunciation of the target word "${word}" (overall word score ~${Math.round(wordAccuracy)}%) in the context of: "${referenceText.slice(0, 350)}".`,
@@ -278,60 +264,51 @@ export async function analyzeWordPronunciationWithGemini({
     });
   }
 
-  for (const candidateModel of modelCandidates) {
-    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
-    let response;
-    try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(12000),
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 1200,
-            responseMimeType: 'application/json',
-          },
-        }),
-      });
-    } catch {
-      continue;
-    }
+  const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(LOCKED_GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+  const { response, payload } = await postGeminiGenerateContent(
+    endpoint,
+    {
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: 1200,
+        responseMimeType: 'application/json',
+      },
+    },
+    12000
+  );
 
-    const payload = await response.json().catch(() => null);
-    if (response.ok) {
-      const parsed = parseJsonResponse(payload?.candidates?.[0]?.content?.parts?.[0]?.text || '');
-      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.phonemes)) {
-        const acc = Math.round(Math.max(0, Math.min(100, Number(parsed.accuracy ?? wordAccuracy))));
-        const wrapIpa = (val) => {
-          const s = String(val || `/${word}/`).trim();
-          return s.startsWith('/') ? s : `/${s}/`;
-        };
-        return {
-          word: String(parsed.word || word),
-          accuracy: acc,
-          rating: parsed.rating || (acc >= 80 ? 'Good' : acc >= 50 ? 'Average' : 'Poor'),
-          usIpa: wrapIpa(parsed.usIpa),
-          ukIpa: wrapIpa(parsed.ukIpa || parsed.usIpa),
-          phonemes: parsed.phonemes.map((ph) => {
-            const pAcc = Math.round(Math.max(0, Math.min(100, Number(ph.accuracy ?? acc))));
-            return {
-              symbol: String(ph.symbol || '?'),
-              soundLabel: String(ph.soundLabel || 'Sound'),
-              accuracy: pAcc,
-              status: pAcc >= 80 ? 'good' : pAcc >= 50 ? 'avg' : 'bad',
-            };
-          }),
-          source: candidateModel,
-        };
-      }
+  if (response?.ok) {
+    const parsed = parseJsonResponse(payload?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.phonemes)) {
+      const acc = Math.round(Math.max(0, Math.min(100, Number(parsed.accuracy ?? wordAccuracy))));
+      const wrapIpa = (val) => {
+        const s = String(val || `/${word}/`).trim();
+        return s.startsWith('/') ? s : `/${s}/`;
+      };
+      return {
+        word: String(parsed.word || word),
+        accuracy: acc,
+        rating: parsed.rating || (acc >= 80 ? 'Good' : acc >= 50 ? 'Average' : 'Poor'),
+        usIpa: wrapIpa(parsed.usIpa),
+        ukIpa: wrapIpa(parsed.ukIpa || parsed.usIpa),
+        phonemes: parsed.phonemes.map((ph) => {
+          const pAcc = Math.round(Math.max(0, Math.min(100, Number(ph.accuracy ?? acc))));
+          return {
+            symbol: String(ph.symbol || '?'),
+            soundLabel: String(ph.soundLabel || 'Sound'),
+            accuracy: pAcc,
+            status: pAcc >= 80 ? 'good' : pAcc >= 50 ? 'avg' : 'bad',
+          };
+        }),
+        source: LOCKED_GEMINI_MODEL,
+      };
     }
-    if (response.status === 429) {
-      const err = new Error('AI rate limit reached briefly.');
-      err.statusCode = 429;
-      throw err;
-    }
+  }
+  if (response.status === 429) {
+    const err = new Error('AI rate limit reached briefly.');
+    err.statusCode = 429;
+    throw err;
   }
 
   const err = new Error('Unable to analyze word phonemes right now.');

@@ -14,7 +14,6 @@ export default function AiScoringPanel({ darkMode }) {
   const [status, setStatus] = useState(null);
   const [dailyLimitInput, setDailyLimitInput] = useState('10');
   const [apiKeyInput, setApiKeyInput] = useState('');
-  const [modelInput, setModelInput] = useState('gemini-3.5-flash-lite');
   const [samplePrompt, setSamplePrompt] = useState(
     'Some cities offer free public transportation to cut traffic congestion and carbon emissions.'
   );
@@ -33,9 +32,6 @@ export default function AiScoringPanel({ darkMode }) {
       if (data?.quota?.dailyLimit != null) {
         setDailyLimitInput(String(data.quota.dailyLimit));
       }
-      if (data?.model) {
-        setModelInput(data.model);
-      }
     } catch (err) {
       setError(err.message || 'Unable to inspect AI scoring status.');
     }
@@ -53,7 +49,7 @@ export default function AiScoringPanel({ darkMode }) {
     try {
       const updated = await saveAiScoringSettings({
         ...(apiKeyInput.trim() ? { geminiApiKey: apiKeyInput.trim() } : {}),
-        geminiModel: modelInput.trim() || 'gemini-3.5-flash-lite',
+        geminiModel: 'gemini-3.5-flash-lite',
         freeDailyLimit: Math.max(1, Number(dailyLimitInput) || 10),
       });
       setStatus(updated);
@@ -175,16 +171,13 @@ export default function AiScoringPanel({ darkMode }) {
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold mb-1 opacity-80">Model</label>
-            <select
-              value={modelInput}
-              onChange={(e) => setModelInput(e.target.value)}
-              className={inputClass}
-            >
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Cheapest)</option>
-              <option value="gemini-3.5-flash">gemini-3.5-flash</option>
-              <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
-            </select>
+            <label className="block text-[11px] font-bold mb-1 opacity-80">Model (Locked)</label>
+            <input
+              type="text"
+              readOnly
+              value="gemini-3.5-flash-lite"
+              className={`${inputClass} opacity-75 cursor-not-allowed`}
+            />
           </div>
           <div>
             <label className="block text-[11px] font-bold mb-1 opacity-80">Free User Daily Cap</label>
