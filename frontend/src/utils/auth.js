@@ -1,11 +1,142 @@
 export const USER_STORAGE_KEY = 'ninetypte_user';
 export const SUPER_ADMIN_EMAIL = 'Husnain@gmail.com';
+export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
 const SUPER_ADMIN_EMAIL_LOWER = SUPER_ADMIN_EMAIL.toLowerCase();
+const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
 const GOOGLE_GSI_SCRIPT_ID = 'ninetypte-google-gsi';
 const GOOGLE_GSI_SRC = 'https://accounts.google.com/gsi/client';
 
 let googleScriptPromise = null;
 let syncSessionPromise = null;
+let cachedSnapshotRaw;
+let cachedSnapshotUser = null;
+
+/**
+ * Returns true if the given pathname points to an auth entry route.
+ */
+export function isAuthRoutePath(pathname = '') {
+  return AUTH_PAGE_PATH_RE.test(String(pathname || '').trim());
+}
+
+/**
+ * Returns the default authenticated landing dashboard path for the user.
+ */
+export function getDashboardHomePath(user = getStoredUser()) {
+  return isSuperAdmin(user) ? '/super-dashboard' : '/dashboard';
+}
+
+/**
+ * Resolves a safe post-login redirect path, preventing redirects back to auth routes or external URLs.
+ */
+export function resolvePostAuthDestination(user, requestedLocation = null) {
+  const fallback = getDashboardHomePath(user);
+  const rawPathname =
+    typeof requestedLocation === 'string'
+      ? requestedLocation
+      : requestedLocation?.pathname || '';
+  const search = typeof requestedLocation === 'object' ? requestedLocation?.search || '' : '';
+
+  if (
+    !rawPathname ||
+    !rawPathname.startsWith('/') ||
+    rawPathname.startsWith('//') ||
+    isAuthRoutePath(rawPathname)
+  ) {
+    return fallback;
+  }
+
+  const isSuperRoute =
+    rawPathname.startsWith('/super-dashboard') || rawPathname.startsWith('/superadmin');
+  if (!isSuperAdmin(user) && isSuperRoute) {
+    return fallback;
+  }
+
+  return `${rawPathname}${search}`;
+}
+
+/**
+ * Memoized localStorage snapshot reader compatible with React's useSyncExternalStore.
+ */
+export function getAuthSnapshot() {
+  if (typeof localStorage === 'undefined') {
+    return null;
+  }
+
+  try {
+    const raw = localStorage.getItem(USER_STORAGE_KEY);
+    if (raw === cachedSnapshotRaw) {
+      return cachedSnapshotUser;
+    }
+
+    cachedSnapshotRaw = raw;
+    if (!raw) {
+      cachedSnapshotUser = null;
+      return null;
+    }
+
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !parsed.isLoggedIn) {
+      cachedSnapshotUser = null;
+      return null;
+    }
+
+    cachedSnapshotUser = parsed;
+    return parsed;
+  } catch {
+    cachedSnapshotRaw = undefined;
+    cachedSnapshotUser = null;
+    return null;
+  }
+}
+
+function notifyAuthChange() {
+  cachedSnapshotRaw = undefined;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(AUTH_CHANGE_EVENT));
+  }
+}
+
+/**
+ * Subscribes to same-tab and cross-tab auth storage changes, bfcache restores, and focus transitions.
+ */
+export function subscribeToAuthStore(callback) {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const handleStorage = (event) => {
+    if (!event?.key || event.key === USER_STORAGE_KEY) {
+      cachedSnapshotRaw = undefined;
+      callback();
+    }
+  };
+
+  const handleVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      cachedSnapshotRaw = undefined;
+      callback();
+    }
+  };
+
+  const handleGeneric = () => {
+    cachedSnapshotRaw = undefined;
+    callback();
+  };
+
+  window.addEventListener(AUTH_CHANGE_EVENT, handleGeneric);
+  window.addEventListener('storage', handleStorage);
+  window.addEventListener('pageshow', handleGeneric);
+  window.addEventListener('focus', handleGeneric);
+  document.addEventListener('visibilitychange', handleVisibility);
+
+  return () => {
+    window.removeEventListener(AUTH_CHANGE_EVENT, handleGeneric);
+    window.removeEventListener('storage', handleStorage);
+    window.removeEventListener('pageshow', handleGeneric);
+    window.removeEventListener('focus', handleGeneric);
+    document.removeEventListener('visibilitychange', handleVisibility);
+  };
+}
 
 /**
  * Returns the currently signed-in user session object from localStorage, or null.
@@ -45,9 +176,9 @@ export function isSuperAdmin(user = getStoredUser()) {
 }
 
 /**
- * Saves an authenticated user & JWT token cleanly to localStorage.
+ * Saves an authenticated user & JWT token cleanly to localStorage and notifies subscribers.
  */
-export function persistUserSession(user, token = null) {
+export function persistUserSession(user, token = null, { cookieAuthenticated = false } = {}) {
   if (!user || typeof user !== 'object') return null;
   const previous = getStoredUser();
   const normalizedRole =
@@ -57,27 +188,37 @@ export function persistUserSession(user, token = null) {
         ? 'student'
         : user.role || 'student';
 
+  const resolvedToken = token || previous?.token || null;
+  const isCookieSession = Boolean(cookieAuthenticated || (!resolvedToken && previous?.cookieAuthenticated));
+
   const sessionPayload = {
     ...user,
     role: normalizedRole,
-    token: token || previous?.token || null,
+    token: resolvedToken,
+    ...(isCookieSession ? { cookieAuthenticated: true } : {}),
     isLoggedIn: true,
     loginTime: new Date().toISOString(),
   };
 
   localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(sessionPayload));
+  notifyAuthChange();
   return sessionPayload;
+}
+
+function clearLocalStoredUser() {
+  try {
+    localStorage.removeItem(USER_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+  notifyAuthChange();
 }
 
 /**
  * Clears the local auth session immediately and notifies the backend to clear the HTTP cookie.
  */
 export function clearUserSession() {
-  try {
-    localStorage.removeItem(USER_STORAGE_KEY);
-  } catch {
-    // Ignore storage access errors
-  }
+  clearLocalStoredUser();
 
   if (typeof fetch === 'function') {
     fetch('/api/auth/logout', {
@@ -283,36 +424,71 @@ export async function requestPasswordResetEmail(email) {
  * Syncs an existing client session against MySQL (`/api/auth/me`) without triggering
  * unauthenticated 401 errors for anonymous visitors or duplicate StrictMode calls.
  */
-export async function syncAuthSessionWithServer() {
-  const existing = getStoredUser();
-  if (!existing) return null;
-
-  // Clear legacy pre-database localStorage sessions cleanly without spurious 401 requests
-  if (!existing.token) {
-    clearUserSession();
-    return null;
-  }
-
-  if (syncSessionPromise) {
+/**
+ * Verifies the active session against GET /api/auth/session, recovering cookie-backed sessions
+ * when localStorage was cleared and evicting forged/expired localStorage sessions.
+ */
+export async function restoreOrVerifySession({ force = false } = {}) {
+  if (typeof window === 'undefined') return null;
+  if (!force && syncSessionPromise) {
     return syncSessionPromise;
   }
 
-  syncSessionPromise = apiFetchJson('/api/auth/me', { method: 'GET' })
+  const run = apiFetchJson('/api/auth/session', {
+    method: 'GET',
+    cache: 'no-store',
+  })
     .then((result) => {
-      if (result.status === 401) {
-        clearUserSession();
-        return null;
+      const existing = getStoredUser();
+
+      if (!result.ok || !result.data) {
+        return existing;
       }
-      if (result.ok && result.data?.user) {
-        return persistUserSession(result.data.user, existing.token);
+
+      if (result.data.authenticated && result.data.user) {
+        const serverUser = result.data.user;
+        const expectedRole =
+          String(serverUser.email || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL_LOWER
+            ? 'superadmin'
+            : serverUser.role === 'superadmin'
+              ? 'student'
+              : serverUser.role || 'student';
+
+        const isAlreadySynced =
+          existing &&
+          existing.id === serverUser.id &&
+          existing.email === serverUser.email &&
+          existing.name === serverUser.name &&
+          existing.role === expectedRole &&
+          existing.plan === serverUser.plan &&
+          Boolean(existing.token || existing.cookieAuthenticated);
+
+        if (isAlreadySynced) {
+          return existing;
+        }
+
+        return persistUserSession(serverUser, existing?.token || null, {
+          cookieAuthenticated: !existing?.token,
+        });
       }
-      return existing;
+
+      if (existing) {
+        clearLocalStoredUser();
+      }
+      return null;
     })
     .finally(() => {
-      syncSessionPromise = null;
+      if (syncSessionPromise === run) {
+        syncSessionPromise = null;
+      }
     });
 
-  return syncSessionPromise;
+  syncSessionPromise = run;
+  return run;
+}
+
+export async function syncAuthSessionWithServer() {
+  return restoreOrVerifySession();
 }
 
 /**

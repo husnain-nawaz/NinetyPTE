@@ -5,6 +5,9 @@ import cors from 'cors';
 import express from 'express';
 import { env } from './config/env.js';
 import apiRouter from './modules/index.js';
+import { extractTokenFromRequest } from './modules/auth/auth.middleware.js';
+import { findUserById } from './modules/auth/auth.model.js';
+import { AUTH_COOKIE_NAME, verifyAuthToken } from './modules/auth/auth.service.js';
 import { errorHandler, notFoundHandler } from './shared/errorHandler.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -72,6 +75,33 @@ app.use((req, res, next) => {
   const resolved = getStaticMiddleware();
   if (!resolved) return next();
   return resolved.middleware(req, res, next);
+});
+
+const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
+
+// Prevent already-authenticated users from reaching auth pages by any direct URL, link, or reload
+app.get(AUTH_PAGE_PATH_RE, async (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Vary', 'Cookie');
+
+  const token = extractTokenFromRequest(req);
+  if (token) {
+    try {
+      const claims = await verifyAuthToken(token);
+      const userId = claims?.sub ?? claims?.id;
+      const user = userId ? await findUserById(userId) : null;
+      if (user) {
+        const destination = user.role === 'superadmin' ? '/super-dashboard' : '/dashboard';
+        return res.redirect(302, destination);
+      }
+      res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+    } catch {
+      res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+    }
+  }
+
+  return next();
 });
 
 app.get('*', (req, res, next) => {

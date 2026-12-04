@@ -6,6 +6,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
       try {
+        if (/^\/(?:login|signin|signup|register)\/?$/i.test(window.location.pathname)) {
+          var rawUser = localStorage.getItem('ninetypte_user');
+          if (rawUser) {
+            var parsedUser = JSON.parse(rawUser);
+            if (
+              parsedUser &&
+              typeof parsedUser === 'object' &&
+              parsedUser.isLoggedIn &&
+              (parsedUser.token || parsedUser.cookieAuthenticated)
+            ) {
+              var email =
+                typeof parsedUser.email === 'string' ? parsedUser.email.trim().toLowerCase() : '';
+              var target =
+                parsedUser.role === 'superadmin' && email === 'husnain@gmail.com'
+                  ? '/super-dashboard'
+                  : '/dashboard';
+              window.location.replace(target);
+            }
+          }
+        }
         if (localStorage.getItem('ninetypte_portal_dark') === 'true') {
           document.documentElement.classList.add('dark');
           document.documentElement.style.colorScheme = 'dark';

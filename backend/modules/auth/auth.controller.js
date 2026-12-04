@@ -219,6 +219,34 @@ export const getCurrentUser = asyncHandler(async (req, res) => {
 });
 
 /**
+ * GET /api/auth/session — non-erroring session probe so guests never receive a 401
+ * while authenticated users holding an HttpOnly cookie can recover client state.
+ */
+export const getSessionStatus = asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Vary', 'Cookie');
+
+  if (!req.user) {
+    return sendSuccess(
+      res,
+      { authenticated: false, user: null, redirectPath: null },
+      'No active session'
+    );
+  }
+
+  return sendSuccess(
+    res,
+    {
+      authenticated: true,
+      user: req.user,
+      redirectPath: resolveRedirectPath(req.user),
+    },
+    'Active session verified'
+  );
+});
+
+/**
  * POST /api/auth/logout — clears the auth session cookie.
  */
 export const logoutUser = asyncHandler(async (_req, res) => {

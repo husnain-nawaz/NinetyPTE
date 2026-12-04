@@ -1,22 +1,25 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { 
   FileCheck2, 
   Sparkles, 
   HelpCircle
 } from 'lucide-react';
 import LanguageDropdown from '../components/navbar/LanguageDropdown';
+import { useStoredAuthUser } from '../hooks/useStoredAuthUser';
 import {
   authenticateUser,
   fetchAuthConfig,
   loadGoogleIdentityScript,
   requestPasswordResetEmail,
+  resolvePostAuthDestination,
   startGoogleDirectLogin,
 } from '../utils/auth';
 
 export default function AuthPage({ initialMode = 'signin' }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const activeUser = useStoredAuthUser();
   const [mode, setMode] = useState(initialMode); // 'signin' | 'signup'
   
   // Form states
@@ -59,21 +62,9 @@ export default function AuthPage({ initialMode = 'signin' }) {
   }, []);
 
   const completeAuthSuccess = (result) => {
+    const destination = resolvePostAuthDestination(result.user, location.state?.from);
     setSubmitted(true);
-    setTimeout(() => {
-      setSubmitted(false);
-      const requestedFrom = location.state?.from?.pathname;
-      const isSuperRoute =
-        requestedFrom?.startsWith('/super-dashboard') ||
-        requestedFrom?.startsWith('/superadmin');
-      const destination =
-        result.user.role === 'superadmin'
-          ? requestedFrom || result.redirectPath
-          : isSuperRoute
-            ? result.redirectPath
-            : requestedFrom || result.redirectPath;
-      navigate(destination);
-    }, 900);
+    navigate(destination, { replace: true });
   };
 
   const handleSubmit = async (e) => {
@@ -149,6 +140,15 @@ export default function AuthPage({ initialMode = 'signin' }) {
   };
 
   const isSignUp = mode === 'signup';
+
+  if (activeUser) {
+    return (
+      <Navigate
+        to={resolvePostAuthDestination(activeUser, location.state?.from)}
+        replace
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white text-slate-800 font-sans flex flex-col justify-between selection:bg-cyan-500 selection:text-white">

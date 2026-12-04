@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { syncAuthSessionWithServer } from './utils/auth';
+import { isAuthRoutePath, restoreOrVerifySession } from './utils/auth';
+import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
 import ScrollToTop from './components/common/ScrollToTop';
 import Navbar from './components/navbar/Navbar';
 import Footer from './components/landing/Footer';
@@ -77,7 +78,7 @@ import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
 
 function AppContent() {
   const location = useLocation();
-  const isAuthPage = ['/login', '/signin', '/signup', '/register'].includes(location.pathname);
+  const isAuthPage = isAuthRoutePath(location.pathname);
   const isLegalPage = [
     '/disclaimer', 
     '/v1/disclaimer', 
@@ -942,10 +943,38 @@ function AppContent() {
           <Route path="/privacy" element={<DisclaimerPage pageType="privacy" />} />
           <Route path="/refund-policy" element={<DisclaimerPage pageType="refund" />} />
           <Route path="/refund-cancellation" element={<DisclaimerPage pageType="refund" />} />
-          <Route path="/login" element={<AuthPage initialMode="signin" />} />
-          <Route path="/signin" element={<AuthPage initialMode="signin" />} />
-          <Route path="/signup" element={<AuthPage initialMode="signup" />} />
-          <Route path="/register" element={<AuthPage initialMode="signup" />} />
+          <Route
+            path="/login"
+            element={
+              <GuestOnlyRoute>
+                <AuthPage initialMode="signin" />
+              </GuestOnlyRoute>
+            }
+          />
+          <Route
+            path="/signin"
+            element={
+              <GuestOnlyRoute>
+                <AuthPage initialMode="signin" />
+              </GuestOnlyRoute>
+            }
+          />
+          <Route
+            path="/signup"
+            element={
+              <GuestOnlyRoute>
+                <AuthPage initialMode="signup" />
+              </GuestOnlyRoute>
+            }
+          />
+          <Route
+            path="/register"
+            element={
+              <GuestOnlyRoute>
+                <AuthPage initialMode="signup" />
+              </GuestOnlyRoute>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
@@ -963,7 +992,7 @@ function AppContent() {
 
 export default function App() {
   useEffect(() => {
-    syncAuthSessionWithServer();
+    restoreOrVerifySession();
   }, []);
 
   return (

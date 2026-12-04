@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { getStoredUser, isSuperAdmin } from '../frontend/src/utils/auth';
+import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
+import { isSuperAdmin, restoreOrVerifySession } from '../frontend/src/utils/auth';
 import { PortalLoadGate } from '../PTEDashboard/shared/CyanBarsLoader';
 
 /**
@@ -8,7 +10,12 @@ import { PortalLoadGate } from '../PTEDashboard/shared/CyanBarsLoader';
  */
 export default function SuperAdminRoute({ children }) {
   const location = useLocation();
-  const user = getStoredUser();
+  const user = useStoredAuthUser();
+
+  useEffect(() => {
+    if (!user) return;
+    restoreOrVerifySession();
+  }, [user]);
 
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
