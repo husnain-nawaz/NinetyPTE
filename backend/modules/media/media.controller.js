@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
   ensureMediaTables,
@@ -6,6 +7,7 @@ import {
   registerMediaAsset,
   saveUploadedMediaBlob,
 } from './media.model.js';
+import { resolveStoredVoiceFile } from './voiceStorage.service.js';
 
 export const getUserMediaList = asyncHandler(async (req, res) => {
   await ensureMediaTables();
@@ -67,4 +69,46 @@ export const streamMediaBlob = asyncHandler(async (req, res) => {
 
   res.setHeader('Content-Length', total);
   return res.send(buffer);
+});
+
+/**
+ * GET /api/media/voice/:assetKey — streams stored voice recording from Hostinger disk
+ * with HTTP 206 byte-range support so playback scrubbing works smoothly.
+ */
+export const streamVoiceStorageFile = asyncHandler(async (req, res) => {
+  const { assetKey } = req.params;
+  if (!/^[a-z0-9_-]{6,96}$/i.test(String(assetKey || ''))) {
+    return sendError(res, 'Invalid voice asset key.', 400);
+  }
+
+  const found = await resolveStoredVoiceFile(assetKey);
+  if (!found) {
+    return sendError(res, 'Recorded voice file not found.', 404);
+  }
+
+  const { meta, fullPath } = found;
+  const stat = await fs.promises.stat(fullPath);
+  const total = stat.size;
+  const rangeHeader = req.headers.range;
+
+  res.setHeader('Content-Type', meta.mimeType || 'audio/webm');
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+
+  if (rangeHeader) {
+    const match = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
+    if (match) {
+      const start = Number(match[1]);
+      const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+      if (start < total && end >= start) {
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+        res.setHeader('Content-Length', end - start + 1);
+        return fs.createReadStream(fullPath, { start, end }).pipe(res);
+      }
+    }
+  }
+
+  res.setHeader('Content-Length', total);
+  return fs.createReadStream(fullPath).pipe(res);
 });

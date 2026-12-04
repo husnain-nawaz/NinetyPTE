@@ -11,14 +11,52 @@ function classifyAccuracy(accuracy) {
 }
 
 /**
+ * Computes Longest Common Subsequence matches between normalized reference passage tokens
+ * and spoken transcript tokens so off-script gibberish cannot falsely turn passage words green.
+ */
+function computeOrderedMatchedIndices(refNorms, spokenNorms) {
+  const n = refNorms.length;
+  const m = spokenNorms.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      if (refNorms[i] && refNorms[i] === spokenNorms[j]) {
+        dp[i][j] = 1 + dp[i + 1][j + 1];
+      } else {
+        dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+  }
+
+  const matchedRefIndices = new Set();
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (refNorms[i] && refNorms[i] === spokenNorms[j]) {
+      matchedRefIndices.add(i);
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      i += 1;
+    } else {
+      j += 1;
+    }
+  }
+
+  return matchedRefIndices;
+}
+
+/**
  * Aligns reference passage tokens against Gemini's heard transcript and word accuracies,
- * producing exact color-coded `speechTokens` and `wordStats` for the AI Score modal.
+ * returning color-coded `speechTokens`, honest `wordStats`, and `coverageRatio`.
  */
 export function buildSpeechTokensAndStats({
   referenceText = '',
   detectedTranscript = '',
   modelWordScores = [],
   overallScore = 0,
+  pronunciationScore = 0,
   isSilent = false,
 }) {
   const refTokens = String(referenceText || '')
@@ -30,10 +68,10 @@ export function buildSpeechTokensAndStats({
     return {
       speechTokens: [],
       wordStats: { good: 0, avg: 0, bad: 0, total: 0 },
+      coverageRatio: 0,
     };
   }
 
-  // Silence or empty attempt marks all reference words as missed (0%)
   if (isSilent || Number(overallScore) <= 0) {
     const speechTokens = refTokens.map((text, index) => ({
       index,
@@ -44,42 +82,47 @@ export function buildSpeechTokensAndStats({
     return {
       speechTokens,
       wordStats: { good: 0, avg: 0, bad: refTokens.length, total: refTokens.length },
+      coverageRatio: 0,
     };
   }
 
-  const normalizedModelScores = Array.isArray(modelWordScores) ? modelWordScores : [];
+  const refNorms = refTokens.map(normalizeToken);
   const detectedWords = String(detectedTranscript || '')
     .trim()
     .split(/\s+/)
     .map(normalizeToken)
     .filter(Boolean);
-  const detectedQueue = [...detectedWords];
+
+  const hasTranscript = detectedWords.length > 0;
+  const matchedIndices = hasTranscript
+    ? computeOrderedMatchedIndices(refNorms, detectedWords)
+    : null;
+  const normalizedModelScores = Array.isArray(modelWordScores) ? modelWordScores : [];
 
   let good = 0;
   let avg = 0;
   let bad = 0;
 
   const speechTokens = refTokens.map((rawWord, index) => {
-    const cleanRef = normalizeToken(rawWord);
-    const modelEntry =
-      normalizedModelScores[index] &&
-      (!modelEntryMatches(normalizedModelScores[index], cleanRef)
-        ? normalizedModelScores.find((m) => normalizeToken(m?.word || m?.w) === cleanRef)
-        : normalizedModelScores[index]);
+    const cleanRef = refNorms[index];
+    const inOrderedSpeech = hasTranscript ? matchedIndices.has(index) : true;
+    const modelEntry = normalizedModelScores[index];
+    const modelMatchesWord =
+      modelEntry &&
+      normalizeToken(modelEntry?.word || modelEntry?.w || cleanRef) === cleanRef;
 
-    let accuracy = null;
-    if (modelEntry && Number.isFinite(Number(modelEntry.accuracy ?? modelEntry.a))) {
+    let accuracy = 0;
+
+    if (hasTranscript && !inOrderedSpeech) {
+      // Skipped, omitted, or substituted word must ALWAYS be flagged missed/bad (red)
+      const nearHit = detectedWords.includes(cleanRef);
+      accuracy = nearHit ? 42 : 12;
+    } else if (modelMatchesWord && Number.isFinite(Number(modelEntry.accuracy ?? modelEntry.a))) {
       accuracy = Math.round(Math.max(0, Math.min(100, Number(modelEntry.accuracy ?? modelEntry.a))));
-    } else if (detectedWords.length > 0 && cleanRef) {
-      const hitIdx = detectedQueue.indexOf(cleanRef);
-      if (hitIdx !== -1 && hitIdx <= 6) {
-        detectedQueue.splice(hitIdx, 1);
-        accuracy = Math.max(72, Math.min(98, Math.round(Number(overallScore) + 8)));
-      } else if (detectedWords.includes(cleanRef)) {
-        accuracy = 68;
-      } else {
-        accuracy = 22;
-      }
+      if (hasTranscript && accuracy < 35) accuracy = 55;
+    } else if (hasTranscript && inOrderedSpeech) {
+      const basePron = Number(pronunciationScore) || Number(overallScore) || 70;
+      accuracy = Math.round(Math.max(45, Math.min(96, basePron)));
     } else {
       accuracy = Math.round(Math.max(0, Math.min(100, Number(overallScore))));
     }
@@ -97,18 +140,61 @@ export function buildSpeechTokensAndStats({
     };
   });
 
+  const coverageRatio = hasTranscript
+    ? Number((matchedIndices.size / refTokens.length).toFixed(3))
+    : Math.min(1, (good + avg * 0.6) / refTokens.length);
+
   return {
     speechTokens,
     wordStats: { good, avg, bad, total: refTokens.length },
+    coverageRatio,
   };
 }
 
-function modelEntryMatches(entry, cleanRef) {
-  return normalizeToken(entry?.word || entry?.w || '') === cleanRef;
+/**
+ * Calibrates Read Aloud scores against strict passage coverage so off-script speech
+ * or heavily skipped passages cannot inflate Content/Overall scores.
+ */
+export function calibrateSpeakingScoresWithCoverage({
+  skill,
+  taskSlug,
+  evaluated,
+  detectedTranscript = '',
+  coverageRatio = 1,
+}) {
+  if (skill !== 'speaking' || taskSlug !== 'read-aloud') return evaluated;
+  const wordsSpoken = String(detectedTranscript || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+  if (wordsSpoken === 0) {
+    return {
+      ...evaluated,
+      overallScore: 0,
+      contentScore: 0,
+      pronunciationScore: 0,
+      fluencyScore: 0,
+    };
+  }
+
+  const maxStrictContent = Math.round(coverageRatio * 90);
+  const contentScore = Math.min(evaluated.contentScore ?? maxStrictContent, Math.max(10, maxStrictContent));
+  const pronunciationScore = evaluated.pronunciationScore ?? evaluated.overallScore;
+  const fluencyScore = evaluated.fluencyScore ?? evaluated.overallScore;
+  const calibratedOverall = Math.round(
+    contentScore * 0.4 + pronunciationScore * 0.3 + fluencyScore * 0.3
+  );
+
+  return {
+    ...evaluated,
+    contentScore,
+    overallScore: Math.min(evaluated.overallScore, Math.max(10, calibratedOverall + 6)),
+  };
 }
 
 /**
- * Fallback deterministic phoneme map used only if AI word-detail endpoint is unavailable.
+ * Fallback deterministic phoneme map used only if AI word-detail endpoint fails.
  */
 export function buildFallbackWordDetail(word = '', accuracy = 65) {
   const clean = normalizeToken(word) || String(word || '').trim() || 'word';

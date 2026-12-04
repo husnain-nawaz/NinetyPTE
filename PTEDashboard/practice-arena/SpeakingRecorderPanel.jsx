@@ -9,17 +9,13 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
+import RealtimeWaveformCanvas from '../shared/history/RealtimeWaveformCanvas';
 
 const VOICE_OPTIONS = [
   { id: 'female-in', label: 'Female (IN)', lang: 'en-IN', pitch: 1.08 },
   { id: 'male-au', label: 'Male (AU)', lang: 'en-AU', pitch: 0.92 },
   { id: 'male-us', label: 'Male (US)', lang: 'en-US', pitch: 0.9 },
   { id: 'female-uk', label: 'Female (UK)', lang: 'en-GB', pitch: 1.1 },
-];
-
-const WAVEFORM_BARS = [
-  4, 4, 6, 12, 22, 18, 28, 36, 20, 44, 52, 26, 38, 16, 12, 8, 18, 26, 20, 32,
-  40, 24, 34, 18, 28, 16, 22, 30, 14, 10, 16, 20, 12, 8, 6, 4, 4, 4,
 ];
 
 function formatTimer(sec) {
@@ -41,6 +37,10 @@ export default function SpeakingRecorderPanel({
   prepSecondsLeft,
   recordElapsed,
   recordedAudioUrl = '',
+  recordedAudioBlob = null,
+  recordedWaveformBars = null,
+  recordedIsSilent = false,
+  liveWaveformSamples = [],
   totalRecordSeconds = 35,
   onStartRecording,
   onStopRecording,
@@ -49,6 +49,8 @@ export default function SpeakingRecorderPanel({
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
   const [promptPlaying, setPromptPlaying] = useState(false);
   const [playbackPlaying, setPlaybackPlaying] = useState(false);
+  const [playbackCurrent, setPlaybackCurrent] = useState(0);
+  const [playbackDuration, setPlaybackDuration] = useState(0);
   const [volumePct, setVolumePct] = useState(85);
   const [difficultyInfoOpen, setDifficultyInfoOpen] = useState(false);
   const promptAudioElRef = useRef(null);
@@ -117,6 +119,18 @@ export default function SpeakingRecorderPanel({
   };
 
   const handleDownloadRecording = () => {
+    if (recordedAudioBlob) {
+      const url = URL.createObjectURL(recordedAudioBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${taskMeta.code}-${activeQuestion.id}-voice.webm`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      return;
+    }
+
     const content = [
       `NinetyPTE Practice Recording Summary`,
       `Task: ${taskMeta.title} (${taskMeta.code})`,
@@ -298,38 +312,58 @@ export default function SpeakingRecorderPanel({
         </div>
       )}
 
-      {/* Recorder Box: Idle / Recording vs Post-Record Waveform Player */}
+      {/* Recorder Box: Idle / Live Mic Recording vs Real Post-Record Waveform Player */}
       {recorderState === 'recorded' ? (
         <div className="rounded-xl border border-[#8ce2dc] bg-white overflow-hidden">
-          <div className="h-24 px-5 flex items-center justify-center gap-1.5 border-b border-[#ccf0ed]">
-            {WAVEFORM_BARS.map((height, idx) => (
-              <span
-                key={idx}
-                className={`w-1 rounded-full transition-colors ${
-                  playbackPlaying && idx < 22 ? 'bg-[#1db3a8]' : 'bg-slate-300'
-                }`}
-                style={{ height: `${height}px` }}
-              />
-            ))}
+          <div className="px-4 py-2 border-b border-[#ccf0ed]">
+            <RealtimeWaveformCanvas
+              samples={recordedWaveformBars}
+              progressRatio={playbackDuration > 0 ? Math.min(1, playbackCurrent / playbackDuration) : 0}
+              isSilent={recordedIsSilent}
+              height={84}
+              activeColor="#24b9ae"
+              idleColor="#b5b9c2"
+              onSeekRatio={
+                recordedAudioUrl && playbackDuration > 0
+                  ? (ratio) => {
+                      if (!playbackAudioElRef.current) return;
+                      const nextSec = ratio * playbackDuration;
+                      playbackAudioElRef.current.currentTime = nextSec;
+                      setPlaybackCurrent(nextSec);
+                    }
+                  : null
+              }
+            />
           </div>
 
           <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            {recordedAudioUrl && (
-              <audio
-                ref={playbackAudioElRef}
-                src={recordedAudioUrl}
-                onEnded={() => setPlaybackPlaying(false)}
-                className="hidden"
-              />
-            )}
-            <button
-              type="button"
-              onClick={handleToggleRecordedPlayback}
-              aria-label={playbackPlaying ? 'Pause recorded audio' : 'Play recorded audio'}
-              className="w-7 h-7 rounded-full bg-[#45d0c7] hover:bg-[#2bb4ab] text-white flex items-center justify-center transition cursor-pointer"
-            >
-              {playbackPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-            </button>
+            <div className="flex items-center gap-2.5">
+              {recordedAudioUrl && (
+                <audio
+                  ref={playbackAudioElRef}
+                  src={recordedAudioUrl}
+                  preload="metadata"
+                  onLoadedMetadata={(e) => setPlaybackDuration(e.currentTarget.duration || 0)}
+                  onTimeUpdate={(e) => setPlaybackCurrent(e.currentTarget.currentTime || 0)}
+                  onEnded={() => {
+                    setPlaybackPlaying(false);
+                    setPlaybackCurrent(0);
+                  }}
+                  className="hidden"
+                />
+              )}
+              <button
+                type="button"
+                onClick={handleToggleRecordedPlayback}
+                aria-label={playbackPlaying ? 'Pause recorded audio' : 'Play recorded audio'}
+                className="w-7 h-7 rounded-full bg-[#45d0c7] hover:bg-[#2bb4ab] text-white flex items-center justify-center transition cursor-pointer"
+              >
+                {playbackPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+              </button>
+              <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                {formatTimer(playbackCurrent)} / {formatTimer(playbackDuration || recordElapsed)}
+              </span>
+            </div>
 
             <div className="flex items-center gap-3">
               <button
@@ -360,6 +394,18 @@ export default function SpeakingRecorderPanel({
           <p className="text-center text-xs font-bold text-slate-700">
             {recorderState === 'recording' ? 'Click to Stop' : 'Click to Start'}
           </p>
+
+          {recorderState === 'recording' && liveWaveformSamples.length > 0 && (
+            <div className="rounded-lg bg-white/80 border border-[#f5d8ca] px-3 py-1">
+              <RealtimeWaveformCanvas
+                samples={liveWaveformSamples}
+                progressRatio={1}
+                height={42}
+                activeColor="#eb8c44"
+                idleColor="#eb8c44"
+              />
+            </div>
+          )}
 
           <div className="flex items-center gap-3">
             <button

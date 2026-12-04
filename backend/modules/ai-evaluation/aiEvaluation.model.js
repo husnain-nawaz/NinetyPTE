@@ -25,6 +25,7 @@ export async function ensureAiEvaluationTables() {
       grammar_score DECIMAL(5,2) NULL,
       spelling_score DECIMAL(5,2) NULL,
       vocabulary_score DECIMAL(5,2) NULL,
+      recording_url VARCHAR(512) NULL,
       feedback_summary TEXT NULL,
       breakdown_json LONGTEXT NULL,
       model_version VARCHAR(48) NOT NULL DEFAULT 'ninetypte-v1',
@@ -32,6 +33,11 @@ export async function ensureAiEvaluationTables() {
       KEY idx_ai_eval_user (user_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+
+  const [recCols] = await pool.query("SHOW COLUMNS FROM ai_evaluations LIKE 'recording_url'");
+  if (!recCols.length) {
+    await pool.query('ALTER TABLE ai_evaluations ADD COLUMN recording_url VARCHAR(512) NULL AFTER vocabulary_score');
+  }
 
   const adminPool = getAdminPool();
   await adminPool.query(`
@@ -95,7 +101,8 @@ export async function listUserAiEvaluations(userId) {
             task_slug AS taskSlug, overall_score AS overallScore, content_score AS contentScore,
             pronunciation_score AS pronunciationScore, fluency_score AS fluencyScore,
             grammar_score AS grammarScore, spelling_score AS spellingScore,
-            vocabulary_score AS vocabularyScore, feedback_summary AS feedbackSummary,
+            vocabulary_score AS vocabularyScore, recording_url AS recordingUrl,
+            feedback_summary AS feedbackSummary,
             breakdown_json AS breakdown, model_version AS modelVersion, created_at AS createdAt
      FROM ai_evaluations WHERE user_id = ? ORDER BY id DESC LIMIT 100`,
     [userId]
@@ -119,8 +126,8 @@ export async function countTodayUserAiEvaluations(userId) {
 export async function saveAiEvaluation(userId, payload) {
   const pool = getAiPool();
   const [res] = await pool.query(
-    `INSERT INTO ai_evaluations (user_id, source_type, source_ref_id, track, skill, task_slug, overall_score, content_score, pronunciation_score, fluency_score, grammar_score, spelling_score, vocabulary_score, feedback_summary, breakdown_json, model_version)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO ai_evaluations (user_id, source_type, source_ref_id, track, skill, task_slug, overall_score, content_score, pronunciation_score, fluency_score, grammar_score, spelling_score, vocabulary_score, recording_url, feedback_summary, breakdown_json, model_version)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       userId,
       payload.sourceType || 'practice',
@@ -135,6 +142,7 @@ export async function saveAiEvaluation(userId, payload) {
       payload.grammarScore ?? null,
       payload.spellingScore ?? null,
       payload.vocabularyScore ?? null,
+      payload.recordingUrl || null,
       payload.feedbackSummary || null,
       payload.breakdown ? serializeJsonParam(payload.breakdown, null) : null,
       payload.modelVersion || 'ninetypte-v1',

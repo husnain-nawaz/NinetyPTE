@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js';
+import { saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
   countTodayUserAiEvaluations,
@@ -20,6 +21,7 @@ import {
 import {
   buildFallbackWordDetail,
   buildSpeechTokensAndStats,
+  calibrateSpeakingScoresWithCoverage,
 } from './scorers/speechWordAnalyzer.js';
 
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
@@ -76,6 +78,16 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const response = body.response || {};
 
   let evaluated = null;
+  let storedVoice = null;
+
+  if (skill === 'speaking' && response.audioBase64) {
+    storedVoice = await saveUserVoiceAttemptFile(user.id, {
+      audioBase64: response.audioBase64,
+      mimeType: response.audioMimeType || 'audio/webm',
+      durationSeconds: response.durationSeconds || 0,
+      transcriptText: promptText.slice(0, 500),
+    }).catch(() => null);
+  }
 
   if (!requiresAiModel(skill, taskSlug)) {
     evaluated = evaluateObjectiveAttempt({
@@ -148,24 +160,37 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       evaluated.usedAiQuota = true;
     }
 
-    // Build real word-by-word tokens + stats for Speaking tasks
+    // Build strict word-by-word tokens + stats for Speaking tasks
     if (skill === 'speaking') {
       const refForAlignment = transcriptText || promptText;
-      const { speechTokens, wordStats } = buildSpeechTokensAndStats({
+      const { speechTokens, wordStats, coverageRatio } = buildSpeechTokensAndStats({
         referenceText: refForAlignment,
         detectedTranscript: evaluated.breakdown?.detectedTranscript || '',
         modelWordScores: evaluated.breakdown?.wordScores || [],
         overallScore: evaluated.overallScore,
+        pronunciationScore: evaluated.pronunciationScore,
         isSilent: Boolean(response.isSilent) || evaluated.overallScore <= 0,
       });
+
+      evaluated = calibrateSpeakingScoresWithCoverage({
+        skill,
+        taskSlug,
+        evaluated,
+        detectedTranscript: evaluated.breakdown?.detectedTranscript || '',
+        coverageRatio,
+      });
+
       evaluated.breakdown = {
         ...evaluated.breakdown,
         speechTokens,
         wordStats,
+        coverageRatio,
+        waveformBars: Array.isArray(response.waveformBars) ? response.waveformBars.slice(0, 180) : null,
       };
     }
   }
 
+  const recordingUrl = storedVoice?.fileUrl || null;
   const saved = await saveAiEvaluation(user.id, {
     sourceType,
     sourceRefId,
@@ -179,6 +204,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     grammarScore: evaluated.grammarScore,
     spellingScore: evaluated.spellingScore,
     vocabularyScore: evaluated.vocabularyScore,
+    recordingUrl,
     feedbackSummary: evaluated.feedbackSummary,
     breakdown: evaluated.breakdown,
     modelVersion: evaluated.modelVersion,
@@ -190,6 +216,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
 
   return {
     evaluationId: saved.evaluationId,
+    recordingUrl,
     track,
     skill,
     taskSlug,

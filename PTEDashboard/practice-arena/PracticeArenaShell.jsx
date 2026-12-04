@@ -69,6 +69,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [paragraphOrder, setParagraphOrder] = useState(() => taskMeta.reorderParagraphs || []);
   const [highlightedWords, setHighlightedWords] = useState([]);
   const [recordedAudioData, setRecordedAudioData] = useState(null);
+  const [liveWaveformSamples, setLiveWaveformSamples] = useState([]);
 
   const [difficultyVote, setDifficultyVote] = useState('');
   const [showAnswer, setShowAnswer] = useState(false);
@@ -122,10 +123,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     return () => clearInterval(timer);
   }, [taskMeta.skill, recorderState, micAutoStart]);
 
-  // Recording elapsed timer during active recording
+  // Recording elapsed timer & live microphone waveform meter while recording
   useEffect(() => {
     if (recorderState !== 'recording') return undefined;
-    const timer = setInterval(() => {
+    const elapsedTimer = setInterval(() => {
       setRecordElapsed((prev) => {
         if (prev + 1 >= DEFAULT_RECORD_SECONDS) {
           setRecorderState('recorded');
@@ -134,7 +135,20 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         return prev + 1;
       });
     }, 1000);
-    return () => clearInterval(timer);
+
+    const waveTimer = setInterval(() => {
+      const amp = voiceRecorderRef.current?.sampleLiveAmplitude?.() ?? 0.02;
+      setLiveWaveformSamples((prev) => {
+        const next = prev.length >= 100 ? prev.slice(prev.length - 99) : [...prev];
+        next.push(amp);
+        return next;
+      });
+    }, 85);
+
+    return () => {
+      clearInterval(elapsedTimer);
+      clearInterval(waveTimer);
+    };
   }, [recorderState]);
 
   // Fetch Super Admin sample questions added to Academic/Core DB for this task
@@ -188,6 +202,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           detectedTranscript: ev.breakdown?.detectedTranscript || null,
           speechTokens: Array.isArray(ev.breakdown?.speechTokens) ? ev.breakdown.speechTokens : null,
           wordStats: ev.breakdown?.wordStats || null,
+          waveformBars: Array.isArray(ev.breakdown?.waveformBars) ? ev.breakdown.waveformBars : null,
+          audioUrl: ev.recordingUrl || '',
           isSilent: overall <= 0,
           durationLabel: '00:10',
           shareToken: `eval-${ev.id}`,
@@ -221,6 +237,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     setPrepSecondsLeft(DEFAULT_PREP_SECONDS);
     setRecordElapsed(0);
     setRecordedAudioData(null);
+    setLiveWaveformSamples([]);
     setResponseText('');
     setBlankSelections({});
     setSelectedChoices([]);
@@ -264,6 +281,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       voiceRecorderRef.current = createVoiceRecorderController();
     }
     setRecordedAudioData(null);
+    setLiveWaveformSamples([]);
     setRecorderState('recording');
     setRecordElapsed(0);
     await voiceRecorderRef.current.start();
@@ -336,6 +354,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           audioMimeType: latestAudio?.mimeType || 'audio/webm',
           durationSeconds: Math.max(latestAudio?.durationSeconds || recordElapsed || 0, 0),
           isSilent: Boolean(latestAudio?.isSilent),
+          waveformBars: latestAudio?.waveformBars || null,
         },
       });
 
@@ -361,8 +380,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           ? scored.breakdown.speechTokens
           : null,
         wordStats: scored.breakdown?.wordStats || null,
-        waveformBars: latestAudio?.waveformBars || null,
-        audioUrl: latestAudio?.objectUrl || '',
+        waveformBars: latestAudio?.waveformBars || scored.breakdown?.waveformBars || null,
+        audioUrl: scored.recordingUrl || latestAudio?.objectUrl || '',
         audioBase64: latestAudio?.audioBase64 || '',
         audioMimeType: latestAudio?.mimeType || 'audio/webm',
         isSilent: Boolean(latestAudio?.isSilent) || scored.overallScore <= 0,
@@ -479,6 +498,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             prepSecondsLeft={prepSecondsLeft}
             recordElapsed={recordElapsed}
             recordedAudioUrl={recordedAudioData?.objectUrl || ''}
+            recordedAudioBlob={recordedAudioData?.blob || null}
+            recordedWaveformBars={recordedAudioData?.waveformBars || null}
+            recordedIsSilent={Boolean(recordedAudioData?.isSilent)}
+            liveWaveformSamples={liveWaveformSamples}
             totalRecordSeconds={DEFAULT_RECORD_SECONDS}
             onStartRecording={handleStartRecording}
             onStopRecording={handleStopRecording}

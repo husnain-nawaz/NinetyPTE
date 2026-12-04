@@ -22,11 +22,12 @@ function chooseSupportedMimeType() {
   return candidates.find((type) => MediaRecorder.isTypeSupported?.(type)) || '';
 }
 
-const FLAT_WAVEFORM = Array.from({ length: 42 }, () => 2);
+const SAMPLE_COUNT = 160;
+const FLAT_WAVEFORM = Array.from({ length: SAMPLE_COUNT }, () => 0.02);
 
 /**
- * Decodes recorded audio PCM samples in-browser to extract real waveform peaks
- * and detect silent/empty microphone captures cleanly before scoring.
+ * Decodes recorded Blob PCM frames into 160 normalized (0.02..1.0) mirrored waveform peaks,
+ * applying perceptual compression so even soft speech shows clear detail while silence stays flat.
  */
 async function analyzeAudioBlobWaveform(blob) {
   try {
@@ -39,24 +40,26 @@ async function analyzeAudioBlobWaveform(blob) {
       const arrayBuf = await blob.arrayBuffer();
       const decoded = await ctx.decodeAudioData(arrayBuf);
       const channel = decoded.getChannelData(0);
-      const barCount = 42;
-      const step = Math.max(1, Math.floor(channel.length / barCount));
+      const step = Math.max(1, Math.floor(channel.length / SAMPLE_COUNT));
       const bars = [];
       let globalPeak = 0;
 
-      for (let i = 0; i < barCount; i += 1) {
+      for (let i = 0; i < SAMPLE_COUNT; i += 1) {
         const start = i * step;
         const end = Math.min(channel.length, start + step);
+        const stride = Math.max(1, Math.floor((end - start) / 24));
         let maxAbs = 0;
-        for (let j = start; j < end; j += 8) {
+        for (let j = start; j < end; j += stride) {
           const val = Math.abs(channel[j]);
           if (val > maxAbs) maxAbs = val;
         }
         if (maxAbs > globalPeak) globalPeak = maxAbs;
-        bars.push(Math.max(2, Math.min(54, Math.round(maxAbs * 110))));
+        // Perceptual speech curve: soft whispers remain clearly visible, noise floor (<0.01) stays near 0.02
+        const shaped = maxAbs < 0.008 ? 0.02 : Math.min(1, Math.max(0.05, Math.pow(maxAbs * 1.6, 0.58)));
+        bars.push(Number(shaped.toFixed(3)));
       }
 
-      const isSilent = globalPeak < 0.015;
+      const isSilent = globalPeak < 0.012;
       return {
         waveformBars: isSilent ? FLAT_WAVEFORM : bars,
         peakAmplitude: Number(globalPeak.toFixed(4)),
@@ -72,15 +75,28 @@ async function analyzeAudioBlobWaveform(blob) {
 
 /**
  * Browser MediaRecorder controller capturing compressed voice (~32 kbps),
- * computing real PCM waveform bars and detecting silent recordings.
+ * providing live microphone AnalyserNode RMS levels during recording and crisp PCM peaks on stop.
  */
 export function createVoiceRecorderController() {
   let mediaStream = null;
   let recorder = null;
   let chunks = [];
   let startedAt = 0;
+  let liveCtx = null;
+  let liveAnalyser = null;
+  let liveDataBuf = null;
+
+  const cleanupLiveAnalyser = () => {
+    liveAnalyser = null;
+    liveDataBuf = null;
+    if (liveCtx) {
+      liveCtx.close().catch(() => {});
+      liveCtx = null;
+    }
+  };
 
   const cleanupStream = () => {
+    cleanupLiveAnalyser();
     if (mediaStream) {
       mediaStream.getTracks().forEach((t) => t.stop());
       mediaStream = null;
@@ -99,6 +115,21 @@ export function createVoiceRecorderController() {
 
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            liveCtx = new AudioCtx();
+            const source = liveCtx.createMediaStreamSource(mediaStream);
+            liveAnalyser = liveCtx.createAnalyser();
+            liveAnalyser.fftSize = 256;
+            source.connect(liveAnalyser);
+            liveDataBuf = new Uint8Array(liveAnalyser.frequencyBinCount);
+          }
+        } catch {
+          cleanupLiveAnalyser();
+        }
+
         const mimeType = chooseSupportedMimeType();
         const options = {
           audioBitsPerSecond: 32000,
@@ -116,6 +147,21 @@ export function createVoiceRecorderController() {
         cleanupStream();
         return { active: false };
       }
+    },
+
+    /**
+     * Returns real-time microphone amplitude (0.02..1.0) while actively recording.
+     */
+    sampleLiveAmplitude() {
+      if (!liveAnalyser || !liveDataBuf) return 0.02;
+      liveAnalyser.getByteTimeDomainData(liveDataBuf);
+      let maxDev = 0;
+      for (let i = 0; i < liveDataBuf.length; i += 1) {
+        const dev = Math.abs(liveDataBuf[i] - 128) / 128;
+        if (dev > maxDev) maxDev = dev;
+      }
+      if (maxDev < 0.01) return 0.02;
+      return Math.min(1, Math.max(0.06, Math.pow(maxDev * 1.8, 0.58)));
     },
 
     stop() {

@@ -22,10 +22,10 @@ function buildScoringPrompt({
   const trackLabel = track === 'core' ? 'PTE Core' : 'PTE Academic';
   const isSpeaking = skill === 'speaking';
   const lines = [
-    `You are an official ${trackLabel} examiner scoring a "${taskTitle || taskSlug}" (${skill}) attempt on the 0-90 PTE scale.`,
+    `You are an official ${trackLabel} examiner strictly scoring a "${taskTitle || taskSlug}" (${skill}) attempt on the 0-90 PTE scale.`,
     'Return ONLY a compact JSON object with keys:',
     isSpeaking
-      ? 'overallScore (integer 0-90, MUST be 0 if audio is silent/noise-only/unintelligible), contentScore (integer 0-90), pronunciationScore (integer 0-90), fluencyScore (integer 0-90), feedbackSummary (concise 1-2 sentence coaching tip), detectedTranscript (exact spoken words heard or "" if silent), wordScores (array of { "w": "<word>", "a": <0-100 accuracy integer> } for each word in the prompt text in order).'
+      ? 'overallScore (integer 0-90, MUST be 0 if silent/noise-only), contentScore (integer 0-90), pronunciationScore (integer 0-90), fluencyScore (integer 0-90), feedbackSummary (concise 1-2 sentence coaching tip), detectedTranscript (exact verbatim words spoken by the student WITHOUT correcting mistakes or auto-completing skipped words; "" if silent), wordScores (array aligned strictly in order for each word in the Task Prompt: { "w": "<prompt word>", "a": <0-100 pronunciation accuracy integer; 0 if omitted or wrong word spoken; 45-75 if mispronounced/hesitant; 80-98 if clear> }).'
       : 'overallScore (integer 10-90), contentScore (integer 0-90), grammarScore (integer 0-90), spellingScore (integer 0-90), vocabularyScore (integer 0-90), feedbackSummary (concise 1-2 sentence coaching tip), detectedTranscript (null).',
     '',
     promptText ? `Task Prompt:\n${promptText.slice(0, 1800)}` : '',
@@ -33,7 +33,7 @@ function buildScoringPrompt({
     durationSeconds ? `Recorded Audio Duration: ${durationSeconds}s` : '',
     responseText ? `Student Written/Spoken Response:\n${responseText.slice(0, 3500)}` : '',
     isSpeaking
-      ? 'If no intelligible words are spoken, return overallScore=0, contentScore=0, pronunciationScore=0, fluencyScore=0, detectedTranscript="", and wordScores with a=0.'
+      ? 'CRITICAL: Transcribe literally what is actually in the audio. Do NOT hallucinate prompt words the speaker skipped or replaced with off-script speech/other languages. Penalize off-script insertions, hesitations, and missed words severely.'
       : 'Score strictly: off-topic or incoherent attempts receive <= 20; strong accurate responses receive 75-90.',
   ];
   return lines.filter(Boolean).join('\n');

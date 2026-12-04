@@ -18,6 +18,7 @@ dist-ssr
 frontend/dist
 backend/dist
 backend/public
+backend/storage/
 *.local
 
 # Environment variables

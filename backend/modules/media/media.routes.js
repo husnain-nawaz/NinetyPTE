@@ -4,6 +4,7 @@ import {
   createMediaMetadata,
   getUserMediaList,
   streamMediaBlob,
+  streamVoiceStorageFile,
   uploadMediaBlob,
 } from './media.controller.js';
 
@@ -11,6 +12,7 @@ const mediaRouter = Router();
 
 mediaRouter.get('/', requireAuth, getUserMediaList);
 mediaRouter.get('/file/:assetKey', streamMediaBlob);
+mediaRouter.get('/voice/:assetKey', streamVoiceStorageFile);
 mediaRouter.post('/upload', requireSuperAdmin, uploadMediaBlob);
 mediaRouter.post('/', requireAuth, createMediaMetadata);
 

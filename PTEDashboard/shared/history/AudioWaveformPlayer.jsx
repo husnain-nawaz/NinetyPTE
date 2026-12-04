@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Pause, Play, Volume2 } from 'lucide-react';
-
-const DEFAULT_WAVEFORM_BARS = [
-  14, 24, 18, 32, 46, 28, 38, 52, 22, 44, 58, 30, 48, 26, 54, 42, 34, 56, 40, 28,
-  50, 36, 44, 22, 48, 54, 30, 40, 26, 36, 52, 28, 42, 18, 30, 46, 24, 34, 20, 16,
-];
+import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
 
 const SPEED_OPTIONS = ['0.5', '0.8', '1.0', '1.2', '1.5', '2.0'];
 
@@ -14,8 +10,8 @@ function formatSec(sec) {
 }
 
 /**
- * Interactive recording waveform & audio player supporting real recorded Blob/URL
- * playback, variable playback rates (0.5x–2.0x), and volume control.
+ * Interactive recording waveform & audio player backed by continuous mirrored canvas rendering,
+ * real stored/recorded audio playback, click-to-seek, 0.5x–2.0x speed selector, and volume control.
  */
 export default function AudioWaveformPlayer({
   audioUrl = '',
@@ -32,13 +28,6 @@ export default function AudioWaveformPlayer({
   const [audioDuration, setAudioDuration] = useState(0);
   const audioRef = useRef(null);
 
-  const bars =
-    Array.isArray(waveformBars) && waveformBars.length
-      ? waveformBars
-      : isSilent
-        ? Array.from({ length: 42 }, () => 2)
-        : DEFAULT_WAVEFORM_BARS;
-
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.playbackRate = Number(speed) || 1;
@@ -50,14 +39,6 @@ export default function AudioWaveformPlayer({
       audioRef.current.volume = Math.max(0, Math.min(1, volumePct / 100));
     }
   }, [volumePct]);
-
-  useEffect(() => {
-    if (!audioUrl && playing) {
-      const timer = setTimeout(() => setPlaying(false), 2500);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-  }, [audioUrl, playing]);
 
   const handleTogglePlay = () => {
     if (audioUrl && audioRef.current) {
@@ -74,9 +55,14 @@ export default function AudioWaveformPlayer({
     setPlaying((prev) => !prev);
   };
 
-  const progressRatio =
-    audioDuration > 0 ? Math.min(1, currentTime / audioDuration) : playing ? 0.35 : 0;
-  const activeBarLimit = Math.floor(bars.length * progressRatio);
+  const handleSeekRatio = (ratio) => {
+    if (!audioRef.current || !audioDuration) return;
+    const nextSec = ratio * audioDuration;
+    audioRef.current.currentTime = nextSec;
+    setCurrentTime(nextSec);
+  };
+
+  const progressRatio = audioDuration > 0 ? Math.min(1, currentTime / audioDuration) : 0;
 
   return (
     <div className="space-y-2.5">
@@ -84,6 +70,7 @@ export default function AudioWaveformPlayer({
         <audio
           ref={audioRef}
           src={audioUrl}
+          preload="metadata"
           onLoadedMetadata={(e) => setAudioDuration(e.currentTarget.duration || 0)}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
           onEnded={() => {
@@ -95,16 +82,16 @@ export default function AudioWaveformPlayer({
       )}
 
       {!compact && (
-        <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3 flex items-center justify-center gap-1.5 h-20 overflow-hidden relative">
-          {bars.map((h, i) => (
-            <span
-              key={i}
-              className={`w-1 rounded-full transition-colors ${
-                i < activeBarLimit ? 'bg-[#eb8c44]' : 'bg-slate-300'
-              }`}
-              style={{ height: `${Math.max(2, h)}px` }}
-            />
-          ))}
+        <div className="rounded-xl border border-slate-200/80 bg-white px-3 py-2 overflow-hidden">
+          <RealtimeWaveformCanvas
+            samples={waveformBars}
+            progressRatio={progressRatio}
+            isSilent={isSilent}
+            height={78}
+            activeColor="#24b9ae"
+            idleColor="#b5b9c2"
+            onSeekRatio={audioUrl ? handleSeekRatio : null}
+          />
         </div>
       )}
 
@@ -119,8 +106,7 @@ export default function AudioWaveformPlayer({
             {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
           </button>
           <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-            {audioUrl ? formatSec(currentTime) : playing ? '00:02' : '00:00'} /{' '}
-            {audioDuration > 0 ? formatSec(audioDuration) : durationLabel}
+            {formatSec(currentTime)} / {audioDuration > 0 ? formatSec(audioDuration) : durationLabel}
           </span>
         </div>
 
