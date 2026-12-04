@@ -48,6 +48,19 @@ export async function listUserAiEvaluations(userId) {
   return rows.map((row) => ({ ...row, breakdown: parseJsonColumn(row.breakdown, null) }));
 }
 
+export async function countTodayUserAiEvaluations(userId) {
+  const pool = getAiPool();
+  const [rows] = await pool.query(
+    `SELECT COUNT(*) AS cnt
+     FROM ai_evaluations
+     WHERE user_id = ?
+       AND model_version NOT LIKE 'deterministic%'
+       AND created_at >= UTC_DATE()`,
+    [userId]
+  );
+  return Number(rows?.[0]?.cnt || 0);
+}
+
 export async function saveAiEvaluation(userId, payload) {
   const pool = getAiPool();
   const [res] = await pool.query(

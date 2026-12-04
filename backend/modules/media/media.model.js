@@ -2,9 +2,10 @@ import crypto from 'node:crypto';
 import { getPool } from '../../config/database.js';
 
 const getMediaPool = () => getPool('media');
+const MAX_UPLOAD_BYTES = 7 * 1024 * 1024; // 7 MB limit for audio/image uploads
 
 /**
- * Ensures media asset metadata registry exists in `u340392193_npte_media`.
+ * Ensures media asset metadata and binary blob storage tables exist in `u340392193_npte_media`.
  */
 export async function ensureMediaTables() {
   const pool = getMediaPool();
@@ -22,6 +23,16 @@ export async function ensureMediaTables() {
       transcript_text LONGTEXT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       KEY idx_media_owner (owner_user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS media_blobs (
+      asset_key VARCHAR(96) NOT NULL PRIMARY KEY,
+      mime_type VARCHAR(96) NOT NULL DEFAULT 'audio/mpeg',
+      byte_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      blob_data LONGBLOB NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 }
@@ -56,5 +67,67 @@ export async function registerMediaAsset(userId, payload) {
       payload.transcriptText || null,
     ]
   );
-  return { id: res.insertId, assetKey };
+  return { id: res.insertId, assetKey, fileUrl: payload.fileUrl };
+}
+
+/**
+ * Stores a base64 audio or image binary safely inside `u340392193_npte_media`
+ * and returns a streamable `/api/media/file/:assetKey` URL.
+ */
+export async function saveUploadedMediaBlob(userId, payload = {}) {
+  const rawData = String(payload.dataBase64 || '');
+  const match = /^data:([^;]+);base64,(.+)$/i.exec(rawData);
+  const mimeType = String(payload.mimeType || match?.[1] || 'audio/mpeg').trim().slice(0, 96);
+  const base64Body = match ? match[2] : rawData;
+  const buffer = Buffer.from(base64Body, 'base64');
+
+  if (!buffer.length) {
+    const err = new Error('Uploaded file payload is empty or invalid base64.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (buffer.length > MAX_UPLOAD_BYTES) {
+    const err = new Error('Uploaded media file exceeds the 7 MB limit.');
+    err.statusCode = 413;
+    throw err;
+  }
+
+  const assetKey = `qmedia_${crypto.randomBytes(12).toString('hex')}`;
+  const fileUrl = `/api/media/file/${assetKey}`;
+  const pool = getMediaPool();
+
+  await pool.query(
+    `INSERT INTO media_blobs (asset_key, mime_type, byte_size, blob_data) VALUES (?, ?, ?, ?)`,
+    [assetKey, mimeType, buffer.length, buffer]
+  );
+
+  const meta = await registerMediaAsset(userId, {
+    assetKey,
+    purpose: payload.purpose || (mimeType.startsWith('image/') ? 'image' : 'question_audio'),
+    storageProvider: 'local',
+    fileUrl,
+    mimeType,
+    byteSize: buffer.length,
+    durationMs: payload.durationMs ?? null,
+    transcriptText: payload.transcriptText || null,
+  });
+
+  return {
+    id: meta.id,
+    assetKey,
+    fileUrl,
+    mimeType,
+    byteSize: buffer.length,
+  };
+}
+
+export async function getMediaBlobByKey(assetKey) {
+  const pool = getMediaPool();
+  const [rows] = await pool.query(
+    `SELECT asset_key AS assetKey, mime_type AS mimeType, byte_size AS byteSize, blob_data AS blobData
+     FROM media_blobs WHERE asset_key = ? LIMIT 1`,
+    [assetKey]
+  );
+  return rows?.[0] || null;
 }

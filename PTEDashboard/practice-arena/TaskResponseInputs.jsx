@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Pause, Play, Volume2 } from 'lucide-react';
 
 /**
@@ -22,10 +22,66 @@ export default function TaskResponseInputs({
   darkMode = false,
 }) {
   const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioTimeSec, setAudioTimeSec] = useState(0);
+  const [audioDurationSec, setAudioDurationSec] = useState(0);
+  const audioRef = useRef(null);
+
+  const customAnswer = activeQuestion?.modelAnswer || {};
+  const effectiveMcqOptions = Array.isArray(customAnswer.mcqOptions)
+    ? customAnswer.mcqOptions
+    : taskMeta.mcqOptions;
+  const effectiveDropdownBlanks = Array.isArray(customAnswer.answers) && taskMeta.hasDropdownBlanks
+    ? customAnswer.answers
+    : ['develop', 'expanding'];
+  const effectiveDragDrop = customAnswer.dragDropWordBank || taskMeta.dragDropWordBank;
+  const effectiveTypedBlanks =
+    (Array.isArray(customAnswer.answers) && Array.isArray(taskMeta.typedBlanksAnswers)
+      ? customAnswer.answers
+      : null) ||
+    customAnswer.typedBlanksAnswers ||
+    taskMeta.typedBlanksAnswers;
+  const effectiveHIW = customAnswer.highlightIncorrectWords || taskMeta.highlightIncorrectWords;
 
   const handleAudioToggle = () => {
-    setAudioPlaying((prev) => !prev);
+    if (activeQuestion?.audioUrl && audioRef.current) {
+      if (audioPlaying) {
+        audioRef.current.pause();
+        setAudioPlaying(false);
+      } else {
+        audioRef.current.play().catch(() => {});
+        setAudioPlaying(true);
+      }
+      return;
+    }
+
+    const next = !audioPlaying;
+    setAudioPlaying(next);
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        if (next) {
+          const textToSpeak =
+            activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText || '';
+          const utterance = new SpeechSynthesisUtterance(textToSpeak);
+          utterance.rate = 0.96;
+          utterance.onend = () => setAudioPlaying(false);
+          window.speechSynthesis.speak(utterance);
+        }
+      }
+    } catch {
+      // Ignore speech synthesis errors
+    }
   };
+
+  const formattedAudioTime = `${String(Math.floor(audioTimeSec / 60)).padStart(2, '0')}:${String(
+    Math.floor(audioTimeSec % 60)
+  ).padStart(2, '0')}`;
+  const audioPct =
+    audioDurationSec > 0
+      ? Math.min(100, Math.round((audioTimeSec / audioDurationSec) * 100))
+      : audioPlaying
+        ? 45
+        : 0;
 
   const cardShellClass = darkMode
     ? 'rounded-2xl border border-zinc-600 bg-[#2a2a2a] p-5 sm:p-6 shadow-2xs space-y-5'
@@ -48,6 +104,16 @@ export default function TaskResponseInputs({
             darkMode ? 'bg-[#232323] border-zinc-600' : 'bg-slate-50 border-slate-200/80'
           }`}
         >
+          {activeQuestion?.audioUrl && (
+            <audio
+              ref={audioRef}
+              src={activeQuestion.audioUrl}
+              onLoadedMetadata={(e) => setAudioDurationSec(e.currentTarget.duration || 0)}
+              onTimeUpdate={(e) => setAudioTimeSec(e.currentTarget.currentTime || 0)}
+              onEnded={() => setAudioPlaying(false)}
+              className="hidden"
+            />
+          )}
           <button
             type="button"
             onClick={handleAudioToggle}
@@ -61,10 +127,13 @@ export default function TaskResponseInputs({
               darkMode ? 'text-zinc-300' : 'text-slate-600'
             }`}
           >
-            00:00
+            {formattedAudioTime}
           </span>
           <div className={`h-1.5 flex-1 rounded-full overflow-hidden ${darkMode ? 'bg-zinc-600' : 'bg-slate-200'}`}>
-            <div className={`h-full rounded-full bg-[#00b4c6] transition-all ${audioPlaying ? 'w-1/2' : 'w-0'}`} />
+            <div
+              className="h-full rounded-full bg-[#00b4c6] transition-all"
+              style={{ width: `${audioPct}%` }}
+            />
           </div>
           <Volume2 className={`w-4 h-4 shrink-0 ${darkMode ? 'text-zinc-400' : 'text-slate-400'}`} />
         </div>
@@ -72,19 +141,19 @@ export default function TaskResponseInputs({
 
       {(!taskMeta.hasAudioPrompt || showAnswer) && (
         <p className={bodyTextClass}>
-          {activeQuestion.contentSnippet || taskMeta.promptText}
+          {activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
         </p>
       )}
 
       {taskMeta.hasDropdownBlanks ? (
         <div className={`${wellBoxClass} flex flex-wrap items-center gap-2 text-xs sm:text-sm ${darkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
           <span className={headingAccentClass}>Select blanks:</span>
-          {['develop', 'expanding'].map((answerWord, blankIdx) => {
+          {effectiveDropdownBlanks.map((answerWord, blankIdx) => {
             const options = [answerWord, 'restrict', 'observe', 'decline'];
             const chosen = showAnswer ? answerWord : blankSelections[blankIdx] || '';
             return (
               <select
-                key={answerWord}
+                key={`${blankIdx}-${answerWord}`}
                 value={chosen}
                 onChange={(e) =>
                   onChangeBlankSelections((prev) => ({ ...prev, [blankIdx]: e.target.value }))
@@ -106,9 +175,9 @@ export default function TaskResponseInputs({
             );
           })}
         </div>
-      ) : Array.isArray(taskMeta.mcqOptions) ? (
+      ) : Array.isArray(effectiveMcqOptions) ? (
         <div className="space-y-2.5">
-          {taskMeta.mcqOptions.map((opt) => {
+          {effectiveMcqOptions.map((opt) => {
             const checked = selectedChoices.includes(opt.id);
             const highlightCorrect = showAnswer && opt.correct;
             return (
@@ -221,11 +290,11 @@ export default function TaskResponseInputs({
             </div>
           ))}
         </div>
-      ) : taskMeta.dragDropWordBank ? (
+      ) : effectiveDragDrop ? (
         <div className="space-y-4">
           <div className={`${wellBoxClass} flex flex-wrap items-center gap-2.5 text-xs sm:text-sm`}>
             <span className={headingAccentClass}>Fill blanks:</span>
-            {taskMeta.dragDropWordBank.answers.map((answerWord, slotIdx) => {
+            {effectiveDragDrop.answers.map((answerWord, slotIdx) => {
               const placedWord = showAnswer ? answerWord : blankSelections[slotIdx];
               return (
                 <button
@@ -258,7 +327,7 @@ export default function TaskResponseInputs({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {taskMeta.dragDropWordBank.choices.map((chip) => {
+            {effectiveDragDrop.choices.map((chip) => {
               const alreadyUsed = Object.values(blankSelections).includes(chip);
               return (
                 <button
@@ -266,7 +335,7 @@ export default function TaskResponseInputs({
                   type="button"
                   disabled={showAnswer || alreadyUsed}
                   onClick={() => {
-                    const totalSlots = taskMeta.dragDropWordBank.answers.length;
+                    const totalSlots = effectiveDragDrop.answers.length;
                     for (let s = 0; s < totalSlots; s += 1) {
                       if (!blankSelections[s]) {
                         onChangeBlankSelections((prev) => ({ ...prev, [s]: chip }));
@@ -290,10 +359,10 @@ export default function TaskResponseInputs({
             })}
           </div>
         </div>
-      ) : Array.isArray(taskMeta.typedBlanksAnswers) ? (
+      ) : Array.isArray(effectiveTypedBlanks) ? (
         <div className={`${wellBoxClass} flex flex-wrap items-center gap-3 text-xs sm:text-sm`}>
           <span className={headingAccentClass}>Missing words:</span>
-          {taskMeta.typedBlanksAnswers.map((answerWord, slotIdx) => {
+          {effectiveTypedBlanks.map((answerWord, slotIdx) => {
             const value = showAnswer ? answerWord : blankSelections[slotIdx] || '';
             return (
               <input
@@ -317,11 +386,11 @@ export default function TaskResponseInputs({
             );
           })}
         </div>
-      ) : taskMeta.highlightIncorrectWords ? (
+      ) : effectiveHIW ? (
         <div className={`${wellBoxClass} flex flex-wrap items-center gap-x-1.5 gap-y-2 text-xs sm:text-sm leading-relaxed ${darkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
-          {taskMeta.highlightIncorrectWords.text.split(/\s+/).map((token, idx) => {
+          {(effectiveHIW.text || activeQuestion.contentSnippet || '').split(/\s+/).map((token, idx) => {
             const cleanWord = token.replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, '');
-            const isAnswerWord = taskMeta.highlightIncorrectWords.incorrect.includes(cleanWord);
+            const isAnswerWord = (effectiveHIW.incorrect || []).includes(cleanWord);
             const isSelected = highlightedWords.includes(idx);
             return (
               <button

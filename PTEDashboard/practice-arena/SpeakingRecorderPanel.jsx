@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   Download,
@@ -40,6 +40,7 @@ export default function SpeakingRecorderPanel({
   recorderState,
   prepSecondsLeft,
   recordElapsed,
+  recordedAudioUrl = '',
   totalRecordSeconds = 35,
   onStartRecording,
   onStopRecording,
@@ -50,8 +51,53 @@ export default function SpeakingRecorderPanel({
   const [playbackPlaying, setPlaybackPlaying] = useState(false);
   const [volumePct, setVolumePct] = useState(85);
   const [difficultyInfoOpen, setDifficultyInfoOpen] = useState(false);
+  const promptAudioElRef = useRef(null);
+  const playbackAudioElRef = useRef(null);
 
-  const promptContent = activeQuestion.contentSnippet || taskMeta.promptText;
+  const promptContent = activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText;
+
+  useEffect(() => {
+    if (playbackAudioElRef.current) {
+      playbackAudioElRef.current.volume = volumePct / 100;
+    }
+    if (promptAudioElRef.current) {
+      promptAudioElRef.current.volume = volumePct / 100;
+    }
+  }, [volumePct]);
+
+  const handleToggleUploadedPromptAudio = () => {
+    if (activeQuestion.audioUrl && promptAudioElRef.current) {
+      if (promptPlaying) {
+        promptAudioElRef.current.pause();
+        setPromptPlaying(false);
+      } else {
+        promptAudioElRef.current.play().catch(() => {});
+        setPromptPlaying(true);
+      }
+      return;
+    }
+    const next = !promptPlaying;
+    setPromptPlaying(next);
+    if (next) {
+      handleSpeakPrompt();
+    } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
+  const handleToggleRecordedPlayback = () => {
+    if (recordedAudioUrl && playbackAudioElRef.current) {
+      if (playbackPlaying) {
+        playbackAudioElRef.current.pause();
+        setPlaybackPlaying(false);
+      } else {
+        playbackAudioElRef.current.play().catch(() => {});
+        setPlaybackPlaying(true);
+      }
+      return;
+    }
+    setPlaybackPlaying((p) => !p);
+  };
 
   const handleSpeakPrompt = (voiceOpt = selectedVoice) => {
     setVoiceMenuOpen(false);
@@ -146,18 +192,25 @@ export default function SpeakingRecorderPanel({
       {/* Audio / Image Prompt Extras when task requires them */}
       {taskMeta.hasAudioPrompt && (
         <div className="rounded-xl border border-slate-200/90 bg-slate-50 px-4 py-3 flex items-center gap-3">
+          {activeQuestion.audioUrl && (
+            <audio
+              ref={promptAudioElRef}
+              src={activeQuestion.audioUrl}
+              onEnded={() => setPromptPlaying(false)}
+              className="hidden"
+            />
+          )}
           <button
             type="button"
-            onClick={() => {
-              setPromptPlaying((p) => !p);
-              if (!promptPlaying) handleSpeakPrompt();
-            }}
+            onClick={handleToggleUploadedPromptAudio}
             aria-label={promptPlaying ? 'Pause prompt audio' : 'Play prompt audio'}
             className="w-8 h-8 rounded-full bg-[#0d5488] hover:bg-[#093e66] text-white flex items-center justify-center shrink-0 cursor-pointer"
           >
             {promptPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
           </button>
-          <span className="text-[11px] font-mono font-semibold text-slate-600 shrink-0">00:00</span>
+          <span className="text-[11px] font-mono font-semibold text-slate-600 shrink-0">
+            {activeQuestion.audioUrl ? 'AUDIO' : 'TTS'}
+          </span>
           <div className="h-1.5 flex-1 rounded-full bg-slate-200 overflow-hidden">
             <div className={`h-full rounded-full bg-[#00b4c6] transition-all ${promptPlaying ? 'w-1/2' : 'w-0'}`} />
           </div>
@@ -167,18 +220,26 @@ export default function SpeakingRecorderPanel({
 
       {taskMeta.hasImagePrompt && (
         <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-5 flex flex-col sm:flex-row items-center gap-6">
-          <div className="flex items-end gap-3 h-28 px-4 pt-4 pb-2 border-l-2 border-b-2 border-slate-300">
-            <div className="w-8 h-12 rounded-t bg-[#0d5488]" />
-            <div className="w-8 h-20 rounded-t bg-[#00b4c6]" />
-            <div className="w-8 h-16 rounded-t bg-[#eb8c44]" />
-            <div className="w-8 h-24 rounded-t bg-[#22c55e]" />
-          </div>
+          {activeQuestion.imageUrl ? (
+            <img
+              src={activeQuestion.imageUrl}
+              alt={activeQuestion.title}
+              className="max-h-48 w-auto rounded-xl border border-slate-200 object-contain bg-white"
+            />
+          ) : (
+            <div className="flex items-end gap-3 h-28 px-4 pt-4 pb-2 border-l-2 border-b-2 border-slate-300">
+              <div className="w-8 h-12 rounded-t bg-[#0d5488]" />
+              <div className="w-8 h-20 rounded-t bg-[#00b4c6]" />
+              <div className="w-8 h-16 rounded-t bg-[#eb8c44]" />
+              <div className="w-8 h-24 rounded-t bg-[#22c55e]" />
+            </div>
+          )}
           <div className="space-y-1 text-center sm:text-left">
             <span className="inline-block rounded-full bg-[#e5f0fa] px-2.5 py-0.5 text-[11px] font-bold text-[#0c4a7e]">
               {activeQuestion.imageType || 'Chart Visual'}
             </span>
             <h3 className="text-sm font-bold text-slate-800">{activeQuestion.title}</h3>
-            <p className="text-xs text-slate-500 max-w-md">{taskMeta.promptText}</p>
+            <p className="text-xs text-slate-500 max-w-md">{activeQuestion.contentSnippet || taskMeta.promptText}</p>
           </div>
         </div>
       )}
@@ -253,9 +314,17 @@ export default function SpeakingRecorderPanel({
           </div>
 
           <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            {recordedAudioUrl && (
+              <audio
+                ref={playbackAudioElRef}
+                src={recordedAudioUrl}
+                onEnded={() => setPlaybackPlaying(false)}
+                className="hidden"
+              />
+            )}
             <button
               type="button"
-              onClick={() => setPlaybackPlaying((p) => !p)}
+              onClick={handleToggleRecordedPlayback}
               aria-label={playbackPlaying ? 'Pause recorded audio' : 'Play recorded audio'}
               className="w-7 h-7 rounded-full bg-[#45d0c7] hover:bg-[#2bb4ab] text-white flex items-center justify-center transition cursor-pointer"
             >

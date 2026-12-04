@@ -51,7 +51,7 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '10mb' }));
 
 // Backend REST API routes
 app.use('/api', apiRouter);

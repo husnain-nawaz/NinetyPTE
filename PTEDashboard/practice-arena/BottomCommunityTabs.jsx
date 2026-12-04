@@ -41,7 +41,7 @@ function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       skill: taskMeta.skill,
       buttonLabel: 'AI Score',
       modalType: taskMeta.skill === 'speaking' ? 'speaking' : 'objective',
-      scoreLabels: ['Speaking'],
+      scoreLabels: [taskMeta.skill === 'speaking' ? 'Speaking' : taskMeta.skill === 'writing' ? 'Writing' : 'Score'],
     },
     row: {
       id: scoreItem.id,
@@ -49,15 +49,29 @@ function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       title: activeQuestion.title,
       duration: scoreItem.durationLabel || '00:00',
       questionText: activeQuestion.contentSnippet || taskMeta.promptText,
-      scores: { Speaking: scoreItem.score },
-      enablingSkills: [
-        { label: 'Content', score: scoreItem.content },
-        { label: 'Fluency', score: scoreItem.fluency },
-        { label: 'Pronunciation', score: scoreItem.pronunciation },
-      ],
+      feedbackSummary: scoreItem.feedbackSummary || '',
+      scores: {
+        [taskMeta.skill === 'speaking' ? 'Speaking' : taskMeta.skill === 'writing' ? 'Writing' : 'Score']:
+          scoreItem.score,
+      },
+      enablingSkills:
+        taskMeta.skill === 'speaking'
+          ? [
+              { label: 'Content', score: scoreItem.content },
+              { label: 'Fluency', score: scoreItem.fluency },
+              { label: 'Pronunciation', score: scoreItem.pronunciation },
+            ]
+          : [
+              { label: 'Content', score: scoreItem.content ?? scoreItem.score },
+              ...(scoreItem.grammar != null ? [{ label: 'Grammar', score: scoreItem.grammar }] : []),
+              ...(scoreItem.vocabulary != null ? [{ label: 'Vocabulary', score: scoreItem.vocabulary }] : []),
+            ],
       speechTokens: [
         {
-          text: activeQuestion.contentSnippet || taskMeta.promptText,
+          text:
+            scoreItem.detectedTranscript ||
+            activeQuestion.contentSnippet ||
+            taskMeta.promptText,
           status: 'good',
         },
       ],
@@ -369,50 +383,56 @@ export default function BottomCommunityTabs({
               {myScores.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-full border border-[#8ce2dc] bg-white px-4 py-2 flex flex-wrap items-center justify-between gap-3"
+                  className="rounded-2xl border border-[#8ce2dc] bg-white px-4 py-2.5 space-y-1.5"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-linear-to-br from-[#0b4a7b] to-[#38c6bd] text-white flex items-center justify-center shrink-0">
-                      <User className="w-4 h-4" />
-                    </span>
-                    <span className="text-xs font-medium text-slate-600 tabular-nums">
-                      {item.timestamp}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex items-center gap-2 rounded-full border border-[#8ce2dc] pl-1 pr-3 py-0.5 text-xs font-bold text-[#1db3a8]">
-                      <span className="w-5 h-5 rounded-full bg-[#38c6bd] text-white text-[10px] font-extrabold flex items-center justify-center">
-                        {taskMeta.skill[0].toUpperCase()}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="w-8 h-8 rounded-full bg-linear-to-br from-[#0b4a7b] to-[#38c6bd] text-white flex items-center justify-center shrink-0">
+                        <User className="w-4 h-4" />
                       </span>
-                      <span>{String(item.score).padStart(2, '0')}/90</span>
-                    </span>
+                      <span className="text-xs font-medium text-slate-600 tabular-nums">
+                        {item.timestamp}
+                      </span>
+                      {item.modelVersion && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                          {item.modelVersion}
+                        </span>
+                      )}
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#e39660] hover:bg-[#d78349] px-3.5 py-1 text-xs font-bold text-white transition cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>AI Score</span>
-                    </button>
-                  </div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-[#8ce2dc] pl-1 pr-3 py-0.5 text-xs font-bold text-[#1db3a8]">
+                        <span className="w-5 h-5 rounded-full bg-[#38c6bd] text-white text-[10px] font-extrabold flex items-center justify-center">
+                          {taskMeta.skill[0].toUpperCase()}
+                        </span>
+                        <span>{String(item.score).padStart(2, '0')}/90</span>
+                      </span>
 
-                  <div className="flex items-center gap-2 text-slate-400">
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadScore(item)}
-                      aria-label="Download report"
-                      className="p-1 hover:text-[#1db3a8] cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShareModalRow(item)}
-                      aria-label="Share answer link"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#e39660] hover:bg-[#d78349] px-3.5 py-1 text-xs font-bold text-white transition cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>AI Score</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-slate-400">
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadScore(item)}
+                        aria-label="Download report"
+                        className="p-1 hover:text-[#1db3a8] cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShareModalRow(item)}
+                        aria-label="Share answer link"
                       className="p-1 hover:text-[#1db3a8] cursor-pointer"
                     >
                       <Share2 className="w-4 h-4" />
@@ -451,6 +471,12 @@ export default function BottomCommunityTabs({
                     </button>
                   </div>
                 </div>
+                {item.feedbackSummary && (
+                  <p className="text-[11px] text-slate-600 pl-11 leading-relaxed">
+                    {item.feedbackSummary}
+                  </p>
+                )}
+              </div>
               ))}
             </div>
           )}

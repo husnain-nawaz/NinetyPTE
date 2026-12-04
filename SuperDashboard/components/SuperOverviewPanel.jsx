@@ -1,0 +1,130 @@
+import { BookOpen, Cpu, Headphones, Mic, PenTool, PlusCircle } from 'lucide-react';
+import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
+
+const ICONS = {
+  speaking: Mic,
+  writing: PenTool,
+  reading: BookOpen,
+  listening: Headphones,
+};
+
+/**
+ * Super Admin overview showing question bank totals per skill & track and shortcuts into tasks.
+ */
+export default function SuperOverviewPanel({
+  darkMode,
+  summaryCounts = {},
+  aiStatus,
+  onSelectTask,
+  onSelectAiScoring,
+}) {
+  const sumRows = (rows = []) => rows.reduce((acc, r) => acc + Number(r.total || 0), 0);
+  const totalAcad = sumRows(summaryCounts.academic);
+  const totalCore = sumRows(summaryCounts.core);
+
+  const countForSkill = (skill) =>
+    [...(summaryCounts.academic || []), ...(summaryCounts.core || [])]
+      .filter((r) => r.skill === skill)
+      .reduce((acc, r) => acc + Number(r.total || 0), 0);
+
+  const cardClass = darkMode
+    ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'
+    : 'rounded-2xl border border-slate-200 bg-white p-5';
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+          Super Admin Control Center
+        </h1>
+        <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+          Manage Academic & Core sample practice questions, audio files, and Gemini AI scoring from dedicated databases.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className={cardClass}>
+          <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Academic Bank</p>
+          <p className={`text-2xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>{totalAcad}</p>
+          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            u340392193_npte_q_acad
+          </p>
+        </div>
+        <div className={cardClass}>
+          <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Core Bank</p>
+          <p className={`text-2xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>{totalCore}</p>
+          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            u340392193_npte_q_core
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onSelectAiScoring}
+          className={`${cardClass} text-left hover:border-cyan-500/60 transition cursor-pointer`}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-bold uppercase text-cyan-500">AI Scoring Engine</p>
+            <Cpu className="w-4 h-4 text-cyan-500" />
+          </div>
+          <p className={`text-base font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {aiStatus?.model || 'gemini-3.5-flash-lite'}
+          </p>
+          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            {aiStatus?.configured ? 'Active · Free Tier Ready' : 'Configure GEMINI_API_KEY'}
+          </p>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {PRACTICE_SKILL_GROUPS.map((group) => {
+          const Icon = ICONS[group.skill] || BookOpen;
+          const firstTask = group.tasks[0];
+          return (
+            <div key={group.skill} className={`${cardClass} space-y-3`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className={`p-2 rounded-xl border ${group.badgeClass}`}>
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                      {group.label} ({group.tasks.length} Task Types)
+                    </h2>
+                    <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      {countForSkill(group.skill)} saved DB questions
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectTask(group.skill, firstTask.slug)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {group.tasks.map((task) => (
+                  <button
+                    key={task.slug}
+                    type="button"
+                    onClick={() => onSelectTask(group.skill, task.slug)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                      darkMode
+                        ? 'border-zinc-700 text-zinc-300 hover:border-cyan-500 hover:text-cyan-400'
+                        : 'border-slate-200 text-slate-700 hover:border-cyan-500 hover:text-cyan-700'
+                    }`}
+                  >
+                    {task.code}: {task.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

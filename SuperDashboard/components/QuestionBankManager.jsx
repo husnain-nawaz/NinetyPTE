@@ -1,0 +1,727 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Edit3,
+  Image as ImageIcon,
+  Music,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { findPracticeTaskMeta } from '../data/practiceTasksMeta';
+import {
+  deleteTrackQuestion,
+  fetchTrackQuestions,
+  fileToDataUrl,
+  saveTrackQuestion,
+  uploadQuestionMedia,
+} from '../services/superAdminApi';
+
+const DEFAULT_MCQ = [
+  { id: 'A', label: '', correct: true },
+  { id: 'B', label: '', correct: false },
+  { id: 'C', label: '', correct: false },
+  { id: 'D', label: '', correct: false },
+];
+
+const DEFAULT_REORDER = [
+  { id: 'A', correctOrder: 1, text: '' },
+  { id: 'B', correctOrder: 2, text: '' },
+  { id: 'C', correctOrder: 3, text: '' },
+  { id: 'D', correctOrder: 4, text: '' },
+];
+
+function createEmptyFormState() {
+  return {
+    questionCode: '',
+    title: '',
+    difficulty: 'medium',
+    isPrediction: true,
+    predictionMonth: 'Dec 2026',
+    promptText: '',
+    transcriptText: '',
+    audioUrl: '',
+    imageUrl: '',
+    mediaAssetId: null,
+    mcqOptions: DEFAULT_MCQ.map((o) => ({ ...o })),
+    reorderParagraphs: DEFAULT_REORDER.map((r) => ({ ...r })),
+    blanksAnswersCsv: '',
+    blanksChoicesCsv: '',
+    incorrectWordsCsv: '',
+    sampleAnswer: '',
+  };
+}
+
+/**
+ * Super Admin practice question manager for adding, uploading audio/image,
+ * editing, and deleting track-specific questions stored in `qAcad` and `qCore`.
+ */
+export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataChanged }) {
+  const taskMeta = useMemo(() => findPracticeTaskMeta(skill, taskSlug), [skill, taskSlug]);
+  const [track, setTrack] = useState('academic');
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [form, setForm] = useState(() => createEmptyFormState());
+
+  const loadItems = useCallback(async () => {
+    setLoading(true);
+    setErrorMessage('');
+    try {
+      const list = await fetchTrackQuestions({ track, skill, taskSlug });
+      setItems(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to load questions from database.');
+    } finally {
+      setLoading(false);
+    }
+  }, [track, skill, taskSlug]);
+
+  useEffect(() => {
+    let active = true;
+    fetchTrackQuestions({ track, skill, taskSlug })
+      .then((list) => {
+        if (active) setItems(Array.isArray(list) ? list : []);
+      })
+      .catch((err) => {
+        if (active) setErrorMessage(err.message || 'Failed to load questions from database.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [track, skill, taskSlug]);
+
+  const handleFileUpload = async (event, purpose) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploadingMedia(true);
+    setErrorMessage('');
+    try {
+      const dataBase64 = await fileToDataUrl(file);
+      const uploaded = await uploadQuestionMedia({
+        dataBase64,
+        mimeType: file.type,
+        purpose,
+        transcriptText: form.transcriptText || form.promptText,
+      });
+      if (purpose === 'image') {
+        setForm((prev) => ({
+          ...prev,
+          imageUrl: uploaded.fileUrl,
+          mediaAssetId: uploaded.id,
+        }));
+      } else {
+        setForm((prev) => ({
+          ...prev,
+          audioUrl: uploaded.fileUrl,
+          mediaAssetId: uploaded.id,
+        }));
+      }
+      setStatusMessage(`Uploaded ${file.name} cleanly (${Math.round(uploaded.byteSize / 1024)} KB).`);
+    } catch (err) {
+      setErrorMessage(err.message || 'Media upload failed.');
+    } finally {
+      setUploadingMedia(false);
+      event.target.value = '';
+    }
+  };
+
+  const buildModelAnswerPayload = () => {
+    const mode = taskMeta.editorMode;
+    if (mode === 'mcq-single' || mode === 'mcq-multi') {
+      const cleaned = form.mcqOptions.filter((opt) => opt.label.trim());
+      return cleaned.length ? { mcqOptions: cleaned, sampleAnswer: form.sampleAnswer || undefined } : null;
+    }
+    if (mode === 'reorder') {
+      const cleaned = form.reorderParagraphs.filter((r) => r.text.trim());
+      return cleaned.length ? { reorderParagraphs: cleaned } : null;
+    }
+    if (mode === 'blanks-dropdown' || mode === 'blanks-typed') {
+      const answers = form.blanksAnswersCsv
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return answers.length ? { answers } : null;
+    }
+    if (mode === 'blanks-dragdrop') {
+      const answers = form.blanksAnswersCsv
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const extras = form.blanksChoicesCsv
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const choices = Array.from(new Set([...answers, ...extras]));
+      return answers.length ? { dragDropWordBank: { answers, choices }, answers } : null;
+    }
+    if (mode === 'highlight-incorrect') {
+      const incorrect = form.incorrectWordsCsv
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return incorrect.length
+        ? { highlightIncorrectWords: { text: form.promptText, incorrect } }
+        : null;
+    }
+    if (form.sampleAnswer.trim()) {
+      return { sampleAnswer: form.sampleAnswer.trim() };
+    }
+    return null;
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setErrorMessage('');
+    setStatusMessage('');
+
+    if (!form.title.trim()) {
+      setErrorMessage('Question title is required.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const saved = await saveTrackQuestion(track, {
+        questionCode: form.questionCode || undefined,
+        skill,
+        taskSlug,
+        title: form.title.trim(),
+        promptText: form.promptText.trim() || null,
+        transcriptText: form.transcriptText.trim() || null,
+        mediaAssetId: form.mediaAssetId || null,
+        audioUrl: form.audioUrl.trim() || null,
+        imageUrl: form.imageUrl.trim() || null,
+        modelAnswer: buildModelAnswerPayload(),
+        difficulty: form.difficulty,
+        isPrediction: form.isPrediction,
+        predictionMonth: form.predictionMonth.trim() || null,
+      });
+
+      setStatusMessage(
+        `Saved "${saved.title}" (${saved.questionCode}) to ${track === 'core' ? 'PTE Core' : 'PTE Academic'} database — live on PTEDashboard.`
+      );
+      setForm(createEmptyFormState());
+      await loadItems();
+      onDataChanged?.();
+    } catch (err) {
+      setErrorMessage(err.message || 'Unable to save question.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleEditItem = (item) => {
+    const ma = item.modelAnswer || {};
+    const answersList =
+      ma.answers || ma.dragDropWordBank?.answers || ma.typedBlanksAnswers || [];
+    const extrasList = (ma.dragDropWordBank?.choices || []).filter((c) => !answersList.includes(c));
+    setForm({
+      questionCode: item.questionCode || '',
+      title: item.title || '',
+      difficulty: item.difficulty || 'medium',
+      isPrediction: Boolean(item.isPrediction),
+      predictionMonth: item.predictionMonth || 'Dec 2026',
+      promptText: item.promptText || '',
+      transcriptText: item.transcriptText || '',
+      audioUrl: item.audioUrl || '',
+      imageUrl: item.imageUrl || '',
+      mediaAssetId: item.mediaAssetId || null,
+      mcqOptions: Array.isArray(ma.mcqOptions) && ma.mcqOptions.length
+        ? ma.mcqOptions.map((o) => ({ ...o }))
+        : DEFAULT_MCQ.map((o) => ({ ...o })),
+      reorderParagraphs: Array.isArray(ma.reorderParagraphs) && ma.reorderParagraphs.length
+        ? ma.reorderParagraphs.map((r) => ({ ...r }))
+        : DEFAULT_REORDER.map((r) => ({ ...r })),
+      blanksAnswersCsv: answersList.join(', '),
+      blanksChoicesCsv: extrasList.join(', '),
+      incorrectWordsCsv: Array.isArray(ma.highlightIncorrectWords?.incorrect)
+        ? ma.highlightIncorrectWords.incorrect.join(', ')
+        : '',
+      sampleAnswer: ma.sampleAnswer || '',
+    });
+    setStatusMessage(`Editing "${item.title}" (${item.questionCode}).`);
+  };
+
+  const handleDeleteItem = async (item) => {
+    setErrorMessage('');
+    try {
+      await deleteTrackQuestion(track, item.id);
+      setStatusMessage(`Removed "${item.title}" cleanly.`);
+      await loadItems();
+      onDataChanged?.();
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to delete question.');
+    }
+  };
+
+  const cardClass = darkMode
+    ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5 shadow-xs'
+    : 'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs';
+  const inputClass = darkMode
+    ? 'w-full rounded-xl border border-zinc-700 bg-[#0d0f12] px-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400'
+    : 'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500';
+  const labelClass = `block text-[11px] font-bold mb-1 ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-500 text-[10px] font-black uppercase">
+              {taskMeta.skillLabel} · {taskMeta.code}
+            </span>
+            <h1 className={`text-lg font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {taskMeta.title}
+            </h1>
+          </div>
+          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            Sample questions added here sync straight into PTEDashboard for {track === 'core' ? 'PTE Core' : 'PTE Academic'}.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {['academic', 'core'].map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTrack(t)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                track === t
+                  ? 'bg-cyan-500 text-white border-cyan-500'
+                  : darkMode
+                    ? 'border-zinc-700 bg-[#14171c] text-zinc-300 hover:border-cyan-500/50'
+                    : 'border-slate-300 bg-white text-slate-600 hover:border-cyan-400'
+              }`}
+            >
+              {t === 'academic' ? 'PTE Academic' : 'PTE Core'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {statusMessage && (
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-500">
+          {statusMessage}
+        </div>
+      )}
+      {errorMessage && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-400">
+          {errorMessage}
+        </div>
+      )}
+
+      {/* Add / Edit Question Form */}
+      <form onSubmit={handleSave} className={`${cardClass} space-y-4`}>
+        <div className="flex items-center justify-between">
+          <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {form.questionCode ? `Edit Question (${form.questionCode})` : 'Add New Sample Question'}
+          </h2>
+          {form.questionCode && (
+            <button
+              type="button"
+              onClick={() => setForm(createEmptyFormState())}
+              className="text-xs font-bold text-cyan-500 hover:underline cursor-pointer"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div className="sm:col-span-2">
+            <label className={labelClass}>Question Title *</label>
+            <input
+              type="text"
+              value={form.title}
+              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+              placeholder={`e.g. Solar Microgrids (${taskMeta.code})`}
+              className={inputClass}
+              required
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Difficulty</label>
+            <select
+              value={form.difficulty}
+              onChange={(e) => setForm((prev) => ({ ...prev, difficulty: e.target.value }))}
+              className={inputClass}
+            >
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </div>
+
+          <div>
+            <label className={labelClass}>Prediction Tag</label>
+            <div className="flex items-center gap-2 pt-1.5">
+              <input
+                id="qb-is-prediction"
+                type="checkbox"
+                checked={form.isPrediction}
+                onChange={(e) => setForm((prev) => ({ ...prev, isPrediction: e.target.checked }))}
+                className="rounded border-slate-400 text-cyan-500"
+              />
+              <label htmlFor="qb-is-prediction" className="text-xs font-semibold cursor-pointer">
+                Weekly Prediction
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div>
+            <label className={labelClass}>
+              {taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
+            </label>
+            <textarea
+              rows={4}
+              value={form.promptText}
+              onChange={(e) => setForm((prev) => ({ ...prev, promptText: e.target.value }))}
+              placeholder="Enter passage, question stem, or words like [blank1] and [blank2]..."
+              className={inputClass}
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>
+              {taskMeta.supportsAudio
+                ? 'Spoken Transcript / Audio Script (used by AI & Show Answer)'
+                : 'Reference / Model Answer Notes (used by AI Scorer)'}
+            </label>
+            <textarea
+              rows={4}
+              value={taskMeta.supportsAudio ? form.transcriptText : form.sampleAnswer}
+              onChange={(e) =>
+                setForm((prev) =>
+                  taskMeta.supportsAudio
+                    ? { ...prev, transcriptText: e.target.value }
+                    : { ...prev, sampleAnswer: e.target.value }
+                )
+              }
+              placeholder={
+                taskMeta.supportsAudio
+                  ? 'Exact spoken transcript of the recording...'
+                  : 'Key ideas or sample high-scoring answer...'
+              }
+              className={inputClass}
+            />
+          </div>
+        </div>
+
+        {/* Audio Upload / URL */}
+        {taskMeta.supportsAudio && (
+          <div
+            className={`rounded-xl border p-3.5 space-y-2.5 ${
+              darkMode ? 'border-zinc-800 bg-[#0d0f12]' : 'border-slate-200 bg-slate-50'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-500">
+                <Music className="w-3.5 h-3.5" />
+                Question Audio (Stored in u340392193_npte_media)
+              </span>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
+                <Upload className="w-3.5 h-3.5" />
+                <span>{uploadingMedia ? 'Uploading...' : 'Upload Audio (.mp3/.wav/.webm)'}</span>
+                <input
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  disabled={uploadingMedia}
+                  onChange={(e) => handleFileUpload(e, 'question_audio')}
+                />
+              </label>
+            </div>
+            <input
+              type="text"
+              value={form.audioUrl}
+              onChange={(e) => setForm((prev) => ({ ...prev, audioUrl: e.target.value }))}
+              placeholder="Uploaded audio URL appears here automatically, or paste any external audio URL"
+              className={inputClass}
+            />
+            {form.audioUrl && <audio controls src={form.audioUrl} className="w-full h-8 mt-1" />}
+          </div>
+        )}
+
+        {/* Image Upload / URL for Describe Image */}
+        {taskMeta.supportsImage && (
+          <div
+            className={`rounded-xl border p-3.5 space-y-2.5 ${
+              darkMode ? 'border-zinc-800 bg-[#0d0f12]' : 'border-slate-200 bg-slate-50'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-500">
+                <ImageIcon className="w-3.5 h-3.5" />
+                Chart / Visual Image
+              </span>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
+                <Upload className="w-3.5 h-3.5" />
+                <span>{uploadingMedia ? 'Uploading...' : 'Upload Image'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={uploadingMedia}
+                  onChange={(e) => handleFileUpload(e, 'image')}
+                />
+              </label>
+            </div>
+            <input
+              type="text"
+              value={form.imageUrl}
+              onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+              placeholder="Uploaded image URL or paste direct image URL"
+              className={inputClass}
+            />
+          </div>
+        )}
+
+        {/* Task-Specific Structured Answer Keys */}
+        {(taskMeta.editorMode === 'mcq-single' || taskMeta.editorMode === 'mcq-multi') && (
+          <div className="space-y-2">
+            <label className={labelClass}>
+              Answer Options ({taskMeta.editorMode === 'mcq-single' ? 'Select 1 correct' : 'Check all correct'})
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {form.mcqOptions.map((opt, idx) => (
+                <div key={opt.id} className="flex items-center gap-2">
+                  <input
+                    type={taskMeta.editorMode === 'mcq-single' ? 'radio' : 'checkbox'}
+                    name="sa-mcq-correct"
+                    checked={Boolean(opt.correct)}
+                    onChange={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        mcqOptions: prev.mcqOptions.map((item, i) =>
+                          taskMeta.editorMode === 'mcq-single'
+                            ? { ...item, correct: i === idx }
+                            : i === idx
+                              ? { ...item, correct: !item.correct }
+                              : item
+                        ),
+                      }))
+                    }
+                    title={`Mark option ${opt.id} as correct`}
+                  />
+                  <span className="text-xs font-black w-5">{opt.id}.</span>
+                  <input
+                    type="text"
+                    value={opt.label}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        mcqOptions: prev.mcqOptions.map((item, i) =>
+                          i === idx ? { ...item, label: e.target.value } : item
+                        ),
+                      }))
+                    }
+                    placeholder={`Option ${opt.id} text`}
+                    className={inputClass}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {taskMeta.editorMode === 'reorder' && (
+          <div className="space-y-2">
+            <label className={labelClass}>Paragraph Boxes & Correct Sequence (1..4)</label>
+            <div className="space-y-2">
+              {form.reorderParagraphs.map((box, idx) => (
+                <div key={box.id} className="flex items-center gap-2">
+                  <span className="text-xs font-black w-6">{box.id}</span>
+                  <input
+                    type="text"
+                    value={box.text}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        reorderParagraphs: prev.reorderParagraphs.map((item, i) =>
+                          i === idx ? { ...item, text: e.target.value } : item
+                        ),
+                      }))
+                    }
+                    placeholder={`Paragraph ${box.id} text`}
+                    className={inputClass}
+                  />
+                  <select
+                    value={box.correctOrder}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        reorderParagraphs: prev.reorderParagraphs.map((item, i) =>
+                          i === idx ? { ...item, correctOrder: Number(e.target.value) } : item
+                        ),
+                      }))
+                    }
+                    className={`${inputClass} !w-24`}
+                  >
+                    {[1, 2, 3, 4].map((ord) => (
+                      <option key={ord} value={ord}>
+                        Order {ord}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(taskMeta.editorMode === 'blanks-dropdown' ||
+          taskMeta.editorMode === 'blanks-typed' ||
+          taskMeta.editorMode === 'blanks-dragdrop') && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Correct Blank Answers (comma separated, in order)</label>
+              <input
+                type="text"
+                value={form.blanksAnswersCsv}
+                onChange={(e) => setForm((prev) => ({ ...prev, blanksAnswersCsv: e.target.value }))}
+                placeholder="e.g. canopy, moisture, elevation"
+                className={inputClass}
+              />
+            </div>
+            {taskMeta.editorMode === 'blanks-dragdrop' && (
+              <div>
+                <label className={labelClass}>Extra Distractor Words (comma separated)</label>
+                <input
+                  type="text"
+                  value={form.blanksChoicesCsv}
+                  onChange={(e) => setForm((prev) => ({ ...prev, blanksChoicesCsv: e.target.value }))}
+                  placeholder="e.g. desert, fossil"
+                  className={inputClass}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {taskMeta.editorMode === 'highlight-incorrect' && (
+          <div>
+            <label className={labelClass}>Incorrect Words in Transcript (comma separated)</label>
+            <input
+              type="text"
+              value={form.incorrectWordsCsv}
+              onChange={(e) => setForm((prev) => ({ ...prev, incorrectWordsCsv: e.target.value }))}
+              placeholder="e.g. chemistry, letters"
+              className={inputClass}
+            />
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{saving ? 'Saving...' : form.questionCode ? 'Update Question' : 'Save Sample Question'}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Live Saved DB Questions List */}
+      <div className={`${cardClass} space-y-3`}>
+        <div className="flex items-center justify-between">
+          <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            Saved {track === 'core' ? 'PTE Core' : 'PTE Academic'} Questions ({items.length})
+          </h2>
+          <button
+            type="button"
+            onClick={loadItems}
+            disabled={loading}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+              darkMode
+                ? 'border-zinc-700 text-zinc-300 hover:border-cyan-500'
+                : 'border-slate-300 text-slate-600 hover:border-cyan-500'
+            }`}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        {items.length === 0 ? (
+          <p className={`text-xs py-6 text-center ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            No custom questions added yet for this task. Add one above and it will immediately appear at the top of PTEDashboard!
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {items.map((item) => (
+              <div
+                key={item.id}
+                className={`rounded-xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  darkMode ? 'border-zinc-800 bg-[#0d0f12]' : 'border-slate-200 bg-slate-50/60'
+                }`}
+              >
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-mono font-bold text-cyan-500">
+                      #{item.questionCode}
+                    </span>
+                    <span className={`text-xs font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
+                      {item.title}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold uppercase">
+                      {item.difficulty}
+                    </span>
+                    {item.isPrediction && (
+                      <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-500 text-[10px] font-bold">
+                        Prediction
+                      </span>
+                    )}
+                  </div>
+                  {item.promptText && (
+                    <p className={`text-xs line-clamp-2 ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                      {item.promptText}
+                    </p>
+                  )}
+                  {item.audioUrl && (
+                    <audio controls src={item.audioUrl} className="w-full max-w-md h-8 pt-1" />
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleEditItem(item)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                      darkMode
+                        ? 'border-zinc-700 text-zinc-200 hover:border-cyan-400'
+                        : 'border-slate-300 text-slate-700 hover:border-cyan-500'
+                    }`}
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteItem(item)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                      darkMode
+                        ? 'border-zinc-700 text-rose-400 hover:border-rose-500'
+                        : 'border-slate-300 text-rose-600 hover:border-rose-500'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

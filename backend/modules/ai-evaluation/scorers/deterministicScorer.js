@@ -1,0 +1,253 @@
+function normalizeWord(word = '') {
+  return String(word)
+    .toLowerCase()
+    .replace(/^[^a-z0-9']+|[^a-z0-9']+$/g, '');
+}
+
+function ratioToPteScore(correct, total) {
+  if (!total || total <= 0) return 0;
+  const ratio = Math.max(0, Math.min(1, correct / total));
+  return Math.round(10 + ratio * 80);
+}
+
+function buildResult({
+  overallScore,
+  contentScore = overallScore,
+  grammarScore = null,
+  spellingScore = null,
+  vocabularyScore = null,
+  feedbackSummary,
+  breakdown = {},
+}) {
+  return {
+    overallScore,
+    contentScore,
+    pronunciationScore: null,
+    fluencyScore: null,
+    grammarScore,
+    spellingScore,
+    vocabularyScore,
+    feedbackSummary,
+    breakdown,
+    modelVersion: 'deterministic-v1',
+    usedAiQuota: false,
+  };
+}
+
+/**
+ * Checks if a Speaking attempt is empty/too short before calling any paid/free AI API.
+ */
+export function precheckSpeakingAttempt({ durationSeconds = 0, audioBase64 = '', responseText = '' }) {
+  if (Number(durationSeconds) < 2 && !String(responseText || '').trim()) {
+    return {
+      overallScore: 0,
+      contentScore: 0,
+      pronunciationScore: 0,
+      fluencyScore: 0,
+      grammarScore: null,
+      spellingScore: null,
+      vocabularyScore: null,
+      feedbackSummary: 'Recording was shorter than 2 seconds. Speak clearly for at least 3-5 seconds to be scored.',
+      breakdown: { reason: 'recording_too_short' },
+      modelVersion: 'deterministic-precheck',
+      usedAiQuota: false,
+    };
+  }
+  if (!audioBase64 && !String(responseText || '').trim()) {
+    return {
+      overallScore: 0,
+      contentScore: 0,
+      pronunciationScore: 0,
+      fluencyScore: 0,
+      grammarScore: null,
+      spellingScore: null,
+      vocabularyScore: null,
+      feedbackSummary: 'No microphone audio was captured. Please allow mic permission or record again before submitting.',
+      breakdown: { reason: 'missing_audio' },
+      modelVersion: 'deterministic-precheck',
+      usedAiQuota: false,
+    };
+  }
+  return null;
+}
+
+/**
+ * Checks if a Writing/SST attempt is too short before calling AI.
+ */
+export function precheckWritingAttempt({ responseText = '' }) {
+  const words = String(responseText || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length < 5) {
+    return buildResult({
+      overallScore: words.length === 0 ? 0 : 10,
+      contentScore: 0,
+      grammarScore: 0,
+      spellingScore: 0,
+      vocabularyScore: 0,
+      feedbackSummary: 'Write at least 5 words to receive a full AI writing evaluation.',
+      breakdown: { wordCount: words.length, reason: 'response_too_short' },
+    });
+  }
+  return null;
+}
+
+/**
+ * Evaluates objective Reading & Listening tasks locally at zero API cost.
+ */
+export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcriptText = '', modelAnswer = {}, response = {} }) {
+  if (taskSlug === 'write-from-dictation') {
+    const referenceRaw = transcriptText || modelAnswer?.referenceSentence || promptText || '';
+    const refWords = referenceRaw.split(/\s+/).map(normalizeWord).filter(Boolean);
+    const typedWords = String(response.responseText || '')
+      .split(/\s+/)
+      .map(normalizeWord)
+      .filter(Boolean);
+
+    const remainingRef = [...refWords];
+    let matched = 0;
+    for (const w of typedWords) {
+      const idx = remainingRef.indexOf(w);
+      if (idx !== -1) {
+        matched += 1;
+        remainingRef.splice(idx, 1);
+      }
+    }
+    const overall = refWords.length ? ratioToPteScore(matched, refWords.length) : 0;
+    return buildResult({
+      overallScore: overall,
+      contentScore: overall,
+      spellingScore: overall,
+      feedbackSummary: `Matched ${matched} of ${refWords.length} key dictation words.`,
+      breakdown: { matched, total: refWords.length },
+    });
+  }
+
+  if (taskSlug === 'reorder-paragraphs') {
+    const expected = Array.isArray(modelAnswer?.reorderParagraphs) ? modelAnswer.reorderParagraphs : [];
+    const submittedIds = Array.isArray(response.paragraphOrder)
+      ? response.paragraphOrder.map((p) => p.id)
+      : [];
+    const correctIds = [...expected]
+      .sort((a, b) => a.correctOrder - b.correctOrder)
+      .map((p) => p.id);
+
+    if (correctIds.length < 2) {
+      return buildResult({
+        overallScore: 50,
+        feedbackSummary: 'Order saved. Add paragraph ordering keys in Super Admin for exact pairwise scoring.',
+      });
+    }
+
+    let pairs = 0;
+    const totalPairs = correctIds.length - 1;
+    for (let i = 0; i < totalPairs; i += 1) {
+      const a = correctIds[i];
+      const b = correctIds[i + 1];
+      const pos = submittedIds.indexOf(a);
+      if (pos !== -1 && submittedIds[pos + 1] === b) {
+        pairs += 1;
+      }
+    }
+    const score = ratioToPteScore(pairs, totalPairs);
+    return buildResult({
+      overallScore: score,
+      feedbackSummary: `Matched ${pairs} of ${totalPairs} adjacent paragraph pairs.`,
+      breakdown: { matchedPairs: pairs, totalPairs },
+    });
+  }
+
+  if (taskSlug === 'highlight-incorrect-words') {
+    const hiw = modelAnswer?.highlightIncorrectWords || {};
+    const targetIncorrect = Array.isArray(hiw.incorrect) ? hiw.incorrect.map(normalizeWord) : [];
+    const tokens = String(hiw.text || promptText || '').split(/\s+/);
+    const chosenIndices = Array.isArray(response.highlightedWords) ? response.highlightedWords : [];
+    const chosenWords = chosenIndices.map((idx) => normalizeWord(tokens[idx] || '')).filter(Boolean);
+
+    let hits = 0;
+    let falsePositives = 0;
+    for (const word of chosenWords) {
+      if (targetIncorrect.includes(word)) hits += 1;
+      else falsePositives += 1;
+    }
+    const net = Math.max(0, hits - falsePositives);
+    const score = targetIncorrect.length ? ratioToPteScore(net, targetIncorrect.length) : 0;
+    return buildResult({
+      overallScore: score,
+      feedbackSummary: `${hits}/${targetIncorrect.length} incorrect words spotted${falsePositives ? `, ${falsePositives} false highlight(s)` : ''}.`,
+      breakdown: { hits, falsePositives, totalIncorrect: targetIncorrect.length },
+    });
+  }
+
+  if (
+    taskSlug === 'reading-writing-fill-in-the-blanks' ||
+    taskSlug === 'fill-in-the-blanks'
+  ) {
+    const expectedBlanks =
+      Array.isArray(modelAnswer?.answers)
+        ? modelAnswer.answers
+        : Array.isArray(modelAnswer?.typedBlanksAnswers)
+          ? modelAnswer.typedBlanksAnswers
+          : Array.isArray(modelAnswer?.dragDropWordBank?.answers)
+            ? modelAnswer.dragDropWordBank.answers
+            : [];
+    const chosen = response.blankSelections || {};
+    if (!expectedBlanks.length) {
+      const filledCount = Object.values(chosen).filter((v) => String(v || '').trim()).length;
+      const score = filledCount > 0 ? 72 : 10;
+      return buildResult({
+        overallScore: score,
+        feedbackSummary: `Submitted ${filledCount} blank response(s).`,
+      });
+    }
+    let correct = 0;
+    expectedBlanks.forEach((ans, idx) => {
+      if (normalizeWord(chosen[idx]) === normalizeWord(ans)) {
+        correct += 1;
+      }
+    });
+    const score = ratioToPteScore(correct, expectedBlanks.length);
+    return buildResult({
+      overallScore: score,
+      feedbackSummary: `Matched ${correct} of ${expectedBlanks.length} blank(s).`,
+      breakdown: { correct, total: expectedBlanks.length },
+    });
+  }
+
+  if (
+    taskSlug === 'multiple-choice-single' ||
+    taskSlug === 'multiple-choice-multiple' ||
+    taskSlug === 'highlight-correct-summary' ||
+    taskSlug === 'select-missing-word'
+  ) {
+    const options = Array.isArray(modelAnswer?.mcqOptions) ? modelAnswer.mcqOptions : [];
+    const selected = Array.isArray(response.selectedChoices) ? response.selectedChoices : [];
+    const correctIds = options.filter((o) => o.correct).map((o) => o.id);
+
+    if (!correctIds.length) {
+      return buildResult({
+        overallScore: selected.length ? 75 : 10,
+        feedbackSummary: selected.length
+          ? 'Choice recorded cleanly.'
+          : 'No option was selected before submission.',
+      });
+    }
+
+    let hits = 0;
+    let wrong = 0;
+    for (const id of selected) {
+      if (correctIds.includes(id)) hits += 1;
+      else wrong += 1;
+    }
+    const net = Math.max(0, hits - wrong);
+    const score = ratioToPteScore(net, correctIds.length);
+    return buildResult({
+      overallScore: score,
+      feedbackSummary: `Selected ${hits}/${correctIds.length} correct option(s)${wrong ? `, ${wrong} incorrect` : ''}.`,
+      breakdown: { hits, wrong, expected: correctIds },
+    });
+  }
+
+  return null;
+}

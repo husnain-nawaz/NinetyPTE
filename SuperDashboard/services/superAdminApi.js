@@ -1,0 +1,85 @@
+import { getAuthToken } from '../../frontend/src/utils/auth';
+
+async function apiRequest(url, options = {}) {
+  const token = getAuthToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...options.headers,
+  };
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(url, {
+    credentials: 'include',
+    ...options,
+    headers,
+  });
+
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || payload?.success === false) {
+    throw new Error(payload?.message || `Request failed with status ${res.status}`);
+  }
+  return payload?.data;
+}
+
+export function fetchQuestionSummary() {
+  return apiRequest('/api/questions/summary');
+}
+
+export function fetchTrackQuestions({ track = 'academic', skill, taskSlug }) {
+  const params = new URLSearchParams({
+    includeInactive: 'true',
+    limit: '200',
+  });
+  if (skill) params.set('skill', skill);
+  if (taskSlug) params.set('taskType', taskSlug);
+  return apiRequest(`/api/questions/${encodeURIComponent(track)}?${params.toString()}`);
+}
+
+export function saveTrackQuestion(track, payload) {
+  return apiRequest(`/api/questions/${encodeURIComponent(track)}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTrackQuestion(track, id) {
+  return apiRequest(`/api/questions/${encodeURIComponent(track)}/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function uploadQuestionMedia({ dataBase64, mimeType, purpose = 'question_audio', transcriptText = '' }) {
+  return apiRequest('/api/media/upload', {
+    method: 'POST',
+    body: JSON.stringify({ dataBase64, mimeType, purpose, transcriptText }),
+  });
+}
+
+export function fetchAiScoringStatus() {
+  return apiRequest('/api/ai-eval/status');
+}
+
+export function saveAiScoringSettings(config) {
+  return apiRequest('/api/ui-control/ai_scoring_settings', {
+    method: 'PUT',
+    body: JSON.stringify({ config }),
+  });
+}
+
+export function runAiScoringSampleTest(payload) {
+  return apiRequest('/api/ai-eval/score', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read selected file.'));
+    reader.readAsDataURL(file);
+  });
+}

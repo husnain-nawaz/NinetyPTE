@@ -19,6 +19,9 @@ import { recordTodayPracticeAttempt } from '../shared/history/practiceHistoryDat
 import { emitPortalNotification } from '../shared/notificationsData';
 import TranslateModal from './TranslateModal';
 import { buildTaskQuestionList, resolvePracticeTask } from './practiceTaskCatalog';
+import { submitAttemptForScoring } from './services/aiScoringApi';
+import { createVoiceRecorderController } from './services/audioRecorder';
+import { fetchDynamicTaskQuestions } from './services/practiceApi';
 
 const DEFAULT_PREP_SECONDS = 34;
 const DEFAULT_RECORD_SECONDS = 35;
@@ -36,6 +39,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const initialQuestions = useMemo(() => buildTaskQuestionList(taskMeta), [taskMeta]);
 
+  const [dbQuestions, setDbQuestions] = useState([]);
   const [questionsById, setQuestionsById] = useState({});
   const [selectedQuestion, setSelectedQuestion] = useState(() => initialQuestions[0]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -60,6 +64,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [selectedChoices, setSelectedChoices] = useState([]);
   const [paragraphOrder, setParagraphOrder] = useState(() => taskMeta.reorderParagraphs || []);
   const [highlightedWords, setHighlightedWords] = useState([]);
+  const [recordedAudioData, setRecordedAudioData] = useState(null);
 
   const [difficultyVote, setDifficultyVote] = useState('');
   const [showAnswer, setShowAnswer] = useState(false);
@@ -69,14 +74,21 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [myScoresByQuestion, setMyScoresByQuestion] = useState({});
   const submitTimerRef = useRef(null);
+  const voiceRecorderRef = useRef(null);
+
+  const mergedInitialQuestions = useMemo(() => {
+    if (!dbQuestions.length) return initialQuestions;
+    const dbIds = new Set(dbQuestions.map((q) => q.id));
+    return [...dbQuestions, ...initialQuestions.filter((q) => !dbIds.has(q.id))];
+  }, [dbQuestions, initialQuestions]);
 
   const questions = useMemo(
     () =>
-      initialQuestions.map((q) => {
+      mergedInitialQuestions.map((q) => {
         const override = questionsById[q.id];
         return override ? { ...q, ...override } : q;
       }),
-    [initialQuestions, questionsById]
+    [mergedInitialQuestions, questionsById]
   );
 
   const activeQuestion =
@@ -121,20 +133,43 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     return () => clearInterval(timer);
   }, [recorderState]);
 
+  // Fetch Super Admin sample questions added to Academic/Core DB for this task
+  useEffect(() => {
+    let active = true;
+    const track = isCoreMode ? 'core' : 'academic';
+    fetchDynamicTaskQuestions({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug }).then((rows) => {
+      if (!active) return;
+      setDbQuestions(rows);
+      if (rows.length > 0) {
+        setSelectedQuestion(rows[0]);
+        if (Array.isArray(rows[0]?.modelAnswer?.reorderParagraphs)) {
+          setParagraphOrder(rows[0].modelAnswer.reorderParagraphs);
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isCoreMode, taskMeta.skill, taskMeta.slug]);
+
   useEffect(() => {
     return () => {
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
+      voiceRecorderRef.current?.abort();
     };
   }, []);
 
   const resetInputsForNewQuestion = (targetQuestion) => {
+    const nextQ = targetQuestion || activeQuestion;
+    voiceRecorderRef.current?.abort();
     setRecorderState('idle');
     setPrepSecondsLeft(DEFAULT_PREP_SECONDS);
     setRecordElapsed(0);
+    setRecordedAudioData(null);
     setResponseText('');
     setBlankSelections({});
     setSelectedChoices([]);
-    setParagraphOrder(taskMeta.reorderParagraphs || []);
+    setParagraphOrder(nextQ?.modelAnswer?.reorderParagraphs || taskMeta.reorderParagraphs || []);
     setHighlightedWords([]);
     setShowAnswer(false);
     setDifficultyVote('');
@@ -161,51 +196,112 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const handleResetPractice = () => {
     const resetMap = {};
-    for (const q of initialQuestions) {
+    for (const q of mergedInitialQuestions) {
       resetMap[q.id] = { practicedCount: 0, bookmarked: false };
     }
     setQuestionsById(resetMap);
     setMyScoresByQuestion({});
-    resetInputsForNewQuestion(initialQuestions[0]);
+    resetInputsForNewQuestion(mergedInitialQuestions[0]);
   };
 
-  const handleStartRecording = () => {
+  const handleStartRecording = async () => {
+    if (!voiceRecorderRef.current) {
+      voiceRecorderRef.current = createVoiceRecorderController();
+    }
+    setRecordedAudioData(null);
     setRecorderState('recording');
     setRecordElapsed(0);
+    await voiceRecorderRef.current.start();
   };
 
-  const handleStopRecording = () => {
+  const handleStopRecording = async () => {
     setRecorderState('recorded');
+    if (voiceRecorderRef.current) {
+      const captured = await voiceRecorderRef.current.stop();
+      if (captured) {
+        setRecordedAudioData(captured);
+      }
+    }
   };
 
-  const handleSubmitAttempt = () => {
+  const handleSubmitAttempt = async () => {
     if (!activeQuestion || isSubmitting) return;
-    if (taskMeta.skill === 'speaking' && recorderState === 'recording') {
-      setRecorderState('recorded');
-    }
-
     setIsSubmitting(true);
     setActiveBottomTab('my-score');
 
-    if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
-    submitTimerRef.current = setTimeout(() => {
+    let latestAudio = recordedAudioData;
+    if (taskMeta.skill === 'speaking' && recorderState === 'recording') {
+      setRecorderState('recorded');
+      if (voiceRecorderRef.current) {
+        const stopped = await voiceRecorderRef.current.stop();
+        if (stopped) {
+          latestAudio = stopped;
+          setRecordedAudioData(stopped);
+        }
+      }
+    }
+
+    try {
+      const effectiveModelAnswer = {
+        ...activeQuestion.modelAnswer,
+        ...(taskMeta.mcqOptions && !activeQuestion.modelAnswer?.mcqOptions
+          ? { mcqOptions: taskMeta.mcqOptions }
+          : {}),
+        ...(taskMeta.reorderParagraphs && !activeQuestion.modelAnswer?.reorderParagraphs
+          ? { reorderParagraphs: taskMeta.reorderParagraphs }
+          : {}),
+        ...(taskMeta.dragDropWordBank && !activeQuestion.modelAnswer?.dragDropWordBank
+          ? { dragDropWordBank: taskMeta.dragDropWordBank }
+          : {}),
+        ...(taskMeta.typedBlanksAnswers && !activeQuestion.modelAnswer?.typedBlanksAnswers
+          ? { typedBlanksAnswers: taskMeta.typedBlanksAnswers }
+          : {}),
+        ...(taskMeta.highlightIncorrectWords && !activeQuestion.modelAnswer?.highlightIncorrectWords
+          ? { highlightIncorrectWords: taskMeta.highlightIncorrectWords }
+          : {}),
+      };
+
+      const scored = await submitAttemptForScoring({
+        sourceType: 'practice',
+        questionId: activeQuestion.id,
+        track: isCoreMode ? 'core' : 'academic',
+        skill: taskMeta.skill,
+        taskSlug: taskMeta.slug,
+        taskTitle: taskMeta.title,
+        promptText: activeQuestion.contentSnippet || taskMeta.promptText || '',
+        transcriptText: activeQuestion.transcriptText || '',
+        modelAnswer: effectiveModelAnswer,
+        response: {
+          responseText,
+          blankSelections,
+          selectedChoices,
+          paragraphOrder,
+          highlightedWords,
+          audioBase64: latestAudio?.audioBase64 || '',
+          audioMimeType: latestAudio?.mimeType || 'audio/webm',
+          durationSeconds: Math.max(latestAudio?.durationSeconds || recordElapsed || 0, 0),
+        },
+      });
+
       const now = new Date();
       const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(
         now.getMinutes()
       ).padStart(2, '0')} ${now.toLocaleDateString('en-GB')}`;
-      const generatedScore =
-        taskMeta.skill === 'speaking' && recordElapsed < 2
-          ? 0
-          : 74 + ((activeQuestion.appearedCount || 7) % 14);
 
       const newAttempt = {
         id: `score-${Date.now()}`,
         timestamp: timeStr,
-        score: generatedScore,
-        content: Math.min(90, generatedScore + 3),
-        fluency: generatedScore,
-        pronunciation: Math.max(0, generatedScore - 2),
-        durationLabel: `00:${String(Math.max(recordElapsed || 12, 1)).padStart(2, '0')}`,
+        score: scored.overallScore,
+        content: scored.contentScore ?? scored.overallScore,
+        fluency: scored.fluencyScore ?? scored.overallScore,
+        pronunciation: scored.pronunciationScore ?? scored.overallScore,
+        grammar: scored.grammarScore,
+        spelling: scored.spellingScore,
+        vocabulary: scored.vocabularyScore,
+        feedbackSummary: scored.feedbackSummary,
+        modelVersion: scored.modelVersion,
+        detectedTranscript: scored.breakdown?.detectedTranscript || null,
+        durationLabel: `00:${String(Math.max(latestAudio?.durationSeconds || recordElapsed || 1, 1)).padStart(2, '0')}`,
         shareToken: Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12),
         likes: 0,
         liked: false,
@@ -225,9 +321,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       }));
 
       recordTodayPracticeAttempt(isCoreMode ? 'core' : 'academic', taskMeta.code);
-
+    } catch (err) {
+      setBannerToast(err.message || 'Unable to score attempt right now.');
+      if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
+      submitTimerRef.current = setTimeout(() => setBannerToast(''), 4000);
+    } finally {
       setIsSubmitting(false);
-    }, 600);
+    }
   };
 
   const handleDeleteScore = (scoreId) => {
@@ -309,6 +409,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             recorderState={recorderState}
             prepSecondsLeft={prepSecondsLeft}
             recordElapsed={recordElapsed}
+            recordedAudioUrl={recordedAudioData?.objectUrl || ''}
             totalRecordSeconds={DEFAULT_RECORD_SECONDS}
             onStartRecording={handleStartRecording}
             onStopRecording={handleStopRecording}
