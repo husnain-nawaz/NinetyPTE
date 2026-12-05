@@ -65,42 +65,32 @@ export default function RealtimeWaveformCanvas({
       if (!count || !width) return;
       ctx.fillStyle = '#c4c4c4';
       ctx.fillRect(0, mid, width, 1 / (window.devicePixelRatio || 1));
-      // Keep each transient at its sample position, including short, quiet attacks.
-      const spikes = Math.min(count, canvas.width);
-      const peaks = [];
+      // Draw crisp thin individual vertical spikes with clear spacing so small
+      // pitch and loudness shifts stay sharp instead of merging into a thick block.
+      const spikes = Math.min(count, Math.max(80, Math.floor(width / 2.2)));
+      const step = width / spikes;
+      const barWidth = Math.max(0.75, Math.min(1, step * 0.45));
+      const halfBar = barWidth / 2;
+      const maxHeight = mid - 5;
       for (let i = 0; i < spikes; i++) {
         const start = Math.floor(i * count / spikes);
-        const end = Math.floor((i + 1) * count / spikes);
+        const end = Math.max(start + 1, Math.floor((i + 1) * count / spikes));
         let peak = 0;
-        let peakIndex = start;
         let energy = 0;
         for (let j = start; j < end; j++) {
           const value = bars[j] || 0;
           const amplitude = Math.min(1, value > 1 ? value / 56 : value);
           energy += amplitude * amplitude;
-          if (amplitude > peak) {
-            peak = amplitude;
-            peakIndex = j;
-          }
+          if (amplitude > peak) peak = amplitude;
         }
-        const rms = Math.sqrt(energy / (end - start));
-        const level = peak * 0.35 + rms * 0.65;
-        // Use a soft knee above quiet speech so loud syllables occupy less height.
-        const displayLevel = level <= 0.12 ? level : 0.12 + (level - 0.12) * 0.48;
-        peaks.push({ x: (peakIndex + 0.5) * width / count, height: displayLevel * (mid - 4) });
+        const rms = Math.sqrt(energy / Math.max(1, end - start));
+        const rawLevel = peak * 0.85 + rms * 0.15;
+        const displayLevel = Math.min(1, Math.pow(Math.max(0, rawLevel), 1.15));
+        const spikeHeight = displayLevel * maxHeight;
+        if (spikeHeight < 0.35) continue;
+        const x = (i + 0.5) * step;
+        ctx.fillRect(x - halfBar, mid - spikeHeight, barWidth, spikeHeight * 2);
       }
-      ctx.beginPath();
-      ctx.moveTo(0, mid);
-      for (let i = 0; i < spikes; i++) {
-        const p = peaks[i];
-        ctx.lineTo(p.x, mid - p.height);
-      }
-      for (let i = spikes - 1; i >= 0; i--) {
-        const p = peaks[i];
-        ctx.lineTo(p.x, mid + p.height);
-      }
-      ctx.closePath();
-      ctx.fill();
     }
 
     function resize() {

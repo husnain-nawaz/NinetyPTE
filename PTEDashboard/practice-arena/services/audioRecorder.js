@@ -80,19 +80,18 @@ export async function analyzeAudioBlobWaveform(blob, maxSeconds = Infinity, prep
             peak = Math.max(peak, Math.abs(channel[j]));
             energy += channel[j] * channel[j];
           }
-          const rms = Math.sqrt(energy / (end - start));
-          envelope[i] = Math.max(envelope[i], 0.65 * rms + 0.35 * peak);
+          const rms = Math.sqrt(energy / Math.max(1, end - start));
+          envelope[i] = Math.max(envelope[i], 0.85 * peak + 0.15 * rms);
           globalPeak = Math.max(globalPeak, peak);
           start = end;
         }
       }
 
-      // Scale the whole take together so syllables keep their relative heights.
-      // Limit amplification for quiet microphones and reserve room for brief peaks.
-      const sorted = envelope.slice().sort();
-      const reference = Math.max(0.18, sorted[Math.floor(count * 0.99)], globalPeak * 0.55);
-      const waveformBars = Array.from(envelope, level =>
-        Number(Math.min(1, Math.max(0, level - 0.001) * 0.85 / reference).toFixed(4))
+      // Normalize linearly against the take's peak without compressing dynamic range
+      // so subtle vocal intensity and pitch changes remain distinct across syllables.
+      const reference = Math.max(0.08, globalPeak);
+      const waveformBars = Array.from(envelope, (level) =>
+        Number(Math.min(1, Math.max(0, level - 0.002) / reference).toFixed(4))
       );
       const isSilent = globalPeak < 0.012;
       const safeDuration =
