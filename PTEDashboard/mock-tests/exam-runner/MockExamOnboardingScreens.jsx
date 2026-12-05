@@ -1,3 +1,4 @@
+import AudioWaveformPlayer from '../../shared/history/AudioWaveformPlayer';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Clock, Headphones, Info, Play, Square, Volume2 } from 'lucide-react';
 import {
@@ -354,6 +355,7 @@ export function MicrophoneCheckScreen({ darkMode }) {
   const streamRef = useRef(null);
   const recordedUrlRef = useRef('');
   const playbackAudioRef = useRef(null);
+  const [recordedUrl, setRecordedUrl] = useState('');
 
   useEffect(() => {
     if (micStatus !== 'recording') return undefined;
@@ -375,6 +377,7 @@ export function MicrophoneCheckScreen({ darkMode }) {
     if (recordedUrlRef.current) {
       URL.revokeObjectURL(recordedUrlRef.current);
       recordedUrlRef.current = '';
+      setRecordedUrl('');
     }
     setMicStatus('recording');
 
@@ -391,6 +394,7 @@ export function MicrophoneCheckScreen({ darkMode }) {
           if (chunks.length > 0) {
             const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
             recordedUrlRef.current = URL.createObjectURL(blob);
+            setRecordedUrl(recordedUrlRef.current);
           }
           stream.getTracks().forEach((tr) => tr.stop());
           streamRef.current = null;
@@ -418,27 +422,9 @@ export function MicrophoneCheckScreen({ darkMode }) {
 
     if (micStatus === 'playing') {
       playbackAudioRef.current?.pause();
-      playbackAudioRef.current = null;
+
       setMicStatus('complete');
     }
-  };
-
-  const handlePlayBack = () => {
-    setMicStatus('playing');
-    if (recordedUrlRef.current) {
-      try {
-        const audio = new Audio(recordedUrlRef.current);
-        playbackAudioRef.current = audio;
-        audio.onended = () => setMicStatus('complete');
-        audio.play().catch(() => {
-          setTimeout(() => setMicStatus('complete'), 2000);
-        });
-        return;
-      } catch {
-        // Fallback below
-      }
-    }
-    setTimeout(() => setMicStatus('complete'), 2200);
   };
 
   return (
@@ -463,7 +449,7 @@ export function MicrophoneCheckScreen({ darkMode }) {
               </strong>
             </li>
             <li>Click the [Stop] button once you&apos;ve finished speaking</li>
-            <li>Then, click [Playback] to listen to your recording.</li>
+            <li>Then, click [Play recording] to listen to your recording.</li>
             <li>
               If you cannot hear your voice clearly, please raise your hand to alert the Test Administrator.
             </li>
@@ -478,14 +464,11 @@ export function MicrophoneCheckScreen({ darkMode }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-4 pt-2">
-        {micStatus === 'complete' && (
-          <button
-            type="button"
-            onClick={handlePlayBack}
-            className="min-w-[140px] rounded-sm bg-[#4aa2c6] hover:bg-[#3a8eaf] px-5 py-2.5 text-xs font-bold text-white cursor-pointer transition"
-          >
-            Play Back
-          </button>
+        {recordedUrl && (
+          <div className="w-full">
+            <AudioWaveformPlayer audioUrl={recordedUrl} mediaRef={playbackAudioRef}
+              onPlayingChange={playing => setMicStatus(playing ? 'playing' : 'complete')} />
+          </div>
         )}
 
         {micStatus === 'recording' || micStatus === 'playing' ? (

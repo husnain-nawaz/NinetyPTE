@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ChevronDown,
   Info,
   Mic,
   Square,
-  Volume2,
 } from 'lucide-react';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import AudioPromptPlayer from './AudioPromptPlayer';
@@ -12,9 +11,7 @@ import AudioPromptPlayer from './AudioPromptPlayer';
 import {
   selectedAccent,
   selectAccent,
-  speakWord,
   availableAccents,
-  warmPronunciation,
   resolveQuestionPromptAudioUrl,
   loadProfileVolumePct,
   saveProfileVolumePct,
@@ -74,13 +71,10 @@ export default function SpeakingRecorderPanel({
   const [voiceOptions, setVoiceOptions] = useState(availableAccents);
   const [voiceId, setVoiceId] = useState(() => selectedAccent().id);
   const selectedVoice = voiceOptions.find(option => option.id === voiceId) || voiceOptions[0];
-  const [voiceError, setVoiceError] = useState(false);
+  const [voicePreview, setVoicePreview] = useState(0);
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
-  const [readingState, setReadingState] = useState('idle');
-  const reading = readingState === 'playing';
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [promptCountdownLeft, setPromptCountdownLeft] = useState(delayPrompt ? 5 : 0);
-  const stopReadingRef = useRef(null);
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
   const volumePct = controlledVolumePct ?? fallbackVolumePct;
   const setVolumePct = (nextVal) => {
@@ -115,7 +109,6 @@ export default function SpeakingRecorderPanel({
     return () => {
       request.abort();
       window.speechSynthesis?.removeEventListener('voiceschanged', refresh);
-      stopReadingRef.current?.();
     };
   }, []);
 
@@ -123,44 +116,9 @@ export default function SpeakingRecorderPanel({
     if (selectedVoice) selectAccent(selectedVoice);
   }, [selectedVoice]);
 
-  useEffect(() => {
-    if (recorderState === 'starting') stopReadingRef.current?.();
-  }, [recorderState]);
-
-  // Pre-warm the selected neural voice so clicking Play starts speaking right away.
-  useEffect(() => {
-    if (!promptContent || !selectedVoice?.cloud || activeQuestion.audioUrl) return undefined;
-    const request = new AbortController();
-    const timer = setTimeout(() => {
-      warmPronunciation(promptContent, selectedVoice, request.signal);
-    }, 350);
-    return () => {
-      clearTimeout(timer);
-      request.abort();
-    };
-  }, [promptContent, selectedVoice, activeQuestion.audioUrl]);
-
-  const stopReading = () => stopReadingRef.current?.();
-
-  const startReading = (option = selectedVoice) => {
-    if (!promptContent || !option) return;
-    selectAccent(option);
-    setVoiceError(false);
-    stopReading();
-    setReadingState('loading');
-    stopReadingRef.current = speakWord(promptContent, option, volumePct / 100, failed => {
-      setVoiceError(failed);
-      stopReadingRef.current = null;
-      setReadingState('idle');
-    }, () => setReadingState('playing'));
-  };
-
-  const toggleReading = () => {
-    setVoiceMenuOpen(false);
-    if (stopReadingRef.current) stopReading();
-    else startReading();
-  };
-
+  const modelAudioUrl = selectedVoice?.cloud && promptContent?.length <= 1500
+    ? `/api/practice/pronunciation?voice=${encodeURIComponent(selectedVoice.id)}&text=${encodeURIComponent(promptContent)}`
+    : '';
   const isRecording = recorderState === 'recording';
   const isStarting = recorderState === 'starting';
   const isRecordingActive = isRecording || isStarting;
@@ -287,19 +245,14 @@ export default function SpeakingRecorderPanel({
           </p>
 
           {!voiceOptions.length && <p className="text-sm text-slate-600">Try Microsoft Edge with online voices enabled for natural English playback.</p>}
-          {voiceError && <p role="status" className="text-sm text-slate-600">Voice playback failed. Try again or choose another voice.</p>}
+          {selectedVoice && (
+            <AudioPromptPlayer key={voicePreview} audioSrc={modelAudioUrl} speechText={promptContent}
+              audioLabel="model reading" autoPlay={voicePreview > 0}
+              pauseTrigger={isRecordingActive} cancelAutoPlay={recorderState !== 'idle'}
+              volumePct={volumePct} onVolumeChange={setVolumePct} />
+          )}
           <div className="flex justify-end">
-            <div className="relative inline-flex items-center rounded-full bg-[#24b9ae] pl-2.5 pr-1 py-1 gap-1.5 shadow-2xs">
-              <button
-                type="button"
-                disabled={!selectedVoice && readingState === 'idle'}
-                onClick={toggleReading}
-                aria-label={readingState === 'loading' ? 'Cancel model reading' : reading ? 'Stop model reading' : 'Listen to model reading'}
-                className="text-white hover:opacity-90 cursor-pointer"
-              >
-                {readingState === 'loading' ? <Loader2 className="size-3.5 animate-spin" /> : reading ? <Square className="size-3.5 fill-current" /> : <Volume2 className="size-3.5" />}
-              </button>
-
+            <div className="relative inline-flex items-center">
               <button
                 type="button"
                 onClick={() => setVoiceMenuOpen((p) => !p)}
@@ -326,7 +279,7 @@ export default function SpeakingRecorderPanel({
                             selectAccent(opt);
                             setVoiceId(opt.id);
                             setVoiceMenuOpen(false);
-                            startReading(opt);
+                            setVoicePreview(previous => previous + 1);
                           }}
                           className={`block w-full px-3.5 py-2 text-left transition cursor-pointer ${
                             active

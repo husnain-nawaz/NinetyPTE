@@ -17,6 +17,10 @@ import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
 import ScoreAnalysisModal from './ScoreAnalysisModal';
+import { buildModalPayload } from '../../practice-arena/BottomCommunityTabs';
+import { fetchTaskEvaluationsGrouped, mapStoredEvaluations } from '../../practice-arena/services/aiScoringApi';
+import { fetchDynamicTaskQuestions } from '../../practice-arena/services/practiceApi';
+import { buildTaskQuestionList, resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog';
 import {
   getPracticeHistoryOverview,
   HISTORY_TASK_CATALOG,
@@ -50,7 +54,34 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
   }, [syncCoreMode, setPortalMode]);
 
   const rawCode = (searchParams.get('task') || 'RS').toUpperCase();
-  const taskMeta = HISTORY_TASK_CATALOG[rawCode] || HISTORY_TASK_CATALOG.RS;
+  const catalogTask = HISTORY_TASK_CATALOG[rawCode] || HISTORY_TASK_CATALOG.RS;
+  const [savedSection, setSavedSection] = useState(null);
+  useEffect(() => {
+    if (catalogTask.skill !== 'speaking') return;
+    let active = true;
+    const taskSlug = { RA: 'read-aloud', RS: 'repeat-sentence', DI: 'describe-image', RTS: 'respond-to-a-situation' }[catalogTask.code];
+    const options = { track: activeTrack, skill: 'speaking', taskSlug };
+    const meta = resolvePracticeTask('speaking', taskSlug, isCoreMode);
+    Promise.all([fetchTaskEvaluationsGrouped(options), fetchDynamicTaskQuestions(options).catch(() => [])])
+      .then(([grouped, dynamic]) => {
+        if (!active) return;
+        const questions = new Map([...buildTaskQuestionList(meta), ...dynamic].map(q => [String(q.id), q]));
+        const rows = Object.entries(grouped).flatMap(([qid, entries]) => {
+          const attempts = mapStoredEvaluations(entries.filter(e => !e.sourceType || e.sourceType === 'practice'));
+          return attempts.map(attempt => {
+            const question = questions.get(qid) || { id: qid, title: catalogTask.title };
+            const { row } = buildModalPayload(meta, question, attempt);
+            return { ...row, sortTime: attempt.sortTime, detectedTranscript: attempt.detectedTranscript,
+              badges: [{ skill: 'S', value: `${attempt.score}/90` }], practicedCount: attempts.length };
+          });
+        }).sort((a, b) => b.sortTime - a.sortTime);
+        setSavedSection({ track: activeTrack, code: catalogTask.code, rows });
+      }).catch(() => {});
+    return () => { active = false; };
+  }, [catalogTask, activeTrack, isCoreMode]);
+  const savedRows = savedSection?.track === activeTrack && savedSection.code === catalogTask.code && savedSection.rows;
+  const taskMeta = savedRows?.length ? { ...catalogTask, rows: savedRows, ansCount: savedRows.length,
+    pracQs: new Set(savedRows.map(row => row.qid)).size, dateLabel: new Date(savedRows[0].sortTime).toLocaleDateString() } : catalogTask;
   const overview = useMemo(() => getPracticeHistoryOverview(activeTrack), [activeTrack]);
 
   const [pageByTask, setPageByTask] = useState({});

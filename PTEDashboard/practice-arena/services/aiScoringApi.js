@@ -48,7 +48,8 @@ export function fetchWordPronunciationDetail(payload) {
  * Loads past AI-scored attempts for a given task grouped by questionId from `u340392193_npte_ai_eval`.
  */
 export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug }) {
-  const rows = await authFetchJson('/api/ai-eval').catch(() => []);
+  const params = new URLSearchParams({ track, skill, taskSlug });
+  const rows = await authFetchJson(`/api/ai-eval?${params}`).catch(() => []);
   if (!Array.isArray(rows)) return {};
   const grouped = {};
   for (const r of rows) {

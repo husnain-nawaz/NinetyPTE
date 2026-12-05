@@ -15,7 +15,7 @@ import {
 
 export const getUserEvaluations = asyncHandler(async (req, res) => {
   await ensureAiEvaluationTables();
-  const rows = await listUserAiEvaluations(req.user.id);
+  const rows = await listUserAiEvaluations(req.user.id, req.query);
   return sendSuccess(res, rows, 'Loaded AI scoring evaluations');
 });
 

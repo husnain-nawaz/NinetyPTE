@@ -242,7 +242,9 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
 
               <AudioWaveformPlayer
                 taskCode={taskMeta.code}
-                audioUrl={row.audioUrl || ''}
+                audioUrl={row.audioUrl || (row.audioBase64
+                  ? row.audioBase64.startsWith('data:') ? row.audioBase64 : `data:${row.audioMimeType || 'audio/webm'};base64,${row.audioBase64}`
+                  : '')}
                 waveformBars={row.waveformBars || null}
                 durationLabel={row.duration}
                 durationSeconds={row.durationSeconds || 0}
@@ -342,7 +344,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               <CollapsibleTealSection title="Question" defaultOpen>
                 {row.audioDuration && (
                   <div className="mb-3 rounded-lg bg-[#f3fbfb] px-3 py-2">
-                    <AudioWaveformPlayer durationLabel={row.audioDuration} compact />
+                    <AudioWaveformPlayer durationLabel={row.audioDuration} audioUrl={row.promptAudioUrl} speechText={row.correctSentence || row.questionPassage || row.questionText} audioLabel="question audio" />
                   </div>
                 )}
 
@@ -484,7 +486,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               </div>
 
               <CollapsibleTealSection title="Question" defaultOpen>
-                <AudioWaveformPlayer durationLabel={row.audioDuration} compact />
+                <AudioWaveformPlayer durationLabel={row.audioDuration} audioUrl={row.promptAudioUrl} speechText={row.correctSentence || row.questionPassage || row.questionText} audioLabel="question audio" />
               </CollapsibleTealSection>
 
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">

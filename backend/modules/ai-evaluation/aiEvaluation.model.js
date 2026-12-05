@@ -103,8 +103,9 @@ export async function savePrivateAiConfig({ geminiApiKey, geminiModel, freeDaily
   return getPrivateAiConfig();
 }
 
-export async function listUserAiEvaluations(userId) {
+export async function listUserAiEvaluations(userId, { track, skill, taskSlug } = {}) {
   const pool = getAiPool();
+  const scoped = [track, skill, taskSlug].every(value => typeof value === 'string' && value.length > 0);
   const [rows] = await pool.query(
     `SELECT id, EXISTS(SELECT 1 FROM community_recordings c WHERE c.evaluation_id = ai_evaluations.id) AS communityShared,
             source_type AS sourceType, source_ref_id AS sourceRefId, track, skill,
@@ -114,8 +115,10 @@ export async function listUserAiEvaluations(userId) {
             vocabulary_score AS vocabularyScore, recording_url AS recordingUrl,
             feedback_summary AS feedbackSummary,
             breakdown_json AS breakdown, model_version AS modelVersion, created_at AS createdAt
-     FROM ai_evaluations WHERE user_id = ? ORDER BY id DESC LIMIT 100`,
-    [userId]
+     FROM ai_evaluations WHERE user_id = ?
+     ${scoped ? "AND track = ? AND skill = ? AND task_slug = ? AND source_type = 'practice'" : ''}
+     ORDER BY id DESC ${scoped ? '' : 'LIMIT 100'}`,
+    scoped ? [userId, track, skill, taskSlug] : [userId]
   );
   return rows.map((row) => ({ ...row, breakdown: parseJsonColumn(row.breakdown, null) }));
 }

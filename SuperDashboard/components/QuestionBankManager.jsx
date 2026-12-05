@@ -1,3 +1,4 @@
+import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Edit3,
@@ -70,6 +71,16 @@ function createEmptyFormState() {
  * Super Admin practice question manager for adding, uploading audio/image,
  * editing, and deleting track-specific questions stored in `qAcad` and `qCore`.
  */
+function QuestionAudioPreview({ audioUrl }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="max-w-md" onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer text-sm">Audio preview</summary>
+      {open && <AudioWaveformPlayer audioUrl={audioUrl} audioLabel="question audio" />}
+    </details>
+  );
+}
+
 export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataChanged }) {
   const taskMeta = useMemo(() => findPracticeTaskMeta(skill, taskSlug), [skill, taskSlug]);
   const [track, setTrack] = useState('academic');
@@ -590,7 +601,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               </div>
             )}
 
-            {form.audioUrl && <audio controls src={form.audioUrl} className="w-full h-9 mt-1" />}
+            {form.audioUrl && <AudioWaveformPlayer audioUrl={form.audioUrl} audioLabel="question audio" />}
           </div>
         )}
 
@@ -837,7 +848,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     </p>
                   )}
                   {item.audioUrl && (
-                    <audio controls src={item.audioUrl} className="w-full max-w-md h-8 pt-1" />
+                    <QuestionAudioPreview audioUrl={item.audioUrl} />
                   )}
                 </div>
 

@@ -1,17 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
   Info,
   Monitor,
-  Pause,
-  Play,
   RotateCcw,
   X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import AudioWaveformPlayer from '../../shared/history/AudioWaveformPlayer';
-import { speakWord, stopPronunciation } from '../../practice-arena/services/pronunciation';
+import { resolveQuestionPromptAudioUrl } from '../../practice-arena/services/pronunciation';
 import { formatMMSS } from '../exam-runner/mockTestSessionStore';
 
 const SKILL_RING_META = {
@@ -64,37 +62,6 @@ function ModalSkillRingCard({ skillKey, score, max, wide = false }) {
           </span>
         </div>
         <span className="text-[11px] font-medium text-slate-500">Out of {max}</span>
-      </div>
-    </div>
-  );
-}
-
-function PromptAudioBar({ playing, onToggle, durationText, navy = false }) {
-  const btnBg = navy ? 'bg-[#0b4a7b] hover:bg-[#08385f]' : 'bg-[#eb8c44] hover:bg-[#d97b34]';
-  const trackFill = navy ? 'bg-[#2ac0cb]' : 'bg-[#eb8c44]';
-
-  return (
-    <div className="flex items-center gap-3 px-1">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-label="Play question prompt audio"
-        className={`w-9 h-9 rounded-full ${btnBg} text-white flex items-center justify-center shrink-0 cursor-pointer transition`}
-      >
-        {playing ? (
-          <Pause className="w-4 h-4 fill-white" />
-        ) : (
-          <Play className="w-4 h-4 fill-white ml-0.5" />
-        )}
-      </button>
-      <div className="flex-1 space-y-1">
-        <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
-          <span>{playing ? '00:16' : '00:00'}</span>
-          <span>{durationText}</span>
-        </div>
-        <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
-          <div className={`h-full ${trackFill} transition-all ${playing ? 'w-1/3' : 'w-0'}`} />
-        </div>
       </div>
     </div>
   );
@@ -188,7 +155,6 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
   const [secondaryOpen, setSecondaryOpen] = useState(true);
   const [wfdTab, setWfdTab] = useState('your');
   const [redoConfirmOpen, setRedoConfirmOpen] = useState(false);
-  const [promptPlaying, setPromptPlaying] = useState(false);
   const [selectedWordInfo, setSelectedWordInfo] = useState(null);
 
   const hasWordAccuracy = questionResult.code === 'RA' || questionResult.code === 'RS';
@@ -204,24 +170,9 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
           ? 6
           : 7;
 
-  useEffect(() => {
-    return () => {
-      stopPronunciation();
-    };
-  }, []);
-
-  const togglePromptAudio = () => {
-    if (promptPlaying) {
-      stopPronunciation();
-      setPromptPlaying(false);
-      return;
-    }
-    if (!questionResult.promptText) return;
-    setPromptPlaying(true);
-    speakWord(questionResult.promptText, undefined, 0.85, () => {
-      setPromptPlaying(false);
-    });
-  };
+  const promptAudioUrl = resolveQuestionPromptAudioUrl({
+    id: questionResult.id, audioUrl: questionResult.promptAudioUrl, transcriptText: questionResult.promptText,
+  });
 
   const executeRedoNavigation = () => {
     setRedoConfirmOpen(false);
@@ -295,11 +246,11 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
               {questionOpen && (
                 <div className="p-4 sm:p-5 text-xs sm:text-[13px] text-slate-700 leading-relaxed space-y-4">
                   {isListeningAnalysisModal && (
-                    <PromptAudioBar
-                      navy
-                      playing={promptPlaying}
-                      onToggle={togglePromptAudio}
-                      durationText={questionResult.analysisData.audioDuration || '01:02'}
+                    <AudioWaveformPlayer
+                      audioLabel="question audio"
+                      audioUrl={promptAudioUrl}
+                      speechText={questionResult.promptText}
+                      durationLabel={questionResult.analysisData.audioDuration || '01:02'}
                     />
                   )}
 
@@ -575,11 +526,11 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
               </button>
               {questionOpen && (
                 <div className="p-4">
-                  <PromptAudioBar
-                    navy
-                    playing={promptPlaying}
-                    onToggle={togglePromptAudio}
-                    durationText={questionResult.wfdData.audioDuration || '00:04'}
+                  <AudioWaveformPlayer
+                      audioLabel="question audio"
+                      audioUrl={promptAudioUrl}
+                      speechText={questionResult.promptText}
+                      durationLabel={questionResult.wfdData.audioDuration || '00:04'}
                   />
                 </div>
               )}
@@ -766,11 +717,11 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
               {questionOpen && (
                 <div className="p-4 text-xs sm:text-[13px] text-slate-600 leading-relaxed space-y-3">
                   {isSstModal ? (
-                    <PromptAudioBar
-                      navy
-                      playing={promptPlaying}
-                      onToggle={togglePromptAudio}
-                      durationText={questionResult.writingMeta.audioDuration || '01:06'}
+                    <AudioWaveformPlayer
+                      audioLabel="question audio"
+                      audioUrl={promptAudioUrl}
+                      speechText={questionResult.promptText}
+                      durationLabel={questionResult.writingMeta.audioDuration || '01:06'}
                     />
                   ) : (
                     <>
@@ -912,10 +863,11 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
                     )}
 
                     {questionResult.hasPromptAudio && (
-                      <PromptAudioBar
-                        playing={promptPlaying}
-                        onToggle={togglePromptAudio}
-                        durationText={formatMMSS(promptAudioDuration)}
+                      <AudioWaveformPlayer
+                      audioLabel="question audio"
+                      audioUrl={promptAudioUrl}
+                      speechText={questionResult.promptText}
+                      durationLabel={formatMMSS(promptAudioDuration)}
                       />
                     )}
                   </div>

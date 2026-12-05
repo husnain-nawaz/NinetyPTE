@@ -59,7 +59,16 @@ export default function AudioWaveformPlayer({
   downloadName,
   volume,
   onVolumeChange,
-  compact = false,
+  mediaRef,
+  audioLabel = 'recording',
+  onPlayingChange,
+  onManualPlay,
+  onEnded,
+  playDisabled = false,
+  allowScrub = true,
+  timedPlayback,
+  pausePreview = false,
+  startSpeechPreview = false,
   isSilent = false,
   speechText = '',
   seedKey = '',
@@ -86,7 +95,8 @@ export default function AudioWaveformPlayer({
   const waitingToPlayRef = useRef(false);
   const scrubRef = useRef(null);
   const [seekSource, setSeekSource] = useState('');
-  const audioRef = useRef(null);
+  const internalAudioRef = useRef(null);
+  const audioRef = mediaRef || internalAudioRef;
   const rafRef = useRef(null);
   const stopPreviewRef = useRef(null);
 
@@ -108,7 +118,7 @@ export default function AudioWaveformPlayer({
 
   // Recover detail for older attempts that stored only a coarse outline.
   useEffect(() => {
-    if (!audioUrl || (compact && !checkSavedRecording)) return;
+    if (!audioUrl) return;
     const request = new AbortController();
     let clipUrl;
     async function loadWaveform() {
@@ -118,7 +128,7 @@ export default function AudioWaveformPlayer({
       const blob = await response.blob();
       // MediaRecorder WebM files can lack a seek index. A local PCM copy supports
       // exact seeks even when the recording endpoint does not serve byte ranges.
-      const stats = await analyzeAudioBlobWaveform(blob, limit, !compact);
+      const stats = await analyzeAudioBlobWaveform(blob, limit, true);
       if (request.signal.aborted) return;
       clipUrl = URL.createObjectURL(stats.trimmedBlob || stats.playbackBlob || blob);
       setDecoded({ waveformBars: stats.waveformBars, decodedDuration: stats.decodedDuration,
@@ -131,7 +141,7 @@ export default function AudioWaveformPlayer({
       request.abort();
       if (clipUrl) URL.revokeObjectURL(clipUrl);
     };
-  }, [audioUrl, compact, checkSavedRecording, limit]);
+  }, [audioUrl, limit]);
 
   const decodedAudio = decoded?.url === audioUrl ? decoded : null;
   const storedDuration =
@@ -157,10 +167,16 @@ export default function AudioWaveformPlayer({
     displayPosition(audio.ended ? 0 : audio.currentTime, moving ? audio.playbackRate : 0);
   }, [displayPosition]);
 
+  const timedSeconds = timedPlayback?.seconds;
+  const timedPlaying = timedPlayback?.playing;
+  useEffect(() => {
+    if (timedSeconds != null) displayPosition(timedSeconds, timedPlaying ? 1 : 0);
+  }, [timedSeconds, timedPlaying, displayPosition]);
+
   useEffect(() => {
     if (audioRef.current) syncPlayhead(audioRef.current);
     else displayPosition(positionRef.current);
-  }, [syncPlayhead, displayPosition, compact]);
+  }, [syncPlayhead, displayPosition, audioRef]);
 
   const fallbackSamples = useMemo(() => {
     if (decodedAudio?.waveformBars?.length || waveformBars?.length) return null;
@@ -240,6 +256,7 @@ export default function AudioWaveformPlayer({
   };
 
   const handleTogglePlay = () => {
+    onManualPlay?.();
     if (hasPlayableFile && audioRef.current) {
       const el = audioRef.current;
       if (preparingClip) {
@@ -273,6 +290,20 @@ export default function AudioWaveformPlayer({
 
     startPreviewSweep();
   };
+
+  useEffect(() => {
+    if (pausePreview) {
+      stopPreviewRef.current?.();
+      setPlaying(false);
+      displayPosition(positionRef.current);
+    }
+  }, [pausePreview, displayPosition]);
+
+  useEffect(() => {
+    if (startSpeechPreview && !audioUrl && speechText) startPreviewSweep();
+    // Selecting a device voice starts one preview; other control updates must not restart it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startSpeechPreview, audioUrl, speechText]);
 
   useEffect(() => {
     if (!preparingClip && waitingToPlayRef.current && audioRef.current) {
@@ -316,7 +347,10 @@ export default function AudioWaveformPlayer({
   };
 
   return (
-    <div className={compact ? 'space-y-2.5' : 'self-start rounded-xl border border-[#e2e2e2] bg-white'}>
+    <div className="self-start rounded-xl border border-[#e2e2e2] bg-white">
+      {!hasPlayableFile && !timedPlayback && audioLabel === 'recording' && speechText && !isSilent && (
+        <p className="px-3 pt-2 text-xs text-slate-600">Transcript preview · Original recording unavailable</p>
+      )}
       {hasPlayableFile && (
         <audio
           ref={audioRef}
@@ -335,20 +369,23 @@ export default function AudioWaveformPlayer({
           onSeeking={event => !scrubRef.current && displayPosition(event.currentTarget.currentTime)}
           onSeeked={event => syncPlayhead(event.currentTarget)}
           onRateChange={event => syncPlayhead(event.currentTarget)}
-          preload={compact ? 'metadata' : 'auto'}
+          preload="auto"
           data-practice-recording=""
           onPlay={(event) => {
             document.querySelectorAll('audio[data-practice-recording]').forEach((other) => {
               if (other !== event.currentTarget && !other.paused) other.pause();
             });
             setPlaying(true);
+            onPlayingChange?.(true);
           }}
           onPause={event => {
+            onPlayingChange?.(false);
             const audio = event.currentTarget;
             if (!scrubRef.current) displayPosition(audio.ended ? 0 : audio.currentTime);
             setPlaying(false);
           }}
           onError={() => {
+            onPlayingChange?.(false);
             setAudioUnavailable(true);
             setPlaying(false);
           }}
@@ -366,6 +403,8 @@ export default function AudioWaveformPlayer({
             }
           }}
           onEnded={() => {
+            onPlayingChange?.(false);
+            onEnded?.();
             setPlaying(false);
             displayPosition(0);
           }}
@@ -373,7 +412,6 @@ export default function AudioWaveformPlayer({
         />
       )}
 
-      {!compact && (
         <div className="overflow-hidden rounded-t-xl border-b border-[#e2e2e2]">
           <RealtimeWaveformCanvas
             samples={displayedSamples}
@@ -381,33 +419,33 @@ export default function AudioWaveformPlayer({
             height={80}
             onScrubStart={startScrub}
             onScrubEnd={endScrub}
-            onSeekRatio={ratio => {
+            onSeekRatio={allowScrub ? ratio => {
               if (!scrubRef.current) return;
               scrubRef.current.seconds = ratio * effectiveTotalDuration;
               displayPosition(scrubRef.current.seconds);
-            }}
+            } : undefined}
           />
         </div>
-      )}
 
-      <div className={`flex flex-wrap items-center justify-between gap-2 ${compact ? '' : 'min-h-9 px-3 py-1 sm:px-4'}`}>
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 px-3 py-1 sm:px-4">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={handleTogglePlay}
-            aria-label={playing ? 'Pause recording' : 'Play recording'}
+            onClick={timedPlayback?.onStart || handleTogglePlay}
+            disabled={playDisabled}
+            aria-label={`${playing ? 'Pause' : 'Play'} ${audioLabel}`}
             className="size-7 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer"
           >
-            {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="size-4 ml-0.5 fill-current" />}
+            {playing || timedPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="size-4 ml-0.5 fill-current" />}
           </button>
-          <span className={compact ? 'text-[11px] text-slate-500 tabular-nums' : 'text-base text-neutral-600 tabular-nums'}>
+          <span className="text-base text-neutral-600 tabular-nums">
             {formatSec(currentTime)} /{' '}
             {effectiveTotalDuration > 0 ? formatSec(effectiveTotalDuration) : durationLabel}
           </span>
         </div>
 
         <div className="relative flex items-center gap-3 sm:gap-5">
-          {audioUrl && downloadName && !compact && (
+          {audioUrl && downloadName && (
             <a
               href={audioUrl}
               download={downloadName || true}
@@ -420,9 +458,10 @@ export default function AudioWaveformPlayer({
           <button
             type="button"
             aria-label="Playback speed"
+            disabled={!allowScrub}
             aria-expanded={speedMenuOpen}
             onClick={() => setSpeedMenuOpen((prev) => !prev)}
-            className={`inline-flex items-center gap-1 rounded-full bg-[#49cacc] px-3 text-white cursor-pointer ${compact ? 'text-xs' : 'text-lg'}`}
+            className={`inline-flex items-center gap-1 rounded-full bg-[#49cacc] px-3 text-white cursor-pointer text-lg`}
           >
             <span>{speed}</span>
             {speedMenuOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
@@ -451,7 +490,7 @@ export default function AudioWaveformPlayer({
           )}
 
           <div className="inline-flex items-center gap-3 text-[#49cacc]">
-            <Volume2 className={compact ? 'size-4 shrink-0' : 'size-7 shrink-0'} />
+            <Volume2 className="size-7 shrink-0" />
             <input
               type="range"
               min={0}
@@ -459,8 +498,8 @@ export default function AudioWaveformPlayer({
               value={volumePct}
               onChange={(e) => handleVolumeUpdate(Number(e.target.value))}
               aria-label="Recording playback volume"
-              className={compact ? 'w-16 cursor-pointer accent-[#45d0c7]' : 'recording-volume w-20 sm:w-28'}
-              style={compact ? undefined : { '--volume': `${volumePct}%` }}
+              className="recording-volume w-20 sm:w-28"
+              style={{ '--volume': `${volumePct}%` }}
             />
           </div>
         </div>

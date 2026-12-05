@@ -1,3 +1,4 @@
+import AudioWaveformPlayer from './AudioWaveformPlayer';
 import { Globe, Mic, Volume2, X } from 'lucide-react';
 import { speakWord as playNeuralVoice, VOICE_OPTIONS } from '../../practice-arena/services/pronunciation';
 import CyanBarsLoader from '../CyanBarsLoader';
@@ -50,19 +51,6 @@ export default function WordPronunciationModal({
   const pct = detail?.accuracy ?? 0;
   const theme = getAccuracyTheme(pct);
   const phonemes = Array.isArray(detail?.phonemes) ? detail.phonemes : [];
-
-  const handlePlayUserAttempt = () => {
-    if (userAudioUrl) {
-      try {
-        const audio = new Audio(userAudioUrl);
-        audio.play().catch(() => speakWord(word, 'en-US'));
-        return;
-      } catch {
-        // Fallback to TTS
-      }
-    }
-    speakWord(word, 'en-US');
-  };
 
   return (
     <div
@@ -157,15 +145,12 @@ export default function WordPronunciationModal({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handlePlayUserAttempt}
-                  aria-label="Play your pronunciation"
-                  className="p-1.5 text-[#0b4a7b] hover:bg-slate-100 rounded-lg cursor-pointer"
-                >
+                {!userAudioUrl && <button type="button" onClick={() => speakWord(word, 'en-US')}
+                  aria-label="Play pronunciation preview" className="p-1.5 text-[#0b4a7b] cursor-pointer">
                   <Volume2 className="w-4 h-4" />
-                </button>
+                </button>}
               </div>
+              {userAudioUrl && <AudioWaveformPlayer audioUrl={userAudioUrl} audioLabel="your pronunciation" />}
             </div>
           </div>
 
