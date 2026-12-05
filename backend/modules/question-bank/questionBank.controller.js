@@ -1,5 +1,4 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { supportsBothQuestionTracks } from '../../../shared/questionTracks.js';
 import { saveMediaFileToSsdStorage } from '../media/voiceStorage.service.js';
 import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
 import {
@@ -10,6 +9,7 @@ import {
   upsertQuestionInBothTracks,
   upsertQuestionInTrack,
 } from './questionBank.model.js';
+import { supportsBothQuestionTracks } from './questionTracks.js';
 
 function validateTrack(track) {
   return track === 'academic' || track === 'core';

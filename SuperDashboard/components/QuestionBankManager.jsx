@@ -1,5 +1,5 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
-import { supportsBothQuestionTracks } from '../../shared/questionTracks.js';
+import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
