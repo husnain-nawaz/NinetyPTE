@@ -177,7 +177,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     if (Array.isArray(model.mcqOptions || taskMeta.mcqOptions)) {
       return Array.isArray(selectedChoices) && selectedChoices.length > 0;
     }
-    if (Boolean(model.highlightIncorrectWords || taskMeta.highlightIncorrectWords)) {
+    if (model.highlightIncorrectWords || taskMeta.highlightIncorrectWords) {
       return Array.isArray(highlightedWords) && highlightedWords.length > 0;
     }
     if (Array.isArray(model.reorderParagraphs || taskMeta.reorderParagraphs)) {
