@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronsLeft } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import PTEDashboardHeader from '../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
@@ -38,6 +39,13 @@ const DEFAULT_RECORD_SECONDS = 35;
  * Forum/My Score/Community Score tabs, and collapsible right Question Bank drawer.
  */
 export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false }) {
+  const location = useLocation();
+  const requestedQuestionId = useMemo(() => {
+    const stateId = location.state?.questionId;
+    const queryId = new URLSearchParams(location.search).get('qid');
+    return String(stateId || queryId || '').trim();
+  }, [location.state, location.search]);
+
   const taskMeta = useMemo(
     () => resolvePracticeTask(skill, taskSlug, isCoreMode),
     [isCoreMode, skill, taskSlug]
@@ -48,7 +56,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [dbQuestions, setDbQuestions] = useState([]);
   const [hydratedTaskKey, setHydratedTaskKey] = useState('');
   const [questionsById, setQuestionsById] = useState({});
-  const [selectedQuestion, setSelectedQuestion] = useState(() => initialQuestions[0]);
+  const [selectedQuestion, setSelectedQuestion] = useState(
+    () => initialQuestions.find((q) => String(q.id) === requestedQuestionId) || initialQuestions[0]
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
@@ -149,7 +159,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       if (!active) return;
 
       setDbQuestions(rows);
-      const firstQuestion = rows.length > 0 ? rows[0] : initialQuestions[0];
+      const dbIds = new Set(rows.map((q) => q.id));
+      const combinedQuestions = [...rows, ...initialQuestions.filter((q) => !dbIds.has(q.id))];
+      const firstQuestion =
+        (requestedQuestionId && combinedQuestions.find((q) => String(q.id) === requestedQuestionId)) ||
+        combinedQuestions[0];
       if (firstQuestion) {
         setSelectedQuestion(firstQuestion);
         setParagraphOrder(
@@ -168,7 +182,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     return () => {
       active = false;
     };
-  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, taskMeta.reorderParagraphs, initialQuestions]);
+  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, taskMeta.reorderParagraphs, initialQuestions, requestedQuestionId]);
 
   useEffect(() => {
     return () => {

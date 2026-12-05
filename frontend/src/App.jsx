@@ -62,6 +62,7 @@ import {
   PTECoreVocabBankPage,
   PTECoreStudyToolsPage,
   PTEPracticePage,
+  PTEQuestionSearchPage,
   PortalProfilePage,
   PortalBuySubscriptionPage,
   PortalHelpDeskPage,
@@ -129,6 +130,7 @@ function AppContent() {
     location.pathname.startsWith('/v1/help-desk') ||
     location.pathname.startsWith('/v1/mock-test') ||
     location.pathname.startsWith('/v1/practice') ||
+    location.pathname.startsWith('/v1/search') ||
     location.pathname.startsWith('/pte-dashboard') ||
     location.pathname.startsWith('/super-dashboard') ||
     location.pathname.startsWith('/superadmin');
@@ -906,6 +908,22 @@ function AppContent() {
             element={
               <ProtectedRoute>
                 <PTEPracticePage syncCoreMode />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/v1/search"
+            element={
+              <ProtectedRoute>
+                <PTEQuestionSearchPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/v1/core/search"
+            element={
+              <ProtectedRoute>
+                <PTEQuestionSearchPage syncCoreMode />
               </ProtectedRoute>
             }
           />
