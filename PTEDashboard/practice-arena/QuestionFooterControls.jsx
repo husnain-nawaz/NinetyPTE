@@ -168,7 +168,7 @@ export default function QuestionFooterControls({
                       idx === currentIndex ? 'bg-[#ebfbfa] text-[#1db3a8] font-bold' : ''
                     }`}
                   >
-                    # {idx + 1}
+                    {idx + 1}
                   </button>
                 ))}
               </div>
