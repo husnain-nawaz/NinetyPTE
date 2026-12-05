@@ -316,7 +316,7 @@ export default function AudioWaveformPlayer({
   };
 
   return (
-    <div className={compact ? 'space-y-2.5' : 'rounded-xl border border-[#e2e2e2] bg-white'}>
+    <div className={compact ? 'space-y-2.5' : 'self-start rounded-xl border border-[#e2e2e2] bg-white'}>
       {hasPlayableFile && (
         <audio
           ref={audioRef}
@@ -378,7 +378,7 @@ export default function AudioWaveformPlayer({
           <RealtimeWaveformCanvas
             samples={displayedSamples}
             progressRef={progressRef}
-            height={112}
+            height={80}
             onScrubStart={startScrub}
             onScrubEnd={endScrub}
             onSeekRatio={ratio => {
@@ -390,13 +390,13 @@ export default function AudioWaveformPlayer({
         </div>
       )}
 
-      <div className={`flex flex-wrap items-center justify-between gap-2 ${compact ? '' : 'min-h-[47px] px-3 py-1 sm:px-5 sm:pr-9'}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${compact ? '' : 'min-h-9 px-3 py-1 sm:px-4'}`}>
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={handleTogglePlay}
             aria-label={playing ? 'Pause recording' : 'Play recording'}
-            className={`${compact ? 'size-7' : 'size-8'} rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer`}
+            className="size-7 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer"
           >
             {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="size-4 ml-0.5 fill-current" />}
           </button>
