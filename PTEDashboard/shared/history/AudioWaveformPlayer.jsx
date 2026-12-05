@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Pause, Play, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2 } from 'lucide-react';
+import { analyzeAudioBlobWaveform, WAVEFORM_POINTS } from '../../practice-arena/services/audioRecorder';
 import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
 
 const SPEED_OPTIONS = ['0.5', '0.8', '1.0', '1.2', '1.5', '2.0'];
@@ -28,24 +29,42 @@ export default function AudioWaveformPlayer({
   waveformBars = null,
   durationLabel = '00:00',
   durationSeconds = 0,
-  isSilent = false,
+  downloadName,
+  volume,
+  onVolumeChange,
   compact = false,
 }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState('1.0');
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
-  const [volumePct, setVolumePct] = useState(90);
+  const [localVolume, setLocalVolume] = useState(90);
+  const volumePct = volume ?? localVolume;
+  const [decoded, setDecoded] = useState(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const audioRef = useRef(null);
   const rafRef = useRef(null);
 
+  // Recover detail for older attempts that stored only a coarse outline.
+  useEffect(() => {
+    if (compact || !audioUrl || waveformBars?.length >= WAVEFORM_POINTS) return;
+    const request = new AbortController();
+    async function loadWaveform() {
+      const response = await fetch(audioUrl, { signal: request.signal });
+      if (!response.ok || request.signal.aborted) return;
+      const stats = await analyzeAudioBlobWaveform(await response.blob());
+      if (!request.signal.aborted) setDecoded({ ...stats, url: audioUrl });
+    }
+    loadWaveform().catch(() => {}); // The saved outline is usable if the audio is unavailable.
+    return () => request.abort();
+  }, [audioUrl, compact, waveformBars]);
+
+  const decodedAudio = decoded?.url === audioUrl ? decoded : null;
+  const storedDuration = durationSeconds > 0 ? durationSeconds : parseDurationLabelToSec(durationLabel);
   const effectiveTotalDuration =
     Number.isFinite(audioDuration) && audioDuration > 0
       ? audioDuration
-      : durationSeconds > 0
-        ? durationSeconds
-        : parseDurationLabelToSec(durationLabel);
+      : decodedAudio?.decodedDuration || storedDuration;
 
   useEffect(() => {
     if (audioRef.current) {
@@ -85,8 +104,7 @@ export default function AudioWaveformPlayer({
         setPlaying(false);
       } else {
         audioRef.current.playbackRate = Number(speed) || 1;
-        audioRef.current.play().catch(() => {});
-        setPlaying(true);
+        audioRef.current.play().catch(() => setPlaying(false));
       }
       return;
     }
@@ -104,12 +122,20 @@ export default function AudioWaveformPlayer({
     effectiveTotalDuration > 0 ? Math.min(1, currentTime / effectiveTotalDuration) : 0;
 
   return (
-    <div className="space-y-2.5">
+    <div className={compact ? 'space-y-2.5' : 'rounded-xl border border-[#e2e2e2] bg-white'}>
       {audioUrl && (
         <audio
           ref={audioRef}
           src={audioUrl}
           preload="metadata"
+          data-practice-recording=""
+          onPlay={event => {
+            document.querySelectorAll('audio[data-practice-recording]').forEach(other => {
+              if (other !== event.currentTarget && !other.paused) other.pause();
+            });
+            setPlaying(true);
+          }}
+          onPause={() => setPlaying(false)}
           onLoadedMetadata={(e) => {
             const dur = e.currentTarget.duration;
             if (Number.isFinite(dur) && dur > 0) {
@@ -131,44 +157,49 @@ export default function AudioWaveformPlayer({
       )}
 
       {!compact && (
-        <div className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 overflow-hidden">
+        <div className="overflow-hidden rounded-t-xl border-b border-[#e2e2e2]">
           <RealtimeWaveformCanvas
-            samples={waveformBars}
+            samples={decodedAudio?.waveformBars || waveformBars}
             progressRatio={progressRatio}
-            isSilent={isSilent}
-            height={82}
-            activeColor="#38c6bd"
-            idleColor="#b9bdc5"
-            cursorColor="#0e9f98"
+            height={138}
             onSeekRatio={audioUrl ? handleSeekRatio : null}
           />
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${compact ? '' : 'min-h-[47px] px-3 py-1 sm:px-5 sm:pr-9'}`}>
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={handleTogglePlay}
             aria-label={playing ? 'Pause recording' : 'Play recording'}
-            className="w-7 h-7 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer"
+            disabled={!compact && !audioUrl}
+            className={`${compact ? 'size-7' : 'size-8'} rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50`}
           >
-            {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+            {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="size-4 ml-0.5 fill-current" />}
           </button>
-          <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+          <span className={compact ? 'text-[11px] text-slate-500 tabular-nums' : 'text-base text-neutral-600 tabular-nums'}>
             {formatSec(currentTime)} /{' '}
             {effectiveTotalDuration > 0 ? formatSec(effectiveTotalDuration) : durationLabel}
           </span>
         </div>
 
-        <div className="flex items-center gap-3 relative">
+        <div className="relative flex items-center gap-3 sm:gap-5">
+          {audioUrl && downloadName && !compact && (
+            <a href={audioUrl} download={downloadName || true} aria-label="Download recording"
+              className="flex size-[29px] items-center justify-center rounded-full border-2 border-[#41c9cd] text-[#41c9cd]">
+              <Download className="size-4" />
+            </a>
+          )}
           <button
             type="button"
-            onClick={() => setSpeedMenuOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-full bg-[#45d0c7] px-2.5 py-0.5 text-[11px] font-bold text-white cursor-pointer"
+            aria-label="Playback speed"
+            aria-expanded={speedMenuOpen}
+            onClick={() => setSpeedMenuOpen(prev => !prev)}
+            className={`inline-flex items-center gap-1 rounded-full bg-[#49cacc] px-3 text-white cursor-pointer ${compact ? 'text-xs' : 'text-lg'}`}
           >
             <span>{speed}</span>
-            {speedMenuOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            {speedMenuOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
           </button>
 
           {speedMenuOpen && (
@@ -193,16 +224,17 @@ export default function AudioWaveformPlayer({
             </div>
           )}
 
-          <div className="inline-flex items-center gap-1.5 text-[#45d0c7]">
-            <Volume2 className="w-4 h-4 shrink-0" />
+          <div className="inline-flex items-center gap-3 text-[#49cacc]">
+            <Volume2 className={compact ? 'size-4 shrink-0' : 'size-7 shrink-0'} />
             <input
               type="range"
               min={0}
               max={100}
               value={volumePct}
-              onChange={(e) => setVolumePct(Number(e.target.value))}
+              onChange={(e) => (onVolumeChange || setLocalVolume)(Number(e.target.value))}
               aria-label="Recording playback volume"
-              className="w-16 accent-[#45d0c7] cursor-pointer"
+              className={compact ? 'w-16 cursor-pointer accent-[#45d0c7]' : 'recording-volume w-20 sm:w-28'}
+              style={compact ? undefined : { '--volume': `${volumePct}%` }}
             />
           </div>
         </div>

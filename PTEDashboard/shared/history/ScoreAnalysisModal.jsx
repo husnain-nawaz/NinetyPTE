@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -7,9 +7,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { fetchWordPronunciationDetail } from '../../practice-arena/services/aiScoringApi';
+import { speakScoreWord } from '../../practice-arena/services/pronunciation';
 import AudioWaveformPlayer from './AudioWaveformPlayer';
-import WordPronunciationModal from './WordPronunciationModal';
 
 function ScoreRingCard({ label, score, max = 90, accentClass, ringColor, wideLabel }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((score / max) * 100))) : 0;
@@ -109,18 +108,29 @@ function CollapsibleTealSection({ title, defaultOpen = false, rightIcon = null, 
   );
 }
 
+function pronounceableWords(text) {
+  return String(text || '').split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) =>
+    index % 2 ? (
+      <button key={index} type="button" onClick={() => speakScoreWord(part)}
+        className="cursor-pointer rounded-sm hover:bg-slate-100">
+        {part}
+      </button>
+    ) : part
+  );
+}
+
 function renderHighlightedKeywords(text, keywords = []) {
-  if (!keywords.length) return text;
+  if (!keywords.length) return pronounceableWords(text);
   const escaped = keywords.map((kw) => kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   const parts = text.split(new RegExp(`(\\b(?:${escaped})\\b)`, 'gi'));
   return parts.map((part, idx) => {
     const matched = keywords.some((kw) => kw.toLowerCase() === part.toLowerCase());
     return matched ? (
       <span key={idx} className="underline decoration-slate-600 font-semibold text-slate-700">
-        {part}
+        {pronounceableWords(part)}
       </span>
     ) : (
-      <span key={idx}>{part}</span>
+      <span key={idx}>{pronounceableWords(part)}</span>
     );
   });
 }
@@ -138,40 +148,8 @@ function getHeaderSkillStyle(skillLabel) {
  */
 export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
   const [dictationTab, setDictationTab] = useState('your');
-  const [selectedWordToken, setSelectedWordToken] = useState(null);
-  const [wordDetailLoading, setWordDetailLoading] = useState(false);
-  const [wordDetailData, setWordDetailData] = useState(null);
   const [showFeedbackPanel, setShowFeedbackPanel] = useState(Boolean(row.aiFeedbackComment));
-  const wordCacheRef = useRef({});
   const modalTitle = taskMeta.buttonLabel === 'Score' ? 'Score Analysis' : 'AI Score';
-
-  const handleInspectWord = async (tok) => {
-    const cacheKey = `${row.id}-${tok.index ?? tok.text}`;
-    setSelectedWordToken(tok);
-    if (wordCacheRef.current[cacheKey]) {
-      setWordDetailData(wordCacheRef.current[cacheKey]);
-      setWordDetailLoading(false);
-      return;
-    }
-
-    setWordDetailData(null);
-    setWordDetailLoading(true);
-    try {
-      const detail = await fetchWordPronunciationDetail({
-        word: tok.text,
-        accuracy: tok.accuracy ?? (tok.status === 'good' ? 90 : tok.status === 'avg' ? 68 : 25),
-        referenceText: row.questionText || '',
-        audioBase64: row.audioBase64 || '',
-        audioMimeType: row.audioMimeType || 'audio/webm',
-      });
-      wordCacheRef.current[cacheKey] = detail;
-      setWordDetailData(detail);
-    } catch {
-      setWordDetailData(null);
-    } finally {
-      setWordDetailLoading(false);
-    }
-  };
 
   return (
     <div
@@ -259,7 +237,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               </div>
 
               <CollapsibleTealSection title="Question">
-                <p>{row.questionText}</p>
+                <p>{pronounceableWords(row.questionText)}</p>
               </CollapsibleTealSection>
 
               <AudioWaveformPlayer
@@ -267,7 +245,6 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 waveformBars={row.waveformBars || null}
                 durationLabel={row.duration}
                 durationSeconds={row.durationSeconds || 0}
-                isSilent={Boolean(row.isSilent || (row.scores?.Speaking ?? 1) === 0)}
               />
 
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -285,7 +262,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                           <button
                             key={`${tok.index ?? i}-${tok.text}`}
                             type="button"
-                            onClick={() => handleInspectWord(tok)}
+                            onClick={() => speakScoreWord(tok.text)}
                             className={`rounded px-0.5 hover:bg-slate-100 transition cursor-pointer ${
                               tok.status === 'good'
                                 ? 'text-emerald-600 font-medium'
@@ -300,7 +277,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                       </p>
 
                       <p className="text-right text-[11px] font-medium text-[#15a39b]">
-                        Click any word to explore your pronunciation accuracy in detail.
+                        Click a word to hear its pronunciation.
                       </p>
 
                       <div className="border-t border-slate-100 pt-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] font-semibold">
@@ -325,7 +302,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                     </div>
                   )}
 
-                  {row.plainTranscript && <p>{row.plainTranscript}</p>}
+                  {row.plainTranscript && <p>{pronounceableWords(row.plainTranscript)}</p>}
                 </div>
               </div>
 
@@ -580,15 +557,6 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
         </div>
       </div>
 
-      {selectedWordToken && (
-        <WordPronunciationModal
-          word={selectedWordToken.text}
-          loading={wordDetailLoading}
-          detail={wordDetailData}
-          userAudioUrl={row.audioUrl || ''}
-          onClose={() => setSelectedWordToken(null)}
-        />
-      )}
     </div>
   );
 }

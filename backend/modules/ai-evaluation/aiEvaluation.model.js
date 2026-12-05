@@ -39,6 +39,15 @@ export async function ensureAiEvaluationTables() {
     await pool.query('ALTER TABLE ai_evaluations ADD COLUMN recording_url VARCHAR(512) NULL AFTER vocabulary_score');
   }
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS community_recordings (
+      evaluation_id INT UNSIGNED PRIMARY KEY,
+      author_name VARCHAR(160) NOT NULL,
+      CONSTRAINT fk_community_evaluation FOREIGN KEY (evaluation_id)
+        REFERENCES ai_evaluations(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
   const adminPool = getAdminPool();
   await adminPool.query(`
     CREATE TABLE IF NOT EXISTS admin_ai_config (
@@ -97,7 +106,8 @@ export async function savePrivateAiConfig({ geminiApiKey, geminiModel, freeDaily
 export async function listUserAiEvaluations(userId) {
   const pool = getAiPool();
   const [rows] = await pool.query(
-    `SELECT id, source_type AS sourceType, source_ref_id AS sourceRefId, track, skill,
+    `SELECT id, EXISTS(SELECT 1 FROM community_recordings c WHERE c.evaluation_id = ai_evaluations.id) AS communityShared,
+            source_type AS sourceType, source_ref_id AS sourceRefId, track, skill,
             task_slug AS taskSlug, overall_score AS overallScore, content_score AS contentScore,
             pronunciation_score AS pronunciationScore, fluency_score AS fluencyScore,
             grammar_score AS grammarScore, spelling_score AS spellingScore,
@@ -108,6 +118,52 @@ export async function listUserAiEvaluations(userId) {
     [userId]
   );
   return rows.map((row) => ({ ...row, breakdown: parseJsonColumn(row.breakdown, null) }));
+}
+
+export async function setCommunityRecording(user, evaluationId, shared) {
+  const pool = getAiPool();
+  const [rows] = await pool.query(
+    `SELECT recording_url AS url FROM ai_evaluations
+     WHERE id = ? AND user_id = ? AND source_type = 'practice' AND skill = 'speaking'`,
+    [evaluationId, user.id]
+  );
+  if (!rows.length) return false;
+  if (shared) {
+    const key = /^\/api\/media\/voice\/voice_(\d+)_[a-f0-9]{20}$/.exec(rows[0].url);
+    if (!key || key[1] !== String(user.id)) return false;
+    await pool.query(
+      `INSERT INTO community_recordings (evaluation_id, author_name) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE author_name = VALUES(author_name)`,
+      [evaluationId, String(user.name || 'Student').slice(0, 160)]
+    );
+  } else {
+    await pool.query('DELETE FROM community_recordings WHERE evaluation_id = ?', [evaluationId]);
+  }
+  return true;
+}
+
+export async function listCommunityRecordings(track, taskSlug, questionId) {
+  const [rows] = await getAiPool().query(
+    `SELECT e.id, c.author_name AS author, e.overall_score AS overallScore,
+            e.content_score AS contentScore, e.pronunciation_score AS pronunciationScore,
+            e.fluency_score AS fluencyScore, e.recording_url AS recordingUrl,
+            e.breakdown_json AS breakdown, e.created_at AS createdAt
+     FROM community_recordings c JOIN ai_evaluations e ON e.id = c.evaluation_id
+     WHERE e.source_type = 'practice' AND e.skill = 'speaking' AND e.track = ?
+       AND e.task_slug = ? AND e.source_ref_id = ?
+     ORDER BY e.id DESC LIMIT 100`,
+    [track, taskSlug, questionId]
+  );
+  return rows.map(row => {
+    const stats = parseJsonColumn(row.breakdown, {}) || {};
+    return { ...row, breakdown: {
+      waveformBars: stats.waveformBars,
+      durationSeconds: stats.durationSeconds,
+      detectedTranscript: stats.detectedTranscript,
+      speechTokens: stats.speechTokens,
+      wordStats: stats.wordStats,
+    } };
+  });
 }
 
 export async function countTodayUserAiEvaluations(userId) {

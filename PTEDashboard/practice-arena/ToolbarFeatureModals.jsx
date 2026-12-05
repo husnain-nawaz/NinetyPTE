@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { speakWord } from './services/pronunciation';
+import { useEffect, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -36,6 +37,17 @@ const NOISE_SCOPES = [
 ];
 
 const MINI_DICTIONARY_DETAILS = {
+  modern: {
+    ipa: '/\u02c8m\u0252d\u0259n/',
+    definitions: [
+      'Belonging to the present or the recent past.',
+      'Using the latest ideas, methods, or technology.',
+    ],
+    examples: [
+      'Social media plays a large part in modern life.',
+      'The library combines a historic reading room with modern equipment.',
+    ],
+  },
   home: {
     ipa: '(hoʊm)',
     definitions: [
@@ -92,33 +104,16 @@ const MINI_DICTIONARY_DETAILS = {
   },
 };
 
-function getDictionaryEntry(word) {
-  const key = word.toLowerCase();
-  if (MINI_DICTIONARY_DETAILS[key]) return MINI_DICTIONARY_DETAILS[key];
+async function lookupDictionaryWord(word, signal) {
+  const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, { signal });
+  if (!response.ok) throw new Error(response.status === 404 ? 'No dictionary entry found.' : 'Dictionary lookup unavailable.');
+  const entries = await response.json();
+  const senses = entries.flatMap(entry => entry.meanings.flatMap(meaning => meaning.definitions));
   return {
-    ipa: `(/${key}/)`,
-    definitions: [
-      `Academic & general English vocabulary term appearing in this PTE task: "${word}".`,
-      'Used in context to convey precise meaning, tone, and grammatical cohesion.',
-    ],
-    examples: [
-      `Practice pronouncing "${word}" crisply with clear syllable stress.`,
-      `Notice how "${word}" connects ideas naturally in the passage.`,
-    ],
+    ipa: entries.find(entry => entry.phonetic)?.phonetic || entries.flatMap(entry => entry.phonetics || []).find(p => p.text)?.text,
+    definitions: [...new Set(senses.map(sense => sense.definition).filter(Boolean))],
+    examples: [...new Set(senses.map(sense => sense.example).filter(Boolean))],
   };
-}
-
-function speakWord(word) {
-  try {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(word);
-      u.lang = 'en-US';
-      window.speechSynthesis.speak(u);
-    }
-  } catch {
-    // Ignore synthesis unavailability
-  }
 }
 
 const FALLBACK_MICS = [
@@ -557,25 +552,41 @@ export function ExamCentreNoiseModal({
  * Interactive Dictionary modal supporting passage word clicks and full Definitions / Examples
  * card view with "Go Back" and "Add To Vocab-Bank" persistence.
  */
-export function DictionaryModal({ promptText, onClose, onAddToVocabBank }) {
-  const [selectedWord, setSelectedWord] = useState('');
+export function DictionaryModal({ promptText, initialWord = '', onClose, onAddToVocabBank }) {
+  const [selectedWord, setSelectedWord] = useState(initialWord);
   const [addedToBank, setAddedToBank] = useState(false);
 
   const cleanLookup = (token) => token.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, '');
 
+  const key = selectedWord.toLowerCase();
+  const localEntry = Object.hasOwn(MINI_DICTIONARY_DETAILS, key) ? MINI_DICTIONARY_DETAILS[key] : null;
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (!key || localEntry) return;
+    const request = new AbortController();
+    lookupDictionaryWord(key, request.signal)
+      .then(entry => { if (!request.signal.aborted) setResult({ key, entry }); })
+      .catch(error => {
+        if (!request.signal.aborted) setResult({ key, error: error.message === 'No dictionary entry found.' ? error.message : 'Dictionary lookup unavailable.' });
+      });
+    return () => request.abort();
+  }, [key, localEntry]);
+
   if (selectedWord) {
-    const entry = getDictionaryEntry(selectedWord);
+    const entry = localEntry || (result?.key === key && result.entry);
+    const status = result?.key === key ? result.error : 'Looking up word...';
     return (
       <div
-        className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+        className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
         onClick={onClose}
       >
         <div
-          className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl space-y-4"
+          role="dialog" aria-modal="true" aria-label="Dictionary"
+          className="w-full max-w-[940px] max-h-[92dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-8 space-y-5 sm:space-y-7"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 className="text-base sm:text-lg font-extrabold text-[#0b4a7b]">Dictionary</h3>
+          <div className="flex items-center justify-between border-b border-slate-100 pb-6">
+            <h3 className="text-xl sm:text-2xl font-extrabold text-[#0b4a7b]">Dictionary</h3>
             <button
               type="button"
               onClick={onClose}
@@ -588,10 +599,10 @@ export function DictionaryModal({ promptText, onClose, onAddToVocabBank }) {
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-sm">
-              <span className="rounded bg-[#ebfbfa] px-3 py-1 font-bold text-[#35bdb5] capitalize">
+              <span className="rounded-lg bg-[#eff9f9] px-6 py-3 text-lg font-bold text-[#35bdb5] capitalize">
                 {selectedWord}
               </span>
-              <span className="text-slate-500 text-xs">{entry.ipa}</span>
+              <span className="text-slate-500 text-base">{entry?.ipa}</span>
               <button
                 type="button"
                 onClick={() => speakWord(selectedWord)}
@@ -604,24 +615,26 @@ export function DictionaryModal({ promptText, onClose, onAddToVocabBank }) {
             <Info className="w-4 h-4 text-slate-400" />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-slate-100 bg-white p-4 max-h-64 overflow-y-auto space-y-2.5 shadow-2xs">
-              <p className="text-xs font-extrabold uppercase tracking-wide text-[#0b4a7b]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-7">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 md:py-8 md:min-h-[min(40vh,400px)] max-h-[44vh] overflow-y-auto space-y-3">
+              <p className="text-base font-bold uppercase tracking-wide text-[#0b4a7b]">
                 DEFINITIONS
               </p>
-              <ul className="list-disc pl-4 space-y-2 text-xs text-slate-600 leading-relaxed">
-                {entry.definitions.map((def, i) => (
+              {!entry && <p role="status" className="text-sm text-slate-500">{status}</p>}
+              <ul className="list-disc pl-4 space-y-2 text-base text-slate-600 leading-relaxed">
+                {entry?.definitions?.map((def, i) => (
                   <li key={i}>{def}</li>
                 ))}
               </ul>
             </div>
 
-            <div className="rounded-xl border border-slate-100 bg-white p-4 max-h-64 overflow-y-auto space-y-2.5 shadow-2xs">
-              <p className="text-xs font-extrabold uppercase tracking-wide text-[#0b4a7b]">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 md:py-8 md:min-h-[min(40vh,400px)] max-h-[44vh] overflow-y-auto space-y-3">
+              <p className="text-base font-bold uppercase tracking-wide text-[#0b4a7b]">
                 EXAMPLES
               </p>
-              <ul className="list-disc pl-4 space-y-2 text-xs text-slate-600 leading-relaxed">
-                {entry.examples.map((ex, i) => (
+              <ul className="list-disc pl-4 space-y-2 text-base text-slate-600 leading-relaxed">
+                {entry && !entry.examples.length && <li>No examples available.</li>}
+                {entry?.examples?.map((ex, i) => (
                   <li key={i}>{ex}</li>
                 ))}
               </ul>
@@ -632,10 +645,11 @@ export function DictionaryModal({ promptText, onClose, onAddToVocabBank }) {
             <button
               type="button"
               onClick={() => {
+                if (initialWord) return onClose();
                 setSelectedWord('');
                 setAddedToBank(false);
               }}
-              className="rounded-full border border-[#0b4a7b] px-5 py-1.5 text-xs font-bold text-[#0b4a7b] hover:bg-slate-50 cursor-pointer"
+              className="rounded-full border border-[#0b4a7b] px-5 py-2.5 text-base font-bold text-[#0b4a7b] hover:bg-slate-50 cursor-pointer"
             >
               Go Back
             </button>
@@ -645,7 +659,7 @@ export function DictionaryModal({ promptText, onClose, onAddToVocabBank }) {
                 onAddToVocabBank?.(selectedWord);
                 setAddedToBank(true);
               }}
-              className="rounded-full bg-[#0b568c] hover:bg-[#08426d] px-6 py-1.5 text-xs font-bold text-white cursor-pointer"
+              className="rounded-full bg-[#0b568c] hover:bg-[#08426d] px-6 py-2.5 text-base font-bold text-white cursor-pointer"
             >
               {addedToBank ? 'Added to Vocab-Bank' : 'Add To Vocab-Bank'}
             </button>

@@ -11,6 +11,40 @@ import {
 
 const practiceRouter = Router();
 
+const neuralVoices = new Map([
+  ['female-in', 'en-IN-NeerjaNeural'],
+  ['male-au', 'en-AU-WilliamNeural'],
+  ['male-us', 'en-US-GuyNeural'],
+  ['female-uk', 'en-GB-SoniaNeural'],
+]);
+
+practiceRouter.post('/pronunciation', requireAuth, asyncHandler(async (req, res) => {
+  const { text, voice } = req.body || {};
+  const name = neuralVoices.get(voice);
+  if (!name || typeof text !== 'string' || !text.trim() || text.length > 5000) {
+    return sendError(res, 'Invalid pronunciation request.', 400);
+  }
+  const region = process.env.AZURE_SPEECH_REGION;
+  const key = process.env.AZURE_SPEECH_KEY;
+  if (!key || !region || !/^[a-z0-9]+$/.test(region)) {
+    return sendError(res, 'Neural speech is not configured.', 503);
+  }
+  const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const response = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: 'POST',
+    headers: {
+      'Ocp-Apim-Subscription-Key': key,
+      'Content-Type': 'application/ssml+xml',
+      'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
+      'User-Agent': 'NinetyPTE',
+    },
+    body: `<speak version="1.0" xml:lang="${name.slice(0, 5)}"><voice name="${name}">${escaped}</voice></speak>`,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) return sendError(res, 'Speech service unavailable.', 502);
+  res.type('audio/mpeg').send(Buffer.from(await response.arrayBuffer()));
+}));
+
 practiceRouter.get(
   '/attempts',
   requireAuth,

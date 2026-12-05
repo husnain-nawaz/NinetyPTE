@@ -18,6 +18,32 @@
   }
 }
 
+.recording-volume {
+  appearance: none;
+  height: 5px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #49cbcb var(--volume), #e1e7e8 var(--volume));
+  cursor: pointer;
+}
+
+.recording-volume::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 7px #0003;
+}
+
+.recording-volume::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 7px #0003;
+}
+
 /* Custom Cyan Scrollbar for Language Dropdown matching reference */
 .cyan-scrollbar::-webkit-scrollbar {
   width: 5px;

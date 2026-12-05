@@ -22,6 +22,7 @@ export default function QuestionFooterControls({
   difficultyVote,
   onVoteDifficulty,
   isSubmitting,
+  submitDisabled = false,
   canShowAnswer,
   showAnswer,
   onSubmit,
@@ -70,7 +71,7 @@ export default function QuestionFooterControls({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={isSubmitting}
+            disabled={isSubmitting || submitDisabled}
             onClick={onSubmit}
             className={`inline-flex items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-bold transition cursor-pointer ${
               isSubmitting

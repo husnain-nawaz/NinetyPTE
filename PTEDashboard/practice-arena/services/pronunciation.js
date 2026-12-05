@@ -1,0 +1,85 @@
+import { getAuthToken } from '../../../frontend/src/utils/auth';
+
+export const VOICE_OPTIONS = [
+  { id: 'female-in', label: 'Female (IN)', lang: 'en-IN', name: 'Neerja' },
+  { id: 'male-au', label: 'Male (AU)', lang: 'en-AU', name: 'William' },
+  { id: 'male-us', label: 'Male (US)', lang: 'en-US', name: 'Guy' },
+  { id: 'female-uk', label: 'Female (UK)', lang: 'en-GB', name: 'Sonia' },
+];
+
+let selected = VOICE_OPTIONS[0];
+let stopActive;
+let retryCloudAt = 0;
+export const selectedAccent = () => selected;
+export function selectAccent(option) {
+  selected = option;
+}
+
+export function speakWord(text, option = selected, volume = 1, onFinish) {
+  return playPronunciation(text, option, volume, onFinish, false);
+}
+
+export function speakScoreWord(token) {
+  const word = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  if (word) return playPronunciation(word, selected, 1, undefined, true);
+}
+
+function playPronunciation(text, option, volume, onFinish, preferDevice) {
+  stopActive?.();
+  const request = new AbortController();
+  let audio;
+  let url;
+  let utterance;
+  function stop() {
+    if (request.signal.aborted) return;
+    request.abort();
+    stopActive = undefined;
+    audio?.pause();
+    if (url) URL.revokeObjectURL(url);
+    if (utterance) {
+      utterance.onend = utterance.onerror = null;
+      window.speechSynthesis.cancel();
+    }
+    onFinish?.();
+  }
+  stopActive = stop;
+  async function play() {
+    try {
+      if (!(preferDevice && window.speechSynthesis && window.SpeechSynthesisUtterance) && Date.now() >= retryCloudAt) {
+        const token = getAuthToken();
+        const res = await fetch('/api/practice/pronunciation', {
+          method: 'POST', credentials: 'include', signal: request.signal,
+          headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+          body: JSON.stringify({ text, voice: option.id }),
+        });
+        if (res.status === 503) retryCloudAt = Date.now() + 60000;
+        if (res.ok && res.headers.get('Content-Type')?.startsWith('audio/')) {
+          const blob = await res.blob();
+          if (request.signal.aborted) return;
+          url = URL.createObjectURL(blob);
+          audio = new Audio(url);
+          audio.volume = volume;
+          audio.onended = stop;
+          await audio.play();
+          audio.onerror = stop;
+          return;
+        }
+      }
+    } catch {
+      // Network or playback failure: use the device's closest regional voice.
+    }
+    if (request.signal.aborted) return;
+    const synth = window.speechSynthesis;
+    if (!synth) return stop();
+    const voices = synth.getVoices().filter(v => v.lang.replaceAll('_', '-').toLowerCase() === option.lang.toLowerCase());
+    utterance = new SpeechSynthesisUtterance(text);
+    utterance.voice = voices.find(v => v.name.includes(option.name)) ||
+      voices.find(v => /natural|neural|premium|enhanced/i.test(v.name)) || voices[0] || null;
+    utterance.lang = option.lang;
+    utterance.volume = volume;
+    utterance.onend = utterance.onerror = stop;
+    synth.speak(utterance);
+  }
+  play().catch(stop);
+  return stop;
+}

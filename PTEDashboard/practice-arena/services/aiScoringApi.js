@@ -47,16 +47,74 @@ export function fetchWordPronunciationDetail(payload) {
 /**
  * Loads past AI-scored attempts for a given task grouped by questionId from `u340392193_npte_ai_eval`.
  */
-export async function fetchTaskEvaluationsGrouped({ skill, taskSlug }) {
+export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug }) {
   const rows = await authFetchJson('/api/ai-eval').catch(() => []);
   if (!Array.isArray(rows)) return {};
   const grouped = {};
   for (const r of rows) {
-    if (r.skill !== skill || r.taskSlug !== taskSlug) continue;
+    if (r.skill !== skill || r.taskSlug !== taskSlug || (track && r.track !== track)) continue;
     const key = String(r.sourceRefId || '');
     if (!key) continue;
     if (!grouped[key]) grouped[key] = [];
     grouped[key].push(r);
   }
   return grouped;
+}
+
+export function mapStoredEvaluations(rawRows = []) {
+  return rawRows.map((ev) => {
+    const dt = ev.createdAt ? new Date(ev.createdAt) : new Date();
+    const ts = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')} ${dt.toLocaleDateString('en-GB')}`;
+    const overall = Math.round(Number(ev.overallScore) || 0);
+    const durSec = Number(ev.breakdown?.durationSeconds) || 0;
+    const durLabel = durSec > 0
+      ? `00:${String(Math.min(59, Math.max(1, Math.round(durSec)))).padStart(2, '0')}`
+      : '00:10';
+
+    return {
+      id: `eval-${ev.id}`,
+      timestamp: ts,
+      sortTime: dt.getTime(),
+      author: ev.author,
+      evaluationId: ev.id,
+      communityShared: Boolean(ev.communityShared),
+      score: overall,
+      content: ev.contentScore != null ? Math.round(Number(ev.contentScore)) : overall,
+      fluency: ev.fluencyScore != null ? Math.round(Number(ev.fluencyScore)) : overall,
+      pronunciation:
+        ev.pronunciationScore != null ? Math.round(Number(ev.pronunciationScore)) : overall,
+      grammar: ev.grammarScore,
+      spelling: ev.spellingScore,
+      vocabulary: ev.vocabularyScore,
+      feedbackSummary: ev.feedbackSummary || '',
+      modelVersion: ev.modelVersion,
+      detectedTranscript: ev.breakdown?.detectedTranscript || null,
+      speechTokens: Array.isArray(ev.breakdown?.speechTokens) ? ev.breakdown.speechTokens : null,
+      wordStats: ev.breakdown?.wordStats || null,
+      waveformBars: Array.isArray(ev.breakdown?.waveformBars) ? ev.breakdown.waveformBars : null,
+      audioUrl: ev.recordingUrl || '',
+      durationSeconds: durSec,
+      isSilent: overall <= 0,
+      durationLabel: durLabel,
+      shareToken: `eval-${ev.id}`,
+      likes: 0,
+      liked: false,
+    };
+  });
+}
+
+export async function fetchCommunityRecordings({ track, taskSlug, questionId }, signal) {
+  const params = new URLSearchParams({ track, taskSlug, questionId });
+  const rows = await authFetchJson(`/api/ai-eval/community?${params}`, { signal });
+  return mapStoredEvaluations(rows).map(row => ({
+    ...row,
+    tier: row.score >= 79 ? 'Superior' : row.score >= 65 ? 'Proficient' : row.score >= 50 ? 'Competent' : 'Vocational',
+  }));
+}
+
+export function setRecordingShared(evaluationId, shared) {
+  return authFetchJson(`/api/ai-eval/${evaluationId}/community`, {
+    method: 'PUT',
+    body: JSON.stringify({ shared }),
+  });
 }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Calendar,
@@ -16,6 +16,8 @@ import {
   X,
 } from 'lucide-react';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
+import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
+import { fetchCommunityRecordings, setRecordingShared } from './services/aiScoringApi';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
 import { emitPortalNotification } from '../shared/notificationsData';
 import { COMMUNITY_SCORE_SEEDS, INITIAL_FORUM_POSTS } from './practiceTaskCatalog';
@@ -166,6 +168,8 @@ function NestedReplyList({ replies, likedIds, onToggleLike, onReply, onDeleteOwn
  */
 export default function BottomCommunityTabs({
   activeTab,
+  track,
+  onSharingChange,
   onChangeTab,
   isSubmitting,
   taskMeta,
@@ -175,12 +179,16 @@ export default function BottomCommunityTabs({
   onToggleLikeScore,
 }) {
   const [forumPosts, setForumPosts] = useState(INITIAL_FORUM_POSTS);
-  const [communityRows, setCommunityRows] = useState(COMMUNITY_SCORE_SEEDS);
+  const isSpeaking = taskMeta.skill === 'speaking';
+  const [communityRows, setCommunityRows] = useState(isSpeaking ? [] : COMMUNITY_SCORE_SEEDS);
+  const [fetchingRecordings, setFetchingRecordings] = useState(isSpeaking && activeTab === 'community-score');
+  const [communityError, setCommunityError] = useState('');
+  const [savingShare, setSavingShare] = useState(false);
   const [showAllForum, setShowAllForum] = useState(false);
   const [showAllCommunity, setShowAllCommunity] = useState(false);
   const [likedIds, setLikedIds] = useState([]);
 
-  const [communityTier, setCommunityTier] = useState('Superior');
+  const [communityTier, setCommunityTier] = useState(isSpeaking ? 'All Scores' : 'Superior');
   const [communitySort, setCommunitySort] = useState('highest');
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [communityLoading, setCommunityLoading] = useState(false);
@@ -201,6 +209,37 @@ export default function BottomCommunityTabs({
 
   const toastTimerRef = useRef(null);
   const loadingTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (!isSpeaking || activeTab !== 'community-score') return;
+    const request = new AbortController();
+    fetchCommunityRecordings({ track, taskSlug: taskMeta.slug, questionId: activeQuestion.id }, request.signal)
+      .then(rows => {
+        if (!request.signal.aborted) setCommunityRows(prev => {
+          const replies = new Map(prev.map(row => [row.id, row.replies]));
+          return rows.map(row => ({ ...row, replies: replies.get(row.id) || [] }));
+        });
+      })
+      .catch(error => { if (!request.signal.aborted) setCommunityError(error.message); })
+      .finally(() => { if (!request.signal.aborted) setFetchingRecordings(false); });
+    return () => request.abort();
+  }, [activeTab, isSpeaking, track, taskMeta.slug, activeQuestion.id]);
+
+  async function changeSharing(item, shared) {
+    setSavingShare(true);
+    try {
+      await setRecordingShared(item.evaluationId, shared);
+      onSharingChange(item.id, shared);
+      setShareModalRow(null);
+      triggerToast(shared ? 'Recording shared with Community Score.' : 'Recording removed from Community Score.');
+      return true;
+    } catch (error) {
+      triggerToast(error.message);
+      return false;
+    } finally {
+      setSavingShare(false);
+    }
+  }
 
   const triggerToast = (msg = 'Posted successfully!') => {
     setToastMessage(msg);
@@ -374,7 +413,13 @@ export default function BottomCommunityTabs({
             <button
               key={tab.id}
               type="button"
-              onClick={() => onChangeTab(tab.id)}
+              onClick={() => {
+                if (isSpeaking && !active && tab.id === 'community-score') {
+                  setFetchingRecordings(true);
+                  setCommunityError('');
+                }
+                onChangeTab(tab.id);
+              }}
               className={`pb-1.5 transition cursor-pointer ${
                 active
                   ? 'text-[#e07a32] border-b-2 border-[#e07a32]'
@@ -708,12 +753,16 @@ export default function BottomCommunityTabs({
             </div>
           </div>
 
-          {communityLoading ? (
+          {communityLoading || fetchingRecordings ? (
             <div className="py-10 flex items-center justify-center">
               <CyanBarsLoader label="Loading community scores" />
             </div>
           ) : (
             <div className="space-y-2.5">
+              {communityError ? <p role="alert" className="py-3 text-center text-sm text-rose-600">{communityError}</p>
+                : visibleCommunityRows.length === 0 && <p className="py-3 text-center text-sm text-slate-500">
+                  {communityRows.length ? 'No recordings in this score range.' : 'No recordings shared for this question yet.'}
+                </p>}
               {visibleCommunityRows.map((item) => {
                 const liked = likedIds.includes(item.id);
                 const likesTotal = (item.likes || 0) + (liked ? 1 : 0);
@@ -781,6 +830,13 @@ export default function BottomCommunityTabs({
                         </button>
                       </div>
                     </div>
+
+                    {isSpeaking && item.audioUrl && (
+                      <div className="mt-3">
+                        <AudioWaveformPlayer audioUrl={item.audioUrl} waveformBars={item.waveformBars}
+                          durationSeconds={item.durationSeconds} durationLabel={item.durationLabel} />
+                      </div>
+                    )}
 
                     <NestedReplyList
                       replies={item.replies}
@@ -988,6 +1044,13 @@ export default function BottomCommunityTabs({
             <p className="text-xs text-slate-600 break-all px-2">
               {`https://ninetypte.com/v1/shared-user-score/${taskMeta.skill}/1/${shareModalRow.shareToken}`}
             </p>
+            {isSpeaking && shareModalRow.evaluationId && shareModalRow.audioUrl?.startsWith('/api/media/voice/') && (
+              <button type="button" disabled={savingShare}
+                onClick={() => changeSharing(shareModalRow, !shareModalRow.communityShared)}
+                className="rounded-full bg-[#168985] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                {shareModalRow.communityShared ? 'Remove from Community Score' : 'Share recording with Community'}
+              </button>
+            )}
             <div className="grid grid-cols-2 gap-4 pt-2 max-w-sm mx-auto">
               <button
                 type="button"
@@ -1029,7 +1092,10 @@ export default function BottomCommunityTabs({
             <div className="grid grid-cols-2 gap-4">
               <button
                 type="button"
-                onClick={() => {
+                disabled={savingShare}
+                onClick={async () => {
+                  const item = myScores.find(row => row.id === deleteTargetId);
+                  if (item?.communityShared && !await changeSharing(item, false)) return;
                   onDeleteMyScore(deleteTargetId);
                   setDeleteTargetId(null);
                 }}

@@ -1,147 +1,100 @@
 import { useEffect, useRef } from 'react';
 
-const EMPTY_SAMPLES = Array.from({ length: 360 }, () => 0.015);
-
-function drawFilledMirrorSilhouette(ctx, list, width, midY, maxHalfH, isSilent) {
-  const total = list.length;
-  if (total < 2) return;
-
-  ctx.beginPath();
-  ctx.moveTo(0, midY);
-
-  // Upper envelope left -> right
-  for (let i = 0; i < total; i += 1) {
-    const raw = Number(list[i]) || 0;
-    const norm = raw > 1 ? Math.min(1, raw / 56) : Math.max(0.01, Math.min(1, raw));
-    const halfH = isSilent || norm <= 0.02 ? 0.6 : norm * maxHalfH;
-    const x = (i / (total - 1)) * width;
-    ctx.lineTo(x, midY - halfH);
-  }
-
-  // Lower mirrored envelope right -> left
-  for (let i = total - 1; i >= 0; i -= 1) {
-    const raw = Number(list[i]) || 0;
-    const norm = raw > 1 ? Math.min(1, raw / 56) : Math.max(0.01, Math.min(1, raw));
-    const halfH = isSilent || norm <= 0.02 ? 0.6 : norm * maxHalfH;
-    const x = (i / (total - 1)) * width;
-    ctx.lineTo(x, midY + halfH);
-  }
-
-  ctx.closePath();
-  ctx.fill();
-}
-
-/**
- * Retina-sharp continuous filled mirrored audio waveform canvas matching desktop/WaveSurfer
- * visual physics: seamless organic envelope, smooth 60fps cursor line sweep, and pointer drag-to-seek.
- */
 export default function RealtimeWaveformCanvas({
-  samples = null,
+  samples,
   progressRatio = 0,
-  isSilent = false,
-  height = 84,
-  activeColor = '#28c2b9',
-  idleColor = '#bfc3cb',
-  cursorColor = '#0ea5a0',
-  baselineColor = '#b8bec8',
-  onSeekRatio = null,
+  height = 138,
+  onSeekRatio,
 }) {
   const canvasRef = useRef(null);
-  const draggingRef = useRef(false);
+  const playedRef = useRef(null);
+  const dragPointer = useRef(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width) return;
-
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const width = Math.max(1, Math.floor(rect.width));
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, width, height);
+    const bars = samples;
+    const count = bars?.length || 0;
+    let width = 0;
+    const mid = height / 2;
 
-    const midY = height / 2;
-    const maxHalfH = Math.max(6, midY - 6);
-    const list =
-      isSilent
-        ? EMPTY_SAMPLES
-        : Array.isArray(samples) && samples.length >= 2
-          ? samples
-          : EMPTY_SAMPLES;
-
-    const clampedRatio = Math.max(0, Math.min(1, Number(progressRatio) || 0));
-    const playX = clampedRatio * width;
-
-    // 1. Unplayed silhouette across full width
-    ctx.save();
-    ctx.fillStyle = idleColor;
-    drawFilledMirrorSilhouette(ctx, list, width, midY, maxHalfH, isSilent);
-    ctx.restore();
-
-    // 2. Played region silhouette clipped cleanly up to playX
-    if (clampedRatio > 0) {
-      ctx.save();
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+      if (!count || !width) return;
+      const step = width / Math.max(1, bars.length - 1);
+      const halfHeight = i => {
+        const sample = bars[i] || 0;
+        const amplitude = sample > 1 ? sample / 56 : sample; // Legacy pixel heights.
+        return Math.min(1, Math.max(0, amplitude)) * (mid - 8);
+      };
+      ctx.fillStyle = '#c4c4c4';
       ctx.beginPath();
-      ctx.rect(0, 0, playX, height);
-      ctx.clip();
-      ctx.fillStyle = activeColor;
-      drawFilledMirrorSilhouette(ctx, list, width, midY, maxHalfH, isSilent);
-      ctx.restore();
+      ctx.moveTo(0, mid);
+      for (let i = 0; i < count; i++) ctx.lineTo(i * step, mid - halfHeight(i));
+      for (let i = count - 1; i >= 0; i--) ctx.lineTo(i * step, mid + halfHeight(i));
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // 3. Crisp center axis line
-    ctx.strokeStyle = baselineColor;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, midY);
-    ctx.lineTo(width, midY);
-    ctx.stroke();
-
-    // 4. Vertical playhead / recording cursor line
-    if (clampedRatio > 0 && clampedRatio < 1) {
-      ctx.strokeStyle = cursorColor;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(playX, 2);
-      ctx.lineTo(playX, height - 2);
-      ctx.stroke();
+    function resize() {
+      width = canvas.getBoundingClientRect().width;
+      if (!width) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+      draw();
+      // Paint the played layer once. During playback only its clipping edge moves.
+      const played = playedRef.current;
+      played.width = canvas.width;
+      played.height = canvas.height;
+      const color = played.getContext('2d');
+      if (!color) return;
+      color.drawImage(canvas, 0, 0);
+      color.globalCompositeOperation = 'source-in';
+      color.fillStyle = '#ff9259';
+      color.fillRect(0, 0, played.width, played.height);
     }
-  }, [samples, progressRatio, isSilent, height, activeColor, idleColor, cursorColor, baselineColor]);
 
-  const emitSeekAtClientX = (clientX) => {
-    if (!onSeekRatio || !canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    if (!rect.width) return;
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    onSeekRatio(ratio);
-  };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [samples, height]);
 
+  function seek(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width) onSeekRatio(Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)));
+  }
+
+  const progress = Math.min(1, Math.max(0, progressRatio));
   return (
-    <canvas
-      ref={canvasRef}
-      onPointerDown={(e) => {
-        if (!onSeekRatio) return;
-        draggingRef.current = true;
-        emitSeekAtClientX(e.clientX);
-      }}
-      onPointerMove={(e) => {
-        if (!draggingRef.current || !onSeekRatio) return;
-        emitSeekAtClientX(e.clientX);
-      }}
-      onPointerUp={() => {
-        draggingRef.current = false;
-      }}
-      onPointerLeave={() => {
-        draggingRef.current = false;
-      }}
-      style={{ height: `${height}px` }}
-      className={`w-full block select-none ${onSeekRatio ? 'cursor-pointer' : ''}`}
-      aria-label="Audio waveform"
-    />
+    <div className="relative overflow-hidden" style={{ height }}>
+      <canvas
+        ref={canvasRef}
+        className={`block size-full select-none ${onSeekRatio ? 'cursor-pointer touch-pan-y' : ''}`}
+        aria-label="Audio waveform"
+        onPointerDown={event => {
+          if (!onSeekRatio || !event.isPrimary || event.button !== 0) return;
+          dragPointer.current = event.pointerId;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          seek(event);
+        }}
+        onPointerMove={event => {
+          if (onSeekRatio && dragPointer.current === event.pointerId) seek(event);
+        }}
+        onLostPointerCapture={() => { dragPointer.current = null; }}
+      />
+      <canvas ref={playedRef} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full"
+        style={{ clipPath: `inset(0 ${(1 - progress) * 100}% 0 0)` }} />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-[#c4c4c4]">
+        <div className="h-full origin-left bg-[#ff986b]" style={{ transform: `scaleX(${progress})` }} />
+      </div>
+      {progress > 0 && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 w-px bg-[#b4b4b4]"
+          style={{ left: `${progress * 100}%` }} />
+      )}
+    </div>
   );
 }

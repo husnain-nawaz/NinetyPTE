@@ -187,7 +187,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         wordStats,
         coverageRatio,
         durationSeconds: Math.max(0, Math.round(Number(response.durationSeconds) || 0)),
-        waveformBars: Array.isArray(response.waveformBars) ? response.waveformBars.slice(0, 360) : null,
+        waveformBars: Array.isArray(response.waveformBars) ? response.waveformBars.slice(0, 4096) : null,
       };
     }
   }
