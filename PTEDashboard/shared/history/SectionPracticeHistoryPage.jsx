@@ -20,7 +20,7 @@ import ScoreAnalysisModal from './ScoreAnalysisModal';
 import { buildModalPayload } from '../../practice-arena/BottomCommunityTabs';
 import { fetchTaskEvaluationsGrouped, mapStoredEvaluations } from '../../practice-arena/services/aiScoringApi';
 import { fetchDynamicTaskQuestions } from '../../practice-arena/services/practiceApi';
-import { buildTaskQuestionList, resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog';
+import { resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog';
 import {
   getPracticeHistoryOverview,
   HISTORY_TASK_CATALOG,
@@ -65,7 +65,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
     Promise.all([fetchTaskEvaluationsGrouped(options), fetchDynamicTaskQuestions(options).catch(() => [])])
       .then(([grouped, dynamic]) => {
         if (!active) return;
-        const questions = new Map([...buildTaskQuestionList(meta), ...dynamic].map(q => [String(q.id), q]));
+        const questions = new Map((Array.isArray(dynamic) ? dynamic : []).map(q => [String(q.id), q]));
         const rows = Object.entries(grouped).flatMap(([qid, entries]) => {
           const attempts = mapStoredEvaluations(entries.filter(e => !e.sourceType || e.sourceType === 'practice'));
           return attempts.map(attempt => {

@@ -1052,8 +1052,6 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   if (!question) {
     return { ready: false, reason: 'No question selected.' };
   }
-  const isShowcaseSeed =
-    String(question.id) === String(taskMeta?.seedRows?.[0]?.id || taskMeta?.startId || '');
   const rawSnippet = String(question.contentSnippet || '').trim();
   const hasRealSnippet = Boolean(rawSnippet && !rawSnippet.startsWith('Practice statement covering '));
   const hasTranscript = Boolean(String(question.transcriptText || '').trim());
@@ -1076,7 +1074,7 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   }
 
   if (taskMeta?.hasAudioPrompt) {
-    if (hasAudioFile || hasTranscript || hasRealSnippet || isShowcaseSeed) {
+    if (hasAudioFile || hasTranscript || hasRealSnippet) {
       return { ready: true, reason: '' };
     }
     return {
@@ -1085,7 +1083,7 @@ export function evaluateQuestionReadiness(taskMeta, question) {
     };
   }
 
-  if (hasTranscript || hasRealSnippet || hasStructuredModel || isShowcaseSeed) {
+  if (hasTranscript || hasRealSnippet || hasStructuredModel) {
     return { ready: true, reason: '' };
   }
   return {

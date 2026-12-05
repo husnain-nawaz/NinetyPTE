@@ -21,7 +21,7 @@ import {
 import { recordTodayPracticeAttempt } from '../shared/history/practiceHistoryData';
 import { emitPortalNotification } from '../shared/notificationsData';
 import TranslateModal from './TranslateModal';
-import { buildTaskQuestionList, evaluateQuestionReadiness, resolvePracticeTask } from './practiceTaskCatalog';
+import { evaluateQuestionReadiness, resolvePracticeTask } from './practiceTaskCatalog';
 import {
   fetchTaskEvaluationsGrouped,
   mapStoredEvaluations,
@@ -67,14 +67,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     [isCoreMode, skill, taskSlug]
   );
 
-  const initialQuestions = useMemo(() => buildTaskQuestionList(taskMeta), [taskMeta]);
-
   const [dbQuestions, setDbQuestions] = useState([]);
   const [hydratedTaskKey, setHydratedTaskKey] = useState('');
   const [questionsById, setQuestionsById] = useState({});
-  const [selectedQuestion, setSelectedQuestion] = useState(
-    () => initialQuestions.find((q) => String(q.id) === requestedQuestionId) || initialQuestions[0]
-  );
+  const [selectedQuestion, setSelectedQuestion] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
@@ -129,11 +125,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const startRecordingRef = useRef(null);
   const stopRecordingRef = useRef(null);
 
-  const mergedInitialQuestions = useMemo(() => {
-    if (!dbQuestions.length) return initialQuestions;
-    const dbIds = new Set(dbQuestions.map((q) => q.id));
-    return [...dbQuestions, ...initialQuestions.filter((q) => !dbIds.has(q.id))];
-  }, [dbQuestions, initialQuestions]);
+  const mergedInitialQuestions = dbQuestions;
 
   const questions = useMemo(
     () =>
@@ -145,13 +137,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   );
 
   const activeQuestion =
-    questions.find((q) => q.id === selectedQuestion?.id) || questions[0];
-  const currentIndex = Math.max(
-    0,
-    questions.findIndex((q) => q.id === activeQuestion.id)
-  );
+    questions.find((q) => q.id === selectedQuestion?.id) || questions[0] || null;
+  const currentIndex = activeQuestion
+    ? Math.max(0, questions.findIndex((q) => q.id === activeQuestion.id))
+    : -1;
 
-  const currentMyScores = myScoresByQuestion[activeQuestion.id] || [];
+  const currentMyScores = activeQuestion ? myScoresByQuestion[activeQuestion.id] || [] : [];
 
   const questionReadiness = useMemo(
     () => evaluateQuestionReadiness(taskMeta, activeQuestion),
@@ -256,17 +247,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       if (!active) return;
 
       setDbQuestions(rows);
-      const dbIds = new Set(rows.map((q) => q.id));
-      const combinedQuestions = [...rows, ...initialQuestions.filter((q) => !dbIds.has(q.id))];
       const firstQuestion =
-        (requestedQuestionId && combinedQuestions.find((q) => String(q.id) === requestedQuestionId)) ||
-        combinedQuestions[0];
-      if (firstQuestion) {
-        setSelectedQuestion(firstQuestion);
-        setParagraphOrder(
-          firstQuestion?.modelAnswer?.reorderParagraphs || taskMeta.reorderParagraphs || []
-        );
-      }
+        (requestedQuestionId && rows.find((q) => String(q.id) === requestedQuestionId)) ||
+        rows[0] ||
+        null;
+      setSelectedQuestion(firstQuestion);
+      setParagraphOrder(
+        firstQuestion?.modelAnswer?.reorderParagraphs || taskMeta.reorderParagraphs || []
+      );
 
       const hydratedScores = {};
       for (const [qid, evalRows] of Object.entries(groupedHistory || {})) {
@@ -293,7 +281,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       window.removeEventListener('focus', syncQuestionsFromServer);
       document.removeEventListener('visibilitychange', syncQuestionsFromServer);
     };
-  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, taskMeta.reorderParagraphs, initialQuestions, requestedQuestionId]);
+  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, taskMeta.reorderParagraphs, requestedQuestionId]);
 
   useEffect(() => {
     return () => {
@@ -615,13 +603,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       <PTEDashboardHeader />
 
       {/* Right-Edge Collapsible Drawer Trigger */}
-      {!drawerOpen && (
+      {!drawerOpen && activeQuestion && (
         <div className="fixed right-0 top-[26%] z-30 flex flex-col gap-16">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            aria-label={`Open all ${taskMeta.totalQuestions} questions drawer`}
-            title={`All ${taskMeta.totalQuestions} Questions`}
+            aria-label={`Open all ${questions.length} questions drawer`}
+            title={`All ${questions.length} Questions`}
             className="w-8 h-9 rounded-l-lg bg-[#1db3a8] hover:bg-[#15978d] text-white flex items-center justify-center shadow-md cursor-pointer transition"
           >
             <ChevronsLeft className="w-4 h-4" />
@@ -630,6 +618,22 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       )}
 
       <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+        {!activeQuestion ? (
+          <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1a1f27] p-8 sm:p-12 text-center space-y-3 shadow-2xs">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#e3f4f6] dark:bg-cyan-950 px-3 py-1 text-xs font-bold text-[#15978d] dark:text-cyan-300">
+              <span>{taskMeta.code}</span>
+              <span>·</span>
+              <span>{taskMeta.title}</span>
+            </div>
+            <h2 className="text-lg font-extrabold text-slate-800 dark:text-zinc-100">
+              No questions added yet
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
+              Questions added and saved in Super Admin for {taskMeta.title} will appear here automatically for all users.
+            </p>
+          </div>
+        ) : (
+        <>
         <QuestionToolbarHeader
           taskMeta={taskMeta}
           activeQuestion={activeQuestion}
@@ -724,7 +728,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             resetInputsForNewQuestion(questions[currentIndex + 1])
           }
           currentIndex={currentIndex}
-          totalCount={taskMeta.totalQuestions}
+          totalCount={questions.length}
           onJumpToIndex={(idx) => resetInputsForNewQuestion(questions[idx])}
         />
 
@@ -746,11 +750,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           onDeleteMyScore={handleDeleteScore}
           onToggleLikeScore={handleToggleLikeScore}
         />
+        </>
+        )}
       </main>
 
       <PTEDashboardTealFooter />
 
-      {translateOpen && (
+      {translateOpen && activeQuestion && (
         <TranslateModal
           questionId={activeQuestion.id}
           promptText={activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText}
@@ -767,7 +773,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         />
       )}
 
-      {dictionaryWord !== null && (
+      {dictionaryWord !== null && activeQuestion && (
         <DictionaryModal
           initialWord={dictionaryWord}
           promptText={(taskMeta.skill === 'speaking' && activeQuestion.transcriptText) || activeQuestion.contentSnippet || taskMeta.promptText}
@@ -791,7 +797,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         />
       )}
 
-      {noteModalOpen && (
+      {noteModalOpen && activeQuestion && (
         <QuestionNoteModal
           initialNote={notesById[activeQuestion.id] || ''}
           onClose={() => setNoteModalOpen(false)}
@@ -803,7 +809,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         />
       )}
 
-      {appearedModalOpen && (
+      {appearedModalOpen && activeQuestion && (
         <AppearedInExamModal
           appearedEntries={appearedLogsById[activeQuestion.id] || []}
           onClose={() => setAppearedModalOpen(false)}
@@ -870,17 +876,19 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         </div>
       )}
 
-      <QuestionBankSidebarDrawer
-        key={`${taskMeta.skill}-${taskMeta.slug}`}
-        isOpen={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        taskMeta={taskMeta}
-        questions={questions}
-        activeQuestionId={activeQuestion.id}
-        onSelectQuestion={resetInputsForNewQuestion}
-        onToggleBookmark={handleToggleBookmark}
-        onResetPractice={handleResetPractice}
-      />
+      {activeQuestion && (
+        <QuestionBankSidebarDrawer
+          key={`${taskMeta.skill}-${taskMeta.slug}`}
+          isOpen={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          taskMeta={taskMeta}
+          questions={questions}
+          activeQuestionId={activeQuestion.id}
+          onSelectQuestion={resetInputsForNewQuestion}
+          onToggleBookmark={handleToggleBookmark}
+          onResetPractice={handleResetPractice}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { buildTaskQuestionList, resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog.js';
+import { resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog.js';
 
 export const SKILL_THEME = {
   speaking: {
@@ -114,12 +114,8 @@ export function resolveSearchTaskMeta(taskKey = 'speaking/read-aloud', isCoreMod
 /**
  * Merges live database questions ahead of deterministic catalog items without duplicates.
  */
-export function buildMergedSearchQuestions(taskMeta, dbRows = []) {
-  const catalogQuestions = buildTaskQuestionList(taskMeta);
-  if (!Array.isArray(dbRows) || !dbRows.length) return catalogQuestions;
-
-  const seenIds = new Set(dbRows.map((item) => item.id));
-  return [...dbRows, ...catalogQuestions.filter((item) => !seenIds.has(item.id))];
+export function buildMergedSearchQuestions(_taskMeta, dbRows = []) {
+  return Array.isArray(dbRows) ? dbRows : [];
 }
 
 /**

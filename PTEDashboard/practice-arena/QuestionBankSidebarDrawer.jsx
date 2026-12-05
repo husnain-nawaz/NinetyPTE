@@ -29,7 +29,7 @@ const LEVEL_DOT_STYLES = {
 function downloadTaskMaterial(taskMeta, questions) {
   const lines = [
     `NinetyPTE Question Bank — ${taskMeta.title} (${taskMeta.code})`,
-    `Total Listed Questions: ${taskMeta.totalQuestions}`,
+    `Total Listed Questions: ${questions.length}`,
     '',
     ...questions.slice(0, 40).map(
       (q, i) =>
@@ -127,19 +127,7 @@ export default function QuestionBankSidebarDrawer({
     sortMode,
   ]);
 
-  const hasActiveFilter =
-    practiceStatus !== 'all' ||
-    predictionOnly ||
-    bookmarkFilter !== 'all' ||
-    levelFilter !== 'all' ||
-    priorityFilter !== 'all' ||
-    categoryFilter !== 'all' ||
-    questionTypeFilter !== 'all' ||
-    searchInput.trim().length > 0;
-
-  const displayTotalQuestions = hasActiveFilter
-    ? filteredQuestions.length
-    : taskMeta.totalQuestions;
+  const displayTotalQuestions = filteredQuestions.length;
   const displayTotalPages = Math.max(1, Math.ceil(displayTotalQuestions / PAGE_SIZE));
   const actualPagesAvailable = Math.max(1, Math.ceil(filteredQuestions.length / PAGE_SIZE));
   const safePage = Math.min(Math.max(1, currentPage), actualPagesAvailable);
@@ -292,8 +280,10 @@ export default function QuestionBankSidebarDrawer({
           </div>
         </div>
 
-        {/* Continue Banner */}
-        {showContinueBanner && taskMeta.continueItem && (
+        {/* Continue Banner (only when that question exists in database questions) */}
+        {showContinueBanner &&
+          taskMeta.continueItem &&
+          questions.some((q) => String(q.id) === String(taskMeta.continueItem.id)) && (
           <div
             className={`mx-5 sm:mx-6 mb-3 rounded-xl border px-4 py-2.5 flex items-center justify-between gap-3 ${
               taskMeta.skill === 'reading'
