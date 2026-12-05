@@ -32,7 +32,7 @@ import {
   saveProfileVolumePct,
   stopPronunciation,
 } from './services/pronunciation';
-import { createVoiceRecorderController } from './services/audioRecorder';
+import { createVoiceRecorderController, REPEAT_SENTENCE_SECONDS } from './services/audioRecorder';
 import { fetchDynamicTaskQuestions } from './services/practiceApi';
 
 const DEFAULT_PREP_SECONDS = 34;
@@ -41,7 +41,7 @@ const DEFAULT_RECORD_SECONDS = 35;
 
 const RECORD_SECONDS_BY_TASK = {
   'read-aloud': 35,
-  'repeat-sentence': 15,
+  'repeat-sentence': REPEAT_SENTENCE_SECONDS,
   'answer-short-question': 10,
   'describe-image': 40,
   'retell-lecture': 40,
@@ -299,8 +299,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const handleStartRecording = async () => {
     if (voiceRecorderRef.current) return;
     stopPronunciation();
-    const controller = createVoiceRecorderController();
+    const controller = createVoiceRecorderController(taskMeta.slug === 'repeat-sentence' ? {
+      maxSeconds: REPEAT_SENTENCE_SECONDS,
+      onDeadline: () => {
+        if (controller === voiceRecorderRef.current) stopRecordingRef.current?.();
+      },
+    } : undefined);
     voiceRecorderRef.current = controller;
+    pendingCaptureRef.current = null;
     setRecorderState('starting');
     setRecordedAudioData(null);
     setRecordElapsed(0);
@@ -329,7 +335,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     pendingCaptureRef.current = controller.stop().then(captured => {
       if (controller === voiceRecorderRef.current) {
         setRecordedAudioData(captured);
-        setRecorderState('recorded');
+        setRecorderState(captured ? 'recorded' : 'unavailable');
+        if (!captured) {
+          voiceRecorderRef.current = null;
+          setBannerToastType('error');
+          setBannerToast('Recording could not be saved. Click Start to try again.');
+        }
       } else if (captured?.objectUrl) {
         URL.revokeObjectURL(captured.objectUrl);
       }

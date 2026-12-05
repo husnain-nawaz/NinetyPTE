@@ -624,6 +624,7 @@ export default function BottomCommunityTabs({
                 {isSpeaking && (item.audioUrl || !item.isSilent) && openRecording === item.id && (
                   <div className="mt-3">
                     <AudioWaveformPlayer
+                      taskCode={taskMeta.code}
                       audioUrl={item.audioUrl}
                       waveformBars={item.waveformBars}
                       durationSeconds={item.durationSeconds}
@@ -849,6 +850,7 @@ export default function BottomCommunityTabs({
                     {isSpeaking && (item.audioUrl || !item.isSilent) && openRecording === item.id && (
                       <div className="mt-3">
                         <AudioWaveformPlayer
+                          taskCode={taskMeta.code}
                           audioUrl={item.audioUrl}
                           waveformBars={item.waveformBars}
                           durationSeconds={item.durationSeconds}

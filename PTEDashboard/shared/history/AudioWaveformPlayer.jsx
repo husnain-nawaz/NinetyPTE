@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2 } from 'lucide-react';
-import { analyzeAudioBlobWaveform, WAVEFORM_POINTS } from '../../practice-arena/services/audioRecorder';
+import { analyzeAudioBlobWaveform, REPEAT_SENTENCE_SECONDS, WAVEFORM_POINTS } from '../../practice-arena/services/audioRecorder';
 import { loadProfileVolumePct, saveProfileVolumePct, speakWord } from '../../practice-arena/services/pronunciation';
 import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
 
@@ -51,6 +51,7 @@ function buildLegacyWaveformEnvelope(seedKey = '', isSilent = false) {
  * 60fps cursor sweep, click/drag scrubbing, speed control, and volume slider.
  */
 export default function AudioWaveformPlayer({
+  taskCode,
   audioUrl = '',
   waveformBars = null,
   durationLabel = '00:00',
@@ -96,30 +97,43 @@ export default function AudioWaveformPlayer({
   }, [audioUrl]);
 
   const hasPlayableFile = Boolean(audioUrl) && !audioUnavailable;
+  const limit = taskCode === 'RS' ? REPEAT_SENTENCE_SECONDS : Infinity;
+  const checkSavedRecording = Number.isFinite(limit) && Boolean(audioUrl) && !audioUrl.startsWith('blob:');
 
   // Recover detail for older attempts that stored only a coarse outline.
   useEffect(() => {
-    if (compact || !audioUrl || waveformBars?.length >= WAVEFORM_POINTS) return;
+    if (!audioUrl || (!checkSavedRecording && (compact || waveformBars?.length >= WAVEFORM_POINTS))) return;
     const request = new AbortController();
+    let clipUrl;
     async function loadWaveform() {
       const response = await fetch(audioUrl, { signal: request.signal });
-      if (!response.ok || request.signal.aborted) return;
-      const stats = await analyzeAudioBlobWaveform(await response.blob());
-      if (!request.signal.aborted) setDecoded({ ...stats, url: audioUrl });
+      if (!response.ok) throw new Error('Recording unavailable');
+      if (request.signal.aborted) return;
+      const stats = await analyzeAudioBlobWaveform(await response.blob(), limit);
+      if (request.signal.aborted) return;
+      if (stats.trimmedBlob) clipUrl = URL.createObjectURL(stats.trimmedBlob);
+      setDecoded({ ...stats, clipUrl, url: audioUrl });
     }
-    loadWaveform().catch(() => {});
-    return () => request.abort();
-  }, [audioUrl, compact, waveformBars]);
+    loadWaveform().catch(() => {
+      if (!request.signal.aborted) setDecoded({ url: audioUrl });
+    });
+    return () => {
+      request.abort();
+      if (clipUrl) URL.revokeObjectURL(clipUrl);
+    };
+  }, [audioUrl, compact, waveformBars, checkSavedRecording, limit]);
 
   const decodedAudio = decoded?.url === audioUrl ? decoded : null;
   const storedDuration =
     durationSeconds > 0 ? durationSeconds : parseDurationLabelToSec(durationLabel) || 10;
-  const effectiveTotalDuration =
+  const sourceDuration =
     Number.isFinite(audioDuration) && audioDuration > 0
       ? audioDuration
       : decodedAudio?.decodedDuration || storedDuration;
+  const effectiveTotalDuration = Math.min(limit, sourceDuration);
 
   const displayPosition = useCallback((seconds, rate = 0) => {
+    seconds = Math.min(seconds, effectiveTotalDuration);
     const wholeSeconds = Math.floor(seconds);
     if (wholeSeconds !== Math.floor(positionRef.current)) setCurrentTime(wholeSeconds);
     positionRef.current = seconds;
@@ -135,7 +149,10 @@ export default function AudioWaveformPlayer({
     return buildLegacyWaveformEnvelope(seedKey || durationLabel || speechText, isSilent);
   }, [decodedAudio, waveformBars, seedKey, durationLabel, speechText, isSilent]);
 
-  const displayedSamples = decodedAudio?.waveformBars || waveformBars || fallbackSamples;
+  const samples = decodedAudio?.waveformBars || waveformBars || fallbackSamples;
+  const displayedSamples = useMemo(() => !decodedAudio?.clipUrl && sourceDuration > limit && samples
+    ? samples.slice(0, Math.max(1, Math.ceil(samples.length * limit / sourceDuration)))
+    : samples, [samples, limit, sourceDuration, decodedAudio]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -260,7 +277,11 @@ export default function AudioWaveformPlayer({
       {hasPlayableFile && (
         <audio
           ref={audioRef}
-          src={audioUrl}
+          src={decodedAudio?.clipUrl || (Number.isFinite(limit) ? `${audioUrl.split('#')[0]}#t=0,${limit}` : audioUrl)}
+          onTimeUpdate={event => {
+            const el = event.currentTarget;
+            if (!el.paused && el.currentTime >= limit) el.pause();
+          }}
           preload="metadata"
           data-practice-recording=""
           onPlay={(event) => {
@@ -314,6 +335,7 @@ export default function AudioWaveformPlayer({
           <button
             type="button"
             onClick={handleTogglePlay}
+            disabled={checkSavedRecording && !decodedAudio && hasPlayableFile}
             aria-label={playing ? 'Pause recording' : 'Play recording'}
             className={`${compact ? 'size-7' : 'size-8'} rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer`}
           >

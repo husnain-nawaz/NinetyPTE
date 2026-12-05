@@ -241,6 +241,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               </CollapsibleTealSection>
 
               <AudioWaveformPlayer
+                taskCode={taskMeta.code}
                 audioUrl={row.audioUrl || ''}
                 waveformBars={row.waveformBars || null}
                 durationLabel={row.duration}

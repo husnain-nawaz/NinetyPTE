@@ -23,6 +23,38 @@ function chooseSupportedMimeType() {
 }
 
 export const WAVEFORM_POINTS = 4096;
+export const REPEAT_SENTENCE_SECONDS = 15;
+
+// MediaRecorder can deliver its final chunk late when the browser suspends a tab.
+function encodePcmWav(audio, frames) {
+  const channels = audio.numberOfChannels;
+  const bytes = new ArrayBuffer(44 + frames * channels * 2);
+  const view = new DataView(bytes);
+  const writeTag = (offset, tag) => {
+    for (let i = 0; i < tag.length; i++) view.setUint8(offset + i, tag.charCodeAt(i));
+  };
+  writeTag(0, 'RIFF');
+  view.setUint32(4, bytes.byteLength - 8, true);
+  writeTag(8, 'WAVE');
+  writeTag(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, audio.sampleRate, true);
+  view.setUint32(28, audio.sampleRate * channels * 2, true);
+  view.setUint16(32, channels * 2, true);
+  view.setUint16(34, 16, true);
+  writeTag(36, 'data');
+  view.setUint32(40, bytes.byteLength - 44, true);
+  for (let ch = 0; ch < channels; ch++) {
+    const pcm = audio.getChannelData(ch);
+    for (let i = 0; i < frames; i++) {
+      const sample = Math.max(-1, Math.min(1, pcm[i]));
+      view.setInt16(44 + 2 * (i * channels + ch), Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
+    }
+  }
+  return new Blob([bytes], { type: 'audio/wav' });
+}
 
 // Use one display scale throughout a take. Cap the gain on quiet input and
 // leave the recording itself untouched.
@@ -31,7 +63,7 @@ function displayPeak(peak) {
   return (3 * signal) / (1 + 2 * signal);
 }
 
-export async function analyzeAudioBlobWaveform(blob) {
+export async function analyzeAudioBlobWaveform(blob, maxSeconds = Infinity) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx || !blob?.size) {
@@ -40,14 +72,15 @@ export async function analyzeAudioBlobWaveform(blob) {
     const ctx = new AudioCtx();
     try {
       const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
-      const count = Math.min(WAVEFORM_POINTS, decoded.length);
+      const frames = Math.min(decoded.length, Math.floor(maxSeconds * decoded.sampleRate));
+      const count = Math.min(WAVEFORM_POINTS, frames);
       const peaks = new Float32Array(count);
       let globalPeak = 0;
       for (let ch = 0; ch < decoded.numberOfChannels; ch += 1) {
         const channel = decoded.getChannelData(ch);
         let start = 0;
         for (let i = 0; i < count; i += 1) {
-          const end = Math.floor((i + 1) * channel.length / count);
+          const end = Math.floor((i + 1) * frames / count);
           let peak = peaks[i];
           for (let j = start; j < end; j += 1) {
             peak = Math.max(peak, Math.abs(channel[j]));
@@ -62,10 +95,11 @@ export async function analyzeAudioBlobWaveform(blob) {
       const isSilent = globalPeak < 0.012;
       const safeDuration =
         Number.isFinite(decoded.duration) && decoded.duration > 0
-          ? Number(decoded.duration.toFixed(2))
+          ? Number((frames / decoded.sampleRate).toFixed(2))
           : 0;
 
       return {
+        trimmedBlob: frames < decoded.length ? encodePcmWav(decoded, frames) : null,
         waveformBars,
         peakAmplitude: Number(globalPeak.toFixed(4)),
         isSilent,
@@ -83,7 +117,8 @@ export async function analyzeAudioBlobWaveform(blob) {
  * Browser MediaRecorder controller capturing compressed voice (~32 kbps),
  * providing live microphone AnalyserNode peak levels during recording and dense PCM envelopes on stop.
  */
-export function createVoiceRecorderController() {
+export function createVoiceRecorderController({ maxSeconds = Infinity, onDeadline } = {}) {
+  let deadlineTimer;
   let mediaStream = null;
   let recorder = null;
   let chunks = [];
@@ -176,6 +211,7 @@ export function createVoiceRecorderController() {
           if (ev.data && ev.data.size > 0) chunks.push(ev.data);
         };
         recorder.start(200);
+        if (Number.isFinite(maxSeconds)) deadlineTimer = setTimeout(onDeadline, maxSeconds * 1000);
         playStartBeep().catch(() => {});
         return { active: true, mimeType: recorder.mimeType || mimeType || 'audio/webm' };
       } catch {
@@ -193,6 +229,7 @@ export function createVoiceRecorderController() {
     },
 
     stop() {
+      clearTimeout(deadlineTimer);
       return new Promise((resolve) => {
         if (!recorder || recorder.state === 'inactive') {
           cleanupStream();
@@ -201,25 +238,29 @@ export function createVoiceRecorderController() {
         }
 
         const mimeType = recorder.mimeType || 'audio/webm';
+        const elapsedSeconds = (Date.now() - startedAt) / 1000;
         recorder.onstop = async () => {
           cleanupStream();
           const blob = new Blob(chunks, { type: mimeType });
           chunks = [];
-          const elapsedFallback = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-          const objectUrl = URL.createObjectURL(blob);
-          const [audioBase64, waveStats] = await Promise.all([
-            blobToBase64(blob).catch(() => ''),
-            analyzeAudioBlobWaveform(blob),
-          ]);
+          const elapsedFallback = Math.max(1, Math.round(elapsedSeconds));
+          const waveStats = await analyzeAudioBlobWaveform(blob, maxSeconds);
+          if (!waveStats.decodedDuration && elapsedSeconds > maxSeconds) {
+            resolve(null);
+            return;
+          }
+          const recording = waveStats.trimmedBlob || blob;
+          const objectUrl = URL.createObjectURL(recording);
+          const audioBase64 = await blobToBase64(recording).catch(() => '');
           const durationSeconds =
             waveStats.decodedDuration > 0
               ? Math.max(1, Math.round(waveStats.decodedDuration))
               : elapsedFallback;
           resolve({
-            blob,
+            blob: recording,
             objectUrl,
             audioBase64,
-            mimeType,
+            mimeType: recording.type,
             durationSeconds,
             exactDurationSec: waveStats.decodedDuration || elapsedFallback,
             waveformBars: waveStats.waveformBars,
@@ -238,6 +279,7 @@ export function createVoiceRecorderController() {
     },
 
     abort() {
+      clearTimeout(deadlineTimer);
       aborted = true;
       try {
         if (recorder && recorder.state !== 'inactive') {

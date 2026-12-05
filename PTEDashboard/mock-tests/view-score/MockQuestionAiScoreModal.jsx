@@ -194,7 +194,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
   const hasWordAccuracy = questionResult.code === 'RA' || questionResult.code === 'RS';
   const showAnnotationCard = questionResult.code === 'RA' || questionResult.code === 'ASQ';
   const showQuestionAccordion = questionResult.code !== 'RA';
-  const respDuration = questionResult.code === 'RS' ? 16 : questionResult.code === 'ASQ' ? 10 : 36;
+  const respDuration = questionResult.code === 'RS' ? 15 : questionResult.code === 'ASQ' ? 10 : 36;
   const promptAudioDuration =
     questionResult.code === 'SGD'
       ? 125
@@ -925,6 +925,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
 
             {isSpeaking && (
               <AudioWaveformPlayer
+                taskCode={questionResult.code}
                 audioUrl={questionResult.audioUrl || ''}
                 waveformBars={questionResult.waveformBars || null}
                 durationSeconds={respDuration}

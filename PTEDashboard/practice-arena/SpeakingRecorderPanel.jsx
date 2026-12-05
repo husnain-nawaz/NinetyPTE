@@ -172,7 +172,7 @@ export default function SpeakingRecorderPanel({
     recorded: 'Recording Finished',
     unavailable: 'Ready to record',
   }[recorderState];
-  const audioExtension = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' }[recordedMimeType?.split(';')[0]] || 'webm';
+  const audioExtension = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' }[recordedMimeType?.split(';')[0]] || 'webm';
 
   const isStopping = recorderState === 'stopping';
 
@@ -350,6 +350,7 @@ export default function SpeakingRecorderPanel({
       {recorderState === 'recorded' ? (
         <AudioWaveformPlayer
           key={recordedAudioUrl}
+          taskCode={taskMeta.code}
           audioUrl={recordedAudioUrl}
           waveformBars={recordedWaveformBars}
           durationSeconds={recordedDurationSec || recordElapsed}
