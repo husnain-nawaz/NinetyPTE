@@ -165,7 +165,7 @@ export default function QuestionBankSidebarDrawer({
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/45 flex justify-end" onClick={onClose}>
       <div
-        className="relative w-full max-w-[780px] h-full bg-white shadow-2xl flex flex-col"
+        className="relative w-full lg:w-[70%] h-full bg-white shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Left Edge Toggle Handle */}
