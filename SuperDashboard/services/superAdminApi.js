@@ -12,6 +12,7 @@ async function apiRequest(url, options = {}) {
 
   const res = await fetch(url, {
     credentials: 'include',
+    cache: 'no-store',
     ...options,
     headers,
   });

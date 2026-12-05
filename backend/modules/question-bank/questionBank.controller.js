@@ -14,6 +14,7 @@ function validateTrack(track) {
 }
 
 export const getQuestionSummary = asyncHandler(async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   await ensureQuestionBankTables();
   const summary = await getQuestionBankSummaryCounts();
   return sendSuccess(res, summary, 'Loaded question bank summary counts');
@@ -54,6 +55,7 @@ export const generateQuestionAgentAudio = asyncHandler(async (req, res) => {
 });
 
 export const getTrackQuestions = asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   const { track } = req.params;
   if (!validateTrack(track)) {
     return sendError(res, 'Track must be "academic" or "core".', 400);

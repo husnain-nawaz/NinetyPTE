@@ -1,6 +1,7 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Edit3,
   Image as ImageIcon,
   Music,
@@ -91,6 +92,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const [generatingVoice, setGeneratingVoice] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
+  const [deletingItem, setDeletingItem] = useState(false);
   const [form, setForm] = useState(() => createEmptyFormState());
 
   const loadItems = useCallback(async () => {
@@ -383,15 +386,37 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setStatusMessage(`Editing "${item.title}" (${item.questionCode}).`);
   };
 
-  const handleDeleteItem = async (item) => {
+  useEffect(() => {
+    if (!deleteConfirmTarget || deletingItem) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setDeleteConfirmTarget(null);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [deleteConfirmTarget, deletingItem]);
+
+  const confirmDeleteItem = async () => {
+    if (!deleteConfirmTarget || deletingItem) return;
+    setDeletingItem(true);
     setErrorMessage('');
+    const targetTrack = deleteConfirmTarget.track || track;
+    const targetId = deleteConfirmTarget.id ?? deleteConfirmTarget.questionCode;
+    const deletedTitle = deleteConfirmTarget.title;
+    const deletedCode = deleteConfirmTarget.questionCode;
     try {
-      await deleteTrackQuestion(track, item.id);
-      setStatusMessage(`Removed "${item.title}" cleanly.`);
+      await deleteTrackQuestion(targetTrack, targetId);
+      setItems((prev) => prev.filter((q) => q.id !== deleteConfirmTarget.id));
+      if (form.questionCode && form.questionCode === deletedCode) {
+        setForm(createEmptyFormState());
+      }
+      setDeleteConfirmTarget(null);
+      setStatusMessage(`Deleted "${deletedTitle}" permanently from database.`);
       await loadItems();
       onDataChanged?.();
     } catch (err) {
       setErrorMessage(err.message || 'Failed to delete question.');
+    } finally {
+      setDeletingItem(false);
     }
   };
 
@@ -945,7 +970,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteItem(item)}
+                    onClick={() => setDeleteConfirmTarget(item)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                       darkMode
                         ? 'border-zinc-700 text-rose-400 hover:border-rose-500'
@@ -961,6 +986,75 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </div>
         )}
       </div>
+
+      {/* Delete Warning Confirmation Modal (Yes / No) */}
+      {deleteConfirmTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !deletingItem && setDeleteConfirmTarget(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-delete-question-title"
+        >
+          <div
+            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl space-y-4 ${
+              darkMode
+                ? 'border-zinc-700 bg-[#14171c] text-zinc-100'
+                : 'border-slate-200 bg-white text-slate-800'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="size-10 rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
+                <AlertTriangle className="size-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3
+                  id="admin-delete-question-title"
+                  className={`text-base font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}
+                >
+                  Delete Question?
+                </h3>
+                <p className={`text-xs leading-relaxed ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+                  Are you sure you want to delete{' '}
+                  <span className="font-bold">
+                    #{deleteConfirmTarget.questionCode} — {deleteConfirmTarget.title}
+                  </span>{' '}
+                  from{' '}
+                  <span className="font-semibold">
+                    {(deleteConfirmTarget.track || track) === 'core' ? 'PTE Core' : 'PTE Academic'}
+                  </span>
+                  ? It will be permanently removed from the database and student dashboard.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deletingItem}
+                onClick={() => setDeleteConfirmTarget(null)}
+                className={`px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer disabled:opacity-50 ${
+                  darkMode
+                    ? 'border-zinc-700 bg-[#1d222a] text-zinc-200 hover:bg-zinc-800'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                No, Keep It
+              </button>
+              <button
+                type="button"
+                disabled={deletingItem}
+                onClick={confirmDeleteItem}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
+              >
+                <Trash2 className="size-3.5" />
+                <span>{deletingItem ? 'Deleting...' : 'Yes, Delete'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

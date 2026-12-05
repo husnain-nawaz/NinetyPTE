@@ -145,7 +145,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   );
 
   const activeQuestion =
-    questions.find((q) => q.id === selectedQuestion?.id) || selectedQuestion || questions[0];
+    questions.find((q) => q.id === selectedQuestion?.id) || questions[0];
   const currentIndex = Math.max(
     0,
     questions.findIndex((q) => q.id === activeQuestion.id)
@@ -276,8 +276,22 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       setHydratedTaskKey(taskKey);
     });
 
+    const syncQuestionsFromServer = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      fetchDynamicTaskQuestions({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug })
+        .then((rows) => {
+          if (active) setDbQuestions(rows);
+        })
+        .catch(() => {});
+    };
+
+    window.addEventListener('focus', syncQuestionsFromServer);
+    document.addEventListener('visibilitychange', syncQuestionsFromServer);
+
     return () => {
       active = false;
+      window.removeEventListener('focus', syncQuestionsFromServer);
+      document.removeEventListener('visibilitychange', syncQuestionsFromServer);
     };
   }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, taskMeta.reorderParagraphs, initialQuestions, requestedQuestionId]);
 

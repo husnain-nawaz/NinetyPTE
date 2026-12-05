@@ -79,6 +79,17 @@ export async function registerMediaAsset(userId, payload) {
   return { id: res.insertId, assetKey, fileUrl: payload.fileUrl };
 }
 
+export async function deleteMediaAssetRecord({ id = null, assetKey = '' } = {}) {
+  const pool = getMediaPool();
+  const [rows] = id
+    ? await pool.query('SELECT id, asset_key AS assetKey, storage_path AS storagePath FROM media_assets WHERE id = ? LIMIT 1', [id])
+    : await pool.query('SELECT id, asset_key AS assetKey, storage_path AS storagePath FROM media_assets WHERE asset_key = ? LIMIT 1', [assetKey]);
+  const row = rows?.[0];
+  if (!row) return null;
+  await pool.query('DELETE FROM media_assets WHERE id = ?', [row.id]);
+  return row;
+}
+
 /**
  * Legacy read-only helper for any older question media written before SSD migration.
  */

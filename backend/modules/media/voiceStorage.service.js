@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  deleteMediaAssetRecord,
   ensureMediaTables,
   getLegacyMediaBlobByKey,
   getMediaAssetByKey,
@@ -228,3 +229,22 @@ export async function resolveStoredMediaFile(assetKey) {
 }
 
 export const resolveStoredVoiceFile = resolveStoredMediaFile;
+
+/**
+ * Deletes an uploaded media asset from `media_assets` and removes its file from Hostinger SSD.
+ */
+export async function deleteStoredMediaByKeyOrId({ id = null, assetKey = '' } = {}) {
+  if (!id && !assetKey) return false;
+  await ensureMediaTables();
+  const row = await deleteMediaAssetRecord({ id, assetKey });
+  if (!row) return false;
+
+  if (row.storagePath) {
+    for (const { root, candidate } of resolveCandidateSsdPaths(row.storagePath)) {
+      if (candidate.startsWith(root) && fs.existsSync(candidate)) {
+        await fs.promises.unlink(candidate).catch(() => {});
+      }
+    }
+  }
+  return true;
+}

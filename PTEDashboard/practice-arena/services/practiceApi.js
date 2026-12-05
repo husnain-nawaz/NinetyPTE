@@ -12,6 +12,7 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
 
   const res = await fetch(`/api/questions/${safeTrack}?${params.toString()}`, {
     credentials: 'include',
+    cache: 'no-store',
   });
   if (!res.ok) return [];
   const payload = await res.json().catch(() => null);
@@ -48,7 +49,7 @@ export async function fetchPredictionQuestions({ track = 'academic', limit = 40 
   const safeTrack = track === 'core' ? 'core' : 'academic';
   const res = await fetch(
     `/api/questions/${safeTrack}?predictionOnly=true&limit=${Math.min(Math.max(Number(limit) || 40, 1), 100)}`,
-    { credentials: 'include' }
+    { credentials: 'include', cache: 'no-store' }
   );
   if (!res.ok) return [];
   const payload = await res.json().catch(() => null);
