@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Monitor, Search, Sparkles } from 'lucide-react';
 import { ANALYTICS_SKILL_COLORS } from '../analytics/analyticsConstants';
@@ -22,8 +23,29 @@ export default function PracticeMegaMenuShell({
   onClose,
 }) {
   const navigate = useNavigate();
+  const menuRef = useRef(null);
   const { portalMode } = usePortal();
   const searchRoute = portalMode === 'core' ? '/v1/core/search' : '/v1/search';
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const menu = menuRef.current;
+    const previousOverflow = root.style.overflowY;
+    const previousGutter = root.style.scrollbarGutter;
+    if (root.clientWidth < window.innerWidth) root.style.scrollbarGutter = 'stable';
+    root.style.overflowY = 'hidden';
+
+    const fitMenu = () => {
+      menu.style.maxHeight = `calc(100dvh - ${menu.getBoundingClientRect().top}px)`;
+    };
+    fitMenu();
+    window.addEventListener('resize', fitMenu);
+    return () => {
+      window.removeEventListener('resize', fitMenu);
+      root.style.overflowY = previousOverflow;
+      root.style.scrollbarGutter = previousGutter;
+    };
+  }, []);
 
   const handleOpenQuestionSearch = () => {
     onClose?.();
@@ -31,7 +53,7 @@ export default function PracticeMegaMenuShell({
   };
 
   return (
-    <div className="absolute left-0 right-0 top-full bg-[#f8fafc] dark:bg-[#0d1016] border-b border-slate-200 dark:border-zinc-800 shadow-2xl z-50">
+    <div ref={menuRef} className="absolute left-0 right-0 top-full overflow-y-auto overscroll-y-contain bg-[#f8fafc] dark:bg-[#0d1016] border-b border-slate-200 dark:border-zinc-800 shadow-2xl z-50">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
         {/* Top Row: Question Search Launcher + Optional Skill Legend */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
