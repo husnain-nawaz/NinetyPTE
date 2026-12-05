@@ -63,6 +63,8 @@ export default function QuestionBankSidebarDrawer({
   onSelectQuestion,
   onToggleBookmark,
   onResetPractice,
+  questionLoadFailed,
+  onRetryQuestionLoad,
 }) {
   const [practiceStatus, setPracticeStatus] = useState('all'); // 'all' | 'practiced' | 'not_practiced'
   const [displayContent, setDisplayContent] = useState(false);
@@ -82,6 +84,16 @@ export default function QuestionBankSidebarDrawer({
   const [sortMode, setSortMode] = useState('newest'); // 'newest' | 'oldest' | 'appeared'
   const [currentPage, setCurrentPage] = useState(1);
   const [goToPageInput, setGoToPageInput] = useState('');
+
+  const hasActiveFilter =
+    practiceStatus !== 'all' ||
+    predictionOnly ||
+    bookmarkFilter !== 'all' ||
+    levelFilter !== 'all' ||
+    priorityFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    questionTypeFilter !== 'all' ||
+    Boolean(searchInput.trim());
 
   const filteredQuestions = useMemo(() => {
     const query = searchInput.trim().toLowerCase();
@@ -184,7 +196,8 @@ export default function QuestionBankSidebarDrawer({
             <button
               type="button"
               onClick={onResetPractice}
-              className="rounded-lg border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-50 transition cursor-pointer"
+              disabled={!questions.length}
+              className="rounded-lg border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-50 transition cursor-pointer disabled:opacity-40"
             >
               Reset Practice
             </button>
@@ -720,8 +733,23 @@ export default function QuestionBankSidebarDrawer({
               );
             })
           ) : (
-            <div className="py-12 text-center text-xs text-slate-500">
-              No practice questions match your selected filters.
+            <div className="py-12 text-center text-xs text-slate-500" role="status">
+              {questions.length > 0 ? (
+                'No practice questions match your selected filters.'
+              ) : questionLoadFailed ? (
+                <>
+                  <p>Could not load questions.</p>
+                  <button
+                    type="button"
+                    onClick={onRetryQuestionLoad}
+                    className="mt-3 rounded-lg border border-cyan-300 px-3 py-1.5 font-semibold text-cyan-700 hover:bg-cyan-50 cursor-pointer"
+                  >
+                    Try again
+                  </button>
+                </>
+              ) : (
+                'No questions have been added for this task yet.'
+              )}
             </div>
           )}
         </div>
@@ -758,9 +786,9 @@ export default function QuestionBankSidebarDrawer({
               );
             })}
 
-            {displayTotalPages > 6 && (
+            {displayTotalPages > 5 && (
               <>
-                <span className="px-1 text-slate-400">......</span>
+                {displayTotalPages > 6 && <span className="px-1 text-slate-400">......</span>}
                 <button
                   type="button"
                   onClick={() => setCurrentPage(actualPagesAvailable)}

@@ -1,31 +1,47 @@
+const DIFFICULTY_LABELS = { easy: 'Easy', medium: 'Medium', hard: 'Difficult' };
+
 /**
  * Fetches Super Admin–created practice questions from dedicated Academic/Core databases
  * and maps them into the shape consumed by PracticeArenaShell components.
  */
-export async function fetchDynamicTaskQuestions({ track = 'academic', skill, taskSlug }) {
+export async function fetchDynamicTaskQuestions({ track = 'academic', skill, taskSlug, allPages = false, signal }) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
+  const pageSize = 100;
   const params = new URLSearchParams({
     skill: String(skill || 'speaking'),
     taskType: String(taskSlug || 'read-aloud'),
-    limit: '100',
+    limit: String(pageSize),
   });
 
-  const res = await fetch(`/api/questions/${safeTrack}?${params.toString()}`, {
-    credentials: 'include',
-    cache: 'no-store',
-  });
-  if (!res.ok) return [];
-  const payload = await res.json().catch(() => null);
-  const rows = Array.isArray(payload?.data) ? payload.data : [];
+  const rows = [];
+  let beforeId = Infinity;
+  for (;;) {
+    const res = await fetch(`/api/questions/${safeTrack}?${params.toString()}`, {
+      credentials: 'include',
+      cache: 'no-store',
+      signal,
+    });
+    if (!res.ok) throw new Error(`Question bank request failed (${res.status}).`);
+    const { data: page } = await res.json();
+    if (!Array.isArray(page)) throw new Error('Question bank response is invalid.');
+
+    const lastId = Number(page.at(-1)?.id);
+    if (lastId >= beforeId) break;
+    rows.push(...page);
+    if (!allPages || page.length < pageSize) break;
+    if (!Number.isSafeInteger(lastId) || lastId < 1) {
+      throw new Error('Question bank page is missing a valid cursor.');
+    }
+    beforeId = lastId;
+    params.set('beforeId', String(beforeId));
+  }
 
   return rows.map((item) => ({
     id: item.questionCode || String(item.id),
     dbId: item.id,
     questionCode: item.questionCode,
     title: item.title,
-    difficulty: item.difficulty
-      ? item.difficulty.charAt(0).toUpperCase() + item.difficulty.slice(1)
-      : 'Medium',
+    difficulty: DIFFICULTY_LABELS[item.difficulty] ?? 'Medium',
     prediction: Boolean(item.isPrediction),
     newPrediction: Boolean(item.isPrediction),
     isNew: true,

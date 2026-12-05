@@ -69,6 +69,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const [dbQuestions, setDbQuestions] = useState([]);
   const [hydratedTaskKey, setHydratedTaskKey] = useState('');
+  const [questionLoadFailed, setQuestionLoadFailed] = useState(false);
+  const [questionLoadAttempt, setQuestionLoadAttempt] = useState(0);
   const [questionsById, setQuestionsById] = useState({});
   const [selectedQuestion, setSelectedQuestion] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -119,21 +121,20 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [activeBottomTab, setActiveBottomTab] = useState('my-score');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [myScoresByQuestion, setMyScoresByQuestion] = useState({});
+  const historyResetRef = useRef(false);
   const submitTimerRef = useRef(null);
   const voiceRecorderRef = useRef(null);
   const pendingCaptureRef = useRef(null);
   const startRecordingRef = useRef(null);
   const stopRecordingRef = useRef(null);
 
-  const mergedInitialQuestions = dbQuestions;
-
   const questions = useMemo(
     () =>
-      mergedInitialQuestions.map((q) => {
+      dbQuestions.map((q) => {
         const override = questionsById[q.id];
         return override ? { ...q, ...override } : q;
       }),
-    [mergedInitialQuestions, questionsById]
+    [dbQuestions, questionsById]
   );
 
   const activeQuestion =
@@ -236,52 +237,82 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     };
   }, [recorderState, recordDurationSeconds]);
 
-  // Hydrate Super Admin DB questions + student's saved AI evaluation history atomically before rendering
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    let loading = false;
+    let needsInitialSelection = true;
     const track = isCoreMode ? 'core' : 'academic';
-    Promise.all([
-      fetchDynamicTaskQuestions({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug }).catch(() => []),
-      fetchTaskEvaluationsGrouped({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug }).catch(() => ({})),
-    ]).then(([rows, groupedHistory]) => {
-      if (!active) return;
-
-      setDbQuestions(rows);
-      const firstQuestion =
-        (requestedQuestionId && rows.find((q) => String(q.id) === requestedQuestionId)) ||
-        rows[0] ||
-        null;
-      setSelectedQuestion(firstQuestion);
-      setParagraphOrder(
-        firstQuestion?.modelAnswer?.reorderParagraphs || taskMeta.reorderParagraphs || []
-      );
-
-      const hydratedScores = {};
-      for (const [qid, evalRows] of Object.entries(groupedHistory || {})) {
-        hydratedScores[qid] = mapStoredEvaluations(evalRows);
+    const loadQuestions = async () => {
+      if (loading) return;
+      loading = true;
+      try {
+        const rows = await fetchDynamicTaskQuestions({
+          track,
+          skill: taskMeta.skill,
+          taskSlug: taskMeta.slug,
+          allPages: true,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        setDbQuestions(rows);
+        setQuestionLoadFailed(false);
+        if (needsInitialSelection && rows.length) {
+          const firstQuestion = rows.find((q) => q.id === requestedQuestionId) || rows[0];
+          setSelectedQuestion(firstQuestion);
+          setParagraphOrder(firstQuestion.modelAnswer?.reorderParagraphs || taskMeta.reorderParagraphs || []);
+          needsInitialSelection = false;
+        }
+      } catch {
+        if (!controller.signal.aborted) setQuestionLoadFailed(true);
+      } finally {
+        loading = false;
+        if (!controller.signal.aborted) setHydratedTaskKey(taskKey);
       }
-      setMyScoresByQuestion(hydratedScores);
-      setHydratedTaskKey(taskKey);
-    });
+    };
+    loadQuestions();
 
     const syncQuestionsFromServer = () => {
       if (document.visibilityState && document.visibilityState !== 'visible') return;
-      fetchDynamicTaskQuestions({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug })
-        .then((rows) => {
-          if (active) setDbQuestions(rows);
-        })
-        .catch(() => {});
+      loadQuestions();
     };
 
     window.addEventListener('focus', syncQuestionsFromServer);
     document.addEventListener('visibilitychange', syncQuestionsFromServer);
 
     return () => {
-      active = false;
+      controller.abort();
       window.removeEventListener('focus', syncQuestionsFromServer);
       document.removeEventListener('visibilitychange', syncQuestionsFromServer);
     };
-  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, taskMeta.reorderParagraphs, requestedQuestionId]);
+  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, taskMeta.reorderParagraphs, requestedQuestionId, questionLoadAttempt]);
+
+  useEffect(() => {
+    let active = true;
+    const track = isCoreMode ? 'core' : 'academic';
+    fetchTaskEvaluationsGrouped({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug })
+      .then((groupedHistory) => {
+        if (!active || historyResetRef.current) return;
+        setMyScoresByQuestion((scores) => {
+          const mergedScores = { ...scores };
+          for (const [qid, rows] of Object.entries(groupedHistory)) {
+            const currentScores = scores[qid] || [];
+            const currentIds = new Set(currentScores.map(({ id }) => id));
+            const history = mapStoredEvaluations(rows).filter(({ id }) => !currentIds.has(id));
+            mergedScores[qid] = [...currentScores, ...history];
+          }
+          return mergedScores;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isCoreMode, taskMeta.skill, taskMeta.slug]);
+
+  const retryQuestionLoad = () => {
+    setHydratedTaskKey('');
+    setQuestionLoadAttempt((attempt) => attempt + 1);
+  };
 
   useEffect(() => {
     return () => {
@@ -335,12 +366,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const handleResetPractice = () => {
     const resetMap = {};
-    for (const q of mergedInitialQuestions) {
+    for (const q of dbQuestions) {
       resetMap[q.id] = { practicedCount: 0, bookmarked: false };
     }
     setQuestionsById(resetMap);
+    historyResetRef.current = true;
     setMyScoresByQuestion({});
-    resetInputsForNewQuestion(mergedInitialQuestions[0]);
+    resetInputsForNewQuestion(dbQuestions[0]);
   };
 
   const handleStartRecording = async () => {
@@ -590,7 +622,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         <div className="flex-1 flex flex-col items-center justify-center py-24 gap-3">
           <CyanBarsLoader />
           <p className="text-xs font-semibold text-slate-500">
-            Loading {taskMeta.title} questions and AI score history...
+            Loading {taskMeta.title} questions...
           </p>
         </div>
         <PTEDashboardTealFooter />
@@ -603,13 +635,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       <PTEDashboardHeader />
 
       {/* Right-Edge Collapsible Drawer Trigger */}
-      {!drawerOpen && activeQuestion && (
+      {!drawerOpen && (
         <div className="fixed right-0 top-[26%] z-30 flex flex-col gap-16">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            aria-label={`Open all ${questions.length} questions drawer`}
-            title={`All ${questions.length} Questions`}
+            aria-label="Open question bank"
+            title="Open question bank"
             className="w-8 h-9 rounded-l-lg bg-[#1db3a8] hover:bg-[#15978d] text-white flex items-center justify-center shadow-md cursor-pointer transition"
           >
             <ChevronsLeft className="w-4 h-4" />
@@ -626,10 +658,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
               <span>{taskMeta.title}</span>
             </div>
             <h2 className="text-lg font-extrabold text-slate-800 dark:text-zinc-100">
-              No questions added yet
+              {questionLoadFailed ? 'Could not load questions' : 'No questions added yet'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
-              Questions added and saved in Super Admin for {taskMeta.title} will appear here automatically for all users.
+              {questionLoadFailed
+                ? 'Open the question bank to try again.'
+                : `Questions saved in Super Admin for ${taskMeta.title} will appear here.`}
             </p>
           </div>
         ) : (
@@ -876,19 +910,19 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         </div>
       )}
 
-      {activeQuestion && (
-        <QuestionBankSidebarDrawer
-          key={`${taskMeta.skill}-${taskMeta.slug}`}
-          isOpen={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
-          taskMeta={taskMeta}
-          questions={questions}
-          activeQuestionId={activeQuestion.id}
-          onSelectQuestion={resetInputsForNewQuestion}
-          onToggleBookmark={handleToggleBookmark}
-          onResetPractice={handleResetPractice}
-        />
-      )}
+      <QuestionBankSidebarDrawer
+        key={`${taskMeta.skill}-${taskMeta.slug}`}
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        taskMeta={taskMeta}
+        questions={questions}
+        activeQuestionId={activeQuestion?.id}
+        onSelectQuestion={resetInputsForNewQuestion}
+        onToggleBookmark={handleToggleBookmark}
+        onResetPractice={handleResetPractice}
+        questionLoadFailed={questionLoadFailed}
+        onRetryQuestionLoad={retryQuestionLoad}
+      />
     </div>
   );
 }

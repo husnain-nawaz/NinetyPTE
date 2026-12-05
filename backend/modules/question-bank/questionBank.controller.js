@@ -68,6 +68,7 @@ export const getTrackQuestions = asyncHandler(async (req, res) => {
     predictionOnly: req.query.predictionOnly === 'true',
     includeInactive: req.query.includeInactive === 'true',
     limit: req.query.limit,
+    beforeId: req.query.beforeId,
   });
   return sendSuccess(res, items, `Loaded ${track} question bank items`);
 });

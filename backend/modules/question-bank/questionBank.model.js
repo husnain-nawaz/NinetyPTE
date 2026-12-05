@@ -77,6 +77,7 @@ export async function listQuestionsByTrack({
   predictionOnly = false,
   includeInactive = false,
   limit = 100,
+  beforeId,
 }) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   const pool = resolveQuestionPool(safeTrack);
@@ -93,6 +94,11 @@ export async function listQuestionsByTrack({
   }
   if (predictionOnly) {
     filters.push('is_prediction = 1');
+  }
+  const cursor = Number(beforeId);
+  if (Number.isSafeInteger(cursor) && cursor > 0) {
+    filters.push('id < ?');
+    params.push(cursor);
   }
 
   const whereClause = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
