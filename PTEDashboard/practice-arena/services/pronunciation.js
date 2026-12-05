@@ -17,8 +17,7 @@ export function availableAccents(cloudIds = []) {
     if (named) return [{ ...option, deviceVoice: named }];
     if (cloudIds.includes(option.id)) return [{ ...option, cloud: true }];
     if (!natural.length) return [];
-    const region = option.lang.split('-')[1].replace('GB', 'UK');
-    return [{ ...option, label: natural[0].name + ' (' + region + ')', deviceVoice: natural[0] }];
+    return [{ ...option, deviceVoice: natural[0] }];
   });
 }
 
