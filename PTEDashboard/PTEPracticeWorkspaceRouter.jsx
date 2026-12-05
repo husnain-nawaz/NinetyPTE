@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { usePortal } from './shared/portalContext';
 import PracticeArenaShell from './practice-arena';
 
@@ -9,6 +9,7 @@ import PracticeArenaShell from './practice-arena';
  */
 export default function PTEPracticeWorkspaceRouter({ syncCoreMode = false }) {
   const { skill, taskSlug } = useParams();
+  const { key: navigationKey } = useLocation();
   const { portalMode, setPortalMode } = usePortal();
 
   useEffect(() => {
@@ -21,7 +22,7 @@ export default function PTEPracticeWorkspaceRouter({ syncCoreMode = false }) {
 
   return (
     <PracticeArenaShell
-      key={`${isCoreMode ? 'core' : 'acad'}-${skill}-${taskSlug}`}
+      key={`${isCoreMode ? 'core' : 'acad'}-${skill}-${taskSlug}-${navigationKey}`}
       skill={skill}
       taskSlug={taskSlug}
       isCoreMode={isCoreMode}

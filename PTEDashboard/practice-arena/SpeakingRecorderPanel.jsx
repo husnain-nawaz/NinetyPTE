@@ -70,6 +70,7 @@ export default function SpeakingRecorderPanel({
   onStopRecording,
   onPromptPlayingChange,
   onPromptWaitingChange,
+  autoPlayPrompt = true,
   volumePct: controlledVolumePct,
   onVolumeChange: onControlledVolumeChange,
   isQuestionReady = true,
@@ -258,7 +259,7 @@ export default function SpeakingRecorderPanel({
             onVolumeChange={setVolumePct}
             pauseTrigger={isRecordingActive}
             cancelAutoPlay={recorderState !== 'idle'}
-            autoPlay={delayPrompt || taskMeta.slug === 'answer-short-question'}
+            autoPlay={autoPlayPrompt && (delayPrompt || taskMeta.slug === 'answer-short-question')}
             autoPlayDelaySeconds={delayPrompt ? 5 : 0}
             onCountdownChange={(sec) => {
               setPromptCountdownLeft(sec);

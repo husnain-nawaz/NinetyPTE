@@ -73,7 +73,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [questionLoadAttempt, setQuestionLoadAttempt] = useState(0);
   const [questionsById, setQuestionsById] = useState({});
   const [selectedQuestion, setSelectedQuestion] = useState(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(!requestedQuestionId);
+  const [hasEnteredQuestion, setHasEnteredQuestion] = useState(Boolean(requestedQuestionId));
 
   const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
   const isInitialHydrating = hydratedTaskKey !== taskKey;
@@ -193,6 +194,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   useEffect(() => {
     if (
       isInitialHydrating ||
+      drawerOpen ||
       !questionReadiness.ready ||
       taskMeta.skill !== 'speaking' ||
       recorderState !== 'idle' ||
@@ -208,7 +210,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     const timer = setTimeout(() => setPrepSecondsLeft(prev => prev - 1), 1000);
     return () => clearTimeout(timer);
-  }, [isInitialHydrating, questionReadiness.ready, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting]);
+  }, [isInitialHydrating, drawerOpen, questionReadiness.ready, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting]);
 
   // Smooth 60fps progress timer while recording
   useEffect(() => {
@@ -649,7 +651,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         </div>
       )}
 
-      <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+      <main inert={drawerOpen} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
         {!activeQuestion ? (
           <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1a1f27] p-8 sm:p-12 text-center space-y-3 shadow-2xs">
             <div className="inline-flex items-center gap-2 rounded-full bg-[#e3f4f6] dark:bg-cyan-950 px-3 py-1 text-xs font-bold text-[#15978d] dark:text-cyan-300">
@@ -702,6 +704,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             onStopRecording={handleStopRecording}
             onPromptPlayingChange={setPromptAudioPlaying}
             onPromptWaitingChange={setPromptAudioWaiting}
+            autoPlayPrompt={hasEnteredQuestion}
             volumePct={promptVolumePct}
             onVolumeChange={handleVolumeChange}
             isQuestionReady={questionReadiness.ready}
@@ -913,7 +916,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       <QuestionBankSidebarDrawer
         key={`${taskMeta.skill}-${taskMeta.slug}`}
         isOpen={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={() => {
+          setDrawerOpen(false);
+          setHasEnteredQuestion(true);
+        }}
         taskMeta={taskMeta}
         questions={questions}
         activeQuestionId={activeQuestion?.id}

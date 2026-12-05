@@ -151,6 +151,8 @@ export default function QuestionBankSidebarDrawer({
 
   const sortLabel =
     sortMode === 'newest' ? 'New to old' : sortMode === 'oldest' ? 'Old to new' : 'Most appeared';
+  const continueQuestion = taskMeta.continueItem &&
+    questions.find((q) => String(q.id) === String(taskMeta.continueItem.id));
 
   const handleApplyPageJump = () => {
     const parsed = Number.parseInt(goToPageInput, 10);
@@ -294,9 +296,7 @@ export default function QuestionBankSidebarDrawer({
         </div>
 
         {/* Continue Banner (only when that question exists in database questions) */}
-        {showContinueBanner &&
-          taskMeta.continueItem &&
-          questions.some((q) => String(q.id) === String(taskMeta.continueItem.id)) && (
+        {showContinueBanner && continueQuestion && (
           <div
             className={`mx-5 sm:mx-6 mb-3 rounded-xl border px-4 py-2.5 flex items-center justify-between gap-3 ${
               taskMeta.skill === 'reading'
@@ -309,15 +309,7 @@ export default function QuestionBankSidebarDrawer({
             <button
               type="button"
               onClick={() => {
-                onSelectQuestion({
-                  id: taskMeta.continueItem.id,
-                  title: taskMeta.continueItem.title,
-                  difficulty: 'Medium',
-                  prediction: true,
-                  practicedCount: 1,
-                  appearedCount: 64,
-                  contentSnippet: taskMeta.promptText,
-                });
+                onSelectQuestion(continueQuestion);
                 onClose();
               }}
               className="flex flex-wrap items-center gap-2 text-left text-xs cursor-pointer"
@@ -333,7 +325,7 @@ export default function QuestionBankSidebarDrawer({
                       : 'text-[#ea580c]'
                 }`}
               >
-                {taskMeta.continueItem.id} : {taskMeta.continueItem.title}
+                {continueQuestion.id} : {continueQuestion.title}
               </span>
               <span className="text-slate-400">Click to continue the previous practice list</span>
             </button>
