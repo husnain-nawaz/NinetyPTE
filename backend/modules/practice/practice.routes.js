@@ -18,6 +18,11 @@ const neuralVoices = new Map([
   ['female-uk', 'en-GB-SoniaNeural'],
 ]);
 
+practiceRouter.get('/pronunciation/voices', (_req, res) => {
+  const available = process.env.AZURE_SPEECH_KEY && /^[a-z0-9]+$/.test(process.env.AZURE_SPEECH_REGION || '');
+  res.json({ voices: available ? [...neuralVoices.keys()] : [] });
+});
+
 practiceRouter.post('/pronunciation', requireAuth, asyncHandler(async (req, res) => {
   const { text, voice } = req.body || {};
   const name = neuralVoices.get(voice);

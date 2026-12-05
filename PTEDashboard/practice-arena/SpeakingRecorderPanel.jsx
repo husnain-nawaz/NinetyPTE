@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 
-import { selectedAccent, selectAccent, speakWord, VOICE_OPTIONS } from './services/pronunciation';
+import { selectedAccent, selectAccent, speakWord, availableAccents } from './services/pronunciation';
 
 function formatTimer(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '00:00';
@@ -57,7 +57,10 @@ export default function SpeakingRecorderPanel({
   onStartRecording,
   onStopRecording,
 }) {
-  const [selectedVoice, setSelectedVoice] = useState(selectedAccent);
+  const [voiceOptions, setVoiceOptions] = useState(availableAccents);
+  const [voiceId, setVoiceId] = useState(() => selectedAccent().id);
+  const selectedVoice = voiceOptions.find(option => option.id === voiceId) || voiceOptions[0];
+  const [voiceError, setVoiceError] = useState(false);
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
   const [readingState, setReadingState] = useState('idle');
   const reading = readingState === 'playing';
@@ -76,18 +79,41 @@ export default function SpeakingRecorderPanel({
   }, [volumePct]);
 
   useEffect(() => {
-    window.speechSynthesis?.getVoices();
-    return () => stopReadingRef.current?.();
+    const request = new AbortController();
+    let cloudIds = [];
+    const refresh = () => setVoiceOptions(availableAccents(cloudIds));
+    window.speechSynthesis?.addEventListener('voiceschanged', refresh);
+    refresh();
+    fetch('/api/practice/pronunciation/voices', { signal: request.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (!request.signal.aborted && Array.isArray(data?.voices)) {
+          cloudIds = data.voices;
+          refresh();
+        }
+      }).catch(() => {});
+    return () => {
+      request.abort();
+      window.speechSynthesis?.removeEventListener('voiceschanged', refresh);
+      stopReadingRef.current?.();
+    };
   }, []);
+
+  useEffect(() => {
+    if (selectedVoice) selectAccent(selectedVoice);
+  }, [selectedVoice]);
 
   const stopReading = () => stopReadingRef.current?.();
 
   const startReading = (option = selectedVoice) => {
-    if (!promptContent) return;
+    if (!promptContent || !option) return;
+    selectAccent(option);
+    setVoiceError(false);
     promptAudioElRef.current?.pause();
     stopReading();
     setReadingState('loading');
-    stopReadingRef.current = speakWord(promptContent, option, volumePct / 100, () => {
+    stopReadingRef.current = speakWord(promptContent, option, volumePct / 100, failed => {
+      setVoiceError(failed);
       stopReadingRef.current = null;
       setReadingState('idle');
     }, () => setReadingState('playing'));
@@ -237,10 +263,13 @@ export default function SpeakingRecorderPanel({
             )}
           </p>
 
+          {!voiceOptions.length && <p className="text-sm text-slate-600">Try Microsoft Edge with online voices enabled for natural English playback.</p>}
+          {voiceError && <p role="status" className="text-sm text-slate-600">Voice playback failed. Try again or choose another voice.</p>}
           <div className="flex justify-end">
             <div className="relative inline-flex items-center rounded-full bg-[#24b9ae] pl-2.5 pr-1 py-1 gap-1.5 shadow-2xs">
               <button
                 type="button"
+                disabled={!selectedVoice && readingState === 'idle'}
                 onClick={toggleReading}
                 aria-label={readingState === 'loading' ? 'Cancel model reading' : reading ? 'Stop model reading' : 'Listen to model reading'}
                 className="text-white hover:opacity-90 cursor-pointer"
@@ -250,16 +279,17 @@ export default function SpeakingRecorderPanel({
 
               <button
                 type="button"
+                disabled={!voiceOptions.length}
                 onClick={() => setVoiceMenuOpen((p) => !p)}
                 className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700 cursor-pointer"
               >
-                <span>{selectedVoice.label}</span>
+                <span>{selectedVoice?.label || 'No natural English voice available'}</span>
                 <ChevronDown className="w-3 h-3 text-[#24b9ae]" />
               </button>
 
               {voiceMenuOpen && (
                 <div className="absolute right-0 top-9 z-30 w-36 rounded-xl border border-slate-100 bg-white py-1 shadow-xl text-xs">
-                  {VOICE_OPTIONS.map((opt) => {
+                  {voiceOptions.map((opt) => {
                     const active = opt.id === selectedVoice.id;
                     return (
                       <button
@@ -267,7 +297,7 @@ export default function SpeakingRecorderPanel({
                         type="button"
                         onClick={() => {
                           selectAccent(opt);
-                          setSelectedVoice(opt);
+                          setVoiceId(opt.id);
                           setVoiceMenuOpen(false);
                           startReading(opt);
                         }}

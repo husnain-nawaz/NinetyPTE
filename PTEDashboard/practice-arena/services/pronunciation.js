@@ -7,6 +7,21 @@ export const VOICE_OPTIONS = [
   { id: 'female-uk', label: 'Female (UK)', lang: 'en-GB', name: 'Sonia' },
 ];
 
+export function availableAccents(cloudIds = []) {
+  const voices = window.speechSynthesis?.getVoices() || [];
+  return VOICE_OPTIONS.flatMap(option => {
+    const regional = voices.filter(v => v.lang.replaceAll('_', '-').toLowerCase() === option.lang.toLowerCase());
+    const natural = regional.filter(v => /natural|neural|premium|enhanced/i.test(v.name) ||
+      (!v.localService && /google|microsoft/i.test(v.name)));
+    const named = natural.find(v => v.name.toLowerCase().includes(option.name.toLowerCase()));
+    if (named) return [{ ...option, deviceVoice: named }];
+    if (cloudIds.includes(option.id)) return [{ ...option, cloud: true }];
+    if (!natural.length) return [];
+    const region = option.lang.split('-')[1].replace('GB', 'UK');
+    return [{ ...option, label: natural[0].name + ' (' + region + ')', deviceVoice: natural[0] }];
+  });
+}
+
 let selected = VOICE_OPTIONS[0];
 let stopActive;
 let retryCloudAt = 0;
@@ -30,7 +45,7 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
   let audio;
   let url;
   let utterance;
-  function stop() {
+  function stop(failed = false) {
     if (request.signal.aborted) return;
     request.abort();
     stopActive = undefined;
@@ -43,12 +58,12 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
       utterance.onstart = utterance.onend = utterance.onerror = null;
       window.speechSynthesis.cancel();
     }
-    onFinish?.();
+    onFinish?.(failed === true);
   }
   stopActive = stop;
   async function play() {
     try {
-      if (!(preferDevice && window.speechSynthesis && window.SpeechSynthesisUtterance) && Date.now() >= retryCloudAt) {
+      if (!option.deviceVoice && (option.cloud || !(preferDevice && window.speechSynthesis && window.SpeechSynthesisUtterance)) && Date.now() >= retryCloudAt) {
         const token = getAuthToken();
         const res = await fetch('/api/practice/pronunciation', {
           method: 'POST', credentials: 'include', signal: request.signal,
@@ -65,7 +80,7 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
           audio.onplaying = onStart || null;
           audio.onended = stop;
           await audio.play();
-          audio.onerror = stop;
+          audio.onerror = () => stop(true);
           return;
         }
       }
@@ -73,18 +88,20 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
       // Network or playback failure: use the device's closest regional voice.
     }
     if (request.signal.aborted) return;
+    if (option.cloud) return stop(true);
     const synth = window.speechSynthesis;
-    if (!synth) return stop();
+    if (!synth) return stop(true);
     const voices = synth.getVoices().filter(v => v.lang.replaceAll('_', '-').toLowerCase() === option.lang.toLowerCase());
     utterance = new SpeechSynthesisUtterance(text);
-    utterance.voice = voices.find(v => v.name.includes(option.name)) ||
+    utterance.voice = option.deviceVoice || voices.find(v => v.name.includes(option.name)) ||
       voices.find(v => /natural|neural|premium|enhanced/i.test(v.name)) || voices[0] || null;
     utterance.lang = option.lang;
     utterance.volume = volume;
     utterance.onstart = onStart || null;
-    utterance.onend = utterance.onerror = stop;
+    utterance.onend = stop;
+    utterance.onerror = () => stop(true);
     synth.speak(utterance);
   }
-  play().catch(stop);
+  play().catch(() => stop(true));
   return stop;
 }
