@@ -141,6 +141,20 @@ export async function saveUploadedMediaBlob(userId, payload = {}) {
   };
 }
 
+export async function saveMediaBlobRecord({ assetKey, mimeType = 'audio/webm', buffer }) {
+  const pool = getMediaPool();
+  const safeMime = String(mimeType || 'audio/webm').trim().slice(0, 96);
+  await pool.query(
+    `INSERT INTO media_blobs (asset_key, mime_type, byte_size, blob_data)
+     VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       mime_type = VALUES(mime_type),
+       byte_size = VALUES(byte_size),
+       blob_data = VALUES(blob_data)`,
+    [assetKey, safeMime, buffer.length, buffer]
+  );
+}
+
 export async function getMediaBlobByKey(assetKey) {
   const pool = getMediaPool();
   const [rows] = await pool.query(

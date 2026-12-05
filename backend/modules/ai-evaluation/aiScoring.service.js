@@ -85,7 +85,10 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       audioBase64: response.audioBase64,
       mimeType: response.audioMimeType || 'audio/webm',
       durationSeconds: response.durationSeconds || 0,
-      transcriptText: promptText.slice(0, 500),
+      transcriptText: (transcriptText || promptText).slice(0, 500),
+      track,
+      skill,
+      taskSlug,
     }).catch(() => null);
   }
 

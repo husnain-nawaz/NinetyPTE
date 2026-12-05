@@ -77,11 +77,20 @@ export default function AudioWaveformPlayer({
     }
   };
   const [decoded, setDecoded] = useState(null);
+  const [audioUnavailable, setAudioUnavailable] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const audioRef = useRef(null);
   const rafRef = useRef(null);
   const stopPreviewRef = useRef(null);
+
+  useEffect(() => {
+    setAudioUnavailable(false);
+    setPlaying(false);
+    setCurrentTime(0);
+  }, [audioUrl]);
+
+  const hasPlayableFile = Boolean(audioUrl) && !audioUnavailable;
 
   // Recover detail for older attempts that stored only a coarse outline.
   useEffect(() => {
@@ -138,7 +147,7 @@ export default function AudioWaveformPlayer({
       return undefined;
     }
 
-    if (audioUrl) {
+    if (hasPlayableFile) {
       const tick = () => {
         if (audioRef.current && Number.isFinite(audioRef.current.currentTime)) {
           setCurrentTime(audioRef.current.currentTime);
@@ -172,27 +181,9 @@ export default function AudioWaveformPlayer({
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [playing, audioUrl, speed, effectiveTotalDuration]);
+  }, [playing, hasPlayableFile, speed, effectiveTotalDuration]);
 
-  const handleTogglePlay = () => {
-    if (audioUrl && audioRef.current) {
-      if (playing) {
-        audioRef.current.pause();
-        setPlaying(false);
-      } else {
-        audioRef.current.playbackRate = Number(speed) || 1;
-        audioRef.current.play().catch(() => setPlaying(false));
-      }
-      return;
-    }
-
-    if (playing) {
-      stopPreviewRef.current?.();
-      stopPreviewRef.current = null;
-      setPlaying(false);
-      return;
-    }
-
+  const startPreviewSweep = () => {
     if (!isSilent && speechText) {
       stopPreviewRef.current?.();
       stopPreviewRef.current = speakWord(
@@ -207,10 +198,40 @@ export default function AudioWaveformPlayer({
     setPlaying(true);
   };
 
+  const handleTogglePlay = () => {
+    if (hasPlayableFile && audioRef.current) {
+      const el = audioRef.current;
+      if (playing) {
+        el.pause();
+        setPlaying(false);
+      } else {
+        if (el.ended || (effectiveTotalDuration > 0 && el.currentTime >= effectiveTotalDuration - 0.05)) {
+          el.currentTime = 0;
+          setCurrentTime(0);
+        }
+        el.playbackRate = Number(speed) || 1;
+        el.play().catch(() => {
+          setAudioUnavailable(true);
+          startPreviewSweep();
+        });
+      }
+      return;
+    }
+
+    if (playing) {
+      stopPreviewRef.current?.();
+      stopPreviewRef.current = null;
+      setPlaying(false);
+      return;
+    }
+
+    startPreviewSweep();
+  };
+
   const handleSeekRatio = (ratio) => {
     if (!effectiveTotalDuration) return;
     const nextSec = ratio * effectiveTotalDuration;
-    if (audioRef.current) {
+    if (hasPlayableFile && audioRef.current && audioRef.current.readyState > 0) {
       audioRef.current.currentTime = nextSec;
     }
     setCurrentTime(nextSec);
@@ -221,7 +242,7 @@ export default function AudioWaveformPlayer({
 
   return (
     <div className={compact ? 'space-y-2.5' : 'rounded-xl border border-[#e2e2e2] bg-white'}>
-      {audioUrl && (
+      {hasPlayableFile && (
         <audio
           ref={audioRef}
           src={audioUrl}
@@ -234,6 +255,10 @@ export default function AudioWaveformPlayer({
             setPlaying(true);
           }}
           onPause={() => setPlaying(false)}
+          onError={() => {
+            setAudioUnavailable(true);
+            setPlaying(false);
+          }}
           onLoadedMetadata={(e) => {
             const dur = e.currentTarget.duration;
             if (Number.isFinite(dur) && dur > 0) {

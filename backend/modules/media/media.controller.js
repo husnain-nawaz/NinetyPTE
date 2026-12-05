@@ -33,23 +33,11 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
   return sendSuccess(res, saved, 'Uploaded media asset cleanly', 201);
 });
 
-export const streamMediaBlob = asyncHandler(async (req, res) => {
-  await ensureMediaTables();
-  const { assetKey } = req.params;
-  if (!/^[a-z0-9_-]{6,96}$/i.test(String(assetKey || ''))) {
-    return sendError(res, 'Invalid media asset key.', 400);
-  }
-
-  const blob = await getMediaBlobByKey(assetKey);
-  if (!blob || !blob.blobData) {
-    return sendError(res, 'Media asset not found.', 404);
-  }
-
-  const buffer = Buffer.isBuffer(blob.blobData) ? blob.blobData : Buffer.from(blob.blobData);
+function sendBufferWithRange(req, res, buffer, mimeType) {
   const total = buffer.length;
   const rangeHeader = req.headers.range;
 
-  res.setHeader('Content-Type', blob.mimeType || 'application/octet-stream');
+  res.setHeader('Content-Type', mimeType || 'application/octet-stream');
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Cache-Control', 'public, max-age=86400');
 
@@ -69,11 +57,27 @@ export const streamMediaBlob = asyncHandler(async (req, res) => {
 
   res.setHeader('Content-Length', total);
   return res.send(buffer);
+}
+
+export const streamMediaBlob = asyncHandler(async (req, res) => {
+  await ensureMediaTables();
+  const { assetKey } = req.params;
+  if (!/^[a-z0-9_-]{6,96}$/i.test(String(assetKey || ''))) {
+    return sendError(res, 'Invalid media asset key.', 400);
+  }
+
+  const blob = await getMediaBlobByKey(assetKey);
+  if (!blob || !blob.blobData) {
+    return sendError(res, 'Media asset not found.', 404);
+  }
+
+  const buffer = Buffer.isBuffer(blob.blobData) ? blob.blobData : Buffer.from(blob.blobData);
+  return sendBufferWithRange(req, res, buffer, blob.mimeType);
 });
 
 /**
- * GET /api/media/voice/:assetKey — streams stored voice recording from Hostinger disk
- * with HTTP 206 byte-range support so playback scrubbing works smoothly.
+ * GET /api/media/voice/:assetKey — streams stored voice recording from Hostinger disk folder
+ * (or DB media_blobs backup if disk was wiped) with HTTP 206 byte-range support.
  */
 export const streamVoiceStorageFile = asyncHandler(async (req, res) => {
   const { assetKey } = req.params;
@@ -86,7 +90,11 @@ export const streamVoiceStorageFile = asyncHandler(async (req, res) => {
     return sendError(res, 'Recorded voice file not found.', 404);
   }
 
-  const { meta, fullPath } = found;
+  const { meta, fullPath, blobBuffer } = found;
+  if (blobBuffer) {
+    return sendBufferWithRange(req, res, blobBuffer, meta.mimeType || 'audio/webm');
+  }
+
   const stat = await fs.promises.stat(fullPath);
   const total = stat.size;
   const rangeHeader = req.headers.range;
