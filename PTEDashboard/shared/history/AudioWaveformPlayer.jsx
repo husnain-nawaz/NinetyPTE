@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2 } from 'lucide-react';
-import { analyzeAudioBlobWaveform, REPEAT_SENTENCE_SECONDS, WAVEFORM_POINTS } from '../../practice-arena/services/audioRecorder';
+import { analyzeAudioBlobWaveform, REPEAT_SENTENCE_SECONDS } from '../../practice-arena/services/audioRecorder';
 import { loadProfileVolumePct, saveProfileVolumePct, speakWord } from '../../practice-arena/services/pronunciation';
 import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
 
@@ -84,6 +84,8 @@ export default function AudioWaveformPlayer({
   const positionRef = useRef(0);
   const progressRef = useRef(null);
   const waitingToPlayRef = useRef(false);
+  const scrubRef = useRef(null);
+  const [seekSource, setSeekSource] = useState('');
   const audioRef = useRef(null);
   const rafRef = useRef(null);
   const stopPreviewRef = useRef(null);
@@ -93,6 +95,8 @@ export default function AudioWaveformPlayer({
     setPlaying(false);
     setAudioDuration(0);
     waitingToPlayRef.current = false;
+    scrubRef.current = null;
+    setSeekSource('');
     positionRef.current = 0;
     progressRef.current?.(0);
     setCurrentTime(0);
@@ -104,17 +108,21 @@ export default function AudioWaveformPlayer({
 
   // Recover detail for older attempts that stored only a coarse outline.
   useEffect(() => {
-    if (!audioUrl || (!checkSavedRecording && (compact || waveformBars?.length >= WAVEFORM_POINTS))) return;
+    if (!audioUrl || (compact && !checkSavedRecording)) return;
     const request = new AbortController();
     let clipUrl;
     async function loadWaveform() {
       const response = await fetch(audioUrl, { signal: request.signal });
       if (!response.ok) throw new Error('Recording unavailable');
       if (request.signal.aborted) return;
-      const stats = await analyzeAudioBlobWaveform(await response.blob(), limit);
+      const blob = await response.blob();
+      // MediaRecorder WebM files can lack a seek index. A local PCM copy supports
+      // exact seeks even when the recording endpoint does not serve byte ranges.
+      const stats = await analyzeAudioBlobWaveform(blob, limit, !compact);
       if (request.signal.aborted) return;
-      if (stats.trimmedBlob) clipUrl = URL.createObjectURL(stats.trimmedBlob);
-      setDecoded({ ...stats, clipUrl, url: audioUrl });
+      clipUrl = URL.createObjectURL(stats.trimmedBlob || stats.playbackBlob || blob);
+      setDecoded({ waveformBars: stats.waveformBars, decodedDuration: stats.decodedDuration,
+        seekUrl: clipUrl, clipUrl: stats.trimmedBlob ? clipUrl : null, url: audioUrl });
     }
     loadWaveform().catch(() => {
       if (!request.signal.aborted) setDecoded({ url: audioUrl });
@@ -123,7 +131,7 @@ export default function AudioWaveformPlayer({
       request.abort();
       if (clipUrl) URL.revokeObjectURL(clipUrl);
     };
-  }, [audioUrl, compact, waveformBars, checkSavedRecording, limit]);
+  }, [audioUrl, compact, checkSavedRecording, limit]);
 
   const decodedAudio = decoded?.url === audioUrl ? decoded : null;
   const storedDuration =
@@ -144,6 +152,7 @@ export default function AudioWaveformPlayer({
   }, [effectiveTotalDuration]);
 
   const syncPlayhead = useCallback(audio => {
+    if (scrubRef.current) return;
     const moving = !audio.paused && !audio.seeking && audio.readyState >= 3;
     displayPosition(audio.ended ? 0 : audio.currentTime, moving ? audio.playbackRate : 0);
   }, [displayPosition]);
@@ -216,8 +225,10 @@ export default function AudioWaveformPlayer({
   const startPreviewSweep = () => {
     if (!isSilent && speechText) {
       stopPreviewRef.current?.();
+      const words = speechText.trim().split(/\s+/);
+      const firstWord = Math.floor(positionRef.current / effectiveTotalDuration * words.length);
       stopPreviewRef.current = speakWord(
-        speechText,
+        words.slice(firstWord).join(' '),
         undefined,
         Math.max(0.05, Math.min(1, volumePct / 100)),
         () => {
@@ -270,13 +281,38 @@ export default function AudioWaveformPlayer({
     }
   }, [preparingClip]);
 
-  const handleSeekRatio = (ratio) => {
-    if (!effectiveTotalDuration) return;
-    const nextSec = ratio * effectiveTotalDuration;
-    if (hasPlayableFile && audioRef.current && audioRef.current.readyState > 0) {
-      audioRef.current.currentTime = nextSec;
+  const finishSeek = useCallback(() => {
+    const scrub = scrubRef.current;
+    const audio = audioRef.current;
+    if (!scrub?.released || !audio || !decodedAudio || !audio.readyState || audio.currentSrc !== audio.src) return;
+    if (decodedAudio.seekUrl && audio.src !== decodedAudio.seekUrl) return;
+    audio.currentTime = scrub.seconds;
+    audio.playbackRate = Number(speed);
+    scrubRef.current = null;
+    if (scrub.resume) audio.play().catch(() => setPlaying(false));
+  }, [decodedAudio, speed]);
+
+  useEffect(() => { finishSeek(); }, [finishSeek, seekSource]);
+
+  const startScrub = () => {
+    const audio = audioRef.current;
+    scrubRef.current = { seconds: positionRef.current, resume: scrubRef.current?.resume ?? (audio ? !audio.paused : playing) };
+    audio?.pause();
+    stopPreviewRef.current?.();
+    setPlaying(false);
+  };
+
+  const endScrub = () => {
+    const scrub = scrubRef.current;
+    if (!scrub) return;
+    scrub.released = true;
+    if (audioRef.current) {
+      setSeekSource(audioUrl);
+      finishSeek();
+    } else {
+      scrubRef.current = null;
+      if (scrub.resume) startPreviewSweep();
     }
-    displayPosition(nextSec);
   };
 
   return (
@@ -284,17 +320,19 @@ export default function AudioWaveformPlayer({
       {hasPlayableFile && (
         <audio
           ref={audioRef}
-          src={decodedAudio?.clipUrl || (Number.isFinite(limit) ? `${audioUrl.split('#')[0]}#t=0,${limit}` : audioUrl)}
+          src={(seekSource === audioUrl && decodedAudio?.seekUrl) || decodedAudio?.clipUrl ||
+            (Number.isFinite(limit) ? `${audioUrl.split('#')[0]}#t=0,${limit}` : audioUrl)}
           onTimeUpdate={event => {
             const el = event.currentTarget;
+            if (scrubRef.current) return;
             if (!el.paused && el.currentTime >= limit) el.pause();
             const seconds = Math.min(el.currentTime, effectiveTotalDuration);
             positionRef.current = seconds;
             setCurrentTime(Math.floor(seconds));
           }}
           onPlaying={event => syncPlayhead(event.currentTarget)}
-          onWaiting={event => displayPosition(event.currentTarget.currentTime)}
-          onSeeking={event => displayPosition(event.currentTarget.currentTime)}
+          onWaiting={event => !scrubRef.current && displayPosition(event.currentTarget.currentTime)}
+          onSeeking={event => !scrubRef.current && displayPosition(event.currentTarget.currentTime)}
           onSeeked={event => syncPlayhead(event.currentTarget)}
           onRateChange={event => syncPlayhead(event.currentTarget)}
           preload={compact ? 'metadata' : 'auto'}
@@ -307,7 +345,7 @@ export default function AudioWaveformPlayer({
           }}
           onPause={event => {
             const audio = event.currentTarget;
-            displayPosition(audio.ended ? 0 : audio.currentTime);
+            if (!scrubRef.current) displayPosition(audio.ended ? 0 : audio.currentTime);
             setPlaying(false);
           }}
           onError={() => {
@@ -315,6 +353,7 @@ export default function AudioWaveformPlayer({
             setPlaying(false);
           }}
           onLoadedMetadata={(e) => {
+            finishSeek();
             const dur = e.currentTarget.duration;
             if (Number.isFinite(dur) && dur > 0) {
               setAudioDuration(dur);
@@ -339,8 +378,14 @@ export default function AudioWaveformPlayer({
           <RealtimeWaveformCanvas
             samples={displayedSamples}
             progressRef={progressRef}
-            height={138}
-            onSeekRatio={effectiveTotalDuration > 0 ? handleSeekRatio : null}
+            height={112}
+            onScrubStart={startScrub}
+            onScrubEnd={endScrub}
+            onSeekRatio={ratio => {
+              if (!scrubRef.current) return;
+              scrubRef.current.seconds = ratio * effectiveTotalDuration;
+              displayPosition(scrubRef.current.seconds);
+            }}
           />
         </div>
       )}

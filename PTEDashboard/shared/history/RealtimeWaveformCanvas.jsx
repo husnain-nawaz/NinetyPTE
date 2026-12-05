@@ -5,6 +5,8 @@ export default function RealtimeWaveformCanvas({
   progressRef,
   height = 138,
   onSeekRatio,
+  onScrubStart,
+  onScrubEnd,
 }) {
   const canvasRef = useRef(null);
   const playedRef = useRef(null);
@@ -64,8 +66,7 @@ export default function RealtimeWaveformCanvas({
       ctx.fillStyle = '#c4c4c4';
       ctx.fillRect(0, mid, width, 1 / (window.devicePixelRatio || 1));
       // Keep each transient at its sample position, including short, quiet attacks.
-      const spikes = Math.min(count, Math.ceil(width / 6));
-      const step = width / spikes;
+      const spikes = Math.min(count, Math.ceil(width / 2));
       const peaks = [];
       for (let i = 0; i < spikes; i++) {
         const start = Math.floor(i * count / spikes);
@@ -90,12 +91,10 @@ export default function RealtimeWaveformCanvas({
       for (let i = 0; i < spikes; i++) {
         const p = peaks[i];
         ctx.lineTo(p.x, mid - p.height);
-        ctx.quadraticCurveTo(p.x, mid - p.height * 0.35, (i + 1) * step, mid);
       }
       for (let i = spikes - 1; i >= 0; i--) {
         const p = peaks[i];
-        ctx.quadraticCurveTo(p.x, mid + p.height * 0.35, p.x, mid + p.height);
-        ctx.lineTo(i * step, mid);
+        ctx.lineTo(p.x, mid + p.height);
       }
       ctx.closePath();
       ctx.fill();
@@ -142,12 +141,20 @@ export default function RealtimeWaveformCanvas({
           if (!onSeekRatio || !event.isPrimary || event.button !== 0) return;
           dragPointer.current = event.pointerId;
           event.currentTarget.setPointerCapture(event.pointerId);
+          onScrubStart();
           seek(event);
         }}
         onPointerMove={event => {
           if (onSeekRatio && dragPointer.current === event.pointerId) seek(event);
         }}
-        onLostPointerCapture={() => { dragPointer.current = null; }}
+        onPointerUp={event => {
+          if (dragPointer.current === event.pointerId) seek(event);
+        }}
+        onLostPointerCapture={() => {
+          if (dragPointer.current === null) return;
+          dragPointer.current = null;
+          onScrubEnd();
+        }}
       />
       <div ref={revealRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <canvas ref={playedRef} className="block size-full" />

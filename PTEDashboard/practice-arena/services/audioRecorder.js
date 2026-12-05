@@ -63,7 +63,7 @@ function displayPeak(peak) {
   return (3 * signal) / (1 + 2 * signal);
 }
 
-export async function analyzeAudioBlobWaveform(blob, maxSeconds = Infinity) {
+export async function analyzeAudioBlobWaveform(blob, maxSeconds = Infinity, preparePlayback = false) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx || !blob?.size) {
@@ -100,6 +100,7 @@ export async function analyzeAudioBlobWaveform(blob, maxSeconds = Infinity) {
 
       return {
         trimmedBlob: frames < decoded.length ? encodePcmWav(decoded, frames) : null,
+        playbackBlob: preparePlayback && frames === decoded.length ? encodePcmWav(decoded, frames) : null,
         waveformBars,
         peakAmplitude: Number(globalPeak.toFixed(4)),
         isSilent,
