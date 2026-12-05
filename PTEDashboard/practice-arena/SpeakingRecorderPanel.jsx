@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
+  Image as ImageIcon,
   Info,
   Loader2,
   Mic,
@@ -262,28 +263,22 @@ export default function SpeakingRecorderPanel({
       )}
 
       {taskMeta.hasImagePrompt && (
-        <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-5 flex flex-col sm:flex-row items-center gap-6">
+        <div className="rounded-xl border border-[#8ce2dc] bg-white p-5 sm:p-6 flex items-center justify-center min-h-[260px]">
           {activeQuestion.imageUrl ? (
             <img
               src={activeQuestion.imageUrl}
-              alt={activeQuestion.title}
-              className="max-h-48 w-auto rounded-xl border border-slate-200 object-contain bg-white"
+              alt={activeQuestion.title || 'Describe image visual'}
+              className="max-h-[340px] w-auto max-w-full rounded-lg object-contain bg-white"
             />
           ) : (
-            <div className="flex items-end gap-3 h-28 px-4 pt-4 pb-2 border-l-2 border-b-2 border-slate-300">
-              <div className="w-8 h-12 rounded-t bg-[#0d5488]" />
-              <div className="w-8 h-20 rounded-t bg-[#00b4c6]" />
-              <div className="w-8 h-16 rounded-t bg-[#eb8c44]" />
-              <div className="w-8 h-24 rounded-t bg-[#22c55e]" />
+            <div className="flex flex-col items-center justify-center gap-2 text-center py-6">
+              <div className="size-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
+                <ImageIcon className="size-6" />
+              </div>
+              <p className="text-sm font-semibold text-slate-600">No image uploaded yet</p>
+              <p className="text-xs text-slate-400">Super Admin can add an image for this Describe Image question.</p>
             </div>
           )}
-          <div className="space-y-1 text-center sm:text-left">
-            <span className="inline-block rounded-full bg-[#e5f0fa] px-2.5 py-0.5 text-[11px] font-bold text-[#0c4a7e]">
-              {activeQuestion.imageType || 'Chart Visual'}
-            </span>
-            <h3 className="text-sm font-bold text-slate-800">{activeQuestion.title}</h3>
-            <p className="text-xs text-slate-500 max-w-md">{activeQuestion.contentSnippet || taskMeta.promptText}</p>
-          </div>
         </div>
       )}
 

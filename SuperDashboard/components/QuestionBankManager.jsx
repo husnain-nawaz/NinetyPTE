@@ -253,6 +253,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       return;
     }
 
+    if (taskMeta.supportsImage && !form.imageUrl.trim()) {
+      setErrorMessage('Please upload or provide an image for Describe Image.');
+      return;
+    }
+
     setSaving(true);
     try {
       let resolvedAudioUrl = form.audioUrl.trim();
@@ -636,6 +641,23 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               placeholder="Uploaded image URL or paste direct image URL"
               className={inputClass}
             />
+            {form.imageUrl && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#14171c] p-2.5">
+                <img
+                  src={form.imageUrl}
+                  alt="Describe Image preview"
+                  className="max-h-36 w-auto rounded object-contain bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, imageUrl: '' }))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 text-rose-500 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Remove</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -846,6 +868,15 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     <p className={`text-xs line-clamp-2 ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
                       {item.promptText}
                     </p>
+                  )}
+                  {item.imageUrl && (
+                    <div className="pt-1">
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title}
+                        className="h-20 w-auto rounded-lg border border-slate-200 dark:border-zinc-700 object-contain bg-white"
+                      />
+                    </div>
                   )}
                   {item.audioUrl && (
                     <QuestionAudioPreview audioUrl={item.audioUrl} />

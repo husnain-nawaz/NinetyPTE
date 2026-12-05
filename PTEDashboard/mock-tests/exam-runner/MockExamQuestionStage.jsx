@@ -38,6 +38,7 @@ export function MockExamQuestionStage({
     if (taskMeta.slug === 'describe-image') {
       const pickedImg =
         DESCRIBE_IMAGE_URLS[activeItem.index % DESCRIBE_IMAGE_URLS.length] || DESCRIBE_IMAGE_URLS[0];
+      const imageSrc = question?.imageUrl || pickedImg.src;
 
       return (
         <div className="max-w-5xl space-y-8">
@@ -53,9 +54,9 @@ export function MockExamQuestionStage({
                 } shadow-sm border border-slate-200/70`}
               >
                 <img
-                  src={pickedImg.src}
-                  alt={pickedImg.alt || question.title}
-                  className="w-full max-w-[440px] max-h-[300px] object-cover"
+                  src={imageSrc}
+                  alt={question?.title || pickedImg.alt}
+                  className="w-full max-w-[440px] max-h-[300px] object-contain bg-white"
                 />
               </div>
             </div>
