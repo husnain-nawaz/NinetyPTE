@@ -39,3 +39,22 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
     bookmarked: false,
   }));
 }
+
+/**
+ * Looks up a word's IPA, definitions, and usage examples via the backend dictionary endpoint.
+ */
+export async function lookupDictionaryWord(word, signal) {
+  const response = await fetch(
+    `/api/practice/dictionary?word=${encodeURIComponent(word)}`,
+    { signal, credentials: 'include' }
+  );
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload?.success === false || !payload?.data) {
+    throw new Error(
+      response.status === 404
+        ? payload?.message || 'No dictionary entry found.'
+        : payload?.message || 'Dictionary lookup unavailable.'
+    );
+  }
+  return payload.data;
+}

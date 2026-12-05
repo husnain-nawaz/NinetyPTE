@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireAuth } from '../auth/auth.middleware.js';
+import { lookupDictionaryEntry } from './dictionary.service.js';
 import {
   createCommunityAnswer,
   ensurePracticeTables,
@@ -94,6 +95,31 @@ practiceRouter.post(
     await ensurePracticeTables();
     const created = await createCommunityAnswer(req.user, req.params.questionCode, answerText);
     return sendSuccess(res, created, 'Posted community answer', 201);
+  })
+);
+
+practiceRouter.get(
+  '/dictionary',
+  asyncHandler(async (req, res) => {
+    const cleaned = String(req.query.word || '')
+      .trim()
+      .replace(/^[^a-zA-Z'-]+|[^a-zA-Z'-]+$/g, '')
+      .slice(0, 80);
+    if (!cleaned) {
+      return sendError(res, 'word query parameter is required.', 400);
+    }
+
+    const controller = new AbortController();
+    req.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+
+    const entry = await lookupDictionaryEntry(cleaned, controller.signal);
+    if (!entry) {
+      return sendError(res, 'No dictionary entry found.', 404);
+    }
+
+    return sendSuccess(res, entry, 'Loaded dictionary entry');
   })
 );
 
