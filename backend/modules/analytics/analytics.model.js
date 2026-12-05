@@ -1,5 +1,6 @@
 import { getPool } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { listActiveQuestionMetadata } from '../question-bank/questionBank.model.js';
 
 const getStatsPool = () => getPool('stats');
 
@@ -262,7 +263,6 @@ export async function getRealtimePortalAnalytics(
   } = {}
 ) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
-  const qPoolKey = safeTrack === 'core' ? 'qCore' : 'qAcad';
   const offsetMs = Number.isFinite(Number(tzOffsetMin)) ? -Number(tzOffsetMin) * 60000 : 0;
   const now = new Date(Date.now() + offsetMs);
   const todayKey = /^\d{4}-\d{2}-\d{2}$/.test(String(todayDate || ''))
@@ -270,12 +270,7 @@ export async function getRealtimePortalAnalytics(
     : now.toISOString().slice(0, 10);
 
   const [questionRows, evalRows, community24Rows, blueprintRows, mockSessionRows] = await Promise.all([
-    safeQuery(
-      qPoolKey,
-      `SELECT id, question_code AS questionCode, skill, task_slug AS taskSlug,
-              is_prediction AS isPrediction, created_at AS createdAt
-       FROM questions WHERE is_active = 1`
-    ),
+    listActiveQuestionMetadata(safeTrack).catch(() => []),
     safeQuery(
       'aiEval',
       `SELECT id, source_type AS sourceType, source_ref_id AS sourceRefId, skill, task_slug AS taskSlug,

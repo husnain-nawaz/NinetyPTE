@@ -1,4 +1,5 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
+import { supportsBothQuestionTracks } from '../../shared/questionTracks.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -46,9 +47,16 @@ const DEFAULT_REORDER = [
   { id: 'D', correctOrder: 4, text: '' },
 ];
 
+const TRACK_LABELS = { academic: 'PTE Academic', core: 'PTE Core' };
+
 function createEmptyFormState() {
   return {
     questionCode: '',
+    pendingQuestionCode: '',
+    track: null,
+    tracks: [],
+    publishToBoth: false,
+    isActive: true,
     title: '',
     difficulty: '',
     isPrediction: true,
@@ -98,6 +106,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const [deletingItem, setDeletingItem] = useState(false);
   const [form, setForm] = useState(() => createEmptyFormState());
   const mediaBusy = uploadingMedia || generatingVoice;
+  const saveTrack = form.track || track;
+  const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
+  const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
+  const alreadyInBothTracks = form.tracks.length === 2;
+  const publishToBoth = supportsBothTracks && (alreadyInBothTracks || form.publishToBoth);
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -325,8 +338,16 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         resolvedMediaAssetId = created.id || resolvedMediaAssetId;
       }
 
-      const saved = await saveTrackQuestion(track, {
-        questionCode: form.questionCode || undefined,
+      let questionCode = form.questionCode || form.pendingQuestionCode;
+      if (publishToBoth && !questionCode) {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        questionCode = `BOTH-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+        setForm((prev) => ({ ...prev, pendingQuestionCode: questionCode }));
+      }
+
+      const saved = await saveTrackQuestion(saveTrack, {
+        questionCode: questionCode || undefined,
+        publishToBoth,
         skill,
         taskSlug,
         title: form.title.trim(),
@@ -338,17 +359,19 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         modelAnswer: buildModelAnswerPayload(form.audioMode === 'ai-agent' ? form.voiceAgent : null),
         difficulty: form.difficulty || null,
         isPrediction: form.isPrediction,
+        isActive: form.isActive,
         predictionMonth: form.predictionMonth.trim() || null,
       });
 
       setStatusMessage(
-        `Saved "${saved.title}" (${saved.questionCode}) to ${track === 'core' ? 'PTE Core' : 'PTE Academic'} database — live on PTEDashboard.`
+        `Saved "${saved.title}" (${saved.questionCode}) to ${publishToBoth ? 'PTE Academic and PTE Core' : TRACK_LABELS[saveTrack]}.`
       );
       setForm(createEmptyFormState());
       await loadItems();
       onDataChanged?.();
     } catch (err) {
-      setErrorMessage(err.message || 'Unable to save question.');
+      const message = err.message || 'Unable to save question.';
+      setErrorMessage(publishToBoth ? `${message} Retry this draft to finish saving it to both tracks.` : message);
     } finally {
       setSaving(false);
     }
@@ -360,7 +383,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       ma.answers || ma.dragDropWordBank?.answers || ma.typedBlanksAnswers || [];
     const extrasList = (ma.dragDropWordBank?.choices || []).filter((c) => !answersList.includes(c));
     setForm({
+      ...createEmptyFormState(),
       questionCode: item.questionCode || '',
+      track: item.track || track,
+      tracks: item.tracks || [item.track || track],
+      isActive: item.isActive !== false,
       title: item.title || '',
       difficulty: item.difficulty ?? '',
       isPrediction: Boolean(item.isPrediction),
@@ -407,12 +434,12 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     const deletedCode = deleteConfirmTarget.questionCode;
     try {
       await deleteTrackQuestion(targetTrack, targetId);
-      setItems((prev) => prev.filter((q) => q.id !== deleteConfirmTarget.id));
-      if (form.questionCode && form.questionCode === deletedCode) {
+      setItems((prev) => prev.filter((q) => q.track !== targetTrack || q.id !== deleteConfirmTarget.id));
+      if (form.questionCode === deletedCode && form.track === targetTrack) {
         setForm(createEmptyFormState());
       }
       setDeleteConfirmTarget(null);
-      setStatusMessage(`Deleted "${deletedTitle}" permanently from database.`);
+      setStatusMessage(`Removed "${deletedTitle}" from ${TRACK_LABELS[targetTrack]}.`);
       await loadItems();
       onDataChanged?.();
     } catch (err) {
@@ -452,8 +479,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             <button
               key={t}
               type="button"
-              disabled={mediaBusy}
-              onClick={() => setTrack(t)}
+              disabled={mediaBusy || saving || deletingItem}
+              aria-pressed={track === t}
+              onClick={() => {
+                if (t === track) return;
+                setItems([]);
+                setTrack(t);
+              }}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 track === t
                   ? 'bg-cyan-500 text-white border-cyan-500'
@@ -462,7 +494,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     : 'border-slate-300 bg-white text-slate-600 hover:border-cyan-400'
               }`}
             >
-              {t === 'academic' ? 'PTE Academic' : 'PTE Core'}
+              {TRACK_LABELS[t]}
             </button>
           ))}
         </div>
@@ -494,6 +526,22 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             >
               Cancel Edit
             </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#0d0f12]">
+          <span className="font-semibold">Save to {TRACK_LABELS[saveTrack]}</span>
+          {supportsBothTracks && (
+            <label className="inline-flex items-center gap-2 text-xs font-medium">
+              <input
+                type="checkbox"
+                checked={publishToBoth}
+                disabled={saving || mediaBusy || alreadyInBothTracks}
+                onChange={(event) => setForm((prev) => ({ ...prev, publishToBoth: event.target.checked }))}
+                className="accent-cyan-600"
+              />
+              {alreadyInBothTracks ? `Updates also apply to ${TRACK_LABELS[otherTrack]}` : `Also save to ${TRACK_LABELS[otherTrack]}`}
+            </label>
           )}
         </div>
 
@@ -901,7 +949,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
           >
             <Plus className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : form.questionCode ? 'Update Question' : 'Save Sample Question'}</span>
+            <span>{saving ? 'Saving...' : publishToBoth ? 'Save to Both Tracks' : form.questionCode ? 'Update Question' : 'Save Sample Question'}</span>
           </button>
         </div>
       </form>
@@ -963,6 +1011,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     <span className={`text-xs font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
                       {item.title}
                     </span>
+                    <span className="rounded bg-violet-500/10 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
+                      {(item.tracks || [item.track || track]).map((target) => TRACK_LABELS[target]).join(' + ')}
+                    </span>
                     {item.difficulty && (
                       <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold uppercase">
                         {item.difficulty === 'hard' ? 'Difficult' : item.difficulty}
@@ -1001,7 +1052,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    disabled={mediaBusy}
+                    disabled={mediaBusy || saving}
                     onClick={() => handleEditItem(item)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                       darkMode
@@ -1014,6 +1065,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   </button>
                   <button
                     type="button"
+                    disabled={mediaBusy || saving}
                     onClick={() => setDeleteConfirmTarget(item)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                       darkMode

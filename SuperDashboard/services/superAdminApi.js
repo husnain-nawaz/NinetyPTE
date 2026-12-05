@@ -30,12 +30,11 @@ export function fetchQuestionSummary() {
 
 export function fetchTrackQuestions({ track = 'academic', skill, taskSlug }) {
   const params = new URLSearchParams({
-    includeInactive: 'true',
     limit: '200',
   });
   if (skill) params.set('skill', skill);
   if (taskSlug) params.set('taskType', taskSlug);
-  return apiRequest(`/api/questions/${encodeURIComponent(track)}?${params.toString()}`);
+  return apiRequest(`/api/questions/${encodeURIComponent(track)}/manage?${params.toString()}`);
 }
 
 export function saveTrackQuestion(track, payload) {

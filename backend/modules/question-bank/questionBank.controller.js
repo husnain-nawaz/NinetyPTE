@@ -1,4 +1,5 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { supportsBothQuestionTracks } from '../../../shared/questionTracks.js';
 import { saveMediaFileToSsdStorage } from '../media/voiceStorage.service.js';
 import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
 import {
@@ -6,6 +7,7 @@ import {
   ensureQuestionBankTables,
   getQuestionBankSummaryCounts,
   listQuestionsByTrack,
+  upsertQuestionInBothTracks,
   upsertQuestionInTrack,
 } from './questionBank.model.js';
 
@@ -55,7 +57,7 @@ export const generateQuestionAgentAudio = asyncHandler(async (req, res) => {
   );
 });
 
-export const getTrackQuestions = asyncHandler(async (req, res) => {
+const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   const { track } = req.params;
   if (!validateTrack(track)) {
@@ -67,25 +69,34 @@ export const getTrackQuestions = asyncHandler(async (req, res) => {
     skill: req.query.skill,
     taskSlug: req.query.taskType,
     predictionOnly: req.query.predictionOnly === 'true',
-    includeInactive: req.query.includeInactive === 'true',
+    includeInactive: includeTracks || req.query.includeInactive === 'true',
+    includeTracks,
     limit: req.query.limit,
     beforeId: req.query.beforeId,
   });
   return sendSuccess(res, items, `Loaded ${track} question bank items`);
 });
 
+export const getTrackQuestions = trackQuestionsHandler(false);
+export const getAdminTrackQuestions = trackQuestionsHandler(true);
+
 export const saveTrackQuestion = asyncHandler(async (req, res) => {
   const { track } = req.params;
   if (!validateTrack(track)) {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
-  const { skill, taskSlug, title } = req.body || {};
+  const { skill, taskSlug, title, publishToBoth } = req.body || {};
   if (!skill || !taskSlug || !title) {
     return sendError(res, 'skill, taskSlug, and title are required.', 400);
   }
+  if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
+    return sendError(res, 'This task is only available in one PTE track.', 400);
+  }
   await ensureQuestionBankTables();
-  const saved = await upsertQuestionInTrack(track, req.body);
-  return sendSuccess(res, saved, 'Saved question to dedicated track database', 201);
+  const saved = publishToBoth === true
+    ? await upsertQuestionInBothTracks(track, req.body)
+    : await upsertQuestionInTrack(track, req.body);
+  return sendSuccess(res, saved, publishToBoth === true ? 'Saved question to both tracks' : 'Saved question to dedicated track database', 201);
 });
 
 export const removeTrackQuestion = asyncHandler(async (req, res) => {

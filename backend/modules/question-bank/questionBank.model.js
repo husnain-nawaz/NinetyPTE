@@ -1,9 +1,31 @@
 import crypto from 'node:crypto';
 import { getPool } from '../../config/database.js';
+import { env } from '../../config/env.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
 const QUESTION_DIFFICULTY_COLUMN = "ENUM('easy', 'medium', 'hard') NULL DEFAULT NULL";
+const { qAcad, qCore } = env.databases;
+const sharedQuestionTable = qAcad.host === qCore.host && qAcad.port === qCore.port && qAcad.database === qCore.database;
+const SHARED_TRACK_FILTER = "(published_tracks IS NULL OR published_tracks IN (?, 'both'))";
+
+let trackColumnReady;
+
+function ensureTrackColumn(pool) {
+  trackColumnReady ??= (async () => {
+    const [columns] = await pool.query("SHOW COLUMNS FROM questions WHERE Field = 'published_tracks'");
+    if (columns.length) return;
+    try {
+      await pool.query("ALTER TABLE questions ADD COLUMN published_tracks ENUM('academic', 'core', 'both') NULL");
+    } catch (error) {
+      if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+    }
+  })().catch((error) => {
+    trackColumnReady = undefined;
+    throw error;
+  });
+  return trackColumnReady;
+}
 
 function resolveQuestionPool(track = 'academic') {
   return getPool(track === 'core' ? 'qCore' : 'qAcad');
@@ -66,7 +88,11 @@ async function ensureSingleQuestionBankSchema(dbKey) {
  */
 export async function ensureQuestionBankTables() {
   await ensureSingleQuestionBankSchema('qAcad');
-  await ensureSingleQuestionBankSchema('qCore');
+  if (sharedQuestionTable) {
+    await ensureTrackColumn(getPool('qAcad'));
+  } else {
+    await ensureSingleQuestionBankSchema('qCore');
+  }
 }
 
 export async function listQuestionsByTrack({
@@ -75,6 +101,7 @@ export async function listQuestionsByTrack({
   taskSlug,
   predictionOnly = false,
   includeInactive = false,
+  includeTracks = false,
   limit = 100,
   beforeId,
 }) {
@@ -82,6 +109,11 @@ export async function listQuestionsByTrack({
   const pool = resolveQuestionPool(safeTrack);
   const filters = includeInactive ? [] : ['is_active = 1'];
   const params = [];
+
+  if (sharedQuestionTable) {
+    filters.push(SHARED_TRACK_FILTER);
+    params.push(safeTrack);
+  }
 
   if (skill) {
     filters.push('skill = ?');
@@ -108,6 +140,7 @@ export async function listQuestionsByTrack({
             media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl,
             model_answer_json AS modelAnswer, difficulty, is_prediction AS isPrediction,
             prediction_month AS predictionMonth, is_active AS isActive, created_at AS createdAt
+            ${sharedQuestionTable && includeTracks ? ', published_tracks AS publishedTracks' : ''}
      FROM questions
      ${whereClause}
      ORDER BY id DESC
@@ -115,26 +148,42 @@ export async function listQuestionsByTrack({
     params
   );
 
-  return rows.map((row) => ({
+  const questions = rows.map(({ publishedTracks, ...row }) => ({
     ...row,
     track: safeTrack,
     isPrediction: Boolean(row.isPrediction),
     isActive: Boolean(row.isActive),
     modelAnswer: parseJsonColumn(row.modelAnswer, null),
+    ...(includeTracks && sharedQuestionTable && {
+      tracks: publishedTracks && publishedTracks !== 'both' ? [safeTrack] : ['academic', 'core'],
+    }),
+  }));
+  if (!includeTracks || sharedQuestionTable || !questions.length) return questions;
+
+  const otherTrack = safeTrack === 'core' ? 'academic' : 'core';
+  const [matches] = await resolveQuestionPool(otherTrack).query(
+    'SELECT question_code AS questionCode, skill, task_slug AS taskSlug FROM questions WHERE question_code IN (?)',
+    [questions.map(({ questionCode }) => questionCode)]
+  );
+  const identity = ({ questionCode, skill, taskSlug }) => `${questionCode.toLowerCase()}|${skill}|${taskSlug}`;
+  const otherQuestionKeys = new Set(matches.map(identity));
+  return questions.map((question) => ({
+    ...question,
+    tracks: otherQuestionKeys.has(identity(question)) ? ['academic', 'core'] : [safeTrack],
   }));
 }
 
-export async function upsertQuestionInTrack(track, item) {
+export async function upsertQuestionInTrack(track, item, { connection, publishToBoth = false } = {}) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
-  const pool = resolveQuestionPool(safeTrack);
+  const pool = connection || resolveQuestionPool(safeTrack);
   const questionCode =
     String(item.questionCode || '').trim() ||
     `${safeTrack.toUpperCase().slice(0, 4)}-${String(item.taskSlug || 'Q').toUpperCase().slice(0, 8)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const difficulty = String(item.difficulty ?? '').toLowerCase();
 
   const [result] = await pool.query(
-    `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, transcript_text, media_asset_id, audio_url, image_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, transcript_text, media_asset_id, audio_url, image_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active${sharedQuestionTable ? ', published_tracks' : ''})
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${sharedQuestionTable ? ', ?' : ''})
      ON DUPLICATE KEY UPDATE
        skill = VALUES(skill),
        task_slug = VALUES(task_slug),
@@ -148,7 +197,8 @@ export async function upsertQuestionInTrack(track, item) {
        difficulty = VALUES(difficulty),
        is_prediction = VALUES(is_prediction),
        prediction_month = VALUES(prediction_month),
-       is_active = VALUES(is_active)`,
+       is_active = VALUES(is_active)
+       ${sharedQuestionTable && publishToBoth ? ", published_tracks = 'both'" : ''}`,
     [
       questionCode,
       item.skill,
@@ -164,6 +214,7 @@ export async function upsertQuestionInTrack(track, item) {
       item.isPrediction ? 1 : 0,
       item.predictionMonth || null,
       item.isActive === false ? 0 : 1,
+      ...(sharedQuestionTable ? [publishToBoth ? 'both' : safeTrack] : []),
     ]
   );
 
@@ -189,27 +240,83 @@ export async function upsertQuestionInTrack(track, item) {
     : { id: result.insertId, questionCode, track: safeTrack };
 }
 
+export async function upsertQuestionInBothTracks(track, item) {
+  const questionCode = String(item.questionCode || '').trim() || `BOTH-${crypto.randomUUID()}`;
+  const question = { ...item, questionCode };
+  const targets = sharedQuestionTable ? [track] : VALID_TRACKS;
+  const connections = [];
+  try {
+    const savedByTrack = {};
+    for (const target of targets) {
+      const connection = await resolveQuestionPool(target).getConnection();
+      connections.push(connection);
+      await connection.beginTransaction();
+      const [[existing]] = await connection.query(
+        'SELECT skill, task_slug AS taskSlug FROM questions WHERE question_code = ? FOR UPDATE',
+        [questionCode]
+      );
+      if (existing && (existing.skill !== item.skill || existing.taskSlug !== item.taskSlug)) {
+        const error = new Error('This question code already belongs to a different task.');
+        error.statusCode = 409;
+        throw error;
+      }
+      savedByTrack[target] = await upsertQuestionInTrack(target, question, { connection, publishToBoth: true });
+    }
+    for (const connection of connections) await connection.commit();
+    return { ...savedByTrack[track], tracks: ['academic', 'core'] };
+  } catch (error) {
+    await Promise.allSettled(connections.map((connection) => connection.rollback()));
+    throw error;
+  } finally {
+    for (const connection of connections) connection.release();
+  }
+}
+
 export async function deleteQuestionInTrack(track, idOrCode) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   const pool = resolveQuestionPool(safeTrack);
   const numericId = Number(idOrCode);
   const hasNumericId = Number.isInteger(numericId) && numericId > 0;
 
-  const [res] = hasNumericId
-    ? await pool.query('DELETE FROM questions WHERE id = ? OR question_code = ?', [numericId, String(idOrCode)])
-    : await pool.query('DELETE FROM questions WHERE question_code = ?', [String(idOrCode)]);
+  const where = hasNumericId ? '(id = ? OR question_code = ?)' : 'question_code = ?';
+  const params = hasNumericId ? [numericId, String(idOrCode)] : [String(idOrCode)];
+  if (sharedQuestionTable) {
+    const otherTrack = safeTrack === 'core' ? 'academic' : 'core';
+    const [updated] = await pool.query(
+      `UPDATE questions SET published_tracks = ? WHERE ${where} AND (published_tracks IS NULL OR published_tracks = 'both')`,
+      [otherTrack, ...params]
+    );
+    if (updated.affectedRows) return true;
+  }
+  const [res] = await pool.query(
+    `DELETE FROM questions WHERE ${where}${sharedQuestionTable ? ' AND published_tracks = ?' : ''}`,
+    sharedQuestionTable ? [...params, safeTrack] : params
+  );
 
   return res.affectedRows > 0;
 }
 
 export async function getQuestionBankSummaryCounts() {
-  const [acadRows] = await getPool('qAcad').query(
-    `SELECT skill, task_slug AS taskSlug, COUNT(*) AS total
-     FROM questions WHERE is_active = 1 GROUP BY skill, task_slug`
+  const entries = await Promise.all([...VALID_TRACKS].map(async (track) => {
+    const [rows] = await resolveQuestionPool(track).query(
+      `SELECT skill, task_slug AS taskSlug, COUNT(*) AS total
+       FROM questions WHERE is_active = 1 ${sharedQuestionTable ? `AND ${SHARED_TRACK_FILTER}` : ''}
+       GROUP BY skill, task_slug`,
+      sharedQuestionTable ? [track] : []
+    );
+    return [track, rows];
+  }));
+  return Object.fromEntries(entries);
+}
+
+export async function listActiveQuestionMetadata(track) {
+  const pool = resolveQuestionPool(track);
+  if (sharedQuestionTable) await ensureTrackColumn(getPool('qAcad'));
+  const [rows] = await pool.query(
+    `SELECT id, question_code AS questionCode, skill, task_slug AS taskSlug,
+            is_prediction AS isPrediction, created_at AS createdAt
+     FROM questions WHERE is_active = 1 ${sharedQuestionTable ? `AND ${SHARED_TRACK_FILTER}` : ''}`,
+    sharedQuestionTable ? [track] : []
   );
-  const [coreRows] = await getPool('qCore').query(
-    `SELECT skill, task_slug AS taskSlug, COUNT(*) AS total
-     FROM questions WHERE is_active = 1 GROUP BY skill, task_slug`
-  );
-  return { academic: acadRows, core: coreRows };
+  return rows;
 }
