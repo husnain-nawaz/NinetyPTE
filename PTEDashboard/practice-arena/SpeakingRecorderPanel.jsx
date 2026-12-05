@@ -229,7 +229,8 @@ export default function SpeakingRecorderPanel({
           audioSrc={resolvedPromptAudioUrl}
           volumePct={volumePct}
           onVolumeChange={setVolumePct}
-          pauseTrigger={recorderState !== 'idle'}
+          pauseTrigger={isRecordingActive}
+          cancelAutoPlay={recorderState !== 'idle'}
           autoPlay={isRepeatSentence || taskMeta.slug === 'answer-short-question'}
           autoPlayDelaySeconds={isRepeatSentence ? 5 : 0}
           onCountdownChange={(sec) => {

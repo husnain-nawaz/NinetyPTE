@@ -20,6 +20,7 @@ export default function AudioPromptPlayer({
   onPlayingChange,
   onEnded,
   pauseTrigger = false,
+  cancelAutoPlay = false,
   autoPlay = false,
   autoPlayDelaySeconds = 0,
   onCountdownChange,
@@ -28,6 +29,8 @@ export default function AudioPromptPlayer({
   const trackRef = useRef(null);
   const rafRef = useRef(null);
   const autoPlayHandledRef = useRef(false);
+  const onCountdownRef = useRef(onCountdownChange);
+  onCountdownRef.current = onCountdownChange;
 
   const [playing, setPlaying] = useState(false);
   const [currentSec, setCurrentSec] = useState(0);
@@ -46,7 +49,7 @@ export default function AudioPromptPlayer({
     setDurationSec(0);
     const nextDelay = autoPlay && autoPlayDelaySeconds > 0 ? autoPlayDelaySeconds : 0;
     setCountdownLeft(nextDelay);
-    onCountdownChange?.(nextDelay);
+    onCountdownRef.current?.(nextDelay);
     // Reset only when audioSrc / autoPlay config changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioSrc, autoPlay, autoPlayDelaySeconds]);
@@ -63,29 +66,35 @@ export default function AudioPromptPlayer({
     }
   }, [speed]);
 
-  // Cancels any pending auto-play forever once recording starts or user intervenes
+  // Permanently cancels any pending auto-play countdown once user interacts / starts recording
   useEffect(() => {
-    if (!pauseTrigger) return;
+    if (!cancelAutoPlay && !pauseTrigger) return;
     autoPlayHandledRef.current = true;
-    if (countdownLeft > 0) {
-      setCountdownLeft(0);
-      onCountdownChange?.(0);
-    }
-    if (audioRef.current && !audioRef.current.paused) {
+    setCountdownLeft((prev) => {
+      if (prev > 0) onCountdownRef.current?.(0);
+      return 0;
+    });
+  }, [cancelAutoPlay, pauseTrigger]);
+
+  // Only pause audio while microphone is actively recording (never block post-recording manual Play)
+  useEffect(() => {
+    if (pauseTrigger && audioRef.current && !audioRef.current.paused) {
       audioRef.current.pause();
     }
-  }, [pauseTrigger, countdownLeft, onCountdownChange]);
+  }, [pauseTrigger]);
 
   // Countdown tick -> trigger autoPlay strictly once before recording starts
   useEffect(() => {
-    if (!autoPlay || !audioSrc || autoPlayHandledRef.current || pauseTrigger) return undefined;
+    if (!autoPlay || !audioSrc || autoPlayHandledRef.current || pauseTrigger || cancelAutoPlay) {
+      return undefined;
+    }
 
     if (countdownLeft > 0) {
       const timer = setTimeout(() => {
         if (autoPlayHandledRef.current) return;
         const next = countdownLeft - 1;
         setCountdownLeft(next);
-        onCountdownChange?.(next);
+        onCountdownRef.current?.(next);
       }, 1000);
       return () => clearTimeout(timer);
     }
@@ -99,7 +108,7 @@ export default function AudioPromptPlayer({
     return undefined;
     // Intentionally trigger autoPlay once when countdown hits 0
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioSrc, autoPlay, countdownLeft, pauseTrigger]);
+  }, [audioSrc, autoPlay, countdownLeft, pauseTrigger, cancelAutoPlay]);
 
   // Smooth 60fps progress animation while playing
   useEffect(() => {
@@ -136,11 +145,18 @@ export default function AudioPromptPlayer({
     autoPlayHandledRef.current = true;
     if (countdownLeft > 0) {
       setCountdownLeft(0);
-      onCountdownChange?.(0);
+      onCountdownRef.current?.(0);
     }
     if (!el.paused) {
       el.pause();
     } else {
+      document.querySelectorAll('audio[data-practice-recording]').forEach((other) => {
+        if (!other.paused) other.pause();
+      });
+      if (el.ended || (Number.isFinite(el.duration) && el.duration > 0 && el.currentTime >= el.duration - 0.05)) {
+        el.currentTime = 0;
+        setCurrentSec(0);
+      }
       el.playbackRate = Number(speed) || 1;
       el.play().catch(() => notifyPlaying(false));
     }
