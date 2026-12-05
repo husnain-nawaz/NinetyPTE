@@ -390,7 +390,7 @@ export default function AudioWaveformPlayer({
         ? 'Audio prompt unavailable.'
         : 'Original recording unavailable.';
     return (
-      <div className="w-full rounded-xl border border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27] px-4 py-3.5 flex items-center gap-2.5 text-xs font-medium text-slate-500 dark:text-zinc-400">
+      <div className="w-full self-start rounded-xl border border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27] px-4 py-3.5 flex items-center gap-2.5 text-xs font-medium text-slate-500 dark:text-zinc-400">
         <VolumeX className="size-4 shrink-0 text-slate-400 dark:text-zinc-500" />
         <span>{unavailableMessage}</span>
       </div>
@@ -398,7 +398,7 @@ export default function AudioWaveformPlayer({
   }
 
   return (
-    <div className="w-full rounded-xl border border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27] overflow-hidden">
+    <div className="w-full self-start rounded-xl border border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27] overflow-hidden">
       {hasPlayableFile && (
         <audio
           ref={audioRef}

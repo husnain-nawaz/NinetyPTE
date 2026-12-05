@@ -368,7 +368,6 @@ export default function SpeakingRecorderPanel({
             Recording will start soon
           </p>
         )}
-        <div className="grid min-h-[200px] sm:min-h-[188px]">
         {recorderState === 'recorded' ? (
         <AudioWaveformPlayer
           key={recordedAudioUrl}
@@ -415,7 +414,6 @@ export default function SpeakingRecorderPanel({
           </div>
         </div>
         )}
-        </div>
       </div>
     </div>
   );
