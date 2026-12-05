@@ -349,7 +349,7 @@ export default function SpeakingRecorderPanel({
       {/* Recorder Box: Idle / Live Mic Recording vs Real Post-Record Waveform Player */}
       <div className="space-y-1.5">
         {taskMeta.hasAudioPrompt && (
-          <p className={`text-xs font-bold text-slate-700 dark:text-zinc-200 ${recorderState === 'idle' ? '' : 'invisible'}`}>
+          <p className={`text-xs font-medium text-slate-700 dark:text-zinc-200 ${recorderState === 'idle' ? '' : 'invisible'}`}>
             Recording will start soon
           </p>
         )}
