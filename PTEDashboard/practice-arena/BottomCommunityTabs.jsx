@@ -134,8 +134,10 @@ function ScoreButtons({ item, skill, onOpen }) {
   );
 }
 
-function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
-  const fallbackWords = String(activeQuestion.contentSnippet || taskMeta.promptText || '')
+export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
+  const promptOrTranscript =
+    activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText || '';
+  const fallbackWords = String(promptOrTranscript)
     .trim()
     .split(/\s+/)
     .filter(Boolean);
@@ -171,7 +173,7 @@ function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       title: activeQuestion.title,
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
-      questionText: activeQuestion.contentSnippet || taskMeta.promptText,
+      questionText: activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText,
       aiFeedbackComment: scoreItem.feedbackSummary || '',
       audioUrl: scoreItem.audioUrl || '',
       audioBase64: scoreItem.audioBase64 || '',

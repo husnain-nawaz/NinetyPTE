@@ -21,6 +21,8 @@ export default function AudioPromptPlayer({
   onEnded,
   pauseTrigger = false,
   autoPlay = false,
+  autoPlayDelaySeconds = 0,
+  onCountdownChange,
 }) {
   const audioRef = useRef(null);
   const trackRef = useRef(null);
@@ -29,12 +31,20 @@ export default function AudioPromptPlayer({
   const [durationSec, setDurationSec] = useState(0);
   const [speed, setSpeed] = useState('1.0');
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
+  const [countdownLeft, setCountdownLeft] = useState(() =>
+    autoPlay && autoPlayDelaySeconds > 0 ? autoPlayDelaySeconds : 0
+  );
 
   useEffect(() => {
     setPlaying(false);
     setCurrentSec(0);
     setDurationSec(0);
-  }, [audioSrc]);
+    const nextDelay = autoPlay && autoPlayDelaySeconds > 0 ? autoPlayDelaySeconds : 0;
+    setCountdownLeft(nextDelay);
+    onCountdownChange?.(nextDelay);
+    // Reset only when source/question or delay changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audioSrc, autoPlay, autoPlayDelaySeconds]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -49,19 +59,36 @@ export default function AudioPromptPlayer({
   }, [speed]);
 
   useEffect(() => {
-    if (pauseTrigger && audioRef.current && !audioRef.current.paused) {
-      audioRef.current.pause();
+    if (pauseTrigger) {
+      if (countdownLeft > 0) {
+        setCountdownLeft(0);
+        onCountdownChange?.(0);
+      }
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+      }
     }
-  }, [pauseTrigger]);
+  }, [pauseTrigger, countdownLeft, onCountdownChange]);
 
   useEffect(() => {
-    if (!autoPlay || !audioSrc || !audioRef.current) return;
+    if (!autoPlay || !audioSrc) return undefined;
+    if (countdownLeft > 0) {
+      const timer = setTimeout(() => {
+        const next = countdownLeft - 1;
+        setCountdownLeft(next);
+        onCountdownChange?.(next);
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+
+    if (pauseTrigger || !audioRef.current) return undefined;
     const el = audioRef.current;
     el.playbackRate = Number(speed) || 1;
     el.play().catch(() => {});
-    // Only auto-start on question change (when audioSrc changes)
+    return undefined;
+    // Play once countdown reaches 0 for the active audioSrc
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioSrc, autoPlay]);
+  }, [audioSrc, autoPlay, countdownLeft, pauseTrigger]);
 
   const notifyPlaying = (nextPlaying) => {
     setPlaying(nextPlaying);
@@ -71,6 +98,10 @@ export default function AudioPromptPlayer({
   const togglePlay = () => {
     const el = audioRef.current;
     if (!el || !audioSrc) return;
+    if (countdownLeft > 0) {
+      setCountdownLeft(0);
+      onCountdownChange?.(0);
+    }
     if (!el.paused) {
       el.pause();
     } else {

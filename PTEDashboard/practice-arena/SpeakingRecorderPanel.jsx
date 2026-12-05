@@ -63,7 +63,9 @@ export default function SpeakingRecorderPanel({
   onStartRecording,
   onStopRecording,
   onPromptPlayingChange,
+  onPromptWaitingChange,
 }) {
+  const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const [voiceOptions, setVoiceOptions] = useState(availableAccents);
   const [voiceId, setVoiceId] = useState(() => selectedAccent().id);
   const selectedVoice = voiceOptions.find(option => option.id === voiceId) || voiceOptions[0];
@@ -72,6 +74,7 @@ export default function SpeakingRecorderPanel({
   const [readingState, setReadingState] = useState('idle');
   const reading = readingState === 'playing';
   const [audioPlaying, setAudioPlaying] = useState(false);
+  const [promptCountdownLeft, setPromptCountdownLeft] = useState(isRepeatSentence ? 5 : 0);
   const stopReadingRef = useRef(null);
   const [volumePct, setVolumePct] = useState(85);
   const [difficultyInfoOpen, setDifficultyInfoOpen] = useState(false);
@@ -160,22 +163,20 @@ export default function SpeakingRecorderPanel({
 
   return (
     <div className="space-y-3.5">
-      {/* Meta Status Row: Playing / Countdown / Recording Status + Difficulty & Practiced Badges */}
+      {/* Meta Status Row: Playing / Pre-Audio Countdown / Recording Status + Difficulty & Practiced Badges */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="font-semibold text-slate-600">
           {taskMeta.hasAudioPrompt && audioPlaying ? (
             <span className="font-bold text-slate-800">Playing</span>
+          ) : taskMeta.hasAudioPrompt && promptCountdownLeft > 0 && recorderState === 'idle' ? (
+            <span className="font-semibold text-slate-700">
+              Audio starts in{' '}
+              <span className="font-bold text-[#1db3a8] tabular-nums">{promptCountdownLeft} sec</span>
+            </span>
           ) : recorderState === 'idle' ? (
-            taskMeta.hasAudioPrompt ? (
-              <span className="font-semibold text-slate-700">
-                Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
-              </span>
-            ) : (
-              <>
-                <span>Recording in </span>
-                <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
-              </>
-            )
+            <span className="font-semibold text-slate-700">
+              Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
+            </span>
           ) : (
             <span className="font-semibold text-slate-700">{statusLabel}</span>
           )}
@@ -216,7 +217,12 @@ export default function SpeakingRecorderPanel({
           volumePct={volumePct}
           onVolumeChange={setVolumePct}
           pauseTrigger={recorderState === 'starting' || recorderState === 'recording'}
-          autoPlay={taskMeta.slug === 'repeat-sentence' || taskMeta.slug === 'answer-short-question'}
+          autoPlay={isRepeatSentence || taskMeta.slug === 'answer-short-question'}
+          autoPlayDelaySeconds={isRepeatSentence ? 5 : 0}
+          onCountdownChange={(sec) => {
+            setPromptCountdownLeft(sec);
+            onPromptWaitingChange?.(sec > 0);
+          }}
           onPlayingChange={(nextPlaying) => {
             setAudioPlaying(nextPlaying);
             onPromptPlayingChange?.(nextPlaying);

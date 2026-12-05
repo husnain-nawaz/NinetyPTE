@@ -4,12 +4,13 @@ import { useLocation } from 'react-router-dom';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import PTEDashboardHeader from '../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
-import BottomCommunityTabs from './BottomCommunityTabs';
+import BottomCommunityTabs, { buildModalPayload } from './BottomCommunityTabs';
 import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
 import TaskResponseInputs from './TaskResponseInputs';
+import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
 import {
   AppearedInExamModal,
   DictionaryModal,
@@ -94,8 +95,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [bannerToastType, setBannerToastType] = useState('success');
   const [recorderState, setRecorderState] = useState('idle');
   const [promptAudioPlaying, setPromptAudioPlaying] = useState(false);
+  const [promptAudioWaiting, setPromptAudioWaiting] = useState(taskMeta.slug === 'repeat-sentence');
   const [prepSecondsLeft, setPrepSecondsLeft] = useState(initialPrepSeconds);
   const [recordElapsed, setRecordElapsed] = useState(0);
+  const [submittedScoreModal, setSubmittedScoreModal] = useState(null);
 
   const [responseText, setResponseText] = useState('');
   const [blankSelections, setBlankSelections] = useState({});
@@ -141,14 +144,15 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const currentMyScores = myScoresByQuestion[activeQuestion.id] || [];
 
-  // Prep countdown timer during idle Speaking state (pauses while Repeat Sentence / audio prompt plays)
+  // Prep countdown timer during idle Speaking state (pauses during Repeat Sentence 5s countdown & audio playback)
   useEffect(() => {
     if (
       isInitialHydrating ||
       taskMeta.skill !== 'speaking' ||
       recorderState !== 'idle' ||
       !micAutoStart ||
-      promptAudioPlaying
+      promptAudioPlaying ||
+      promptAudioWaiting
     ) {
       return undefined;
     }
@@ -158,7 +162,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     const timer = setTimeout(() => setPrepSecondsLeft(prev => prev - 1), 1000);
     return () => clearTimeout(timer);
-  }, [isInitialHydrating, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying]);
+  }, [isInitialHydrating, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting]);
 
   useEffect(() => {
     if (recorderState !== 'recording') return undefined;
@@ -222,8 +226,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     pendingCaptureRef.current = null;
     setRecorderState('idle');
     setPromptAudioPlaying(false);
+    setPromptAudioWaiting(taskMeta.slug === 'repeat-sentence');
     setPrepSecondsLeft(initialPrepSeconds);
     setRecordElapsed(0);
+    setSubmittedScoreModal(null);
     setRecordedAudioData(null);
     setResponseText('');
     setBlankSelections({});
@@ -414,6 +420,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         [activeQuestion.id]: [newAttempt, ...(prev[activeQuestion.id] || [])],
       }));
 
+      setSubmittedScoreModal(buildModalPayload(taskMeta, activeQuestion, newAttempt));
       recordTodayPracticeAttempt(isCoreMode ? 'core' : 'academic', taskMeta.code);
     } catch (err) {
       setBannerToastType('error');
@@ -533,6 +540,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             onStartRecording={handleStartRecording}
             onStopRecording={handleStopRecording}
             onPromptPlayingChange={setPromptAudioPlaying}
+            onPromptWaitingChange={setPromptAudioWaiting}
           />
         ) : (
           <TaskResponseInputs
@@ -691,6 +699,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
               },
             }));
           }}
+        />
+      )}
+
+      {submittedScoreModal && (
+        <ScoreAnalysisModal
+          taskMeta={submittedScoreModal.meta}
+          row={submittedScoreModal.row}
+          onClose={() => setSubmittedScoreModal(null)}
         />
       )}
 
