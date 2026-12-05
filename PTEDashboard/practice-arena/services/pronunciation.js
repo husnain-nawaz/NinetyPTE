@@ -15,8 +15,8 @@ export function selectAccent(option) {
   selected = option;
 }
 
-export function speakWord(text, option = selected, volume = 1, onFinish) {
-  return playPronunciation(text, option, volume, onFinish, false);
+export function speakWord(text, option = selected, volume = 1, onFinish, onStart) {
+  return playPronunciation(text, option, volume, onFinish, false, onStart);
 }
 
 export function speakScoreWord(token) {
@@ -24,7 +24,7 @@ export function speakScoreWord(token) {
   if (word) return playPronunciation(word, selected, 1, undefined, true);
 }
 
-function playPronunciation(text, option, volume, onFinish, preferDevice) {
+function playPronunciation(text, option, volume, onFinish, preferDevice, onStart) {
   stopActive?.();
   const request = new AbortController();
   let audio;
@@ -34,10 +34,13 @@ function playPronunciation(text, option, volume, onFinish, preferDevice) {
     if (request.signal.aborted) return;
     request.abort();
     stopActive = undefined;
-    audio?.pause();
+    if (audio) {
+      audio.onplaying = null;
+      audio.pause();
+    }
     if (url) URL.revokeObjectURL(url);
     if (utterance) {
-      utterance.onend = utterance.onerror = null;
+      utterance.onstart = utterance.onend = utterance.onerror = null;
       window.speechSynthesis.cancel();
     }
     onFinish?.();
@@ -59,6 +62,7 @@ function playPronunciation(text, option, volume, onFinish, preferDevice) {
           url = URL.createObjectURL(blob);
           audio = new Audio(url);
           audio.volume = volume;
+          audio.onplaying = onStart || null;
           audio.onended = stop;
           await audio.play();
           audio.onerror = stop;
@@ -77,6 +81,7 @@ function playPronunciation(text, option, volume, onFinish, preferDevice) {
       voices.find(v => /natural|neural|premium|enhanced/i.test(v.name)) || voices[0] || null;
     utterance.lang = option.lang;
     utterance.volume = volume;
+    utterance.onstart = onStart || null;
     utterance.onend = utterance.onerror = stop;
     synth.speak(utterance);
   }

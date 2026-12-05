@@ -59,7 +59,8 @@ export default function SpeakingRecorderPanel({
 }) {
   const [selectedVoice, setSelectedVoice] = useState(selectedAccent);
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
-  const [reading, setReading] = useState(false);
+  const [readingState, setReadingState] = useState('idle');
+  const reading = readingState === 'playing';
   const [audioPlaying, setAudioPlaying] = useState(false);
   const stopReadingRef = useRef(null);
   const promptPlaying = activeQuestion.audioUrl ? audioPlaying : reading;
@@ -85,11 +86,11 @@ export default function SpeakingRecorderPanel({
     if (!promptContent) return;
     promptAudioElRef.current?.pause();
     stopReading();
-    setReading(true);
+    setReadingState('loading');
     stopReadingRef.current = speakWord(promptContent, option, volumePct / 100, () => {
       stopReadingRef.current = null;
-      setReading(false);
-    });
+      setReadingState('idle');
+    }, () => setReadingState('playing'));
   };
 
   const toggleReading = () => {
@@ -241,10 +242,10 @@ export default function SpeakingRecorderPanel({
               <button
                 type="button"
                 onClick={toggleReading}
-                aria-label={reading ? 'Stop model reading' : 'Listen to model reading'}
+                aria-label={readingState === 'loading' ? 'Cancel model reading' : reading ? 'Stop model reading' : 'Listen to model reading'}
                 className="text-white hover:opacity-90 cursor-pointer"
               >
-                {reading ? <Square className="size-3.5 fill-current" /> : <Volume2 className="size-3.5" />}
+                {readingState === 'loading' ? <Loader2 className="size-3.5 animate-spin" /> : reading ? <Square className="size-3.5 fill-current" /> : <Volume2 className="size-3.5" />}
               </button>
 
               <button
@@ -268,7 +269,7 @@ export default function SpeakingRecorderPanel({
                           selectAccent(opt);
                           setSelectedVoice(opt);
                           setVoiceMenuOpen(false);
-                          if (reading && opt.id !== selectedVoice.id) startReading(opt);
+                          startReading(opt);
                         }}
                         className={`block w-full px-3.5 py-2 text-left transition cursor-pointer ${
                           active
