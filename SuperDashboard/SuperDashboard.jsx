@@ -4,6 +4,7 @@ import { Globe, LogOut, Menu, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
 import AiScoringPanel from './components/AiScoringPanel';
+import MediaLibrary from './components/MediaLibrary';
 import QuestionBankManager from './components/QuestionBankManager';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
 import SuperOverviewPanel from './components/SuperOverviewPanel';
@@ -18,7 +19,7 @@ export default function SuperDashboard() {
   const { portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const user = getStoredUser() || {};
 
-  const [activeView, setActiveView] = useState('overview'); // 'overview' | 'questions' | 'ai-scoring'
+  const [activeView, setActiveView] = useState('overview');
   const [selectedSkill, setSelectedSkill] = useState('speaking');
   const [selectedTaskSlug, setSelectedTaskSlug] = useState('read-aloud');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -147,6 +148,7 @@ export default function SuperDashboard() {
           onCloseMobile={() => setMobileSidebarOpen(false)}
           onSelectOverview={() => setActiveView('overview')}
           onSelectAiScoring={() => setActiveView('ai-scoring')}
+          onSelectLibrary={() => setActiveView('library')}
           onSelectTask={handleSelectTask}
         />
 
@@ -163,6 +165,13 @@ export default function SuperDashboard() {
             )}
 
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}
+
+            {activeView === 'library' && (
+              <section aria-labelledby="library-heading" className="space-y-5">
+                <h1 id="library-heading" className="text-2xl font-extrabold">Library</h1>
+                <MediaLibrary />
+              </section>
+            )}
 
             {activeView === 'questions' && (
               <QuestionBankManager

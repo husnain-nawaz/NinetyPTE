@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
+  ensureMediaLibrarySchema,
   ensureMediaTables,
+  listLibraryMedia,
   listUserMediaAssets,
   registerMediaAsset,
 } from './media.model.js';
@@ -69,9 +71,31 @@ export const getUserMediaList = asyncHandler(async (req, res) => {
   return sendSuccess(res, assets, 'Loaded user media asset metadata');
 });
 
+export const getMediaLibrary = asyncHandler(async (req, res) => {
+  const purpose = String(req.query.purpose || '');
+  const beforeId = Number(req.query.beforeId || 0);
+  if (purpose && !['question_audio', 'image'].includes(purpose)) {
+    return sendError(res, 'Select an image or audio filter.', 400);
+  }
+  if (!Number.isSafeInteger(beforeId) || beforeId < 0) {
+    return sendError(res, 'Invalid media page cursor.', 400);
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  await ensureMediaLibrarySchema();
+  const page = await listLibraryMedia(req.user.id, {
+    purpose,
+    beforeId,
+    search: String(req.query.search || '').trim().slice(0, 150),
+  });
+  return sendSuccess(res, page, 'Loaded media library');
+});
+
 export const createMediaMetadata = asyncHandler(async (req, res) => {
   if (!req.body?.fileUrl) {
     return sendError(res, 'fileUrl is required.', 400);
+  }
+  if (/^sha256_/i.test(String(req.body.assetKey || ''))) {
+    return sendError(res, 'This asset key is reserved for library uploads.', 400);
   }
   await ensureMediaTables();
   const saved = await registerMediaAsset(req.user.id, req.body);
@@ -83,7 +107,7 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
     return sendError(res, 'dataBase64 is required to upload audio or image media.', 400);
   }
   const saved = await saveMediaFileToSsdStorage(req.user.id, req.body);
-  return sendSuccess(res, saved, 'Saved media asset to SSD storage cleanly', 201);
+  return sendSuccess(res, saved, saved.reused ? 'Reused existing library file' : 'Saved media to library', saved.reused ? 200 : 201);
 });
 
 const handleStreamAsset = (defaultMime, notFoundMessage) =>
@@ -99,6 +123,9 @@ const handleStreamAsset = (defaultMime, notFoundMessage) =>
     }
 
     const mimeType = found.meta?.mimeType || defaultMime;
+    if (mimeType === 'image/svg+xml') {
+      res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    }
     if (found.fullPath) {
       return streamFileWithRange(req, res, found.fullPath, mimeType);
     }

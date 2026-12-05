@@ -40,6 +40,7 @@ export const generateQuestionAgentAudio = asyncHandler(async (req, res) => {
     dataBase64: mp3Buffer.toString('base64'),
     mimeType: 'audio/mpeg',
     purpose: 'question_audio',
+    originalName: `AI Voice - ${voiceId}.mp3`,
     transcriptText: text,
   });
 

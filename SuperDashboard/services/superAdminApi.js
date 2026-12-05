@@ -51,10 +51,18 @@ export function deleteTrackQuestion(track, id) {
   });
 }
 
-export function uploadQuestionMedia({ dataBase64, mimeType, purpose = 'question_audio', transcriptText = '' }) {
+export function fetchMediaLibrary({ purpose, search, beforeId, signal }) {
+  const params = new URLSearchParams();
+  if (purpose) params.set('purpose', purpose);
+  if (search) params.set('search', search);
+  if (beforeId) params.set('beforeId', beforeId);
+  return apiRequest(`/api/media/library?${params}`, { signal });
+}
+
+export function uploadQuestionMedia({ dataBase64, mimeType, purpose = 'question_audio', transcriptText = '', originalName }) {
   return apiRequest('/api/media/upload', {
     method: 'POST',
-    body: JSON.stringify({ dataBase64, mimeType, purpose, transcriptText }),
+    body: JSON.stringify({ dataBase64, mimeType, purpose, transcriptText, originalName }),
   });
 }
 

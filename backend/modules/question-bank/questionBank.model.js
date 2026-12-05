@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import { getPool } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
-import { deleteStoredMediaByKeyOrId } from '../media/voiceStorage.service.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
 const QUESTION_DIFFICULTY_COLUMN = "ENUM('easy', 'medium', 'hard') NULL DEFAULT NULL";
@@ -190,75 +189,15 @@ export async function upsertQuestionInTrack(track, item) {
     : { id: result.insertId, questionCode, track: safeTrack };
 }
 
-function extractMediaAssetKey(url = '') {
-  const match = /\/api\/media\/file\/([a-z0-9_-]+)/i.exec(String(url || ''));
-  return match ? match[1] : '';
-}
-
-async function isMediaStillReferenced(mediaAssetId, assetKey) {
-  for (const dbKey of ['qAcad', 'qCore']) {
-    const pool = getPool(dbKey);
-    const clauses = [];
-    const params = [];
-    if (mediaAssetId) {
-      clauses.push('media_asset_id = ?');
-      params.push(mediaAssetId);
-    }
-    if (assetKey) {
-      clauses.push('audio_url LIKE ? OR image_url LIKE ?');
-      params.push(`%/${assetKey}%`, `%/${assetKey}%`);
-    }
-    if (!clauses.length) continue;
-    const [rows] = await pool.query(
-      `SELECT id FROM questions WHERE ${clauses.join(' OR ')} LIMIT 1`,
-      params
-    );
-    if (rows?.length) return true;
-  }
-  return false;
-}
-
 export async function deleteQuestionInTrack(track, idOrCode) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   const pool = resolveQuestionPool(safeTrack);
   const numericId = Number(idOrCode);
   const hasNumericId = Number.isInteger(numericId) && numericId > 0;
 
-  const [existingRows] = hasNumericId
-    ? await pool.query(
-        'SELECT id, media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl FROM questions WHERE id = ? OR question_code = ?',
-        [numericId, String(idOrCode)]
-      )
-    : await pool.query(
-        'SELECT id, media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl FROM questions WHERE question_code = ?',
-        [String(idOrCode)]
-      );
-
   const [res] = hasNumericId
     ? await pool.query('DELETE FROM questions WHERE id = ? OR question_code = ?', [numericId, String(idOrCode)])
     : await pool.query('DELETE FROM questions WHERE question_code = ?', [String(idOrCode)]);
-
-  if (res.affectedRows > 0 && Array.isArray(existingRows)) {
-    for (const row of existingRows) {
-      const candidateKeys = [
-        extractMediaAssetKey(row.audioUrl),
-        extractMediaAssetKey(row.imageUrl),
-      ].filter(Boolean);
-      const uniqueKeys = [...new Set(candidateKeys)];
-      if (row.mediaAssetId) {
-        const referenced = await isMediaStillReferenced(row.mediaAssetId, uniqueKeys[0] || '').catch(() => true);
-        if (!referenced) {
-          await deleteStoredMediaByKeyOrId({ id: row.mediaAssetId }).catch(() => {});
-        }
-      }
-      for (const assetKey of uniqueKeys) {
-        const referenced = await isMediaStillReferenced(null, assetKey).catch(() => true);
-        if (!referenced) {
-          await deleteStoredMediaByKeyOrId({ assetKey }).catch(() => {});
-        }
-      }
-    }
-  }
 
   return res.affectedRows > 0;
 }

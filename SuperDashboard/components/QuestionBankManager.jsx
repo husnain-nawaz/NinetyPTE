@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Edit3,
   Image as ImageIcon,
+  Library,
   Music,
   Plus,
   RefreshCw,
@@ -12,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { findPracticeTaskMeta } from '../data/practiceTasksMeta';
+import { MediaLibraryDialog } from './MediaLibrary';
 import {
   deleteTrackQuestion,
   fetchTrackQuestions,
@@ -89,12 +91,14 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [mediaPicker, setMediaPicker] = useState(null);
   const [generatingVoice, setGeneratingVoice] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
   const [deletingItem, setDeletingItem] = useState(false);
   const [form, setForm] = useState(() => createEmptyFormState());
+  const mediaBusy = uploadingMedia || generatingVoice;
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -123,8 +127,22 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     };
   }, [track, skill, taskSlug]);
 
+  const attachMedia = (item, purpose) => {
+    setForm((prev) => ({
+      ...prev,
+      mediaAssetId: item.id,
+      ...(purpose === 'image' ? { imageUrl: item.fileUrl } : { audioUrl: item.fileUrl, audioMode: 'upload' }),
+    }));
+  };
+
+  const openMediaPicker = (purpose) => {
+    setErrorMessage('');
+    setMediaPicker(purpose);
+  };
+
   const handleFileUpload = async (event, purpose) => {
-    const file = event.target.files?.[0];
+    const input = event.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     setUploadingMedia(true);
     setErrorMessage('');
@@ -134,28 +152,17 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         dataBase64,
         mimeType: file.type,
         purpose,
+        originalName: file.name,
         transcriptText: form.transcriptText || form.promptText,
       });
-      if (purpose === 'image') {
-        setForm((prev) => ({
-          ...prev,
-          imageUrl: uploaded.fileUrl,
-          mediaAssetId: uploaded.id,
-        }));
-      } else {
-        setForm((prev) => ({
-          ...prev,
-          audioUrl: uploaded.fileUrl,
-          audioMode: 'upload',
-          mediaAssetId: uploaded.id,
-        }));
-      }
-      setStatusMessage(`Uploaded ${file.name} cleanly (${Math.round(uploaded.byteSize / 1024)} KB).`);
+      attachMedia(uploaded, purpose);
+      setMediaPicker(null);
+      setStatusMessage(uploaded.reused ? `Reused the existing library copy of ${file.name}.` : `Uploaded ${file.name} to the library.`);
     } catch (err) {
       setErrorMessage(err.message || 'Media upload failed.');
     } finally {
       setUploadingMedia(false);
-      event.target.value = '';
+      input.value = '';
     }
   };
 
@@ -179,7 +186,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         mediaAssetId: created.id,
       }));
       const agentLabel = AI_VOICE_AGENTS.find((a) => a.id === form.voiceAgent)?.label || form.voiceAgent;
-      setStatusMessage(`Generated natural MP3 with ${agentLabel} (${Math.round(created.byteSize / 1024)} KB) and attached!`);
+      setStatusMessage(created.reused ? 'Reused the existing generated audio from the library.' : `Generated and attached audio with ${agentLabel}.`);
       return created;
     } catch (err) {
       setErrorMessage(err.message || 'Failed to generate AI voice agent audio.');
@@ -248,6 +255,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (saving || mediaBusy) return;
     setErrorMessage('');
     setStatusMessage('');
 
@@ -317,10 +325,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       // Auto-synthesize the Voice Agent MP3 when Super Admin selected AI Agent from Text and saved directly.
       if (taskMeta.supportsAudio && form.audioMode === 'ai-agent' && !resolvedAudioUrl && spokenScript) {
         const created = await handleGenerateAgentAudio();
-        if (created?.fileUrl) {
-          resolvedAudioUrl = created.fileUrl;
-          resolvedMediaAssetId = created.id || resolvedMediaAssetId;
-        }
+        if (!created?.fileUrl) return;
+        resolvedAudioUrl = created.fileUrl;
+        resolvedMediaAssetId = created.id || resolvedMediaAssetId;
       }
 
       const saved = await saveTrackQuestion(track, {
@@ -450,6 +457,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             <button
               key={t}
               type="button"
+              disabled={mediaBusy}
               onClick={() => setTrack(t)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 track === t
@@ -485,6 +493,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           {form.questionCode && (
             <button
               type="button"
+              disabled={mediaBusy}
               onClick={() => setForm(createEmptyFormState())}
               className="text-xs font-bold text-cyan-500 hover:underline cursor-pointer"
             >
@@ -626,24 +635,34 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                    Upload an MP3/WAV/WebM recording or paste a direct audio URL.
+                    Upload an audio file, choose from Library, or paste a direct URL.
                   </span>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{uploadingMedia ? 'Uploading...' : 'Upload Audio (.mp3/.wav/.webm)'}</span>
-                    <input
-                      type="file"
-                      accept="audio/*"
-                      className="hidden"
-                      disabled={uploadingMedia}
-                      onChange={(e) => handleFileUpload(e, 'question_audio')}
-                    />
-                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={mediaBusy || saving}
+                      onClick={() => openMediaPicker('question_audio')}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/10 disabled:opacity-50 dark:text-cyan-400"
+                    >
+                      <Library className="size-3.5" /> Choose from Library
+                    </button>
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{uploadingMedia ? 'Uploading...' : 'Upload Audio (.mp3/.wav/.webm)'}</span>
+                      <input
+                        type="file"
+                        accept="audio/*"
+                        className="hidden"
+                        disabled={mediaBusy || saving}
+                        onChange={(e) => handleFileUpload(e, 'question_audio')}
+                      />
+                    </label>
+                  </div>
                 </div>
                 <input
                   type="text"
                   value={form.audioUrl}
-                  onChange={(e) => setForm((prev) => ({ ...prev, audioUrl: e.target.value }))}
+                  onChange={(e) => setForm((prev) => ({ ...prev, audioUrl: e.target.value, mediaAssetId: null }))}
                   placeholder="Uploaded audio URL appears here automatically, or paste external URL"
                   className={inputClass}
                 />
@@ -669,7 +688,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
 
                   <button
                     type="button"
-                    disabled={generatingVoice}
+                    disabled={mediaBusy || saving}
                     onClick={handleGenerateAgentAudio}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#eb8c44] hover:bg-[#d87932] text-white text-xs font-bold cursor-pointer transition disabled:opacity-60"
                   >
@@ -696,22 +715,32 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 <ImageIcon className="w-3.5 h-3.5" />
                 Chart / Visual Image
               </span>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
-                <Upload className="w-3.5 h-3.5" />
-                <span>{uploadingMedia ? 'Uploading...' : 'Upload Image'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  disabled={uploadingMedia}
-                  onChange={(e) => handleFileUpload(e, 'image')}
-                />
-              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={mediaBusy || saving}
+                  onClick={() => openMediaPicker('image')}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/10 disabled:opacity-50 dark:text-cyan-400"
+                >
+                  <Library className="size-3.5" /> Choose from Library
+                </button>
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadingMedia ? 'Uploading...' : 'Upload Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={mediaBusy || saving}
+                    onChange={(e) => handleFileUpload(e, 'image')}
+                  />
+                </label>
+              </div>
             </div>
             <input
               type="text"
               value={form.imageUrl}
-              onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+              onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value, mediaAssetId: null }))}
               placeholder="Uploaded image URL or paste direct image URL"
               className={inputClass}
             />
@@ -724,7 +753,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 />
                 <button
                   type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, imageUrl: '' }))}
+                  onClick={() => setForm((prev) => ({ ...prev, imageUrl: '', mediaAssetId: null }))}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 text-rose-500 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -873,7 +902,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || mediaBusy}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
           >
             <Plus className="w-4 h-4" />
@@ -881,6 +910,21 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </button>
         </div>
       </form>
+
+      {mediaPicker && (
+        <MediaLibraryDialog
+          purpose={mediaPicker}
+          uploading={uploadingMedia}
+          uploadError={errorMessage}
+          onClose={() => setMediaPicker(null)}
+          onUpload={(event) => handleFileUpload(event, mediaPicker)}
+          onSelect={(item) => {
+            attachMedia(item, mediaPicker);
+            setStatusMessage('Attached file from the library.');
+            setMediaPicker(null);
+          }}
+        />
+      )}
 
       {/* Live Saved DB Questions List */}
       <div className={`${cardClass} space-y-3`}>
@@ -962,6 +1006,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
+                    disabled={mediaBusy}
                     onClick={() => handleEditItem(item)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                       darkMode

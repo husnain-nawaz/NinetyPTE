@@ -4,10 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  deleteMediaAssetRecord,
+  ensureMediaLibrarySchema,
   ensureMediaTables,
   getLegacyMediaBlobByKey,
   getMediaAssetByKey,
+  listLegacyLibraryMedia,
+  registerLibraryMedia,
   registerMediaAsset,
 } from './media.model.js';
 
@@ -140,50 +142,83 @@ export async function saveUserVoiceAttemptFile(
 }
 
 /**
- * Persists uploaded/generated question audio or images directly on Hostinger SSD inside
- * `<MEDIA_STORAGE_ROOT>/<question-audio|images>/<YYYY-MM>/` and stores ONLY the link in MySQL.
+ * Persists uploaded and generated question media once per owner, type, and file content.
  */
 export async function saveMediaFileToSsdStorage(userId, payload = {}) {
-  const fallbackMime = payload.mimeType || 'audio/mpeg';
-  const { buffer, mimeType } = decodeBase64Payload(payload.dataBase64, fallbackMime);
-  await ensureMediaTables();
+  const { buffer, mimeType: decodedMime } = decodeBase64Payload(payload.dataBase64, payload.mimeType || null);
+  const mimeType = decodedMime.toLowerCase();
+  const purpose = payload.purpose || (mimeType.startsWith('image/') ? 'image' : 'question_audio');
+  const validType = (purpose === 'image' && mimeType.startsWith('image/')) ||
+    (purpose === 'question_audio' && mimeType.startsWith('audio/'));
+  if (!validType) {
+    const error = new Error('Choose an audio or image file that matches the selected media type.');
+    error.statusCode = 400;
+    throw error;
+  }
+  await ensureMediaLibrarySchema();
 
-  const purpose =
-    payload.purpose || (mimeType.startsWith('image/') ? 'image' : 'question_audio');
-  const categoryFolder = mimeType.startsWith('image/') ? 'images' : 'question-audio';
-  const now = new Date();
-  const monthFolder = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  const hash = crypto.createHash('sha256').update(`${userId}:${purpose}:`).update(buffer).digest('hex');
+  const assetKey = `sha256_${hash}`;
+  const existing = await getMediaAssetByKey(assetKey);
+  if (existing && (Number(existing.ownerUserId) !== Number(userId) || existing.purpose !== purpose)) {
+    const error = new Error('The library file could not be matched to this account.');
+    error.statusCode = 409;
+    throw error;
+  }
+  if (!existing) {
+    const candidates = await listLegacyLibraryMedia(userId, purpose, buffer.length);
+    for (const candidate of candidates) {
+      const found = await resolveStoredMediaFile(candidate.assetKey);
+      if (!found?.meta?.id) continue;
+      const stored = found.fullPath
+        ? await fs.promises.readFile(found.fullPath).catch((error) => {
+          if (error.code !== 'ENOENT') throw error;
+          return null;
+        })
+        : found.legacyBuffer;
+      if (stored?.equals(buffer)) return libraryUploadResult(found.meta, true);
+    }
+  }
 
-  const assetKey = `qmedia_${crypto.randomBytes(12).toString('hex')}`;
-  const ext = extensionForMime(mimeType);
-  const fileName = `${assetKey}.${ext}`;
-  const relativeStoragePath = path.posix.join(categoryFolder, monthFolder, fileName);
-  const fullPath = path.join(MEDIA_STORAGE_ROOT, relativeStoragePath);
+  const folder = purpose === 'image' ? 'images' : 'question-audio';
+  const storagePath = path.posix.join(folder, 'library', hash.slice(0, 2), assetKey);
+  const fullPath = path.join(MEDIA_STORAGE_ROOT, storagePath);
+  if (existing && fs.existsSync(fullPath)) return libraryUploadResult(existing, true);
 
-  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-  await fs.promises.writeFile(fullPath, buffer);
+  const tempPath = `${fullPath}.${crypto.randomUUID()}.tmp`;
+  await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
+  try {
+    await fs.promises.writeFile(tempPath, buffer, { flag: 'wx' });
+    await fs.promises.rename(tempPath, fullPath);
+  } finally {
+    await fs.promises.unlink(tempPath).catch(() => {});
+  }
+  if (existing) return libraryUploadResult(existing, true);
 
-  const fileUrl = `/api/media/file/${assetKey}`;
-  const saved = await registerMediaAsset(userId, {
-    assetKey,
-    purpose,
-    storageProvider: 'local',
-    fileUrl,
-    storagePath: relativeStoragePath,
-    mimeType,
-    byteSize: buffer.length,
-    durationMs: payload.durationMs ?? null,
-    transcriptText: payload.transcriptText || null,
-  });
+  try {
+    const saved = await registerLibraryMedia(userId, {
+      assetKey,
+      purpose,
+      fileUrl: `/api/media/file/${assetKey}`,
+      storagePath,
+      mimeType,
+      byteSize: buffer.length,
+      durationMs: payload.durationMs ?? null,
+      transcriptText: payload.transcriptText || null,
+      originalName: String(payload.originalName || '').split(/[\\/]/).at(-1).trim().slice(0, 255) || null,
+    });
+    return libraryUploadResult(saved, false);
+  } catch (error) {
+    if (error.code !== 'ER_DUP_ENTRY') throw error;
+    const saved = await getMediaAssetByKey(assetKey);
+    if (!saved) throw error;
+    return libraryUploadResult(saved, true);
+  }
+}
 
-  return {
-    id: saved.id,
-    assetKey,
-    fileUrl,
-    storagePath: relativeStoragePath,
-    mimeType,
-    byteSize: buffer.length,
-  };
+function libraryUploadResult(asset, reused) {
+  const { id, assetKey, fileUrl, storagePath, byteSize, mimeType } = asset;
+  return { id, assetKey, fileUrl, storagePath, byteSize, mimeType, reused };
 }
 
 function resolveCandidateSsdPaths(storagePath) {
@@ -229,22 +264,3 @@ export async function resolveStoredMediaFile(assetKey) {
 }
 
 export const resolveStoredVoiceFile = resolveStoredMediaFile;
-
-/**
- * Deletes an uploaded media asset from `media_assets` and removes its file from Hostinger SSD.
- */
-export async function deleteStoredMediaByKeyOrId({ id = null, assetKey = '' } = {}) {
-  if (!id && !assetKey) return false;
-  await ensureMediaTables();
-  const row = await deleteMediaAssetRecord({ id, assetKey });
-  if (!row) return false;
-
-  if (row.storagePath) {
-    for (const { root, candidate } of resolveCandidateSsdPaths(row.storagePath)) {
-      if (candidate.startsWith(root) && fs.existsSync(candidate)) {
-        await fs.promises.unlink(candidate).catch(() => {});
-      }
-    }
-  }
-  return true;
-}
