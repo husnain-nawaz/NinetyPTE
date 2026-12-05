@@ -1,14 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useImperativeHandle, useRef } from 'react';
 
 export default function RealtimeWaveformCanvas({
   samples,
-  progressRatio = 0,
+  progressRef,
   height = 138,
   onSeekRatio,
 }) {
   const canvasRef = useRef(null);
   const playedRef = useRef(null);
   const dragPointer = useRef(null);
+  const containerRef = useRef(null);
+
+  useImperativeHandle(progressRef, () => ratio => {
+    containerRef.current.style.setProperty('--progress', Math.min(1, Math.max(0, ratio)));
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -68,9 +73,8 @@ export default function RealtimeWaveformCanvas({
     if (rect.width) onSeekRatio(Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)));
   }
 
-  const progress = Math.min(1, Math.max(0, progressRatio));
   return (
-    <div className="relative overflow-hidden" style={{ height }}>
+    <div ref={containerRef} className="relative overflow-hidden" style={{ height, '--progress': 0 }}>
       <canvas
         ref={canvasRef}
         className={`block size-full select-none ${onSeekRatio ? 'cursor-pointer touch-pan-y' : ''}`}
@@ -87,14 +91,14 @@ export default function RealtimeWaveformCanvas({
         onLostPointerCapture={() => { dragPointer.current = null; }}
       />
       <canvas ref={playedRef} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full"
-        style={{ clipPath: `inset(0 ${(1 - progress) * 100}% 0 0)` }} />
+        style={{ clipPath: 'inset(0 calc(100% - var(--progress) * 100%) 0 0)' }} />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-[#c4c4c4]">
-        <div className="h-full origin-left bg-[#ff986b]" style={{ transform: `scaleX(${progress})` }} />
+        <div className="h-full origin-left bg-[#ff986b]" style={{ transform: 'scaleX(var(--progress))' }} />
       </div>
-      {progress > 0 && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 w-px bg-[#b4b4b4]"
-          style={{ left: `${progress * 100}%` }} />
-      )}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 inset-y-1.5"
+        style={{ transform: 'translateX(calc(var(--progress) * 100%))' }}>
+        <span className="absolute right-full h-full w-px bg-[#b4b4b4]" />
+      </div>
     </div>
   );
 }

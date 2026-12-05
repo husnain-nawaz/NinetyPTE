@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2 } from 'lucide-react';
 import { analyzeAudioBlobWaveform, WAVEFORM_POINTS } from '../../practice-arena/services/audioRecorder';
 import { loadProfileVolumePct, saveProfileVolumePct, speakWord } from '../../practice-arena/services/pronunciation';
@@ -80,6 +80,8 @@ export default function AudioWaveformPlayer({
   const [audioUnavailable, setAudioUnavailable] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
+  const positionRef = useRef(0);
+  const progressRef = useRef(null);
   const audioRef = useRef(null);
   const rafRef = useRef(null);
   const stopPreviewRef = useRef(null);
@@ -87,6 +89,9 @@ export default function AudioWaveformPlayer({
   useEffect(() => {
     setAudioUnavailable(false);
     setPlaying(false);
+    setAudioDuration(0);
+    positionRef.current = 0;
+    progressRef.current?.(0);
     setCurrentTime(0);
   }, [audioUrl]);
 
@@ -113,6 +118,17 @@ export default function AudioWaveformPlayer({
     Number.isFinite(audioDuration) && audioDuration > 0
       ? audioDuration
       : decodedAudio?.decodedDuration || storedDuration;
+
+  const displayPosition = useCallback(seconds => {
+    const wholeSeconds = Math.floor(seconds);
+    if (wholeSeconds !== Math.floor(positionRef.current)) setCurrentTime(wholeSeconds);
+    positionRef.current = seconds;
+    progressRef.current?.(seconds / effectiveTotalDuration);
+  }, [effectiveTotalDuration]);
+
+  useEffect(() => {
+    displayPosition(positionRef.current);
+  }, [displayPosition, compact]);
 
   const fallbackSamples = useMemo(() => {
     if (decodedAudio?.waveformBars?.length || waveformBars?.length) return null;
@@ -150,7 +166,7 @@ export default function AudioWaveformPlayer({
     if (hasPlayableFile) {
       const tick = () => {
         if (audioRef.current && Number.isFinite(audioRef.current.currentTime)) {
-          setCurrentTime(audioRef.current.currentTime);
+          displayPosition(audioRef.current.currentTime);
         }
         rafRef.current = requestAnimationFrame(tick);
       };
@@ -166,22 +182,21 @@ export default function AudioWaveformPlayer({
     const tickPreview = (now) => {
       const deltaSec = ((now - lastTs) / 1000) * rate;
       lastTs = now;
-      setCurrentTime((prev) => {
-        const next = prev + deltaSec;
-        if (next >= total) {
-          stopPreviewRef.current?.();
-          setPlaying(false);
-          return 0;
-        }
-        return next;
-      });
+      const next = positionRef.current + deltaSec;
+      if (next >= total) {
+        stopPreviewRef.current?.();
+        setPlaying(false);
+        displayPosition(0);
+        return;
+      }
+      displayPosition(next);
       rafRef.current = requestAnimationFrame(tickPreview);
     };
     rafRef.current = requestAnimationFrame(tickPreview);
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [playing, hasPlayableFile, speed, effectiveTotalDuration]);
+  }, [playing, hasPlayableFile, speed, effectiveTotalDuration, displayPosition]);
 
   const startPreviewSweep = () => {
     if (!isSilent && speechText) {
@@ -207,7 +222,7 @@ export default function AudioWaveformPlayer({
       } else {
         if (el.ended || (effectiveTotalDuration > 0 && el.currentTime >= effectiveTotalDuration - 0.05)) {
           el.currentTime = 0;
-          setCurrentTime(0);
+          displayPosition(0);
         }
         el.playbackRate = Number(speed) || 1;
         el.play().catch(() => {
@@ -234,11 +249,8 @@ export default function AudioWaveformPlayer({
     if (hasPlayableFile && audioRef.current && audioRef.current.readyState > 0) {
       audioRef.current.currentTime = nextSec;
     }
-    setCurrentTime(nextSec);
+    displayPosition(nextSec);
   };
-
-  const progressRatio =
-    effectiveTotalDuration > 0 ? Math.min(1, currentTime / effectiveTotalDuration) : 0;
 
   return (
     <div className={compact ? 'space-y-2.5' : 'rounded-xl border border-[#e2e2e2] bg-white'}>
@@ -273,7 +285,7 @@ export default function AudioWaveformPlayer({
           }}
           onEnded={() => {
             setPlaying(false);
-            setCurrentTime(0);
+            displayPosition(0);
           }}
           className="hidden"
         />
@@ -283,7 +295,7 @@ export default function AudioWaveformPlayer({
         <div className="overflow-hidden rounded-t-xl border-b border-[#e2e2e2]">
           <RealtimeWaveformCanvas
             samples={displayedSamples}
-            progressRatio={progressRatio}
+            progressRef={progressRef}
             height={138}
             onSeekRatio={effectiveTotalDuration > 0 ? handleSeekRatio : null}
           />
