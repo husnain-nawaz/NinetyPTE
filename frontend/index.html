@@ -37,28 +37,39 @@
     <style>
       /* Keep the shared loader styled before the application bundle loads. */
       .ninetypte-glass-loader {
-        --loader-tint: rgb(234 248 251 / 58%);
-        --loader-glow: rgb(6 182 212 / 20%);
-        --loader-card: rgb(255 255 255 / 55%);
-        --loader-border: rgb(255 255 255 / 85%);
+        --loader-tint: rgb(242 251 253 / 16%);
+        --loader-card: rgb(255 255 255 / 30%);
+        --loader-border: rgb(255 255 255 / 60%);
         position: fixed;
         inset: 0;
         z-index: 100;
         display: grid;
         place-items: center;
-        background:
-          radial-gradient(ellipse at 24% 28%, var(--loader-glow), transparent 62%),
-          radial-gradient(ellipse at 78% 80%, var(--loader-glow), transparent 58%),
-          var(--loader-tint);
-        -webkit-backdrop-filter: blur(14px);
-        backdrop-filter: blur(14px);
+        background: var(--loader-tint);
+        -webkit-backdrop-filter: blur(6px);
+        backdrop-filter: blur(6px);
+        transition: opacity 220ms ease-out, visibility 220ms;
       }
 
       .dark .ninetypte-glass-loader {
-        --loader-tint: rgb(9 18 28 / 82%);
-        --loader-glow: rgb(8 145 178 / 16%);
-        --loader-card: rgb(20 38 50 / 68%);
+        --loader-tint: rgb(9 18 28 / 20%);
+        --loader-card: rgb(20 38 50 / 35%);
         --loader-border: rgb(148 211 224 / 24%);
+      }
+
+      .ninetypte-startup-loader {
+        pointer-events: none;
+      }
+
+      .ninetypte-glass-loader[data-loading="false"],
+      #root:not(:empty) + .ninetypte-startup-loader {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      #root:has(.ninetypte-glass-loader[data-loading="true"]) + .ninetypte-startup-loader {
+        display: none;
       }
 
       .ninetypte-cyan-bars {
@@ -95,6 +106,7 @@
 
       @media (prefers-reduced-motion: reduce) {
         .ninetypte-cyan-bars span { animation: none; }
+        .ninetypte-glass-loader { transition: none; }
       }
     </style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -102,10 +114,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   </head>
   <body class="bg-slate-50 text-slate-800 antialiased font-sans selection:bg-indigo-500 selection:text-white">
-    <div id="root">
-      <div class="ninetypte-glass-loader" role="status" aria-live="polite" aria-label="Loading">
-        <div class="ninetypte-cyan-bars" aria-hidden="true"><span></span><span></span><span></span></div>
-      </div>
+    <div id="root"></div>
+    <div class="ninetypte-glass-loader ninetypte-startup-loader" role="status" aria-live="polite" aria-label="Loading">
+      <div class="ninetypte-cyan-bars" aria-hidden="true"><span></span><span></span><span></span></div>
     </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

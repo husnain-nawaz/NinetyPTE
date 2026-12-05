@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 /**
  * Three-bar cyan vertical wave loader shown while portal routes or data fetch.
  */
-export function CyanBarsLoader({ fullScreen = false, className = '' }) {
+export function CyanBarsLoader({ fullScreen = false, active = true, className = '' }) {
   const wrapperClass = fullScreen
     ? 'ninetypte-glass-loader'
     : 'w-full flex items-center justify-center py-14';
@@ -13,6 +13,8 @@ export function CyanBarsLoader({ fullScreen = false, className = '' }) {
       role="status"
       aria-live="polite"
       aria-label="Loading"
+      aria-hidden={fullScreen && !active ? true : undefined}
+      data-loading={fullScreen ? active : undefined}
       className={`${wrapperClass} ${className}`.trim()}
     >
       <div className="ninetypte-cyan-bars" aria-hidden="true">
@@ -25,7 +27,7 @@ export function CyanBarsLoader({ fullScreen = false, className = '' }) {
 }
 
 /**
- * Gate component displaying CyanBarsLoader until async data or route hydration completes.
+ * Displays the loader over the route while it initializes.
  */
 export function PortalLoadGate({
   children,
@@ -42,11 +44,12 @@ export function PortalLoadGate({
   }, [delayMs, loading, refreshKey]);
 
   const isBusy = loading !== undefined ? Boolean(loading) : readyKey !== refreshKey;
-  if (isBusy) {
-    return <CyanBarsLoader fullScreen />;
-  }
-
-  return children;
+  return (
+    <>
+      {children}
+      <CyanBarsLoader fullScreen active={isBusy} />
+    </>
+  );
 }
 
 export default CyanBarsLoader;
