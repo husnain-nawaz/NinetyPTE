@@ -2,10 +2,10 @@ import crypto from 'node:crypto';
 import { getPool } from '../../config/database.js';
 
 const getMediaPool = () => getPool('media');
-const MAX_UPLOAD_BYTES = 7 * 1024 * 1024; // 7 MB limit for audio/image uploads
 
 /**
- * Ensures media asset metadata and binary blob storage tables exist in `u340392193_npte_media`.
+ * Ensures media asset metadata table exists in `u340392193_npte_media`.
+ * Stores ONLY links (`file_url`), Hostinger SSD paths (`storage_path`), and metadata—never binary blobs.
  */
 export async function ensureMediaTables() {
   const pool = getMediaPool();
@@ -31,23 +31,13 @@ export async function ensureMediaTables() {
   if (!storageCols.length) {
     await pool.query('ALTER TABLE media_assets ADD COLUMN storage_path VARCHAR(512) NULL AFTER file_url');
   }
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS media_blobs (
-      asset_key VARCHAR(96) NOT NULL PRIMARY KEY,
-      mime_type VARCHAR(96) NOT NULL DEFAULT 'audio/mpeg',
-      byte_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
-      blob_data LONGBLOB NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
 }
 
 export async function listUserMediaAssets(userId) {
   const pool = getMediaPool();
   const [rows] = await pool.query(
     `SELECT id, asset_key AS assetKey, owner_user_id AS ownerUserId, purpose, storage_provider AS storageProvider,
-            file_url AS fileUrl, mime_type AS mimeType, byte_size AS byteSize,
+            file_url AS fileUrl, storage_path AS storagePath, mime_type AS mimeType, byte_size AS byteSize,
             duration_ms AS durationMs, transcript_text AS transcriptText, created_at AS createdAt
      FROM media_assets WHERE owner_user_id = ? ORDER BY id DESC LIMIT 100`,
     [userId]
@@ -90,77 +80,18 @@ export async function registerMediaAsset(userId, payload) {
 }
 
 /**
- * Stores a base64 audio or image binary safely inside `u340392193_npte_media`
- * and returns a streamable `/api/media/file/:assetKey` URL.
+ * Legacy read-only helper for any older question media written before SSD migration.
  */
-export async function saveUploadedMediaBlob(userId, payload = {}) {
-  const rawData = String(payload.dataBase64 || '');
-  const match = /^data:([^;]+);base64,(.+)$/i.exec(rawData);
-  const mimeType = String(payload.mimeType || match?.[1] || 'audio/mpeg').trim().slice(0, 96);
-  const base64Body = match ? match[2] : rawData;
-  const buffer = Buffer.from(base64Body, 'base64');
-
-  if (!buffer.length) {
-    const err = new Error('Uploaded file payload is empty or invalid base64.');
-    err.statusCode = 400;
-    throw err;
+export async function getLegacyMediaBlobByKey(assetKey) {
+  try {
+    const pool = getMediaPool();
+    const [rows] = await pool.query(
+      `SELECT asset_key AS assetKey, mime_type AS mimeType, byte_size AS byteSize, blob_data AS blobData
+       FROM media_blobs WHERE asset_key = ? LIMIT 1`,
+      [assetKey]
+    );
+    return rows?.[0] || null;
+  } catch {
+    return null;
   }
-
-  if (buffer.length > MAX_UPLOAD_BYTES) {
-    const err = new Error('Uploaded media file exceeds the 7 MB limit.');
-    err.statusCode = 413;
-    throw err;
-  }
-
-  const assetKey = `qmedia_${crypto.randomBytes(12).toString('hex')}`;
-  const fileUrl = `/api/media/file/${assetKey}`;
-  const pool = getMediaPool();
-
-  await pool.query(
-    `INSERT INTO media_blobs (asset_key, mime_type, byte_size, blob_data) VALUES (?, ?, ?, ?)`,
-    [assetKey, mimeType, buffer.length, buffer]
-  );
-
-  const meta = await registerMediaAsset(userId, {
-    assetKey,
-    purpose: payload.purpose || (mimeType.startsWith('image/') ? 'image' : 'question_audio'),
-    storageProvider: 'local',
-    fileUrl,
-    mimeType,
-    byteSize: buffer.length,
-    durationMs: payload.durationMs ?? null,
-    transcriptText: payload.transcriptText || null,
-  });
-
-  return {
-    id: meta.id,
-    assetKey,
-    fileUrl,
-    mimeType,
-    byteSize: buffer.length,
-  };
-}
-
-export async function saveMediaBlobRecord({ assetKey, mimeType = 'audio/webm', buffer }) {
-  const pool = getMediaPool();
-  const safeMime = String(mimeType || 'audio/webm').trim().slice(0, 96);
-  await pool.query(
-    `INSERT INTO media_blobs (asset_key, mime_type, byte_size, blob_data)
-     VALUES (?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       mime_type = VALUES(mime_type),
-       byte_size = VALUES(byte_size),
-       blob_data = VALUES(blob_data)`,
-    [assetKey, safeMime, buffer.length, buffer]
-  );
-}
-
-export async function getMediaBlobByKey(assetKey) {
-  const pool = getMediaPool();
-  const [rows] = await pool.query(
-    `SELECT asset_key AS assetKey, mime_type AS mimeType, byte_size AS byteSize, blob_data AS blobData
-     FROM media_blobs WHERE asset_key = ? LIMIT 1`,
-    [assetKey]
-  );
-  return rows?.[0] || null;
 }

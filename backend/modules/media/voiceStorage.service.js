@@ -5,29 +5,32 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ensureMediaTables,
+  getLegacyMediaBlobByKey,
   getMediaAssetByKey,
-  getMediaBlobByKey,
   registerMediaAsset,
-  saveMediaBlobRecord,
 } from './media.model.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const LEGACY_VOICE_STORAGE_ROOT = path.resolve(__dirname, '../../storage/voice-attempts');
+export const LEGACY_BACKEND_STORAGE_DIR = path.resolve(__dirname, '../../storage');
+export const LEGACY_VOICE_STORAGE_ROOT = path.join(LEGACY_BACKEND_STORAGE_DIR, 'voice-attempts');
+
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 /**
- * Resolves a persistent Hostinger storage folder outside the Git deploy/release directory on Linux,
- * keeping explicit `VOICE_STORAGE_DIR` or `backend/storage/voice-attempts` locally on Windows.
+ * Resolves the persistent Hostinger SSD storage root outside the Git deploy/release path on Linux,
+ * or `backend/storage` locally on Windows unless `MEDIA_STORAGE_DIR` / `VOICE_STORAGE_DIR` is set.
  */
-export function resolveVoiceStorageRoot() {
-  const configured = String(process.env.VOICE_STORAGE_DIR || '').trim();
-  if (configured) return path.resolve(configured);
+export function resolveMediaStorageRoot() {
+  const explicit = String(process.env.MEDIA_STORAGE_DIR || process.env.VOICE_STORAGE_DIR || '').trim();
+  if (explicit) return path.resolve(explicit);
   if (process.platform !== 'win32') {
-    return path.join(os.homedir(), 'ninetypte-storage', 'voice-attempts');
+    return path.join(os.homedir(), 'ninetypte-storage');
   }
-  return LEGACY_VOICE_STORAGE_ROOT;
+  return LEGACY_BACKEND_STORAGE_DIR;
 }
 
-export const VOICE_STORAGE_ROOT = resolveVoiceStorageRoot();
+export const MEDIA_STORAGE_ROOT = resolveMediaStorageRoot();
+export const VOICE_STORAGE_ROOT = path.join(MEDIA_STORAGE_ROOT, 'voice-attempts');
 
 function sanitizeSegment(raw = '', fallback = 'general') {
   const clean = String(raw || '')
@@ -40,6 +43,11 @@ function sanitizeSegment(raw = '', fallback = 'general') {
 
 function extensionForMime(mimeType = '') {
   const clean = String(mimeType).toLowerCase();
+  if (clean.includes('png')) return 'png';
+  if (clean.includes('jpeg') || clean.includes('jpg')) return 'jpg';
+  if (clean.includes('webp')) return 'webp';
+  if (clean.includes('gif')) return 'gif';
+  if (clean.includes('svg')) return 'svg';
   if (clean.includes('mp4') || clean.includes('m4a')) return 'm4a';
   if (clean.includes('ogg')) return 'ogg';
   if (clean.includes('wav')) return 'wav';
@@ -47,9 +55,30 @@ function extensionForMime(mimeType = '') {
   return 'webm';
 }
 
+function decodeBase64Payload(rawData, fallbackMime = 'audio/mpeg') {
+  const raw = String(rawData || '').trim();
+  const dataMatch = /^data:([^;]+);base64,(.+)$/i.exec(raw);
+  const mimeType = String(fallbackMime || dataMatch?.[1] || 'audio/mpeg').split(';')[0].trim().slice(0, 96);
+  const base64Body = dataMatch ? dataMatch[2] : raw;
+  const buffer = Buffer.from(base64Body, 'base64');
+
+  if (!buffer.length) {
+    const err = new Error('Media payload is empty or invalid base64.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (buffer.length > MAX_UPLOAD_BYTES) {
+    const err = new Error('Uploaded file exceeds the 8 MB limit.');
+    err.statusCode = 413;
+    throw err;
+  }
+  return { buffer, mimeType };
+}
+
 /**
- * Persists a user's recorded voice file BOTH into a separated folder on Hostinger storage
- * (`<track>/<skill>/<taskSlug>/<YYYY-MM>/`) AND as a durable binary backup inside `u340392193_npte_media.media_blobs`.
+ * Persists a user's recorded speaking file directly on Hostinger SSD inside
+ * `<MEDIA_STORAGE_ROOT>/voice-attempts/<track>/<skill>/<taskSlug>/<YYYY-MM>/`
+ * and stores ONLY its link (`/api/media/voice/:assetKey`) and metadata in MySQL.
  */
 export async function saveUserVoiceAttemptFile(
   userId,
@@ -63,47 +92,30 @@ export async function saveUserVoiceAttemptFile(
     taskSlug = 'read-aloud',
   }
 ) {
-  const raw = String(audioBase64 || '').trim();
-  if (!raw) return null;
+  if (!String(audioBase64 || '').trim()) return null;
 
-  const dataMatch = /^data:([^;]+);base64,(.+)$/i.exec(raw);
-  const resolvedMime = String(mimeType || dataMatch?.[1] || 'audio/webm').split(';')[0].trim();
-  const base64Body = dataMatch ? dataMatch[2] : raw;
-  const buffer = Buffer.from(base64Body, 'base64');
-
-  if (!buffer.length || buffer.length > 8 * 1024 * 1024) {
-    return null;
-  }
-
+  const { buffer, mimeType: resolvedMime } = decodeBase64Payload(audioBase64, mimeType);
   await ensureMediaTables();
 
   const now = new Date();
   const monthFolder = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-  const subFolder = path.posix.join(
-    sanitizeSegment(track, 'academic'),
-    sanitizeSegment(skill, 'speaking'),
-    sanitizeSegment(taskSlug, 'general'),
-    monthFolder
-  );
-
   const assetKey = `voice_${userId || 'u'}_${crypto.randomBytes(10).toString('hex')}`;
   const ext = extensionForMime(resolvedMime);
   const fileName = `${assetKey}.${ext}`;
-  const relativeStoragePath = `${subFolder}/${fileName}`;
-  const dirPath = path.join(VOICE_STORAGE_ROOT, subFolder);
-  const fullPath = path.join(dirPath, fileName);
 
-  // Save physical file into separated persistent storage folder (best-effort if filesystem is read-only)
-  try {
-    fs.mkdirSync(dirPath, { recursive: true });
-    await fs.promises.writeFile(fullPath, buffer);
-  } catch {
-    // Database blob persistence below still ensures 100% durability
-  }
+  const relativeStoragePath = path.posix.join(
+    'voice-attempts',
+    sanitizeSegment(track, 'academic'),
+    sanitizeSegment(skill, 'speaking'),
+    sanitizeSegment(taskSlug, 'general'),
+    monthFolder,
+    fileName
+  );
+  const fullPath = path.join(MEDIA_STORAGE_ROOT, relativeStoragePath);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  await fs.promises.writeFile(fullPath, buffer);
 
   const fileUrl = `/api/media/voice/${assetKey}`;
-  await saveMediaBlobRecord({ assetKey, mimeType: resolvedMime, buffer });
-
   const saved = await registerMediaAsset(userId, {
     assetKey,
     purpose: 'user_recording',
@@ -127,45 +139,92 @@ export async function saveUserVoiceAttemptFile(
 }
 
 /**
- * Resolves a recorded voice asset from Hostinger disk storage (primary or legacy folder),
- * automatically recovering from `u340392193_npte_media.media_blobs` and re-warming disk if missing.
+ * Persists uploaded/generated question audio or images directly on Hostinger SSD inside
+ * `<MEDIA_STORAGE_ROOT>/<question-audio|images>/<YYYY-MM>/` and stores ONLY the link in MySQL.
  */
-export async function resolveStoredVoiceFile(assetKey) {
+export async function saveMediaFileToSsdStorage(userId, payload = {}) {
+  const fallbackMime = payload.mimeType || 'audio/mpeg';
+  const { buffer, mimeType } = decodeBase64Payload(payload.dataBase64, fallbackMime);
+  await ensureMediaTables();
+
+  const purpose =
+    payload.purpose || (mimeType.startsWith('image/') ? 'image' : 'question_audio');
+  const categoryFolder = mimeType.startsWith('image/') ? 'images' : 'question-audio';
+  const now = new Date();
+  const monthFolder = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+
+  const assetKey = `qmedia_${crypto.randomBytes(12).toString('hex')}`;
+  const ext = extensionForMime(mimeType);
+  const fileName = `${assetKey}.${ext}`;
+  const relativeStoragePath = path.posix.join(categoryFolder, monthFolder, fileName);
+  const fullPath = path.join(MEDIA_STORAGE_ROOT, relativeStoragePath);
+
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  await fs.promises.writeFile(fullPath, buffer);
+
+  const fileUrl = `/api/media/file/${assetKey}`;
+  const saved = await registerMediaAsset(userId, {
+    assetKey,
+    purpose,
+    storageProvider: 'local',
+    fileUrl,
+    storagePath: relativeStoragePath,
+    mimeType,
+    byteSize: buffer.length,
+    durationMs: payload.durationMs ?? null,
+    transcriptText: payload.transcriptText || null,
+  });
+
+  return {
+    id: saved.id,
+    assetKey,
+    fileUrl,
+    storagePath: relativeStoragePath,
+    mimeType,
+    byteSize: buffer.length,
+  };
+}
+
+function resolveCandidateSsdPaths(storagePath) {
+  const safeRelative = path.normalize(storagePath).replace(/^(\.\.(\/|\\|$))+/, '');
+  return [
+    { root: MEDIA_STORAGE_ROOT, candidate: path.join(MEDIA_STORAGE_ROOT, safeRelative) },
+    { root: LEGACY_BACKEND_STORAGE_DIR, candidate: path.join(LEGACY_BACKEND_STORAGE_DIR, safeRelative) },
+    { root: VOICE_STORAGE_ROOT, candidate: path.join(VOICE_STORAGE_ROOT, safeRelative) },
+    { root: LEGACY_VOICE_STORAGE_ROOT, candidate: path.join(LEGACY_VOICE_STORAGE_ROOT, safeRelative) },
+  ];
+}
+
+/**
+ * Resolves any stored voice recording or question media file from Hostinger SSD storage,
+ * transparently migrating older pre-SSD `media_blobs` rows onto SSD on read if encountered.
+ */
+export async function resolveStoredMediaFile(assetKey) {
   await ensureMediaTables();
   const meta = await getMediaAssetByKey(assetKey);
 
   if (meta?.storagePath) {
-    const safeRelative = path.normalize(meta.storagePath).replace(/^(\.\.(\/|\\|$))+/, '');
-    for (const rootDir of [VOICE_STORAGE_ROOT, LEGACY_VOICE_STORAGE_ROOT]) {
-      const candidatePath = path.join(rootDir, safeRelative);
-      if (candidatePath.startsWith(rootDir) && fs.existsSync(candidatePath)) {
-        return { meta, fullPath: candidatePath, blobBuffer: null };
+    for (const { root, candidate } of resolveCandidateSsdPaths(meta.storagePath)) {
+      if (candidate.startsWith(root) && fs.existsSync(candidate)) {
+        return { meta, fullPath: candidate, legacyBuffer: null };
       }
     }
   }
 
-  // Fallback to durable MySQL media_blobs backup (survives Hostinger redeploys and cross-host access)
-  const blob = await getMediaBlobByKey(assetKey);
-  if (blob?.blobData) {
-    const blobBuffer = Buffer.isBuffer(blob.blobData) ? blob.blobData : Buffer.from(blob.blobData);
-    if (meta?.storagePath) {
-      try {
-        const safeRelative = path.normalize(meta.storagePath).replace(/^(\.\.(\/|\\|$))+/, '');
-        const restorePath = path.join(VOICE_STORAGE_ROOT, safeRelative);
-        if (restorePath.startsWith(VOICE_STORAGE_ROOT)) {
-          fs.mkdirSync(path.dirname(restorePath), { recursive: true });
-          fs.promises.writeFile(restorePath, blobBuffer).catch(() => {});
-        }
-      } catch {
-        // Non-fatal cache warm failure
-      }
-    }
+  // Legacy migration fallback ONLY for older question media rows created prior to SSD-only switch
+  const legacyBlob = await getLegacyMediaBlobByKey(assetKey);
+  if (legacyBlob?.blobData) {
+    const legacyBuffer = Buffer.isBuffer(legacyBlob.blobData)
+      ? legacyBlob.blobData
+      : Buffer.from(legacyBlob.blobData);
     return {
-      meta: meta || { assetKey, mimeType: blob.mimeType || 'audio/webm' },
+      meta: meta || { assetKey, mimeType: legacyBlob.mimeType || 'application/octet-stream' },
       fullPath: null,
-      blobBuffer,
+      legacyBuffer,
     };
   }
 
   return null;
 }
+
+export const resolveStoredVoiceFile = resolveStoredMediaFile;

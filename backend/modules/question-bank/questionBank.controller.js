@@ -1,5 +1,5 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { ensureMediaTables, saveUploadedMediaBlob } from '../media/media.model.js';
+import { saveMediaFileToSsdStorage } from '../media/voiceStorage.service.js';
 import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
 import {
   deleteQuestionInTrack,
@@ -35,8 +35,7 @@ export const generateQuestionAgentAudio = asyncHandler(async (req, res) => {
     return sendError(res, 'Unable to synthesize agent audio right now.', 503);
   }
 
-  await ensureMediaTables();
-  const savedAsset = await saveUploadedMediaBlob(req.user.id, {
+  const savedAsset = await saveMediaFileToSsdStorage(req.user.id, {
     dataBase64: mp3Buffer.toString('base64'),
     mimeType: 'audio/mpeg',
     purpose: 'question_audio',
