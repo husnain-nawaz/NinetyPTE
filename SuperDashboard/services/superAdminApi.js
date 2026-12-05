@@ -51,18 +51,34 @@ export function deleteTrackQuestion(track, id) {
   });
 }
 
-export function fetchMediaLibrary({ purpose, search, beforeId, signal }) {
+export function fetchMediaLibrary({ signal, ...filters }) {
   const params = new URLSearchParams();
-  if (purpose) params.set('purpose', purpose);
-  if (search) params.set('search', search);
-  if (beforeId) params.set('beforeId', beforeId);
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
   return apiRequest(`/api/media/library?${params}`, { signal });
 }
 
-export function uploadQuestionMedia({ dataBase64, mimeType, purpose = 'question_audio', transcriptText = '', originalName }) {
+const MIME_BY_EXTENSION = new Map(Object.entries({
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+  svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', mp3: 'audio/mpeg', wav: 'audio/wav',
+  webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac',
+}));
+
+export async function uploadLibraryFile(file, { purpose, transcriptText = '' } = {}) {
+  const extension = file.name.toLowerCase().split('.').at(-1);
+  const defaultMimeType = MIME_BY_EXTENSION.get(extension);
+  const mimeType = /^(image|audio)\//i.test(file.type) ? file.type.toLowerCase() : defaultMimeType;
+  if (!mimeType) throw new Error('Choose a supported image or audio file.');
+  const mediaPurpose = mimeType.startsWith('image/') ? 'image' : 'question_audio';
+  if (purpose && mediaPurpose !== purpose) {
+    throw new Error(purpose === 'image' ? 'Choose an image file.' : 'Choose an audio file.');
+  }
+  if (file.size > 8 * 1024 * 1024) throw new Error('The file exceeds the 8 MB limit.');
+  const dataBase64 = await fileToDataUrl(file);
   return apiRequest('/api/media/upload', {
     method: 'POST',
-    body: JSON.stringify({ dataBase64, mimeType, purpose, transcriptText, originalName }),
+    body: JSON.stringify({ dataBase64, mimeType, purpose: mediaPurpose, transcriptText, originalName: file.name }),
   });
 }
 
@@ -91,7 +107,7 @@ export function runAiScoringSampleTest(payload) {
   });
 }
 
-export function fileToDataUrl(file) {
+function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));

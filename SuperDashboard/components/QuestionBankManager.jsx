@@ -17,10 +17,9 @@ import { MediaLibraryDialog } from './MediaLibrary';
 import {
   deleteTrackQuestion,
   fetchTrackQuestions,
-  fileToDataUrl,
   generateQuestionVoiceAudio,
   saveTrackQuestion,
-  uploadQuestionMedia,
+  uploadLibraryFile,
 } from '../services/superAdminApi';
 
 const AI_VOICE_AGENTS = [
@@ -147,12 +146,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setUploadingMedia(true);
     setErrorMessage('');
     try {
-      const dataBase64 = await fileToDataUrl(file);
-      const uploaded = await uploadQuestionMedia({
-        dataBase64,
-        mimeType: file.type,
+      const uploaded = await uploadLibraryFile(file, {
         purpose,
-        originalName: file.name,
         transcriptText: form.transcriptText || form.promptText,
       });
       attachMedia(uploaded, purpose);
@@ -651,7 +646,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                       <span>{uploadingMedia ? 'Uploading...' : 'Upload Audio (.mp3/.wav/.webm)'}</span>
                       <input
                         type="file"
-                        accept="audio/*"
+                        accept="audio/*,.webm,.m4a,.opus"
                         className="hidden"
                         disabled={mediaBusy || saving}
                         onChange={(e) => handleFileUpload(e, 'question_audio')}

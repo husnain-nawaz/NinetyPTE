@@ -51,7 +51,12 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '10mb' }));
+const parseJson = express.json({ limit: '10mb' });
+app.use((req, res, next) => {
+  // The media route parses its base64 body after authorization.
+  if (req.method === 'POST' && /^\/api\/media\/upload\/?$/i.test(req.path)) return next();
+  return parseJson(req, res, next);
+});
 
 // Backend REST API routes
 app.use('/api', apiRouter);

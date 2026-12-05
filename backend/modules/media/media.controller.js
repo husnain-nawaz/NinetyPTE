@@ -74,20 +74,35 @@ export const getUserMediaList = asyncHandler(async (req, res) => {
 export const getMediaLibrary = asyncHandler(async (req, res) => {
   const purpose = String(req.query.purpose || '');
   const beforeId = Number(req.query.beforeId || 0);
+  const page = Number(req.query.page || 1);
+  const pageSize = Number(req.query.pageSize || 30);
+  const days = Number(req.query.days || 0);
+  const mimeType = String(req.query.mimeType || '').toLowerCase();
   if (purpose && !['question_audio', 'image'].includes(purpose)) {
     return sendError(res, 'Select an image or audio filter.', 400);
   }
   if (!Number.isSafeInteger(beforeId) || beforeId < 0) {
     return sendError(res, 'Invalid media page cursor.', 400);
   }
+  if (!Number.isSafeInteger(page) || page < 1 || ![12, 24, 30, 48].includes(pageSize)) {
+    return sendError(res, 'Invalid library page or page size.', 400);
+  }
+  if (![0, 7, 30, 90].includes(days) || (mimeType && !/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mimeType))) {
+    return sendError(res, 'Invalid upload date or file format filter.', 400);
+  }
   res.setHeader('Cache-Control', 'no-store');
   await ensureMediaLibrarySchema();
-  const page = await listLibraryMedia(req.user.id, {
+  const result = await listLibraryMedia(req.user.id, {
     purpose,
     beforeId,
+    page,
+    pageSize,
+    days,
+    mimeType,
+    sort: String(req.query.sort || ''),
     search: String(req.query.search || '').trim().slice(0, 150),
   });
-  return sendSuccess(res, page, 'Loaded media library');
+  return sendSuccess(res, result, 'Loaded media library');
 });
 
 export const createMediaMetadata = asyncHandler(async (req, res) => {

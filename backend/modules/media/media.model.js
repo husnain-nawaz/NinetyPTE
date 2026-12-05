@@ -55,14 +55,25 @@ export function ensureMediaLibrarySchema() {
 }
 
 const LIBRARY_SCOPE = "owner_user_id = ? AND purpose IN ('image', 'question_audio') AND file_url LIKE '/api/media/file/%'";
+const LIBRARY_SORTS = new Map([
+  ['newest', 'created_at DESC, id DESC'],
+  ['oldest', 'created_at ASC, id ASC'],
+  ['largest', 'byte_size DESC, id DESC'],
+  ['smallest', 'byte_size ASC, id DESC'],
+  ['name', 'COALESCE(original_name, asset_key) ASC, id DESC'],
+]);
 
-export async function listLibraryMedia(userId, { purpose, search, beforeId }) {
+export async function listLibraryMedia(userId, {
+  purpose, search, beforeId, mimeType, days, sort, page = 1, pageSize = 30,
+}) {
   const filters = [LIBRARY_SCOPE];
   const params = [userId];
   if (purpose) {
     filters.push('purpose = ?');
     params.push(purpose);
   }
+  const formatScope = filters.join(' AND ');
+  const formatParams = [...params];
   if (search) {
     filters.push("LOCATE(?, CONCAT_WS(' ', original_name, asset_key, transcript_text)) > 0");
     params.push(search);
@@ -71,15 +82,42 @@ export async function listLibraryMedia(userId, { purpose, search, beforeId }) {
     filters.push('id < ?');
     params.push(beforeId);
   }
-  const [rows] = await getMediaPool().query(
+  if (mimeType) {
+    filters.push('mime_type = ?');
+    params.push(mimeType);
+  }
+  if (days) {
+    filters.push('created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)');
+    params.push(days);
+  }
+
+  const pool = getMediaPool();
+  const where = filters.join(' AND ');
+  const [countResult, formatResult] = await Promise.all([
+    pool.query(`SELECT COUNT(*) AS total FROM media_assets WHERE ${where}`, params),
+    pool.query(`SELECT DISTINCT LOWER(mime_type) AS mimeType FROM media_assets
+                WHERE ${formatScope} AND mime_type IS NOT NULL ORDER BY mime_type`, formatParams),
+  ]);
+  const total = Number(countResult[0][0].total);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const orderBy = LIBRARY_SORTS.get(sort) || 'id DESC';
+  const [items] = await pool.query(
     `SELECT id, asset_key AS assetKey, purpose, file_url AS fileUrl, original_name AS originalName,
             mime_type AS mimeType, byte_size AS byteSize, created_at AS createdAt,
             LEFT(transcript_text, 160) AS transcriptPreview
-     FROM media_assets WHERE ${filters.join(' AND ')} ORDER BY id DESC LIMIT 31`,
-    params
+     FROM media_assets WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+    [...params, pageSize, (currentPage - 1) * pageSize]
   );
-  const items = rows.slice(0, 30);
-  return { items, nextCursor: rows.length > items.length ? items.at(-1).id : null };
+  return {
+    items,
+    formats: formatResult[0].map(({ mimeType }) => mimeType),
+    total,
+    totalPages,
+    page: currentPage,
+    pageSize,
+    nextCursor: !sort && currentPage < totalPages ? items.at(-1)?.id ?? null : null,
+  };
 }
 
 export async function listLegacyLibraryMedia(userId, purpose, byteSize) {

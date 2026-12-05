@@ -1,26 +1,107 @@
-import { useEffect, useRef, useState } from 'react';
-import { Image, Music, Search, Upload, X } from 'lucide-react';
-import { fetchMediaLibrary } from '../services/superAdminApi';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { ArrowDownUp, CalendarDays, ChevronLeft, ChevronRight, FileType, Image, Music, Search, Upload, X } from 'lucide-react';
+import { fetchMediaLibrary, uploadLibraryFile } from '../services/superAdminApi';
 
 const TYPES = { image: 'Image', question_audio: 'Audio' };
 const controlClass = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-[#14171c]';
+const DEFAULT_FILTERS = { purpose: '', search: '', mimeType: '', days: '', sort: 'newest', pageSize: 12 };
+
+function LibraryUpload({ onComplete }) {
+  const [progress, setProgress] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const uploadingRef = useRef(false);
+
+  const uploadFiles = async (files) => {
+    if (uploadingRef.current || !files.length) return;
+    uploadingRef.current = true;
+    setSummary(null);
+    let added = 0;
+    let reused = 0;
+    const failures = [];
+    try {
+      for (const [index, file] of files.entries()) {
+        setProgress({ current: index + 1, total: files.length });
+        try {
+          const result = await uploadLibraryFile(file);
+          if (result.reused) reused += 1;
+          else added += 1;
+        } catch (error) {
+          failures.push(`${file.name} — ${error.message || 'Upload failed.'}`);
+        }
+      }
+      setSummary({ added, reused, failures });
+      if (added || reused) onComplete();
+    } finally {
+      uploadingRef.current = false;
+      setProgress(null);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <label
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          uploadFiles(Array.from(event.dataTransfer.files));
+        }}
+        className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed border-cyan-400/60 bg-cyan-50/60 px-4 py-4 text-sm focus-within:ring-2 focus-within:ring-cyan-500 dark:bg-cyan-950/20"
+      >
+        <span className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-3.5 py-2 text-xs font-semibold text-white">
+          <Upload aria-hidden="true" className="size-4" /> Upload media
+        </span>
+        <span role="status" className="text-slate-600 dark:text-zinc-300">
+          {progress ? `Uploading ${progress.current} of ${progress.total}…` : 'Choose or drop images and audio files. Up to 8 MB per file.'}
+        </span>
+        <input
+          aria-label="Upload images or audio"
+          type="file"
+          multiple
+          accept="image/*,audio/*,.webm,.m4a,.opus"
+          className="sr-only"
+          disabled={Boolean(progress)}
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const files = Array.from(input.files || []);
+            input.value = '';
+            uploadFiles(files);
+          }}
+        />
+      </label>
+      {summary && (
+        <div role="status" className="rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-zinc-700">
+          {summary.added} uploaded · {summary.reused} already in the library · {summary.failures.length} failed
+          {summary.failures.length > 0 && (
+            <ul className="mt-1 space-y-1 text-xs text-rose-700 dark:text-rose-300">
+              {summary.failures.map((failure, index) => <li key={index}>{failure}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function MediaLibrary({ fixedPurpose, onSelect }) {
-  const [purpose, setPurpose] = useState('');
-  const [search, setSearch] = useState('');
-  const [cursors, setCursors] = useState([null]);
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [pageNumber, setPageNumber] = useState(1);
   const [page, setPage] = useState(null);
+  const [formats, setFormats] = useState([]);
   const [error, setError] = useState('');
   const [requestVersion, setRequestVersion] = useState(0);
-  const selectedPurpose = fixedPurpose || purpose;
-  const cursor = cursors.at(-1);
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      fetchMediaLibrary({ purpose: selectedPurpose, search: search.trim(), beforeId: cursor, signal: controller.signal })
+      fetchMediaLibrary({
+        ...filters, purpose: fixedPurpose || filters.purpose, search: filters.search.trim(),
+        page: pageNumber, signal: controller.signal,
+      })
         .then((result) => {
-          if (!controller.signal.aborted) setPage(result);
+          if (!controller.signal.aborted) {
+            setPage(result);
+            setFormats(result.formats || []);
+          }
         })
         .catch((err) => {
           if (!controller.signal.aborted) setError(err.message || 'Unable to load the library.');
@@ -30,48 +111,102 @@ export default function MediaLibrary({ fixedPurpose, onSelect }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [selectedPurpose, search, cursor, requestVersion]);
+  }, [fixedPurpose, filters, pageNumber, requestVersion]);
 
-  const requestPage = (nextCursors) => {
+  const requestPage = (nextPage) => {
     setPage(null);
     setError('');
-    setCursors(nextCursors);
+    setPageNumber(nextPage);
     setRequestVersion((version) => version + 1);
   };
 
+  const changeFilters = (changes) => {
+    setFilters((previous) => ({ ...previous, ...changes }));
+    requestPage(1);
+  };
+
+  const clearFilters = () => {
+    setFilters((previous) => ({ ...DEFAULT_FILTERS, pageSize: previous.pageSize }));
+    requestPage(1);
+  };
+
+  const currentPage = page?.page || pageNumber;
+  const totalPages = page?.totalPages || currentPage;
+  const pageLinks = [...new Set([1, Math.max(1, currentPage - 1), currentPage, Math.min(totalPages, currentPage + 1), totalPages])];
+  const firstFile = (currentPage - 1) * filters.pageSize + 1;
+  const hasFilters = Boolean(filters.search || filters.purpose || filters.mimeType || filters.days || filters.sort !== 'newest');
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
+      {!fixedPurpose && (
+        <LibraryUpload onComplete={clearFilters} />
+      )}
+      <div className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-zinc-800">
         <label className="relative min-w-40 flex-1">
           <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
             aria-label="Search library files"
             placeholder="Search files or transcripts"
-            value={search}
+            value={filters.search}
             maxLength={150}
-            onChange={(event) => { setSearch(event.target.value); requestPage([null]); }}
+            onChange={(event) => changeFilters({ search: event.target.value })}
             className={`${controlClass} w-full pl-9`}
           />
         </label>
-        {!fixedPurpose && (
-          <select
-            aria-label="Media type"
-            value={purpose}
-            onChange={(event) => { setPurpose(event.target.value); requestPage([null]); }}
-            className={controlClass}
-          >
-            <option value="">All files</option>
-            <option value="image">Images</option>
-            <option value="question_audio">Audio</option>
-          </select>
-        )}
+        <div className="flex flex-wrap items-end gap-3">
+          {!fixedPurpose && (
+            <label className="grid gap-1 text-xs font-medium">
+              Media type
+              <select
+                value={filters.purpose}
+                onChange={(event) => { setFormats([]); changeFilters({ purpose: event.target.value, mimeType: '' }); }}
+                className={controlClass}
+              >
+                <option value="">All files</option>
+                <option value="image">Images</option>
+                <option value="question_audio">Audio</option>
+              </select>
+            </label>
+          )}
+          <label className="grid gap-1 text-xs font-medium">
+            <span className="flex items-center gap-1"><FileType className="size-3.5" /> File format</span>
+            <select className={controlClass} value={filters.mimeType} onChange={(event) => changeFilters({ mimeType: event.target.value })}>
+              <option value="">All formats</option>
+              {formats.map((format) => <option key={format} value={format}>{format}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs font-medium">
+            <span className="flex items-center gap-1"><CalendarDays className="size-3.5" /> Uploaded</span>
+            <select className={controlClass} value={filters.days} onChange={(event) => changeFilters({ days: event.target.value })}>
+              <option value="">Any time</option>
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs font-medium">
+            <span className="flex items-center gap-1"><ArrowDownUp className="size-3.5" /> Sort by</span>
+            <select className={controlClass} value={filters.sort} onChange={(event) => changeFilters({ sort: event.target.value })}>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="name">File name</option>
+              <option value="largest">Largest first</option>
+              <option value="smallest">Smallest first</option>
+            </select>
+          </label>
+          {hasFilters && (
+            <button type="button" className="cursor-pointer rounded-lg px-2 py-2 text-sm font-medium text-cyan-700 hover:bg-cyan-50 dark:text-cyan-300 dark:hover:bg-cyan-950" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
+        </div>
       </div>
 
       {error ? (
         <div className="flex items-center gap-3 py-6 text-sm" role="alert">
           <span>{error}</span>
-          <button type="button" className={`${controlClass} cursor-pointer`} onClick={() => requestPage(cursors)}>Retry</button>
+          <button type="button" className={`${controlClass} cursor-pointer`} onClick={() => requestPage(pageNumber)}>Retry</button>
         </div>
       ) : !page ? (
         <p role="status" className="py-8 text-sm text-slate-500 dark:text-zinc-400">Loading files…</p>
@@ -117,13 +252,38 @@ export default function MediaLibrary({ fixedPurpose, onSelect }) {
         </ul>
       )}
 
-      {(cursors.length > 1 || page?.nextCursor) && (
-        <nav aria-label="Library pages" className="flex items-center justify-end gap-3 text-sm">
-          <button type="button" className={`${controlClass} cursor-pointer disabled:opacity-40`} disabled={cursors.length === 1} onClick={() => requestPage(cursors.slice(0, -1))}>Previous</button>
-          <span>Page {cursors.length}</span>
-          <button type="button" className={`${controlClass} cursor-pointer disabled:opacity-40`} disabled={!page?.nextCursor} onClick={() => requestPage([...cursors, page.nextCursor])}>Next</button>
-        </nav>
-      )}
+      <nav aria-label="Library pages" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 text-sm dark:border-zinc-800">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs">
+            Files per page
+            <select className={controlClass} value={filters.pageSize} onChange={(event) => changeFilters({ pageSize: Number(event.target.value) })}>
+              {[12, 24, 48].map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+          {page && <p className="text-xs text-slate-500 dark:text-zinc-400">
+            {page.total ? `Showing ${firstFile}–${firstFile + page.items.length - 1} of ${page.total}` : '0 files'}
+          </p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          <button type="button" aria-label="Previous page" disabled={!page || currentPage <= 1} onClick={() => requestPage(currentPage - 1)} className={`${controlClass} cursor-pointer disabled:opacity-40`}><ChevronLeft className="size-4" /></button>
+          {pageLinks.map((number, index) => (
+            <Fragment key={number}>
+              {number - pageLinks[index - 1] > 1 && <span className="px-1 text-slate-400">…</span>}
+              <button
+                type="button"
+                aria-label={`Page ${number}`}
+                aria-current={number === currentPage ? 'page' : undefined}
+                disabled={!page}
+                onClick={() => { if (number !== currentPage) requestPage(number); }}
+                className={`min-w-9 cursor-pointer rounded-lg border px-2 py-2 text-xs font-semibold ${number === currentPage ? 'border-cyan-600 bg-cyan-700 text-white' : 'border-slate-200 hover:bg-slate-100 dark:border-zinc-700 dark:hover:bg-zinc-800'}`}
+              >
+                {number}
+              </button>
+            </Fragment>
+          ))}
+          <button type="button" aria-label="Next page" disabled={!page || currentPage >= totalPages} onClick={() => requestPage(currentPage + 1)} className={`${controlClass} cursor-pointer disabled:opacity-40`}><ChevronRight className="size-4" /></button>
+        </div>
+      </nav>
     </div>
   );
 }
@@ -149,7 +309,7 @@ export function MediaLibraryDialog({ purpose, onSelect, onClose, onUpload, uploa
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700">
             <Upload aria-hidden="true" className="size-3.5" />
             {uploading ? 'Uploading…' : `Upload ${type.toLowerCase()}`}
-            <input type="file" accept={purpose === 'image' ? 'image/*' : 'audio/*'} disabled={uploading} onChange={onUpload} className="sr-only" />
+            <input type="file" accept={purpose === 'image' ? 'image/*' : 'audio/*,.webm,.m4a,.opus'} disabled={uploading} onChange={onUpload} className="sr-only" />
           </label>
           <button type="button" aria-label="Close library" className={`${controlClass} cursor-pointer`} onClick={onClose}><X className="size-4" /></button>
         </div>
