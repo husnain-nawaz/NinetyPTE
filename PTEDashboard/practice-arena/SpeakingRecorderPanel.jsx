@@ -39,7 +39,7 @@ function MicrophoneMeter({ recorderRef }) {
   }, [recorderRef]);
   return (
     <div role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={10}
-      aria-valuenow={level} className="flex h-14 w-7 shrink-0 flex-col-reverse gap-0.5 sm:w-12">
+      aria-valuenow={level} className="flex h-[68px] w-7 shrink-0 flex-col-reverse gap-0.5 sm:w-12">
       {Array.from({ length: 10 }, (_, i) => (
         <span key={i} className={`flex-1 ${i < level ? 'bg-[#ffa57c]' : 'bg-[#fae3d8]'}`} />
       ))}
@@ -48,6 +48,7 @@ function MicrophoneMeter({ recorderRef }) {
 }
 
 export default function SpeakingRecorderPanel({
+  attemptNumber,
   taskMeta,
   activeQuestion,
   showAnswer,
@@ -226,6 +227,7 @@ export default function SpeakingRecorderPanel({
       {/* Audio / Image Prompt Extras matching Repeat Sentence horizontal teal+orange bar */}
       {taskMeta.hasAudioPrompt && (
         <AudioPromptPlayer
+          key={attemptNumber}
           audioSrc={resolvedPromptAudioUrl}
           volumePct={volumePct}
           onVolumeChange={setVolumePct}

@@ -37,6 +37,10 @@ export default function AudioPromptPlayer({
   const [durationSec, setDurationSec] = useState(0);
   const [speed, setSpeed] = useState('1.0');
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
+  useEffect(() => {
+    const audio = audioRef.current;
+    return () => audio?.pause();
+  }, [audioSrc]);
   const [countdownLeft, setCountdownLeft] = useState(() =>
     autoPlay && autoPlayDelaySeconds > 0 ? autoPlayDelaySeconds : 0
   );
