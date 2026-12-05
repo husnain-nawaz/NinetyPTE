@@ -24,6 +24,7 @@ export default function QuestionFooterControls({
   isSubmitting,
   submitDisabled = false,
   canShowAnswer,
+  answerText,
   showAnswer,
   onSubmit,
   onRedo,
@@ -97,6 +98,19 @@ export default function QuestionFooterControls({
             Redo
           </button>
 
+          {canShowAnswer && (
+            <button
+              type="button"
+              onClick={onToggleAnswer}
+              aria-expanded={showAnswer}
+              aria-controls={answerText && showAnswer ? 'practice-answer' : undefined}
+              className={`rounded-full border px-5 py-1.5 text-sm font-bold transition cursor-pointer ${showAnswer
+                ? 'border-[#48ce60] bg-[#48ce60] text-white'
+                : 'border-[#48ce60] bg-white text-green-700 hover:bg-green-50'}`}
+            >
+              Answer
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenTranslate}
@@ -104,16 +118,6 @@ export default function QuestionFooterControls({
           >
             Translate
           </button>
-
-          {canShowAnswer && (
-            <button
-              type="button"
-              onClick={onToggleAnswer}
-              className="rounded-full border border-slate-300 bg-white hover:bg-slate-50 px-4 py-1.5 text-xs font-semibold text-[#0b4a7b] transition cursor-pointer"
-            >
-              {showAnswer ? 'Hide Answer' : 'Answer'}
-            </button>
-          )}
         </div>
 
         {/* Question Jump & Step Controls */}
@@ -182,6 +186,17 @@ export default function QuestionFooterControls({
           </button>
         </div>
       </div>
+
+      {showAnswer && answerText && (
+        <section id="practice-answer" aria-labelledby="practice-answer-title" className="rounded-2xl bg-white text-slate-900">
+          <h2 id="practice-answer-title" className="rounded-t-2xl border border-[#45d0d2] py-1.5 text-center text-base font-semibold">
+            Answer
+          </h2>
+          <p className="whitespace-pre-wrap break-words rounded-b-2xl border border-t-0 border-neutral-200 px-4 py-5 text-base leading-relaxed sm:px-6">
+            {answerText}
+          </p>
+        </section>
+      )}
 
       {/* Row 3: Scoring Info & Headset Tip */}
       <div className="space-y-1.5 text-[11px] text-slate-500 pt-1 relative">

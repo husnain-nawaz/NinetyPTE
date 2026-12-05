@@ -565,7 +565,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             attemptNumber={attemptNumber}
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
-            showAnswer={showAnswer}
+            showAnswer={showAnswer && taskMeta.slug !== 'repeat-sentence'}
             onLookupWord={setDictionaryWord}
             recorderState={recorderState}
             prepSecondsLeft={prepSecondsLeft}
@@ -610,6 +610,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           isSubmitting={isSubmitting}
           submitDisabled={recorderState === 'starting'}
           canShowAnswer={canShowAnswer}
+          answerText={taskMeta.slug === 'repeat-sentence'
+            ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText
+            : ''}
           showAnswer={showAnswer}
           onSubmit={handleSubmitAttempt}
           onRedo={() => resetInputsForNewQuestion(null)}
