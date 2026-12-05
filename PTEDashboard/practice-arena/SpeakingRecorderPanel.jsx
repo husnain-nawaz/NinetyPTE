@@ -364,15 +364,21 @@ export default function SpeakingRecorderPanel({
               Recording will start soon
             </p>
           )}
-          <div className="flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6">
-          <button type="button" onClick={toggleRecording} disabled={isStopping}
-            className="self-center text-lg font-semibold disabled:cursor-wait sm:text-xl cursor-pointer">
-            {isStopping ? statusLabel : isRecordingActive ? 'Click to Stop' : 'Click to Start'}
-          </button>
+          <div className="relative flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6">
+          {isRecordingActive || isStopping ? (
+            <button type="button" onClick={onStopRecording} disabled={isStarting || isStopping}
+              className="self-center cursor-pointer text-lg font-semibold disabled:cursor-wait sm:text-xl">
+              {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
+            </button>
+          ) : (
+            <span className="self-center text-lg font-semibold sm:text-xl">Click to Start</span>
+          )}
           <div className="flex items-center gap-3 sm:gap-5">
-            <button type="button" onClick={toggleRecording} disabled={isStopping}
+            <button type="button" onClick={toggleRecording} disabled={isStarting || isStopping}
               aria-label={isRecordingActive ? 'Stop recording' : 'Start recording'}
-              className="flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#ef945d] text-white sm:size-14">
+              className={`flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#ef945d] text-white disabled:cursor-wait sm:size-14 ${
+                !isRecordingActive && !isStopping ? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2' : ''
+              }`}>
               {isRecordingActive ? <Square className="size-5 fill-current" /> : <Mic className="size-7" />}
             </button>
             <div className="min-w-0 flex-1 space-y-2">
