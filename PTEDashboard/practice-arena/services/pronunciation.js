@@ -1,27 +1,55 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
 
 export const VOICE_OPTIONS = [
-  { id: 'female-in', label: 'Female (IN)', lang: 'en-IN', name: 'Neerja' },
-  { id: 'male-au', label: 'Male (AU)', lang: 'en-AU', name: 'William' },
+  { id: 'female-uk', label: 'Female (UK)', lang: 'en-GB', name: 'Sonia' },
+  { id: 'male-uk', label: 'Male (UK)', lang: 'en-GB', name: 'Ryan' },
+  { id: 'female-us', label: 'Female (US)', lang: 'en-US', name: 'Jenny' },
   { id: 'male-us', label: 'Male (US)', lang: 'en-US', name: 'Guy' },
+  { id: 'female-au', label: 'Female (AU)', lang: 'en-AU', name: 'Natasha' },
+  { id: 'male-au', label: 'Male (AU)', lang: 'en-AU', name: 'William' },
+  { id: 'female-in', label: 'Female (IN)', lang: 'en-IN', name: 'Neerja' },
+  { id: 'male-in', label: 'Male (IN)', lang: 'en-IN', name: 'Prabhat' },
 ];
 
-export function availableAccents(cloudIds = []) {
+const MALE_VOICE_NAMES =
+  /\b(male|guy|ryan|william|prabhat|david|mark|alex|tom|evan|nathan|aaron|christopher|andrew|brian|joey|matthew|george|daniel|oliver|james|gordon|rishi)\b/i;
+
+const FEMALE_VOICE_NAMES =
+  /\b(female|sonia|jenny|natasha|neerja|libby|aria|ava|zira|samantha|hazel|susan|catherine|karen|veena|heera)\b/i;
+
+function matchLocalVoice(option) {
   const voices = window.speechSynthesis?.getVoices() || [];
-  return VOICE_OPTIONS.flatMap(option => {
-    const regional = voices.filter(v => v.lang.replaceAll('_', '-').toLowerCase() === option.lang.toLowerCase());
-    const natural = regional.filter(v => /natural|neural|premium|enhanced/i.test(v.name) ||
-      (!v.localService && /google|microsoft/i.test(v.name)));
-    // Web Speech exposes names and locales, but has no standard gender field.
-    const maleNames = option.id === 'male-au'
-      ? /\b(male|william|james|gordon|duncan|darren|ken|neil|tim)\b/i
-      : /\b(male|guy|david|mark|alex|tom|evan|nathan|aaron|christopher|andrew|brian|joey|matthew)\b/i;
-    const isMale = option.id.startsWith('male-');
-    const candidates = isMale ? natural.filter(v => maleNames.test(v.name)) : natural;
-    const named = candidates.find(v => v.name.toLowerCase().includes(option.name.toLowerCase()));
-    if (named) return [{ ...option, deviceVoice: named }];
-    if (cloudIds.includes(option.id)) return [{ ...option, cloud: true }];
-    const deviceVoice = candidates[0] || (isMale && regional.find(v => maleNames.test(v.name)));
+  const regional = voices.filter(
+    (v) => v.lang.replaceAll('_', '-').toLowerCase() === option.lang.toLowerCase()
+  );
+  const natural = regional.filter(
+    (v) =>
+      /natural|neural|premium|enhanced/i.test(v.name) ||
+      (!v.localService && /google|microsoft/i.test(v.name))
+  );
+  const isMale = option.id.startsWith('male-');
+  const genderPattern = isMale ? MALE_VOICE_NAMES : FEMALE_VOICE_NAMES;
+  const pool = natural.length ? natural : regional;
+  const gendered = pool.filter((v) => genderPattern.test(v.name));
+  return (
+    gendered.find((v) => v.name.toLowerCase().includes(option.name.toLowerCase())) ||
+    gendered[0] ||
+    pool.find((v) => v.name.toLowerCase().includes(option.name.toLowerCase())) ||
+    natural[0] ||
+    null
+  );
+}
+
+/**
+ * Resolves playable accents, always prioritizing natural neural cloud voices over robotic OS speech.
+ */
+export function availableAccents(cloudIds = []) {
+  const cloudSet = new Set(cloudIds);
+  return VOICE_OPTIONS.flatMap((option) => {
+    const deviceVoice = matchLocalVoice(option);
+    if (cloudSet.has(option.id)) {
+      return [{ ...option, cloud: true, ...(deviceVoice ? { deviceVoice } : {}) }];
+    }
     return deviceVoice ? [{ ...option, deviceVoice }] : [];
   });
 }
@@ -29,6 +57,7 @@ export function availableAccents(cloudIds = []) {
 let selected = VOICE_OPTIONS[0];
 let stopActive;
 let retryCloudAt = 0;
+
 export function stopPronunciation() {
   stopActive?.();
 }
@@ -44,7 +73,7 @@ export function speakWord(text, option = selected, volume = 1, onFinish, onStart
 
 export function speakScoreWord(token) {
   const word = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-  if (word) return playPronunciation(word, selected, 1, undefined, true);
+  if (word) return playPronunciation(word, selected, 1, undefined, false);
 }
 
 function playPronunciation(text, option, volume, onFinish, preferDevice, onStart) {
@@ -53,6 +82,7 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
   let audio;
   let url;
   let utterance;
+
   function stop(failed = false) {
     if (request.signal.aborted) return;
     request.abort();
@@ -64,21 +94,28 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
     if (url) URL.revokeObjectURL(url);
     if (utterance) {
       utterance.onstart = utterance.onend = utterance.onerror = null;
-      window.speechSynthesis.cancel();
+      window.speechSynthesis?.cancel();
     }
     onFinish?.(failed === true);
   }
   stopActive = stop;
+
   async function play() {
     try {
-      if (!option.deviceVoice && (option.cloud || !(preferDevice && window.speechSynthesis && window.SpeechSynthesisUtterance)) && Date.now() >= retryCloudAt) {
+      if (Date.now() >= retryCloudAt) {
         const token = getAuthToken();
         const res = await fetch('/api/practice/pronunciation', {
-          method: 'POST', credentials: 'include', signal: request.signal,
-          headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+          method: 'POST',
+          credentials: 'include',
+          signal: request.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token && { Authorization: `Bearer ${token}` }),
+          },
           body: JSON.stringify({ text, voice: option.id }),
         });
-        if (res.status === 503) retryCloudAt = Date.now() + 60000;
+
+        if (res.status === 503) retryCloudAt = Date.now() + 15000;
         if (res.ok && res.headers.get('Content-Type')?.startsWith('audio/')) {
           const blob = await res.blob();
           if (request.signal.aborted) return;
@@ -87,22 +124,24 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
           audio.volume = volume;
           audio.onplaying = onStart || null;
           audio.onended = stop;
-          await audio.play();
           audio.onerror = () => stop(true);
+          await audio.play();
           return;
         }
       }
     } catch {
-      // Network or playback failure: use the device's closest regional voice.
+      // Transient cloud failure: fall back to natural local device voice if available.
     }
+
     if (request.signal.aborted) return;
-    if (option.cloud) return stop(true);
     const synth = window.speechSynthesis;
-    if (!synth) return stop(true);
-    const voices = synth.getVoices().filter(v => v.lang.replaceAll('_', '-').toLowerCase() === option.lang.toLowerCase());
+    const localVoice = option.deviceVoice || matchLocalVoice(option);
+    if (!synth || (!localVoice && !synth.getVoices().length)) {
+      return stop(true);
+    }
+
     utterance = new SpeechSynthesisUtterance(text);
-    utterance.voice = option.deviceVoice || voices.find(v => v.name.includes(option.name)) ||
-      voices.find(v => /natural|neural|premium|enhanced/i.test(v.name)) || voices[0] || null;
+    utterance.voice = localVoice;
     utterance.lang = option.lang;
     utterance.volume = volume;
     utterance.onstart = onStart || null;
@@ -110,6 +149,7 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
     utterance.onerror = () => stop(true);
     synth.speak(utterance);
   }
+
   play().catch(() => stop(true));
   return stop;
 }

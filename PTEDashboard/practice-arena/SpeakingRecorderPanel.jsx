@@ -291,7 +291,7 @@ export default function SpeakingRecorderPanel({
               </button>
 
               {voiceMenuOpen && (
-                <div className="absolute right-0 top-9 z-30 w-36 rounded-xl border border-slate-100 bg-white py-1 shadow-xl text-xs">
+                <div className="absolute right-0 top-9 z-30 w-40 max-h-64 overflow-y-auto rounded-xl border border-slate-100 bg-white py-1 shadow-xl text-xs">
                   {VOICE_OPTIONS.map((entry) => {
                     const opt = voiceOptions.find(voice => voice.id === entry.id);
                     const active = opt && opt.id === selectedVoice?.id;
