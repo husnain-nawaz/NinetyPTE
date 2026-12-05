@@ -11,7 +11,13 @@ import {
 } from 'lucide-react';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 
-import { selectedAccent, selectAccent, speakWord, availableAccents, VOICE_OPTIONS } from './services/pronunciation';
+import {
+  selectedAccent,
+  selectAccent,
+  speakWord,
+  availableAccents,
+  warmPronunciation,
+} from './services/pronunciation';
 
 function formatTimer(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '00:00';
@@ -102,6 +108,19 @@ export default function SpeakingRecorderPanel({
   useEffect(() => {
     if (selectedVoice) selectAccent(selectedVoice);
   }, [selectedVoice]);
+
+  // Pre-warm the selected neural voice so clicking Play starts speaking right away.
+  useEffect(() => {
+    if (!promptContent || !selectedVoice?.cloud) return undefined;
+    const request = new AbortController();
+    const timer = setTimeout(() => {
+      warmPronunciation(promptContent, selectedVoice, request.signal);
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      request.abort();
+    };
+  }, [promptContent, selectedVoice]);
 
   useEffect(() => {
     if (recorderState === 'starting') promptAudioElRef.current?.pause();
@@ -292,32 +311,34 @@ export default function SpeakingRecorderPanel({
 
               {voiceMenuOpen && (
                 <div className="absolute right-0 top-9 z-30 w-40 max-h-64 overflow-y-auto rounded-xl border border-slate-100 bg-white py-1 shadow-xl text-xs">
-                  {VOICE_OPTIONS.map((entry) => {
-                    const opt = voiceOptions.find(voice => voice.id === entry.id);
-                    const active = opt && opt.id === selectedVoice?.id;
-                    return (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        disabled={!opt}
-                        title={opt ? undefined : 'This voice is unavailable on this device'}
-                        onClick={() => {
-                          selectAccent(opt);
-                          setVoiceId(opt.id);
-                          setVoiceMenuOpen(false);
-                          startReading(opt);
-                        }}
-                        className={`block w-full px-3.5 py-2 text-left transition cursor-pointer disabled:cursor-default disabled:opacity-50 ${
-                          active
-                            ? 'bg-[#45d0c7] text-white font-bold'
-                            : 'text-slate-700 hover:bg-slate-50 font-medium'
-                        }`}
-                      >
-                        {entry.label}
-                        {!opt && <span className="block text-[10px]">Unavailable</span>}
-                      </button>
-                    );
-                  })}
+                  {voiceOptions.length === 0 ? (
+                    <span className="block px-3.5 py-2 text-[11px] text-slate-400">
+                      Loading voices...
+                    </span>
+                  ) : (
+                    voiceOptions.map((opt) => {
+                      const active = opt.id === selectedVoice?.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            selectAccent(opt);
+                            setVoiceId(opt.id);
+                            setVoiceMenuOpen(false);
+                            startReading(opt);
+                          }}
+                          className={`block w-full px-3.5 py-2 text-left transition cursor-pointer ${
+                            active
+                              ? 'bg-[#45d0c7] text-white font-bold'
+                              : 'text-slate-700 hover:bg-slate-50 font-medium'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               )}
             </div>

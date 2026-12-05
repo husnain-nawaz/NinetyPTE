@@ -1,14 +1,14 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
 
 export const VOICE_OPTIONS = [
-  { id: 'female-uk', label: 'Female (UK)', lang: 'en-GB', name: 'Sonia' },
-  { id: 'male-uk', label: 'Male (UK)', lang: 'en-GB', name: 'Ryan' },
-  { id: 'female-us', label: 'Female (US)', lang: 'en-US', name: 'Jenny' },
-  { id: 'male-us', label: 'Male (US)', lang: 'en-US', name: 'Guy' },
-  { id: 'female-au', label: 'Female (AU)', lang: 'en-AU', name: 'Natasha' },
-  { id: 'male-au', label: 'Male (AU)', lang: 'en-AU', name: 'William' },
-  { id: 'female-in', label: 'Female (IN)', lang: 'en-IN', name: 'Neerja' },
-  { id: 'male-in', label: 'Male (IN)', lang: 'en-IN', name: 'Prabhat' },
+  { id: 'female-uk', label: 'Female (UK)', lang: 'en-GB', name: 'Sonia', gender: 'Female' },
+  { id: 'male-uk', label: 'Male (UK)', lang: 'en-GB', name: 'Ryan', gender: 'Male' },
+  { id: 'female-us', label: 'Female (US)', lang: 'en-US', name: 'Jenny', gender: 'Female' },
+  { id: 'male-us', label: 'Male (US)', lang: 'en-US', name: 'Andrew', gender: 'Male' },
+  { id: 'female-au', label: 'Female (AU)', lang: 'en-AU', name: 'Natasha', gender: 'Female' },
+  { id: 'male-au', label: 'Male (AU)', lang: 'en-AU', name: 'William', gender: 'Male' },
+  { id: 'female-in', label: 'Female (IN)', lang: 'en-IN', name: 'Neerja', gender: 'Female' },
+  { id: 'male-in', label: 'Male (IN)', lang: 'en-IN', name: 'Prabhat', gender: 'Male' },
 ];
 
 const MALE_VOICE_NAMES =
@@ -17,36 +17,46 @@ const MALE_VOICE_NAMES =
 const FEMALE_VOICE_NAMES =
   /\b(female|sonia|jenny|natasha|neerja|libby|aria|ava|zira|samantha|hazel|susan|catherine|karen|veena|heera)\b/i;
 
-function matchLocalVoice(option) {
+function matchLocalVoice(option, usedUris) {
   const voices = window.speechSynthesis?.getVoices() || [];
   const regional = voices.filter(
-    (v) => v.lang.replaceAll('_', '-').toLowerCase() === option.lang.toLowerCase()
+    (v) =>
+      v.lang.replaceAll('_', '-').toLowerCase() === option.lang.toLowerCase() &&
+      !usedUris.has(v.voiceURI || v.name)
   );
   const natural = regional.filter(
     (v) =>
       /natural|neural|premium|enhanced/i.test(v.name) ||
       (!v.localService && /google|microsoft/i.test(v.name))
   );
-  const isMale = option.id.startsWith('male-');
-  const genderPattern = isMale ? MALE_VOICE_NAMES : FEMALE_VOICE_NAMES;
   const pool = natural.length ? natural : regional;
-  const gendered = pool.filter((v) => genderPattern.test(v.name));
-  return (
-    gendered.find((v) => v.name.toLowerCase().includes(option.name.toLowerCase())) ||
-    gendered[0] ||
-    pool.find((v) => v.name.toLowerCase().includes(option.name.toLowerCase())) ||
-    natural[0] ||
-    null
+  const isMale = option.gender === 'Male';
+  const strictGendered = pool.filter((v) =>
+    isMale
+      ? MALE_VOICE_NAMES.test(v.name) && !FEMALE_VOICE_NAMES.test(v.name)
+      : FEMALE_VOICE_NAMES.test(v.name) && !MALE_VOICE_NAMES.test(v.name)
   );
+  // Strict gender match ONLY: never pick an unknown/opposite-gender fallback voice.
+  const matched =
+    strictGendered.find((v) => v.name.toLowerCase().includes(option.name.toLowerCase())) ||
+    strictGendered[0] ||
+    null;
+
+  if (matched) {
+    usedUris.add(matched.voiceURI || matched.name);
+  }
+  return matched;
 }
 
 /**
- * Resolves playable accents, always prioritizing natural neural cloud voices over robotic OS speech.
+ * Returns only verified, non-duplicate accents where gender matches strictly.
  */
 export function availableAccents(cloudIds = []) {
   const cloudSet = new Set(cloudIds);
+  const usedUris = new Set();
+
   return VOICE_OPTIONS.flatMap((option) => {
-    const deviceVoice = matchLocalVoice(option);
+    const deviceVoice = matchLocalVoice(option, usedUris);
     if (cloudSet.has(option.id)) {
       return [{ ...option, cloud: true, ...(deviceVoice ? { deviceVoice } : {}) }];
     }
@@ -56,7 +66,6 @@ export function availableAccents(cloudIds = []) {
 
 let selected = VOICE_OPTIONS[0];
 let stopActive;
-let retryCloudAt = 0;
 
 export function stopPronunciation() {
   stopActive?.();
@@ -64,23 +73,42 @@ export function stopPronunciation() {
 
 export const selectedAccent = () => selected;
 export function selectAccent(option) {
-  selected = option;
+  if (option) selected = option;
+}
+
+/**
+ * Warms server-side neural TTS audio cache in the background for instant Play response.
+ */
+export async function warmPronunciation(text, option = selected, signal) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed || !option?.cloud || trimmed.length > 2500) return;
+  const token = getAuthToken();
+  await fetch('/api/practice/pronunciation/warm', {
+    method: 'POST',
+    credentials: 'include',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    body: JSON.stringify({ text: trimmed, voice: option.id }),
+  }).catch(() => {});
 }
 
 export function speakWord(text, option = selected, volume = 1, onFinish, onStart) {
-  return playPronunciation(text, option, volume, onFinish, false, onStart);
+  return playPronunciation(text, option, volume, onFinish, onStart);
 }
 
 export function speakScoreWord(token) {
   const word = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-  if (word) return playPronunciation(word, selected, 1, undefined, false);
+  if (word) return playPronunciation(word, selected, 1);
 }
 
-function playPronunciation(text, option, volume, onFinish, preferDevice, onStart) {
+function playPronunciation(text, option, volume, onFinish, onStart) {
   stopActive?.();
   const request = new AbortController();
   let audio;
-  let url;
+  let blobUrl;
   let utterance;
 
   function stop(failed = false) {
@@ -88,10 +116,11 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
     request.abort();
     stopActive = undefined;
     if (audio) {
-      audio.onplaying = null;
+      audio.onplaying = audio.onended = audio.onerror = null;
       audio.pause();
+      audio.src = '';
     }
-    if (url) URL.revokeObjectURL(url);
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
     if (utterance) {
       utterance.onstart = utterance.onend = utterance.onerror = null;
       window.speechSynthesis?.cancel();
@@ -100,9 +129,52 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
   }
   stopActive = stop;
 
+  function playLocalFallbackIfStrictGenderMatch() {
+    if (request.signal.aborted) return;
+    const localVoice = option.deviceVoice;
+    const synth = window.speechSynthesis;
+    // Never speak without a strict same-gender voice (prevents Male playing Female default OS voice).
+    if (!synth || !localVoice) {
+      return stop(true);
+    }
+    utterance = new SpeechSynthesisUtterance(text);
+    utterance.voice = localVoice;
+    utterance.lang = option.lang;
+    utterance.volume = volume;
+    utterance.onstart = onStart || null;
+    utterance.onend = () => stop(false);
+    utterance.onerror = () => stop(true);
+    synth.speak(utterance);
+  }
+
   async function play() {
-    try {
-      if (Date.now() >= retryCloudAt) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return stop(true);
+
+    // Fast path: direct streaming GET <audio> URL starts playing on the first arriving MP3 frame.
+    if (option.cloud !== false && trimmed.length <= 1500) {
+      const streamUrl = `/api/practice/pronunciation?voice=${encodeURIComponent(option.id)}&text=${encodeURIComponent(trimmed)}`;
+      audio = new Audio(streamUrl);
+      audio.volume = volume;
+      audio.onplaying = onStart || null;
+      audio.onended = () => stop(false);
+      audio.onerror = () => {
+        if (!request.signal.aborted) {
+          audio = null;
+          playLocalFallbackIfStrictGenderMatch();
+        }
+      };
+      try {
+        await audio.play();
+        return;
+      } catch {
+        audio = null;
+      }
+    }
+
+    // Long text fallback via POST buffer
+    if (option.cloud !== false && trimmed.length <= 2500) {
+      try {
         const token = getAuthToken();
         const res = await fetch('/api/practice/pronunciation', {
           method: 'POST',
@@ -112,42 +184,26 @@ function playPronunciation(text, option, volume, onFinish, preferDevice, onStart
             'Content-Type': 'application/json',
             ...(token && { Authorization: `Bearer ${token}` }),
           },
-          body: JSON.stringify({ text, voice: option.id }),
+          body: JSON.stringify({ text: trimmed, voice: option.id }),
         });
-
-        if (res.status === 503) retryCloudAt = Date.now() + 15000;
         if (res.ok && res.headers.get('Content-Type')?.startsWith('audio/')) {
           const blob = await res.blob();
           if (request.signal.aborted) return;
-          url = URL.createObjectURL(blob);
-          audio = new Audio(url);
+          blobUrl = URL.createObjectURL(blob);
+          audio = new Audio(blobUrl);
           audio.volume = volume;
           audio.onplaying = onStart || null;
-          audio.onended = stop;
+          audio.onended = () => stop(false);
           audio.onerror = () => stop(true);
           await audio.play();
           return;
         }
+      } catch {
+        // Fall through to strict local match
       }
-    } catch {
-      // Transient cloud failure: fall back to natural local device voice if available.
     }
 
-    if (request.signal.aborted) return;
-    const synth = window.speechSynthesis;
-    const localVoice = option.deviceVoice || matchLocalVoice(option);
-    if (!synth || (!localVoice && !synth.getVoices().length)) {
-      return stop(true);
-    }
-
-    utterance = new SpeechSynthesisUtterance(text);
-    utterance.voice = localVoice;
-    utterance.lang = option.lang;
-    utterance.volume = volume;
-    utterance.onstart = onStart || null;
-    utterance.onend = stop;
-    utterance.onerror = () => stop(true);
-    synth.speak(utterance);
+    playLocalFallbackIfStrictGenderMatch();
   }
 
   play().catch(() => stop(true));

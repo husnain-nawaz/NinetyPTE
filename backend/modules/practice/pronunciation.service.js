@@ -1,25 +1,38 @@
+import dns from 'node:dns';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
-const TTS_CACHE_MAX_SIZE = 200;
+// Avoid slow IPv6 CDN hangs on Windows/Node sockets
+dns.setDefaultResultOrder('ipv4first');
+
+const TTS_CACHE_MAX_SIZE = 250;
 const TTS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-const TTS_TIMEOUT_MS = 15000;
+const TTS_TIMEOUT_MS = 10000;
+const VOICE_FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
 
 /**
- * Natural Microsoft Neural voices covering Male & Female across UK, US, AU, and IN accents.
- * Works free via Edge Read Aloud neural TTS without paid API keys, or via Azure Speech if configured.
+ * Curated Microsoft Neural voice actors (distinct voice per locale + gender).
+ * `edgeSupported: false` is reserved for voices deprecated on free Edge TTS that still work via Azure Speech.
  */
 export const NEURAL_VOICE_MAP = new Map([
-  ['female-uk', { name: 'en-GB-SoniaNeural', lang: 'en-GB' }],
-  ['male-uk', { name: 'en-GB-RyanNeural', lang: 'en-GB' }],
-  ['female-us', { name: 'en-US-JennyNeural', lang: 'en-US' }],
-  ['male-us', { name: 'en-US-GuyNeural', lang: 'en-US' }],
-  ['female-au', { name: 'en-AU-NatashaNeural', lang: 'en-AU' }],
-  ['male-au', { name: 'en-AU-WilliamNeural', lang: 'en-AU' }],
-  ['female-in', { name: 'en-IN-NeerjaNeural', lang: 'en-IN' }],
-  ['male-in', { name: 'en-IN-PrabhatNeural', lang: 'en-IN' }],
+  ['female-uk', { name: 'en-GB-SoniaNeural', lang: 'en-GB', gender: 'Female', edgeSupported: true }],
+  ['male-uk', { name: 'en-GB-RyanNeural', lang: 'en-GB', gender: 'Male', edgeSupported: true }],
+  ['female-us', { name: 'en-US-JennyNeural', lang: 'en-US', gender: 'Female', edgeSupported: true }],
+  ['male-us', { name: 'en-US-AndrewNeural', lang: 'en-US', gender: 'Male', edgeSupported: true }],
+  ['female-au', { name: 'en-AU-NatashaNeural', lang: 'en-AU', gender: 'Female', edgeSupported: true }],
+  ['male-au', { name: 'en-AU-WilliamNeural', lang: 'en-AU', gender: 'Male', edgeSupported: false }],
+  ['female-in', { name: 'en-IN-NeerjaNeural', lang: 'en-IN', gender: 'Female', edgeSupported: true }],
+  ['male-in', { name: 'en-IN-PrabhatNeural', lang: 'en-IN', gender: 'Male', edgeSupported: true }],
 ]);
 
 const audioCache = new Map();
+const inFlightSyntheses = new Map();
+const temporarilyFailedVoices = new Map();
+
+function hasAzureConfigured() {
+  const region = process.env.AZURE_SPEECH_REGION;
+  const key = process.env.AZURE_SPEECH_KEY;
+  return Boolean(key && region && /^[a-z0-9]+$/.test(region));
+}
 
 function getCachedAudio(cacheKey) {
   const hit = audioCache.get(cacheKey);
@@ -32,6 +45,7 @@ function getCachedAudio(cacheKey) {
 }
 
 function setCachedAudio(cacheKey, buffer) {
+  if (!buffer || buffer.length === 0) return;
   if (audioCache.size >= TTS_CACHE_MAX_SIZE) {
     const oldestKey = audioCache.keys().next().value;
     if (oldestKey !== undefined) audioCache.delete(oldestKey);
@@ -42,14 +56,33 @@ function setCachedAudio(cacheKey, buffer) {
   });
 }
 
+function markVoiceFailed(voiceId) {
+  temporarilyFailedVoices.set(voiceId, Date.now() + VOICE_FAILURE_COOLDOWN_MS);
+}
+
+function clearVoiceFailed(voiceId) {
+  temporarilyFailedVoices.delete(voiceId);
+}
+
 export function listAvailableNeuralVoiceIds() {
-  return [...NEURAL_VOICE_MAP.keys()];
+  const azureActive = hasAzureConfigured();
+  const now = Date.now();
+  const ids = [];
+
+  for (const [id, info] of NEURAL_VOICE_MAP.entries()) {
+    if (!azureActive && !info.edgeSupported) continue;
+    const failedUntil = temporarilyFailedVoices.get(id) || 0;
+    if (!azureActive && failedUntil > now) continue;
+    ids.push(id);
+  }
+
+  return ids;
 }
 
 async function synthesizeWithAzureIfConfigured(text, voiceInfo) {
+  if (!hasAzureConfigured()) return null;
   const region = process.env.AZURE_SPEECH_REGION;
   const key = process.env.AZURE_SPEECH_KEY;
-  if (!key || !region || !/^[a-z0-9]+$/.test(region)) return null;
 
   const escaped = text
     .replaceAll('&', '&amp;')
@@ -65,7 +98,7 @@ async function synthesizeWithAzureIfConfigured(text, voiceInfo) {
       'User-Agent': 'NinetyPTE',
     },
     body: `<speak version="1.0" xml:lang="${voiceInfo.lang}"><voice name="${voiceInfo.name}">${escaped}</voice></speak>`,
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(8000),
   });
 
   if (!response.ok) return null;
@@ -73,7 +106,7 @@ async function synthesizeWithAzureIfConfigured(text, voiceInfo) {
   return buf.length > 0 ? buf : null;
 }
 
-async function synthesizeOnceWithEdgeTts(text, voiceName, clientSignal) {
+async function streamOnceWithEdgeTts(text, voiceName, clientSignal, onChunk) {
   const tts = new MsEdgeTTS();
   let timer = null;
 
@@ -83,11 +116,13 @@ async function synthesizeOnceWithEdgeTts(text, voiceName, clientSignal) {
 
     const chunks = [];
     const readPromise = (async () => {
-      for await (const chunk of audioStream) {
+      for await (const rawChunk of audioStream) {
         if (clientSignal?.aborted) {
           throw new Error('TTS request aborted by client.');
         }
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+        chunks.push(chunk);
+        onChunk?.(chunk);
       }
       return Buffer.concat(chunks);
     })();
@@ -112,7 +147,7 @@ async function synthesizeOnceWithEdgeTts(text, voiceName, clientSignal) {
 }
 
 /**
- * Generates realistic human neural speech (MP3 Buffer) for the requested voice & text.
+ * Buffers neural speech for `voiceId` + `text` with deduplication across concurrent requests.
  */
 export async function synthesizeNeuralSpeech(text, voiceId, clientSignal) {
   const voiceInfo = NEURAL_VOICE_MAP.get(voiceId);
@@ -125,25 +160,116 @@ export async function synthesizeNeuralSpeech(text, voiceId, clientSignal) {
   const cached = getCachedAudio(cacheKey);
   if (cached) return cached;
 
+  const existingPromise = inFlightSyntheses.get(cacheKey);
+  if (existingPromise) return existingPromise;
+
+  const task = (async () => {
+    const azureBuffer = await synthesizeWithAzureIfConfigured(trimmed, voiceInfo).catch(() => null);
+    if (azureBuffer) {
+      setCachedAudio(cacheKey, azureBuffer);
+      return azureBuffer;
+    }
+
+    if (!voiceInfo.edgeSupported) {
+      return null;
+    }
+
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (clientSignal?.aborted) throw new Error('TTS request aborted.');
+      try {
+        const buffer = await streamOnceWithEdgeTts(trimmed, voiceInfo.name, clientSignal);
+        clearVoiceFailed(voiceId);
+        setCachedAudio(cacheKey, buffer);
+        return buffer;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    markVoiceFailed(voiceId);
+    throw lastError || new Error('Neural speech synthesis failed.');
+  })().finally(() => {
+    inFlightSyntheses.delete(cacheKey);
+  });
+
+  inFlightSyntheses.set(cacheKey, task);
+  return task;
+}
+
+/**
+ * Progressively streams MP3 chunks straight to Express `res` as soon as the first frame arrives.
+ */
+export async function streamNeuralSpeechToResponse(text, voiceId, res, clientSignal) {
+  const voiceInfo = NEURAL_VOICE_MAP.get(voiceId);
+  if (!voiceInfo) return false;
+
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return false;
+
+  const cacheKey = `${voiceId}::${trimmed}`;
+  const cached = getCachedAudio(cacheKey);
+  if (cached) {
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Length', String(cached.length));
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.end(cached);
+    return true;
+  }
+
+  const inFlight = inFlightSyntheses.get(cacheKey);
+  if (inFlight) {
+    const buffer = await inFlight.catch(() => null);
+    if (!buffer || res.writableEnded) return false;
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.end(buffer);
+    return true;
+  }
+
   const azureBuffer = await synthesizeWithAzureIfConfigured(trimmed, voiceInfo).catch(() => null);
   if (azureBuffer) {
     setCachedAudio(cacheKey, azureBuffer);
-    return azureBuffer;
+    if (!res.writableEnded) {
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Length', String(azureBuffer.length));
+      res.end(azureBuffer);
+    }
+    return true;
   }
 
+  if (!voiceInfo.edgeSupported) return false;
+
+  let headersSent = false;
   let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (clientSignal?.aborted) {
-      throw new Error('TTS request aborted.');
-    }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (clientSignal?.aborted || res.writableEnded) return false;
+    let wroteChunk = false;
     try {
-      const buffer = await synthesizeOnceWithEdgeTts(trimmed, voiceInfo.name, clientSignal);
-      setCachedAudio(cacheKey, buffer);
-      return buffer;
+      const fullBuffer = await streamOnceWithEdgeTts(trimmed, voiceInfo.name, clientSignal, (chunk) => {
+        if (res.writableEnded || clientSignal?.aborted) return;
+        if (!headersSent) {
+          headersSent = true;
+          res.status(200);
+          res.setHeader('Content-Type', 'audio/mpeg');
+          res.setHeader('Cache-Control', 'private, max-age=3600');
+        }
+        wroteChunk = true;
+        res.write(chunk);
+      });
+      clearVoiceFailed(voiceId);
+      setCachedAudio(cacheKey, fullBuffer);
+      if (!res.writableEnded) res.end();
+      return true;
     } catch (err) {
       lastError = err;
+      if (wroteChunk) {
+        if (!res.writableEnded) res.end();
+        return true;
+      }
     }
   }
 
-  throw lastError || new Error('Neural speech synthesis failed.');
+  markVoiceFailed(voiceId);
+  throw lastError || new Error('Neural speech stream failed.');
 }

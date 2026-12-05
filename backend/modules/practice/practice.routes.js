@@ -5,6 +5,7 @@ import { lookupDictionaryEntry } from './dictionary.service.js';
 import {
   listAvailableNeuralVoiceIds,
   NEURAL_VOICE_MAP,
+  streamNeuralSpeechToResponse,
   synthesizeNeuralSpeech,
 } from './pronunciation.service.js';
 import {
@@ -20,6 +21,40 @@ const practiceRouter = Router();
 practiceRouter.get('/pronunciation/voices', (_req, res) => {
   res.json({ voices: listAvailableNeuralVoiceIds() });
 });
+
+practiceRouter.get('/pronunciation', asyncHandler(async (req, res) => {
+  const voice = String(req.query.voice || '').trim();
+  const text = String(req.query.text || '').trim();
+  if (!NEURAL_VOICE_MAP.has(voice) || !text || text.length > 2500) {
+    return sendError(res, 'Invalid pronunciation request.', 400);
+  }
+
+  const controller = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+
+  try {
+    const streamed = await streamNeuralSpeechToResponse(text, voice, res, controller.signal);
+    if (!streamed && !res.headersSent) {
+      return sendError(res, 'Speech service unavailable.', 503);
+    }
+  } catch {
+    if (!res.headersSent) {
+      return sendError(res, 'Speech service unavailable.', 503);
+    }
+    if (!res.writableEnded) res.end();
+  }
+}));
+
+practiceRouter.post('/pronunciation/warm', asyncHandler(async (req, res) => {
+  const { text, voice } = req.body || {};
+  if (!NEURAL_VOICE_MAP.has(voice) || typeof text !== 'string' || !text.trim() || text.length > 2500) {
+    return sendError(res, 'Invalid pronunciation request.', 400);
+  }
+  await synthesizeNeuralSpeech(text, voice).catch(() => null);
+  return sendSuccess(res, { cached: true }, 'Warmed pronunciation cache');
+}));
 
 practiceRouter.post('/pronunciation', asyncHandler(async (req, res) => {
   const { text, voice } = req.body || {};
