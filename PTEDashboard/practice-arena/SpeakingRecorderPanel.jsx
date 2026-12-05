@@ -19,6 +19,7 @@ import {
   resolveQuestionPromptAudioUrl,
   loadProfileVolumePct,
   saveProfileVolumePct,
+  pauseAllPageAudioPlayers,
 } from './services/pronunciation';
 
 function formatTimer(sec) {
@@ -125,7 +126,10 @@ export default function SpeakingRecorderPanel({
   }, [selectedVoice]);
 
   useEffect(() => {
-    if (recorderState === 'starting') stopReadingRef.current?.();
+    if (recorderState === 'starting') {
+      stopReadingRef.current?.();
+      pauseAllPageAudioPlayers();
+    }
   }, [recorderState]);
 
   useEffect(() => () => {

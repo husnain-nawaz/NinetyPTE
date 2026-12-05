@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { analyzeAudioBlobWaveform, REPEAT_SENTENCE_SECONDS } from '../../practice-arena/services/audioRecorder';
-import { loadProfileVolumePct, saveProfileVolumePct, speakWord } from '../../practice-arena/services/pronunciation';
+import {
+  loadProfileVolumePct,
+  pauseAllPageAudioPlayers,
+  saveProfileVolumePct,
+  speakWord,
+  stopPronunciation,
+} from '../../practice-arena/services/pronunciation';
 import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
 
 const SPEED_OPTIONS = ['0.5', '0.8', '1.0', '1.2', '1.5', '2.0'];
@@ -217,11 +223,21 @@ export default function AudioWaveformPlayer({
   }, [volumePct]);
 
   useEffect(() => {
+    const onPreempt = (event) => {
+      if (event.detail?.exceptElement === audioRef.current) return;
+      waitingToPlayRef.current = false;
+      stopPreviewRef.current?.();
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+      }
+    };
+    window.addEventListener('practice-audio-preempt', onPreempt);
     return () => {
+      window.removeEventListener('practice-audio-preempt', onPreempt);
       stopPreviewRef.current?.();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, []);
+  }, [audioRef]);
 
   // Legacy previews have no media clock. File playback follows native media events.
   useEffect(() => {
@@ -275,14 +291,17 @@ export default function AudioWaveformPlayer({
     onManualPlay?.();
     if (hasPlayableFile && audioRef.current) {
       const el = audioRef.current;
-      if (preparingClip) {
-        waitingToPlayRef.current = true;
-        return;
-      }
       if (playing) {
+        waitingToPlayRef.current = false;
         el.pause();
         setPlaying(false);
       } else {
+        stopPronunciation();
+        pauseAllPageAudioPlayers(el);
+        if (preparingClip) {
+          waitingToPlayRef.current = true;
+          return;
+        }
         if (el.ended || (effectiveTotalDuration > 0 && el.currentTime >= effectiveTotalDuration - 0.05)) {
           el.currentTime = 0;
           displayPosition(0);
@@ -304,6 +323,8 @@ export default function AudioWaveformPlayer({
       return;
     }
 
+    stopPronunciation();
+    pauseAllPageAudioPlayers();
     startPreviewSweep();
   };
 
@@ -399,9 +420,8 @@ export default function AudioWaveformPlayer({
           preload="auto"
           data-practice-recording=""
           onPlay={(event) => {
-            document.querySelectorAll('audio[data-practice-recording]').forEach((other) => {
-              if (other !== event.currentTarget && !other.paused) other.pause();
-            });
+            stopPronunciation();
+            pauseAllPageAudioPlayers(event.currentTarget);
             setPlaying(true);
             onPlayingChange?.(true);
           }}
@@ -458,7 +478,15 @@ export default function AudioWaveformPlayer({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={timedPlayback?.onStart || handleTogglePlay}
+            onClick={() => {
+              if (timedPlayback?.onStart) {
+                stopPronunciation();
+                pauseAllPageAudioPlayers();
+                timedPlayback.onStart();
+              } else {
+                handleTogglePlay();
+              }
+            }}
             disabled={playDisabled}
             aria-label={`${playing ? 'Pause' : 'Play'} ${audioLabel}`}
             className="size-8 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center shrink-0 transition cursor-pointer disabled:opacity-50"

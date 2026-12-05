@@ -101,6 +101,19 @@ export function availableAccents(cloudIds = []) {
 let selected = VOICE_OPTIONS[0];
 let stopActive;
 
+export function pauseAllPageAudioPlayers(exceptElement = null) {
+  if (typeof document !== 'undefined') {
+    document.querySelectorAll('audio[data-practice-recording]').forEach((audioEl) => {
+      if (audioEl !== exceptElement && !audioEl.paused) {
+        audioEl.pause();
+      }
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('practice-audio-preempt', { detail: { exceptElement } }));
+  }
+}
+
 export function stopPronunciation() {
   stopActive?.();
 }
@@ -176,6 +189,7 @@ export function resolveQuestionPromptAudioUrl(question, taskMeta) {
 }
 
 function playPronunciation(text, option, volume, onFinish, onStart) {
+  pauseAllPageAudioPlayers();
   stopActive?.();
   const request = new AbortController();
   let audio;
