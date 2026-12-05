@@ -56,13 +56,6 @@ function encodePcmWav(audio, frames) {
   return new Blob([bytes], { type: 'audio/wav' });
 }
 
-// Use one display scale throughout a take. Cap the gain on quiet input and
-// leave the recording itself untouched.
-function displayPeak(peak) {
-  const signal = Math.max(0, Math.min(1, peak) - 0.001);
-  return (3 * signal) / (1 + 2 * signal);
-}
-
 export async function analyzeAudioBlobWaveform(blob, maxSeconds = Infinity, preparePlayback = false) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -74,24 +67,33 @@ export async function analyzeAudioBlobWaveform(blob, maxSeconds = Infinity, prep
       const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
       const frames = Math.min(decoded.length, Math.floor(maxSeconds * decoded.sampleRate));
       const count = Math.min(WAVEFORM_POINTS, frames);
-      const peaks = new Float32Array(count);
+      const envelope = new Float32Array(count);
       let globalPeak = 0;
       for (let ch = 0; ch < decoded.numberOfChannels; ch += 1) {
         const channel = decoded.getChannelData(ch);
         let start = 0;
         for (let i = 0; i < count; i += 1) {
           const end = Math.floor((i + 1) * frames / count);
-          let peak = peaks[i];
+          let peak = 0;
+          let energy = 0;
           for (let j = start; j < end; j += 1) {
             peak = Math.max(peak, Math.abs(channel[j]));
+            energy += channel[j] * channel[j];
           }
-          peaks[i] = peak;
+          const rms = Math.sqrt(energy / (end - start));
+          envelope[i] = Math.max(envelope[i], 0.65 * rms + 0.35 * peak);
           globalPeak = Math.max(globalPeak, peak);
           start = end;
         }
       }
 
-      const waveformBars = Array.from(peaks, peak => Number(displayPeak(peak).toFixed(4)));
+      // Scale the whole take together so syllables keep their relative heights.
+      // Limit amplification for quiet microphones and reserve room for brief peaks.
+      const sorted = envelope.slice().sort();
+      const reference = Math.max(0.18, sorted[Math.floor(count * 0.99)], globalPeak * 0.55);
+      const waveformBars = Array.from(envelope, level =>
+        Number(Math.min(1, Math.max(0, level - 0.001) * 0.85 / reference).toFixed(4))
+      );
       const isSilent = globalPeak < 0.012;
       const safeDuration =
         Number.isFinite(decoded.duration) && decoded.duration > 0

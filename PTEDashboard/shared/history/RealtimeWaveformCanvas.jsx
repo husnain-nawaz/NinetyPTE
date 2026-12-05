@@ -66,7 +66,7 @@ export default function RealtimeWaveformCanvas({
       ctx.fillStyle = '#c4c4c4';
       ctx.fillRect(0, mid, width, 1 / (window.devicePixelRatio || 1));
       // Keep each transient at its sample position, including short, quiet attacks.
-      const spikes = Math.min(count, Math.ceil(width / 2));
+      const spikes = Math.min(count, canvas.width);
       const peaks = [];
       for (let i = 0; i < spikes; i++) {
         const start = Math.floor(i * count / spikes);
@@ -84,7 +84,7 @@ export default function RealtimeWaveformCanvas({
           }
         }
         const rms = Math.sqrt(energy / (end - start));
-        peaks.push({ x: (peakIndex + 0.5) * width / count, height: (peak * 0.65 + rms * 0.35) * (mid - 4) });
+        peaks.push({ x: (peakIndex + 0.5) * width / count, height: (peak * 0.35 + rms * 0.65) * (mid - 4) });
       }
       ctx.beginPath();
       ctx.moveTo(0, mid);
