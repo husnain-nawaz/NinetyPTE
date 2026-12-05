@@ -35,9 +35,24 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
     transcriptText: item.transcriptText || '',
     audioUrl: item.audioUrl || '',
     imageUrl: item.imageUrl || '',
+    voiceAgent: item.modelAnswer?.voiceAgent || '',
     modelAnswer: item.modelAnswer || null,
     bookmarked: false,
   }));
+}
+
+/**
+ * Fetches active Super Admin Weekly Prediction questions across all tasks for a given track.
+ */
+export async function fetchPredictionQuestions({ track = 'academic', limit = 40 } = {}) {
+  const safeTrack = track === 'core' ? 'core' : 'academic';
+  const res = await fetch(
+    `/api/questions/${safeTrack}?predictionOnly=true&limit=${Math.min(Math.max(Number(limit) || 40, 1), 100)}`,
+    { credentials: 'include' }
+  );
+  if (!res.ok) return [];
+  const payload = await res.json().catch(() => null);
+  return Array.isArray(payload?.data) ? payload.data : [];
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowDown,
@@ -6,8 +6,10 @@ import {
   FileText,
   Info,
   Monitor,
+  Sparkles,
   X,
 } from 'lucide-react';
+import { fetchPredictionQuestions } from '../../practice-arena/services/practiceApi';
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
@@ -111,6 +113,22 @@ export default function StudyToolsShell({
   const isCoreMode = portalMode === 'core';
   const [showInfoTip, setShowInfoTip] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
+  const [dbPredictions, setDbPredictions] = useState([]);
+
+  useEffect(() => {
+    if (initialTab !== 'predictions') return undefined;
+    let active = true;
+    fetchPredictionQuestions({ track: isCoreMode ? 'core' : 'academic', limit: 40 })
+      .then((rows) => {
+        if (active) setDbPredictions(rows);
+      })
+      .catch(() => {
+        if (active) setDbPredictions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialTab, isCoreMode]);
 
   const activeTab = initialTab;
   const modalBullets = selectedResource
@@ -179,15 +197,58 @@ export default function StudyToolsShell({
           )}
 
           {activeTab === 'predictions' && (
-            <>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-800 mb-5">Predictions</h2>
-              <ResourceCardGrid
-                items={predictionFiles}
-                Icon={BarChart2}
-                iconRadiusClass="rounded-full"
-                onSelect={setSelectedResource}
-              />
-            </>
+            <div className="space-y-7">
+              {dbPredictions.length > 0 && (
+                <div>
+                  <div className="flex items-center gap-2 mb-3.5">
+                    <Sparkles className="w-4 h-4 text-[#eb8c44]" />
+                    <h2 className="text-base sm:text-lg font-extrabold text-slate-800">
+                      Latest Super Admin Prediction Questions ({dbPredictions.length})
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {dbPredictions.map((q) => (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `${isCoreMode ? '/v1/core/practice' : '/v1/practice'}/${q.skill}/${q.taskSlug}`,
+                            { state: { questionId: q.questionCode || String(q.id) } }
+                          )
+                        }
+                        className="rounded-xl border border-[#bceee9] bg-[#f6fcfc] hover:border-[#38c6bd] px-4 py-3 text-left flex items-center justify-between gap-3 transition cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-mono font-bold text-[#15a39b]">
+                              #{q.questionCode}
+                            </span>
+                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+                              {q.taskSlug.replaceAll('-', ' ')}
+                            </span>
+                          </div>
+                          <p className="text-xs sm:text-sm font-bold text-slate-800 truncate mt-0.5">
+                            {q.title}
+                          </p>
+                        </div>
+                        <span className="text-xs font-bold text-[#15a39b] shrink-0">Practice →</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-800 mb-5">Predictions</h2>
+                <ResourceCardGrid
+                  items={predictionFiles}
+                  Icon={BarChart2}
+                  iconRadiusClass="rounded-full"
+                  onSelect={setSelectedResource}
+                />
+              </div>
+            </div>
           )}
 
           {activeTab === 'grammar' && (

@@ -4,12 +4,11 @@ import {
   Info,
   Loader2,
   Mic,
-  Pause,
-  Play,
   Square,
   Volume2,
 } from 'lucide-react';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
+import AudioPromptPlayer from './AudioPromptPlayer';
 
 import {
   selectedAccent,
@@ -17,6 +16,7 @@ import {
   speakWord,
   availableAccents,
   warmPronunciation,
+  resolveQuestionPromptAudioUrl,
 } from './services/pronunciation';
 
 function formatTimer(sec) {
@@ -62,6 +62,7 @@ export default function SpeakingRecorderPanel({
   onLookupWord,
   onStartRecording,
   onStopRecording,
+  onPromptPlayingChange,
 }) {
   const [voiceOptions, setVoiceOptions] = useState(availableAccents);
   const [voiceId, setVoiceId] = useState(() => selectedAccent().id);
@@ -72,17 +73,12 @@ export default function SpeakingRecorderPanel({
   const reading = readingState === 'playing';
   const [audioPlaying, setAudioPlaying] = useState(false);
   const stopReadingRef = useRef(null);
-  const promptPlaying = activeQuestion.audioUrl ? audioPlaying : reading;
   const [volumePct, setVolumePct] = useState(85);
   const [difficultyInfoOpen, setDifficultyInfoOpen] = useState(false);
-  const promptAudioElRef = useRef(null);
   const promptContent = activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText;
-
-  useEffect(() => {
-    if (promptAudioElRef.current) {
-      promptAudioElRef.current.volume = volumePct / 100;
-    }
-  }, [volumePct]);
+  const resolvedPromptAudioUrl = taskMeta.hasAudioPrompt
+    ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
+    : '';
 
   useEffect(() => {
     const request = new AbortController();
@@ -91,13 +87,14 @@ export default function SpeakingRecorderPanel({
     window.speechSynthesis?.addEventListener('voiceschanged', refresh);
     refresh();
     fetch('/api/practice/pronunciation/voices', { signal: request.signal })
-      .then(res => res.ok ? res.json() : null)
-      .then(data => {
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
         if (!request.signal.aborted && Array.isArray(data?.voices)) {
           cloudIds = data.voices;
           refresh();
         }
-      }).catch(() => {});
+      })
+      .catch(() => {});
     return () => {
       request.abort();
       window.speechSynthesis?.removeEventListener('voiceschanged', refresh);
@@ -109,9 +106,13 @@ export default function SpeakingRecorderPanel({
     if (selectedVoice) selectAccent(selectedVoice);
   }, [selectedVoice]);
 
+  useEffect(() => {
+    if (recorderState === 'starting') stopReadingRef.current?.();
+  }, [recorderState]);
+
   // Pre-warm the selected neural voice so clicking Play starts speaking right away.
   useEffect(() => {
-    if (!promptContent || !selectedVoice?.cloud) return undefined;
+    if (!promptContent || !selectedVoice?.cloud || activeQuestion.audioUrl) return undefined;
     const request = new AbortController();
     const timer = setTimeout(() => {
       warmPronunciation(promptContent, selectedVoice, request.signal);
@@ -120,11 +121,7 @@ export default function SpeakingRecorderPanel({
       clearTimeout(timer);
       request.abort();
     };
-  }, [promptContent, selectedVoice]);
-
-  useEffect(() => {
-    if (recorderState === 'starting') promptAudioElRef.current?.pause();
-  }, [recorderState]);
+  }, [promptContent, selectedVoice, activeQuestion.audioUrl]);
 
   const stopReading = () => stopReadingRef.current?.();
 
@@ -132,7 +129,6 @@ export default function SpeakingRecorderPanel({
     if (!promptContent || !option) return;
     selectAccent(option);
     setVoiceError(false);
-    promptAudioElRef.current?.pause();
     stopReading();
     setReadingState('loading');
     stopReadingRef.current = speakWord(promptContent, option, volumePct / 100, failed => {
@@ -146,16 +142,6 @@ export default function SpeakingRecorderPanel({
     setVoiceMenuOpen(false);
     if (stopReadingRef.current) stopReading();
     else startReading();
-  };
-
-  const handleToggleUploadedPromptAudio = () => {
-    const audio = promptAudioElRef.current;
-    if (!audio) return toggleReading();
-    if (!audio.paused) audio.pause();
-    else {
-      if (stopReadingRef.current) stopReading();
-      audio.play().catch(() => setAudioPlaying(false));
-    }
   };
 
   const isRecording = recorderState === 'recording';
@@ -174,14 +160,22 @@ export default function SpeakingRecorderPanel({
 
   return (
     <div className="space-y-3.5">
-      {/* Meta Status Row: Countdown / Recording Status + Difficulty & Practiced Badges */}
+      {/* Meta Status Row: Playing / Countdown / Recording Status + Difficulty & Practiced Badges */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="font-semibold text-slate-600">
-          {recorderState === 'idle' ? (
-            <>
-              <span>Recording in </span>
-              <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
-            </>
+          {taskMeta.hasAudioPrompt && audioPlaying ? (
+            <span className="font-bold text-slate-800">Playing</span>
+          ) : recorderState === 'idle' ? (
+            taskMeta.hasAudioPrompt ? (
+              <span className="font-semibold text-slate-700">
+                Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
+              </span>
+            ) : (
+              <>
+                <span>Recording in </span>
+                <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
+              </>
+            )
           ) : (
             <span className="font-semibold text-slate-700">{statusLabel}</span>
           )}
@@ -191,7 +185,7 @@ export default function SpeakingRecorderPanel({
           <button
             type="button"
             onClick={() => setDifficultyInfoOpen((p) => !p)}
-            className="inline-flex items-center gap-1 rounded bg-[#fdf2e6] px-2.5 py-0.5 text-[11px] font-semibold text-[#e67e22] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded border border-[#f5c79e] bg-[#fdf4ec] px-2.5 py-0.5 text-[11px] font-semibold text-[#eb8c44] cursor-pointer"
           >
             <span>{activeQuestion.difficulty || 'Medium'}</span>
             <Info className="w-3 h-3" />
@@ -215,35 +209,19 @@ export default function SpeakingRecorderPanel({
         </div>
       </div>
 
-      {/* Audio / Image Prompt Extras when task requires them */}
+      {/* Audio / Image Prompt Extras matching Repeat Sentence horizontal teal+orange bar */}
       {taskMeta.hasAudioPrompt && (
-        <div className="rounded-xl border border-slate-200/90 bg-slate-50 px-4 py-3 flex items-center gap-3">
-          {activeQuestion.audioUrl && (
-            <audio
-              ref={promptAudioElRef}
-              src={activeQuestion.audioUrl}
-              onPlay={() => setAudioPlaying(true)}
-              onPause={() => setAudioPlaying(false)}
-              onEnded={() => setAudioPlaying(false)}
-              className="hidden"
-            />
-          )}
-          <button
-            type="button"
-            onClick={handleToggleUploadedPromptAudio}
-            aria-label={promptPlaying ? 'Pause prompt audio' : 'Play prompt audio'}
-            className="w-8 h-8 rounded-full bg-[#0d5488] hover:bg-[#093e66] text-white flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            {promptPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-          </button>
-          <span className="text-[11px] font-mono font-semibold text-slate-600 shrink-0">
-            {activeQuestion.audioUrl ? 'AUDIO' : 'TTS'}
-          </span>
-          <div className="h-1.5 flex-1 rounded-full bg-slate-200 overflow-hidden">
-            <div className={`h-full rounded-full bg-[#00b4c6] transition-all ${promptPlaying ? 'w-1/2' : 'w-0'}`} />
-          </div>
-          <Volume2 className="w-4 h-4 text-slate-400 shrink-0" />
-        </div>
+        <AudioPromptPlayer
+          audioSrc={resolvedPromptAudioUrl}
+          volumePct={volumePct}
+          onVolumeChange={setVolumePct}
+          pauseTrigger={recorderState === 'starting' || recorderState === 'recording'}
+          autoPlay={taskMeta.slug === 'repeat-sentence' || taskMeta.slug === 'answer-short-question'}
+          onPlayingChange={(nextPlaying) => {
+            setAudioPlaying(nextPlaying);
+            onPromptPlayingChange?.(nextPlaying);
+          }}
+        />
       )}
 
       {taskMeta.hasImagePrompt && (
@@ -358,7 +336,13 @@ export default function SpeakingRecorderPanel({
           onVolumeChange={setVolumePct}
         />
       ) : (
-        <div className="flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6">
+        <div className="space-y-1.5">
+          {taskMeta.hasAudioPrompt && recorderState === 'idle' && (
+            <p className="text-xs font-bold text-slate-700 dark:text-zinc-200">
+              Recording will start soon
+            </p>
+          )}
+          <div className="flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6">
           <button type="button" onClick={toggleRecording} disabled={isStarting || isStopping}
             className="self-center text-lg font-semibold disabled:cursor-wait sm:text-xl">
             {isStarting || isStopping ? statusLabel : isRecording ? 'Click to Stop' : 'Click to Start'}
@@ -383,6 +367,7 @@ export default function SpeakingRecorderPanel({
             </div>
             {isRecording && <MicrophoneMeter recorderRef={recorderRef} />}
           </div>
+        </div>
         </div>
       )}
     </div>

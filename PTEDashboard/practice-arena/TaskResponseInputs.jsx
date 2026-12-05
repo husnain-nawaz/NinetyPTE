@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Pause, Play, Volume2 } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import AudioPromptPlayer from './AudioPromptPlayer';
+import { resolveQuestionPromptAudioUrl } from './services/pronunciation';
 
 /**
  * Shared response widgets for non-speaking practice tasks (Writing editor, Reading MCQ,
@@ -21,12 +22,11 @@ export default function TaskResponseInputs({
   onChangeHighlightedWords,
   darkMode = false,
 }) {
-  const [audioPlaying, setAudioPlaying] = useState(false);
-  const [audioTimeSec, setAudioTimeSec] = useState(0);
-  const [audioDurationSec, setAudioDurationSec] = useState(0);
-  const audioRef = useRef(null);
-
+  const [promptVolumePct, setPromptVolumePct] = useState(85);
   const customAnswer = activeQuestion?.modelAnswer || {};
+  const resolvedListeningAudio = taskMeta.hasAudioPrompt
+    ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
+    : '';
   const effectiveMcqOptions = Array.isArray(customAnswer.mcqOptions)
     ? customAnswer.mcqOptions
     : taskMeta.mcqOptions;
@@ -41,47 +41,6 @@ export default function TaskResponseInputs({
     customAnswer.typedBlanksAnswers ||
     taskMeta.typedBlanksAnswers;
   const effectiveHIW = customAnswer.highlightIncorrectWords || taskMeta.highlightIncorrectWords;
-
-  const handleAudioToggle = () => {
-    if (activeQuestion?.audioUrl && audioRef.current) {
-      if (audioPlaying) {
-        audioRef.current.pause();
-        setAudioPlaying(false);
-      } else {
-        audioRef.current.play().catch(() => {});
-        setAudioPlaying(true);
-      }
-      return;
-    }
-
-    const next = !audioPlaying;
-    setAudioPlaying(next);
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        if (next) {
-          const textToSpeak =
-            activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText || '';
-          const utterance = new SpeechSynthesisUtterance(textToSpeak);
-          utterance.rate = 0.96;
-          utterance.onend = () => setAudioPlaying(false);
-          window.speechSynthesis.speak(utterance);
-        }
-      }
-    } catch {
-      // Ignore speech synthesis errors
-    }
-  };
-
-  const formattedAudioTime = `${String(Math.floor(audioTimeSec / 60)).padStart(2, '0')}:${String(
-    Math.floor(audioTimeSec % 60)
-  ).padStart(2, '0')}`;
-  const audioPct =
-    audioDurationSec > 0
-      ? Math.min(100, Math.round((audioTimeSec / audioDurationSec) * 100))
-      : audioPlaying
-        ? 45
-        : 0;
 
   const cardShellClass = darkMode
     ? 'rounded-2xl border border-zinc-600 bg-[#2a2a2a] p-5 sm:p-6 shadow-2xs space-y-5'
@@ -99,44 +58,11 @@ export default function TaskResponseInputs({
   return (
     <div className={cardShellClass}>
       {taskMeta.hasAudioPrompt && (
-        <div
-          className={`rounded-xl px-4 py-3 flex items-center gap-3 border ${
-            darkMode ? 'bg-[#232323] border-zinc-600' : 'bg-slate-50 border-slate-200/80'
-          }`}
-        >
-          {activeQuestion?.audioUrl && (
-            <audio
-              ref={audioRef}
-              src={activeQuestion.audioUrl}
-              onLoadedMetadata={(e) => setAudioDurationSec(e.currentTarget.duration || 0)}
-              onTimeUpdate={(e) => setAudioTimeSec(e.currentTarget.currentTime || 0)}
-              onEnded={() => setAudioPlaying(false)}
-              className="hidden"
-            />
-          )}
-          <button
-            type="button"
-            onClick={handleAudioToggle}
-            aria-label={audioPlaying ? 'Pause prompt audio' : 'Play prompt audio'}
-            className="w-8 h-8 rounded-full bg-[#0d5488] hover:bg-[#093e66] text-white flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            {audioPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-          </button>
-          <span
-            className={`text-[11px] font-mono font-semibold shrink-0 ${
-              darkMode ? 'text-zinc-300' : 'text-slate-600'
-            }`}
-          >
-            {formattedAudioTime}
-          </span>
-          <div className={`h-1.5 flex-1 rounded-full overflow-hidden ${darkMode ? 'bg-zinc-600' : 'bg-slate-200'}`}>
-            <div
-              className="h-full rounded-full bg-[#00b4c6] transition-all"
-              style={{ width: `${audioPct}%` }}
-            />
-          </div>
-          <Volume2 className={`w-4 h-4 shrink-0 ${darkMode ? 'text-zinc-400' : 'text-slate-400'}`} />
-        </div>
+        <AudioPromptPlayer
+          audioSrc={resolvedListeningAudio}
+          volumePct={promptVolumePct}
+          onVolumeChange={setPromptVolumePct}
+        />
       )}
 
       {(!taskMeta.hasAudioPrompt || showAnswer) && (

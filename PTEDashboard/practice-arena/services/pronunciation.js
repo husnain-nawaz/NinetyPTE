@@ -104,6 +104,43 @@ export function speakScoreWord(token) {
   if (word) return playPronunciation(word, selected, 1);
 }
 
+const ROTATING_PROMPT_AGENT_IDS = [
+  'female-uk',
+  'male-uk',
+  'female-us',
+  'male-us',
+  'female-au',
+  'female-in',
+  'male-in',
+];
+
+/**
+ * Resolves a playable audio URL for any audio-prompt question (Repeat Sentence, RL, ASQ, WFD, etc.):
+ * prefers Super Admin uploaded/generated `.audioUrl`, otherwise streams via a distinct human Voice Agent.
+ */
+export function resolveQuestionPromptAudioUrl(question, taskMeta) {
+  if (question?.audioUrl) return question.audioUrl;
+  const text = String(
+    question?.transcriptText || question?.contentSnippet || taskMeta?.promptText || ''
+  ).trim();
+  if (!text) return '';
+
+  const preferredAgent = question?.voiceAgent || question?.modelAnswer?.voiceAgent;
+  let voiceId = preferredAgent;
+  if (!ROTATING_PROMPT_AGENT_IDS.includes(voiceId)) {
+    const seed = String(question?.id || text);
+    let hash = 0;
+    for (let i = 0; i < seed.length; i += 1) {
+      hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+    }
+    voiceId = ROTATING_PROMPT_AGENT_IDS[hash % ROTATING_PROMPT_AGENT_IDS.length];
+  }
+
+  return `/api/practice/pronunciation?voice=${encodeURIComponent(voiceId)}&text=${encodeURIComponent(
+    text.slice(0, 1500)
+  )}`;
+}
+
 function playPronunciation(text, option, volume, onFinish, onStart) {
   stopActive?.();
   const request = new AbortController();

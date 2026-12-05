@@ -31,7 +31,18 @@ import { createVoiceRecorderController } from './services/audioRecorder';
 import { fetchDynamicTaskQuestions } from './services/practiceApi';
 
 const DEFAULT_PREP_SECONDS = 34;
+const DEFAULT_AUDIO_PROMPT_PREP_SECONDS = 3;
 const DEFAULT_RECORD_SECONDS = 35;
+
+const RECORD_SECONDS_BY_TASK = {
+  'read-aloud': 35,
+  'repeat-sentence': 15,
+  'answer-short-question': 10,
+  'describe-image': 40,
+  'retell-lecture': 40,
+  'summarize-group-discussion': 40,
+  'respond-to-a-situation': 40,
+};
 
 /**
  * Unified Practice Arena shell rendering every task from Read Aloud through Write from Dictation
@@ -64,6 +75,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
   const isInitialHydrating = hydratedTaskKey !== taskKey;
 
+  const recordDurationSeconds = RECORD_SECONDS_BY_TASK[taskMeta.slug] || DEFAULT_RECORD_SECONDS;
+  const initialPrepSeconds = taskMeta.hasAudioPrompt
+    ? DEFAULT_AUDIO_PROMPT_PREP_SECONDS
+    : DEFAULT_PREP_SECONDS;
+
   const [micAutoStart] = useState(true);
   const [selectedMicId, setSelectedMicId] = useState('comm-realtek');
   const [micModalOpen, setMicModalOpen] = useState(false);
@@ -77,7 +93,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [bannerToast, setBannerToast] = useState('');
   const [bannerToastType, setBannerToastType] = useState('success');
   const [recorderState, setRecorderState] = useState('idle');
-  const [prepSecondsLeft, setPrepSecondsLeft] = useState(DEFAULT_PREP_SECONDS);
+  const [promptAudioPlaying, setPromptAudioPlaying] = useState(false);
+  const [prepSecondsLeft, setPrepSecondsLeft] = useState(initialPrepSeconds);
   const [recordElapsed, setRecordElapsed] = useState(0);
 
   const [responseText, setResponseText] = useState('');
@@ -124,9 +141,15 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const currentMyScores = myScoresByQuestion[activeQuestion.id] || [];
 
-  // Prep countdown timer during idle Speaking state (starts only after DB hydration settles)
+  // Prep countdown timer during idle Speaking state (pauses while Repeat Sentence / audio prompt plays)
   useEffect(() => {
-    if (isInitialHydrating || taskMeta.skill !== 'speaking' || recorderState !== 'idle' || !micAutoStart) {
+    if (
+      isInitialHydrating ||
+      taskMeta.skill !== 'speaking' ||
+      recorderState !== 'idle' ||
+      !micAutoStart ||
+      promptAudioPlaying
+    ) {
       return undefined;
     }
     if (prepSecondsLeft === 0) {
@@ -135,7 +158,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     const timer = setTimeout(() => setPrepSecondsLeft(prev => prev - 1), 1000);
     return () => clearTimeout(timer);
-  }, [isInitialHydrating, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft]);
+  }, [isInitialHydrating, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying]);
 
   useEffect(() => {
     if (recorderState !== 'recording') return undefined;
@@ -143,10 +166,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     const timer = setInterval(() => {
       elapsed += 1;
       setRecordElapsed(elapsed);
-      if (elapsed >= DEFAULT_RECORD_SECONDS) stopRecordingRef.current?.();
+      if (elapsed >= recordDurationSeconds) stopRecordingRef.current?.();
     }, 1000);
     return () => clearInterval(timer);
-  }, [recorderState]);
+  }, [recorderState, recordDurationSeconds]);
 
   // Hydrate Super Admin DB questions + student's saved AI evaluation history atomically before rendering
   useEffect(() => {
@@ -198,7 +221,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     voiceRecorderRef.current = null;
     pendingCaptureRef.current = null;
     setRecorderState('idle');
-    setPrepSecondsLeft(DEFAULT_PREP_SECONDS);
+    setPromptAudioPlaying(false);
+    setPrepSecondsLeft(initialPrepSeconds);
     setRecordElapsed(0);
     setRecordedAudioData(null);
     setResponseText('');
@@ -505,9 +529,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             recordedDurationSec={recordedAudioData?.exactDurationSec || recordedAudioData?.durationSeconds || 0}
             recordedWaveformBars={recordedAudioData?.waveformBars || null}
             recorderRef={voiceRecorderRef}
-            totalRecordSeconds={DEFAULT_RECORD_SECONDS}
+            totalRecordSeconds={recordDurationSeconds}
             onStartRecording={handleStartRecording}
             onStopRecording={handleStopRecording}
+            onPromptPlayingChange={setPromptAudioPlaying}
           />
         ) : (
           <TaskResponseInputs

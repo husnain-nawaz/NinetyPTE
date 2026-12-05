@@ -57,6 +57,13 @@ export function uploadQuestionMedia({ dataBase64, mimeType, purpose = 'question_
   });
 }
 
+export function generateQuestionVoiceAudio({ text, voiceId = 'female-uk' }) {
+  return apiRequest('/api/questions/generate-audio', {
+    method: 'POST',
+    body: JSON.stringify({ text, voiceId }),
+  });
+}
+
 export function fetchAiScoringStatus() {
   return apiRequest('/api/ai-eval/status');
 }

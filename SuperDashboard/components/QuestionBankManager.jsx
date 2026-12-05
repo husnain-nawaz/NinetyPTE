@@ -5,6 +5,7 @@ import {
   Music,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -13,9 +14,20 @@ import {
   deleteTrackQuestion,
   fetchTrackQuestions,
   fileToDataUrl,
+  generateQuestionVoiceAudio,
   saveTrackQuestion,
   uploadQuestionMedia,
 } from '../services/superAdminApi';
+
+const AI_VOICE_AGENTS = [
+  { id: 'female-uk', label: 'Female (UK) — Sonia' },
+  { id: 'male-uk', label: 'Male (UK) — Ryan' },
+  { id: 'female-us', label: 'Female (US) — Jenny' },
+  { id: 'male-us', label: 'Male (US) — Andrew' },
+  { id: 'female-au', label: 'Female (AU) — Natasha' },
+  { id: 'female-in', label: 'Female (IN) — Neerja' },
+  { id: 'male-in', label: 'Male (IN) — Prabhat' },
+];
 
 const DEFAULT_MCQ = [
   { id: 'A', label: '', correct: true },
@@ -41,6 +53,8 @@ function createEmptyFormState() {
     promptText: '',
     transcriptText: '',
     audioUrl: '',
+    audioMode: 'upload', // 'upload' | 'ai-agent'
+    voiceAgent: 'female-uk',
     imageUrl: '',
     mediaAssetId: null,
     mcqOptions: DEFAULT_MCQ.map((o) => ({ ...o })),
@@ -63,6 +77,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [generatingVoice, setGeneratingVoice] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [form, setForm] = useState(() => createEmptyFormState());
@@ -117,6 +132,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         setForm((prev) => ({
           ...prev,
           audioUrl: uploaded.fileUrl,
+          audioMode: 'upload',
           mediaAssetId: uploaded.id,
         }));
       }
@@ -129,11 +145,49 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     }
   };
 
-  const buildModelAnswerPayload = () => {
+  const handleGenerateAgentAudio = async () => {
+    const scriptText = (form.transcriptText || form.promptText || '').trim();
+    if (!scriptText) {
+      setErrorMessage('Please enter the Spoken Transcript / Sentence text first so the Voice Agent can speak it.');
+      return null;
+    }
+    setGeneratingVoice(true);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      const created = await generateQuestionVoiceAudio({
+        text: scriptText,
+        voiceId: form.voiceAgent || 'female-uk',
+      });
+      setForm((prev) => ({
+        ...prev,
+        audioUrl: created.fileUrl,
+        mediaAssetId: created.id,
+      }));
+      const agentLabel = AI_VOICE_AGENTS.find((a) => a.id === form.voiceAgent)?.label || form.voiceAgent;
+      setStatusMessage(`Generated natural MP3 with ${agentLabel} (${Math.round(created.byteSize / 1024)} KB) and attached!`);
+      return created;
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to generate AI voice agent audio.');
+      return null;
+    } finally {
+      setGeneratingVoice(false);
+    }
+  };
+
+  const buildModelAnswerPayload = (voiceAgentOverride = null) => {
     const mode = taskMeta.editorMode;
+    const voiceMeta =
+      taskMeta.supportsAudio && (voiceAgentOverride || (form.audioMode === 'ai-agent' && form.voiceAgent))
+        ? { voiceAgent: voiceAgentOverride || form.voiceAgent }
+        : {};
     if (mode === 'mcq-single' || mode === 'mcq-multi') {
       const cleaned = form.mcqOptions.filter((opt) => opt.label.trim());
-      return cleaned.length ? { mcqOptions: cleaned, sampleAnswer: form.sampleAnswer || undefined } : null;
+      return cleaned.length
+        ? { ...voiceMeta, mcqOptions: cleaned, sampleAnswer: form.sampleAnswer || undefined }
+        : Object.keys(voiceMeta).length
+          ? voiceMeta
+          : null;
     }
     if (mode === 'reorder') {
       const cleaned = form.reorderParagraphs.filter((r) => r.text.trim());
@@ -144,7 +198,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      return answers.length ? { answers } : null;
+      return answers.length ? { ...voiceMeta, answers } : Object.keys(voiceMeta).length ? voiceMeta : null;
     }
     if (mode === 'blanks-dragdrop') {
       const answers = form.blanksAnswersCsv
@@ -164,11 +218,16 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         .map((s) => s.trim())
         .filter(Boolean);
       return incorrect.length
-        ? { highlightIncorrectWords: { text: form.promptText, incorrect } }
-        : null;
+        ? { ...voiceMeta, highlightIncorrectWords: { text: form.promptText, incorrect } }
+        : Object.keys(voiceMeta).length
+          ? voiceMeta
+          : null;
     }
-    if (form.sampleAnswer.trim()) {
-      return { sampleAnswer: form.sampleAnswer.trim() };
+    if (form.sampleAnswer.trim() || Object.keys(voiceMeta).length) {
+      return {
+        ...voiceMeta,
+        ...(form.sampleAnswer.trim() ? { sampleAnswer: form.sampleAnswer.trim() } : {}),
+      };
     }
     return null;
   };
@@ -185,6 +244,19 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
 
     setSaving(true);
     try {
+      let resolvedAudioUrl = form.audioUrl.trim();
+      let resolvedMediaAssetId = form.mediaAssetId || null;
+
+      // Auto-synthesize the Voice Agent MP3 when Super Admin selected AI Agent from Text and saved directly.
+      const spokenScript = (form.transcriptText || form.promptText || '').trim();
+      if (taskMeta.supportsAudio && form.audioMode === 'ai-agent' && !resolvedAudioUrl && spokenScript) {
+        const created = await handleGenerateAgentAudio();
+        if (created?.fileUrl) {
+          resolvedAudioUrl = created.fileUrl;
+          resolvedMediaAssetId = created.id || resolvedMediaAssetId;
+        }
+      }
+
       const saved = await saveTrackQuestion(track, {
         questionCode: form.questionCode || undefined,
         skill,
@@ -192,10 +264,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         title: form.title.trim(),
         promptText: form.promptText.trim() || null,
         transcriptText: form.transcriptText.trim() || null,
-        mediaAssetId: form.mediaAssetId || null,
-        audioUrl: form.audioUrl.trim() || null,
+        mediaAssetId: resolvedMediaAssetId,
+        audioUrl: resolvedAudioUrl || null,
         imageUrl: form.imageUrl.trim() || null,
-        modelAnswer: buildModelAnswerPayload(),
+        modelAnswer: buildModelAnswerPayload(form.audioMode === 'ai-agent' ? form.voiceAgent : null),
         difficulty: form.difficulty,
         isPrediction: form.isPrediction,
         predictionMonth: form.predictionMonth.trim() || null,
@@ -228,6 +300,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       promptText: item.promptText || '',
       transcriptText: item.transcriptText || '',
       audioUrl: item.audioUrl || '',
+      audioMode: ma.voiceAgent ? 'ai-agent' : 'upload',
+      voiceAgent: ma.voiceAgent || 'female-uk',
       imageUrl: item.imageUrl || '',
       mediaAssetId: item.mediaAssetId || null,
       mcqOptions: Array.isArray(ma.mcqOptions) && ma.mcqOptions.length
@@ -414,38 +488,109 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </div>
         </div>
 
-        {/* Audio Upload / URL */}
+        {/* Audio Source: Upload Manually OR Generate AI Voice Agent from Text */}
         {taskMeta.supportsAudio && (
           <div
-            className={`rounded-xl border p-3.5 space-y-2.5 ${
+            className={`rounded-xl border p-4 space-y-3 ${
               darkMode ? 'border-zinc-800 bg-[#0d0f12]' : 'border-slate-200 bg-slate-50'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-500">
                 <Music className="w-3.5 h-3.5" />
-                Question Audio (Stored in u340392193_npte_media)
+                Question Audio Source (Stored in u340392193_npte_media)
               </span>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
-                <Upload className="w-3.5 h-3.5" />
-                <span>{uploadingMedia ? 'Uploading...' : 'Upload Audio (.mp3/.wav/.webm)'}</span>
-                <input
-                  type="file"
-                  accept="audio/*"
-                  className="hidden"
-                  disabled={uploadingMedia}
-                  onChange={(e) => handleFileUpload(e, 'question_audio')}
-                />
-              </label>
+
+              <div className="inline-flex rounded-lg border border-slate-300 dark:border-zinc-700 overflow-hidden text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, audioMode: 'upload' }))}
+                  className={`px-3 py-1 transition cursor-pointer ${
+                    form.audioMode === 'upload'
+                      ? 'bg-cyan-500 text-white'
+                      : darkMode
+                        ? 'bg-[#14171c] text-zinc-300'
+                        : 'bg-white text-slate-600'
+                  }`}
+                >
+                  Upload Manually
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, audioMode: 'ai-agent' }))}
+                  className={`inline-flex items-center gap-1 px-3 py-1 transition cursor-pointer ${
+                    form.audioMode === 'ai-agent'
+                      ? 'bg-cyan-500 text-white'
+                      : darkMode
+                        ? 'bg-[#14171c] text-zinc-300'
+                        : 'bg-white text-slate-600'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>AI Voice Agent (from Text)</span>
+                </button>
+              </div>
             </div>
-            <input
-              type="text"
-              value={form.audioUrl}
-              onChange={(e) => setForm((prev) => ({ ...prev, audioUrl: e.target.value }))}
-              placeholder="Uploaded audio URL appears here automatically, or paste any external audio URL"
-              className={inputClass}
-            />
-            {form.audioUrl && <audio controls src={form.audioUrl} className="w-full h-8 mt-1" />}
+
+            {form.audioMode === 'upload' ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                    Upload an MP3/WAV/WebM recording or paste a direct audio URL.
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploadingMedia ? 'Uploading...' : 'Upload Audio (.mp3/.wav/.webm)'}</span>
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      className="hidden"
+                      disabled={uploadingMedia}
+                      onChange={(e) => handleFileUpload(e, 'question_audio')}
+                    />
+                  </label>
+                </div>
+                <input
+                  type="text"
+                  value={form.audioUrl}
+                  onChange={(e) => setForm((prev) => ({ ...prev, audioUrl: e.target.value }))}
+                  placeholder="Uploaded audio URL appears here automatically, or paste external URL"
+                  className={inputClass}
+                />
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  Select a realistic human Voice Agent to read your Spoken Transcript / Script aloud, then generate and save directly into media storage.
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select
+                    value={form.voiceAgent}
+                    onChange={(e) => setForm((prev) => ({ ...prev, voiceAgent: e.target.value }))}
+                    aria-label="Select AI Voice Agent"
+                    className={`${inputClass} sm:w-64`}
+                  >
+                    {AI_VOICE_AGENTS.map((agent) => (
+                      <option key={agent.id} value={agent.id}>
+                        {agent.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    disabled={generatingVoice}
+                    onClick={handleGenerateAgentAudio}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#eb8c44] hover:bg-[#d87932] text-white text-xs font-bold cursor-pointer transition disabled:opacity-60"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{generatingVoice ? 'Generating Voice MP3...' : 'Generate Agent Audio'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {form.audioUrl && <audio controls src={form.audioUrl} className="w-full h-9 mt-1" />}
           </div>
         )}
 
@@ -678,6 +823,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     {item.isPrediction && (
                       <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-500 text-[10px] font-bold">
                         Prediction
+                      </span>
+                    )}
+                    {item.modelAnswer?.voiceAgent && (
+                      <span className="px-2 py-0.5 rounded bg-orange-500/15 text-orange-500 text-[10px] font-bold">
+                        Agent: {AI_VOICE_AGENTS.find((a) => a.id === item.modelAnswer.voiceAgent)?.label || item.modelAnswer.voiceAgent}
                       </span>
                     )}
                   </div>

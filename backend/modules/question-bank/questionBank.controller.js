@@ -1,4 +1,6 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { ensureMediaTables, saveUploadedMediaBlob } from '../media/media.model.js';
+import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
 import {
   deleteQuestionInTrack,
   ensureQuestionBankTables,
@@ -15,6 +17,41 @@ export const getQuestionSummary = asyncHandler(async (_req, res) => {
   await ensureQuestionBankTables();
   const summary = await getQuestionBankSummaryCounts();
   return sendSuccess(res, summary, 'Loaded question bank summary counts');
+});
+
+export const generateQuestionAgentAudio = asyncHandler(async (req, res) => {
+  const text = String(req.body?.text || '').trim();
+  const voiceId = String(req.body?.voiceId || 'female-uk').trim();
+
+  if (!text || text.length > 2500) {
+    return sendError(res, 'Sentence or script text (1-2500 characters) is required.', 400);
+  }
+  if (!NEURAL_VOICE_MAP.has(voiceId)) {
+    return sendError(res, 'Selected AI voice agent is unavailable.', 400);
+  }
+
+  const mp3Buffer = await synthesizeNeuralSpeech(text, voiceId);
+  if (!mp3Buffer || !mp3Buffer.length) {
+    return sendError(res, 'Unable to synthesize agent audio right now.', 503);
+  }
+
+  await ensureMediaTables();
+  const savedAsset = await saveUploadedMediaBlob(req.user.id, {
+    dataBase64: mp3Buffer.toString('base64'),
+    mimeType: 'audio/mpeg',
+    purpose: 'question_audio',
+    transcriptText: text,
+  });
+
+  return sendSuccess(
+    res,
+    {
+      ...savedAsset,
+      voiceId,
+    },
+    'Generated and stored AI voice agent audio',
+    201
+  );
 });
 
 export const getTrackQuestions = asyncHandler(async (req, res) => {
