@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 
 export default function RealtimeWaveformCanvas({
   samples,
@@ -9,10 +9,44 @@ export default function RealtimeWaveformCanvas({
   const canvasRef = useRef(null);
   const playedRef = useRef(null);
   const dragPointer = useRef(null);
-  const containerRef = useRef(null);
+  const revealRef = useRef(null);
+  const cursorRef = useRef(null);
+  const animationsRef = useRef([]);
 
-  useImperativeHandle(progressRef, () => ratio => {
-    containerRef.current.style.setProperty('--progress', Math.min(1, Math.max(0, ratio)));
+  useLayoutEffect(() => {
+    // Slide the mask and counter-slide its contents so the waveform stays fixed.
+    const layers = [[revealRef.current, -100, 0], [playedRef.current, 100, 0], [cursorRef.current, 0, 100]];
+    const animations = layers.map(([element, from, to]) => {
+      const animation = element.animate([
+        { transform: `translateX(${from}%)` },
+        { transform: `translateX(${to}%)` },
+      ], { duration: 1000, fill: 'both' });
+      animation.pause();
+      animation.currentTime = 0;
+      return animation;
+    });
+    animationsRef.current = animations;
+    return () => animations.forEach(animation => animation.cancel());
+  }, []);
+
+  useImperativeHandle(progressRef, () => (ratio, duration = 1, rate = 0) => {
+    const target = Math.min(1, Math.max(0, ratio)) * 1000;
+    const animations = animationsRef.current;
+    const cursor = animations[2];
+    if (!cursor) return;
+    const running = cursor.playState === 'running';
+    // Let the compositor run between media clock readings, including busy UI frames.
+    if (rate && running && Math.abs(cursor.playbackRate - rate / duration) < 0.000001 &&
+        Math.abs(cursor.currentTime - target) * duration < 120) return;
+    for (const animation of animations) {
+      animation.currentTime = target;
+      if (rate && target < 1000) {
+        animation.playbackRate = rate / duration;
+        animation.play();
+      } else {
+        animation.pause();
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -27,18 +61,28 @@ export default function RealtimeWaveformCanvas({
     function draw() {
       ctx.clearRect(0, 0, width, height);
       if (!count || !width) return;
-      const step = width / Math.max(1, bars.length - 1);
-      const halfHeight = i => {
-        const sample = bars[i] || 0;
-        const amplitude = sample > 1 ? sample / 56 : sample; // Legacy pixel heights.
-        return Math.min(1, Math.max(0, amplitude)) * (mid - 8);
-      };
       ctx.fillStyle = '#c4c4c4';
+      ctx.fillRect(0, mid, width, 1 / (window.devicePixelRatio || 1));
+      const spikes = Math.min(count, Math.ceil(width / 2));
+      const step = width / spikes;
       ctx.beginPath();
-      ctx.moveTo(0, mid);
-      for (let i = 0; i < count; i++) ctx.lineTo(i * step, mid - halfHeight(i));
-      for (let i = count - 1; i >= 0; i--) ctx.lineTo(i * step, mid + halfHeight(i));
-      ctx.closePath();
+      for (let i = 0; i < spikes; i++) {
+        const start = Math.floor(i * count / spikes);
+        const end = Math.floor((i + 1) * count / spikes);
+        let peak = 0;
+        for (let j = start; j < end; j++) {
+          const value = bars[j] || 0;
+          peak = Math.max(peak, value > 1 ? value / 56 : value);
+        }
+        const amplitude = Math.min(1, peak) * (mid - 8);
+        const x = (i + 0.5) * step;
+        const radius = Math.min(0.8, step / 2);
+        ctx.moveTo(x - radius, mid);
+        ctx.lineTo(x, mid - amplitude);
+        ctx.lineTo(x + radius, mid);
+        ctx.lineTo(x, mid + amplitude);
+        ctx.closePath();
+      }
       ctx.fill();
     }
 
@@ -74,7 +118,7 @@ export default function RealtimeWaveformCanvas({
   }
 
   return (
-    <div ref={containerRef} className="relative overflow-hidden" style={{ height, '--progress': 0 }}>
+    <div className="relative overflow-hidden" style={{ height }}>
       <canvas
         ref={canvasRef}
         className={`block size-full select-none ${onSeekRatio ? 'cursor-pointer touch-pan-y' : ''}`}
@@ -90,13 +134,10 @@ export default function RealtimeWaveformCanvas({
         }}
         onLostPointerCapture={() => { dragPointer.current = null; }}
       />
-      <canvas ref={playedRef} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full"
-        style={{ clipPath: 'inset(0 calc(100% - var(--progress) * 100%) 0 0)' }} />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-[#c4c4c4]">
-        <div className="h-full origin-left bg-[#ff986b]" style={{ transform: 'scaleX(var(--progress))' }} />
+      <div ref={revealRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <canvas ref={playedRef} className="block size-full" />
       </div>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 inset-y-1.5"
-        style={{ transform: 'translateX(calc(var(--progress) * 100%))' }}>
+      <div ref={cursorRef} aria-hidden="true" className="pointer-events-none absolute inset-x-0 inset-y-1.5">
         <span className="absolute right-full h-full w-px bg-[#b4b4b4]" />
       </div>
     </div>

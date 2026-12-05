@@ -119,11 +119,11 @@ export default function AudioWaveformPlayer({
       ? audioDuration
       : decodedAudio?.decodedDuration || storedDuration;
 
-  const displayPosition = useCallback(seconds => {
+  const displayPosition = useCallback((seconds, rate = 0) => {
     const wholeSeconds = Math.floor(seconds);
     if (wholeSeconds !== Math.floor(positionRef.current)) setCurrentTime(wholeSeconds);
     positionRef.current = seconds;
-    progressRef.current?.(seconds / effectiveTotalDuration);
+    progressRef.current?.(seconds / effectiveTotalDuration, effectiveTotalDuration, rate);
   }, [effectiveTotalDuration]);
 
   useEffect(() => {
@@ -165,8 +165,10 @@ export default function AudioWaveformPlayer({
 
     if (hasPlayableFile) {
       const tick = () => {
-        if (audioRef.current && Number.isFinite(audioRef.current.currentTime)) {
-          displayPosition(audioRef.current.currentTime);
+        const audio = audioRef.current;
+        if (audio && Number.isFinite(audio.currentTime)) {
+          const advancing = !audio.paused && !audio.seeking && audio.readyState >= 3;
+          displayPosition(audio.currentTime, advancing ? audio.playbackRate : 0);
         }
         rafRef.current = requestAnimationFrame(tick);
       };
@@ -189,7 +191,7 @@ export default function AudioWaveformPlayer({
         displayPosition(0);
         return;
       }
-      displayPosition(next);
+      displayPosition(next, rate);
       rafRef.current = requestAnimationFrame(tickPreview);
     };
     rafRef.current = requestAnimationFrame(tickPreview);
@@ -236,6 +238,7 @@ export default function AudioWaveformPlayer({
     if (playing) {
       stopPreviewRef.current?.();
       stopPreviewRef.current = null;
+      displayPosition(positionRef.current);
       setPlaying(false);
       return;
     }
@@ -266,7 +269,11 @@ export default function AudioWaveformPlayer({
             });
             setPlaying(true);
           }}
-          onPause={() => setPlaying(false)}
+          onPause={event => {
+            const audio = event.currentTarget;
+            displayPosition(audio.ended ? 0 : audio.currentTime);
+            setPlaying(false);
+          }}
           onError={() => {
             setAudioUnavailable(true);
             setPlaying(false);
