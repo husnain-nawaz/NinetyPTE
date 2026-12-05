@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 
-import { selectedAccent, selectAccent, speakWord, availableAccents } from './services/pronunciation';
+import { selectedAccent, selectAccent, speakWord, availableAccents, VOICE_OPTIONS } from './services/pronunciation';
 
 function formatTimer(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '00:00';
@@ -279,35 +279,38 @@ export default function SpeakingRecorderPanel({
 
               <button
                 type="button"
-                disabled={!voiceOptions.length}
                 onClick={() => setVoiceMenuOpen((p) => !p)}
                 className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700 cursor-pointer"
               >
-                <span>{selectedVoice?.label || 'No natural English voice available'}</span>
+                <span>{selectedVoice?.label || 'Select voice'}</span>
                 <ChevronDown className="w-3 h-3 text-[#24b9ae]" />
               </button>
 
               {voiceMenuOpen && (
                 <div className="absolute right-0 top-9 z-30 w-36 rounded-xl border border-slate-100 bg-white py-1 shadow-xl text-xs">
-                  {voiceOptions.map((opt) => {
-                    const active = opt.id === selectedVoice.id;
+                  {VOICE_OPTIONS.map((entry) => {
+                    const opt = voiceOptions.find(voice => voice.id === entry.id);
+                    const active = opt && opt.id === selectedVoice?.id;
                     return (
                       <button
-                        key={opt.id}
+                        key={entry.id}
                         type="button"
+                        disabled={!opt}
+                        title={opt ? undefined : 'This voice is unavailable on this device'}
                         onClick={() => {
                           selectAccent(opt);
                           setVoiceId(opt.id);
                           setVoiceMenuOpen(false);
                           startReading(opt);
                         }}
-                        className={`block w-full px-3.5 py-2 text-left transition cursor-pointer ${
+                        className={`block w-full px-3.5 py-2 text-left transition cursor-pointer disabled:cursor-default disabled:opacity-50 ${
                           active
                             ? 'bg-[#45d0c7] text-white font-bold'
                             : 'text-slate-700 hover:bg-slate-50 font-medium'
                         }`}
                       >
-                        {opt.label}
+                        {entry.label}
+                        {!opt && <span className="block text-[10px]">Unavailable</span>}
                       </button>
                     );
                   })}

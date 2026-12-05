@@ -13,11 +13,17 @@ export function availableAccents(cloudIds = []) {
     const regional = voices.filter(v => v.lang.replaceAll('_', '-').toLowerCase() === option.lang.toLowerCase());
     const natural = regional.filter(v => /natural|neural|premium|enhanced/i.test(v.name) ||
       (!v.localService && /google|microsoft/i.test(v.name)));
-    const named = natural.find(v => v.name.toLowerCase().includes(option.name.toLowerCase()));
+    // Web Speech exposes names and locales, but has no standard gender field.
+    const maleNames = option.id === 'male-au'
+      ? /\b(male|william|james|gordon|duncan|darren|ken|neil|tim)\b/i
+      : /\b(male|guy|david|mark|alex|tom|evan|nathan|aaron|christopher|andrew|brian|joey|matthew)\b/i;
+    const isMale = option.id.startsWith('male-');
+    const candidates = isMale ? natural.filter(v => maleNames.test(v.name)) : natural;
+    const named = candidates.find(v => v.name.toLowerCase().includes(option.name.toLowerCase()));
     if (named) return [{ ...option, deviceVoice: named }];
     if (cloudIds.includes(option.id)) return [{ ...option, cloud: true }];
-    if (!natural.length) return [];
-    return [{ ...option, deviceVoice: natural[0] }];
+    const deviceVoice = candidates[0] || (isMale && regional.find(v => maleNames.test(v.name)));
+    return deviceVoice ? [{ ...option, deviceVoice }] : [];
   });
 }
 
