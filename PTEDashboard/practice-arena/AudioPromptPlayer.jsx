@@ -219,7 +219,7 @@ export default function AudioPromptPlayer({
 
       <div className="flex-1 min-w-[160px] space-y-1.5">
         <div className="flex items-center justify-between text-xs font-medium tabular-nums text-slate-600 dark:text-zinc-300">
-          <span>{formatTime(currentSec)}</span>
+          <span>{countdownLeft > 0 && !onCountdownChange ? `Audio starts in ${countdownLeft} sec` : formatTime(currentSec)}</span>
           <span>{formatTime(durationSec)}</span>
         </div>
 

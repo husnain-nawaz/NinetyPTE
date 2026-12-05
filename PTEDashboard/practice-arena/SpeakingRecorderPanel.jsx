@@ -70,6 +70,7 @@ export default function SpeakingRecorderPanel({
   onVolumeChange: onControlledVolumeChange,
 }) {
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
+  const delayPrompt = isRepeatSentence || attemptNumber > 0;
   const [voiceOptions, setVoiceOptions] = useState(availableAccents);
   const [voiceId, setVoiceId] = useState(() => selectedAccent().id);
   const selectedVoice = voiceOptions.find(option => option.id === voiceId) || voiceOptions[0];
@@ -78,7 +79,7 @@ export default function SpeakingRecorderPanel({
   const [readingState, setReadingState] = useState('idle');
   const reading = readingState === 'playing';
   const [audioPlaying, setAudioPlaying] = useState(false);
-  const [promptCountdownLeft, setPromptCountdownLeft] = useState(isRepeatSentence ? 5 : 0);
+  const [promptCountdownLeft, setPromptCountdownLeft] = useState(delayPrompt ? 5 : 0);
   const stopReadingRef = useRef(null);
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
   const volumePct = controlledVolumePct ?? fallbackVolumePct;
@@ -227,14 +228,13 @@ export default function SpeakingRecorderPanel({
       {/* Audio / Image Prompt Extras matching Repeat Sentence horizontal teal+orange bar */}
       {taskMeta.hasAudioPrompt && (
         <AudioPromptPlayer
-          key={attemptNumber}
           audioSrc={resolvedPromptAudioUrl}
           volumePct={volumePct}
           onVolumeChange={setVolumePct}
           pauseTrigger={isRecordingActive}
           cancelAutoPlay={recorderState !== 'idle'}
-          autoPlay={isRepeatSentence || taskMeta.slug === 'answer-short-question'}
-          autoPlayDelaySeconds={isRepeatSentence ? 5 : 0}
+          autoPlay={delayPrompt || taskMeta.slug === 'answer-short-question'}
+          autoPlayDelaySeconds={delayPrompt ? 5 : 0}
           onCountdownChange={(sec) => {
             setPromptCountdownLeft(sec);
             onPromptWaitingChange?.(sec > 0);

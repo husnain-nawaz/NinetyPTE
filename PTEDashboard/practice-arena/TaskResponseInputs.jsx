@@ -12,6 +12,7 @@ import {
  * Re-order Paragraphs, Dropdown Blanks, Drag & Drop Blanks, Typed Blanks, and Highlight Incorrect Words).
  */
 export default function TaskResponseInputs({
+  attemptNumber = 0,
   taskMeta,
   activeQuestion,
   showAnswer,
@@ -75,6 +76,9 @@ export default function TaskResponseInputs({
     <div className={cardShellClass}>
       {taskMeta.hasAudioPrompt && (
         <AudioPromptPlayer
+          key={`${activeQuestion.id}:${attemptNumber}`}
+          autoPlay={attemptNumber > 0}
+          autoPlayDelaySeconds={5}
           audioSrc={resolvedListeningAudio}
           volumePct={promptVolumePct}
           onVolumeChange={handleVolumeChange}

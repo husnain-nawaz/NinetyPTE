@@ -246,13 +246,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const resetInputsForNewQuestion = (targetQuestion) => {
     const nextQ = targetQuestion || activeQuestion;
-    setAttemptNumber(number => number + 1);
+    const isRedo = !targetQuestion;
+    setAttemptNumber(number => isRedo ? number + 1 : 0);
     voiceRecorderRef.current?.abort();
     voiceRecorderRef.current = null;
     pendingCaptureRef.current = null;
     setRecorderState('idle');
     setPromptAudioPlaying(false);
-    setPromptAudioWaiting(taskMeta.slug === 'repeat-sentence');
+    setPromptAudioWaiting(taskMeta.hasAudioPrompt && (isRedo || taskMeta.slug === 'repeat-sentence'));
     setPrepSecondsLeft(initialPrepSeconds);
     setRecordElapsed(0);
     setSubmittedScoreModal(null);
@@ -549,7 +550,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
         {taskMeta.skill === 'speaking' ? (
           <SpeakingRecorderPanel
-            key={activeQuestion.id}
+            key={`${activeQuestion.id}:${attemptNumber}`}
             attemptNumber={attemptNumber}
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
@@ -573,6 +574,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           />
         ) : (
           <TaskResponseInputs
+            attemptNumber={attemptNumber}
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
             showAnswer={showAnswer}
