@@ -103,12 +103,16 @@ export function mapStoredEvaluations(rawRows = []) {
   });
 }
 
+export function scoreTier(score) {
+  return score >= 79 ? 'Superior' : score >= 65 ? 'Proficient' : score >= 50 ? 'Competent' : 'Vocational';
+}
+
 export async function fetchCommunityRecordings({ track, taskSlug, questionId }, signal) {
   const params = new URLSearchParams({ track, taskSlug, questionId });
   const rows = await authFetchJson(`/api/ai-eval/community?${params}`, { signal });
   return mapStoredEvaluations(rows).map(row => ({
     ...row,
-    tier: row.score >= 79 ? 'Superior' : row.score >= 65 ? 'Proficient' : row.score >= 50 ? 'Competent' : 'Vocational',
+    tier: scoreTier(row.score),
   }));
 }
 

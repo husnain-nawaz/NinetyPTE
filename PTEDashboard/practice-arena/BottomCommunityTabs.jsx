@@ -8,6 +8,7 @@ import {
   Download,
   Info,
   MessageCircle,
+  Headphones,
   Share2,
   Sparkles,
   ThumbsUp,
@@ -15,9 +16,10 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { getStoredUser } from '../../frontend/src/utils/auth';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
-import { fetchCommunityRecordings, setRecordingShared } from './services/aiScoringApi';
+import { fetchCommunityRecordings, scoreTier, setRecordingShared } from './services/aiScoringApi';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
 import { emitPortalNotification } from '../shared/notificationsData';
 import { COMMUNITY_SCORE_SEEDS, INITIAL_FORUM_POSTS } from './practiceTaskCatalog';
@@ -34,6 +36,103 @@ const COMMUNITY_SORT_OPTIONS = [
   { id: 'highest', label: 'Highest first', pillLabel: 'Sort: Highest' },
   { id: 'latest', label: 'Latest first', pillLabel: 'Sort: Latest' },
 ];
+
+function ScoreFilters({ tierFilter, sort, onTier, onSort }) {
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {SCORE_TIER_FILTERS.map((tier) => {
+          const active = tierFilter === tier;
+          return (
+            <button
+              key={tier}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onTier(tier)}
+              className={`rounded-full px-4 sm:px-5 py-1.5 text-sm sm:text-base font-semibold transition cursor-pointer ${
+                active
+                  ? 'border border-[#48bfc2] bg-[#48c7ca] text-white'
+                  : 'border border-slate-200 bg-transparent text-slate-600 hover:border-[#4bd5cc]'
+              }`}
+            >
+              {tier}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setSortMenuOpen((p) => !p)}
+          className="inline-flex items-center gap-2 rounded-full border border-[#8ce2dc] bg-white px-5 py-1.5 text-sm sm:text-base font-semibold text-slate-700 cursor-pointer"
+        >
+          <ArrowUpDown className="w-3.5 h-3.5 text-[#4bd5cc]" />
+          <span>{COMMUNITY_SORT_OPTIONS.find(option => option.id === sort)?.pillLabel}</span>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+        </button>
+
+        {sortMenuOpen && (
+          <div className="absolute right-0 top-10 z-30 w-40 rounded-xl border border-slate-100 bg-white py-1 shadow-xl text-xs">
+            {COMMUNITY_SORT_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  onSort(opt.id);
+                  setSortMenuOpen(false);
+                }}
+                className={`block w-full px-4 py-2.5 text-left border-b last:border-b-0 border-slate-100 cursor-pointer ${
+                  sort === opt.id
+                    ? 'font-bold text-[#0b4a7b]'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const rowLayout = 'flex flex-wrap items-center gap-x-3 gap-y-2 md:grid md:grid-cols-[32%_auto_1fr]';
+const scoreCard = 'rounded-[10px] border border-[#58cdd0] bg-white px-3 py-2.5';
+const panel = 'rounded-xl bg-[#f6fcfc] px-3 py-5 sm:px-5 sm:py-6 space-y-5';
+const moreButton = 'block mx-auto rounded-full bg-[#58cacc] hover:bg-[#39b9bc] px-9 py-2 text-base font-semibold text-white cursor-pointer';
+
+function ScoreIdentity({ name, timestamp, avatar }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 max-md:w-full">
+      <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#49c7c9] text-white">
+        {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : <User className="size-7" />}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-base font-semibold text-slate-900">{name}</p>
+        <p className="text-xs font-medium tabular-nums text-slate-500">{timestamp}</p>
+      </div>
+    </div>
+  );
+}
+
+function ScoreButtons({ item, skill, onOpen }) {
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      <span className="flex items-center gap-3 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-4 font-semibold text-[#269fa5]">
+        <span className="grid size-8 place-items-center rounded-full bg-[#58cacc] text-white">{skill[0].toUpperCase()}</span>
+        {item.score}/90
+      </span>
+      <button type="button" onClick={onOpen}
+        className="flex items-center gap-2 rounded-full bg-[#ed945d] py-1 pl-1 pr-3 text-sm font-semibold text-white hover:bg-[#d88149]">
+        <span className="grid size-7 place-items-center rounded-full bg-white text-[#ed945d]"><Sparkles className="size-4" /></span>
+        AI Score
+      </button>
+    </div>
+  );
+}
 
 function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const fallbackWords = String(activeQuestion.contentSnippet || taskMeta.promptText || '')
@@ -190,7 +289,10 @@ export default function BottomCommunityTabs({
 
   const [communityTier, setCommunityTier] = useState(isSpeaking ? 'All Scores' : 'Superior');
   const [communitySort, setCommunitySort] = useState('highest');
-  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [myTier, setMyTier] = useState('All Scores');
+  const [mySort, setMySort] = useState('latest');
+  const [showAllMine, setShowAllMine] = useState(false);
+  const [openRecording, setOpenRecording] = useState(null);
   const [communityLoading, setCommunityLoading] = useState(false);
 
   const [shareModalRow, setShareModalRow] = useState(null);
@@ -272,8 +374,10 @@ export default function BottomCommunityTabs({
   const visibleCommunityRows = showAllCommunity
     ? filteredCommunityRows
     : filteredCommunityRows.slice(0, 5);
-  const activeSortObj =
-    COMMUNITY_SORT_OPTIONS.find((s) => s.id === communitySort) || COMMUNITY_SORT_OPTIONS[0];
+  const student = getStoredUser();
+  const filteredMine = myScores.filter(item => myTier === 'All Scores' || scoreTier(item.score) === myTier);
+  if (mySort === 'highest') filteredMine.sort((a, b) => b.score - a.score);
+  const visibleMine = showAllMine ? filteredMine : filteredMine.slice(0, 5);
   const viewAllThread = forumPosts.find((p) => p.id === viewAllThreadId) || null;
 
   const handleCopyShareLink = (url) => {
@@ -406,7 +510,7 @@ export default function BottomCommunityTabs({
       )}
 
       {/* Tab Headers */}
-      <div className="flex flex-wrap items-center gap-7 text-xs sm:text-sm font-bold">
+      <div className="flex items-center gap-5 sm:gap-16 px-2 sm:px-5 pb-4 text-base sm:text-xl font-semibold">
         {TABS.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -420,9 +524,9 @@ export default function BottomCommunityTabs({
                 }
                 onChangeTab(tab.id);
               }}
-              className={`pb-1.5 transition cursor-pointer ${
+              className={`relative pb-2 transition cursor-pointer ${
                 active
-                  ? 'text-[#e07a32] border-b-2 border-[#e07a32]'
+                  ? 'text-[#e48957] after:absolute after:bottom-0 after:left-1/2 after:h-0.5 after:w-9 after:-translate-x-1/2 after:bg-[#ef965f] after:block'
                   : 'text-slate-800 hover:text-[#0b4a7b]'
               }`}
             >
@@ -434,7 +538,7 @@ export default function BottomCommunityTabs({
 
       {/* MY SCORE TAB */}
       {activeTab === 'my-score' && (
-        <div className="rounded-2xl bg-[#f3fbfb] p-5">
+        <div className={panel}>
           {isSubmitting ? (
             <div className="py-5 flex flex-col items-center gap-2">
               <CyanBarsLoader label="Scoring your response" />
@@ -443,48 +547,17 @@ export default function BottomCommunityTabs({
           ) : myScores.length === 0 ? (
             <p className="py-2 text-center text-xs text-slate-600">No Record Available</p>
           ) : (
-            <div className="space-y-2.5">
-              {myScores.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-2xl border border-[#8ce2dc] bg-white px-4 py-2.5 space-y-1.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="w-8 h-8 rounded-full bg-linear-to-br from-[#0b4a7b] to-[#38c6bd] text-white flex items-center justify-center shrink-0">
-                        <User className="w-4 h-4" />
-                      </span>
-                      <span className="text-xs font-medium text-slate-600 tabular-nums">
-                        {item.timestamp}
-                      </span>
-                      {item.modelVersion && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                          {item.modelVersion}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2.5">
-                      <span className="inline-flex items-center gap-2 rounded-full border border-[#8ce2dc] pl-1 pr-3 py-0.5 text-xs font-bold text-[#1db3a8]">
-                        <span className="w-5 h-5 rounded-full bg-[#38c6bd] text-white text-[10px] font-extrabold flex items-center justify-center">
-                          {taskMeta.skill[0].toUpperCase()}
-                        </span>
-                        <span>{String(item.score).padStart(2, '0')}/90</span>
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#e39660] hover:bg-[#d78349] px-3.5 py-1 text-xs font-bold text-white transition cursor-pointer"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>AI Score</span>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-slate-400">
+            <div className="space-y-5">
+              <ScoreFilters tierFilter={myTier} sort={mySort} onSort={setMySort}
+                onTier={tier => { setMyTier(tier); setShowAllMine(false); }} />
+              {!visibleMine.length && <p className="text-center text-sm text-slate-500">No attempts in this score range.</p>}
+              {visibleMine.map(item => (
+                <div key={item.id} className={scoreCard}>
+                  <div className={rowLayout}>
+                    <ScoreIdentity name={student?.name || 'You'} timestamp={item.timestamp} avatar={student?.avatarUrl} />
+                    <ScoreButtons item={item} skill={taskMeta.skill}
+                      onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
+                    <div className="flex items-center gap-2 text-slate-400 ml-auto">
                       <button
                         type="button"
                         onClick={() => handleDownloadScore(item)}
@@ -535,13 +608,10 @@ export default function BottomCommunityTabs({
                     </button>
                   </div>
                 </div>
-                {item.feedbackSummary && (
-                  <p className="text-[11px] text-slate-600 pl-11 leading-relaxed">
-                    {item.feedbackSummary}
-                  </p>
-                )}
               </div>
               ))}
+              {filteredMine.length > 5 && <button type="button" className={moreButton}
+                onClick={() => setShowAllMine(prev => !prev)}>{showAllMine ? 'Show Less' : 'View More'}</button>}
             </div>
           )}
         </div>
@@ -691,74 +761,17 @@ export default function BottomCommunityTabs({
 
       {/* COMMUNITY SCORE TAB */}
       {activeTab === 'community-score' && (
-        <div className="rounded-2xl bg-[#effbfc] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {SCORE_TIER_FILTERS.map((tier) => {
-                const active = communityTier === tier;
-                return (
-                  <button
-                    key={tier}
-                    type="button"
-                    onClick={() => {
-                      setCommunityTier(tier);
-                      setShowAllCommunity(false);
-                      triggerCommunityLoading();
-                    }}
-                    className={`rounded-full px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                      active
-                        ? 'bg-[#4bd5cc] text-white shadow-2xs'
-                        : 'border border-slate-200 bg-white text-slate-600 hover:border-[#4bd5cc]'
-                    }`}
-                  >
-                    {tier}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setSortMenuOpen((p) => !p)}
-                className="inline-flex items-center gap-2 rounded-full border border-[#8ce2dc] bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
-              >
-                <ArrowUpDown className="w-3.5 h-3.5 text-[#4bd5cc]" />
-                <span>{activeSortObj.pillLabel}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
-              </button>
-
-              {sortMenuOpen && (
-                <div className="absolute right-0 top-10 z-30 w-40 rounded-xl border border-slate-100 bg-white py-1 shadow-xl text-xs">
-                  {COMMUNITY_SORT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setCommunitySort(opt.id);
-                        setSortMenuOpen(false);
-                        triggerCommunityLoading();
-                      }}
-                      className={`block w-full px-4 py-2.5 text-left border-b last:border-b-0 border-slate-100 cursor-pointer ${
-                        communitySort === opt.id
-                          ? 'font-bold text-[#0b4a7b]'
-                          : 'text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+        <div className={panel}>
+          <ScoreFilters tierFilter={communityTier} sort={communitySort}
+            onTier={tier => { setCommunityTier(tier); setShowAllCommunity(false); triggerCommunityLoading(); }}
+            onSort={sort => { setCommunitySort(sort); triggerCommunityLoading(); }} />
 
           {communityLoading || fetchingRecordings ? (
             <div className="py-10 flex items-center justify-center">
               <CyanBarsLoader label="Loading community scores" />
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-5">
               {communityError ? <p role="alert" className="py-3 text-center text-sm text-rose-600">{communityError}</p>
                 : visibleCommunityRows.length === 0 && <p className="py-3 text-center text-sm text-slate-500">
                   {communityRows.length ? 'No recordings in this score range.' : 'No recordings shared for this question yet.'}
@@ -770,42 +783,18 @@ export default function BottomCommunityTabs({
                 return (
                   <div
                     key={item.id}
-                    className="rounded-2xl border border-[#8ce2dc] bg-white px-4 py-2.5"
+                    className={scoreCard}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-[180px]">
-                        <span className="w-8 h-8 rounded-full bg-[#4bd5cc] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                          <User className="w-4 h-4" />
-                        </span>
-                        <div className="leading-tight">
-                          <p className="text-xs font-bold text-slate-800">{item.author}</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-                            {item.timestamp}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2.5">
-                        <span className="inline-flex items-center gap-2 rounded-full border border-[#8ce2dc] pl-1 pr-3 py-0.5 text-xs font-bold text-[#1db3a8]">
-                          <span className="w-5 h-5 rounded-full bg-[#38c6bd] text-white text-[10px] font-extrabold flex items-center justify-center">
-                            {taskMeta.skill[0].toUpperCase()}
-                          </span>
-                          <span>{item.score}/90</span>
-                        </span>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#e39660] hover:bg-[#d78349] px-3.5 py-1 text-xs font-bold text-white transition cursor-pointer"
-                        >
-                          <Sparkles className="w-3.5 h-3.5" />
-                          <span>AI Score</span>
-                        </button>
-                      </div>
-
-                      <div className="flex items-center gap-2 text-slate-400 text-xs">
+                    <div className={rowLayout}>
+                      <ScoreIdentity name={item.author} timestamp={item.timestamp} avatar={item.avatarUrl} />
+                      <ScoreButtons item={item} skill={taskMeta.skill}
+                        onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
+                      <div className="flex items-center gap-2 text-slate-400 text-xs ml-auto">
+                        {isSpeaking && item.audioUrl && <button type="button" aria-label="Listen to recording"
+                          aria-expanded={openRecording === item.id} className="p-1 hover:text-[#1db3a8]"
+                          onClick={() => setOpenRecording(openRecording === item.id ? null : item.id)}>
+                          <Headphones className="size-5" />
+                        </button>}
                         <button
                           type="button"
                           onClick={() => {
@@ -831,7 +820,7 @@ export default function BottomCommunityTabs({
                       </div>
                     </div>
 
-                    {isSpeaking && item.audioUrl && (
+                    {isSpeaking && item.audioUrl && openRecording === item.id && (
                       <div className="mt-3">
                         <AudioWaveformPlayer audioUrl={item.audioUrl} waveformBars={item.waveformBars}
                           durationSeconds={item.durationSeconds} durationLabel={item.durationLabel} />
@@ -865,7 +854,7 @@ export default function BottomCommunityTabs({
                   <button
                     type="button"
                     onClick={() => setShowAllCommunity((p) => !p)}
-                    className="rounded-full bg-[#4bd5cc] hover:bg-[#38c6bd] px-7 py-1.5 text-xs font-bold text-white cursor-pointer"
+                    className={moreButton}
                   >
                     {showAllCommunity ? 'Show Less' : 'View More'}
                   </button>
