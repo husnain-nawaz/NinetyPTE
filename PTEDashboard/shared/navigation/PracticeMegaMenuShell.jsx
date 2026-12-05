@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Monitor, Search, Sparkles } from 'lucide-react';
 import { ANALYTICS_SKILL_COLORS } from '../analytics/analyticsConstants';
 import { usePortal } from '../portalContext';
+import ContributionTooltip from './ContributionTooltip';
 
 const SKILL_COLOR_CLASSES = {
   Speaking: 'text-[#eb8c44]',
@@ -85,7 +86,10 @@ export default function PracticeMegaMenuShell({
                         </span>
 
                         {Array.isArray(item.weights) && item.weights.length > 0 && (
-                          <span className="inline-flex items-center gap-1.5 shrink-0 font-bold text-[11.5px] tabular-nums pt-0.5">
+                          <span
+                            tabIndex={0}
+                            className="group/weights relative inline-flex items-center gap-1.5 shrink-0 font-bold text-[11.5px] tabular-nums pt-0.5 cursor-help"
+                          >
                             {item.weights.map((w, idx) => (
                               <span
                                 key={`${item.name}-${idx}`}
@@ -94,6 +98,7 @@ export default function PracticeMegaMenuShell({
                                 {w.pct}
                               </span>
                             ))}
+                            <ContributionTooltip weights={item.weights} />
                           </span>
                         )}
                       </Link>
