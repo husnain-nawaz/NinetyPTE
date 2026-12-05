@@ -245,6 +245,9 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 waveformBars={row.waveformBars || null}
                 durationLabel={row.duration}
                 durationSeconds={row.durationSeconds || 0}
+                isSilent={Boolean(row.isSilent || (row.scores?.Speaking ?? 1) === 0)}
+                speechText={row.detectedTranscript || row.plainTranscript || row.questionText || ''}
+                seedKey={row.id || row.qid || ''}
               />
 
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">

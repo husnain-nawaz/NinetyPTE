@@ -7,10 +7,11 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Volume2,
   X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import AudioWaveformPlayer from '../../shared/history/AudioWaveformPlayer';
+import { speakWord, stopPronunciation } from '../../practice-arena/services/pronunciation';
 import { formatMMSS } from '../exam-runner/mockTestSessionStore';
 
 const SKILL_RING_META = {
@@ -25,8 +26,6 @@ const WORD_STATUS_STYLE = {
   average: 'text-amber-500 hover:bg-amber-50',
   missed: 'text-rose-500 hover:bg-rose-50',
 };
-
-const SPEED_OPTIONS = [0.75, 1.0, 1.25, 1.5];
 
 function ModalSkillRingCard({ skillKey, score, max, wide = false }) {
   const meta = SKILL_RING_META[skillKey] || SKILL_RING_META.S;
@@ -190,10 +189,6 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
   const [wfdTab, setWfdTab] = useState('your');
   const [redoConfirmOpen, setRedoConfirmOpen] = useState(false);
   const [promptPlaying, setPromptPlaying] = useState(false);
-  const [respPlaying, setRespPlaying] = useState(false);
-  const [respSec, setRespSec] = useState(0);
-  const [playbackRate, setPlaybackRate] = useState(1.0);
-  const [volume, setVolume] = useState(85);
   const [selectedWordInfo, setSelectedWordInfo] = useState(null);
 
   const hasWordAccuracy = questionResult.code === 'RA' || questionResult.code === 'RS';
@@ -211,57 +206,21 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
 
   useEffect(() => {
     return () => {
-      try {
-        window.speechSynthesis?.cancel();
-      } catch {
-        // Ignore cleanup errors
-      }
+      stopPronunciation();
     };
   }, []);
 
-  useEffect(() => {
-    if (!respPlaying) return undefined;
-    const timer = setInterval(() => {
-      setRespSec((prev) => {
-        if (prev + 1 >= respDuration) {
-          setRespPlaying(false);
-          return 0;
-        }
-        return prev + 1;
-      });
-    }, Math.round(1000 / playbackRate));
-    return () => clearInterval(timer);
-  }, [respPlaying, respDuration, playbackRate]);
-
   const togglePromptAudio = () => {
     if (promptPlaying) {
-      try {
-        window.speechSynthesis?.cancel();
-      } catch {
-        // Ignore speech cleanup
-      }
+      stopPronunciation();
       setPromptPlaying(false);
       return;
     }
+    if (!questionResult.promptText) return;
     setPromptPlaying(true);
-    try {
-      if ('speechSynthesis' in window && questionResult.promptText) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(questionResult.promptText);
-        utter.volume = Math.max(0.1, volume / 100);
-        utter.onend = () => setPromptPlaying(false);
-        window.speechSynthesis.speak(utter);
-      } else {
-        setTimeout(() => setPromptPlaying(false), 3000);
-      }
-    } catch {
-      setTimeout(() => setPromptPlaying(false), 2000);
-    }
-  };
-
-  const handleCycleSpeed = () => {
-    const idx = SPEED_OPTIONS.indexOf(playbackRate);
-    setPlaybackRate(SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length]);
+    speakWord(questionResult.promptText, undefined, 0.85, () => {
+      setPromptPlaying(false);
+    });
   };
 
   const executeRedoNavigation = () => {
@@ -279,12 +238,6 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
   const goodCount = wordTokens.filter((w) => w.status === 'good').length;
   const avgCount = wordTokens.filter((w) => w.status === 'average').length;
   const missedCount = wordTokens.filter((w) => w.status === 'missed').length;
-
-  const waveHeights = isSpeaking
-    ? primarySkillScore > 0
-      ? [10, 26, 18, 34, 42, 24, 30, 14, 38, 22, 40, 18, 28, 12, 34, 24, 16, 28, 20, 10]
-      : [4, 4, 5, 4, 8, 18, 28, 14, 6, 4, 4, 4, 5, 4, 12, 22, 8, 4, 4, 4]
-    : [];
 
   return (
     <div
@@ -971,54 +924,15 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
             )}
 
             {isSpeaking && (
-              <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-                <div className="h-16 px-4 flex items-center justify-around gap-1.5 border-b border-slate-100 bg-slate-50/40">
-                  {waveHeights.map((h, i) => (
-                    <span
-                      key={i}
-                      className={`w-1 rounded-full transition-all ${
-                        respPlaying ? 'bg-[#2ac0cb]' : 'bg-slate-400/70'
-                      }`}
-                      style={{ height: `${h}px` }}
-                    />
-                  ))}
-                </div>
-                <div className="px-4 py-2.5 flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setRespPlaying((prev) => !prev)}
-                    aria-label="Play recorded response"
-                    className="w-7 h-7 rounded-full bg-[#2ac0cb] hover:bg-[#1fa8b3] text-white flex items-center justify-center shrink-0 cursor-pointer transition"
-                  >
-                    {respPlaying ? (
-                      <Pause className="w-3.5 h-3.5 fill-white" />
-                    ) : (
-                      <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
-                    )}
-                  </button>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    {formatMMSS(respSec)} / {formatMMSS(respDuration)}
-                  </span>
-                  <div className="flex-1" />
-                  <button
-                    type="button"
-                    onClick={handleCycleSpeed}
-                    className="rounded-full bg-[#2ac0cb] text-white px-2.5 py-0.5 text-[11px] font-bold cursor-pointer"
-                  >
-                    {playbackRate.toFixed(1)} &#9662;
-                  </button>
-                  <Volume2 className="w-4 h-4 text-[#2ac0cb] shrink-0" />
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={volume}
-                    onChange={(e) => setVolume(Number(e.target.value))}
-                    aria-label="Response volume"
-                    className="w-20 h-1 accent-[#2ac0cb] cursor-pointer"
-                  />
-                </div>
-              </div>
+              <AudioWaveformPlayer
+                audioUrl={questionResult.audioUrl || ''}
+                waveformBars={questionResult.waveformBars || null}
+                durationSeconds={respDuration}
+                durationLabel={formatMMSS(respDuration)}
+                isSilent={primarySkillScore <= 0}
+                speechText={questionResult.promptText || ''}
+                seedKey={questionResult.id || ''}
+              />
             )}
 
             {isSpeaking && (

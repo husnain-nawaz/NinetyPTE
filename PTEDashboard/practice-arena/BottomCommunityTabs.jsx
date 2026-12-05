@@ -566,6 +566,17 @@ export default function BottomCommunityTabs({
                       >
                         <Download className="w-4 h-4" />
                       </button>
+                      {isSpeaking && (item.audioUrl || !item.isSilent) && (
+                        <button
+                          type="button"
+                          aria-label="Listen to recording"
+                          aria-expanded={openRecording === item.id}
+                          className="p-1 hover:text-[#1db3a8] cursor-pointer"
+                          onClick={() => setOpenRecording(openRecording === item.id ? null : item.id)}
+                        >
+                          <Headphones className="size-4" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setShareModalRow(item)}
@@ -608,6 +619,19 @@ export default function BottomCommunityTabs({
                     </button>
                   </div>
                 </div>
+                {isSpeaking && (item.audioUrl || !item.isSilent) && openRecording === item.id && (
+                  <div className="mt-3">
+                    <AudioWaveformPlayer
+                      audioUrl={item.audioUrl}
+                      waveformBars={item.waveformBars}
+                      durationSeconds={item.durationSeconds}
+                      durationLabel={item.durationLabel}
+                      isSilent={Boolean(item.isSilent)}
+                      speechText={item.detectedTranscript || activeQuestion.contentSnippet || taskMeta.promptText || ''}
+                      seedKey={item.id}
+                    />
+                  </div>
+                )}
               </div>
               ))}
               {filteredMine.length > 5 && <button type="button" className={moreButton}
@@ -790,8 +814,8 @@ export default function BottomCommunityTabs({
                       <ScoreButtons item={item} skill={taskMeta.skill}
                         onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
                       <div className="flex items-center gap-2 text-slate-400 text-xs ml-auto">
-                        {isSpeaking && item.audioUrl && <button type="button" aria-label="Listen to recording"
-                          aria-expanded={openRecording === item.id} className="p-1 hover:text-[#1db3a8]"
+                        {isSpeaking && (item.audioUrl || !item.isSilent) && <button type="button" aria-label="Listen to recording"
+                          aria-expanded={openRecording === item.id} className="p-1 hover:text-[#1db3a8] cursor-pointer"
                           onClick={() => setOpenRecording(openRecording === item.id ? null : item.id)}>
                           <Headphones className="size-5" />
                         </button>}
@@ -820,10 +844,17 @@ export default function BottomCommunityTabs({
                       </div>
                     </div>
 
-                    {isSpeaking && item.audioUrl && openRecording === item.id && (
+                    {isSpeaking && (item.audioUrl || !item.isSilent) && openRecording === item.id && (
                       <div className="mt-3">
-                        <AudioWaveformPlayer audioUrl={item.audioUrl} waveformBars={item.waveformBars}
-                          durationSeconds={item.durationSeconds} durationLabel={item.durationLabel} />
+                        <AudioWaveformPlayer
+                          audioUrl={item.audioUrl}
+                          waveformBars={item.waveformBars}
+                          durationSeconds={item.durationSeconds}
+                          durationLabel={item.durationLabel}
+                          isSilent={Boolean(item.isSilent)}
+                          speechText={item.detectedTranscript || activeQuestion.contentSnippet || taskMeta.promptText || ''}
+                          seedKey={item.id}
+                        />
                       </div>
                     )}
 

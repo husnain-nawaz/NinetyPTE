@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2 } from 'lucide-react';
 import { analyzeAudioBlobWaveform, WAVEFORM_POINTS } from '../../practice-arena/services/audioRecorder';
+import { speakWord } from '../../practice-arena/services/pronunciation';
 import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
 
 const SPEED_OPTIONS = ['0.5', '0.8', '1.0', '1.2', '1.5', '2.0'];
@@ -19,9 +20,34 @@ function parseDurationLabelToSec(label = '') {
   return 0;
 }
 
+function buildLegacyWaveformEnvelope(seedKey = '', isSilent = false) {
+  const points = 360;
+  if (isSilent) {
+    return Array.from({ length: points }, () => 0.012);
+  }
+  let hash = 2166136261;
+  const seed = String(seedKey || 'legacy-voice');
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const phaseA = ((hash >>> 0) % 97) * 0.13;
+  const phaseB = (((hash >>> 8) & 0xff) % 61) * 0.17;
+  return Array.from({ length: points }, (_, idx) => {
+    const t = idx / points;
+    const gate = Math.sin(t * Math.PI * (6 + (hash % 4)) + phaseA);
+    if (gate < -0.52) return 0.04;
+    const syllable = Math.abs(Math.sin(t * Math.PI * 34 + phaseB));
+    const modulation = 0.55 + 0.45 * Math.abs(Math.cos(t * Math.PI * 13 + phaseA));
+    const amp = Math.max(0.05, Math.min(0.92, syllable * modulation * 0.88));
+    return Number(amp.toFixed(4));
+  });
+}
+
 /**
  * Interactive WaveSurfer-style mirrored audio player supporting real Hostinger-stored
- * recordings, finite duration fallback (preventing Infinity:NaN on WebM streams),
+ * recordings, seamless continuous fallback waveforms for older pre-storage attempts,
+ * finite duration fallback (preventing Infinity:NaN on WebM streams),
  * 60fps cursor sweep, click/drag scrubbing, speed control, and volume slider.
  */
 export default function AudioWaveformPlayer({
@@ -33,6 +59,9 @@ export default function AudioWaveformPlayer({
   volume,
   onVolumeChange,
   compact = false,
+  isSilent = false,
+  speechText = '',
+  seedKey = '',
 }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState('1.0');
@@ -44,6 +73,7 @@ export default function AudioWaveformPlayer({
   const [audioDuration, setAudioDuration] = useState(0);
   const audioRef = useRef(null);
   const rafRef = useRef(null);
+  const stopPreviewRef = useRef(null);
 
   // Recover detail for older attempts that stored only a coarse outline.
   useEffect(() => {
@@ -55,16 +85,24 @@ export default function AudioWaveformPlayer({
       const stats = await analyzeAudioBlobWaveform(await response.blob());
       if (!request.signal.aborted) setDecoded({ ...stats, url: audioUrl });
     }
-    loadWaveform().catch(() => {}); // The saved outline is usable if the audio is unavailable.
+    loadWaveform().catch(() => {});
     return () => request.abort();
   }, [audioUrl, compact, waveformBars]);
 
   const decodedAudio = decoded?.url === audioUrl ? decoded : null;
-  const storedDuration = durationSeconds > 0 ? durationSeconds : parseDurationLabelToSec(durationLabel);
+  const storedDuration =
+    durationSeconds > 0 ? durationSeconds : parseDurationLabelToSec(durationLabel) || 10;
   const effectiveTotalDuration =
     Number.isFinite(audioDuration) && audioDuration > 0
       ? audioDuration
       : decodedAudio?.decodedDuration || storedDuration;
+
+  const fallbackSamples = useMemo(() => {
+    if (decodedAudio?.waveformBars?.length || waveformBars?.length) return null;
+    return buildLegacyWaveformEnvelope(seedKey || durationLabel || speechText, isSilent);
+  }, [decodedAudio, waveformBars, seedKey, durationLabel, speechText, isSilent]);
+
+  const displayedSamples = decodedAudio?.waveformBars || waveformBars || fallbackSamples;
 
   useEffect(() => {
     if (audioRef.current) {
@@ -78,24 +116,55 @@ export default function AudioWaveformPlayer({
     }
   }, [volumePct]);
 
-  // Smooth 60fps cursor animation while audio is playing
   useEffect(() => {
-    if (!playing || !audioUrl) {
+    return () => {
+      stopPreviewRef.current?.();
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  // Smooth 60fps cursor animation while playing (real <audio> or legacy preview sweep).
+  useEffect(() => {
+    if (!playing) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       return undefined;
     }
 
-    const tick = () => {
-      if (audioRef.current && Number.isFinite(audioRef.current.currentTime)) {
-        setCurrentTime(audioRef.current.currentTime);
-      }
+    if (audioUrl) {
+      const tick = () => {
+        if (audioRef.current && Number.isFinite(audioRef.current.currentTime)) {
+          setCurrentTime(audioRef.current.currentTime);
+        }
+        rafRef.current = requestAnimationFrame(tick);
+      };
       rafRef.current = requestAnimationFrame(tick);
+      return () => {
+        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      };
+    }
+
+    let lastTs = performance.now();
+    const rate = Number(speed) || 1;
+    const total = Math.max(1, effectiveTotalDuration || 10);
+    const tickPreview = (now) => {
+      const deltaSec = ((now - lastTs) / 1000) * rate;
+      lastTs = now;
+      setCurrentTime((prev) => {
+        const next = prev + deltaSec;
+        if (next >= total) {
+          stopPreviewRef.current?.();
+          setPlaying(false);
+          return 0;
+        }
+        return next;
+      });
+      rafRef.current = requestAnimationFrame(tickPreview);
     };
-    rafRef.current = requestAnimationFrame(tick);
+    rafRef.current = requestAnimationFrame(tickPreview);
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [playing, audioUrl]);
+  }, [playing, audioUrl, speed, effectiveTotalDuration]);
 
   const handleTogglePlay = () => {
     if (audioUrl && audioRef.current) {
@@ -108,13 +177,34 @@ export default function AudioWaveformPlayer({
       }
       return;
     }
-    setPlaying((prev) => !prev);
+
+    if (playing) {
+      stopPreviewRef.current?.();
+      stopPreviewRef.current = null;
+      setPlaying(false);
+      return;
+    }
+
+    if (!isSilent && speechText) {
+      stopPreviewRef.current?.();
+      stopPreviewRef.current = speakWord(
+        speechText,
+        undefined,
+        Math.max(0.05, Math.min(1, volumePct / 100)),
+        () => {
+          stopPreviewRef.current = null;
+        }
+      );
+    }
+    setPlaying(true);
   };
 
   const handleSeekRatio = (ratio) => {
-    if (!audioRef.current || !effectiveTotalDuration) return;
+    if (!effectiveTotalDuration) return;
     const nextSec = ratio * effectiveTotalDuration;
-    audioRef.current.currentTime = nextSec;
+    if (audioRef.current) {
+      audioRef.current.currentTime = nextSec;
+    }
     setCurrentTime(nextSec);
   };
 
@@ -129,8 +219,8 @@ export default function AudioWaveformPlayer({
           src={audioUrl}
           preload="metadata"
           data-practice-recording=""
-          onPlay={event => {
-            document.querySelectorAll('audio[data-practice-recording]').forEach(other => {
+          onPlay={(event) => {
+            document.querySelectorAll('audio[data-practice-recording]').forEach((other) => {
               if (other !== event.currentTarget && !other.paused) other.pause();
             });
             setPlaying(true);
@@ -159,10 +249,10 @@ export default function AudioWaveformPlayer({
       {!compact && (
         <div className="overflow-hidden rounded-t-xl border-b border-[#e2e2e2]">
           <RealtimeWaveformCanvas
-            samples={decodedAudio?.waveformBars || waveformBars}
+            samples={displayedSamples}
             progressRatio={progressRatio}
             height={138}
-            onSeekRatio={audioUrl ? handleSeekRatio : null}
+            onSeekRatio={effectiveTotalDuration > 0 ? handleSeekRatio : null}
           />
         </div>
       )}
@@ -173,8 +263,7 @@ export default function AudioWaveformPlayer({
             type="button"
             onClick={handleTogglePlay}
             aria-label={playing ? 'Pause recording' : 'Play recording'}
-            disabled={!compact && !audioUrl}
-            className={`${compact ? 'size-7' : 'size-8'} rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50`}
+            className={`${compact ? 'size-7' : 'size-8'} rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer`}
           >
             {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="size-4 ml-0.5 fill-current" />}
           </button>
@@ -186,8 +275,12 @@ export default function AudioWaveformPlayer({
 
         <div className="relative flex items-center gap-3 sm:gap-5">
           {audioUrl && downloadName && !compact && (
-            <a href={audioUrl} download={downloadName || true} aria-label="Download recording"
-              className="flex size-[29px] items-center justify-center rounded-full border-2 border-[#41c9cd] text-[#41c9cd]">
+            <a
+              href={audioUrl}
+              download={downloadName || true}
+              aria-label="Download recording"
+              className="flex size-[29px] items-center justify-center rounded-full border-2 border-[#41c9cd] text-[#41c9cd]"
+            >
               <Download className="size-4" />
             </a>
           )}
@@ -195,7 +288,7 @@ export default function AudioWaveformPlayer({
             type="button"
             aria-label="Playback speed"
             aria-expanded={speedMenuOpen}
-            onClick={() => setSpeedMenuOpen(prev => !prev)}
+            onClick={() => setSpeedMenuOpen((prev) => !prev)}
             className={`inline-flex items-center gap-1 rounded-full bg-[#49cacc] px-3 text-white cursor-pointer ${compact ? 'text-xs' : 'text-lg'}`}
           >
             <span>{speed}</span>

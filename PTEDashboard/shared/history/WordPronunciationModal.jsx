@@ -1,18 +1,12 @@
 import { Globe, Mic, Volume2, X } from 'lucide-react';
+import { speakWord as playNeuralVoice, VOICE_OPTIONS } from '../../practice-arena/services/pronunciation';
 import CyanBarsLoader from '../CyanBarsLoader';
 
 function speakWord(word, lang) {
-  try {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(word);
-      u.lang = lang;
-      u.rate = 0.88;
-      window.speechSynthesis.speak(u);
-    }
-  } catch {
-    // Ignore unsupported SpeechSynthesis
-  }
+  const voiceOption =
+    VOICE_OPTIONS.find((v) => v.lang.toLowerCase() === String(lang || '').toLowerCase()) ||
+    VOICE_OPTIONS[0];
+  playNeuralVoice(word, voiceOption, 1);
 }
 
 function getAccuracyTheme(pct) {
