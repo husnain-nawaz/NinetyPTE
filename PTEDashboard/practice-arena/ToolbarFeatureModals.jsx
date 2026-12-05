@@ -104,16 +104,102 @@ const MINI_DICTIONARY_DETAILS = {
   },
 };
 
-async function lookupDictionaryWord(word, signal) {
-  const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, { signal });
-  if (!response.ok) throw new Error(response.status === 404 ? 'No dictionary entry found.' : 'Dictionary lookup unavailable.');
+const DATAMUSE_POS_LABELS = {
+  n: 'noun',
+  v: 'verb',
+  adj: 'adjective',
+  adv: 'adverb',
+  u: 'term',
+};
+
+/**
+ * Primary free dictionary provider (Free Dictionary API, no API key required).
+ */
+async function lookupFromFreeDictionaryApi(word, signal) {
+  const response = await fetch(
+    `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`,
+    { signal }
+  );
+  if (!response.ok) return null;
   const entries = await response.json();
-  const senses = entries.flatMap(entry => entry.meanings.flatMap(meaning => meaning.definitions));
+  if (!Array.isArray(entries) || !entries.length) return null;
+
+  const senses = entries.flatMap((entry) =>
+    (entry.meanings || []).flatMap((meaning) => meaning.definitions || [])
+  );
+  const definitions = [...new Set(senses.map((sense) => sense.definition).filter(Boolean))];
+  if (!definitions.length) return null;
+
   return {
-    ipa: entries.find(entry => entry.phonetic)?.phonetic || entries.flatMap(entry => entry.phonetics || []).find(p => p.text)?.text,
-    definitions: [...new Set(senses.map(sense => sense.definition).filter(Boolean))],
-    examples: [...new Set(senses.map(sense => sense.example).filter(Boolean))],
+    ipa:
+      entries.find((entry) => entry.phonetic)?.phonetic ||
+      entries.flatMap((entry) => entry.phonetics || []).find((p) => p.text)?.text,
+    definitions,
+    examples: [...new Set(senses.map((sense) => sense.example).filter(Boolean))],
   };
+}
+
+/**
+ * Secondary free dictionary provider (Datamuse WordNet + IPA API, no API key required).
+ */
+async function lookupFromDatamuseApi(word, signal) {
+  const response = await fetch(
+    `https://api.datamuse.com/words?sp=${encodeURIComponent(word)}&qe=sp&md=dpr&ipa=1&max=1`,
+    { signal }
+  );
+  if (!response.ok) return null;
+  const entries = await response.json();
+  const match = Array.isArray(entries) ? entries[0] : null;
+  if (!match || !Array.isArray(match.defs) || !match.defs.length) return null;
+
+  const definitions = [
+    ...new Set(
+      match.defs
+        .map((raw) => {
+          const line = String(raw || '');
+          const tabIdx = line.indexOf('\t');
+          if (tabIdx === -1) return line.trim();
+          const pos = line.slice(0, tabIdx).trim();
+          const text = line.slice(tabIdx + 1).trim();
+          if (!text) return '';
+          const posLabel = DATAMUSE_POS_LABELS[pos];
+          return posLabel ? `(${posLabel}) ${text}` : text;
+        })
+        .filter(Boolean)
+    ),
+  ];
+  if (!definitions.length) return null;
+
+  const ipaTag = (match.tags || []).find(
+    (tag) => typeof tag === 'string' && tag.startsWith('ipa_pron:')
+  );
+  const rawIpa = ipaTag ? ipaTag.slice('ipa_pron:'.length).trim() : '';
+
+  return {
+    ipa: rawIpa ? `/${rawIpa}/` : undefined,
+    definitions,
+    examples: [],
+  };
+}
+
+/**
+ * Looks up a word using Free Dictionary API first, falling back to Datamuse if not found.
+ */
+async function lookupDictionaryWord(word, signal) {
+  const providers = [lookupFromFreeDictionaryApi, lookupFromDatamuseApi];
+  let sawNetworkError = false;
+
+  for (const lookupProvider of providers) {
+    try {
+      const entry = await lookupProvider(word, signal);
+      if (entry) return entry;
+    } catch (error) {
+      if (signal?.aborted || error?.name === 'AbortError') throw error;
+      sawNetworkError = true;
+    }
+  }
+
+  throw new Error(sawNetworkError ? 'Dictionary lookup unavailable.' : 'No dictionary entry found.');
 }
 
 const FALLBACK_MICS = [
