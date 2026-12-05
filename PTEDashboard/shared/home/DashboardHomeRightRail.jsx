@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -21,7 +21,7 @@ const pad2 = (num) => String(num).padStart(2, '0');
 /**
  * Parameterized right-hand utility rail shared by PTEAcademic and PTECore home dashboards.
  */
-export default function DashboardHomeRightRail({ data, onSelectVideo }) {
+export default function DashboardHomeRightRail({ data, realtime = null, onSelectVideo }) {
   const [target, setTarget] = useState(data.defaultTarget);
   const [editingTarget, setEditingTarget] = useState(false);
 
@@ -31,6 +31,7 @@ export default function DashboardHomeRightRail({ data, onSelectVideo }) {
 
   const [copiedReferral, setCopiedReferral] = useState(false);
   const [calendarExpanded, setCalendarExpanded] = useState(false);
+  const [calendarMonthOffset, setCalendarMonthOffset] = useState(0);
   const [taskSkill, setTaskSkill] = useState('Speaking');
 
   const [analyzingPitch, setAnalyzingPitch] = useState(false);
@@ -85,8 +86,64 @@ export default function DashboardHomeRightRail({ data, onSelectVideo }) {
   };
 
   const heroVideo = data.videoGuides[0];
-  const activeTasks = data.todaysTasksBySkill[taskSkill] || [];
-  const shownCalendarDays = calendarExpanded ? data.calendarWeeks : data.calendarWeeks.slice(0, 14);
+
+  const todayTaskSlugMap = useMemo(
+    () => ({
+      'Repeat Sentence': 'repeat-sentence',
+      'Describe Image': 'describe-image',
+      'Summarize Written Text': 'summarize-written-text',
+      'Write Essay': 'write-essay',
+      'Write Email': 'write-email',
+      'R&W Fill in the Blanks': 'reading-writing-fill-in-the-blanks',
+      'Re-order Paragraphs': 'reorder-paragraphs',
+      'Write From Dictation': 'write-from-dictation',
+      'Fill in the Blanks': 'fill-in-the-blanks',
+    }),
+    []
+  );
+
+  const activeTasks = useMemo(() => {
+    const rawTasks = data.todaysTasksBySkill[taskSkill] || [];
+    const todayCounts = realtime?.todayByTaskSlug || {};
+    return rawTasks.map((t) => {
+      const slug = todayTaskSlugMap[t.label];
+      const liveDone = slug ? todayCounts[slug] || 0 : t.done;
+      return { ...t, done: liveDone };
+    });
+  }, [data.todaysTasksBySkill, taskSkill, realtime, todayTaskSlugMap]);
+
+  const calendarMeta = useMemo(() => {
+    const now = new Date();
+    const viewDate = new Date(now.getFullYear(), now.getMonth() + calendarMonthOffset, 1);
+    const year = viewDate.getFullYear();
+    const month = viewDate.getMonth();
+    const label = viewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const practicedSet = new Set(realtime?.practicedDateKeys || []);
+    const todayKey =
+      realtime?.todayKey ||
+      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const days = Array.from({ length: daysInMonth }, (_, i) => {
+      const dayNum = i + 1;
+      const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      const status = practicedSet.has(key) ? 'completed' : key === todayKey ? 'pending' : 'none';
+      return { num: dayNum, status };
+    });
+    return { label, days };
+  }, [calendarMonthOffset, realtime]);
+
+  const shownCalendarDays = calendarExpanded ? calendarMeta.days : calendarMeta.days.slice(0, 14);
+  const dailyGoalTotal = useMemo(
+    () =>
+      Object.values(data.todaysTasksBySkill)
+        .flat()
+        .reduce((acc, item) => acc + (Number(item.total) || 0), 0) || 1,
+    [data.todaysTasksBySkill]
+  );
+  const todayTotalDone = realtime?.todayTotalCount || 0;
+  const bestStreakDays = realtime?.bestStreakDays || 0;
+  const targetPct = Math.min(100, Math.round((todayTotalDone / dailyGoalTotal) * 100));
 
   return (
     <aside className="space-y-5">
@@ -260,7 +317,11 @@ export default function DashboardHomeRightRail({ data, onSelectVideo }) {
           </div>
 
           <p className="text-xs sm:text-sm font-medium text-slate-600">
-            Best Streak: <strong className="text-slate-900">0 days</strong> 🔥
+            Best Streak:{' '}
+            <strong className="text-slate-900">
+              {bestStreakDays} {bestStreakDays === 1 ? 'day' : 'days'}
+            </strong>{' '}
+            🔥
           </p>
 
           <div className="rounded-xl bg-white border border-slate-100 p-3.5 flex items-center justify-between">
@@ -269,19 +330,40 @@ export default function DashboardHomeRightRail({ data, onSelectVideo }) {
               <span>Today&apos;s Target</span>
             </div>
             <div className="flex items-center gap-2.5">
-              <span className="text-base font-extrabold text-slate-800">{data.todayTargetGoal}</span>
-              <span className="w-7 h-7 rounded-full border-[5px] border-slate-200" />
+              <span className="text-base font-extrabold text-slate-800 tabular-nums">
+                {todayTotalDone}/{dailyGoalTotal}
+              </span>
+              <span
+                className="w-7 h-7 rounded-full border-[5px] border-slate-200 inline-block"
+                style={
+                  targetPct > 0
+                    ? {
+                        borderColor: '#00a896',
+                      }
+                    : undefined
+                }
+              />
             </div>
           </div>
         </div>
 
         <div>
           <div className="flex items-center justify-between text-xs sm:text-sm font-semibold text-slate-700 mb-3.5">
-            <button type="button" aria-label="Previous week" className="p-1 text-slate-400 hover:text-slate-700">
+            <button
+              type="button"
+              aria-label="Previous month"
+              onClick={() => setCalendarMonthOffset((m) => m - 1)}
+              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span>November 2026</span>
-            <button type="button" aria-label="Next week" className="p-1 text-slate-400 hover:text-slate-700">
+            <span>{calendarMeta.label}</span>
+            <button
+              type="button"
+              aria-label="Next month"
+              onClick={() => setCalendarMonthOffset((m) => m + 1)}
+              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -297,7 +379,11 @@ export default function DashboardHomeRightRail({ data, onSelectVideo }) {
               <div
                 key={`${day.num}-${idx}`}
                 className={`h-9 rounded-lg flex items-center justify-center font-semibold ${
-                  day.status === 'pending' ? 'bg-[#fef3c7] text-[#b45309]' : 'bg-slate-50 text-slate-600'
+                  day.status === 'completed'
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : day.status === 'pending'
+                      ? 'bg-[#fef3c7] text-[#b45309]'
+                      : 'bg-slate-50 text-slate-600'
                 }`}
               >
                 {day.num}
@@ -352,17 +438,25 @@ export default function DashboardHomeRightRail({ data, onSelectVideo }) {
           </div>
 
           <div className="grid grid-cols-2 gap-3.5">
-            {activeTasks.map((t) => (
-              <div key={t.label}>
-                <div className="flex items-center justify-between text-xs text-slate-600 mb-1.5">
-                  <span className="truncate pr-1">{t.label}</span>
-                  <span className="font-semibold text-slate-400">
-                    {t.done}/{t.total}
-                  </span>
+            {activeTasks.map((t) => {
+              const taskPct = t.total > 0 ? Math.min(100, Math.round((t.done / t.total) * 100)) : 0;
+              return (
+                <div key={t.label}>
+                  <div className="flex items-center justify-between text-xs text-slate-600 mb-1.5">
+                    <span className="truncate pr-1">{t.label}</span>
+                    <span className="font-semibold text-slate-500 tabular-nums">
+                      {t.done}/{t.total}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#d97736] transition-all"
+                      style={{ width: `${taskPct}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 rounded-full bg-slate-200" />
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

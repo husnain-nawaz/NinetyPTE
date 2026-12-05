@@ -1,9 +1,31 @@
 import { Router } from 'express';
 import { asyncHandler, sendSuccess } from '../../shared/apiResponse.js';
 import { requireAuth } from '../auth/auth.middleware.js';
-import { ensureStatsTables, getUserDashboardStats, recordDailyProgress } from './analytics.model.js';
+import {
+  ensureStatsTables,
+  getRealtimePortalAnalytics,
+  getUserDashboardStats,
+  recordDailyProgress,
+} from './analytics.model.js';
 
 const analyticsRouter = Router();
+
+analyticsRouter.get(
+  '/realtime',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    const summary = await getRealtimePortalAnalytics(req.user.id, {
+      track: req.query.track,
+      timeframe: req.query.timeframe,
+      questionFilter: req.query.questionFilter,
+      homeTimeframe: req.query.homeTimeframe,
+      todayDate: req.query.today,
+      tzOffsetMin: req.query.tzOffsetMin,
+    });
+    return sendSuccess(res, summary, 'Loaded real-time portal analytics');
+  })
+);
 
 analyticsRouter.get(
   '/dashboard',

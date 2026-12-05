@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
 import { ANALYTICS_SKILL_COLORS } from './analyticsConstants';
+import { fetchRealtimeAnalytics } from './realtimeAnalyticsApi';
 import {
   HalfCircleGauge,
   Last24HoursCommunityChart,
@@ -107,10 +108,35 @@ export default function PortalAnalyticsView({ data }) {
   const [questionFilter, setQuestionFilter] = useState('All Questions');
   const [timeframe, setTimeframe] = useState(data.defaultTimeframe || 'Last 30 days');
   const [activeSkill, setActiveSkill] = useState('Speaking');
+  const [realtime, setRealtime] = useState(null);
 
-  const timeline = data.timelineByTimeframe[timeframe] || data.timelineByTimeframe['Last 30 days'];
-  const skillStatsMap =
-    data.skillStatsByTimeframe?.[timeframe] || data.skillStatsByTimeframe?.['Last 30 days'] || {};
+  useEffect(() => {
+    let active = true;
+    const track = isCoreMode ? 'core' : 'academic';
+    const syncAnalytics = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      fetchRealtimeAnalytics({ track, timeframe, questionFilter })
+        .then((res) => {
+          if (active && res) setRealtime(res);
+        })
+        .catch(() => {});
+    };
+    syncAnalytics();
+    window.addEventListener('focus', syncAnalytics);
+    document.addEventListener('visibilitychange', syncAnalytics);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', syncAnalytics);
+      document.removeEventListener('visibilitychange', syncAnalytics);
+    };
+  }, [isCoreMode, timeframe, questionFilter]);
+
+  const timeline = realtime?.analytics?.timeline || {
+    rangeLabel: timeframe,
+    dates: [],
+    seriesBySkill: { Speaking: [], Writing: [], Reading: [], Listening: [] },
+  };
+  const skillStatsMap = realtime?.analytics?.skillStats || {};
   const currentSkillStat = skillStatsMap[activeSkill] || {
     score: 0,
     attempted: 0,
@@ -118,8 +144,28 @@ export default function PortalAnalyticsView({ data }) {
     timeFormatted: '00:00',
   };
 
-  const scoresMap = data.scoresByTimeframe?.[timeframe] || {};
-  const timesMap = data.timesByTimeframe?.[timeframe] || {};
+  const scoresMap = realtime?.analytics?.scoresByCode || {};
+  const timesMap = realtime?.analytics?.timesByCode || {};
+  const liveCommunityTasks = useMemo(() => {
+    const counts = realtime?.analytics?.communityCountsByCode || {};
+    return data.communityTasks.map((t) => ({
+      ...t,
+      communityCount: counts[t.code] || 0,
+    }));
+  }, [data.communityTasks, realtime]);
+  const liveMockTests = useMemo(() => {
+    const mockMap = realtime?.mockTests || {};
+    const modeForName = (name = '') => {
+      const lower = name.toLowerCase();
+      if (lower.includes('timed')) return 'timed_sectional';
+      if (lower.includes('sectional')) return 'sectional';
+      return 'full';
+    };
+    return data.mockTests.map((card) => {
+      const stats = mockMap[modeForName(card.name)];
+      return stats ? { ...card, done: stats.done, total: stats.total } : { ...card, done: 0, total: 0 };
+    });
+  }, [data.mockTests, realtime]);
   const activeColor = ANALYTICS_SKILL_COLORS[activeSkill] || '#eb8c44';
 
   return (
@@ -213,8 +259,6 @@ export default function PortalAnalyticsView({ data }) {
                   mode="score"
                   scoresByCode={scoresMap}
                   timesByCode={timesMap}
-                  questionFilter={questionFilter}
-                  timeframe={timeframe}
                 />
               </div>
 
@@ -289,8 +333,6 @@ export default function PortalAnalyticsView({ data }) {
                   mode="time"
                   scoresByCode={scoresMap}
                   timesByCode={timesMap}
-                  questionFilter={questionFilter}
-                  timeframe={timeframe}
                 />
               </div>
 
@@ -329,9 +371,11 @@ export default function PortalAnalyticsView({ data }) {
         <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs">
           <h2 className="text-base sm:text-lg font-bold text-slate-800 mb-4">Mock Test</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {data.mockTests.map((card) => {
+            {liveMockTests.map((card) => {
               const pct =
-                card.done === 0 ? 0 : Math.max(4, Math.min(100, Math.round((card.done / card.total) * 100)));
+                card.done === 0 || card.total === 0
+                  ? 0
+                  : Math.max(4, Math.min(100, Math.round((card.done / card.total) * 100)));
               return (
                 <Link
                   key={card.name}
@@ -366,7 +410,7 @@ export default function PortalAnalyticsView({ data }) {
             <SkillLegend />
           </div>
 
-          <Last24HoursCommunityChart tasks={data.communityTasks} />
+          <Last24HoursCommunityChart tasks={liveCommunityTasks} />
         </section>
       </main>
 

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Play, X } from 'lucide-react';
 import PTEDashboardHeader from '../PTEDashboardHeader';
+import { fetchRealtimeAnalytics } from '../analytics/realtimeAnalyticsApi';
 import { usePortal } from '../portalContext';
 import DashboardHomeMain from './DashboardHomeMain';
 import DashboardHomeRightRail from './DashboardHomeRightRail';
@@ -16,6 +17,32 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
   const [expiryToastVisible, setExpiryToastVisible] = useState(showExpiryToast);
   const [activeVideo, setActiveVideo] = useState(null);
   const [showReferModal, setShowReferModal] = useState(false);
+  const [homeTimeframe, setHomeTimeframe] = useState('All');
+  const [realtime, setRealtime] = useState(null);
+
+  const loadRealtime = useCallback(() => {
+    const track = isCoreMode ? 'core' : 'academic';
+    fetchRealtimeAnalytics({ track, homeTimeframe })
+      .then((res) => {
+        if (res) setRealtime(res);
+      })
+      .catch(() => {});
+  }, [isCoreMode, homeTimeframe]);
+
+  useEffect(() => {
+    loadRealtime();
+    const onVisible = () => {
+      if (!document.visibilityState || document.visibilityState === 'visible') {
+        loadRealtime();
+      }
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [loadRealtime]);
 
   return (
     <div
@@ -28,11 +55,22 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-8">
-            <DashboardHomeMain data={data} onSelectVideo={setActiveVideo} />
+            <DashboardHomeMain
+              data={data}
+              realtime={realtime}
+              timeframe={homeTimeframe}
+              onTimeframeChange={setHomeTimeframe}
+              onRefreshRealtime={loadRealtime}
+              onSelectVideo={setActiveVideo}
+            />
           </div>
 
           <div className="lg:col-span-4">
-            <DashboardHomeRightRail data={data} onSelectVideo={setActiveVideo} />
+            <DashboardHomeRightRail
+              data={data}
+              realtime={realtime}
+              onSelectVideo={setActiveVideo}
+            />
           </div>
         </div>
       </main>

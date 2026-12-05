@@ -74,21 +74,87 @@ function DonutRing({ pct, darkMode = false }) {
 /**
  * Parameterized left main column shared by PTEAcademic and PTECore home dashboards.
  */
-export default function DashboardHomeMain({ data, onSelectVideo }) {
+export default function DashboardHomeMain({
+  data,
+  realtime = null,
+  timeframe = 'All',
+  onTimeframeChange,
+  onRefreshRealtime,
+  onSelectVideo,
+}) {
   const { portalMode, portalDarkMode: darkMode } = usePortal();
   const isCoreMode = portalMode === 'core';
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSkillTab, setActiveSkillTab] = useState('Speaking');
-  const [timeframe, setTimeframe] = useState('All');
   const [activeGuideTab, setActiveGuideTab] = useState(data.guideTabs[0]);
   const [openFaqIdx, setOpenFaqIdx] = useState(null);
 
+  const liveTopSummaryStats = useMemo(() => {
+    const liveMap = realtime?.topSummaryCounts || {};
+    return data.topSummaryStats.map((stat) => {
+      const live = liveMap[stat.key];
+      const countNum = live ? live.count : 0;
+      const pctNum = live ? live.pct : 0;
+      return {
+        ...stat,
+        count: Number(countNum).toLocaleString(),
+        pct: pctNum,
+      };
+    });
+  }, [data.topSummaryStats, realtime]);
+
+  const liveTodaysSkills = useMemo(() => {
+    const liveMap = realtime?.todaysSkills || {};
+    return data.todaysSkills.map((skill) => {
+      const live = liveMap[skill.key.toLowerCase()];
+      return live
+        ? {
+            ...skill,
+            time: live.time,
+            practiced: live.practiced,
+            avgScore: live.avgScore,
+            scorePct: live.scorePct,
+          }
+        : { ...skill, time: '00:00', practiced: 0, avgScore: '0/90', scorePct: 0 };
+    });
+  }, [data.todaysSkills, realtime]);
+
   const visibleSkillTasks = useMemo(() => {
     const tasks = data.practiceTasks[activeSkillTab] || [];
+    const doneBySlug = realtime?.homeDoneBySlug || {};
+    const totalBySlug = realtime?.totalBySlug || {};
+    const liveTasks = tasks.map((item) => {
+      const slug = String(item.to || '').split('/').filter(Boolean).pop() || '';
+      return {
+        ...item,
+        done: doneBySlug[slug] ?? 0,
+        total: totalBySlug[slug] ?? 0,
+      };
+    });
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return tasks;
-    return tasks.filter((item) => item.name.toLowerCase().includes(q));
-  }, [activeSkillTab, data.practiceTasks, searchQuery]);
+    if (!q) return liveTasks;
+    return liveTasks.filter((item) => item.name.toLowerCase().includes(q));
+  }, [activeSkillTab, data.practiceTasks, realtime, searchQuery]);
+
+  const liveMockCards = useMemo(() => {
+    const mockMap = realtime?.mockTests || {};
+    return data.mockTestCards.map((card) => {
+      const lower = card.name.toLowerCase();
+      const key = lower.includes('timed') ? 'timed_sectional' : lower.includes('sectional') ? 'sectional' : 'full';
+      const stats = mockMap[key];
+      return stats ? { ...card, done: stats.done, total: stats.total } : { ...card, done: 0, total: 0 };
+    });
+  }, [data.mockTestCards, realtime]);
+
+  const todayAvgNum = realtime?.todayAverageScoreNum || 0;
+  const todayAvgLabel = realtime?.todayAverageScore || '0/90';
+  const todayAvgTime = realtime?.todayAverageTime || '00:00';
+  const todayTimeActive = (realtime?.todayAverageTimeSec || 0) > 0;
+  const lastUpdatedText = realtime?.lastUpdatedLabel || new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 
   const currentFaqs = data.guideFaqs[activeGuideTab] || [];
 
@@ -126,7 +192,7 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
 
       {/* 2. Top 5 Question Bank Donut Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
-        {data.topSummaryStats.map((stat) => (
+        {liveTopSummaryStats.map((stat) => (
           <button
             key={stat.key}
             type="button"
@@ -160,7 +226,7 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {data.todaysSkills.map((skill) => {
+          {liveTodaysSkills.map((skill) => {
             const Icon = SKILL_ICON[skill.key];
             return (
               <div
@@ -187,7 +253,10 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
                     Average Score: <strong className="text-slate-800">{skill.avgScore}</strong>
                   </span>
                   <div className="h-2 flex-1 rounded-full bg-slate-300/70 overflow-hidden">
-                    <div className="h-full w-0 rounded-full bg-slate-500" />
+                    <div
+                      className="h-full rounded-full bg-[#00a8b5] transition-all"
+                      style={{ width: `${Math.min(100, Math.max(0, skill.scorePct || 0))}%` }}
+                    />
                   </div>
                 </div>
               </div>
@@ -202,9 +271,9 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
                 <Award className="w-4 h-4 text-[#00a8b5]" />
                 <span>Total Average Score</span>
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">0/90</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900">{todayAvgLabel}</p>
             </div>
-            <div className="w-12 h-12 rounded-full border-[6px] border-slate-200" />
+            <DonutRing pct={Math.round((todayAvgNum / 90) * 100)} darkMode={darkMode} />
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-4 sm:p-5 flex items-center justify-between">
@@ -213,9 +282,9 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
                 <Clock className="w-4 h-4 text-[#2cc9ba]" />
                 <span>Average Practice Time</span>
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">00:00</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900">{todayAvgTime}</p>
             </div>
-            <div className="w-12 h-12 rounded-full border-[6px] border-slate-200" />
+            <DonutRing pct={todayTimeActive ? 100 : 0} darkMode={darkMode} />
           </div>
         </div>
       </section>
@@ -227,17 +296,20 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
           <div className="flex items-center gap-3 text-xs text-slate-500">
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              title="Reset task filter"
+              onClick={() => {
+                setSearchQuery('');
+                onRefreshRealtime?.();
+              }}
+              title="Refresh practice progress"
               className="w-7 h-7 rounded-full border border-slate-200 flex items-center justify-center hover:bg-slate-50 text-slate-600 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
-            <span>Last updated on {data.lastUpdatedLabel}</span>
+            <span>Last updated on {lastUpdatedText}</span>
             <div className="relative">
               <select
                 value={timeframe}
-                onChange={(e) => setTimeframe(e.target.value)}
+                onChange={(e) => onTimeframeChange?.(e.target.value)}
                 aria-label="Select practice timeframe"
                 className="appearance-none rounded-full border border-slate-200 bg-white pl-3.5 pr-8 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
               >
@@ -283,7 +355,7 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
         {visibleSkillTasks.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {visibleSkillTasks.map((task) => {
-              const pct = Math.min(100, Math.round((task.done / task.total) * 100));
+              const pct = task.total > 0 ? Math.min(100, Math.round((task.done / task.total) * 100)) : 0;
               const meta = data.skillTabMeta[activeSkillTab];
               return (
                 <Link
@@ -295,13 +367,13 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
                     {task.name}
                   </p>
                   <div className="mt-3 flex items-center gap-3">
-                    <span className="text-xs font-semibold text-slate-500 w-20 shrink-0">
+                    <span className="text-xs font-semibold text-slate-500 w-20 shrink-0 tabular-nums">
                       {task.done}/{task.total}
                     </span>
                     <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
                       <div
                         className={`h-full rounded-full ${meta.barColor}`}
-                        style={{ width: `${task.done === 0 ? 0 : Math.max(4, pct)}%` }}
+                        style={{ width: `${task.done === 0 || task.total === 0 ? 0 : Math.max(4, pct)}%` }}
                       />
                     </div>
                   </div>
@@ -320,8 +392,11 @@ export default function DashboardHomeMain({ data, onSelectVideo }) {
       <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs">
         <h2 className="text-base sm:text-lg font-bold text-slate-800 mb-4">Mock Test</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {data.mockTestCards.map((card) => {
-            const pct = card.done === 0 ? 0 : Math.max(4, Math.min(100, Math.round((card.done / card.total) * 100)));
+          {liveMockCards.map((card) => {
+            const pct =
+              card.done === 0 || card.total === 0
+                ? 0
+                : Math.max(4, Math.min(100, Math.round((card.done / card.total) * 100)));
             return (
               <Link
                 key={card.name}

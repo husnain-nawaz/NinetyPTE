@@ -201,8 +201,6 @@ export function TaskVerticalBarChart({
   mode,
   scoresByCode,
   timesByCode,
-  questionFilter,
-  timeframe,
 }) {
   const { portalDarkMode: darkMode } = usePortal();
   const [hoveredCode, setHoveredCode] = useState(null);
@@ -217,10 +215,7 @@ export function TaskVerticalBarChart({
   const gridLineColor = darkMode ? '#262c38' : '#e2e8f0';
   const baseLineColor = darkMode ? '#475569' : '#94a3b8';
 
-  const isAllTime = timeframe === 'Last 60 days' || timeframe === 'Last 30 days';
-  const filterScale = questionFilter === 'New' ? 0.8 : questionFilter === 'Prediction' ? 0.9 : 1;
-
-  const maxTimeSec = Math.max(540, ...tasks.map((t) => timesByCode[t.code] || 0));
+  const maxTimeSec = Math.max(60, ...tasks.map((t) => timesByCode[t.code] || 0));
   const maxVal = mode === 'time' ? maxTimeSec : 90;
 
   const yTicks =
@@ -255,8 +250,7 @@ export function TaskVerticalBarChart({
           })}
 
           {tasks.map((task, idx) => {
-            const rawVal = mode === 'time' ? timesByCode[task.code] || 0 : scoresByCode[task.code] || 0;
-            const value = isAllTime && timeframe !== 'Last 1 day' ? Math.round(rawVal * filterScale) : 0;
+            const value = Math.round(mode === 'time' ? timesByCode[task.code] || 0 : scoresByCode[task.code] || 0);
             const barH = value > 0 ? Math.max(8, (value / maxVal) * innerH) : 0;
             const cx = padL + idx * colW + colW / 2;
             const barW = 14;
@@ -359,6 +353,11 @@ export function HalfCircleGauge({
   );
 }
 
+function formatCompactCount(val) {
+  if (val >= 1000) return `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}K`;
+  return String(val);
+}
+
 /**
  * Community 24-hour task volume bar chart rendered at the bottom of analytics pages.
  */
@@ -373,32 +372,25 @@ export function Last24HoursCommunityChart({ tasks }) {
   const padB = 56;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
-  const maxVal = 523000;
+  const peak = Math.max(0, ...tasks.map((t) => Number(t.communityCount) || 0));
+  const maxVal = Math.max(9, Math.ceil(peak / 9) * 9);
   const gridLineColor = darkMode ? '#262c38' : '#eef2f6';
   const baseLineColor = darkMode ? '#475569' : '#94a3b8';
-  const yTicks = [
-    { val: 0, label: '0' },
-    { val: 58000, label: '58K' },
-    { val: 116000, label: '116K' },
-    { val: 174000, label: '174K' },
-    { val: 233000, label: '233K' },
-    { val: 291000, label: '291K' },
-    { val: 349000, label: '349K' },
-    { val: 407000, label: '407K' },
-    { val: 465000, label: '465K' },
-    { val: 523000, label: '523K' },
-  ];
+  const yTicks = Array.from({ length: 10 }, (_, idx) => {
+    const val = Math.round((maxVal / 9) * idx);
+    return { val, label: formatCompactCount(val) };
+  });
 
-  const colW = innerW / tasks.length;
+  const colW = innerW / Math.max(1, tasks.length);
 
   return (
     <div className="w-full overflow-x-auto">
       <div className="min-w-[820px]">
         <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
-          {yTicks.map((t) => {
+          {yTicks.map((t, tIdx) => {
             const y = padT + innerH - (t.val / maxVal) * innerH;
             return (
-              <g key={t.label}>
+              <g key={`${tIdx}-${t.val}`}>
                 <line
                   x1={padL}
                   y1={y}
@@ -415,7 +407,8 @@ export function Last24HoursCommunityChart({ tasks }) {
           })}
 
           {tasks.map((task, idx) => {
-            const barH = Math.max(4, (task.communityCount / maxVal) * innerH);
+            const count = Number(task.communityCount) || 0;
+            const barH = count > 0 ? Math.max(6, (count / maxVal) * innerH) : 0;
             const cx = padL + idx * colW + colW / 2;
             const barW = 14;
             const barY = padT + innerH - barH;
@@ -427,14 +420,16 @@ export function Last24HoursCommunityChart({ tasks }) {
                 onMouseLeave={() => setHoveredCode(null)}
                 className="cursor-pointer"
               >
-                <rect
-                  x={cx - barW / 2}
-                  y={barY}
-                  width={barW}
-                  height={barH}
-                  rx={6}
-                  fill={ANALYTICS_SKILL_COLORS[task.skill]}
-                />
+                {barH > 0 && (
+                  <rect
+                    x={cx - barW / 2}
+                    y={barY}
+                    width={barW}
+                    height={barH}
+                    rx={6}
+                    fill={ANALYTICS_SKILL_COLORS[task.skill]}
+                  />
+                )}
 
                 <text
                   x={cx}
@@ -450,7 +445,7 @@ export function Last24HoursCommunityChart({ tasks }) {
                   <g transform={`translate(${Math.min(cx - 70, width - 180)}, ${Math.max(barY - 30, 4)})`}>
                     <rect width="170" height="24" rx="6" fill="#0f172a" />
                     <text x="85" y="15.5" textAnchor="middle" className="fill-white text-[10.5px] font-semibold">
-                      {task.code}: {task.communityLabel} practiced
+                      {task.code}: {count} practiced
                     </text>
                   </g>
                 )}
