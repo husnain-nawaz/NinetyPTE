@@ -43,7 +43,10 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
   const { portalMode, setPortalMode, portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const user = getStoredUser() || {};
   const superAdmin = isSuperAdmin(user);
-  const closeTimeoutRef = useRef(null);
+  const practiceButtonRef = useRef(null);
+  const mobilePracticeButtonRef = useRef(null);
+  const practiceMenuRef = useRef(null);
+  const profileRef = useRef(null);
 
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [variantOpen, setVariantOpen] = useState(false);
@@ -99,16 +102,34 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
     location.pathname.includes('buy-subscription') ||
     location.pathname.includes('buy/subscription');
 
-  const openPracticeMenu = () => {
-    if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
-    setPracticeOpen(true);
-  };
-
-  const scheduleClosePracticeMenu = () => {
-    closeTimeoutRef.current = setTimeout(() => {
-      setPracticeOpen(false);
-    }, 150);
-  };
+  useEffect(() => {
+    if (!practiceOpen && !profileOpen) return;
+    const dismissOutside = ({ target }) => {
+      if (profileOpen && !profileRef.current?.contains(target)) setProfileOpen(false);
+      if (
+        practiceOpen &&
+        !practiceButtonRef.current?.contains(target) &&
+        !mobilePracticeButtonRef.current?.contains(target) &&
+        !practiceMenuRef.current?.contains(target)
+      ) {
+        setPracticeOpen(false);
+      }
+    };
+    const dismissOnEscape = event => {
+      if (event.key === 'Escape') {
+        setPracticeOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', dismissOutside, true);
+    document.addEventListener('click', dismissOutside, true);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside, true);
+      document.removeEventListener('click', dismissOutside, true);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, [practiceOpen, profileOpen]);
 
   const handleSelectTrack = (nextTrack) => {
     setPortalMode(nextTrack);
@@ -167,12 +188,9 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                   Home
                 </Link>
 
-                <div
-                  onMouseEnter={openPracticeMenu}
-                  onMouseLeave={scheduleClosePracticeMenu}
-                  className="py-5"
-                >
+                <div className="py-5">
                   <button
+                    ref={practiceButtonRef}
                     type="button"
                     onClick={() => setPracticeOpen((prev) => !prev)}
                     aria-expanded={practiceOpen}
@@ -320,10 +338,11 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
               </button>
 
               {/* Student ID + Premium + Avatar Menu */}
-              <div className="relative">
+              <div ref={profileRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setProfileOpen((prev) => !prev)}
+                  aria-expanded={profileOpen}
                   className={`flex items-center gap-2.5 rounded-full pl-2 pr-1 py-1 transition cursor-pointer ${
                     darkMode ? 'hover:bg-zinc-800/70' : 'hover:bg-slate-50'
                   }`}
@@ -493,7 +512,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
 
           {/* Full-Width Mega Menu matching active portal mode */}
           {practiceOpen && (
-            <div onMouseEnter={openPracticeMenu} onMouseLeave={scheduleClosePracticeMenu}>
+            <div ref={practiceMenuRef}>
               {isCoreMode ? (
                 <CorePracticeMegaMenu onClose={() => setPracticeOpen(false)} />
               ) : (
@@ -515,6 +534,17 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
             <Link to={homePath} onClick={() => setMobileMenuOpen(false)} className="block text-[#00b4c6]">
               Home ({activeTrackLabel})
             </Link>
+            <button
+              ref={mobilePracticeButtonRef}
+              type="button"
+              className="block"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setPracticeOpen((prev) => !prev);
+              }}
+            >
+              Practice
+            </button>
             <Link
               to={isCoreMode ? '/v1/core/practice/speaking/read-aloud' : '/v1/practice/speaking/read-aloud'}
               onClick={() => setMobileMenuOpen(false)}
