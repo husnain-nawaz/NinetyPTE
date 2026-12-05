@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2 } from 'lucide-react';
 import { analyzeAudioBlobWaveform, WAVEFORM_POINTS } from '../../practice-arena/services/audioRecorder';
-import { speakWord } from '../../practice-arena/services/pronunciation';
+import { loadProfileVolumePct, saveProfileVolumePct, speakWord } from '../../practice-arena/services/pronunciation';
 import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
 
 const SPEED_OPTIONS = ['0.5', '0.8', '1.0', '1.2', '1.5', '2.0'];
@@ -66,8 +66,16 @@ export default function AudioWaveformPlayer({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState('1.0');
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
-  const [localVolume, setLocalVolume] = useState(90);
+  const [localVolume, setLocalVolume] = useState(loadProfileVolumePct);
   const volumePct = volume ?? localVolume;
+  const handleVolumeUpdate = (nextVal) => {
+    const clamped = saveProfileVolumePct(nextVal);
+    if (onVolumeChange) {
+      onVolumeChange(clamped);
+    } else {
+      setLocalVolume(clamped);
+    }
+  };
   const [decoded, setDecoded] = useState(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
@@ -324,7 +332,7 @@ export default function AudioWaveformPlayer({
               min={0}
               max={100}
               value={volumePct}
-              onChange={(e) => (onVolumeChange || setLocalVolume)(Number(e.target.value))}
+              onChange={(e) => handleVolumeUpdate(Number(e.target.value))}
               aria-label="Recording playback volume"
               className={compact ? 'w-16 cursor-pointer accent-[#45d0c7]' : 'recording-volume w-20 sm:w-28'}
               style={compact ? undefined : { '--volume': `${volumePct}%` }}

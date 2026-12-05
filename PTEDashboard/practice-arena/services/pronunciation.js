@@ -1,4 +1,38 @@
-import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { getAuthToken, getStoredUser } from '../../../frontend/src/utils/auth';
+
+const DEFAULT_PROFILE_VOLUME_PCT = 80;
+
+function getVolumeStorageKey() {
+  try {
+    const user = getStoredUser();
+    const identity = user?.id ?? user?.email ?? 'guest';
+    return `ninetypte_voice_volume_${identity}`;
+  } catch {
+    return 'ninetypte_voice_volume_guest';
+  }
+}
+
+export function loadProfileVolumePct() {
+  try {
+    const raw = localStorage.getItem(getVolumeStorageKey());
+    if (raw === null || raw === '') return DEFAULT_PROFILE_VOLUME_PCT;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return DEFAULT_PROFILE_VOLUME_PCT;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  } catch {
+    return DEFAULT_PROFILE_VOLUME_PCT;
+  }
+}
+
+export function saveProfileVolumePct(pct) {
+  const safe = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  try {
+    localStorage.setItem(getVolumeStorageKey(), String(safe));
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+  return safe;
+}
 
 export const VOICE_OPTIONS = [
   { id: 'female-uk', label: 'Female (UK)', lang: 'en-GB', name: 'Sonia', gender: 'Female' },

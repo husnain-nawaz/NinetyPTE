@@ -27,7 +27,11 @@ import {
   mapStoredEvaluations,
   submitAttemptForScoring,
 } from './services/aiScoringApi';
-import { stopPronunciation } from './services/pronunciation';
+import {
+  loadProfileVolumePct,
+  saveProfileVolumePct,
+  stopPronunciation,
+} from './services/pronunciation';
 import { createVoiceRecorderController } from './services/audioRecorder';
 import { fetchDynamicTaskQuestions } from './services/practiceApi';
 
@@ -99,6 +103,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [prepSecondsLeft, setPrepSecondsLeft] = useState(initialPrepSeconds);
   const [recordElapsed, setRecordElapsed] = useState(0);
   const [submittedScoreModal, setSubmittedScoreModal] = useState(null);
+  const [promptVolumePct, setPromptVolumePct] = useState(loadProfileVolumePct);
+  const handleVolumeChange = (nextVal) => {
+    setPromptVolumePct(saveProfileVolumePct(nextVal));
+  };
 
   const [responseText, setResponseText] = useState('');
   const [blankSelections, setBlankSelections] = useState({});
@@ -164,15 +172,31 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     return () => clearTimeout(timer);
   }, [isInitialHydrating, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting]);
 
+  // Smooth 60fps progress timer while recording
   useEffect(() => {
     if (recorderState !== 'recording') return undefined;
-    let elapsed = 0;
-    const timer = setInterval(() => {
-      elapsed += 1;
-      setRecordElapsed(elapsed);
-      if (elapsed >= recordDurationSeconds) stopRecordingRef.current?.();
-    }, 1000);
-    return () => clearInterval(timer);
+    const startedAt = performance.now();
+    let rafId = 0;
+    let stopped = false;
+
+    const tick = () => {
+      if (stopped) return;
+      const elapsedSec = (performance.now() - startedAt) / 1000;
+      if (elapsedSec >= recordDurationSeconds) {
+        setRecordElapsed(recordDurationSeconds);
+        stopped = true;
+        stopRecordingRef.current?.();
+        return;
+      }
+      setRecordElapsed(elapsedSec);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(rafId);
+    };
   }, [recorderState, recordDurationSeconds]);
 
   // Hydrate Super Admin DB questions + student's saved AI evaluation history atomically before rendering
@@ -366,7 +390,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           highlightedWords,
           audioBase64: latestAudio?.audioBase64 || '',
           audioMimeType: latestAudio?.mimeType || 'audio/webm',
-          durationSeconds: Math.max(latestAudio?.durationSeconds || recordElapsed || 0, 0),
+          durationSeconds: Math.max(Math.round(latestAudio?.durationSeconds || recordElapsed || 0), 0),
           isSilent: Boolean(latestAudio?.isSilent),
           waveformBars: latestAudio?.waveformBars || null,
         },
@@ -400,8 +424,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         audioBase64: latestAudio?.audioBase64 || '',
         audioMimeType: latestAudio?.mimeType || 'audio/webm',
         isSilent: Boolean(latestAudio?.isSilent) || scored.overallScore <= 0,
-        durationSeconds: latestAudio?.exactDurationSec || latestAudio?.durationSeconds || recordElapsed || 0,
-        durationLabel: `00:${String(Math.max(latestAudio?.durationSeconds || recordElapsed || 1, 1)).padStart(2, '0')}`,
+        durationSeconds: latestAudio?.exactDurationSec || latestAudio?.durationSeconds || Math.round(recordElapsed) || 0,
+        durationLabel: `00:${String(Math.min(59, Math.max(Math.round(latestAudio?.durationSeconds || recordElapsed || 1), 1))).padStart(2, '0')}`,
         shareToken: Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12),
         likes: 0,
         liked: false,
@@ -541,12 +565,16 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             onStopRecording={handleStopRecording}
             onPromptPlayingChange={setPromptAudioPlaying}
             onPromptWaitingChange={setPromptAudioWaiting}
+            volumePct={promptVolumePct}
+            onVolumeChange={handleVolumeChange}
           />
         ) : (
           <TaskResponseInputs
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
             showAnswer={showAnswer}
+            volumePct={promptVolumePct}
+            onVolumeChange={handleVolumeChange}
             responseText={responseText}
             onChangeResponseText={setResponseText}
             blankSelections={blankSelections}

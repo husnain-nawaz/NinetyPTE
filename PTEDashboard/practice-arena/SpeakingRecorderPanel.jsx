@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   Info,
-  Loader2,
   Mic,
   Square,
   Volume2,
@@ -17,6 +16,8 @@ import {
   availableAccents,
   warmPronunciation,
   resolveQuestionPromptAudioUrl,
+  loadProfileVolumePct,
+  saveProfileVolumePct,
 } from './services/pronunciation';
 
 function formatTimer(sec) {
@@ -64,6 +65,8 @@ export default function SpeakingRecorderPanel({
   onStopRecording,
   onPromptPlayingChange,
   onPromptWaitingChange,
+  volumePct: controlledVolumePct,
+  onVolumeChange: onControlledVolumeChange,
 }) {
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const [voiceOptions, setVoiceOptions] = useState(availableAccents);
@@ -76,7 +79,16 @@ export default function SpeakingRecorderPanel({
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [promptCountdownLeft, setPromptCountdownLeft] = useState(isRepeatSentence ? 5 : 0);
   const stopReadingRef = useRef(null);
-  const [volumePct, setVolumePct] = useState(85);
+  const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
+  const volumePct = controlledVolumePct ?? fallbackVolumePct;
+  const setVolumePct = (nextVal) => {
+    const safe = saveProfileVolumePct(nextVal);
+    if (onControlledVolumeChange) {
+      onControlledVolumeChange(safe);
+    } else {
+      setFallbackVolumePct(safe);
+    }
+  };
   const [difficultyInfoOpen, setDifficultyInfoOpen] = useState(false);
   const promptContent = activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText;
   const resolvedPromptAudioUrl = taskMeta.hasAudioPrompt
@@ -149,9 +161,10 @@ export default function SpeakingRecorderPanel({
 
   const isRecording = recorderState === 'recording';
   const isStarting = recorderState === 'starting';
+  const isRecordingActive = isRecording || isStarting;
   const toggleRecording = isRecording ? onStopRecording : onStartRecording;
   const statusLabel = {
-    starting: 'Connecting microphone',
+    starting: 'Recording',
     recording: 'Recording',
     stopping: 'Finishing recording',
     recorded: 'Recording Finished',
@@ -216,7 +229,7 @@ export default function SpeakingRecorderPanel({
           audioSrc={resolvedPromptAudioUrl}
           volumePct={volumePct}
           onVolumeChange={setVolumePct}
-          pauseTrigger={recorderState === 'starting' || recorderState === 'recording'}
+          pauseTrigger={recorderState !== 'idle'}
           autoPlay={isRepeatSentence || taskMeta.slug === 'answer-short-question'}
           autoPlayDelaySeconds={isRepeatSentence ? 5 : 0}
           onCountdownChange={(sec) => {
@@ -349,29 +362,28 @@ export default function SpeakingRecorderPanel({
             </p>
           )}
           <div className="flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6">
-          <button type="button" onClick={toggleRecording} disabled={isStarting || isStopping}
-            className="self-center text-lg font-semibold disabled:cursor-wait sm:text-xl">
-            {isStarting || isStopping ? statusLabel : isRecording ? 'Click to Stop' : 'Click to Start'}
+          <button type="button" onClick={toggleRecording} disabled={isStopping}
+            className="self-center text-lg font-semibold disabled:cursor-wait sm:text-xl cursor-pointer">
+            {isStopping ? statusLabel : isRecordingActive ? 'Click to Stop' : 'Click to Start'}
           </button>
           <div className="flex items-center gap-3 sm:gap-5">
-            <button type="button" onClick={toggleRecording} disabled={isStarting || isStopping}
-              aria-label={isRecording ? 'Stop recording' : 'Start recording'}
+            <button type="button" onClick={toggleRecording} disabled={isStopping}
+              aria-label={isRecordingActive ? 'Stop recording' : 'Start recording'}
               className="flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#ef945d] text-white sm:size-14">
-              {isStarting || isStopping ? <Loader2 className="size-6 animate-spin" />
-                : isRecording ? <Square className="size-5 fill-current" /> : <Mic className="size-7" />}
+              {isRecordingActive ? <Square className="size-5 fill-current" /> : <Mic className="size-7" />}
             </button>
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex justify-between text-base font-semibold tabular-nums sm:text-xl">
                 <span>{formatTimer(recordElapsed)}</span><span>{formatTimer(totalRecordSeconds)}</span>
               </div>
               <div className="h-3.5 overflow-hidden rounded-full bg-[#e3dad5]">
-                <div className="h-full transition-[width] duration-300" style={{
-                  width: `${Math.min(100, recordElapsed / totalRecordSeconds * 100)}%`,
+                <div className="h-full" style={{
+                  width: `${Math.min(100, Math.max(0, (recordElapsed / totalRecordSeconds) * 100))}%`,
                   background: 'repeating-linear-gradient(45deg,#13c9c8 0 13px,#37d5d2 13px 26px)',
                 }} />
               </div>
             </div>
-            {isRecording && <MicrophoneMeter recorderRef={recorderRef} />}
+            {isRecordingActive && <MicrophoneMeter recorderRef={recorderRef} />}
           </div>
         </div>
         </div>

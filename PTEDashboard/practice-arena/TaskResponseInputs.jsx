@@ -1,6 +1,11 @@
+import { useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import AudioPromptPlayer from './AudioPromptPlayer';
-import { resolveQuestionPromptAudioUrl } from './services/pronunciation';
+import {
+  loadProfileVolumePct,
+  resolveQuestionPromptAudioUrl,
+  saveProfileVolumePct,
+} from './services/pronunciation';
 
 /**
  * Shared response widgets for non-speaking practice tasks (Writing editor, Reading MCQ,
@@ -21,8 +26,19 @@ export default function TaskResponseInputs({
   highlightedWords,
   onChangeHighlightedWords,
   darkMode = false,
+  volumePct: controlledVolumePct,
+  onVolumeChange: onControlledVolumeChange,
 }) {
-  const [promptVolumePct, setPromptVolumePct] = useState(85);
+  const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
+  const promptVolumePct = controlledVolumePct ?? fallbackVolumePct;
+  const handleVolumeChange = (nextVal) => {
+    const safe = saveProfileVolumePct(nextVal);
+    if (onControlledVolumeChange) {
+      onControlledVolumeChange(safe);
+    } else {
+      setFallbackVolumePct(safe);
+    }
+  };
   const customAnswer = activeQuestion?.modelAnswer || {};
   const resolvedListeningAudio = taskMeta.hasAudioPrompt
     ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
@@ -61,7 +77,7 @@ export default function TaskResponseInputs({
         <AudioPromptPlayer
           audioSrc={resolvedListeningAudio}
           volumePct={promptVolumePct}
-          onVolumeChange={setPromptVolumePct}
+          onVolumeChange={handleVolumeChange}
         />
       )}
 

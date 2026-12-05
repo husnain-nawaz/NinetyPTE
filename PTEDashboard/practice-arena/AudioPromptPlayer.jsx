@@ -10,12 +10,12 @@ function formatTime(sec) {
 }
 
 /**
- * Interactive Repeat Sentence / Prompt Audio player matching the coral Play button,
- * elapsed/duration row, teal scrubbable slider, speed pill, and volume control.
+ * Interactive Repeat Sentence / Prompt Audio player with 60fps smooth progress bar,
+ * coral Play button, elapsed/duration labels, speed pill, and profile-persistent volume slider.
  */
 export default function AudioPromptPlayer({
   audioSrc = '',
-  volumePct = 85,
+  volumePct = 80,
   onVolumeChange,
   onPlayingChange,
   onEnded,
@@ -26,6 +26,9 @@ export default function AudioPromptPlayer({
 }) {
   const audioRef = useRef(null);
   const trackRef = useRef(null);
+  const rafRef = useRef(null);
+  const autoPlayHandledRef = useRef(false);
+
   const [playing, setPlaying] = useState(false);
   const [currentSec, setCurrentSec] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
@@ -35,14 +38,16 @@ export default function AudioPromptPlayer({
     autoPlay && autoPlayDelaySeconds > 0 ? autoPlayDelaySeconds : 0
   );
 
+  // Reset per question/audioSrc
   useEffect(() => {
+    autoPlayHandledRef.current = false;
     setPlaying(false);
     setCurrentSec(0);
     setDurationSec(0);
     const nextDelay = autoPlay && autoPlayDelaySeconds > 0 ? autoPlayDelaySeconds : 0;
     setCountdownLeft(nextDelay);
     onCountdownChange?.(nextDelay);
-    // Reset only when source/question or delay changes
+    // Reset only when audioSrc / autoPlay config changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioSrc, autoPlay, autoPlayDelaySeconds]);
 
@@ -58,22 +63,26 @@ export default function AudioPromptPlayer({
     }
   }, [speed]);
 
+  // Cancels any pending auto-play forever once recording starts or user intervenes
   useEffect(() => {
-    if (pauseTrigger) {
-      if (countdownLeft > 0) {
-        setCountdownLeft(0);
-        onCountdownChange?.(0);
-      }
-      if (audioRef.current && !audioRef.current.paused) {
-        audioRef.current.pause();
-      }
+    if (!pauseTrigger) return;
+    autoPlayHandledRef.current = true;
+    if (countdownLeft > 0) {
+      setCountdownLeft(0);
+      onCountdownChange?.(0);
+    }
+    if (audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
     }
   }, [pauseTrigger, countdownLeft, onCountdownChange]);
 
+  // Countdown tick -> trigger autoPlay strictly once before recording starts
   useEffect(() => {
-    if (!autoPlay || !audioSrc) return undefined;
+    if (!autoPlay || !audioSrc || autoPlayHandledRef.current || pauseTrigger) return undefined;
+
     if (countdownLeft > 0) {
       const timer = setTimeout(() => {
+        if (autoPlayHandledRef.current) return;
         const next = countdownLeft - 1;
         setCountdownLeft(next);
         onCountdownChange?.(next);
@@ -81,14 +90,40 @@ export default function AudioPromptPlayer({
       return () => clearTimeout(timer);
     }
 
-    if (pauseTrigger || !audioRef.current) return undefined;
+    autoPlayHandledRef.current = true;
     const el = audioRef.current;
-    el.playbackRate = Number(speed) || 1;
-    el.play().catch(() => {});
+    if (el) {
+      el.playbackRate = Number(speed) || 1;
+      el.play().catch(() => {});
+    }
     return undefined;
-    // Play once countdown reaches 0 for the active audioSrc
+    // Intentionally trigger autoPlay once when countdown hits 0
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioSrc, autoPlay, countdownLeft, pauseTrigger]);
+
+  // Smooth 60fps progress animation while playing
+  useEffect(() => {
+    if (!playing) {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      return undefined;
+    }
+
+    const tick = () => {
+      const el = audioRef.current;
+      if (el && Number.isFinite(el.currentTime)) {
+        setCurrentSec(el.currentTime);
+        if (Number.isFinite(el.duration) && el.duration > 0) {
+          setDurationSec(el.duration);
+        }
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [playing]);
 
   const notifyPlaying = (nextPlaying) => {
     setPlaying(nextPlaying);
@@ -98,6 +133,7 @@ export default function AudioPromptPlayer({
   const togglePlay = () => {
     const el = audioRef.current;
     if (!el || !audioSrc) return;
+    autoPlayHandledRef.current = true;
     if (countdownLeft > 0) {
       setCountdownLeft(0);
       onCountdownChange?.(0);
@@ -142,10 +178,6 @@ export default function AudioPromptPlayer({
             const dur = e.currentTarget.duration;
             if (Number.isFinite(dur) && dur > 0) setDurationSec(dur);
           }}
-          onTimeUpdate={(e) => {
-            const cur = e.currentTarget.currentTime;
-            if (Number.isFinite(cur)) setCurrentSec(cur);
-          }}
           onEnded={() => {
             notifyPlaying(false);
             setCurrentSec(0);
@@ -183,7 +215,7 @@ export default function AudioPromptPlayer({
           className="relative h-2 rounded-full bg-slate-200 dark:bg-zinc-700 cursor-pointer flex items-center"
         >
           <div
-            className="h-full rounded-full bg-[#2cc3b9] transition-[width] duration-75"
+            className="h-full rounded-full bg-[#2cc3b9]"
             style={{ width: `${progressPct}%` }}
           />
           <span
