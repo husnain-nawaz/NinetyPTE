@@ -63,26 +63,41 @@ export default function RealtimeWaveformCanvas({
       if (!count || !width) return;
       ctx.fillStyle = '#c4c4c4';
       ctx.fillRect(0, mid, width, 1 / (window.devicePixelRatio || 1));
-      const spikes = Math.min(count, Math.ceil(width / 2));
+      // Keep each transient at its sample position, including short, quiet attacks.
+      const spikes = Math.min(count, Math.ceil(width / 6));
       const step = width / spikes;
-      ctx.beginPath();
+      const peaks = [];
       for (let i = 0; i < spikes; i++) {
         const start = Math.floor(i * count / spikes);
         const end = Math.floor((i + 1) * count / spikes);
         let peak = 0;
+        let peakIndex = start;
+        let energy = 0;
         for (let j = start; j < end; j++) {
           const value = bars[j] || 0;
-          peak = Math.max(peak, value > 1 ? value / 56 : value);
+          const amplitude = Math.min(1, value > 1 ? value / 56 : value);
+          energy += amplitude * amplitude;
+          if (amplitude > peak) {
+            peak = amplitude;
+            peakIndex = j;
+          }
         }
-        const amplitude = Math.min(1, peak) * (mid - 8);
-        const x = (i + 0.5) * step;
-        const radius = Math.min(0.8, step / 2);
-        ctx.moveTo(x - radius, mid);
-        ctx.lineTo(x, mid - amplitude);
-        ctx.lineTo(x + radius, mid);
-        ctx.lineTo(x, mid + amplitude);
-        ctx.closePath();
+        const rms = Math.sqrt(energy / (end - start));
+        peaks.push({ x: (peakIndex + 0.5) * width / count, height: (peak * 0.65 + rms * 0.35) * (mid - 4) });
       }
+      ctx.beginPath();
+      ctx.moveTo(0, mid);
+      for (let i = 0; i < spikes; i++) {
+        const p = peaks[i];
+        ctx.lineTo(p.x, mid - p.height);
+        ctx.quadraticCurveTo(p.x, mid - p.height * 0.35, (i + 1) * step, mid);
+      }
+      for (let i = spikes - 1; i >= 0; i--) {
+        const p = peaks[i];
+        ctx.quadraticCurveTo(p.x, mid + p.height * 0.35, p.x, mid + p.height);
+        ctx.lineTo(i * step, mid);
+      }
+      ctx.closePath();
       ctx.fill();
     }
 

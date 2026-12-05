@@ -83,6 +83,7 @@ export default function AudioWaveformPlayer({
   const [audioDuration, setAudioDuration] = useState(0);
   const positionRef = useRef(0);
   const progressRef = useRef(null);
+  const waitingToPlayRef = useRef(false);
   const audioRef = useRef(null);
   const rafRef = useRef(null);
   const stopPreviewRef = useRef(null);
@@ -91,6 +92,7 @@ export default function AudioWaveformPlayer({
     setAudioUnavailable(false);
     setPlaying(false);
     setAudioDuration(0);
+    waitingToPlayRef.current = false;
     positionRef.current = 0;
     progressRef.current?.(0);
     setCurrentTime(0);
@@ -131,6 +133,7 @@ export default function AudioWaveformPlayer({
       ? audioDuration
       : decodedAudio?.decodedDuration || storedDuration;
   const effectiveTotalDuration = Math.min(limit, sourceDuration);
+  const preparingClip = checkSavedRecording && !decodedAudio && !(audioDuration > 0 && audioDuration <= limit);
 
   const displayPosition = useCallback((seconds, rate = 0) => {
     seconds = Math.min(seconds, effectiveTotalDuration);
@@ -140,9 +143,15 @@ export default function AudioWaveformPlayer({
     progressRef.current?.(seconds / effectiveTotalDuration, effectiveTotalDuration, rate);
   }, [effectiveTotalDuration]);
 
+  const syncPlayhead = useCallback(audio => {
+    const moving = !audio.paused && !audio.seeking && audio.readyState >= 3;
+    displayPosition(audio.ended ? 0 : audio.currentTime, moving ? audio.playbackRate : 0);
+  }, [displayPosition]);
+
   useEffect(() => {
-    displayPosition(positionRef.current);
-  }, [displayPosition, compact]);
+    if (audioRef.current) syncPlayhead(audioRef.current);
+    else displayPosition(positionRef.current);
+  }, [syncPlayhead, displayPosition, compact]);
 
   const fallbackSamples = useMemo(() => {
     if (decodedAudio?.waveformBars?.length || waveformBars?.length) return null;
@@ -173,27 +182,14 @@ export default function AudioWaveformPlayer({
     };
   }, []);
 
-  // Smooth 60fps cursor animation while playing (real <audio> or legacy preview sweep).
+  // Legacy previews have no media clock. File playback follows native media events.
   useEffect(() => {
     if (!playing) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       return undefined;
     }
 
-    if (hasPlayableFile) {
-      const tick = () => {
-        const audio = audioRef.current;
-        if (audio && Number.isFinite(audio.currentTime)) {
-          const advancing = !audio.paused && !audio.seeking && audio.readyState >= 3;
-          displayPosition(audio.currentTime, advancing ? audio.playbackRate : 0);
-        }
-        rafRef.current = requestAnimationFrame(tick);
-      };
-      rafRef.current = requestAnimationFrame(tick);
-      return () => {
-        if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      };
-    }
+    if (hasPlayableFile) return undefined;
 
     let lastTs = performance.now();
     const rate = Number(speed) || 1;
@@ -235,6 +231,10 @@ export default function AudioWaveformPlayer({
   const handleTogglePlay = () => {
     if (hasPlayableFile && audioRef.current) {
       const el = audioRef.current;
+      if (preparingClip) {
+        waitingToPlayRef.current = true;
+        return;
+      }
       if (playing) {
         el.pause();
         setPlaying(false);
@@ -263,6 +263,13 @@ export default function AudioWaveformPlayer({
     startPreviewSweep();
   };
 
+  useEffect(() => {
+    if (!preparingClip && waitingToPlayRef.current && audioRef.current) {
+      waitingToPlayRef.current = false;
+      audioRef.current.play().catch(() => setPlaying(false));
+    }
+  }, [preparingClip]);
+
   const handleSeekRatio = (ratio) => {
     if (!effectiveTotalDuration) return;
     const nextSec = ratio * effectiveTotalDuration;
@@ -281,8 +288,16 @@ export default function AudioWaveformPlayer({
           onTimeUpdate={event => {
             const el = event.currentTarget;
             if (!el.paused && el.currentTime >= limit) el.pause();
+            const seconds = Math.min(el.currentTime, effectiveTotalDuration);
+            positionRef.current = seconds;
+            setCurrentTime(Math.floor(seconds));
           }}
-          preload="metadata"
+          onPlaying={event => syncPlayhead(event.currentTarget)}
+          onWaiting={event => displayPosition(event.currentTarget.currentTime)}
+          onSeeking={event => displayPosition(event.currentTarget.currentTime)}
+          onSeeked={event => syncPlayhead(event.currentTarget)}
+          onRateChange={event => syncPlayhead(event.currentTarget)}
+          preload={compact ? 'metadata' : 'auto'}
           data-practice-recording=""
           onPlay={(event) => {
             document.querySelectorAll('audio[data-practice-recording]').forEach((other) => {
@@ -335,7 +350,6 @@ export default function AudioWaveformPlayer({
           <button
             type="button"
             onClick={handleTogglePlay}
-            disabled={checkSavedRecording && !decodedAudio && hasPlayableFile}
             aria-label={playing ? 'Pause recording' : 'Play recording'}
             className={`${compact ? 'size-7' : 'size-8'} rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer`}
           >
