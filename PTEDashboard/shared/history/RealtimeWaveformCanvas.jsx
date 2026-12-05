@@ -84,7 +84,10 @@ export default function RealtimeWaveformCanvas({
           }
         }
         const rms = Math.sqrt(energy / (end - start));
-        peaks.push({ x: (peakIndex + 0.5) * width / count, height: (peak * 0.35 + rms * 0.65) * (mid - 4) });
+        const level = peak * 0.35 + rms * 0.65;
+        // Use a soft knee above quiet speech so loud syllables occupy less height.
+        const displayLevel = level <= 0.12 ? level : 0.12 + (level - 0.12) * 0.48;
+        peaks.push({ x: (peakIndex + 0.5) * width / count, height: displayLevel * (mid - 4) });
       }
       ctx.beginPath();
       ctx.moveTo(0, mid);
