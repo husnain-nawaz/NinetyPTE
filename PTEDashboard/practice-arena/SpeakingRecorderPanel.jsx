@@ -103,6 +103,10 @@ export default function SpeakingRecorderPanel({
     if (selectedVoice) selectAccent(selectedVoice);
   }, [selectedVoice]);
 
+  useEffect(() => {
+    if (recorderState === 'starting') promptAudioElRef.current?.pause();
+  }, [recorderState]);
+
   const stopReading = () => stopReadingRef.current?.();
 
   const startReading = (option = selectedVoice) => {

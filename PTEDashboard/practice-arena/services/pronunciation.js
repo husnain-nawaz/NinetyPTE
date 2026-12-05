@@ -4,7 +4,6 @@ export const VOICE_OPTIONS = [
   { id: 'female-in', label: 'Female (IN)', lang: 'en-IN', name: 'Neerja' },
   { id: 'male-au', label: 'Male (AU)', lang: 'en-AU', name: 'William' },
   { id: 'male-us', label: 'Male (US)', lang: 'en-US', name: 'Guy' },
-  { id: 'female-uk', label: 'Female (UK)', lang: 'en-GB', name: 'Sonia' },
 ];
 
 export function availableAccents(cloudIds = []) {
@@ -30,6 +29,10 @@ export function availableAccents(cloudIds = []) {
 let selected = VOICE_OPTIONS[0];
 let stopActive;
 let retryCloudAt = 0;
+export function stopPronunciation() {
+  stopActive?.();
+}
+
 export const selectedAccent = () => selected;
 export function selectAccent(option) {
   selected = option;

@@ -25,6 +25,7 @@ import {
   mapStoredEvaluations,
   submitAttemptForScoring,
 } from './services/aiScoringApi';
+import { stopPronunciation } from './services/pronunciation';
 import { createVoiceRecorderController } from './services/audioRecorder';
 import { fetchDynamicTaskQuestions } from './services/practiceApi';
 
@@ -226,6 +227,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const handleStartRecording = async () => {
     if (voiceRecorderRef.current) return;
+    stopPronunciation();
     const controller = createVoiceRecorderController();
     voiceRecorderRef.current = controller;
     setRecorderState('starting');
