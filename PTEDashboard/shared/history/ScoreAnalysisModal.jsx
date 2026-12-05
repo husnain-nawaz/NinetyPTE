@@ -7,7 +7,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { speakScoreWord } from '../../practice-arena/services/pronunciation';
+import { resolveQuestionPromptAudioUrl, speakScoreWord } from '../../practice-arena/services/pronunciation';
 import AudioWaveformPlayer from './AudioWaveformPlayer';
 
 function ScoreRingCard({ label, score, max = 90, accentClass, ringColor, wideLabel }) {
@@ -343,8 +343,17 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
             <>
               <CollapsibleTealSection title="Question" defaultOpen>
                 {row.audioDuration && (
-                  <div className="mb-3 rounded-lg bg-[#f3fbfb] px-3 py-2">
-                    <AudioWaveformPlayer durationLabel={row.audioDuration} audioUrl={row.promptAudioUrl} speechText={row.correctSentence || row.questionPassage || row.questionText} audioLabel="question audio" />
+                  <div className="mb-3">
+                    <AudioWaveformPlayer
+                      durationLabel={row.audioDuration}
+                      audioUrl={resolveQuestionPromptAudioUrl({
+                        id: row.qid || row.id,
+                        audioUrl: row.promptAudioUrl,
+                        transcriptText: row.correctSentence || row.questionPassage || row.questionText,
+                      })}
+                      speechText={row.correctSentence || row.questionPassage || row.questionText}
+                      audioLabel="question audio"
+                    />
                   </div>
                 )}
 
@@ -486,7 +495,16 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               </div>
 
               <CollapsibleTealSection title="Question" defaultOpen>
-                <AudioWaveformPlayer durationLabel={row.audioDuration} audioUrl={row.promptAudioUrl} speechText={row.correctSentence || row.questionPassage || row.questionText} audioLabel="question audio" />
+                <AudioWaveformPlayer
+                  durationLabel={row.audioDuration}
+                  audioUrl={resolveQuestionPromptAudioUrl({
+                    id: row.qid || row.id,
+                    audioUrl: row.promptAudioUrl,
+                    transcriptText: row.correctSentence || row.questionPassage || row.questionText,
+                  })}
+                  speechText={row.correctSentence || row.questionPassage || row.questionText}
+                  audioLabel="question audio"
+                />
               </CollapsibleTealSection>
 
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">

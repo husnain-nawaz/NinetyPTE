@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { analyzeAudioBlobWaveform, REPEAT_SENTENCE_SECONDS } from '../../practice-arena/services/audioRecorder';
 import { loadProfileVolumePct, saveProfileVolumePct, speakWord } from '../../practice-arena/services/pronunciation';
 import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
@@ -20,27 +20,19 @@ function parseDurationLabelToSec(label = '') {
   return 0;
 }
 
-function buildLegacyWaveformEnvelope(seedKey = '', isSilent = false) {
-  const points = 360;
-  if (isSilent) {
-    return Array.from({ length: points }, () => 0.012);
-  }
+function buildTimedSimulatorBars(seedKey = '') {
+  const points = 240;
   let hash = 2166136261;
-  const seed = String(seedKey || 'legacy-voice');
+  const seed = String(seedKey || 'prompt-simulator');
   for (let i = 0; i < seed.length; i += 1) {
     hash ^= seed.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  const phaseA = ((hash >>> 0) % 97) * 0.13;
-  const phaseB = (((hash >>> 8) & 0xff) % 61) * 0.17;
   return Array.from({ length: points }, (_, idx) => {
     const t = idx / points;
-    const gate = Math.sin(t * Math.PI * (6 + (hash % 4)) + phaseA);
-    if (gate < -0.52) return 0.04;
-    const syllable = Math.abs(Math.sin(t * Math.PI * 34 + phaseB));
-    const modulation = 0.55 + 0.45 * Math.abs(Math.cos(t * Math.PI * 13 + phaseA));
-    const amp = Math.max(0.05, Math.min(0.92, syllable * modulation * 0.88));
-    return Number(amp.toFixed(4));
+    const envelope = Math.sin(t * Math.PI);
+    const wave = Math.abs(Math.sin(t * Math.PI * 29 + (hash % 31) * 0.2));
+    return Number(Math.max(0.06, Math.min(0.9, envelope * (0.25 + 0.75 * wave))).toFixed(4));
   });
 }
 
@@ -97,8 +89,27 @@ export default function AudioWaveformPlayer({
   const [seekSource, setSeekSource] = useState('');
   const internalAudioRef = useRef(null);
   const audioRef = mediaRef || internalAudioRef;
+  const speedControlRef = useRef(null);
   const rafRef = useRef(null);
   const stopPreviewRef = useRef(null);
+
+  useEffect(() => {
+    if (!speedMenuOpen) return undefined;
+    const closeOnOutside = (event) => {
+      if (!speedControlRef.current?.contains(event.target)) {
+        setSpeedMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setSpeedMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutside, true);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside, true);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [speedMenuOpen]);
 
   useEffect(() => {
     setAudioUnavailable(false);
@@ -178,12 +189,17 @@ export default function AudioWaveformPlayer({
     else displayPosition(positionRef.current);
   }, [syncPlayhead, displayPosition, audioRef]);
 
-  const fallbackSamples = useMemo(() => {
-    if (decodedAudio?.waveformBars?.length || waveformBars?.length) return null;
-    return buildLegacyWaveformEnvelope(seedKey || durationLabel || speechText, isSilent);
-  }, [decodedAudio, waveformBars, seedKey, durationLabel, speechText, isSilent]);
+  const highResSavedBars = useMemo(() => {
+    if (Array.isArray(waveformBars) && waveformBars.length >= 256) return waveformBars;
+    return null;
+  }, [waveformBars]);
 
-  const samples = decodedAudio?.waveformBars || waveformBars || fallbackSamples;
+  const simulatorSamples = useMemo(() => {
+    if (!timedPlayback || decodedAudio?.waveformBars?.length || highResSavedBars?.length) return null;
+    return buildTimedSimulatorBars(seedKey || durationLabel || speechText);
+  }, [timedPlayback, decodedAudio, highResSavedBars, seedKey, durationLabel, speechText]);
+
+  const samples = decodedAudio?.waveformBars || highResSavedBars || simulatorSamples;
   const displayedSamples = useMemo(() => !decodedAudio?.clipUrl && sourceDuration > limit && samples
     ? samples.slice(0, Math.max(1, Math.ceil(samples.length * limit / sourceDuration)))
     : samples, [samples, limit, sourceDuration, decodedAudio]);
@@ -274,7 +290,7 @@ export default function AudioWaveformPlayer({
         el.playbackRate = Number(speed) || 1;
         el.play().catch(() => {
           setAudioUnavailable(true);
-          startPreviewSweep();
+          setPlaying(false);
         });
       }
       return;
@@ -346,11 +362,22 @@ export default function AudioWaveformPlayer({
     }
   };
 
+  if (!hasPlayableFile && !timedPlayback) {
+    const unavailableMessage = isSilent
+      ? 'No audio recorded for this attempt.'
+      : audioLabel === 'question audio' || audioLabel === 'prompt audio'
+        ? 'Audio prompt unavailable.'
+        : 'Original recording unavailable.';
+    return (
+      <div className="w-full rounded-xl border border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27] px-4 py-3.5 flex items-center gap-2.5 text-xs font-medium text-slate-500 dark:text-zinc-400">
+        <VolumeX className="size-4 shrink-0 text-slate-400 dark:text-zinc-500" />
+        <span>{unavailableMessage}</span>
+      </div>
+    );
+  }
+
   return (
-    <div className="self-start rounded-xl border border-[#e2e2e2] bg-white">
-      {!hasPlayableFile && !timedPlayback && audioLabel === 'recording' && speechText && !isSilent && (
-        <p className="px-3 pt-2 text-xs text-slate-600">Transcript preview · Original recording unavailable</p>
-      )}
+    <div className="w-full rounded-xl border border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27] overflow-hidden">
       {hasPlayableFile && (
         <audio
           ref={audioRef}
@@ -412,7 +439,7 @@ export default function AudioWaveformPlayer({
         />
       )}
 
-        <div className="overflow-hidden rounded-t-xl border-b border-[#e2e2e2]">
+        <div className="border-b border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27]">
           <RealtimeWaveformCanvas
             samples={displayedSamples}
             progressRef={progressRef}
@@ -427,32 +454,32 @@ export default function AudioWaveformPlayer({
           />
         </div>
 
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 px-3 py-1 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 sm:px-4 bg-white dark:bg-[#1a1f27]">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={timedPlayback?.onStart || handleTogglePlay}
             disabled={playDisabled}
             aria-label={`${playing ? 'Pause' : 'Play'} ${audioLabel}`}
-            className="size-7 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center transition cursor-pointer"
+            className="size-8 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center shrink-0 transition cursor-pointer disabled:opacity-50"
           >
-            {playing || timedPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="size-4 ml-0.5 fill-current" />}
+            {playing || timedPlaying ? <Pause className="size-3.5 fill-current" /> : <Play className="size-4 ml-0.5 fill-current" />}
           </button>
-          <span className="text-base text-neutral-600 tabular-nums">
+          <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-zinc-300 tabular-nums">
             {formatSec(currentTime)} /{' '}
             {effectiveTotalDuration > 0 ? formatSec(effectiveTotalDuration) : durationLabel}
           </span>
         </div>
 
-        <div className="relative flex items-center gap-3 sm:gap-5">
+        <div ref={speedControlRef} className="relative flex items-center gap-2.5 sm:gap-3.5 shrink-0">
           {audioUrl && downloadName && (
             <a
               href={audioUrl}
               download={downloadName || true}
               aria-label="Download recording"
-              className="flex size-[29px] items-center justify-center rounded-full border-2 border-[#41c9cd] text-[#41c9cd]"
+              className="flex size-7 items-center justify-center rounded-full border border-[#41c9cd] text-[#41c9cd] hover:bg-cyan-50 dark:hover:bg-zinc-800 transition"
             >
-              <Download className="size-4" />
+              <Download className="size-3.5" />
             </a>
           )}
           <button
@@ -461,14 +488,14 @@ export default function AudioWaveformPlayer({
             disabled={!allowScrub}
             aria-expanded={speedMenuOpen}
             onClick={() => setSpeedMenuOpen((prev) => !prev)}
-            className={`inline-flex items-center gap-1 rounded-full bg-[#49cacc] px-3 text-white cursor-pointer text-lg`}
+            className="inline-flex items-center gap-1 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] px-2.5 py-1 text-xs font-bold text-white cursor-pointer disabled:opacity-50 transition"
           >
             <span>{speed}</span>
-            {speedMenuOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+            {speedMenuOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
           </button>
 
           {speedMenuOpen && (
-            <div className="absolute right-20 bottom-8 z-30 w-16 rounded-xl border border-slate-200 bg-white py-1 shadow-xl text-center text-xs">
+            <div className="absolute right-20 bottom-9 z-30 w-16 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#181c23] py-1 shadow-xl text-center text-xs">
               {SPEED_OPTIONS.map((opt) => (
                 <button
                   key={opt}
@@ -479,8 +506,8 @@ export default function AudioWaveformPlayer({
                   }}
                   className={`block w-full py-1.5 cursor-pointer transition ${
                     opt === speed
-                      ? 'bg-cyan-50 text-[#0b4a7b] font-bold'
-                      : 'text-slate-600 hover:bg-slate-50'
+                      ? 'bg-cyan-50 dark:bg-cyan-950 text-[#0b4a7b] dark:text-cyan-300 font-bold'
+                      : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
                   }`}
                 >
                   {opt}
@@ -489,8 +516,8 @@ export default function AudioWaveformPlayer({
             </div>
           )}
 
-          <div className="inline-flex items-center gap-3 text-[#49cacc]">
-            <Volume2 className="size-7 shrink-0" />
+          <div className="inline-flex items-center gap-2 text-[#45d0c7]">
+            <Volume2 className="size-4 shrink-0" />
             <input
               type="range"
               min={0}
@@ -498,7 +525,7 @@ export default function AudioWaveformPlayer({
               value={volumePct}
               onChange={(e) => handleVolumeUpdate(Number(e.target.value))}
               aria-label="Recording playback volume"
-              className="recording-volume w-20 sm:w-28"
+              className="recording-volume w-20 sm:w-24"
               style={{ '--volume': `${volumePct}%` }}
             />
           </div>
