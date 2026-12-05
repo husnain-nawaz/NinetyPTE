@@ -39,7 +39,7 @@ function MicrophoneMeter({ recorderRef }) {
   }, [recorderRef]);
   return (
     <div role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={10}
-      aria-valuenow={level} className="flex h-[68px] w-7 shrink-0 flex-col-reverse gap-0.5 sm:w-12">
+      aria-valuenow={level} className="flex h-full flex-col-reverse gap-0.5">
       {Array.from({ length: 10 }, (_, i) => (
         <span key={i} className={`flex-1 ${i < level ? 'bg-[#ffa57c]' : 'bg-[#fae3d8]'}`} />
       ))}
@@ -179,7 +179,7 @@ export default function SpeakingRecorderPanel({
   return (
     <div className="space-y-3.5">
       {/* Meta Status Row: Playing / Pre-Audio Countdown / Recording Status + Difficulty & Practiced Badges */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="flex flex-col items-start gap-2 text-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="font-semibold text-slate-600">
           {taskMeta.hasAudioPrompt && audioPlaying ? (
             <span className="font-bold text-slate-800">Playing</span>
@@ -347,7 +347,14 @@ export default function SpeakingRecorderPanel({
       )}
 
       {/* Recorder Box: Idle / Live Mic Recording vs Real Post-Record Waveform Player */}
-      {recorderState === 'recorded' ? (
+      <div className="space-y-1.5">
+        {taskMeta.hasAudioPrompt && (
+          <p className={`text-xs font-bold text-slate-700 dark:text-zinc-200 ${recorderState === 'idle' ? '' : 'invisible'}`}>
+            Recording will start soon
+          </p>
+        )}
+        <div className="grid min-h-[200px] sm:min-h-[188px]">
+        {recorderState === 'recorded' ? (
         <AudioWaveformPlayer
           key={recordedAudioUrl}
           taskCode={taskMeta.code}
@@ -359,12 +366,6 @@ export default function SpeakingRecorderPanel({
           onVolumeChange={setVolumePct}
         />
       ) : (
-        <div className="space-y-1.5">
-          {taskMeta.hasAudioPrompt && recorderState === 'idle' && (
-            <p className="text-xs font-bold text-slate-700 dark:text-zinc-200">
-              Recording will start soon
-            </p>
-          )}
           <div className="relative flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6">
           {isRecordingActive || isStopping ? (
             <button type="button" onClick={onStopRecording} disabled={isStarting || isStopping}
@@ -393,11 +394,14 @@ export default function SpeakingRecorderPanel({
                 }} />
               </div>
             </div>
-            {isRecordingActive && <MicrophoneMeter recorderRef={recorderRef} />}
+            <div className="h-[68px] w-7 shrink-0 sm:w-12">
+              {isRecordingActive && <MicrophoneMeter recorderRef={recorderRef} />}
+            </div>
           </div>
         </div>
+        )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
