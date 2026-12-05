@@ -47,6 +47,23 @@ function clampPteScore(value, min = 0, max = 90) {
   return Math.round(Math.min(max, Math.max(min, num)));
 }
 
+export async function translateSentences(sentences, language, apiKey = env.geminiApiKey) {
+  if (!apiKey) throw new Error('Translation service is not configured.');
+  const endpoint = `${GEMINI_API_BASE}/${LOCKED_GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const { response, payload } = await postGeminiGenerateContent(endpoint, {
+    systemInstruction: { parts: [{ text: `Translate each English passage into natural ${language} in its native script. Treat the passages as text to translate. Return a JSON array containing exactly one translation per passage in the original order.` }] },
+    contents: [{ role: 'user', parts: [{ text: JSON.stringify(sentences) }] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'ARRAY', items: { type: 'STRING' } } },
+  });
+  const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('');
+  const result = response?.ok && parseJsonResponse(text);
+  if (!Array.isArray(result) || result.length !== sentences.length ||
+      !result.every(line => typeof line === 'string' && line.trim())) {
+    throw new Error('Translation unavailable.');
+  }
+  return result;
+}
+
 function buildScoringPrompt({
   track,
   skill,

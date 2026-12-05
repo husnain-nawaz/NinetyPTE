@@ -653,7 +653,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       {translateOpen && (
         <TranslateModal
           questionId={activeQuestion.id}
-          promptText={activeQuestion.contentSnippet || taskMeta.promptText}
+          promptText={activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText}
           onClose={() => setTranslateOpen(false)}
         />
       )}

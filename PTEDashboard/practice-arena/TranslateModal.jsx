@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getAuthToken } from '../../frontend/src/utils/auth';
 import { X } from 'lucide-react';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 
@@ -33,65 +34,6 @@ const TRANSLATION_LANGUAGES = [
   'Vietnamese',
 ];
 
-const SAMPLE_RETURNING_BOOK_TRANSLATIONS = {
-  Urdu: [
-    {
-      en: 'When returning a borrowed book, if there are missing pages, experts say transparency is key.',
-      tr: 'جب ایک ادھار لی گئی کتاب واپس کرتے ہیں، اگر وہاں صفحات غائب ہیں، ماہرین کا کہنا ہے کہ شفافیت اہم ہے۔',
-    },
-    {
-      en: 'Librarians and etiquette coaches note a recent rise in damaged book disputes, often caused by silent returns or unreported defects.',
-      tr: 'لائبریرین اور آداب کے کوچوں نے حال ہی میں خراب کتابوں کے تنازعات میں اضافے کا نوٹس لیا ہے، جو اکثر خاموش واپسیوں یا غیر رپورٹ شدہ نقائص کی وجہ سے ہوتا ہے۔',
-    },
-    {
-      en: '"If something goes wrong, acknowledge it", says one Toronto librarian.',
-      tr: '"اگر کچھ غلط ہو جائے تو اس کا اعتراف کریں،" ٹورنٹو کی ایک لائبریرین کہتی ہے۔',
-    },
-    {
-      en: '"A simple apology and an offer to make it right prevent a small mistake from becoming a big misunderstanding".',
-      tr: 'ایک سادہ معذرت اور اسے درست کرنے کی پیشکش چھوٹی غلطی کو بڑی غلط فہمی بننے سے روکتی ہے۔',
-    },
-  ],
-  Hindi: [
-    {
-      en: 'When returning a borrowed book, if there are missing pages, experts say transparency is key.',
-      tr: 'उधार ली गई पुस्तक लौटाते समय, यदि पन्ने गायब हों, तो विशेषज्ञ कहते हैं कि पारदर्शिता सबसे महत्वपूर्ण है।',
-    },
-    {
-      en: 'Librarians and etiquette coaches note a recent rise in damaged book disputes, often caused by silent returns or unreported defects.',
-      tr: 'लाइब्रेरियन और शिष्टाचार प्रशिक्षकों ने क्षतिग्रस्त पुस्तकों के विवादों में हालिया वृद्धि देखी है।',
-    },
-    {
-      en: '"If something goes wrong, acknowledge it", says one Toronto librarian.',
-      tr: '"यदि कुछ गलत हो जाए, तो उसे स्वीकार करें," टोरंटो की एक लाइब्रेरियन कहती हैं।',
-    },
-    {
-      en: '"A simple apology and an offer to make it right prevent a small mistake from becoming a big misunderstanding".',
-      tr: 'एक साधारण माफ़ी और सुधार करने की पेशकश छोटी गलती को बड़ी गलतफहमी बनने से रोकती है।',
-    },
-  ],
-  Arabic: [
-    {
-      en: 'When returning a borrowed book, if there are missing pages, experts say transparency is key.',
-      tr: 'عند إعادة كتاب مستعار، إذا كانت هناك صفحات مفقودة، يقول الخبراء إن الشفافية هي الأساس.',
-    },
-    {
-      en: 'Librarians and etiquette coaches note a recent rise in damaged book disputes, often caused by silent returns or unreported defects.',
-      tr: 'يلاحظ أمناء المكتبات ومدربو الآداب ارتفاعاً حديثاً في نزاعات الكتب التالفة بسبب عدم الإبلاغ عن الأعطال.',
-    },
-  ],
-  Spanish: [
-    {
-      en: 'When returning a borrowed book, if there are missing pages, experts say transparency is key.',
-      tr: 'Al devolver un libro prestado, si faltan páginas, los expertos dicen que la transparencia es clave.',
-    },
-    {
-      en: 'Librarians and etiquette coaches note a recent rise in damaged book disputes, often caused by silent returns or unreported defects.',
-      tr: 'Bibliotecarios y asesores señalan un aumento reciente en disputas por libros dañados tras devoluciones sin aviso.',
-    },
-  ],
-};
-
 function splitIntoSentences(text) {
   return String(text || '')
     .split(/(?<=[.!?])\s+/)
@@ -106,24 +48,44 @@ export default function TranslateModal({ questionId, promptText, onClose }) {
   const [selectedLanguage, setSelectedLanguage] = useState('Urdu');
   const [pendingLanguage, setPendingLanguage] = useState('Urdu');
   const [pickingLanguage, setPickingLanguage] = useState(false);
-  const [loadingTranslation, setLoadingTranslation] = useState(false);
+  const [result, setResult] = useState(null);
+  const [retry, setRetry] = useState(0);
   const [feedbackSent, setFeedbackSent] = useState(false);
 
-  const sentences = splitIntoSentences(promptText);
-  const presetPairs = SAMPLE_RETURNING_BOOK_TRANSLATIONS[selectedLanguage];
-  const pairs =
-    presetPairs && promptText?.includes('borrowed book')
-      ? presetPairs
-      : sentences.map((en) => ({
-          en,
-          tr: `[${selectedLanguage}] ${en}`,
-        }));
+  const sentences = useMemo(() => splitIntoSentences(promptText), [promptText]);
+  const current = result?.sentences === sentences && result.language === selectedLanguage ? result : null;
+
+  useEffect(() => {
+    const request = new AbortController();
+    async function translate() {
+      const token = getAuthToken();
+      const response = await fetch('/api/practice/translate', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+        body: JSON.stringify({ sentences, language: selectedLanguage }),
+        signal: request.signal,
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body?.message || 'Translation unavailable.');
+      const translations = body.data?.translations;
+      if (!Array.isArray(translations) || translations.length !== sentences.length) {
+        throw new Error('Translation unavailable.');
+      }
+      if (!request.signal.aborted) setResult({ sentences, language: selectedLanguage, translations });
+    }
+    translate().catch(error => {
+      if (!request.signal.aborted) setResult({ sentences, language: selectedLanguage, error: error.message });
+    });
+    return () => request.abort();
+  }, [sentences, selectedLanguage, retry]);
 
   const handleConfirmLanguage = () => {
     setPickingLanguage(false);
     setSelectedLanguage(pendingLanguage);
-    setLoadingTranslation(true);
-    setTimeout(() => setLoadingTranslation(false), 320);
   };
 
   return (
@@ -193,15 +155,22 @@ export default function TranslateModal({ questionId, promptText, onClose }) {
           </div>
         ) : (
           <div className="p-6 space-y-6">
-            {loadingTranslation ? (
+            {!current ? (
               <div className="py-12 flex items-center justify-center">
                 <CyanBarsLoader label="Translating question" />
               </div>
+            ) : current.error ? (
+              <div role="alert" className="space-y-2 text-sm text-slate-700">
+                <p>{promptText}</p>
+                <p>Could not load the {selectedLanguage} translation.</p>
+                <button type="button" onClick={() => { setResult(null); setRetry(n => n + 1); }}
+                  className="font-semibold text-teal-700 underline">Try again</button>
+              </div>
             ) : (
               <div className="max-h-[340px] overflow-y-auto pr-2 space-y-4 text-xs sm:text-[13px]">
-                {pairs.map((pair, idx) => (
+                {sentences.map((sentence, idx) => (
                   <div key={idx} className="space-y-1.5">
-                    <p className="text-slate-800 leading-relaxed">{pair.en}</p>
+                    <p className="text-slate-800 leading-relaxed">{sentence}</p>
                     <p
                       dir={
                         selectedLanguage === 'Urdu' ||
@@ -212,7 +181,7 @@ export default function TranslateModal({ questionId, promptText, onClose }) {
                       }
                       className="text-slate-600 leading-relaxed"
                     >
-                      {pair.tr}
+                      {current.translations[idx]}
                     </p>
                   </div>
                 ))}

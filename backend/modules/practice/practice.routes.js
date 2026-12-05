@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { lookupDictionaryEntry } from './dictionary.service.js';
+import { getPrivateAiConfig } from '../ai-evaluation/aiEvaluation.model.js';
+import { translateSentences } from '../ai-evaluation/providers/gemini.provider.js';
 import {
   listAvailableNeuralVoiceIds,
   NEURAL_VOICE_MAP,
@@ -17,6 +19,22 @@ import {
 } from './practice.model.js';
 
 const practiceRouter = Router();
+
+const translationLanguages = new Set('Arabic Bangla Dutch Filipino French German Gujarati Hindi Indonesian Italian Japanese Korean Malay Malayalam Mandarin Marathi Nepali Persian Portuguese Punjabi Sinhalese Spanish Tamil Telugu Thai Turkish Urdu Vietnamese'.split(' '));
+practiceRouter.post('/translate', requireAuth, asyncHandler(async (req, res) => {
+  const { sentences, language } = req.body || {};
+  if (!translationLanguages.has(language) || !Array.isArray(sentences) || !sentences.length ||
+      !sentences.every(line => typeof line === 'string' && line.trim()) || sentences.join(' ').length > 20000) {
+    return sendError(res, 'Invalid translation request.', 400);
+  }
+  const config = await getPrivateAiConfig();
+  try {
+    const translations = await translateSentences(sentences, language, config?.geminiApiKey || undefined);
+    return sendSuccess(res, { translations }, 'Question translated');
+  } catch {
+    return sendError(res, 'Translation is temporarily unavailable. Please try again.', 503);
+  }
+}));
 
 practiceRouter.get('/pronunciation/voices', (_req, res) => {
   res.json({ voices: listAvailableNeuralVoiceIds() });
