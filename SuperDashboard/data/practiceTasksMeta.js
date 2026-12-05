@@ -4,7 +4,7 @@ export const PRACTICE_SKILL_GROUPS = [
     label: 'Speaking',
     badgeClass: 'bg-amber-500/15 text-amber-500 border-amber-500/30',
     tasks: [
-      { slug: 'read-aloud', code: 'RA', title: 'Read Aloud', supportsAudio: true, editorMode: 'prompt-only' },
+      { slug: 'read-aloud', code: 'RA', title: 'Read Aloud', editorMode: 'prompt-only' },
       { slug: 'repeat-sentence', code: 'RS', title: 'Repeat Sentence', supportsAudio: true, editorMode: 'audio' },
       { slug: 'describe-image', code: 'DI', title: 'Describe Image', supportsImage: true, editorMode: 'image' },
       { slug: 'retell-lecture', code: 'RL', title: 'Retell Lecture', supportsAudio: true, editorMode: 'audio' },
