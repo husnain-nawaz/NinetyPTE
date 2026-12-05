@@ -21,7 +21,7 @@ import {
 import { recordTodayPracticeAttempt } from '../shared/history/practiceHistoryData';
 import { emitPortalNotification } from '../shared/notificationsData';
 import TranslateModal from './TranslateModal';
-import { buildTaskQuestionList, resolvePracticeTask } from './practiceTaskCatalog';
+import { buildTaskQuestionList, evaluateQuestionReadiness, resolvePracticeTask } from './practiceTaskCatalog';
 import {
   fetchTaskEvaluationsGrouped,
   mapStoredEvaluations,
@@ -153,10 +153,55 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const currentMyScores = myScoresByQuestion[activeQuestion.id] || [];
 
-  // Prep countdown timer during idle Speaking state (pauses during Repeat Sentence 5s countdown & audio playback)
+  const questionReadiness = useMemo(
+    () => evaluateQuestionReadiness(taskMeta, activeQuestion),
+    [taskMeta, activeQuestion]
+  );
+
+  const hasStudentResponse = useMemo(() => {
+    if (!questionReadiness.ready) return false;
+    if (taskMeta.skill === 'speaking') {
+      return (
+        recorderState === 'recording' ||
+        (recorderState === 'recorded' && Boolean(recordedAudioData))
+      );
+    }
+    const model = activeQuestion?.modelAnswer || {};
+    const hasBlanks =
+      taskMeta.hasDropdownBlanks ||
+      Boolean(model.dragDropWordBank || taskMeta.dragDropWordBank) ||
+      Array.isArray(model.answers || model.typedBlanksAnswers || taskMeta.typedBlanksAnswers);
+    if (hasBlanks) {
+      return Object.values(blankSelections || {}).some((val) => String(val || '').trim().length > 0);
+    }
+    if (Array.isArray(model.mcqOptions || taskMeta.mcqOptions)) {
+      return Array.isArray(selectedChoices) && selectedChoices.length > 0;
+    }
+    if (Boolean(model.highlightIncorrectWords || taskMeta.highlightIncorrectWords)) {
+      return Array.isArray(highlightedWords) && highlightedWords.length > 0;
+    }
+    if (Array.isArray(model.reorderParagraphs || taskMeta.reorderParagraphs)) {
+      return Array.isArray(paragraphOrder) && paragraphOrder.length > 0;
+    }
+    return Boolean(responseText.trim());
+  }, [
+    questionReadiness.ready,
+    taskMeta,
+    activeQuestion,
+    recorderState,
+    recordedAudioData,
+    blankSelections,
+    selectedChoices,
+    highlightedWords,
+    paragraphOrder,
+    responseText,
+  ]);
+
+  // Prep countdown timer during idle Speaking state (pauses during Repeat Sentence 5s countdown, audio playback, or unready questions)
   useEffect(() => {
     if (
       isInitialHydrating ||
+      !questionReadiness.ready ||
       taskMeta.skill !== 'speaking' ||
       recorderState !== 'idle' ||
       !micAutoStart ||
@@ -171,7 +216,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     const timer = setTimeout(() => setPrepSecondsLeft(prev => prev - 1), 1000);
     return () => clearTimeout(timer);
-  }, [isInitialHydrating, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting]);
+  }, [isInitialHydrating, questionReadiness.ready, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting]);
 
   // Smooth 60fps progress timer while recording
   useEffect(() => {
@@ -297,6 +342,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   };
 
   const handleStartRecording = async () => {
+    if (!questionReadiness.ready) {
+      setBannerToastType('error');
+      setBannerToast(questionReadiness.reason);
+      clearTimeout(submitTimerRef.current);
+      submitTimerRef.current = setTimeout(() => setBannerToast(''), 4500);
+      return;
+    }
     if (voiceRecorderRef.current) return;
     stopPronunciation();
     const controller = createVoiceRecorderController(taskMeta.slug === 'repeat-sentence' ? {
@@ -356,6 +408,24 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const handleSubmitAttempt = async () => {
     if (!activeQuestion || isSubmitting) return;
+    if (!questionReadiness.ready) {
+      setBannerToastType('error');
+      setBannerToast(questionReadiness.reason);
+      clearTimeout(submitTimerRef.current);
+      submitTimerRef.current = setTimeout(() => setBannerToast(''), 4500);
+      return;
+    }
+    if (!hasStudentResponse) {
+      setBannerToastType('error');
+      setBannerToast(
+        taskMeta.skill === 'speaking'
+          ? 'Please record your audio response before submitting.'
+          : 'Please enter or select your answer before submitting.'
+      );
+      clearTimeout(submitTimerRef.current);
+      submitTimerRef.current = setTimeout(() => setBannerToast(''), 4500);
+      return;
+    }
     setIsSubmitting(true);
     setActiveBottomTab('my-score');
 
@@ -582,6 +652,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             onPromptWaitingChange={setPromptAudioWaiting}
             volumePct={promptVolumePct}
             onVolumeChange={handleVolumeChange}
+            isQuestionReady={questionReadiness.ready}
+            restrictionReason={questionReadiness.reason}
           />
         ) : (
           <TaskResponseInputs
@@ -591,6 +663,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             showAnswer={showAnswer}
             volumePct={promptVolumePct}
             onVolumeChange={handleVolumeChange}
+            isQuestionReady={questionReadiness.ready}
+            restrictionReason={questionReadiness.reason}
             responseText={responseText}
             onChangeResponseText={setResponseText}
             blankSelections={blankSelections}
@@ -608,7 +682,16 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           difficultyVote={difficultyVote}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
-          submitDisabled={recorderState === 'starting'}
+          submitDisabled={recorderState === 'starting' || !questionReadiness.ready || !hasStudentResponse}
+          submitTitle={
+            !questionReadiness.ready
+              ? questionReadiness.reason
+              : !hasStudentResponse
+                ? taskMeta.skill === 'speaking'
+                  ? 'Record audio before submitting'
+                  : 'Complete your answer before submitting'
+                : ''
+          }
           canShowAnswer={canShowAnswer}
           answerText={taskMeta.slug === 'repeat-sentence'
             ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText

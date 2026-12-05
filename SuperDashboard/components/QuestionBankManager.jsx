@@ -258,13 +258,60 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       return;
     }
 
+    const spokenScript = (form.transcriptText || form.promptText || '').trim();
+    if (taskMeta.supportsAudio) {
+      if (form.audioMode === 'upload' && !form.audioUrl.trim()) {
+        setErrorMessage('Please upload an audio file or switch to AI Voice Agent from Text.');
+        return;
+      }
+      if (form.audioMode === 'ai-agent' && !spokenScript) {
+        setErrorMessage('Please enter spoken script/transcript text for the Voice Agent audio.');
+        return;
+      }
+    }
+
+    if (!taskMeta.supportsImage && !taskMeta.supportsAudio && !spokenScript) {
+      setErrorMessage('Please enter the question passage or prompt text before submitting.');
+      return;
+    }
+
+    if (taskMeta.editorMode === 'mcq-single' || taskMeta.editorMode === 'mcq-multi') {
+      const filledOpts = form.mcqOptions.filter((opt) => opt.label.trim());
+      if (filledOpts.length < 2 || !filledOpts.some((opt) => opt.correct)) {
+        setErrorMessage('Please provide at least 2 answer options and mark at least 1 correct answer.');
+        return;
+      }
+    }
+
+    if (taskMeta.editorMode === 'reorder') {
+      const filledParas = form.reorderParagraphs.filter((r) => r.text.trim());
+      if (filledParas.length < 2) {
+        setErrorMessage('Please enter at least 2 paragraphs for Re-order Paragraphs.');
+        return;
+      }
+    }
+
+    if (
+      (taskMeta.editorMode === 'blanks-dropdown' ||
+        taskMeta.editorMode === 'blanks-typed' ||
+        taskMeta.editorMode === 'blanks-dragdrop') &&
+      !form.blanksAnswersCsv.trim()
+    ) {
+      setErrorMessage('Please provide the blank answer keys before submitting.');
+      return;
+    }
+
+    if (taskMeta.editorMode === 'highlight-incorrect' && !form.incorrectWordsCsv.trim()) {
+      setErrorMessage('Please enter the incorrect words list for Highlight Incorrect Words.');
+      return;
+    }
+
     setSaving(true);
     try {
       let resolvedAudioUrl = form.audioUrl.trim();
       let resolvedMediaAssetId = form.mediaAssetId || null;
 
       // Auto-synthesize the Voice Agent MP3 when Super Admin selected AI Agent from Text and saved directly.
-      const spokenScript = (form.transcriptText || form.promptText || '').trim();
       if (taskMeta.supportsAudio && form.audioMode === 'ai-agent' && !resolvedAudioUrl && spokenScript) {
         const created = await handleGenerateAgentAudio();
         if (created?.fileUrl) {

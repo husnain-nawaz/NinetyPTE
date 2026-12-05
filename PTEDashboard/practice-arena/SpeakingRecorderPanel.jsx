@@ -4,6 +4,7 @@ import {
   Image as ImageIcon,
   Info,
   Loader2,
+  Lock,
   Mic,
   Square,
   Volume2,
@@ -71,6 +72,8 @@ export default function SpeakingRecorderPanel({
   onPromptWaitingChange,
   volumePct: controlledVolumePct,
   onVolumeChange: onControlledVolumeChange,
+  isQuestionReady = true,
+  restrictionReason = '',
 }) {
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const delayPrompt = isRepeatSentence || attemptNumber > 0;
@@ -197,7 +200,12 @@ export default function SpeakingRecorderPanel({
       {/* Meta Status Row: Playing / Pre-Audio Countdown / Recording Status + Difficulty & Practiced Badges */}
       <div className="flex flex-col items-start gap-2 text-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="font-semibold text-slate-600">
-          {taskMeta.hasAudioPrompt && audioPlaying ? (
+          {!isQuestionReady ? (
+            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-600">
+              <Lock className="size-3.5" />
+              <span>Recording locked until question content is uploaded</span>
+            </span>
+          ) : taskMeta.hasAudioPrompt && audioPlaying ? (
             <span className="font-bold text-slate-800">Playing</span>
           ) : taskMeta.hasAudioPrompt && promptCountdownLeft > 0 && recorderState === 'idle' ? (
             <span className="font-semibold text-slate-700">
@@ -243,23 +251,30 @@ export default function SpeakingRecorderPanel({
 
       {/* Audio / Image Prompt Extras matching Repeat Sentence horizontal teal+orange bar */}
       {taskMeta.hasAudioPrompt && (
-        <AudioPromptPlayer
-          audioSrc={resolvedPromptAudioUrl}
-          volumePct={volumePct}
-          onVolumeChange={setVolumePct}
-          pauseTrigger={isRecordingActive}
-          cancelAutoPlay={recorderState !== 'idle'}
-          autoPlay={delayPrompt || taskMeta.slug === 'answer-short-question'}
-          autoPlayDelaySeconds={delayPrompt ? 5 : 0}
-          onCountdownChange={(sec) => {
-            setPromptCountdownLeft(sec);
-            onPromptWaitingChange?.(sec > 0);
-          }}
-          onPlayingChange={(nextPlaying) => {
-            setAudioPlaying(nextPlaying);
-            onPromptPlayingChange?.(nextPlaying);
-          }}
-        />
+        isQuestionReady ? (
+          <AudioPromptPlayer
+            audioSrc={resolvedPromptAudioUrl}
+            volumePct={volumePct}
+            onVolumeChange={setVolumePct}
+            pauseTrigger={isRecordingActive}
+            cancelAutoPlay={recorderState !== 'idle'}
+            autoPlay={delayPrompt || taskMeta.slug === 'answer-short-question'}
+            autoPlayDelaySeconds={delayPrompt ? 5 : 0}
+            onCountdownChange={(sec) => {
+              setPromptCountdownLeft(sec);
+              onPromptWaitingChange?.(sec > 0);
+            }}
+            onPlayingChange={(nextPlaying) => {
+              setAudioPlaying(nextPlaying);
+              onPromptPlayingChange?.(nextPlaying);
+            }}
+          />
+        ) : (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3.5 flex items-center gap-2.5 text-xs font-medium text-amber-800">
+            <Lock className="size-4 shrink-0" />
+            <span>{restrictionReason || 'Audio has not been uploaded yet for this question.'}</span>
+          </div>
+        )
       )}
 
       {taskMeta.hasImagePrompt && (
@@ -284,6 +299,7 @@ export default function SpeakingRecorderPanel({
 
       {/* Main Prompt Card with Bottom-Right Speaker Accent Selector */}
       {((!taskMeta.hasAudioPrompt && !taskMeta.hasImagePrompt) || showAnswer) && (
+        isQuestionReady || showAnswer ? (
         <div className="rounded-xl border border-[#8ce2dc] bg-white px-5 pt-5 pb-4 space-y-4">
           <p className="text-sm sm:text-[15px] leading-relaxed text-slate-800">
             {String(promptContent || '').split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) =>
@@ -354,11 +370,22 @@ export default function SpeakingRecorderPanel({
             </div>
           </div>
         </div>
+        ) : (
+          <div className="rounded-xl border border-[#8ce2dc] bg-white px-5 py-8 flex flex-col items-center justify-center gap-2 text-center">
+            <div className="size-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center">
+              <Lock className="size-5" />
+            </div>
+            <p className="text-sm font-semibold text-slate-700">Question passage not uploaded yet</p>
+            <p className="text-xs text-slate-500">
+              {restrictionReason || 'Super Admin must add this passage before recording is enabled.'}
+            </p>
+          </div>
+        )
       )}
 
       {/* Recorder Box: Idle / Live Mic Recording vs Real Post-Record Waveform Player */}
       <div className="space-y-1.5">
-        {taskMeta.hasAudioPrompt && (
+        {taskMeta.hasAudioPrompt && isQuestionReady && (
           <p className={`text-xs font-medium text-slate-700 dark:text-zinc-200 ${recorderState === 'idle' ? '' : 'invisible'}`}>
             Recording will start soon
           </p>
@@ -375,8 +402,13 @@ export default function SpeakingRecorderPanel({
           onVolumeChange={setVolumePct}
         />
       ) : (
-          <div className="relative flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6">
-          {isRecordingActive || isStopping ? (
+          <div className={`relative flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6 ${!isQuestionReady ? 'opacity-65' : ''}`}>
+          {!isQuestionReady ? (
+            <span className="self-center inline-flex items-center gap-2 text-sm sm:text-base font-semibold text-amber-700 dark:text-amber-300">
+              <Lock className="size-4 shrink-0" />
+              <span>Recording Locked</span>
+            </span>
+          ) : isRecordingActive || isStopping ? (
             <button type="button" onClick={onStopRecording} disabled={isStarting || isStopping}
               className="self-center cursor-pointer text-lg font-semibold disabled:cursor-wait sm:text-xl">
               {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
@@ -385,12 +417,16 @@ export default function SpeakingRecorderPanel({
             <span className="self-center text-lg font-semibold sm:text-xl">Click to Start</span>
           )}
           <div className="flex items-center gap-3 sm:gap-5">
-            <button type="button" onClick={toggleRecording} disabled={isStarting || isStopping}
+            <button type="button" onClick={toggleRecording} disabled={!isQuestionReady || isStarting || isStopping}
               aria-label={isRecordingActive ? 'Stop recording' : 'Start recording'}
-              className={`flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#ef945d] text-white disabled:cursor-wait sm:size-14 ${
-                !isRecordingActive && !isStopping ? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2' : ''
+              className={`flex size-12 shrink-0 items-center justify-center rounded-full bg-[#ef945d] text-white sm:size-14 ${
+                !isQuestionReady
+                  ? 'cursor-not-allowed opacity-50'
+                  : `cursor-pointer disabled:cursor-wait ${
+                      !isRecordingActive && !isStopping ? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2' : ''
+                    }`
               }`}>
-              {isRecordingActive ? <Square className="size-5 fill-current" /> : <Mic className="size-7" />}
+              {!isQuestionReady ? <Lock className="size-5" /> : isRecordingActive ? <Square className="size-5 fill-current" /> : <Mic className="size-7" />}
             </button>
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex justify-between text-base font-semibold tabular-nums sm:text-xl">

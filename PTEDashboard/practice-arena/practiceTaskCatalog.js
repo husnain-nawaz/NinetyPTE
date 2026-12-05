@@ -1043,3 +1043,53 @@ export function buildTaskQuestionList(taskMeta) {
 
   return items;
 }
+
+/**
+ * Verifies whether a practice question has its required stimulus (image, audio/transcript,
+ * or text/structure) before allowing students to record, respond, or submit.
+ */
+export function evaluateQuestionReadiness(taskMeta, question) {
+  if (!question) {
+    return { ready: false, reason: 'No question selected.' };
+  }
+  const isShowcaseSeed =
+    String(question.id) === String(taskMeta?.seedRows?.[0]?.id || taskMeta?.startId || '');
+  const rawSnippet = String(question.contentSnippet || '').trim();
+  const hasRealSnippet = Boolean(rawSnippet && !rawSnippet.startsWith('Practice statement covering '));
+  const hasTranscript = Boolean(String(question.transcriptText || '').trim());
+  const hasAudioFile = Boolean(String(question.audioUrl || '').trim());
+  const hasImageFile = Boolean(String(question.imageUrl || '').trim());
+  const hasStructuredModel = Boolean(
+    question.modelAnswer?.mcqOptions?.length ||
+      question.modelAnswer?.reorderParagraphs?.length ||
+      question.modelAnswer?.highlightIncorrectWords?.text ||
+      question.modelAnswer?.answers?.length ||
+      question.modelAnswer?.dragDropWordBank?.answers?.length
+  );
+
+  if (taskMeta?.hasImagePrompt) {
+    if (hasImageFile) return { ready: true, reason: '' };
+    return {
+      ready: false,
+      reason: 'Image has not been uploaded yet. Recording and submission are restricted until an image is added.',
+    };
+  }
+
+  if (taskMeta?.hasAudioPrompt) {
+    if (hasAudioFile || hasTranscript || hasRealSnippet || isShowcaseSeed) {
+      return { ready: true, reason: '' };
+    }
+    return {
+      ready: false,
+      reason: 'Question audio has not been uploaded yet. Practice and submission are restricted until audio or script is added.',
+    };
+  }
+
+  if (hasTranscript || hasRealSnippet || hasStructuredModel || isShowcaseSeed) {
+    return { ready: true, reason: '' };
+  }
+  return {
+    ready: false,
+    reason: 'Question content has not been submitted yet. Practice and submission are restricted until this question is added.',
+  };
+}

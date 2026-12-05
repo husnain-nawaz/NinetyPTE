@@ -23,6 +23,7 @@ export default function QuestionFooterControls({
   onVoteDifficulty,
   isSubmitting,
   submitDisabled = false,
+  submitTitle = '',
   canShowAnswer,
   answerText,
   showAnswer,
@@ -73,11 +74,12 @@ export default function QuestionFooterControls({
           <button
             type="button"
             disabled={isSubmitting || submitDisabled}
+            title={submitTitle || undefined}
             onClick={onSubmit}
-            className={`inline-flex items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               isSubmitting
                 ? 'bg-[#e35c4b] text-white'
-                : 'border border-[#efb1aa] bg-white text-[#e0564b] hover:bg-rose-50'
+                : 'border border-[#efb1aa] bg-white text-[#e0564b] hover:bg-rose-50 disabled:hover:bg-white'
             }`}
           >
             {isSubmitting ? (

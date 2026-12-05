@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Lock } from 'lucide-react';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import {
   loadProfileVolumePct,
@@ -29,6 +29,8 @@ export default function TaskResponseInputs({
   darkMode = false,
   volumePct: controlledVolumePct,
   onVolumeChange: onControlledVolumeChange,
+  isQuestionReady = true,
+  restrictionReason = '',
 }) {
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
   const promptVolumePct = controlledVolumePct ?? fallbackVolumePct;
@@ -74,7 +76,14 @@ export default function TaskResponseInputs({
 
   return (
     <div className={cardShellClass}>
-      {taskMeta.hasAudioPrompt && (
+      {!isQuestionReady && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+          <Lock className="size-4 shrink-0" />
+          <span>{restrictionReason || 'This question has not been submitted with required content yet.'}</span>
+        </div>
+      )}
+
+      {taskMeta.hasAudioPrompt && isQuestionReady && (
         <AudioPromptPlayer
           key={`${activeQuestion.id}:${attemptNumber}`}
           autoPlay={attemptNumber > 0}
@@ -85,6 +94,7 @@ export default function TaskResponseInputs({
         />
       )}
 
+      <fieldset disabled={!isQuestionReady} className={!isQuestionReady ? 'opacity-50 pointer-events-none select-none space-y-5' : 'space-y-5'}>
       {(!taskMeta.hasAudioPrompt || showAnswer) && (
         <p className={bodyTextClass}>
           {activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
@@ -436,6 +446,7 @@ export default function TaskResponseInputs({
           )}
         </div>
       )}
+      </fieldset>
     </div>
   );
 }
