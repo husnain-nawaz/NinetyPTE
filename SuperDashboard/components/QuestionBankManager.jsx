@@ -49,7 +49,7 @@ function createEmptyFormState() {
   return {
     questionCode: '',
     title: '',
-    difficulty: 'medium',
+    difficulty: '',
     isPrediction: true,
     predictionMonth: 'Dec 2026',
     promptText: '',
@@ -334,7 +334,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         audioUrl: resolvedAudioUrl || null,
         imageUrl: form.imageUrl.trim() || null,
         modelAnswer: buildModelAnswerPayload(form.audioMode === 'ai-agent' ? form.voiceAgent : null),
-        difficulty: form.difficulty,
+        difficulty: form.difficulty || null,
         isPrediction: form.isPrediction,
         predictionMonth: form.predictionMonth.trim() || null,
       });
@@ -360,7 +360,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setForm({
       questionCode: item.questionCode || '',
       title: item.title || '',
-      difficulty: item.difficulty || 'medium',
+      difficulty: item.difficulty ?? '',
       isPrediction: Boolean(item.isPrediction),
       predictionMonth: item.predictionMonth || 'Dec 2026',
       promptText: item.promptText || '',
@@ -507,15 +507,17 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </div>
 
           <div>
-            <label className={labelClass}>Difficulty</label>
+            <label htmlFor="qb-difficulty" className={labelClass}>Difficulty</label>
             <select
+              id="qb-difficulty"
               value={form.difficulty}
               onChange={(e) => setForm((prev) => ({ ...prev, difficulty: e.target.value }))}
               className={inputClass}
             >
               <option value="easy">Easy</option>
               <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
+              <option value="hard">Difficult</option>
+              <option value="" aria-label="No difficulty" />
             </select>
           </div>
 
@@ -922,9 +924,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     <span className={`text-xs font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
                       {item.title}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold uppercase">
-                      {item.difficulty}
-                    </span>
+                    {item.difficulty && (
+                      <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold uppercase">
+                        {item.difficulty === 'hard' ? 'Difficult' : item.difficulty}
+                      </span>
+                    )}
                     {item.isPrediction && (
                       <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-500 text-[10px] font-bold">
                         Prediction

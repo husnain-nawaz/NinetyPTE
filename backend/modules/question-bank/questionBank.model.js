@@ -4,6 +4,7 @@ import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { deleteStoredMediaByKeyOrId } from '../media/voiceStorage.service.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
+const QUESTION_DIFFICULTY_COLUMN = "ENUM('easy', 'medium', 'hard') NULL DEFAULT NULL";
 
 function resolveQuestionPool(track = 'academic') {
   return getPool(track === 'core' ? 'qCore' : 'qAcad');
@@ -35,7 +36,7 @@ async function ensureSingleQuestionBankSchema(dbKey) {
       audio_url VARCHAR(512) NULL,
       image_url VARCHAR(512) NULL,
       model_answer_json LONGTEXT NULL,
-      difficulty ENUM('easy', 'medium', 'hard') NOT NULL DEFAULT 'medium',
+      difficulty ${QUESTION_DIFFICULTY_COLUMN},
       is_prediction TINYINT(1) NOT NULL DEFAULT 0,
       prediction_month VARCHAR(32) NULL,
       is_active TINYINT(1) NOT NULL DEFAULT 1,
@@ -44,6 +45,11 @@ async function ensureSingleQuestionBankSchema(dbKey) {
   `);
 
   await ensureOptionalQuestionColumns(pool);
+
+  const [[difficultyColumn]] = await pool.query("SHOW COLUMNS FROM questions LIKE 'difficulty'");
+  if (difficultyColumn.Null !== 'YES' || difficultyColumn.Default !== null) {
+    await pool.query(`ALTER TABLE questions MODIFY COLUMN difficulty ${QUESTION_DIFFICULTY_COLUMN}`);
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS question_bank_tags (
@@ -119,6 +125,7 @@ export async function upsertQuestionInTrack(track, item) {
   const questionCode =
     String(item.questionCode || '').trim() ||
     `${safeTrack.toUpperCase().slice(0, 4)}-${String(item.taskSlug || 'Q').toUpperCase().slice(0, 8)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const difficulty = String(item.difficulty ?? '').toLowerCase();
 
   const [result] = await pool.query(
     `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, transcript_text, media_asset_id, audio_url, image_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active)
@@ -148,9 +155,7 @@ export async function upsertQuestionInTrack(track, item) {
       item.audioUrl || null,
       item.imageUrl || null,
       item.modelAnswer ? serializeJsonParam(item.modelAnswer, null) : null,
-      ['easy', 'medium', 'hard'].includes(String(item.difficulty || '').toLowerCase())
-        ? String(item.difficulty).toLowerCase()
-        : 'medium',
+      ['easy', 'medium', 'hard'].includes(difficulty) ? difficulty : null,
       item.isPrediction ? 1 : 0,
       item.predictionMonth || null,
       item.isActive === false ? 0 : 1,
