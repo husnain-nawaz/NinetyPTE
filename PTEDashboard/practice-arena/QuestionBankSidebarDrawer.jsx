@@ -56,6 +56,7 @@ function downloadTaskMaterial(taskMeta, questions) {
  */
 export default function QuestionBankSidebarDrawer({
   isOpen,
+  isLoading,
   onClose,
   taskMeta,
   questions,
@@ -162,12 +163,21 @@ export default function QuestionBankSidebarDrawer({
     setGoToPageInput('');
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/45 flex justify-end" onClick={onClose}>
+    <div
+      inert={!isOpen}
+      className={`fixed inset-0 z-50 flex justify-end overflow-x-clip transition-colors duration-300 motion-reduce:transition-none ${
+        isOpen ? 'bg-slate-900/45 starting:bg-slate-900/0' : 'pointer-events-none bg-slate-900/0'
+      }`}
+      onClick={onClose}
+    >
       <div
-        className="relative w-full lg:w-[70%] h-full bg-white shadow-2xl flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${taskMeta.title} question bank`}
+        className={`relative flex h-full w-full flex-col bg-white shadow-2xl transition-transform duration-300 ease-out motion-reduce:transition-none lg:w-[70%] ${
+          isOpen ? 'translate-x-0 starting:translate-x-[calc(100%_+_2.5rem)]' : 'translate-x-[calc(100%_+_2.5rem)]'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Left Edge Toggle Handle */}
@@ -619,15 +629,25 @@ export default function QuestionBankSidebarDrawer({
             </button>
 
             <div className="text-right leading-tight">
-              <p className="font-extrabold text-[#0c4a7e] text-xs">{displayTotalQuestions} Questions</p>
+              <p className="font-extrabold text-[#0c4a7e] text-xs">
+                {isLoading ? 'Loading questions…' : `${displayTotalQuestions} Questions`}
+              </p>
               <p className="text-[10.5px] text-slate-400">({sortLabel})</p>
             </div>
           </div>
         </div>
 
         {/* Question List */}
-        <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-3 space-y-2.5">
-          {pageRows.length > 0 ? (
+        <div aria-busy={isLoading} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-3 space-y-2.5">
+          {isLoading ? (
+            <div aria-hidden="true" className="space-y-2.5">
+              {[1, 2, 3].map((row) => (
+                <div key={row} className="flex h-12 items-center rounded-xl border border-slate-100 bg-slate-50 px-4">
+                  <div className="h-3 w-2/5 rounded-full bg-slate-200" />
+                </div>
+              ))}
+            </div>
+          ) : pageRows.length > 0 ? (
             pageRows.map((q) => {
               const isSelected = activeQuestionId === q.id;
               return (

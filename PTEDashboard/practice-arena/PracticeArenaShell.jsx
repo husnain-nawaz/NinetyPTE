@@ -617,21 +617,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     Array.isArray(taskMeta.mcqOptions) ||
     Array.isArray(taskMeta.reorderParagraphs);
 
-  if (isInitialHydrating) {
-    return (
-      <div className="min-h-screen bg-[#f8fbfd] text-slate-800 flex flex-col font-sans">
-        <PTEDashboardHeader />
-        <div className="flex-1 flex flex-col items-center justify-center py-24 gap-3">
-          <CyanBarsLoader />
-          <p className="text-xs font-semibold text-slate-500">
-            Loading {taskMeta.title} questions...
-          </p>
-        </div>
-        <PTEDashboardTealFooter />
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-[#f8fbfd] text-slate-800 flex flex-col font-sans relative">
       <PTEDashboardHeader />
@@ -651,8 +636,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         </div>
       )}
 
-      <main inert={drawerOpen} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
-        {!activeQuestion ? (
+      <main inert={drawerOpen} aria-busy={isInitialHydrating} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        {isInitialHydrating ? (
+          <div className="flex flex-col items-center justify-center py-24 gap-3">
+            <CyanBarsLoader />
+            <p className="text-xs font-semibold text-slate-500">Loading {taskMeta.title} questions...</p>
+          </div>
+        ) : !activeQuestion ? (
           <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1a1f27] p-8 sm:p-12 text-center space-y-3 shadow-2xs">
             <div className="inline-flex items-center gap-2 rounded-full bg-[#e3f4f6] dark:bg-cyan-950 px-3 py-1 text-xs font-bold text-[#15978d] dark:text-cyan-300">
               <span>{taskMeta.code}</span>
@@ -669,7 +659,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             </p>
           </div>
         ) : (
-        <>
+        <div className="space-y-5 opacity-100 transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none">
         <QuestionToolbarHeader
           taskMeta={taskMeta}
           activeQuestion={activeQuestion}
@@ -787,7 +777,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           onDeleteMyScore={handleDeleteScore}
           onToggleLikeScore={handleToggleLikeScore}
         />
-        </>
+        </div>
         )}
       </main>
 
@@ -916,6 +906,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       <QuestionBankSidebarDrawer
         key={`${taskMeta.skill}-${taskMeta.slug}`}
         isOpen={drawerOpen}
+        isLoading={isInitialHydrating}
         onClose={() => {
           setDrawerOpen(false);
           setHasEnteredQuestion(true);
