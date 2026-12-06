@@ -7,7 +7,7 @@ export default function MultipleChoiceOptions({ options, stem, singleChoice, sel
     <div role="group" aria-labelledby={stem ? groupId : undefined} aria-label={stem ? undefined : 'Answer options'}
       className="min-w-0 overflow-hidden rounded-xl border border-teal-200 bg-white dark:border-teal-900 dark:bg-[#1f1f1f]">
       {stem && (
-        <h2 id={groupId} className="border-b border-teal-100 bg-teal-50/60 px-4 py-3.5 text-base font-semibold text-slate-900 wrap-anywhere dark:border-teal-900 dark:bg-teal-950/40 dark:text-zinc-100">
+        <h2 id={groupId} className="border-b border-teal-100 bg-teal-50/60 px-4 py-3.5 text-center text-base font-semibold text-slate-900 wrap-anywhere dark:border-teal-900 dark:bg-teal-950/40 dark:text-zinc-100">
           {stem}
         </h2>
       )}
