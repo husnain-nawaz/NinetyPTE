@@ -29,6 +29,7 @@ import {
 } from './services/aiScoringApi';
 import {
   loadProfileVolumePct,
+  pauseAllPageAudioPlayers,
   saveProfileVolumePct,
   stopPronunciation,
 } from './services/pronunciation';
@@ -379,7 +380,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   };
 
   const handleStartRecording = async () => {
-    if (isRepeatSentence && promptAudioWaiting) return;
     if (!questionReadiness.ready) {
       setBannerToastType('error');
       setBannerToast(questionReadiness.reason);
@@ -389,6 +389,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     if (voiceRecorderRef.current) return;
     stopPronunciation();
+    if (isRepeatSentence) pauseAllPageAudioPlayers();
     const controller = createVoiceRecorderController(isRepeatSentence ? {
       maxSeconds: REPEAT_SENTENCE_SECONDS,
       onDeadline: () => {

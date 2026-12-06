@@ -197,7 +197,7 @@ export default function SpeakingRecorderPanel({
   const audioExtension = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' }[recordedMimeType?.split(';')[0]] || 'webm';
 
   const isStopping = recorderState === 'stopping';
-  const recordButtonDisabled = !isQuestionReady || isStarting || isStopping || (isRepeatSentence && recorderState === 'idle' && promptAudioWaiting);
+  const recordButtonDisabled = !isQuestionReady || isStarting || isStopping;
 
   return (
     <div className="space-y-3.5">
@@ -424,7 +424,9 @@ export default function SpeakingRecorderPanel({
               {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
             </button>
           ) : (
-            <span className="self-center text-lg font-semibold sm:text-xl">Click to Start</span>
+            <button type="button" onClick={onStartRecording} className="relative z-10 self-center cursor-pointer text-lg font-semibold sm:text-xl">
+              Click to Start
+            </button>
           )}
           <div className="flex items-center gap-3 sm:gap-5">
             <button type="button" onClick={toggleRecording} disabled={recordButtonDisabled}

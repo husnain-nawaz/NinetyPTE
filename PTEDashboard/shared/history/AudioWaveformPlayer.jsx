@@ -91,6 +91,7 @@ export default function AudioWaveformPlayer({
   const [audioDuration, setAudioDuration] = useState(0);
   const positionRef = useRef(0);
   const progressRef = useRef(null);
+  const compactSeekRef = useRef(null);
   const waitingToPlayRef = useRef(false);
   const scrubRef = useRef(null);
   const [seekSource, setSeekSource] = useState('');
@@ -176,11 +177,16 @@ export default function AudioWaveformPlayer({
   const displayPosition = useCallback((seconds, rate = 0) => {
     seconds = Math.min(seconds, effectiveTotalDuration);
     const wholeSeconds = Math.floor(seconds);
-    if (compact) setCurrentTime(seconds);
-    else if (wholeSeconds !== Math.floor(positionRef.current)) setCurrentTime(wholeSeconds);
+    if (wholeSeconds !== Math.floor(positionRef.current)) setCurrentTime(wholeSeconds);
     positionRef.current = seconds;
-    progressRef.current?.(seconds / effectiveTotalDuration, effectiveTotalDuration, rate);
-  }, [compact, effectiveTotalDuration]);
+    const fraction = effectiveTotalDuration > 0 ? seconds / effectiveTotalDuration : 0;
+    const seek = compactSeekRef.current;
+    if (seek) {
+      seek.value = String(seconds);
+      seek.style.setProperty('--volume', `${fraction * 100}%`);
+    }
+    progressRef.current?.(fraction, effectiveTotalDuration, rate);
+  }, [effectiveTotalDuration]);
 
   const syncPlayhead = useCallback(audio => {
     if (scrubRef.current) return;
@@ -230,6 +236,7 @@ export default function AudioWaveformPlayer({
     const onPreempt = (event) => {
       if (event.detail?.exceptElement === audioRef.current) return;
       waitingToPlayRef.current = false;
+      if (scrubRef.current) scrubRef.current.resume = false;
       stopPreviewRef.current?.();
       if (audioRef.current && !audioRef.current.paused) {
         audioRef.current.pause();
@@ -242,6 +249,21 @@ export default function AudioWaveformPlayer({
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, [audioRef]);
+
+  // Follow the media clock on every frame while rendering the time label only once per second.
+  useEffect(() => {
+    if (!compact || !playing || !hasPlayableFile) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+    let frame;
+    const tick = () => {
+      if (audio.paused || audio.ended) return;
+      if (!audio.seeking && !scrubRef.current) displayPosition(audio.currentTime);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [audioRef, compact, displayPosition, hasPlayableFile, playing]);
 
   // Legacy previews have no media clock. File playback follows native media events.
   useEffect(() => {
@@ -311,8 +333,8 @@ export default function AudioWaveformPlayer({
           displayPosition(0);
         }
         el.playbackRate = Number(speed) || 1;
-        el.play().catch(() => {
-          setAudioUnavailable(true);
+        el.play().catch((error) => {
+          if (error.name !== 'AbortError') setAudioUnavailable(true);
           setPlaying(false);
         });
       }
@@ -526,17 +548,18 @@ export default function AudioWaveformPlayer({
                 <span>{formatSec(effectiveTotalDuration)}</span>
               </div>
               <input
+                ref={compactSeekRef}
                 type="range"
                 min={0}
                 max={effectiveTotalDuration || 1}
                 step="any"
-                value={currentTime}
+                defaultValue={0}
                 disabled={playDisabled || !allowScrub || audioDuration <= 0}
                 onChange={(event) => seekCompactAudio(Number(event.target.value))}
                 aria-label="Question audio position"
                 aria-valuetext={`${formatSec(currentTime)} of ${formatSec(effectiveTotalDuration)}`}
                 className="recording-volume w-full"
-                style={{ height: '0.5rem', '--volume': `${effectiveTotalDuration ? currentTime / effectiveTotalDuration * 100 : 0}%` }}
+                style={{ height: '0.5rem', '--volume': '0%' }}
               />
             </div>
           ) : (
