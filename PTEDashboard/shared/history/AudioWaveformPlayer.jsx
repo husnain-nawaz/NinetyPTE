@@ -76,9 +76,14 @@ export default function AudioWaveformPlayer({
   const [speed, setSpeed] = useState('1.0');
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const [localVolume, setLocalVolume] = useState(loadProfileVolumePct);
+  const [muted, setMuted] = useState(false);
   const volumePct = volume ?? localVolume;
+  const lastAudibleVolume = useRef(volumePct || 80);
+  const isMuted = muted || volumePct === 0;
   const handleVolumeUpdate = (nextVal) => {
     const clamped = saveProfileVolumePct(nextVal);
+    setMuted(false);
+    if (clamped === 0) stopPreviewRef.current?.();
     if (onVolumeChange) {
       onVolumeChange(clamped);
     } else {
@@ -100,6 +105,16 @@ export default function AudioWaveformPlayer({
   const speedControlRef = useRef(null);
   const rafRef = useRef(null);
   const stopPreviewRef = useRef(null);
+
+  const toggleMute = () => {
+    if (isMuted) {
+      if (volumePct === 0) handleVolumeUpdate(lastAudibleVolume.current);
+      else setMuted(false);
+      return;
+    }
+    setMuted(true);
+    stopPreviewRef.current?.();
+  };
 
   useEffect(() => {
     if (!speedMenuOpen) return undefined;
@@ -227,6 +242,7 @@ export default function AudioWaveformPlayer({
   }, [speed]);
 
   useEffect(() => {
+    if (volumePct > 0) lastAudibleVolume.current = volumePct;
     if (audioRef.current) {
       audioRef.current.volume = Math.max(0, Math.min(1, volumePct / 100));
     }
@@ -297,7 +313,7 @@ export default function AudioWaveformPlayer({
   }, [playing, hasPlayableFile, speed, effectiveTotalDuration, displayPosition]);
 
   const startPreviewSweep = () => {
-    if (!isSilent && speechText) {
+    if (!isSilent && !isMuted && speechText) {
       stopPreviewRef.current?.();
       const words = speechText.trim().split(/\s+/);
       const firstWord = Math.floor(positionRef.current / effectiveTotalDuration * words.length);
@@ -447,6 +463,7 @@ export default function AudioWaveformPlayer({
       {hasPlayableFile && (
         <audio
           ref={audioRef}
+          muted={isMuted}
           src={(seekSource === audioUrl && decodedAudio?.seekUrl) || decodedAudio?.clipUrl ||
             (Number.isFinite(limit) ? `${audioUrl.split('#')[0]}#t=0,${limit}` : audioUrl)}
           onTimeUpdate={event => {
@@ -616,16 +633,24 @@ export default function AudioWaveformPlayer({
           )}
 
           <div className="inline-flex items-center gap-2 text-[#45d0c7]">
-            <Volume2 className="size-4 shrink-0" />
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
+              title={isMuted ? 'Unmute' : 'Mute'}
+              className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded hover:text-teal-600 dark:hover:text-teal-200"
+            >
+              {isMuted ? <VolumeX className="size-4" aria-hidden="true" /> : <Volume2 className="size-4" aria-hidden="true" />}
+            </button>
             <input
               type="range"
               min={0}
               max={100}
-              value={volumePct}
+              value={isMuted ? 0 : volumePct}
               onChange={(e) => handleVolumeUpdate(Number(e.target.value))}
               aria-label="Recording playback volume"
               className="recording-volume w-20 sm:w-24"
-              style={{ '--volume': `${volumePct}%` }}
+              style={{ '--volume': `${isMuted ? 0 : volumePct}%` }}
             />
           </div>
         </div>
