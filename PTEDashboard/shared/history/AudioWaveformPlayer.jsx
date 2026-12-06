@@ -459,7 +459,7 @@ export default function AudioWaveformPlayer({
   }
 
   return (
-    <div className={`w-full self-start rounded-xl border bg-white dark:bg-[#1a1f27] ${compact ? 'border-[#48c9cc] dark:border-teal-700' : 'overflow-hidden border-[#e2e2e2] dark:border-zinc-700'}`}>
+    <div className={`w-full self-start rounded-xl border bg-white dark:bg-[#1a1f27] ${compact ? 'border-[#48c9cc] dark:border-teal-700' : 'border-[#e2e2e2] dark:border-zinc-700'}`}>
       {hasPlayableFile && (
         <audio
           ref={audioRef}
@@ -524,7 +524,7 @@ export default function AudioWaveformPlayer({
         />
       )}
 
-        {!compact && <div className="border-b border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27]">
+        {!compact && <div className="overflow-hidden rounded-t-xl border-b border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27]">
           <RealtimeWaveformCanvas
             samples={displayedSamples}
             progressRef={progressRef}
@@ -587,7 +587,7 @@ export default function AudioWaveformPlayer({
           )}
         </div>
 
-        <div ref={speedControlRef} className={`relative flex items-center gap-2.5 sm:gap-3.5 shrink-0 ${compact ? 'ml-auto' : ''}`}>
+        <div className={`flex items-center gap-2.5 sm:gap-3.5 shrink-0 ${compact ? 'ml-auto' : ''}`}>
           {audioUrl && downloadName && (
             <a
               href={audioUrl}
@@ -598,39 +598,41 @@ export default function AudioWaveformPlayer({
               <Download className="size-3.5" />
             </a>
           )}
-          <button
-            type="button"
-            aria-label="Playback speed"
-            disabled={!allowScrub}
-            aria-expanded={speedMenuOpen}
-            onClick={() => setSpeedMenuOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] px-2.5 py-1 text-xs font-bold text-white cursor-pointer disabled:opacity-50 transition"
-          >
-            <span>{speed}</span>
-            {speedMenuOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
-          </button>
+          <div ref={speedControlRef} className="relative">
+            <button
+              type="button"
+              aria-label="Playback speed"
+              disabled={!allowScrub}
+              aria-expanded={speedMenuOpen}
+              onClick={() => setSpeedMenuOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] px-2.5 py-1 text-xs font-bold text-white cursor-pointer disabled:opacity-50 transition"
+            >
+              <span>{speed}</span>
+              {speedMenuOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+            </button>
 
-          {speedMenuOpen && (
-            <div className={`absolute right-20 z-30 w-16 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#181c23] py-1 shadow-xl text-center text-xs ${compact ? 'top-full mt-2' : 'bottom-9'}`}>
-              {SPEED_OPTIONS.map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => {
-                    setSpeed(opt);
-                    setSpeedMenuOpen(false);
-                  }}
-                  className={`block w-full py-1.5 cursor-pointer transition ${
-                    opt === speed
-                      ? 'bg-cyan-50 dark:bg-cyan-950 text-[#0b4a7b] dark:text-cyan-300 font-bold'
-                      : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  {opt}
-                </button>
-              ))}
-            </div>
-          )}
+            {speedMenuOpen && (
+              <div className={`absolute left-1/2 z-30 w-16 -translate-x-1/2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#181c23] py-1 shadow-xl text-center text-xs ${compact ? 'top-full mt-2' : 'bottom-full mb-2'}`}>
+                {SPEED_OPTIONS.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      setSpeed(opt);
+                      setSpeedMenuOpen(false);
+                    }}
+                    className={`block w-full py-1.5 cursor-pointer transition ${
+                      opt === speed
+                        ? 'bg-cyan-50 dark:bg-cyan-950 text-[#0b4a7b] dark:text-cyan-300 font-bold'
+                        : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           <div className="inline-flex items-center gap-2 text-[#45d0c7]">
             <button
