@@ -5,15 +5,23 @@ import {
   deleteQuestionInTrack,
   ensureQuestionBankTables,
   getQuestionBankSummaryCounts,
-  listActiveQuestionDifficulties,
   listQuestionsByTrack,
   upsertQuestionInBothTracks,
   upsertQuestionInTrack,
 } from './questionBank.model.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
+import { getQuestionBankRevision, publishQuestionBankUpdates, streamQuestionBankUpdates } from './questionBankUpdates.js';
 
 function validateTrack(track) {
   return track === 'academic' || track === 'core';
+}
+
+function getQuestionUpdateScope({ params, query }) {
+  const { track } = params;
+  const { skill, taskType } = query;
+  if (!validateTrack(track) || !['speaking', 'writing', 'reading', 'listening'].includes(skill) ||
+      typeof taskType !== 'string' || !/^[a-z0-9-]{1,80}$/.test(taskType)) return null;
+  return { track, skill, taskSlug: taskType };
 }
 
 export const getQuestionSummary = asyncHandler(async (_req, res) => {
@@ -65,6 +73,8 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
   await ensureQuestionBankTables();
+  const scope = !includeTracks && getQuestionUpdateScope(req);
+  if (scope) res.setHeader('X-Question-Bank-Revision', await getQuestionBankRevision(scope).catch(() => '0'));
   const items = await listQuestionsByTrack({
     track,
     skill: req.query.skill,
@@ -81,16 +91,10 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
 export const getTrackQuestions = trackQuestionsHandler(false);
 export const getAdminTrackQuestions = trackQuestionsHandler(true);
 
-export const getTrackQuestionDifficulties = asyncHandler(async (req, res) => {
-  const { track } = req.params;
-  const { skill, taskType } = req.query;
-  if (!validateTrack(track) || !['speaking', 'writing', 'reading', 'listening'].includes(skill) ||
-      typeof taskType !== 'string' || !/^[a-z0-9-]{1,80}$/.test(taskType)) {
-    return sendError(res, 'A valid track, skill and task type are required.', 400);
-  }
-  res.setHeader('Cache-Control', 'private, no-cache');
-  const rows = await listActiveQuestionDifficulties({ track, skill, taskSlug: taskType });
-  return sendSuccess(res, rows);
+export const streamTrackQuestionUpdates = asyncHandler(async (req, res) => {
+  const scope = getQuestionUpdateScope(req);
+  if (!scope) return sendError(res, 'A valid track, skill and task type are required.', 400);
+  await streamQuestionBankUpdates(scope, res);
 });
 
 export const saveTrackQuestion = asyncHandler(async (req, res) => {
@@ -106,9 +110,10 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     return sendError(res, 'This task is only available in one PTE track.', 400);
   }
   await ensureQuestionBankTables();
-  const saved = publishToBoth === true
+  const { changes, ...saved } = publishToBoth === true
     ? await upsertQuestionInBothTracks(track, req.body)
     : await upsertQuestionInTrack(track, req.body);
+  await publishQuestionBankUpdates(changes);
   return sendSuccess(res, saved, publishToBoth === true ? 'Saved question to both tracks' : 'Saved question to dedicated track database', 201);
 });
 
@@ -118,9 +123,10 @@ export const removeTrackQuestion = asyncHandler(async (req, res) => {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
   await ensureQuestionBankTables();
-  const deleted = await deleteQuestionInTrack(track, id);
+  const { deleted, changes } = await deleteQuestionInTrack(track, id);
   if (!deleted) {
     return sendError(res, 'Question not found.', 404);
   }
+  await publishQuestionBankUpdates(changes);
   return sendSuccess(res, { deleted: true, id, track }, 'Question removed cleanly');
 });

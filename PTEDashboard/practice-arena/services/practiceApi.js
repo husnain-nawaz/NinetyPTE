@@ -1,27 +1,16 @@
 const DIFFICULTY_LABELS = new Map([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult'], ['difficult', 'Difficult']]);
 
-export function openQuestionBankUpdates() {
-  try {
-    return typeof BroadcastChannel === 'function' ? new BroadcastChannel('ninetypte:question-bank') : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchPracticeQuestionDifficulties({ track, skill, taskSlug, signal }) {
+export function openPracticeQuestionUpdates({ track, skill, taskSlug }) {
+  if (typeof EventSource !== 'function') return null;
   const params = new URLSearchParams({ skill, taskType: taskSlug });
-  const res = await fetch(`/api/questions/${track}/difficulties?${params}`, { cache: 'no-cache', signal });
-  if (!res.ok) throw new Error(`Difficulty request failed (${res.status}).`);
-  const { data } = await res.json();
-  if (!Array.isArray(data)) throw new Error('Invalid difficulty response.');
-  return new Map(data.map(({ id, difficulty }) => [id, DIFFICULTY_LABELS.get(difficulty) ?? null]));
+  return new EventSource(`/api/questions/${encodeURIComponent(track)}/updates?${params}`);
 }
 
 /**
  * Fetches Super Admin–created practice questions from dedicated Academic/Core databases
  * and maps them into the shape consumed by PracticeArenaShell components.
  */
-export async function fetchDynamicTaskQuestions({ track = 'academic', skill, taskSlug, allPages = false, signal }) {
+export async function fetchDynamicTaskQuestions({ track = 'academic', skill, taskSlug, allPages = false, signal, onRevision }) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
   const pageSize = 100;
   const params = new URLSearchParams({
@@ -39,6 +28,7 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
       signal,
     });
     if (!res.ok) throw new Error(`Question bank request failed (${res.status}).`);
+    if (beforeId === Infinity) onRevision?.(res.headers.get('X-Question-Bank-Revision'));
     const { data: page } = await res.json();
     if (!Array.isArray(page)) throw new Error('Question bank response is invalid.');
 

@@ -1,17 +1,4 @@
 import { getAuthToken } from '../../frontend/src/utils/auth';
-import { openQuestionBankUpdates } from '../../PTEDashboard/practice-arena/services/practiceApi';
-
-function notifyQuestionBankUpdated(tracks, task = {}) {
-  const channel = openQuestionBankUpdates();
-  if (!channel) return;
-  try {
-    channel.postMessage({ tracks, skill: task.skill, taskSlug: task.taskSlug });
-  } catch {
-    // Students can still receive updates from the question API.
-  } finally {
-    channel.close();
-  }
-}
 
 async function apiRequest(url, options = {}) {
   const token = getAuthToken();
@@ -50,21 +37,17 @@ export function fetchTrackQuestions({ track = 'academic', skill, taskSlug }) {
   return apiRequest(`/api/questions/${encodeURIComponent(track)}/manage?${params.toString()}`);
 }
 
-export async function saveTrackQuestion(track, payload) {
-  const saved = await apiRequest(`/api/questions/${encodeURIComponent(track)}`, {
+export function saveTrackQuestion(track, payload) {
+  return apiRequest(`/api/questions/${encodeURIComponent(track)}`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  notifyQuestionBankUpdated(saved?.tracks || [track], payload);
-  return saved;
 }
 
-export async function deleteTrackQuestion(track, id) {
-  const deleted = await apiRequest(`/api/questions/${encodeURIComponent(track)}/${encodeURIComponent(id)}`, {
+export function deleteTrackQuestion(track, id) {
+  return apiRequest(`/api/questions/${encodeURIComponent(track)}/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
-  notifyQuestionBankUpdated([track]);
-  return deleted;
 }
 
 export function fetchMediaLibrary({ signal, ...filters }) {

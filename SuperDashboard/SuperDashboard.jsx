@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Globe, LogOut, Menu, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
@@ -8,6 +8,7 @@ import MediaLibrary from './components/MediaLibrary';
 import QuestionBankManager from './components/QuestionBankManager';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
 import SuperOverviewPanel from './components/SuperOverviewPanel';
+import { PRACTICE_SKILL_GROUPS } from './data/practiceTasksMeta';
 import { fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
 
 /**
@@ -16,12 +17,17 @@ import { fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdmi
  */
 export default function SuperDashboard() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const user = getStoredUser() || {};
 
-  const [activeView, setActiveView] = useState('overview');
-  const [selectedSkill, setSelectedSkill] = useState('speaking');
-  const [selectedTaskSlug, setSelectedTaskSlug] = useState('read-aloud');
+  const selectedSkill = searchParams.get('skill');
+  const selectedTaskSlug = searchParams.get('task');
+  const requestedView = searchParams.get('view');
+  const validTask = PRACTICE_SKILL_GROUPS.some((group) => group.skill === selectedSkill &&
+    group.tasks.some((task) => task.slug === selectedTaskSlug));
+  const activeView = requestedView === 'library' || requestedView === 'ai-scoring' ||
+    (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [summaryCounts, setSummaryCounts] = useState({ academic: [], core: [] });
   const [aiStatus, setAiStatus] = useState(null);
@@ -43,11 +49,8 @@ export default function SuperDashboard() {
     refreshMetadata();
   }, [refreshMetadata]);
 
-  const handleSelectTask = (skill, slug) => {
-    setSelectedSkill(skill);
-    setSelectedTaskSlug(slug);
-    setActiveView('questions');
-  };
+  const setActiveView = (view) => setSearchParams(view === 'overview' ? {} : { view });
+  const handleSelectTask = (skill, task) => setSearchParams({ view: 'questions', skill, task });
 
   const handleLogout = () => {
     clearUserSession();

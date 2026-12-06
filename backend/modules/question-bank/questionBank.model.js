@@ -180,18 +180,11 @@ export async function listQuestionsByTrack({
   }));
 }
 
-export async function listActiveQuestionDifficulties({ track, skill, taskSlug }) {
-  const source = await getDataSource(track === 'core' ? 'qCore' : 'qAcad');
-  const query = source.createQueryBuilder()
-    .select('q.id', 'id')
-    .addSelect('q.difficulty', 'difficulty')
-    .from('questions', 'q')
-    .where('q.is_active = 1 AND q.skill = :skill AND q.task_slug = :taskSlug', { skill, taskSlug })
-    .orderBy('q.id', 'DESC');
-  if (sharedQuestionTable) {
-    query.andWhere("(q.published_tracks IS NULL OR q.published_tracks IN (:track, 'both'))", { track });
-  }
-  return query.getRawMany();
+function activeQuestionScopes(track, question) {
+  if (!question?.isActive) return [];
+  const published = sharedQuestionTable ? question.publishedTracks : track;
+  const tracks = VALID_TRACKS.has(published) ? [published] : VALID_TRACKS;
+  return Array.from(tracks, (target) => ({ track: target, skill: question.skill, taskSlug: question.taskSlug }));
 }
 
 export async function upsertQuestionInTrack(track, item, { connection, publishToBoth = false } = {}) {
@@ -202,6 +195,17 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
     `${safeTrack.toUpperCase().slice(0, 4)}-${String(item.taskSlug || 'Q').toUpperCase().slice(0, 8)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const requestedDifficulty = String(item.difficulty ?? '').trim().toLowerCase();
   const difficulty = requestedDifficulty === 'difficult' ? 'hard' : requestedDifficulty;
+  const trackColumn = sharedQuestionTable ? ', published_tracks AS publishedTracks' : '';
+  const [[previous]] = await run(
+    `SELECT skill, task_slug AS taskSlug, difficulty, is_active AS isActive${trackColumn}
+     FROM questions WHERE question_code = ?${connection ? ' FOR UPDATE' : ''}`,
+    [questionCode]
+  );
+  if (publishToBoth && previous && (previous.skill !== item.skill || previous.taskSlug !== item.taskSlug)) {
+    const error = new Error('This question code already belongs to a different task.');
+    error.statusCode = 409;
+    throw error;
+  }
 
   const [result] = await run(
     `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, transcript_text, media_asset_id, audio_url, image_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active${sharedQuestionTable ? ', published_tracks' : ''})
@@ -245,21 +249,29 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
             prompt_text AS promptText, transcript_text AS transcriptText,
             media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl,
             model_answer_json AS modelAnswer, difficulty, is_prediction AS isPrediction,
-            prediction_month AS predictionMonth, is_active AS isActive, created_at AS createdAt
+            prediction_month AS predictionMonth, is_active AS isActive, created_at AS createdAt${trackColumn}
      FROM questions WHERE question_code = ? LIMIT 1`,
     [questionCode]
   );
 
   const saved = savedRows?.[0];
-  return saved
-    ? {
-        ...saved,
-        track: safeTrack,
-        isPrediction: Boolean(saved.isPrediction),
-        isActive: Boolean(saved.isActive),
-        modelAnswer: parseJsonColumn(saved.modelAnswer, null),
-      }
-    : { id: result.insertId, questionCode, track: safeTrack };
+  if (!saved) return { id: result.insertId, questionCode, track: safeTrack, changes: [] };
+
+  const { publishedTracks, ...question } = saved;
+  const changedDifficultyOrMembership = !previous || previous.difficulty !== question.difficulty ||
+    previous.isActive !== question.isActive || previous.skill !== question.skill ||
+    previous.taskSlug !== question.taskSlug || previous.publishedTracks !== publishedTracks;
+  const changes = changedDifficultyOrMembership
+    ? [...activeQuestionScopes(safeTrack, previous), ...activeQuestionScopes(safeTrack, { ...question, publishedTracks })]
+    : [];
+  return {
+    ...question,
+    track: safeTrack,
+    isPrediction: Boolean(question.isPrediction),
+    isActive: Boolean(question.isActive),
+    modelAnswer: parseJsonColumn(question.modelAnswer, null),
+    changes,
+  };
 }
 
 export async function upsertQuestionInBothTracks(track, item) {
@@ -274,20 +286,14 @@ export async function upsertQuestionInBothTracks(track, item) {
       const connection = source.createQueryRunner();
       connections.push(connection);
       await connection.startTransaction();
-      const [[existing]] = await runSql(
-        connection,
-        'SELECT skill, task_slug AS taskSlug FROM questions WHERE question_code = ? FOR UPDATE',
-        [questionCode]
-      );
-      if (existing && (existing.skill !== item.skill || existing.taskSlug !== item.taskSlug)) {
-        const error = new Error('This question code already belongs to a different task.');
-        error.statusCode = 409;
-        throw error;
-      }
       savedByTrack[target] = await upsertQuestionInTrack(target, question, { connection, publishToBoth: true });
     }
     for (const connection of connections) await connection.commitTransaction();
-    return { ...savedByTrack[track], tracks: ['academic', 'core'] };
+    return {
+      ...savedByTrack[track],
+      tracks: ['academic', 'core'],
+      changes: Object.values(savedByTrack).flatMap(({ changes }) => changes),
+    };
   } catch (error) {
     await Promise.allSettled(connections.filter((connection) => connection.isTransactionActive).map((connection) => connection.rollbackTransaction()));
     throw error;
@@ -304,20 +310,26 @@ export async function deleteQuestionInTrack(track, idOrCode) {
 
   const where = hasNumericId ? '(id = ? OR question_code = ?)' : 'question_code = ?';
   const params = hasNumericId ? [numericId, String(idOrCode)] : [String(idOrCode)];
+  const [visibleQuestions] = await pool.run(
+    `SELECT skill, task_slug AS taskSlug FROM questions
+     WHERE ${where} AND is_active = 1 ${sharedQuestionTable ? `AND ${SHARED_TRACK_FILTER}` : ''}`,
+    sharedQuestionTable ? [...params, safeTrack] : params
+  );
+  const changes = visibleQuestions.map((question) => ({ ...question, track: safeTrack }));
   if (sharedQuestionTable) {
     const otherTrack = safeTrack === 'core' ? 'academic' : 'core';
     const [updated] = await pool.run(
       `UPDATE questions SET published_tracks = ? WHERE ${where} AND (published_tracks IS NULL OR published_tracks = 'both')`,
       [otherTrack, ...params]
     );
-    if (updated.affectedRows) return true;
+    if (updated.affectedRows) return { deleted: true, changes };
   }
   const [res] = await pool.run(
     `DELETE FROM questions WHERE ${where}${sharedQuestionTable ? ' AND published_tracks = ?' : ''}`,
     sharedQuestionTable ? [...params, safeTrack] : params
   );
 
-  return res.affectedRows > 0;
+  return { deleted: res.affectedRows > 0, changes };
 }
 
 export async function getQuestionBankSummaryCounts() {

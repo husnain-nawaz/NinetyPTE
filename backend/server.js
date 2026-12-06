@@ -2,6 +2,7 @@ import app from './app.js';
 import { closeDatabasePool } from './config/database.js';
 import { env } from './config/env.js';
 import { initializeDatabase } from './database/initDatabase.js';
+import { closeQuestionBankUpdateStreams } from './modules/question-bank/questionBankUpdates.js';
 
 let serverInstance = null;
 
@@ -28,6 +29,7 @@ async function startServer() {
 
 async function shutdown(signal) {
   console.log(`[NinetyPTE API] Received ${signal}, shutting down cleanly...`);
+  closeQuestionBankUpdateStreams();
   if (serverInstance) {
     await new Promise((resolve) => serverInstance.close(resolve));
   }

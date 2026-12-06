@@ -1,6 +1,7 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Edit3,
@@ -93,7 +94,8 @@ function QuestionAudioPreview({ audioUrl }) {
 
 export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataChanged }) {
   const taskMeta = useMemo(() => findPracticeTaskMeta(skill, taskSlug), [skill, taskSlug]);
-  const [track, setTrack] = useState('academic');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const track = searchParams.get('track') === 'core' ? 'core' : 'academic';
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -484,7 +486,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               onClick={() => {
                 if (t === track) return;
                 setItems([]);
-                setTrack(t);
+                const next = new URLSearchParams(searchParams);
+                next.set('track', t);
+                setSearchParams(next);
               }}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 track === t

@@ -40,8 +40,8 @@ export default function SuperAdminSidebar({
   const [expandedSkills, setExpandedSkills] = useState({
     speaking: true,
     writing: true,
-    reading: false,
-    listening: false,
+    reading: activeView === 'questions' && selectedSkill === 'reading',
+    listening: activeView === 'questions' && selectedSkill === 'listening',
   });
 
   const toggleSkill = (skill) => {
