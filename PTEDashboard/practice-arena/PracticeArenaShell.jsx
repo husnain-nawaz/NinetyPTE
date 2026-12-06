@@ -78,6 +78,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
   const isInitialHydrating = hydratedTaskKey !== taskKey;
+  const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
 
   const recordDurationSeconds = RECORD_SECONDS_BY_TASK[taskMeta.slug] || DEFAULT_RECORD_SECONDS;
   const initialPrepSeconds = taskMeta.hasAudioPrompt
@@ -99,7 +100,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [recorderState, setRecorderState] = useState('idle');
   const [attemptNumber, setAttemptNumber] = useState(0);
   const [promptAudioPlaying, setPromptAudioPlaying] = useState(false);
-  const [promptAudioWaiting, setPromptAudioWaiting] = useState(taskMeta.slug === 'repeat-sentence');
+  const [promptAudioWaiting, setPromptAudioWaiting] = useState(isRepeatSentence);
   const [prepSecondsLeft, setPrepSecondsLeft] = useState(initialPrepSeconds);
   const [recordElapsed, setRecordElapsed] = useState(0);
   const [submittedScoreModal, setSubmittedScoreModal] = useState(null);
@@ -190,7 +191,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     responseText,
   ]);
 
-  // Prep countdown timer during idle Speaking state (pauses during Repeat Sentence 5s countdown, audio playback, or unready questions)
+  // Start the recording countdown only when the question and its prompt are ready.
   useEffect(() => {
     if (
       isInitialHydrating ||
@@ -333,7 +334,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     pendingCaptureRef.current = null;
     setRecorderState('idle');
     setPromptAudioPlaying(false);
-    setPromptAudioWaiting(taskMeta.hasAudioPrompt && (isRedo || taskMeta.slug === 'repeat-sentence'));
+    setPromptAudioWaiting(taskMeta.hasAudioPrompt && (isRedo || isRepeatSentence));
     setPrepSecondsLeft(initialPrepSeconds);
     setRecordElapsed(0);
     setSubmittedScoreModal(null);
@@ -378,6 +379,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   };
 
   const handleStartRecording = async () => {
+    if (isRepeatSentence && promptAudioWaiting) return;
     if (!questionReadiness.ready) {
       setBannerToastType('error');
       setBannerToast(questionReadiness.reason);
@@ -387,7 +389,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     if (voiceRecorderRef.current) return;
     stopPronunciation();
-    const controller = createVoiceRecorderController(taskMeta.slug === 'repeat-sentence' ? {
+    const controller = createVoiceRecorderController(isRepeatSentence ? {
       maxSeconds: REPEAT_SENTENCE_SECONDS,
       onDeadline: () => {
         if (controller === voiceRecorderRef.current) stopRecordingRef.current?.();
@@ -692,8 +694,16 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             totalRecordSeconds={recordDurationSeconds}
             onStartRecording={handleStartRecording}
             onStopRecording={handleStopRecording}
-            onPromptPlayingChange={setPromptAudioPlaying}
+            onPromptPlayingChange={(playing) => {
+              setPromptAudioPlaying(playing);
+              if (isRepeatSentence && playing && recorderState === 'idle') {
+                setPromptAudioWaiting(true);
+                setPrepSecondsLeft(initialPrepSeconds);
+              }
+            }}
             onPromptWaitingChange={setPromptAudioWaiting}
+            onPromptEnded={() => setPromptAudioWaiting(false)}
+            promptAudioWaiting={promptAudioWaiting}
             autoPlayPrompt={hasEnteredQuestion}
             volumePct={promptVolumePct}
             onVolumeChange={handleVolumeChange}

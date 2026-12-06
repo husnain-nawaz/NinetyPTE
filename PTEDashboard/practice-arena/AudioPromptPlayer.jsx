@@ -27,11 +27,13 @@ export default function AudioPromptPlayer({
   const [countdownLeft, setCountdownLeft] = useState(() =>
     autoPlay && autoPlayDelaySeconds > 0 ? autoPlayDelaySeconds : 0
   );
+  const countdownRef = useRef(countdownLeft);
 
   // Reset per question/audioSrc
   useEffect(() => {
     autoPlayHandledRef.current = false;
-    const nextDelay = autoPlay && autoPlayDelaySeconds > 0 ? autoPlayDelaySeconds : 0;
+    const nextDelay = autoPlay && audioSrc && autoPlayDelaySeconds > 0 ? autoPlayDelaySeconds : 0;
+    countdownRef.current = nextDelay;
     setCountdownLeft(nextDelay);
     onCountdownRef.current?.(nextDelay);
     // Reset only when audioSrc / autoPlay config changes
@@ -42,10 +44,11 @@ export default function AudioPromptPlayer({
   useEffect(() => {
     if (!cancelAutoPlay && !pauseTrigger) return;
     autoPlayHandledRef.current = true;
-    setCountdownLeft((prev) => {
-      if (prev > 0) onCountdownRef.current?.(0);
-      return 0;
-    });
+    if (countdownRef.current > 0) {
+      countdownRef.current = 0;
+      setCountdownLeft(0);
+      onCountdownRef.current?.(0);
+    }
   }, [cancelAutoPlay, pauseTrigger]);
 
   // Only pause audio while microphone is actively recording (never block post-recording manual Play)
@@ -61,10 +64,10 @@ export default function AudioPromptPlayer({
       return undefined;
     }
 
-    if (countdownLeft > 0) {
+    if (countdownRef.current > 0) {
       const timer = setTimeout(() => {
         if (autoPlayHandledRef.current) return;
-        const next = countdownLeft - 1;
+        const next = --countdownRef.current;
         setCountdownLeft(next);
         onCountdownRef.current?.(next);
       }, 1000);
@@ -79,7 +82,7 @@ export default function AudioPromptPlayer({
     return undefined;
     // Intentionally trigger autoPlay once when countdown hits 0
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioSrc, autoPlay, countdownLeft, pauseTrigger, cancelAutoPlay]);
+  }, [audioSrc, autoPlay, autoPlayDelaySeconds, countdownLeft, pauseTrigger, cancelAutoPlay]);
 
   return (
     <div>
@@ -98,6 +101,7 @@ export default function AudioPromptPlayer({
         onEnded={onEnded}
         onManualPlay={() => {
           autoPlayHandledRef.current = true;
+          countdownRef.current = 0;
           setCountdownLeft(0);
           onCountdownRef.current?.(0);
         }}

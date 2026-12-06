@@ -70,6 +70,8 @@ export default function SpeakingRecorderPanel({
   onStopRecording,
   onPromptPlayingChange,
   onPromptWaitingChange,
+  onPromptEnded,
+  promptAudioWaiting,
   autoPlayPrompt = true,
   volumePct: controlledVolumePct,
   onVolumeChange: onControlledVolumeChange,
@@ -77,7 +79,7 @@ export default function SpeakingRecorderPanel({
   restrictionReason = '',
 }) {
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
-  const delayPrompt = isRepeatSentence || attemptNumber > 0;
+  const promptDelaySeconds = isRepeatSentence ? 3 : attemptNumber > 0 ? 5 : 0;
   const [voiceOptions, setVoiceOptions] = useState(availableAccents);
   const [voiceId, setVoiceId] = useState(() => selectedAccent().id);
   const selectedVoice = voiceOptions.find(option => option.id === voiceId) || voiceOptions[0];
@@ -86,7 +88,7 @@ export default function SpeakingRecorderPanel({
   const [readingState, setReadingState] = useState('idle');
   const reading = readingState === 'playing';
   const [audioPlaying, setAudioPlaying] = useState(false);
-  const [promptCountdownLeft, setPromptCountdownLeft] = useState(delayPrompt ? 5 : 0);
+  const [promptCountdownLeft, setPromptCountdownLeft] = useState(autoPlayPrompt ? promptDelaySeconds : 0);
   const stopReadingRef = useRef(null);
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
   const volumePct = controlledVolumePct ?? fallbackVolumePct;
@@ -184,6 +186,7 @@ export default function SpeakingRecorderPanel({
   const isRecording = recorderState === 'recording';
   const isStarting = recorderState === 'starting';
   const isRecordingActive = isRecording || isStarting;
+  const isWaitingForRepeatSentence = isRepeatSentence && recorderState === 'idle' && (promptAudioWaiting || prepSecondsLeft > 0);
   const toggleRecording = isRecording ? onStopRecording : onStartRecording;
   const statusLabel = {
     starting: 'Recording',
@@ -210,9 +213,11 @@ export default function SpeakingRecorderPanel({
             <span className="font-bold text-slate-800">Playing</span>
           ) : taskMeta.hasAudioPrompt && promptCountdownLeft > 0 && recorderState === 'idle' ? (
             <span className="font-semibold text-slate-700">
-              Audio starts in{' '}
-              <span className="font-bold text-[#1db3a8] tabular-nums">{promptCountdownLeft} sec</span>
+              {isRepeatSentence ? 'Beginning in' : 'Audio starts in'}{' '}
+              <span className="font-bold text-[#1db3a8] tabular-nums">{isRepeatSentence ? String(promptCountdownLeft).padStart(2, '0') : promptCountdownLeft} sec</span>
             </span>
+          ) : isRepeatSentence && recorderState === 'idle' && promptAudioWaiting ? (
+            <span>Play the question audio to continue</span>
           ) : recorderState === 'idle' ? (
             <span className="font-semibold text-slate-700">
               Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
@@ -259,16 +264,17 @@ export default function SpeakingRecorderPanel({
             onVolumeChange={setVolumePct}
             pauseTrigger={isRecordingActive}
             cancelAutoPlay={recorderState !== 'idle'}
-            autoPlay={autoPlayPrompt && (delayPrompt || taskMeta.slug === 'answer-short-question')}
-            autoPlayDelaySeconds={delayPrompt ? 5 : 0}
+            autoPlay={autoPlayPrompt && (promptDelaySeconds > 0 || taskMeta.slug === 'answer-short-question')}
+            autoPlayDelaySeconds={promptDelaySeconds}
             onCountdownChange={(sec) => {
               setPromptCountdownLeft(sec);
-              onPromptWaitingChange?.(sec > 0);
+              if (!isRepeatSentence) onPromptWaitingChange?.(sec > 0);
             }}
             onPlayingChange={(nextPlaying) => {
               setAudioPlaying(nextPlaying);
               onPromptPlayingChange?.(nextPlaying);
             }}
+            onEnded={isRepeatSentence ? onPromptEnded : undefined}
           />
         ) : (
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3.5 flex items-center gap-2.5 text-xs font-medium text-amber-800">
@@ -415,10 +421,10 @@ export default function SpeakingRecorderPanel({
               {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
             </button>
           ) : (
-            <span className="self-center text-lg font-semibold sm:text-xl">Click to Start</span>
+            <span className="self-center text-lg font-semibold sm:text-xl">{isWaitingForRepeatSentence ? 'Waiting to record' : 'Click to Start'}</span>
           )}
           <div className="flex items-center gap-3 sm:gap-5">
-            <button type="button" onClick={toggleRecording} disabled={!isQuestionReady || isStarting || isStopping}
+            <button type="button" onClick={toggleRecording} disabled={!isQuestionReady || isWaitingForRepeatSentence || isStarting || isStopping}
               aria-label={isRecordingActive ? 'Stop recording' : 'Start recording'}
               className={`flex size-12 shrink-0 items-center justify-center rounded-full bg-[#ef945d] text-white sm:size-14 ${
                 !isQuestionReady
