@@ -17,9 +17,9 @@ export default function MultipleChoiceOptions({ options, stem, singleChoice, sel
           const correct = showAnswer && option.correct;
           const incorrect = showAnswer && checked && !option.correct;
           const tone = correct
-            ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/60'
+            ? 'border-emerald-400 bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950'
             : incorrect
-              ? 'border-rose-300 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/60'
+              ? 'border-rose-400 bg-rose-100 dark:border-rose-700 dark:bg-rose-950'
               : checked
                 ? 'border-teal-500 bg-teal-50 dark:border-teal-600 dark:bg-teal-950/60'
                 : 'border-slate-200 bg-white dark:border-zinc-700 dark:bg-zinc-900';
@@ -36,8 +36,13 @@ export default function MultipleChoiceOptions({ options, stem, singleChoice, sel
                 className="size-4 shrink-0 accent-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
               />
               <span className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg border px-2.5 py-2 text-sm text-slate-800 transition group-hover:border-teal-500 sm:text-[15px] dark:text-zinc-100 ${tone}`}>
-                <span className={`grid size-8 shrink-0 place-items-center rounded-md font-bold ${checked
-                  ? 'bg-teal-700 text-white' : 'bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-200'}`}>{option.id}</span>
+                <span className={`grid size-8 shrink-0 place-items-center rounded-md font-bold ${correct
+                  ? 'bg-emerald-700 text-white'
+                  : incorrect
+                    ? 'bg-rose-700 text-white'
+                    : checked
+                      ? 'bg-teal-700 text-white'
+                      : 'bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-200'}`}>{option.id}</span>
                 <span className="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
                 {correct && <>
                   <Check aria-hidden="true" className="size-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
