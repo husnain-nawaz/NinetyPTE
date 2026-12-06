@@ -16,6 +16,57 @@
     background-color: #090b0f;
     color: #e2e8f0;
   }
+
+  /* Hide Windows/Chromium scrollbar up/down arrow buttons across every page, table, and modal */
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  *::-webkit-scrollbar-button,
+  *::-webkit-scrollbar-button:single-button,
+  *::-webkit-scrollbar-button:start:decrement,
+  *::-webkit-scrollbar-button:end:increment {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+  }
+
+  html.dark *::-webkit-scrollbar-thumb {
+    background-color: #3f3f46;
+  }
+
+  html.dark *::-webkit-scrollbar-thumb:hover {
+    background-color: #52525b;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
+    }
+
+    html.dark * {
+      scrollbar-color: #3f3f46 transparent;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
