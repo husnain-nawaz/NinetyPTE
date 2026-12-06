@@ -782,7 +782,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
         <QuestionFooterControls
           key={speakingSampleKey}
-          isDescribeImage={isDescribeImage}
           difficultyVote={difficultyVote}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}

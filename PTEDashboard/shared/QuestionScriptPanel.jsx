@@ -10,7 +10,12 @@ export function resolveQuestionScript(question, fallback, scoredPassage) {
   return { text: fallback ?? (transcriptText?.trim() ? transcriptText : contentSnippet || '') };
 }
 
-export function QuestionScriptButton({ expanded, panelId, onToggle }) {
+export function QuestionScriptButton({
+  className = 'cursor-pointer rounded-full border px-5 py-1.5 text-xs font-semibold transition',
+  expanded,
+  panelId,
+  onToggle,
+}) {
   const appearance = expanded
     ? 'border-orange-700 bg-orange-700 text-white hover:bg-orange-800'
     : 'border-orange-200 bg-white text-orange-800 hover:bg-orange-50 dark:border-orange-800 dark:bg-[#211d1a] dark:text-orange-300 dark:hover:bg-orange-950';
@@ -21,7 +26,7 @@ export function QuestionScriptButton({ expanded, panelId, onToggle }) {
       aria-expanded={expanded}
       aria-controls={expanded ? panelId : undefined}
       onClick={onToggle}
-      className={`cursor-pointer rounded-full border px-5 py-1.5 text-xs font-semibold transition ${appearance}`}
+      className={`${className} ${appearance}`}
     >
       Script
     </button>

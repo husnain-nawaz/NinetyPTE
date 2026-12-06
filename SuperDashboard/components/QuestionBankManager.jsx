@@ -1,6 +1,6 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
-import { getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
+import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -73,6 +73,7 @@ function createEmptyFormState() {
     audioMode: 'upload', // 'upload' | 'ai-agent'
     voiceAgent: 'female-uk',
     imageUrl: '',
+    imageType: '',
     videoUrl: '',
     mediaAssetId: null,
     mcqOptions: DEFAULT_MCQ.map((o) => ({ ...o })),
@@ -197,6 +198,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const mediaBusy = uploadingMedia || generatingVoice;
   const saveTrack = form.track || track;
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
+  const isDescribeImage = skill === 'speaking' && taskSlug === 'describe-image';
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
   const audioScript = isSituation ? form.promptText : form.transcriptText || form.promptText;
@@ -493,6 +495,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         mediaAssetId: resolvedMediaAssetId,
         audioUrl: resolvedAudioUrl || null,
         imageUrl: isSituation || isShortAnswer ? null : form.imageUrl.trim() || null,
+        ...(isDescribeImage && { imageType: form.imageType || null }),
         videoUrl: isShortAnswer ? null : questionVideoUrl || null,
         modelAnswer: buildModelAnswerPayload(form.audioMode === 'ai-agent' ? form.voiceAgent : null),
         difficulty: form.difficulty || null,
@@ -538,6 +541,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       audioMode: ma.voiceAgent ? 'ai-agent' : 'upload',
       voiceAgent: ma.voiceAgent || 'female-uk',
       imageUrl: item.imageUrl || '',
+      imageType: item.imageType ?? '',
       videoUrl: item.videoUrl || '',
       mediaAssetId: item.mediaAssetId || null,
       mcqOptions: Array.isArray(ma.mcqOptions) && ma.mcqOptions.length
@@ -691,7 +695,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div className={`grid grid-cols-1 gap-3 sm:grid-cols-4 ${isDescribeImage ? 'lg:grid-cols-5' : ''}`}>
           <div className="sm:col-span-2">
             <label className={labelClass}>Question Title *</label>
             <input
@@ -718,6 +722,23 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               <option value="" aria-label="No difficulty" />
             </select>
           </div>
+
+          {isDescribeImage && (
+            <div>
+              <label htmlFor="qb-image-type" className={labelClass}>Category</label>
+              <select
+                id="qb-image-type"
+                value={form.imageType}
+                onChange={(event) => setForm((prev) => ({ ...prev, imageType: event.target.value }))}
+                className={inputClass}
+              >
+                <option value="">Uncategorized</option>
+                {DESCRIBE_IMAGE_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>{category}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label className={labelClass}>Prediction Tag</label>
@@ -1162,6 +1183,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     <span className="rounded bg-violet-500/10 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
                       {(item.tracks || [item.track || track]).map((target) => TRACK_LABELS[target]).join(' + ')}
                     </span>
+                    {isDescribeImage && (
+                      <span className="rounded bg-slate-500/10 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                        {item.imageType ?? 'Uncategorized'}
+                      </span>
+                    )}
                     {item.difficulty && (
                       <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold uppercase">
                         {item.difficulty === 'hard' ? 'Difficult' : item.difficulty}

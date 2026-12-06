@@ -14,6 +14,7 @@ export const Questions = new EntitySchema({
     media_asset_id: { type: 'int', unsigned: true, nullable: true },
     audio_url: { type: 'varchar', length: 512, nullable: true },
     image_url: { type: 'varchar', length: 512, nullable: true },
+    image_type: { type: 'varchar', length: 32, nullable: true },
     video_url: { type: 'varchar', length: 512, nullable: true },
     model_answer_json: { type: 'longtext', nullable: true },
     difficulty: { type: 'enum', enum: ['easy', 'medium', 'hard'], nullable: true },

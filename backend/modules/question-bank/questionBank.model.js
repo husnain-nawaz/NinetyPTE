@@ -5,6 +5,7 @@ import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
+import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
 const { qAcad, qCore } = env.databases;
@@ -20,7 +21,7 @@ function bankKey(track) {
 const questionFields = [
   'id', 'question_code AS questionCode', 'skill', 'task_slug AS taskSlug', 'title',
   'prompt_text AS promptText', 'prompt_document_json AS promptDocument', 'transcript_text AS transcriptText',
-  'media_asset_id AS mediaAssetId', 'audio_url AS audioUrl', 'image_url AS imageUrl', 'video_url AS videoUrl',
+  'media_asset_id AS mediaAssetId', 'audio_url AS audioUrl', 'image_url AS imageUrl', 'image_type AS imageType', 'video_url AS videoUrl',
   'model_answer_json AS modelAnswer', 'difficulty', 'is_prediction AS isPrediction',
   'prediction_month AS predictionMonth', 'is_active AS isActive', 'created_at AS createdAt',
 ];
@@ -141,6 +142,13 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
     return source.transaction(manager => upsertQuestionInTrack(safeTrack, item, { connection: manager.queryRunner, publishToBoth }));
   }
   const { manager } = connection;
+  const isDescribeImage = item.skill === 'speaking' && item.taskSlug === 'describe-image';
+  const requestedImageType = item.imageType === '' ? null : item.imageType;
+  if (requestedImageType != null && (!isDescribeImage || !DESCRIBE_IMAGE_CATEGORIES.includes(requestedImageType))) {
+    const error = new Error('Choose a valid Describe Image category.');
+    error.statusCode = 400;
+    throw error;
+  }
   const promptDocument = normalizePassageDocument(item.promptDocument);
   if (item.promptDocument != null && !promptDocument) {
     const error = new Error('The question passage contains unsupported formatting.');
@@ -164,11 +172,16 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   const storedPromptDocument = promptDocument
     ? serializeJsonParam(promptDocument, null)
     : item.promptDocument === undefined && previous?.promptText === promptText ? previous.promptDocument : null;
+  let imageType = null;
+  if (isDescribeImage) {
+    imageType = requestedImageType === undefined ? previous?.imageType ?? null : requestedImageType;
+  }
   const fields = scalarFields({
     skill: item.skill, task_slug: item.taskSlug, title: item.title,
     prompt_text: promptText, prompt_document_json: storedPromptDocument,
     transcript_text: item.transcriptText || null, media_asset_id: item.mediaAssetId || null,
     audio_url: item.audioUrl || null, image_url: item.imageUrl || null, video_url: item.videoUrl || null,
+    image_type: imageType,
     model_answer_json: item.modelAnswer ? serializeJsonParam(item.modelAnswer, null) : null,
     difficulty: ['easy', 'medium', 'hard'].includes(difficulty) ? difficulty : null,
     is_prediction: item.isPrediction ? 1 : 0, prediction_month: item.predictionMonth || null,
@@ -188,6 +201,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
 
   const { publishedTracks, ...question } = saved;
   const changedQuestion = !previous || previous.difficulty !== question.difficulty ||
+    previous.imageType !== question.imageType ||
     previous.promptText !== question.promptText || previous.promptDocument !== question.promptDocument ||
     previous.transcriptText !== question.transcriptText ||
     previous.isActive !== question.isActive || previous.skill !== question.skill ||

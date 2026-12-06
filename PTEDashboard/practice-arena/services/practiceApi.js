@@ -64,6 +64,7 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
       transcriptText: item.transcriptText || '',
       audioUrl: item.audioUrl || '',
       imageUrl: item.imageUrl || '',
+      imageType: item.imageType ?? null,
       videoUrl: item.videoUrl || '',
       ...(mediaTypes && {
         questionType: item.videoUrl ? mediaTypes.video : item.imageUrl ? mediaTypes.image : mediaTypes.audio,

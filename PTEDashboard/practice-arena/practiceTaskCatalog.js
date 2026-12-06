@@ -1,4 +1,4 @@
-import { getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
+import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 
 const READ_ALOUD_RETURNING_BOOK_TEXT =
   'When returning a borrowed book, if there are missing pages, experts say transparency is key. Librarians and etiquette coaches note a recent rise in damaged book disputes, often caused by silent returns or unreported defects. "If something goes wrong, acknowledge it", says one Toronto librarian. "A simple apology and an offer to make it right prevent a small mistake from becoming a big misunderstanding".';
@@ -576,7 +576,7 @@ export const PRACTICE_TASKS_BY_KEY = {
     continueItem: { id: '3001418', title: 'Study Space' },
     hideDownloadButton: true,
     hasImagePrompt: true,
-    categoryOptions: ['Bar Chart', 'Line Graph', 'Pie Chart', 'Table', 'Process Diagram', 'Map'],
+    categoryOptions: DESCRIBE_IMAGE_CATEGORIES,
     instruction: 'Look at the image below. In 25 seconds, please speak into the microphone and describe in detail what the image is showing.',
     promptText: 'Chart comparison showing percentage distribution and category peaks across surveyed groups.',
     seedRows: DESCRIBE_IMAGE_SEED_ROWS,

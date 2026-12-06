@@ -16,12 +16,13 @@ const DIFFICULTY_OPTIONS = [
   { id: 'Difficult', activeClass: 'border-rose-300 bg-rose-100 text-rose-700', dotClass: 'bg-rose-500' },
 ];
 
+const ACTION_BUTTON_CLASS = 'inline-flex items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 sm:px-5 sm:text-base';
+
 /**
  * Shared difficulty poll, Submit/Redo/Translate/Answer action row,
  * Shuffle + Prev + Numbered Jump Pill + Next controls, and AI Scoring tip lines.
  */
 export default function QuestionFooterControls({
-  isDescribeImage = false,
   difficultyVote,
   onVoteDifficulty,
   isSubmitting,
@@ -59,9 +60,8 @@ export default function QuestionFooterControls({
   const hasStructuredShortAnswer = Array.isArray(answerValues) && answerValues.length > 0;
   const hasAnswerContent = Boolean(answerText || answerQuestionText || hasStructuredShortAnswer);
   const answerButtonClasses = showAnswer
-    ? 'bg-[#48ce60] text-white'
-    : 'bg-white text-green-700 hover:bg-green-50';
-  const actionButtonSize = isDescribeImage ? 'px-5 py-2 text-base' : 'px-5 py-1.5 text-xs';
+    ? 'border-green-700 bg-green-700 text-white hover:bg-green-800'
+    : 'border-green-400 bg-white text-green-700 hover:bg-green-50';
 
   const loadSample = async () => {
     setSampleLoading(true);
@@ -83,8 +83,8 @@ export default function QuestionFooterControls({
   return (
     <div className="space-y-4 pt-1">
       {/* Row 1: Difficulty Poll */}
-      <div className={`flex flex-wrap items-center gap-2 ${isDescribeImage ? 'text-base sm:text-lg' : 'text-xs'}`}>
-        <span className={`font-bold text-slate-800 ${isDescribeImage ? 'mr-3' : 'mr-1'}`}>
+      <div className="flex flex-wrap items-center gap-2 text-base sm:text-lg">
+        <span className="mr-3 font-bold text-slate-800">
           How difficult was this question?
         </span>
         {DIFFICULTY_OPTIONS.map((lvl) => {
@@ -95,14 +95,10 @@ export default function QuestionFooterControls({
               type="button"
               onClick={() => onVoteDifficulty(lvl.id)}
               aria-pressed={active}
-              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-0.5 transition cursor-pointer ${
-                isDescribeImage ? 'text-sm font-semibold sm:text-base' : 'text-[11px] font-medium'
-              } ${
+              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-0.5 text-sm font-semibold transition cursor-pointer sm:text-base ${
                 active
                   ? lvl.activeClass
-                  : isDescribeImage
-                    ? 'border-slate-400 bg-white text-slate-600 hover:border-slate-600'
-                    : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
+                  : 'border-slate-400 bg-white text-slate-600 hover:border-slate-600'
               }`}
             >
               {active && <span className={`w-1.5 h-1.5 rounded-full ${lvl.dotClass}`} />}
@@ -114,18 +110,16 @@ export default function QuestionFooterControls({
 
       {/* Row 2: Action Buttons (Left) + Shuffle/Prev/Jump/Next (Right) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className={`flex flex-wrap items-center ${isDescribeImage ? 'gap-2.5 sm:gap-5' : 'gap-2.5'}`}>
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-5">
           <button
             type="button"
             disabled={isSubmitting || submitDisabled}
             title={submitTitle || undefined}
             onClick={onSubmit}
-            className={`inline-flex items-center gap-1.5 rounded-full font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${actionButtonSize} ${
+            className={`${ACTION_BUTTON_CLASS} ${
               isSubmitting
-                ? 'bg-[#e35c4b] text-white'
-                : isDescribeImage
-                  ? 'border border-red-400 bg-white text-red-700 hover:bg-rose-50 disabled:hover:bg-white'
-                  : 'border border-[#efb1aa] bg-white text-[#e0564b] hover:bg-rose-50 disabled:hover:bg-white'
+                ? 'border-red-700 bg-red-700 text-white'
+                : 'border-red-400 bg-white text-red-700 hover:bg-rose-50 disabled:hover:bg-white'
             }`}
           >
             {isSubmitting ? (
@@ -144,9 +138,7 @@ export default function QuestionFooterControls({
               setOpenPanel(null);
               onRedo();
             }}
-            className={`rounded-full border bg-white hover:bg-slate-50 font-semibold text-slate-700 transition cursor-pointer ${actionButtonSize} ${
-              isDescribeImage ? 'border-slate-500' : 'border-slate-300'
-            }`}
+            className={`${ACTION_BUTTON_CLASS} border-slate-500 bg-white text-slate-700 hover:bg-slate-50`}
           >
             Redo
           </button>
@@ -157,13 +149,14 @@ export default function QuestionFooterControls({
               onClick={onToggleAnswer}
               aria-expanded={showAnswer}
               aria-controls={hasAnswerContent && showAnswer ? 'practice-answer' : undefined}
-              className={`rounded-full border border-[#48ce60] px-5 py-1.5 text-sm font-bold transition cursor-pointer ${answerButtonClasses}`}
+              className={`${ACTION_BUTTON_CLASS} ${answerButtonClasses}`}
             >
               Answer
             </button>
           )}
           {script && (
             <QuestionScriptButton
+              className={ACTION_BUTTON_CLASS}
               expanded={scriptOpen}
               panelId={scriptPanelId}
               onToggle={() => setOpenPanel(scriptOpen ? null : 'script')}
@@ -173,7 +166,7 @@ export default function QuestionFooterControls({
             <button
               type="button"
               onClick={onOpenTranslate}
-              className="rounded-full border border-[#f2be96] bg-white hover:bg-orange-50 px-5 py-1.5 text-xs font-semibold text-[#e6843c] transition cursor-pointer"
+              className={`${ACTION_BUTTON_CLASS} border-orange-300 bg-white text-orange-800 hover:bg-orange-50`}
             >
               Translate
             </button>
@@ -184,11 +177,7 @@ export default function QuestionFooterControls({
               onClick={toggleSample}
               aria-expanded={sampleOpen}
               aria-controls={sampleOpen ? 'practice-sample-response' : undefined}
-              className={`inline-flex items-center gap-2 rounded-lg py-2 font-bold text-white transition aria-expanded:bg-teal-800 cursor-pointer ${
-                isDescribeImage
-                  ? 'bg-[#237b7d] px-5 text-base hover:bg-[#1a6668]'
-                  : 'bg-teal-600 px-4 text-xs hover:bg-teal-700'
-              }`}
+              className={`${ACTION_BUTTON_CLASS} border-transparent bg-[#237b7d] text-white hover:bg-[#1a6668] aria-expanded:bg-teal-800`}
             >
               <Sparkles aria-hidden="true" className="size-4" />
               AI Sample Response
@@ -325,7 +314,7 @@ export default function QuestionFooterControls({
       )}
 
       {/* Row 3: Scoring Info & Headset Tip */}
-      <div className={`space-y-1.5 text-slate-500 pt-1 relative ${isDescribeImage ? 'text-sm' : 'text-[11px]'}`}>
+      <div className="relative space-y-1.5 pt-1 text-sm text-slate-500">
         <p className="flex items-center gap-2">
           <Info className="w-3.5 h-3.5 text-[#38c6bd] shrink-0" />
           <span>AI Scoring is available once you submit your response.</span>

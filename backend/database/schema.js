@@ -3,7 +3,7 @@ import { getDataSource } from '../config/database.js';
 
 // Only add fields introduced after the original release to an existing installation.
 const addedColumns = {
-  questions: ['audio_url', 'image_url', 'video_url', 'prompt_document_json', 'published_tracks'],
+  questions: ['audio_url', 'image_url', 'image_type', 'video_url', 'prompt_document_json', 'published_tracks'],
   media_assets: ['storage_path', 'original_name'],
   ai_evaluations: ['recording_url'],
 };
