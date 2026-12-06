@@ -1,4 +1,5 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { isMcqTask } from '../../../backend/modules/question-bank/mcqOptions.js';
 import { formatMMSS } from '../../shared/formatMMSS';
 import { toFriendlyUserError } from './userFacingError';
 
@@ -89,7 +90,12 @@ export function mapStoredEvaluations(rawRows = []) {
     const ts = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')} ${dt.toLocaleDateString('en-GB')}`;
     const overall = Math.round(Number(ev.overallScore) || 0);
     const durSec = Number(ev.breakdown?.durationSeconds) || 0;
-    const durLabel = durSec > 0 || ev.breakdown?.dropdownReview ? formatMMSS(Math.round(durSec)) : '00:10';
+    const breakdown = ev.breakdown;
+    const durLabel = durSec > 0 || breakdown?.dropdownReview || breakdown?.durationSeconds === 0
+      ? formatMMSS(Math.round(durSec)) : '00:10';
+    const legacyMcq = isMcqTask(ev.taskSlug) && Array.isArray(breakdown?.expected) && breakdown.expected.length
+      ? { correctIds: breakdown.expected, score: Math.max(0, (breakdown.hits || 0) - (breakdown.wrong || 0)), max: breakdown.expected.length }
+      : undefined;
 
     return {
       id: `eval-${ev.id}`,
@@ -109,6 +115,8 @@ export function mapStoredEvaluations(rawRows = []) {
       writing: ev.breakdown?.writing,
       writtenSummary: ev.breakdown?.writtenSummary,
       dropdownReview: ev.breakdown?.dropdownReview,
+      mcqReview: breakdown?.mcqReview || legacyMcq,
+      mcqDurationSeconds: breakdown?.durationSeconds,
       feedbackSummary: ev.feedbackSummary || '',
       modelVersion: ev.modelVersion,
       detectedTranscript: ev.breakdown?.detectedTranscript || null,

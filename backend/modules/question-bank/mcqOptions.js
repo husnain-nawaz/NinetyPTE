@@ -1,4 +1,9 @@
 export const MCQ_OPTION_IDS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const MCQ_TASKS = new Set(['multiple-choice-single', 'multiple-choice-multiple', 'highlight-correct-summary', 'select-missing-word']);
+
+export function isMcqTask(taskSlug) {
+  return MCQ_TASKS.has(taskSlug);
+}
 
 export function mcqOptionsError(options, singleChoice) {
   if (!Array.isArray(options) || options.length < 2 || options.length > MCQ_OPTION_IDS.length) {

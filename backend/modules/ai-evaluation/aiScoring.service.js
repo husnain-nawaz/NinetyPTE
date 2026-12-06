@@ -4,6 +4,7 @@ import { env } from '../../config/env.js';
 import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
+import { isMcqTask } from '../question-bank/mcqOptions.js';
 import { findActivePracticeQuestion } from '../question-bank/questionBank.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
@@ -159,7 +160,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const submittedQuestionId = String(body.questionId || body.sourceRefId || '');
   const isPracticeSpeaking = sourceType === 'practice' && skill === 'speaking';
   const isPracticeDropdown = sourceType === 'practice' && skill === 'reading' && taskSlug === DROPDOWN_TASK;
-  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay || isPracticeDropdown;
+  const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
+  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay || isPracticeDropdown || isPracticeMcq;
   const question = usesQuestionBank
     ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
     : null;
@@ -189,7 +191,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     error.statusCode = 422;
     throw error;
   }
-  const promptText = dropdown?.text ?? (isPracticeEssay ? getEssayQuestionText(question) : isPracticeSpeaking ? '' : String(body.promptText || ''));
+  const promptText = dropdown?.text ?? (isPracticeEssay ? getEssayQuestionText(question)
+    : isPracticeMcq ? question.promptText || '' : isPracticeSpeaking ? '' : String(body.promptText || ''));
   if (isPracticeEssay && !promptText) {
     const error = new Error('This essay needs a saved question before it can be scored.');
     error.statusCode = 422;
@@ -197,7 +200,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   }
   const supplementalTranscript = isDiscussionSummary && savedTranscript !== referencePassage ? savedTranscript : '';
   const transcriptText = question ? supplementalTranscript : String(body.transcriptText || '');
-  const modelAnswer = question?.modelAnswer || body.modelAnswer || {};
+  const modelAnswer = isPracticeMcq ? question.modelAnswer || {} : question?.modelAnswer || body.modelAnswer || {};
+  if (isPracticeMcq && (!Array.isArray(modelAnswer.mcqOptions) || !modelAnswer.mcqOptions.some(option => option?.correct))) {
+    const error = new Error('This question needs a saved correct option before it can be scored.');
+    error.statusCode = 422;
+    throw error;
+  }
   const acceptedAnswers = taskSlug === 'answer-short-question' ? extractAcceptedShortAnswers(modelAnswer) : [];
   const response = body.response || {};
   const responseText = isPracticeSpeaking ? '' : String(response.responseText ?? '');
@@ -228,6 +236,9 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       dropdown,
       response,
     });
+    if (isPracticeMcq && skill === 'listening') {
+      evaluated.breakdown.mcqReview.audioUrl = question.audioUrl || '';
+    }
   } else {
     // 1. Pre-check empty/silent/too-short attempts for $0 before spending API quota
     if (skill === 'speaking') {

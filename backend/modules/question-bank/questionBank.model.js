@@ -109,6 +109,7 @@ export async function findActivePracticeQuestion({ track, skill, taskSlug, quest
     .addSelect('q.title', 'title')
     .addSelect('q.prompt_text', 'promptText')
     .addSelect('q.transcript_text', 'transcriptText')
+    .addSelect('q.audio_url', 'audioUrl')
     .addSelect('q.image_url', 'imageUrl')
     .addSelect('q.model_answer_json', 'modelAnswer')
     .from('questions', 'q')

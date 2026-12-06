@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  Check,
   Info,
   Monitor,
   Sparkles,
@@ -15,6 +16,7 @@ import {
 } from '../../practice-arena/services/pronunciation';
 import QuestionScriptPanel, { QuestionScriptButton } from '../QuestionScriptPanel';
 import QuestionPassage from '../QuestionPassage';
+import { formatMMSS } from '../formatMMSS';
 import AudioWaveformPlayer from './AudioWaveformPlayer';
 
 function ScoreRingCard({ label, score = 0, max = 90, accentClass, ringColor, wideLabel }) {
@@ -62,7 +64,9 @@ function TimeTakenCard({ timeTaken }) {
       <div className="bg-[#45d0c7] py-1.5 text-center text-xs font-bold text-white">
         Time Taken
       </div>
-      <div className="flex-1 py-5 px-4 flex items-center justify-center gap-6">
+      {timeTaken === null ? (
+        <p className="flex-1 px-4 py-5 text-center text-xs text-slate-500">Time unavailable for this attempt.</p>
+      ) : <div className="flex-1 py-5 px-4 flex items-center justify-center gap-6">
         <div className="text-center space-y-1.5">
           <p className="text-xs font-medium text-[#15a39b]">Minute</p>
           <div className="flex items-center gap-1.5">
@@ -89,7 +93,7 @@ function TimeTakenCard({ timeTaken }) {
             ))}
           </div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -214,6 +218,69 @@ function getHeaderSkillStyle(skillLabel) {
   return { bg: 'bg-[#1c4b82]', ring: '#1c4b82' };
 }
 
+function ChoiceAnswerCard({ title, ids, correctIds, optionLabels, emptyText }) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <h3 className="bg-teal-700 px-4 py-2 text-center text-sm font-semibold text-white">{title}</h3>
+      <div className="grid min-h-24 place-items-center px-4 py-5 sm:min-h-32">
+        {ids?.length ? (
+          <ul className="flex flex-wrap justify-center gap-2">
+            {ids.map(id => {
+              const correct = correctIds.includes(id);
+              return (
+                <li key={id} title={optionLabels.get(id)}
+                  className={`inline-flex min-h-10 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm font-bold ${correct
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-rose-200 bg-rose-50 text-rose-800'}`}>
+                  {correct ? <Check aria-hidden="true" className="size-4" /> : <X aria-hidden="true" className="size-4" />}
+                  <span>{id}<span className="sr-only">{`, ${correct ? 'correct' : 'incorrect'}`}</span></span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="text-center text-sm text-slate-500">{emptyText}</p>}
+      </div>
+    </section>
+  );
+}
+
+function ChoiceScoreReview({ review, scoreCards, questionAudioUrl }) {
+  const { questionText, stem, options = [], correctIds = [], selectedIds, durationSeconds, audioDuration } = review;
+  const optionLabels = new Map(options.map(({ id, label }) => [id, label]));
+  const [min, sec] = formatMMSS(durationSeconds).split(':');
+  return (
+    <>
+      <CollapsibleTealSection title="Question">
+        <div className="space-y-3">
+          {questionAudioUrl && (
+            <AudioWaveformPlayer audioLabel="question audio" audioUrl={questionAudioUrl} durationLabel={audioDuration} />
+          )}
+          {questionText && <QuestionPassage text={questionText} className="text-sm" />}
+          {stem && <p className="text-sm font-semibold text-slate-900">{stem}</p>}
+          <ul className="space-y-1.5 text-sm">
+            {options.map(({ id, label }) => (
+              <li key={id} className="flex gap-2"><strong>{id}.</strong><span>{label}</span></li>
+            ))}
+          </ul>
+        </div>
+      </CollapsibleTealSection>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className={`grid gap-3 ${scoreCards.length > 1 ? 'grid-cols-2' : ''}`}>
+          {scoreCards.map(({ label, score, max }) => {
+            const style = getHeaderSkillStyle(label);
+            return <ScoreRingCard key={label} label={label} score={score} max={max} accentClass={style.bg} ringColor={style.ring} />;
+          })}
+        </div>
+        <TimeTakenCard timeTaken={Number.isFinite(durationSeconds) ? { min, sec } : null} />
+        <ChoiceAnswerCard title="Correct Answer" ids={correctIds} correctIds={correctIds}
+          optionLabels={optionLabels} emptyText="Answer key unavailable for this attempt." />
+        <ChoiceAnswerCard title="User’s Response" ids={selectedIds} correctIds={correctIds}
+          optionLabels={optionLabels} emptyText={selectedIds ? 'No options selected.' : 'Selections unavailable for this attempt.'} />
+      </div>
+    </>
+  );
+}
+
 function ScoreOverview({ labels, scores, enablingSkills }) {
   const hasMultipleScores = labels.length > 1;
   return (
@@ -296,7 +363,8 @@ function WritingScoreReview({ scoreLabels, row }) {
 /**
  * Shared AI Score and Score Analysis modal for practice attempts.
  */
-export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
+export default function ScoreAnalysisModal({ taskMeta, row, onClose, children }) {
+  const titleId = useId();
   const [dictationTab, setDictationTab] = useState('your');
   const [showFeedbackPanel, setShowFeedbackPanel] = useState(Boolean(row.aiFeedbackComment));
   const modalTitle = taskMeta.buttonLabel === 'Score' ? 'Score Analysis' : 'AI Score';
@@ -311,6 +379,9 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
     >
       <div
         className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl overflow-hidden my-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -321,7 +392,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
           </div>
 
           <div className="text-center leading-tight">
-            <p className="text-sm sm:text-base font-extrabold">{modalTitle}</p>
+            <h2 id={titleId} className="text-sm sm:text-base font-extrabold">{modalTitle}</h2>
             <p className="text-[11px] text-white/85">ninetypte.com</p>
           </div>
 
@@ -471,6 +542,11 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
           )}
 
           {taskMeta.modalType === 'writing' && <WritingScoreReview scoreLabels={taskMeta.scoreLabels} row={row} />}
+
+          {taskMeta.modalType === 'choice' && (
+            <ChoiceScoreReview review={row.choiceReview} scoreCards={row.scoreCards}
+              questionAudioUrl={row.choiceReview.audioUrl || row.questionAudioUrl} />
+          )}
 
           {taskMeta.modalType === 'objective' && (
             <>
@@ -713,9 +789,9 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               </CollapsibleTealSection>
             </>
           )}
+          {children}
         </div>
       </div>
-
     </div>
   );
 }

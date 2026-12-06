@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { getStoredUser } from '../../frontend/src/utils/auth';
+import { isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
@@ -121,7 +122,7 @@ function ScoreIdentity({ name, timestamp, avatar }) {
   );
 }
 
-function ScoreButtons({ item, skill, onOpen }) {
+function ScoreButtons({ item, skill, isMcq, onOpen }) {
   return (
     <div className="flex shrink-0 items-center gap-2">
       <span className="flex items-center gap-3 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-4 font-semibold text-[#269fa5]">
@@ -131,7 +132,7 @@ function ScoreButtons({ item, skill, onOpen }) {
       <button type="button" onClick={onOpen}
         className="flex items-center gap-2 rounded-full bg-[#ed945d] py-1 pl-1 pr-3 text-sm font-semibold text-white hover:bg-[#d88149]">
         <span className="grid size-7 place-items-center rounded-full bg-white text-[#ed945d]"><Sparkles className="size-4" /></span>
-        {item.dropdownReview ? 'Score' : 'AI Score'}
+        {isMcq || item.dropdownReview ? 'Score' : 'AI Score'}
       </button>
     </div>
   );
@@ -141,6 +142,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const isSpeaking = taskMeta.skill === 'speaking';
   const isWriting = taskMeta.skill === 'writing';
   const isWrittenSummary = isWriting && taskMeta.slug === 'summarize-written-text';
+  const isMcq = isMcqTask(taskMeta.slug);
   const dropdownReview = scoreItem.dropdownReview;
   const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : 'Score';
   const isGroupDiscussion = taskMeta.slug === 'summarize-group-discussion';
@@ -160,8 +162,8 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       code: taskMeta.code,
       title: taskMeta.title,
       skill: taskMeta.skill,
-      buttonLabel: taskMeta.hasDropdownBlanks ? 'Score' : 'AI Score',
-      modalType: isSpeaking ? 'speaking' : isWriting ? 'writing' : 'objective',
+      buttonLabel: taskMeta.hasDropdownBlanks || isMcq ? 'Score' : 'AI Score',
+      modalType: isSpeaking ? 'speaking' : isWriting ? 'writing' : isMcq ? 'choice' : 'objective',
       scoreLabels: isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel],
     },
     row: {
@@ -171,6 +173,19 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
       questionText,
+      ...(isMcq && {
+        choiceReview: {
+          ...scoreItem.mcqReview,
+          questionText: scoreItem.mcqReview?.questionText ?? questionText,
+          options: scoreItem.mcqReview?.options ?? activeQuestion.modelAnswer?.mcqOptions ?? [],
+          durationSeconds: scoreItem.mcqDurationSeconds,
+        },
+        scoreCards: [{
+          label: taskMeta.skill === 'reading' ? 'Reading' : 'Listening',
+          score: scoreItem.mcqReview?.score ?? scoreItem.score,
+          max: scoreItem.mcqReview?.max ?? 90,
+        }],
+      }),
       ...(dropdownReview && {
         questionPassage: dropdownReview.passage,
         scoreCards: [{ label: 'Reading', score: dropdownReview.responses.filter(r => r.selected === r.answer).length, max: dropdownReview.responses.length }],
@@ -591,7 +606,7 @@ export default function BottomCommunityTabs({
                 <div key={item.id} className={scoreCard}>
                   <div className={rowLayout}>
                     <ScoreIdentity name={student?.name || 'You'} timestamp={item.timestamp} avatar={student?.avatarUrl} />
-                    <ScoreButtons item={item} skill={taskMeta.skill}
+                    <ScoreButtons item={item} skill={taskMeta.skill} isMcq={isMcqTask(taskMeta.slug)}
                       onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
                     <div className="flex items-center gap-2 text-slate-400 ml-auto">
                       <button
@@ -849,7 +864,7 @@ export default function BottomCommunityTabs({
                   >
                     <div className={rowLayout}>
                       <ScoreIdentity name={item.author} timestamp={item.timestamp} avatar={item.avatarUrl} />
-                      <ScoreButtons item={item} skill={taskMeta.skill}
+                      <ScoreButtons item={item} skill={taskMeta.skill} isMcq={isMcqTask(taskMeta.slug)}
                         onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
                       <div className="flex items-center gap-2 text-slate-400 text-xs ml-auto">
                         {isSpeaking && (item.audioUrl || !item.isSilent) && <button type="button" aria-label="Listen to recording"

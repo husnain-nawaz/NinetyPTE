@@ -10,6 +10,7 @@ import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
+import { isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
 import TaskResponseInputs from './TaskResponseInputs';
@@ -89,7 +90,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const isDescribeImage = taskMeta.slug === 'describe-image';
   const isWriteEssay = taskMeta.slug === 'write-essay';
-  const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks;
+  const isMcq = isMcqTask(taskMeta.slug);
+  const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks || isMcq;
   const hasPassageStatus = isWriteEssay || taskMeta.hasDropdownBlanks;
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
@@ -600,6 +602,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         writing: scored.breakdown?.writing,
         writtenSummary: scored.breakdown?.writtenSummary,
         dropdownReview: scored.breakdown?.dropdownReview,
+        mcqReview: scored.breakdown?.mcqReview,
+        mcqDurationSeconds: scored.breakdown?.durationSeconds,
         feedbackSummary: scored.feedbackSummary,
         modelVersion: scored.modelVersion,
         detectedTranscript: scored.breakdown?.detectedTranscript || null,
@@ -818,7 +822,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             communityTabsRef.current?.scrollIntoView({ block: 'start' });
           } : undefined}
           difficultyVote={difficultyVote}
-          showScoringTips={!taskMeta.hasDropdownBlanks}
+          showScoringTips={!taskMeta.hasDropdownBlanks && !isMcq}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
           submitDisabled={recorderState === 'starting' || !questionReadiness.ready || !hasStudentResponse}

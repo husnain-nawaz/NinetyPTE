@@ -1,3 +1,5 @@
+import { isMcqTask } from '../../question-bank/mcqOptions.js';
+
 function normalizeWord(word = '') {
   return String(word)
     .toLowerCase()
@@ -238,12 +240,7 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
     });
   }
 
-  if (
-    taskSlug === 'multiple-choice-single' ||
-    taskSlug === 'multiple-choice-multiple' ||
-    taskSlug === 'highlight-correct-summary' ||
-    taskSlug === 'select-missing-word'
-  ) {
+  if (isMcqTask(taskSlug)) {
     const options = Array.isArray(modelAnswer?.mcqOptions) ? modelAnswer.mcqOptions : [];
     const selected = Array.isArray(response.selectedChoices) ? response.selectedChoices : [];
     const correctIds = options.filter((o) => o.correct).map((o) => o.id);
@@ -259,7 +256,9 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
 
     let hits = 0;
     let wrong = 0;
-    for (const id of selected) {
+    const selectedIds = [...new Set(selected)].filter(id => options.some(option => option.id === id));
+    if (taskSlug !== 'multiple-choice-multiple') selectedIds.splice(1);
+    for (const id of selectedIds) {
       if (correctIds.includes(id)) hits += 1;
       else wrong += 1;
     }
@@ -268,7 +267,18 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
     return buildResult({
       overallScore: score,
       feedbackSummary: `Selected ${hits}/${correctIds.length} correct option(s)${wrong ? `, ${wrong} incorrect` : ''}.`,
-      breakdown: { hits, wrong, expected: correctIds },
+      breakdown: {
+        hits, wrong, expected: correctIds,
+        durationSeconds: Number.isFinite(response.durationSeconds) ? Math.max(0, Math.round(response.durationSeconds)) : null,
+        mcqReview: {
+          questionText: promptText,
+          options: options.map(({ id, label }) => ({ id, label })),
+          correctIds,
+          selectedIds,
+          score: net,
+          max: correctIds.length,
+        },
+      },
     });
   }
 

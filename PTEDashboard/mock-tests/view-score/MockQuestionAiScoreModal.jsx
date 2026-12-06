@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import AudioWaveformPlayer from '../../shared/history/AudioWaveformPlayer';
+import ScoreAnalysisModal from '../../shared/history/ScoreAnalysisModal';
 import { resolveQuestionPromptAudioUrl } from '../../practice-arena/services/pronunciation';
 import { formatMMSS } from '../exam-runner/mockTestSessionStore';
 
@@ -147,6 +148,8 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
   const isSstModal = variant === 'sst-ai-score';
   const isWfdModal = variant === 'wfd-ai-score';
   const isScoreAnalysisHeader = isReadingModal || isListeningAnalysisModal;
+  const analysis = questionResult.analysisData;
+  const isChoiceReview = isScoreAnalysisHeader && ['mcq', 'hcs'].includes(analysis?.kind);
   const isSpeaking = questionResult.skillGroup === 'Speaking';
 
   const [questionOpen, setQuestionOpen] = useState(
@@ -189,6 +192,35 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
   const goodCount = wordTokens.filter((w) => w.status === 'good').length;
   const avgCount = wordTokens.filter((w) => w.status === 'average').length;
   const missedCount = wordTokens.filter((w) => w.status === 'missed').length;
+
+  if (isChoiceReview) {
+    const row = {
+      qid: `#${questionResult.id}`,
+      choiceReview: {
+        questionText: analysis.passage,
+        stem: analysis.stem,
+        options: analysis.options,
+        correctIds: analysis.correctIds,
+        selectedIds: analysis.userIds,
+        durationSeconds: questionResult.timeSpentSeconds,
+        audioDuration: analysis.audioDuration,
+      },
+      scoreCards: (questionResult.skillPills || []).map(({ key, score, max }) => ({
+        label: SKILL_RING_META[key].label, score, max,
+      })),
+      questionAudioUrl: isListeningAnalysisModal ? promptAudioUrl : undefined,
+    };
+    return (
+      <>
+        <ScoreAnalysisModal taskMeta={{ modalType: 'choice', buttonLabel: 'Score' }} row={row} onClose={onClose}>
+          <RedoPromptRow onRequestRedo={() => setRedoConfirmOpen(true)} />
+        </ScoreAnalysisModal>
+        {redoConfirmOpen && (
+          <RedoConfirmDialog onConfirmYes={executeRedoNavigation} onCancel={() => setRedoConfirmOpen(false)} />
+        )}
+      </>
+    );
+  }
 
   return (
     <div
@@ -256,27 +288,6 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
 
                   {questionResult.analysisData.kind === 'blanks' && (
                     <p>{questionResult.analysisData.questionText}</p>
-                  )}
-
-                  {(questionResult.analysisData.kind === 'mcq' ||
-                    questionResult.analysisData.kind === 'hcs') && (
-                    <div className="space-y-3">
-                      {questionResult.analysisData.passage && (
-                        <p>{questionResult.analysisData.passage}</p>
-                      )}
-                      {questionResult.analysisData.stem && (
-                        <p className="font-bold text-slate-900">
-                          {questionResult.analysisData.stem}
-                        </p>
-                      )}
-                      <div className="space-y-1">
-                        {questionResult.analysisData.options.map((opt) => (
-                          <p key={opt.id}>
-                            <strong>{opt.id}.</strong> {opt.label}
-                          </p>
-                        ))}
-                      </div>
-                    </div>
                   )}
 
                   {questionResult.analysisData.kind === 'reorder' && (
