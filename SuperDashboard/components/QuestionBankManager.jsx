@@ -182,6 +182,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const mediaBusy = uploadingMedia || generatingVoice;
   const saveTrack = form.track || track;
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
+  const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
+  const audioScript = isSituation ? form.promptText : form.transcriptText || form.promptText;
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
   const publishToBoth = supportsBothTracks && (alreadyInBothTracks || form.publishToBoth);
@@ -257,7 +259,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     try {
       const uploaded = await uploadLibraryFile(file, {
         purpose,
-        transcriptText: form.transcriptText || form.promptText,
+        transcriptText: audioScript,
       });
       attachMedia(uploaded, purpose);
       setMediaPicker(null);
@@ -271,7 +273,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   };
 
   const handleGenerateAgentAudio = async () => {
-    const scriptText = (form.transcriptText || form.promptText || '').trim();
+    const scriptText = audioScript.trim();
     if (!scriptText) {
       setErrorMessage('Please enter the Spoken Transcript / Sentence text first so the Voice Agent can speak it.');
       return null;
@@ -373,7 +375,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       return;
     }
 
-    const spokenScript = (form.transcriptText || form.promptText || '').trim();
+    const spokenScript = audioScript.trim();
+    if (isSituation && !form.promptText.trim()) {
+      setErrorMessage('Enter the situation students will read.');
+      return;
+    }
     const questionVideoUrl = supportsOptionalVisuals ? form.videoUrl.trim() : '';
     if (form.imageUrl.trim() && questionVideoUrl) {
       setErrorMessage('Choose one visual attachment, either an image or a video.');
@@ -454,10 +460,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         title: form.title.trim(),
         promptText: form.promptText.trim() ? form.promptText : null,
         promptDocument: form.promptText.trim() ? form.promptDocument : null,
-        transcriptText: form.transcriptText.trim() ? form.transcriptText : null,
+        transcriptText: isSituation ? form.promptText : form.transcriptText.trim() ? form.transcriptText : null,
         mediaAssetId: resolvedMediaAssetId,
         audioUrl: resolvedAudioUrl || null,
-        imageUrl: form.imageUrl.trim() || null,
+        imageUrl: isSituation ? null : form.imageUrl.trim() || null,
         videoUrl: questionVideoUrl || null,
         modelAnswer: buildModelAnswerPayload(form.audioMode === 'ai-agent' ? form.voiceAgent : null),
         difficulty: form.difficulty || null,
@@ -496,7 +502,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       difficulty: item.difficulty ?? '',
       isPrediction: Boolean(item.isPrediction),
       predictionMonth: item.predictionMonth || 'Dec 2026',
-      promptText: item.promptText || '',
+      promptText: item.promptText || (isSituation ? item.transcriptText : '') || '',
       promptDocument: item.promptDocument || null,
       transcriptText: item.transcriptText || '',
       audioUrl: item.audioUrl || '',
@@ -701,7 +707,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         <div className="space-y-4">
           <div>
             <label id="qb-question-passage-label" className={labelClass}>
-              {taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
+              {isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
             </label>
             <Suspense fallback={<div role="status" className="min-h-52 rounded-xl border border-slate-200 p-4 text-sm dark:border-zinc-700">Loading passage editor…</div>}>
               <QuestionPassageEditor
@@ -714,7 +720,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             </Suspense>
           </div>
 
-          <div>
+          {!isSituation && <div>
             <label className={labelClass}>
               {taskMeta.supportsAudio
                 ? 'Spoken Transcript / Audio Script (used by AI & Show Answer)'
@@ -737,7 +743,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               }
               className={inputClass}
             />
-          </div>
+          </div>}
         </div>
 
         {/* Audio Source: Upload Manually OR Generate AI Voice Agent from Text */}

@@ -84,10 +84,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
   const isInitialHydrating = hydratedTaskKey !== taskKey;
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
+  const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
 
   const recordDurationSeconds = RECORD_SECONDS_BY_TASK[taskMeta.slug] || DEFAULT_RECORD_SECONDS;
-  const initialPrepSeconds = taskMeta.hasAudioPrompt
+  const initialPrepSeconds = isSituation ? 10 : taskMeta.hasAudioPrompt
     ? DEFAULT_AUDIO_PROMPT_PREP_SECONDS
     : DEFAULT_PREP_SECONDS;
 
@@ -788,7 +789,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
                 : ''
           }
           canShowAnswer={canShowAnswer && !hasSpeakingSample}
-          script={hasSpeakingSample ? resolveQuestionScript(activeQuestion) : undefined}
+          script={hasSpeakingSample && !isSituation ? resolveQuestionScript(activeQuestion) : undefined}
           answerText={isRepeatSentence
             ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText
             : ''}

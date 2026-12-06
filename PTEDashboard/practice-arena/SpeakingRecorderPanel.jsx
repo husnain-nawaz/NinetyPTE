@@ -268,6 +268,14 @@ export default function SpeakingRecorderPanel({
         </div>
       </div>
 
+      {taskMeta.slug === 'respond-to-a-situation' && (
+        <QuestionPassage
+          text={activeQuestion.contentSnippet || activeQuestion.transcriptText}
+          document={activeQuestion.promptDocument}
+          className="rounded-xl border border-[#8ce2dc] bg-white px-5 py-4 text-base leading-relaxed text-slate-800 dark:bg-zinc-900 dark:text-zinc-100"
+        />
+      )}
+
       {/* Audio / Image Prompt Extras matching Repeat Sentence horizontal teal+orange bar */}
       {taskMeta.hasAudioPrompt && !questionHasOnlyVideo && (
         isQuestionReady ? (

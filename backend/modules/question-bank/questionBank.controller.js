@@ -121,6 +121,12 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
   }
+  if (skill === 'speaking' && taskSlug === 'respond-to-a-situation') {
+    if (imageUrl || videoUrl) return sendError(res, 'This task accepts situation text and audio only.', 400);
+    if (!String(req.body.promptText || '').trim() || !String(req.body.audioUrl || '').trim()) {
+      return sendError(res, 'Provide the situation text and its audio.', 400);
+    }
+  }
   const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
   if (supportsOptionalVisuals && String(imageUrl || '').trim() && String(videoUrl || '').trim()) {
     return sendError(res, 'Choose one visual attachment, either an image or a video.', 400);
