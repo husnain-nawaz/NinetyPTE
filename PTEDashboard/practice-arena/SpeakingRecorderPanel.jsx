@@ -198,6 +198,7 @@ export default function SpeakingRecorderPanel({
 
   const isStopping = recorderState === 'stopping';
   const recordButtonDisabled = !isQuestionReady || isStarting || isStopping;
+  const recorderPanelClickable = !recordButtonDisabled && (isRepeatSentence || !isRecordingActive);
 
   return (
     <div className="space-y-3.5">
@@ -420,7 +421,7 @@ export default function SpeakingRecorderPanel({
             </span>
           ) : isRecordingActive || isStopping ? (
             <button type="button" onClick={onStopRecording} disabled={isStarting || isStopping}
-              className="self-center text-lg font-semibold enabled:cursor-pointer disabled:cursor-default sm:text-xl">
+              className="relative z-10 self-center text-lg font-semibold enabled:cursor-pointer disabled:cursor-default sm:text-xl">
               {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
             </button>
           ) : (
@@ -433,7 +434,7 @@ export default function SpeakingRecorderPanel({
               aria-label={isRecordingActive ? 'Stop recording' : 'Start recording'}
               className={`flex size-12 shrink-0 items-center justify-center rounded-full bg-[#ef945d] text-white enabled:cursor-pointer disabled:cursor-default sm:size-14
                 ${!isQuestionReady ? 'opacity-50' : ''}
-                ${!recordButtonDisabled && !isRecordingActive ? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2' : ''}`}>
+                ${recorderPanelClickable ? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2' : ''}`}>
               {!isQuestionReady ? <Lock className="size-5" /> : isRecordingActive ? <Square className="size-5 fill-current" /> : <Mic className="size-7" />}
             </button>
             <div className="min-w-0 flex-1 space-y-2">
