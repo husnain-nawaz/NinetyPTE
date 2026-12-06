@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Loader2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { analyzeAudioBlobWaveform, REPEAT_SENTENCE_SECONDS } from '../../practice-arena/services/audioRecorder';
 import {
   loadProfileVolumePct,
@@ -99,6 +99,8 @@ export default function AudioWaveformPlayer({
   const reviewClock = useRef(null);
   const progressRef = useRef(null);
   const compactSeekRef = useRef(null);
+  const [loadingPlayback, setLoadingPlayback] = useState(false);
+  const submittedRecording = smoothReviewProgress && !compact;
   const waitingToPlayRef = useRef(false);
   const scrubRef = useRef(null);
   const [seekSource, setSeekSource] = useState('');
@@ -138,6 +140,7 @@ export default function AudioWaveformPlayer({
 
   useEffect(() => {
     setAudioUnavailable(false);
+    setLoadingPlayback(false);
     setPlaying(false);
     setAudioDuration(0);
     waitingToPlayRef.current = false;
@@ -190,7 +193,7 @@ export default function AudioWaveformPlayer({
       ? audioDuration
       : decodedAudio?.decodedDuration || storedDuration;
   const effectiveTotalDuration = Math.min(limit, sourceDuration);
-  const preparingClip = checkSavedRecording && !decodedAudio && !(audioDuration > 0 && audioDuration <= limit);
+  const preparingClip = (submittedRecording && !decodedAudio) || checkSavedRecording && !decodedAudio && !(audioDuration > 0 && audioDuration <= limit);
 
   const displayPosition = useCallback((seconds, rate = 0) => {
     seconds = Math.min(seconds, effectiveTotalDuration);
@@ -272,6 +275,7 @@ export default function AudioWaveformPlayer({
     const onPreempt = (event) => {
       if (event.detail?.exceptElement === audioRef.current) return;
       waitingToPlayRef.current = false;
+      setLoadingPlayback(false);
       if (scrubRef.current) scrubRef.current.resume = false;
       stopPreviewRef.current?.();
       if (audioRef.current && !audioRef.current.paused) {
@@ -360,6 +364,7 @@ export default function AudioWaveformPlayer({
       } else {
         stopPronunciation();
         pauseAllPageAudioPlayers(el);
+        if (submittedRecording) setLoadingPlayback(true);
         if (preparingClip) {
           waitingToPlayRef.current = true;
           return;
@@ -370,6 +375,7 @@ export default function AudioWaveformPlayer({
         }
         el.playbackRate = Number(speed) || 1;
         el.play().catch((error) => {
+          setLoadingPlayback(false);
           if (error.name !== 'AbortError') setAudioUnavailable(true);
           setPlaying(false);
         });
@@ -407,9 +413,14 @@ export default function AudioWaveformPlayer({
   useEffect(() => {
     if (!preparingClip && waitingToPlayRef.current && audioRef.current) {
       waitingToPlayRef.current = false;
-      audioRef.current.play().catch(() => setPlaying(false));
+      audioRef.current.playbackRate = Number(speed) || 1;
+      audioRef.current.play().catch(error => {
+        setLoadingPlayback(false);
+        if (error.name !== 'AbortError') setAudioUnavailable(true);
+        setPlaying(false);
+      });
     }
-  }, [preparingClip]);
+  }, [preparingClip, audioRef, speed]);
 
   const finishSeek = useCallback(() => {
     const scrub = scrubRef.current;
@@ -484,16 +495,22 @@ export default function AudioWaveformPlayer({
         <audio
           ref={audioRef}
           muted={isMuted}
-          src={(seekSource === audioUrl && decodedAudio?.seekUrl) || decodedAudio?.clipUrl ||
-            (Number.isFinite(limit) ? `${audioUrl.split('#')[0]}#t=0,${limit}` : audioUrl)}
+          src={submittedRecording && !decodedAudio ? undefined : ((submittedRecording && decodedAudio?.seekUrl) || (seekSource === audioUrl && decodedAudio?.seekUrl) || decodedAudio?.clipUrl ||
+            (Number.isFinite(limit) ? `${audioUrl.split('#')[0]}#t=0,${limit}` : audioUrl))}
           onTimeUpdate={event => {
             const el = event.currentTarget;
             if (scrubRef.current) return;
             if (!el.paused && el.currentTime >= limit) el.pause();
             syncPlayhead(el);
           }}
-          onPlaying={event => syncPlayhead(event.currentTarget)}
-          onWaiting={event => !scrubRef.current && displayPosition(event.currentTarget.currentTime)}
+          onPlaying={event => {
+            setLoadingPlayback(false);
+            syncPlayhead(event.currentTarget);
+          }}
+          onWaiting={event => {
+            if (submittedRecording && !event.currentTarget.paused) setLoadingPlayback(true);
+            if (!scrubRef.current) displayPosition(event.currentTarget.currentTime);
+          }}
           onSeeking={event => {
             reviewClock.current = null;
             if (!scrubRef.current) displayPosition(event.currentTarget.currentTime);
@@ -509,6 +526,7 @@ export default function AudioWaveformPlayer({
             onPlayingChange?.(true);
           }}
           onPause={event => {
+            setLoadingPlayback(false);
             reviewClock.current = null;
             onPlayingChange?.(false);
             const audio = event.currentTarget;
@@ -516,6 +534,7 @@ export default function AudioWaveformPlayer({
             setPlaying(false);
           }}
           onError={() => {
+            setLoadingPlayback(false);
             onPlayingChange?.(false);
             setAudioUnavailable(true);
             setPlaying(false);
@@ -570,11 +589,12 @@ export default function AudioWaveformPlayer({
                 handleTogglePlay();
               }
             }}
-            disabled={playDisabled}
-            aria-label={`${playing ? 'Pause' : 'Play'} ${audioLabel}`}
+            disabled={playDisabled || loadingPlayback}
+            aria-busy={loadingPlayback}
+            aria-label={loadingPlayback ? "Loading recording" : `${playing ? 'Pause' : 'Play'} ${audioLabel}`}
             className={`rounded-full text-white flex items-center justify-center shrink-0 transition enabled:cursor-pointer disabled:opacity-50 ${compact ? 'size-9 bg-[#ef945d] hover:bg-[#e5864e]' : 'size-8 bg-[#45d0c7] hover:bg-[#32b9b0]'}`}
           >
-            {playing || timedPlaying ? <Pause className="size-3.5 fill-current" /> : <Play className="size-4 ml-0.5 fill-current" />}
+            {loadingPlayback ? <Loader2 className="size-4 animate-spin" /> : playing || timedPlaying ? <Pause className="size-3.5 fill-current" /> : <Play className="size-4 ml-0.5 fill-current" />}
           </button>
           {compact ? (
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
