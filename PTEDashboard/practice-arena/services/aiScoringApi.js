@@ -46,6 +46,14 @@ export function submitAttemptForScoring(payload) {
   });
 }
 
+export async function fetchSpeakingSampleResponse({ track, taskSlug, questionId }) {
+  const result = await authFetchJson('/api/ai-eval/sample-response', {
+    method: 'POST',
+    body: JSON.stringify({ track, taskSlug, questionId }),
+  });
+  return result.sampleResponse;
+}
+
 /**
  * Requests live IPA + phoneme breakdown for a clicked word inside the AI Score modal.
  */

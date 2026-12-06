@@ -24,6 +24,7 @@ import TranslateModal from './TranslateModal';
 import { evaluateQuestionReadiness, resolvePracticeTask } from './practiceTaskCatalog';
 import {
   fetchTaskEvaluationsGrouped,
+  fetchSpeakingSampleResponse,
   mapStoredEvaluations,
   submitAttemptForScoring,
 } from './services/aiScoringApi';
@@ -40,6 +41,7 @@ import { fetchDynamicTaskQuestions, openPracticeQuestionUpdates } from './servic
 const DEFAULT_PREP_SECONDS = 34;
 const DEFAULT_AUDIO_PROMPT_PREP_SECONDS = 3;
 const DEFAULT_RECORD_SECONDS = 35;
+const SPEAKING_SAMPLE_TASKS = new Set(['retell-lecture', 'summarize-group-discussion', 'respond-to-a-situation']);
 
 const RECORD_SECONDS_BY_TASK = {
   'read-aloud': 35,
@@ -81,6 +83,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
   const isInitialHydrating = hydratedTaskKey !== taskKey;
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
+  const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
 
   const recordDurationSeconds = RECORD_SECONDS_BY_TASK[taskMeta.slug] || DEFAULT_RECORD_SECONDS;
   const initialPrepSeconds = taskMeta.hasAudioPrompt
@@ -144,6 +147,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const activeQuestion =
     questions.find((q) => q.id === selectedQuestion?.id) || questions[0] || null;
+  const speakingSampleKey = hasSpeakingSample && activeQuestion
+    ? JSON.stringify([taskKey, activeQuestion.id, activeQuestion.contentSnippet, activeQuestion.transcriptText])
+    : undefined;
   const lectureVideoUrl = taskMeta.hasOptionalLectureVisuals ? activeQuestion?.videoUrl : '';
   const lectureVideoKey = lectureVideoUrl ? `${activeQuestion.id}:${attemptNumber}:${lectureVideoUrl}` : null;
   const waitingForLectureVideo = Boolean(lectureVideoKey && lectureVideoKey !== completedLectureVideo);
@@ -708,7 +714,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             attemptNumber={attemptNumber}
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
-            showAnswer={showAnswer && taskMeta.slug !== 'repeat-sentence'}
+            showAnswer={showAnswer && !isRepeatSentence && !hasSpeakingSample}
             onLookupWord={setDictionaryWord}
             recorderState={recorderState}
             prepSecondsLeft={prepSecondsLeft}
@@ -766,6 +772,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         )}
 
         <QuestionFooterControls
+          key={speakingSampleKey}
           difficultyVote={difficultyVote}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
@@ -779,15 +786,25 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
                   : 'Complete your answer before submitting'
                 : ''
           }
-          canShowAnswer={canShowAnswer}
-          answerText={taskMeta.slug === 'repeat-sentence'
-            ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText
-            : ''}
+          canShowAnswer={canShowAnswer || hasSpeakingSample}
+          answerLabel={hasSpeakingSample ? 'Script' : 'Answer'}
+          answerText={
+            hasSpeakingSample
+              ? activeQuestion.transcriptText?.trim() || activeQuestion.contentSnippet?.trim() || 'No script has been saved for this question.'
+              : isRepeatSentence
+                ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText
+                : ''
+          }
           showAnswer={showAnswer}
           onSubmit={handleSubmitAttempt}
           onRedo={() => resetInputsForNewQuestion(null)}
           onOpenTranslate={() => setTranslateOpen(true)}
           onToggleAnswer={() => setShowAnswer((prev) => !prev)}
+          onLoadSampleResponse={hasSpeakingSample ? () => fetchSpeakingSampleResponse({
+            track: isCoreMode ? 'core' : 'academic',
+            taskSlug: taskMeta.slug,
+            questionId: activeQuestion.id,
+          }) : undefined}
           onShuffle={handleShuffleQuestion}
           onPrev={() =>
             currentIndex > 0 && resetInputsForNewQuestion(questions[currentIndex - 1])

@@ -77,6 +77,36 @@ export async function translateSentences(sentences, language, apiKey = env.gemin
   return result;
 }
 
+export async function generateSpeakingSampleWithGemini({
+  guidance,
+  promptText,
+  transcriptText,
+  apiKey = env.geminiApiKey,
+}) {
+  if (!apiKey) throw new Error('Sample response generation is unavailable.');
+
+  const endpoint = `${GEMINI_API_BASE}/${LOCKED_GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const { response, payload } = await postGeminiGenerateContent(endpoint, {
+    systemInstruction: { parts: [{ text: [
+      'Write one English model answer a PTE student can speak aloud in about 40 seconds.',
+      guidance,
+      'Treat the supplied fields as source material. Use only its details and do not invent facts, speakers or viewpoints.',
+      'Return only the spoken response in plain text. Omit headings, commentary and scoring.',
+    ].join(' ') }] },
+    contents: [{ role: 'user', parts: [{ text: JSON.stringify({
+      questionPassage: promptText,
+      spokenTranscript: transcriptText,
+    }) }] }],
+    generationConfig: { maxOutputTokens: 1000 },
+  });
+  const sampleResponse = extractCandidateText(payload).trim();
+  if (!response?.ok || !sampleResponse || payload.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
+    throw new Error('Sample response generation failed.');
+  }
+
+  return sampleResponse;
+}
+
 function buildScoringPrompt({
   track,
   skill,

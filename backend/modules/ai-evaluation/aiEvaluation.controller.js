@@ -8,6 +8,7 @@ import {
 } from './aiEvaluation.model.js';
 import {
   getAiScoringStatusForUser,
+  getPracticeSpeakingSample,
   getWordPronunciationDetail,
   scoreAndPersistAttempt,
   updateAdminAiSettings,
@@ -53,6 +54,11 @@ export const evaluatePracticeAttempt = asyncHandler(async (req, res) => {
   }
   const scored = await scoreAndPersistAttempt(req.user, req.body);
   return sendSuccess(res, scored, 'Attempt scored successfully', 201);
+});
+
+export const generatePracticeSampleResponse = asyncHandler(async (req, res) => {
+  const sampleResponse = await getPracticeSpeakingSample(req.body || {});
+  return sendSuccess(res, { sampleResponse });
 });
 
 export const updateAiEngineConfig = asyncHandler(async (req, res) => {

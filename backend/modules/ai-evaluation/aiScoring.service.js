@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
 import { findActivePracticeSpeakingQuestion } from '../question-bank/questionBank.model.js';
@@ -12,6 +13,7 @@ import {
 import {
   analyzeWordPronunciationWithGemini,
   evaluateWithGemini,
+  generateSpeakingSampleWithGemini,
   getGeminiProviderStatus,
 } from './providers/gemini.provider.js';
 import {
@@ -27,6 +29,52 @@ import {
 } from './scorers/speechWordAnalyzer.js';
 
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
+const SAMPLE_RESPONSE_GUIDANCE = new Map([
+  ['retell-lecture', 'Retell the central idea and the key supporting points in your own words.'],
+  ['summarize-group-discussion', 'Summarize the main viewpoints across speakers and any stated outcome.'],
+  ['respond-to-a-situation', 'Speak directly to the person in the scenario. Address the requirements using the appropriate level of formality.'],
+]);
+const sampleResponses = new Map();
+
+export async function getPracticeSpeakingSample({ track, taskSlug, questionId }) {
+  const guidance = SAMPLE_RESPONSE_GUIDANCE.get(taskSlug);
+  if (!guidance || !['academic', 'core'].includes(track) || typeof questionId !== 'string' || !questionId) {
+    throw Object.assign(new Error('Select a supported practice question to get a sample response.'), { statusCode: 400 });
+  }
+
+  const question = await findActivePracticeSpeakingQuestion({ track, taskSlug, questionId });
+  if (!question) {
+    throw Object.assign(new Error('This practice question is no longer available.'), { statusCode: 404 });
+  }
+
+  const promptText = question.promptText?.trim().slice(0, 12000) || '';
+  const savedTranscript = question.transcriptText?.trim().slice(0, 12000) || '';
+  if (!promptText && !savedTranscript) {
+    throw Object.assign(new Error('A passage or script is needed to generate a sample response for this question.'), { statusCode: 422 });
+  }
+  const transcriptText = savedTranscript === promptText ? '' : savedTranscript;
+  const key = createHash('sha256').update(JSON.stringify([taskSlug, promptText, transcriptText])).digest('hex');
+  if (sampleResponses.has(key)) return sampleResponses.get(key);
+
+  const request = (async () => {
+    const config = await getPrivateAiConfig();
+    return generateSpeakingSampleWithGemini({
+      guidance,
+      promptText,
+      transcriptText,
+      apiKey: config?.geminiApiKey?.trim() || undefined,
+    });
+  })().catch(() => {
+    if (sampleResponses.get(key) === request) sampleResponses.delete(key);
+    throw Object.assign(new Error('Could not generate a sample response.'), {
+      statusCode: 503,
+      userMessage: 'The AI sample response is temporarily unavailable. Please try again.',
+    });
+  });
+  sampleResponses.set(key, request);
+  if (sampleResponses.size > 256) sampleResponses.delete(sampleResponses.keys().next().value);
+  return request;
+}
 
 async function resolveRuntimeAiConfig() {
   const privateCfg = await getPrivateAiConfig();
