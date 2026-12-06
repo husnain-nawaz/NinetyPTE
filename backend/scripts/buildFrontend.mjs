@@ -17,8 +17,7 @@ const frontendDistDir = path.join(frontendDir, 'dist');
 const backendPublicDir = path.join(backendDir, 'public');
 
 if (!fs.existsSync(frontendPkgJson)) {
-  console.log('[NinetyPTE Build] Skipping frontend build (frontend/package.json not found).');
-  process.exit(0);
+  throw new Error('frontend/package.json is missing. Deploy from the NinetyPTE repository root so the build includes both frontend and backend.');
 }
 
 const childEnv = {
@@ -44,8 +43,10 @@ execSync(`${npmBin} run build`, {
   stdio: 'inherit',
 });
 
-if (fs.existsSync(path.join(frontendDistDir, 'index.html'))) {
-  fs.rmSync(backendPublicDir, { recursive: true, force: true });
-  fs.cpSync(frontendDistDir, backendPublicDir, { recursive: true });
-  console.log('[NinetyPTE Build] Synced frontend/dist -> backend/public successfully.');
+if (!fs.existsSync(path.join(frontendDistDir, 'index.html'))) {
+  throw new Error('Vite did not produce frontend/dist/index.html. The frontend cannot be deployed.');
 }
+
+fs.rmSync(backendPublicDir, { recursive: true, force: true });
+fs.cpSync(frontendDistDir, backendPublicDir, { recursive: true });
+console.log('[NinetyPTE Build] Synced frontend/dist -> backend/public successfully.');

@@ -15,6 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_CANDIDATE_DIRS = [
   path.resolve(__dirname, 'public'),
   path.resolve(__dirname, '../frontend/dist'),
+  path.resolve(__dirname, '../dist'),
   path.resolve(process.cwd(), 'frontend/dist'),
   path.resolve(process.cwd(), 'backend/public'),
   path.resolve(process.cwd(), 'dist'),
@@ -125,7 +126,7 @@ app.get('*', (req, res, next) => {
   if (resolved) {
     return res.sendFile(path.join(resolved.dir, 'index.html'));
   }
-  if (req.path === '/') {
+  if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || /^\/(?:dashboard|super-dashboard)(?:\/|$)/i.test(req.path)) {
     return res.status(503).json({
       success: false,
       message: 'Frontend build (dist/index.html) not found. Run "npm run build" to generate the UI bundle.',
