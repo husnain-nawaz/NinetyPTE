@@ -1,6 +1,7 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
 import { dropdownQuestionError, passageBlankIds, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
+import { MCQ_OPTION_IDS, mcqOptionsError } from '../../backend/modules/question-bank/mcqOptions.js';
 import {
   getEssayDisplayTitle,
   getEssayQuestionText,
@@ -46,12 +47,7 @@ const AI_VOICE_AGENTS = [
   { id: 'male-in', label: 'Male (IN) — Prabhat' },
 ];
 
-const DEFAULT_MCQ = [
-  { id: 'A', label: '', correct: true },
-  { id: 'B', label: '', correct: false },
-  { id: 'C', label: '', correct: false },
-  { id: 'D', label: '', correct: false },
-];
+const DEFAULT_MCQ = MCQ_OPTION_IDS.slice(0, 4).map(id => ({ id, label: '', correct: false }));
 
 const DEFAULT_REORDER = [
   { id: 'A', correctOrder: 1, text: '' },
@@ -211,6 +207,17 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const isDescribeImage = skill === 'speaking' && taskSlug === 'describe-image';
   const isWriteEssay = isWriteEssayTask(skill, taskSlug);
   const isDropdown = taskMeta?.editorMode === 'blanks-dropdown';
+  const singleChoice = taskMeta.editorMode === 'mcq-single';
+  const isChoiceTask = singleChoice || taskMeta.editorMode === 'mcq-multi';
+  const filledOptions = form.mcqOptions.filter(option => option.label.trim());
+  const addChoice = () => setForm(prev => {
+    const id = MCQ_OPTION_IDS.find(letter => !prev.mcqOptions.some(option => option.id === letter));
+    if (!id || prev.mcqOptions.length >= MCQ_OPTION_IDS.length) return prev;
+    const options = [...prev.mcqOptions];
+    const nextIndex = options.findIndex(option => option.id > id);
+    options.splice(nextIndex === -1 ? options.length : nextIndex, 0, { id, label: '', correct: false });
+    return { ...prev, mcqOptions: options };
+  });
   const blankIds = isDropdown ? [...new Set(passageBlankIds(form.promptText))] : [];
   let nextBlankId = 1;
   while (blankIds.includes(String(nextBlankId)) || Object.hasOwn(form.dropdownDrafts, nextBlankId)) nextBlankId++;
@@ -351,13 +358,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       taskMeta.supportsAudio && (voiceAgentOverride || (form.audioMode === 'ai-agent' && form.voiceAgent))
         ? { voiceAgent: voiceAgentOverride || form.voiceAgent }
         : {};
-    if (mode === 'mcq-single' || mode === 'mcq-multi') {
-      const cleaned = form.mcqOptions.filter((opt) => opt.label.trim());
-      return cleaned.length
-        ? { ...voiceMeta, mcqOptions: cleaned, sampleAnswer: form.sampleAnswer || undefined }
-        : Object.keys(voiceMeta).length
-          ? voiceMeta
-          : null;
+    if (isChoiceTask) {
+      return { ...voiceMeta, mcqOptions: filledOptions, sampleAnswer: form.sampleAnswer || undefined };
     }
     if (mode === 'reorder') {
       const cleaned = form.reorderParagraphs.filter((r) => r.text.trim());
@@ -459,10 +461,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       return;
     }
 
-    if (taskMeta.editorMode === 'mcq-single' || taskMeta.editorMode === 'mcq-multi') {
-      const filledOpts = form.mcqOptions.filter((opt) => opt.label.trim());
-      if (filledOpts.length < 2 || !filledOpts.some((opt) => opt.correct)) {
-        setErrorMessage('Please provide at least 2 answer options and mark at least 1 correct answer.');
+    if (isChoiceTask) {
+      const issue = mcqOptionsError(filledOptions, singleChoice);
+      if (issue) {
+        setErrorMessage(issue);
         return;
       }
     }
@@ -1111,51 +1113,66 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         })}
 
         {/* Task-Specific Structured Answer Keys */}
-        {(taskMeta.editorMode === 'mcq-single' || taskMeta.editorMode === 'mcq-multi') && (
-          <div className="space-y-2">
-            <label className={labelClass}>
-              Answer Options ({taskMeta.editorMode === 'mcq-single' ? 'Select 1 correct' : 'Check all correct'})
-            </label>
+        {isChoiceTask && (
+          <fieldset className="min-w-0 space-y-2">
+            <legend className={labelClass}>
+              Answer Options ({singleChoice ? 'Select one correct answer' : 'Check all correct answers'})
+            </legend>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {form.mcqOptions.map((opt, idx) => (
+              {form.mcqOptions.map(opt => (
                 <div key={opt.id} className="flex items-center gap-2">
                   <input
-                    type={taskMeta.editorMode === 'mcq-single' ? 'radio' : 'checkbox'}
+                    type={singleChoice ? 'radio' : 'checkbox'}
                     name="sa-mcq-correct"
                     checked={Boolean(opt.correct)}
-                    onChange={() =>
+                    aria-label={`Mark option ${opt.id} as correct`}
+                    onChange={event => {
+                      const correct = event.target.checked;
                       setForm((prev) => ({
                         ...prev,
-                        mcqOptions: prev.mcqOptions.map((item, i) =>
-                          taskMeta.editorMode === 'mcq-single'
-                            ? { ...item, correct: i === idx }
-                            : i === idx
-                              ? { ...item, correct: !item.correct }
-                              : item
+                        mcqOptions: prev.mcqOptions.map(item =>
+                          item.id === opt.id ? { ...item, correct } : singleChoice ? { ...item, correct: false } : item
                         ),
-                      }))
-                    }
-                    title={`Mark option ${opt.id} as correct`}
+                      }));
+                    }}
                   />
-                  <span className="text-xs font-black w-5">{opt.id}.</span>
+                  <span className="w-5 shrink-0 text-xs font-black">{opt.id}.</span>
                   <input
                     type="text"
+                    aria-label={`Option ${opt.id} text`}
                     value={opt.label}
                     onChange={(e) =>
                       setForm((prev) => ({
                         ...prev,
-                        mcqOptions: prev.mcqOptions.map((item, i) =>
-                          i === idx ? { ...item, label: e.target.value } : item
+                        mcqOptions: prev.mcqOptions.map(item =>
+                          item.id === opt.id ? { ...item, label: e.target.value } : item
                         ),
                       }))
                     }
                     placeholder={`Option ${opt.id} text`}
-                    className={inputClass}
+                    className={`${inputClass} min-w-0`}
                   />
+                  <button type="button" aria-label={`Remove option ${opt.id}`}
+                    disabled={form.mcqOptions.length <= 2}
+                    onClick={() => setForm(prev => prev.mcqOptions.length <= 2 ? prev : {
+                      ...prev,
+                      mcqOptions: prev.mcqOptions.filter(item => item.id !== opt.id),
+                    })}
+                    className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-default disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-rose-950">
+                    <Trash2 aria-hidden="true" className="size-4" />
+                  </button>
                 </div>
               ))}
             </div>
-          </div>
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={addChoice} disabled={form.mcqOptions.length >= MCQ_OPTION_IDS.length}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500 px-3 py-2 text-xs font-bold text-cyan-700 hover:bg-cyan-50 disabled:cursor-default disabled:opacity-50 dark:text-cyan-300 dark:hover:bg-cyan-950">
+                <Plus aria-hidden="true" className="size-4" />
+                Add option
+              </button>
+              <span className="text-xs text-slate-500 dark:text-zinc-400">{form.mcqOptions.length}/{MCQ_OPTION_IDS.length} options</span>
+            </div>
+          </fieldset>
         )}
 
         {taskMeta.editorMode === 'reorder' && (

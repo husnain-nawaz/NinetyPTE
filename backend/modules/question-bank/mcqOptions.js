@@ -1,0 +1,16 @@
+export const MCQ_OPTION_IDS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+export function mcqOptionsError(options, singleChoice) {
+  if (!Array.isArray(options) || options.length < 2 || options.length > MCQ_OPTION_IDS.length) {
+    return `Enter between 2 and ${MCQ_OPTION_IDS.length} answer options.`;
+  }
+  if (options.some(option => typeof option?.id !== 'string' || !option.id.trim() ||
+    typeof option.label !== 'string' || !option.label.trim() || typeof option.correct !== 'boolean')) {
+    return 'Provide text and a correct answer setting for each option.';
+  }
+  if (new Set(options.map(option => option.id)).size !== options.length) return 'Each option needs a unique label letter.';
+  const correctCount = options.filter(option => option.correct).length;
+  if (singleChoice && correctCount !== 1) return 'Select one correct answer.';
+  if (!singleChoice && !correctCount) return 'Check at least one correct answer.';
+  return '';
+}

@@ -11,6 +11,7 @@ import {
 } from './questionBank.model.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
+import { mcqOptionsError } from './mcqOptions.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from './essaySamples.js';
 import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
@@ -124,6 +125,13 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   }
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
+  }
+  const isMultipleChoice = ['reading', 'listening'].includes(skill) &&
+    ['multiple-choice-single', 'multiple-choice-multiple'].includes(taskSlug);
+  const isListeningChoice = skill === 'listening' && ['highlight-correct-summary', 'select-missing-word'].includes(taskSlug);
+  if (isMultipleChoice || isListeningChoice) {
+    const issue = mcqOptionsError(req.body.modelAnswer?.mcqOptions, taskSlug !== 'multiple-choice-multiple');
+    if (issue) return sendError(res, issue, 400);
   }
   if (skill === 'reading' && taskSlug === DROPDOWN_TASK) {
     const doc = normalizePassageDocument(req.body.promptDocument);
