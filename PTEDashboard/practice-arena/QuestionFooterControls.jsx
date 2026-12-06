@@ -51,7 +51,7 @@ export default function QuestionFooterControls({
   const scriptPanelId = useId();
   const [jumpMenuOpen, setJumpMenuOpen] = useState(false);
   const [headsetHelpOpen, setHeadsetHelpOpen] = useState(false);
-  const [openPanel, setOpenPanel] = useState(null);
+  const [openPanel, setOpenPanel] = useState(() => essaySamples?.length ? 'sample' : null);
   const [sampleResponse, setSampleResponse] = useState('');
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleError, setSampleError] = useState('');
@@ -140,6 +140,7 @@ export default function QuestionFooterControls({
             type="button"
             onClick={() => {
               setOpenPanel(null);
+              setEssayIndex(0);
               onRedo();
             }}
             className={`${ACTION_BUTTON_CLASS} border-slate-500 bg-white text-slate-700 hover:bg-slate-50`}
@@ -207,9 +208,10 @@ export default function QuestionFooterControls({
           <button
             type="button"
             onClick={onShuffle}
+            disabled={totalCount <= 1}
             title="Shuffle random question"
             aria-label="Jump to random question"
-            className="w-8 h-8 rounded-full bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 text-white flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-full bg-slate-300 dark:bg-zinc-700 enabled:hover:bg-slate-400 dark:enabled:hover:bg-zinc-600 text-white flex items-center justify-center transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Shuffle className="w-3.5 h-3.5" />
           </button>
@@ -302,12 +304,15 @@ export default function QuestionFooterControls({
       )}
 
       {sampleOpen && essaySamples && (
-        <section id="practice-sample-response" aria-labelledby="practice-sample-response-title"
-          className="overflow-hidden rounded-2xl border border-teal-400 bg-white text-slate-900">
-          <header className="flex flex-wrap items-center justify-center gap-3 border-b border-teal-300 px-4 py-3">
-            <h2 id="practice-sample-response-title" className="flex-1 text-center text-lg font-semibold">Sample Response</h2>
+        <section
+          id="practice-sample-response"
+          aria-labelledby="practice-sample-response-title"
+          className="overflow-hidden rounded-2xl border border-teal-300 bg-white text-slate-900"
+        >
+          <header className="grid items-center gap-2 border-b border-teal-200 bg-teal-50/60 px-4 py-3 sm:grid-cols-[1fr_auto_1fr]">
+            <h2 id="practice-sample-response-title" className="text-center text-lg font-semibold sm:col-start-2">Sample Response</h2>
             {essaySamples.length > 0 && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center gap-2 sm:justify-self-end">
                 <button type="button" aria-label="Previous sample" disabled={activeEssayIndex === 0}
                   className="rounded-full bg-teal-600 p-2 text-white disabled:bg-slate-400"
                   onClick={() => setEssayIndex(activeEssayIndex - 1)}><ChevronLeft className="size-4" /></button>
@@ -318,7 +323,7 @@ export default function QuestionFooterControls({
               </div>
             )}
           </header>
-          <p key={activeEssayIndex} tabIndex={0} className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words px-4 py-5 leading-relaxed sm:px-6">
+          <p key={activeEssayIndex} tabIndex={0} className="max-h-[28rem] overflow-y-auto whitespace-pre-wrap break-words px-4 py-5 leading-7 [scrollbar-color:#5cbab5_transparent] sm:px-6">
             {essaySamples[activeEssayIndex] || 'No sample responses have been added for this essay yet.'}
           </p>
         </section>

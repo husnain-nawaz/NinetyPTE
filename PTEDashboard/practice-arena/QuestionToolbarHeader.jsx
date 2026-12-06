@@ -28,6 +28,8 @@ const BOOKMARK_COLORS = [
 export default function QuestionToolbarHeader({
   taskMeta,
   activeQuestion,
+  questionTitle = activeQuestion.title,
+  showDifficulty = taskMeta.skill !== 'speaking',
   isCoreMode,
   noiseEnabled,
   onOpenMicModal,
@@ -111,15 +113,15 @@ export default function QuestionToolbarHeader({
 
       {/* Row 3: Teal Question Title Bar */}
       <div className="rounded-xl bg-[#1db3a8] text-white px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 relative shadow-2xs">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="text-xs sm:text-sm font-bold tracking-tight">
-            #{activeQuestion.id} | {activeQuestion.title}
+        <div className="flex min-w-0 flex-[1_1_14rem] flex-wrap items-center gap-2">
+          <span title={questionTitle || undefined} className="min-w-0 truncate text-xs font-bold tracking-tight sm:text-sm">
+            #{activeQuestion.id}{questionTitle && ` | ${questionTitle}`}
           </span>
-          {taskMeta.skill !== 'speaking' && <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />}
+          {showDifficulty && <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-          <button
+          {onOpenMicModal && <button
             type="button"
             onClick={onOpenMicModal}
             title="Choose a microphone"
@@ -127,9 +129,9 @@ export default function QuestionToolbarHeader({
             className="w-7 h-7 rounded-full border border-white/50 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
           >
             <Mic className="w-3.5 h-3.5" />
-          </button>
+          </button>}
 
-          <button
+          {onOpenNoiseModal && <button
             type="button"
             onClick={onOpenNoiseModal}
             title="Exam Centre Noise settings"
@@ -138,7 +140,7 @@ export default function QuestionToolbarHeader({
           >
             <Volume2 className="w-3.5 h-3.5" />
             <span className="text-[10px] font-extrabold">{noiseEnabled ? 'On' : 'Off'}</span>
-          </button>
+          </button>}
 
           {taskMeta.slug !== 'describe-image' && (
             <button

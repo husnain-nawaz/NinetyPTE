@@ -52,6 +52,7 @@ export default function TaskResponseInputs({
   restrictionReason = '',
 }) {
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
+  const isWriting = taskMeta.skill === 'writing';
   const isWriteEssay = taskMeta.slug === 'write-essay';
   const editorRef = useRef(null);
   const [clipboardMessage, setClipboardMessage] = useState('');
@@ -118,9 +119,19 @@ export default function TaskResponseInputs({
   const bodyTextClass = darkMode
     ? 'text-sm sm:text-[15px] leading-relaxed text-zinc-100'
     : 'text-sm sm:text-[15px] leading-relaxed text-slate-700';
+  const writingFieldClass = `w-full rounded-xl border p-4 text-base leading-7 ${darkMode
+    ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-100'
+    : 'border-teal-400/70 bg-white text-slate-800'}`;
+  const questionPassage = (
+    <QuestionPassage
+      text={activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
+      document={activeQuestion.promptDocument}
+      className={isWriting ? undefined : bodyTextClass}
+    />
+  );
 
   return (
-    <div className={cardShellClass}>
+    <div className={isWriting ? 'space-y-3.5' : cardShellClass}>
       {!isQuestionReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
           <Lock className="size-4 shrink-0" />
@@ -139,20 +150,19 @@ export default function TaskResponseInputs({
         />
       )}
 
-      <fieldset disabled={!isQuestionReady} className={!isQuestionReady ? 'opacity-50 pointer-events-none select-none space-y-5' : 'space-y-5'}>
+      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${isWriting ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
       {isWriteEssay && (
         <div className="flex items-center justify-between text-sm font-semibold">
           <EssayTimeRemaining key={`${activeQuestion.id}:${attemptNumber}`} writingStartedAtRef={writingStartedAtRef} />
           <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
         </div>
       )}
-      {(!taskMeta.hasAudioPrompt || showAnswer) && (
-        <QuestionPassage
-          text={activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
-          document={activeQuestion.promptDocument}
-          className={isWriteEssay ? `${bodyTextClass} rounded-xl border border-cyan-500 p-4` : bodyTextClass}
-        />
-      )}
+      {(!taskMeta.hasAudioPrompt || showAnswer) && (isWriting ? (
+        <div role="region" aria-label="Question prompt" tabIndex={0}
+          className={`${writingFieldClass} min-h-24 max-h-96 resize-y overflow-auto`}>
+          {questionPassage}
+        </div>
+      ) : questionPassage)}
 
       {taskMeta.hasDropdownBlanks ? (
         <div className={`${wellBoxClass} flex flex-wrap items-center gap-2 text-xs sm:text-sm ${darkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
@@ -430,6 +440,7 @@ export default function TaskResponseInputs({
           <textarea
             ref={editorRef}
             rows={isWriteEssay ? 8 : 5}
+            aria-label="Your response"
             value={responseText}
             onChange={(e) => onChangeResponseText(e.target.value)}
             placeholder={
@@ -438,7 +449,9 @@ export default function TaskResponseInputs({
                 ? 'Type your summary here...'
                 : `Enter your ${taskMeta.title} response here...`)
             }
-            className={`w-full rounded-xl border p-4 text-xs sm:text-sm focus:outline-none focus:border-[#00b4c6] ${
+            className={isWriting
+              ? `${writingFieldClass} block min-h-32 resize-y focus-visible:outline-2 focus-visible:outline-teal-600`
+              : `w-full rounded-xl border p-4 text-xs sm:text-sm focus:outline-none focus:border-[#00b4c6] ${
               darkMode
                 ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-100 placeholder:text-zinc-500'
                 : 'border-slate-200 bg-white text-slate-800'
@@ -460,7 +473,7 @@ export default function TaskResponseInputs({
                 ))}
               </div>
 
-              <span className={`text-xs font-semibold ${darkMode ? 'text-zinc-300' : 'text-slate-500'}`}>
+              <span className={`text-sm font-semibold tabular-nums ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
                 Word Count: {responseText.trim() ? responseText.trim().split(/\s+/).length : 0}
               </span>
               {clipboardMessage && <p role="status" className="w-full text-sm">{clipboardMessage}</p>}

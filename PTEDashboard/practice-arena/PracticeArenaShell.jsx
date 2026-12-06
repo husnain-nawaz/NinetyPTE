@@ -7,6 +7,7 @@ import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
 import BottomCommunityTabs, { buildModalPayload } from './BottomCommunityTabs';
 import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
+import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
@@ -668,8 +669,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const handleShuffleQuestion = () => {
     if (questions.length <= 1) return;
-    const randIdx = (currentIndex + 3) % questions.length;
-    resetInputsForNewQuestion(questions[randIdx]);
+    const offset = 1 + Math.floor(Math.random() * (questions.length - 1));
+    resetInputsForNewQuestion(questions[(currentIndex + offset) % questions.length]);
   };
 
   const canShowAnswer =
@@ -727,10 +728,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         <QuestionToolbarHeader
           taskMeta={taskMeta}
           activeQuestion={activeQuestion}
+          questionTitle={isWriteEssay ? getEssayDisplayTitle(activeQuestion.title, activeQuestion.contentSnippet) : activeQuestion.title}
+          showDifficulty={isWriteEssay ? false : undefined}
           isCoreMode={isCoreMode}
           noiseEnabled={noiseConfig.enabled}
-          onOpenMicModal={() => setMicModalOpen(true)}
-          onOpenNoiseModal={() => setNoiseModalOpen(true)}
+          onOpenMicModal={isWriteEssay ? undefined : () => setMicModalOpen(true)}
+          onOpenNoiseModal={isWriteEssay ? undefined : () => setNoiseModalOpen(true)}
           onOpenDictionary={() => setDictionaryWord('')}
           onOpenNoteModal={() => setNoteModalOpen(true)}
           onSelectBookmarkColor={handleToggleBookmark}
@@ -803,7 +806,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         )}
 
         <QuestionFooterControls
-          key={isWriteEssay ? `${taskKey}:${activeQuestion.id}:${attemptNumber}` : speakingSampleKey}
+          key={isWriteEssay ? `${taskKey}:${activeQuestion.id}` : speakingSampleKey}
           essaySamples={isWriteEssay ? getEssaySamples(activeQuestion.modelAnswer?.sampleResponses) : undefined}
           onOpenPracticeHistory={isWriteEssay ? () => {
             setActiveBottomTab('my-score');

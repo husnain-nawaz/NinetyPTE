@@ -1,6 +1,11 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
-import { getEssayQuestionText, isWriteEssayTask } from '../../backend/modules/question-bank/essayQuestion.js';
+import {
+  getEssayDisplayTitle,
+  getEssayQuestionText,
+  getEssayTitleFromQuestion,
+  isWriteEssayTask,
+} from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from '../../backend/modules/question-bank/essaySamples.js';
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -494,9 +499,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         publishToBoth,
         skill,
         taskSlug,
-        title: isWriteEssay
-          ? Array.from(promptText.replace(/\s+/g, ' ')).slice(0, 255).join('').trimEnd()
-          : form.title.trim(),
+        title: form.title.trim() || getEssayTitleFromQuestion(promptText),
         promptText: promptText ? (isWriteEssay ? promptText : form.promptText) : null,
         promptDocument: promptText ? form.promptDocument : null,
         transcriptText: isSituation ? form.promptText : form.transcriptText.trim() ? form.transcriptText : null,
@@ -529,6 +532,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const handleEditItem = (item) => {
     setPassageEditorRevision((revision) => revision + 1);
     const ma = item.modelAnswer || {};
+    const essayQuestion = isWriteEssay ? getEssayQuestionText(item) : '';
     const answersList =
       ma.answers || ma.dragDropWordBank?.answers || ma.typedBlanksAnswers || [];
     const extrasList = (ma.dragDropWordBank?.choices || []).filter((c) => !answersList.includes(c));
@@ -538,11 +542,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       track: item.track || track,
       tracks: item.tracks || [item.track || track],
       isActive: item.isActive !== false,
-      title: item.title || '',
+      title: isWriteEssay ? getEssayDisplayTitle(item.title, essayQuestion) : item.title || '',
       difficulty: item.difficulty ?? '',
       isPrediction: Boolean(item.isPrediction),
       predictionMonth: item.predictionMonth || 'Dec 2026',
-      promptText: isWriteEssay ? getEssayQuestionText(item) : item.promptText || (isSituation ? item.transcriptText : '') || '',
+      promptText: isWriteEssay ? essayQuestion : item.promptText || (isSituation ? item.transcriptText : '') || '',
       promptDocument: item.promptDocument || null,
       transcriptText: item.transcriptText || '',
       audioUrl: item.audioUrl || '',
@@ -705,8 +709,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         </div>
 
         <div className={`grid grid-cols-1 gap-3 sm:grid-cols-4 ${isDescribeImage ? 'lg:grid-cols-5' : ''}`}>
-          {isWriteEssay ? (
-            <div className="sm:col-span-2">
+          {isWriteEssay && (
+            <div className="sm:col-span-full">
               <label htmlFor="qb-essay-question" className={labelClass}>Essay Question *</label>
               <textarea
                 id="qb-essay-question"
@@ -718,20 +722,22 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 required
               />
             </div>
-          ) : (
-            <div className="sm:col-span-2">
-              <label htmlFor="qb-question-title" className={labelClass}>Question Title *</label>
-              <input
-                id="qb-question-title"
-                type="text"
-                value={form.title}
-                onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                placeholder={`e.g. Solar Microgrids (${taskMeta.code})`}
-                className={inputClass}
-                required
-              />
-            </div>
           )}
+          <div className="sm:col-span-2">
+            <label htmlFor="qb-question-title" className={labelClass}>
+              {isWriteEssay ? 'Display Title (optional)' : 'Question Title *'}
+            </label>
+            <input
+              id="qb-question-title"
+              type="text"
+              value={form.title}
+              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+              placeholder={isWriteEssay ? 'e.g. Air Pollution' : `e.g. Solar Microgrids (${taskMeta.code})`}
+              className={inputClass}
+              maxLength={isWriteEssay ? 255 : undefined}
+              required={!isWriteEssay}
+            />
+          </div>
 
           <div>
             <label htmlFor="qb-difficulty" className={labelClass}>Difficulty</label>
