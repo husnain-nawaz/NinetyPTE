@@ -13,6 +13,7 @@ import {
   speakScoreWord,
   stopPronunciation,
 } from '../../practice-arena/services/pronunciation';
+import QuestionScriptButton from '../QuestionScriptButton';
 import AudioWaveformPlayer from './AudioWaveformPlayer';
 
 function ScoreRingCard({ label, score, max = 90, accentClass, ringColor, wideLabel }) {
@@ -163,9 +164,7 @@ function LectureQuestionDetails({ audioUrl, imageUrl, videoUrl, questionText, ti
           className="mx-auto max-h-80 max-w-full rounded-lg object-contain"
         />
       )}
-      {questionText && (
-        <p className="whitespace-pre-wrap break-words text-sm">{pronounceableWords(questionText)}</p>
-      )}
+      {questionText && <QuestionScriptButton script={questionText} renderScript={pronounceableWords} />}
     </div>
   );
 }

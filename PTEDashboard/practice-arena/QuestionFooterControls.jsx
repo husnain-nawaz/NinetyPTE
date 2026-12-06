@@ -8,6 +8,7 @@ import {
   Shuffle,
   Sparkles,
 } from 'lucide-react';
+import QuestionScriptButton from '../shared/QuestionScriptButton';
 
 const DIFFICULTY_OPTIONS = [
   { id: 'Easy', activeClass: 'border-emerald-300 bg-emerald-50 text-emerald-700', dotClass: 'bg-emerald-500' },
@@ -26,8 +27,8 @@ export default function QuestionFooterControls({
   submitDisabled = false,
   submitTitle = '',
   canShowAnswer,
-  answerLabel = 'Answer',
   answerText,
+  scriptText,
   showAnswer,
   onSubmit,
   onRedo,
@@ -49,13 +50,9 @@ export default function QuestionFooterControls({
   const [sampleError, setSampleError] = useState('');
 
   const pageChoices = Array.from({ length: Math.min(totalCount, 20) }, (_, idx) => idx);
-  const scriptButtonClasses = showAnswer ? 'bg-orange-50' : 'bg-white hover:bg-orange-50';
   const answerButtonClasses = showAnswer
     ? 'bg-[#48ce60] text-white'
     : 'bg-white text-green-700 hover:bg-green-50';
-  const referenceButtonClasses = onLoadSampleResponse
-    ? `border-[#f2be96] text-xs font-semibold text-[#e6843c] ${scriptButtonClasses}`
-    : `border-[#48ce60] text-sm font-bold ${answerButtonClasses}`;
 
   const loadSample = async () => {
     setSampleLoading(true);
@@ -137,11 +134,12 @@ export default function QuestionFooterControls({
               onClick={onToggleAnswer}
               aria-expanded={showAnswer}
               aria-controls={answerText && showAnswer ? 'practice-answer' : undefined}
-              className={`rounded-full border px-5 py-1.5 transition cursor-pointer ${referenceButtonClasses}`}
+              className={`rounded-full border border-[#48ce60] px-5 py-1.5 text-sm font-bold transition cursor-pointer ${answerButtonClasses}`}
             >
-              {answerLabel}
+              Answer
             </button>
           )}
+          {scriptText !== undefined && <QuestionScriptButton script={scriptText} />}
           <button
             type="button"
             onClick={onOpenTranslate}
@@ -233,7 +231,7 @@ export default function QuestionFooterControls({
       {showAnswer && answerText && (
         <section id="practice-answer" aria-labelledby="practice-answer-title" className="rounded-2xl bg-white text-slate-900">
           <h2 id="practice-answer-title" className="rounded-t-2xl border border-[#45d0d2] py-1.5 text-center text-base font-semibold">
-            {answerLabel}
+            Answer
           </h2>
           <p className="whitespace-pre-wrap break-words rounded-b-2xl border border-t-0 border-neutral-200 px-4 py-5 text-base leading-relaxed sm:px-6">
             {answerText}

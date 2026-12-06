@@ -786,15 +786,15 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
                   : 'Complete your answer before submitting'
                 : ''
           }
-          canShowAnswer={canShowAnswer || hasSpeakingSample}
-          answerLabel={hasSpeakingSample ? 'Script' : 'Answer'}
-          answerText={
+          canShowAnswer={canShowAnswer && !hasSpeakingSample}
+          scriptText={
             hasSpeakingSample
-              ? activeQuestion.transcriptText?.trim() || activeQuestion.contentSnippet?.trim() || 'No script has been saved for this question.'
-              : isRepeatSentence
-                ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText
-                : ''
+              ? activeQuestion.transcriptText?.trim() || activeQuestion.contentSnippet?.trim() || ''
+              : undefined
           }
+          answerText={isRepeatSentence
+            ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText
+            : ''}
           showAnswer={showAnswer}
           onSubmit={handleSubmitAttempt}
           onRedo={() => resetInputsForNewQuestion(null)}
