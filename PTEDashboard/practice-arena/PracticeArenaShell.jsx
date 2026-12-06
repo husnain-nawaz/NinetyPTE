@@ -135,6 +135,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [myScoresByQuestion, setMyScoresByQuestion] = useState({});
   const historyResetRef = useRef(false);
   const submitTimerRef = useRef(null);
+  const writingStartedAtRef = useRef(null);
   const voiceRecorderRef = useRef(null);
   const pendingCaptureRef = useRef(null);
   const startRecordingRef = useRef(null);
@@ -173,6 +174,15 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     () => evaluateQuestionReadiness(taskMeta, activeQuestion),
     [taskMeta, activeQuestion]
   );
+
+  useEffect(() => {
+    if (taskMeta.skill === 'writing' && !drawerOpen && !isInitialHydrating && questionReadiness.ready) {
+      const attemptKey = `${activeQuestion?.id}:${attemptNumber}`;
+      if (writingStartedAtRef.current?.attemptKey !== attemptKey) {
+        writingStartedAtRef.current = { attemptKey, time: performance.now() };
+      }
+    }
+  }, [taskMeta.skill, drawerOpen, isInitialHydrating, questionReadiness.ready, activeQuestion?.id, attemptNumber]);
 
   const hasStudentResponse = useMemo(() => {
     if (!questionReadiness.ready) return false;
@@ -368,6 +378,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const resetInputsForNewQuestion = (targetQuestion) => {
     const nextQ = targetQuestion || activeQuestion;
     const isRedo = !targetQuestion;
+    writingStartedAtRef.current = null;
     setAttemptNumber(number => isRedo ? number + 1 : 0);
     voiceRecorderRef.current?.abort();
     voiceRecorderRef.current = null;
@@ -508,6 +519,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     setIsSubmitting(true);
     setActiveBottomTab('my-score');
 
+    const writingTime = writingStartedAtRef.current?.time;
+    const writingDuration = writingTime == null ? null : Math.round((performance.now() - writingTime) / 1000);
     let latestAudio = recordedAudioData;
     if (taskMeta.skill === 'speaking') {
       const capture = pendingCaptureRef.current ||
@@ -553,7 +566,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           highlightedWords,
           audioBase64: latestAudio?.audioBase64 || '',
           audioMimeType: String(latestAudio?.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm',
-          durationSeconds: Math.max(latestAudio?.exactDurationSec || latestAudio?.durationSeconds || recordElapsed || 0, 0),
+          durationSeconds: taskMeta.skill === 'writing'
+            ? writingDuration
+            : Math.max(latestAudio?.exactDurationSec || latestAudio?.durationSeconds || recordElapsed || 0, 0),
           isSilent: Boolean(latestAudio?.isSilent),
           waveformBars: latestAudio?.waveformBars || null,
         },
@@ -575,6 +590,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         grammar: scored.grammarScore,
         spelling: scored.spellingScore,
         vocabulary: scored.vocabularyScore,
+        writing: scored.breakdown?.writing,
+        writtenSummary: scored.breakdown?.writtenSummary,
         feedbackSummary: scored.feedbackSummary,
         modelVersion: scored.modelVersion,
         detectedTranscript: scored.breakdown?.detectedTranscript || null,

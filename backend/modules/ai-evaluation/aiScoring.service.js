@@ -16,6 +16,7 @@ import {
   evaluateWithGemini,
   generateSpeakingSampleWithGemini,
   getGeminiProviderStatus,
+  getWrittenSummaryTraits,
 } from './providers/gemini.provider.js';
 import {
   evaluateObjectiveAttempt,
@@ -150,6 +151,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const skill = String(body.skill || 'speaking').toLowerCase();
   const taskSlug = String(body.taskSlug || 'read-aloud').toLowerCase();
   const sourceType = body.sourceType === 'mock' ? 'mock' : 'practice';
+  const isPracticeWriting = sourceType === 'practice' && skill === 'writing';
+  const scoreWrittenSummary = isPracticeWriting && taskSlug === 'summarize-written-text';
   const submittedQuestionId = String(body.questionId || body.sourceRefId || '');
   const usesQuestionBank = sourceType === 'practice' && skill === 'speaking';
   const question = usesQuestionBank
@@ -181,7 +184,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const modelAnswer = question?.modelAnswer || body.modelAnswer || {};
   const acceptedAnswers = taskSlug === 'answer-short-question' ? extractAcceptedShortAnswers(modelAnswer) : [];
   const response = body.response || {};
-  const responseText = question ? '' : response.responseText;
+  const responseText = question ? '' : String(response.responseText ?? '');
 
   let evaluated = null;
   let storedVoice = null;
@@ -268,6 +271,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         audioBase64: response.audioBase64,
         audioMimeType: response.audioMimeType,
         durationSeconds: response.durationSeconds,
+        scoreWrittenSummary,
         apiKeyOverride: activeRuntimeCfg.apiKey,
         modelOverride: activeRuntimeCfg.model,
       });
@@ -320,6 +324,23 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         coverageRatio,
         durationSeconds: Math.max(0, Math.round(Number(response.durationSeconds) || 0)),
         waveformBars: Array.isArray(response.waveformBars) ? response.waveformBars.slice(0, 4096) : null,
+      };
+    }
+  }
+
+  if (isPracticeWriting) {
+    const duration = response.durationSeconds;
+    const durationSeconds = Number.isFinite(duration) && duration >= 0 ? Math.round(duration) : null;
+    const wordCount = responseText.trim() ? responseText.trim().split(/\s+/).length : 0;
+    evaluated.breakdown = {
+      ...evaluated.breakdown,
+      writing: { responseText, questionText: promptText, wordCount, durationSeconds },
+    };
+    if (scoreWrittenSummary && !evaluated.breakdown.writtenSummary) {
+      evaluated.overallScore = 0;
+      evaluated.breakdown.writtenSummary = {
+        readingScore: 0,
+        traits: getWrittenSummaryTraits(track).map(({ label, max }) => ({ label, max, score: 0 })),
       };
     }
   }

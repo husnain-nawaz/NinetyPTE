@@ -14,9 +14,10 @@ import {
   stopPronunciation,
 } from '../../practice-arena/services/pronunciation';
 import QuestionScriptPanel, { QuestionScriptButton } from '../QuestionScriptPanel';
+import QuestionPassage from '../QuestionPassage';
 import AudioWaveformPlayer from './AudioWaveformPlayer';
 
-function ScoreRingCard({ label, score, max = 90, accentClass, ringColor, wideLabel }) {
+function ScoreRingCard({ label, score = 0, max = 90, accentClass, ringColor, wideLabel }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((score / max) * 100))) : 0;
   const radius = 25;
   const circumference = 2 * Math.PI * radius;
@@ -43,10 +44,10 @@ function ScoreRingCard({ label, score, max = 90, accentClass, ringColor, wideLab
               strokeLinecap="round"
             />
           </svg>
-          <span className="absolute text-base font-extrabold text-slate-800">{score}</span>
+          <span className="absolute text-base font-extrabold text-slate-800">{score ?? '—'}</span>
         </div>
         <span className="text-[11px] font-medium text-slate-500">
-          {wideLabel || `Out of ${max}`}
+          {score == null ? 'Unavailable' : wideLabel || `Out of ${max}`}
         </span>
       </div>
     </div>
@@ -213,9 +214,87 @@ function getHeaderSkillStyle(skillLabel) {
   return { bg: 'bg-[#1c4b82]', ring: '#1c4b82' };
 }
 
+function ScoreOverview({ labels, scores, enablingSkills }) {
+  const hasMultipleScores = labels.length > 1;
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className={`grid gap-3 ${hasMultipleScores ? 'grid-cols-2 md:col-span-5' : 'md:col-span-3'}`}>
+        {labels.map((label) => {
+          const style = getHeaderSkillStyle(label);
+          return (
+            <ScoreRingCard key={label} label={label} score={scores?.[label]} accentClass={style.bg} ringColor={style.ring} />
+          );
+        })}
+      </div>
+      <div className={`overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs ${hasMultipleScores ? 'md:col-span-7' : 'md:col-span-9'}`}>
+        <h2 className="bg-[#45d0c7] py-1.5 text-center text-xs font-bold text-white">Enabling Skills</h2>
+        <div className="space-y-3 p-4 text-xs">
+          {enablingSkills?.map(({ label, score, max = 90 }) => (
+            <div key={label} className="grid grid-cols-12 items-center gap-3">
+              <span className="col-span-4 font-medium text-slate-600">{label}</span>
+              <div className="col-span-6 h-2 overflow-hidden rounded-full bg-[#e6f0f8]">
+                <div className="h-full rounded-full bg-[#7dbff7]" style={{ width: `${Math.round(score / max * 100)}%` }} />
+              </div>
+              <span className="col-span-2 text-right font-semibold text-slate-700">{score}/{max}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WritingScoreReview({ scoreLabels, row }) {
+  const writing = row.writing;
+  const seconds = writing?.durationSeconds;
+  const elapsed = seconds != null
+    ? `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+    : null;
+  const traitFeedback = (row.enablingSkills || []).filter(({ feedback }) => feedback);
+
+  return (
+    <>
+      <ScoreOverview labels={scoreLabels} scores={row.scores} enablingSkills={row.enablingSkills} />
+
+      <CollapsibleTealSection title="Question">
+        <QuestionPassage {...row.writingPassage} className="text-sm" />
+      </CollapsibleTealSection>
+
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <h2 className="bg-[#45d0c7] px-4 py-2 text-center text-xs font-bold text-white sm:text-[13px]">
+          User&apos;s Response
+        </h2>
+        <p className="whitespace-pre-wrap break-words p-4 text-sm leading-relaxed text-slate-700">
+          {writing?.responseText || 'The response text is unavailable for this attempt.'}
+        </p>
+        {writing && (
+          <dl className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-2.5 text-xs text-slate-600">
+            <div className="flex gap-2"><dt>Word count</dt><dd className="font-semibold">{writing.wordCount}</dd></div>
+            {elapsed != null && (
+              <div className="flex gap-2"><dt>Time taken</dt><dd className="font-semibold tabular-nums">{elapsed}</dd></div>
+            )}
+          </dl>
+        )}
+      </section>
+
+      <CollapsibleTealSection title="Suggestions" defaultOpen>
+        {traitFeedback.length ? (
+          <dl className="space-y-2 text-sm">
+            {traitFeedback.map(({ label, feedback }) => (
+              <div key={label}>
+                <dt className="font-semibold text-slate-800">{label}</dt>
+                <dd>{feedback}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : <p className="text-sm">{row.aiFeedbackComment || 'Feedback is unavailable for this attempt.'}</p>}
+      </CollapsibleTealSection>
+    </>
+  );
+}
+
 /**
- * Unified AI Score & Score Analysis modal matching every task type across Speaking,
- * Reading, and Listening Section Practice History rows.
+ * Shared AI Score and Score Analysis modal for practice attempts.
  */
 export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
   const [dictationTab, setDictationTab] = useState('your');
@@ -260,55 +339,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
         <div className="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto">
           {taskMeta.modalType === 'speaking' && (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                <div
-                  className={`${
-                    taskMeta.scoreLabels.length > 1 ? 'md:col-span-5 grid-cols-2' : 'md:col-span-3 grid-cols-1'
-                  } grid gap-3`}
-                >
-                  {taskMeta.scoreLabels.map((lbl) => {
-                    const st = getHeaderSkillStyle(lbl);
-                    return (
-                      <ScoreRingCard
-                        key={lbl}
-                        label={lbl}
-                        score={row.scores?.[lbl] ?? 0}
-                        max={90}
-                        accentClass={st.bg}
-                        ringColor={st.ring}
-                      />
-                    );
-                  })}
-                </div>
-
-                <div
-                  className={`${
-                    taskMeta.scoreLabels.length > 1 ? 'md:col-span-7' : 'md:col-span-9'
-                  } rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs`}
-                >
-                  <div className="bg-[#45d0c7] py-1.5 text-center text-xs font-bold text-white">
-                    Enabling Skills
-                  </div>
-                  <div className="p-4 space-y-3">
-                    {(row.enablingSkills || []).map((item) => (
-                      <div key={item.label} className="grid grid-cols-12 items-center gap-3 text-xs">
-                        <span className="col-span-4 sm:col-span-3 font-medium text-slate-600">
-                          {item.label}
-                        </span>
-                        <div className="col-span-6 sm:col-span-7 h-2 rounded-full bg-[#e6f0f8] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#7dbff7]"
-                            style={{ width: `${Math.round((item.score / 90) * 100)}%` }}
-                          />
-                        </div>
-                        <span className="col-span-2 text-right font-semibold text-slate-700">
-                          {item.score}/90
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+              <ScoreOverview labels={taskMeta.scoreLabels} scores={row.scores} enablingSkills={row.enablingSkills} />
 
               {hasQuestion && (
                 <CollapsibleTealSection
@@ -438,6 +469,8 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               )}
             </>
           )}
+
+          {taskMeta.modalType === 'writing' && <WritingScoreReview scoreLabels={taskMeta.scoreLabels} row={row} />}
 
           {taskMeta.modalType === 'objective' && (
             <>

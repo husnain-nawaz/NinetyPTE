@@ -138,9 +138,14 @@ function ScoreButtons({ item, skill, onOpen }) {
 }
 
 export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
+  const isSpeaking = taskMeta.skill === 'speaking';
+  const isWriting = taskMeta.skill === 'writing';
+  const isWrittenSummary = isWriting && taskMeta.slug === 'summarize-written-text';
+  const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : 'Score';
   const isGroupDiscussion = taskMeta.slug === 'summarize-group-discussion';
   const showQuestionMedia = taskMeta.hasOptionalQuestionVisuals;
-  const questionText = scoreItem.referencePassage ??
+  const writingQuestion = isWriting ? scoreItem.writing?.questionText || activeQuestion.contentSnippet || null : null;
+  const questionText = writingQuestion ?? scoreItem.referencePassage ??
     (activeQuestion.transcriptText || activeQuestion.contentSnippet || (showQuestionMedia ? '' : taskMeta.promptText) || '');
   const tokens = scoreItem.speechTokens || [];
   const wordStats = scoreItem.wordStats || (tokens.length ? {
@@ -155,10 +160,8 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       title: taskMeta.title,
       skill: taskMeta.skill,
       buttonLabel: 'AI Score',
-      modalType: taskMeta.skill === 'speaking' ? 'speaking' : 'objective',
-      scoreLabels: [
-        taskMeta.skill === 'speaking' ? 'Speaking' : taskMeta.skill === 'writing' ? 'Writing' : 'Score',
-      ],
+      modalType: isSpeaking ? 'speaking' : isWriting ? 'writing' : 'objective',
+      scoreLabels: isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel],
     },
     row: {
       id: scoreItem.id,
@@ -167,6 +170,10 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
       questionText,
+      ...(isWriting && {
+        writing: scoreItem.writing,
+        writingPassage: resolveQuestionScript(activeQuestion, questionText, questionText),
+      }),
       ...(taskMeta.hasAudioPrompt && !showQuestionMedia && {
         questionAudioUrl: resolveQuestionPromptAudioUrl(activeQuestion, taskMeta),
       }),
@@ -191,20 +198,21 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       waveformBars: scoreItem.waveformBars || null,
       isSilent: Boolean(scoreItem.isSilent || (scoreItem.score <= 0 && !scoreItem.detectedTranscript)),
       scores: {
-        [taskMeta.skill === 'speaking' ? 'Speaking' : taskMeta.skill === 'writing' ? 'Writing' : 'Score']:
-          scoreItem.score,
+        [scoreLabel]: scoreItem.score,
+        ...(isWrittenSummary && { Reading: scoreItem.writtenSummary?.readingScore ?? null }),
       },
       enablingSkills:
-        taskMeta.skill === 'speaking'
+        isSpeaking
           ? [
               { label: 'Content', score: scoreItem.content },
               { label: 'Fluency', score: scoreItem.fluency },
               { label: 'Pronunciation', score: scoreItem.pronunciation },
             ]
-          : [
+          : scoreItem.writtenSummary?.traits ?? [
               { label: 'Content', score: scoreItem.content ?? scoreItem.score },
               ...(scoreItem.grammar != null ? [{ label: 'Grammar', score: scoreItem.grammar }] : []),
               ...(scoreItem.vocabulary != null ? [{ label: 'Vocabulary', score: scoreItem.vocabulary }] : []),
+              ...(isWriting && !isWrittenSummary && scoreItem.spelling != null ? [{ label: 'Spelling', score: scoreItem.spelling }] : []),
             ],
       speechTokens: tokens,
       wordStats,

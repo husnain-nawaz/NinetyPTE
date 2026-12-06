@@ -107,6 +107,8 @@ export function mapStoredEvaluations(rawRows = []) {
       grammar: ev.grammarScore,
       spelling: ev.spellingScore,
       vocabulary: ev.vocabularyScore,
+      writing: ev.breakdown?.writing,
+      writtenSummary: ev.breakdown?.writtenSummary,
       feedbackSummary: ev.feedbackSummary || '',
       modelVersion: ev.modelVersion,
       detectedTranscript: ev.breakdown?.detectedTranscript || null,
