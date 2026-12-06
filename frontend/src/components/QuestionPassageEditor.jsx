@@ -2,7 +2,7 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { Slice } from '@tiptap/pm/model';
 import StarterKit from '@tiptap/starter-kit';
 import { Bold, Heading2, Heading3, Italic, List, ListOrdered, Underline } from 'lucide-react';
-import { passagePlainText, plainPassageDocument } from '../../../shared/questionPassage.js';
+import { passagePlainText, plainPassageDocument } from '../../../backend/modules/question-bank/questionPassage.js';
 
 const extensions = [StarterKit.configure({
   blockquote: false,

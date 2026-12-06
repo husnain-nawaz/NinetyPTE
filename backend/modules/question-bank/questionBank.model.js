@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import { normalizePassageDocument, passagePlainText } from '../../../shared/questionPassage.js';
 import { getDatabase, getDataSource, runSql } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
 const QUESTION_DIFFICULTY_COLUMN = "ENUM('easy', 'medium', 'hard') NULL DEFAULT NULL";
