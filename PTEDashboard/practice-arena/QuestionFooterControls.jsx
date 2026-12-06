@@ -162,6 +162,12 @@ export default function QuestionFooterControls({
               Answer
             </button>
           )}
+          {onOpenPracticeHistory && (
+            <button type="button" onClick={onOpenPracticeHistory} title="View your attempts for this question"
+              className={`${ACTION_BUTTON_CLASS} border-orange-300 bg-white text-orange-800 hover:bg-orange-50`}>
+              Practiced
+            </button>
+          )}
           {script && (
             <QuestionScriptButton
               className={ACTION_BUTTON_CLASS}
@@ -169,12 +175,6 @@ export default function QuestionFooterControls({
               panelId={scriptPanelId}
               onToggle={() => setOpenPanel(scriptOpen ? null : 'script')}
             />
-          )}
-          {onOpenPracticeHistory && (
-            <button type="button" onClick={onOpenPracticeHistory} title="View your attempts for this question"
-              className={`${ACTION_BUTTON_CLASS} border-orange-300 bg-white text-orange-800 hover:bg-orange-50`}>
-              Practiced
-            </button>
           )}
           {onOpenTranslate && (
             <button

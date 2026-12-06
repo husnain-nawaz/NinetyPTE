@@ -157,6 +157,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const taskSlug = String(body.taskSlug || 'read-aloud').toLowerCase();
   const sourceType = body.sourceType === 'mock' ? 'mock' : 'practice';
   const isPracticeWriting = sourceType === 'practice' && skill === 'writing';
+  const isPracticeSpokenSummary = sourceType === 'practice' && skill === 'listening' && taskSlug === 'summarize-spoken-text';
   const isPracticeEssay = isPracticeWriting && isWriteEssayTask(skill, taskSlug);
   const scoreWrittenSummary = isPracticeWriting && taskSlug === 'summarize-written-text';
   const submittedQuestionId = String(body.questionId || body.sourceRefId || '');
@@ -373,13 +374,13 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     }
   }
 
-  if (isPracticeWriting) {
+  if (isPracticeWriting || isPracticeSpokenSummary) {
     const duration = response.durationSeconds;
     const durationSeconds = Number.isFinite(duration) && duration >= 0 ? Math.round(duration) : null;
     const wordCount = responseText.trim() ? responseText.trim().split(/\s+/).length : 0;
     evaluated.breakdown = {
       ...evaluated.breakdown,
-      writing: { responseText, questionText: promptText, wordCount, durationSeconds },
+      writing: { responseText, questionText: isPracticeSpokenSummary ? transcriptText.trim() || promptText : promptText, wordCount, durationSeconds },
     };
     if (scoreWrittenSummary && !evaluated.breakdown.writtenSummary) {
       evaluated.overallScore = 0;

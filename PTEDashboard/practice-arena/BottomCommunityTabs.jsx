@@ -151,15 +151,18 @@ function ScoreButtons({ item, taskMeta, onOpen }) {
 export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const isSpeaking = taskMeta.skill === 'speaking';
   const isWriting = taskMeta.skill === 'writing';
+  const isSpokenSummary = taskMeta.hasSpokenSummaryEditor;
+  const hasWrittenResponse = isWriting || isSpokenSummary;
   const isWrittenSummary = isWriting && taskMeta.slug === 'summarize-written-text';
   const isMcq = isMcqTask(taskMeta.slug);
   const blankReview = scoreItem.dragDropReview || scoreItem.dropdownReview;
   const blankResponses = blankReview?.responses || [];
   const reorderReview = scoreItem.reorderReview;
-  const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : 'Score';
+  const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : isSpokenSummary ? 'Listening' : 'Score';
   const isGroupDiscussion = taskMeta.slug === 'summarize-group-discussion';
   const showQuestionMedia = taskMeta.hasOptionalQuestionVisuals;
-  const writingQuestion = isWriting ? scoreItem.writing?.questionText || activeQuestion.contentSnippet || null : null;
+  const writingQuestion = hasWrittenResponse ? scoreItem.writing?.questionText ||
+    (isSpokenSummary && activeQuestion.transcriptText?.trim()) || activeQuestion.contentSnippet || null : null;
   const questionText = writingQuestion ?? scoreItem.referencePassage ??
     (activeQuestion.transcriptText || activeQuestion.contentSnippet || (showQuestionMedia ? '' : taskMeta.promptText) || '');
   const tokens = scoreItem.speechTokens || [];
@@ -175,7 +178,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       title: taskMeta.title,
       skill: taskMeta.skill,
       buttonLabel: taskMeta.hasDropdownBlanks || taskMeta.hasDragDropBlanks || isMcq || taskMeta.slug === REORDER_TASK ? 'Score' : 'AI Score',
-      modalType: isSpeaking ? 'speaking' : isWriting ? 'writing' : isMcq ? 'choice' : 'objective',
+      modalType: isSpeaking ? 'speaking' : hasWrittenResponse ? 'writing' : isMcq ? 'choice' : 'objective',
       scoreLabels: isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel],
     },
     row: {
@@ -220,7 +223,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
           sec: String((scoreItem.durationSeconds || 0) % 60).padStart(2, '0'),
         },
       }),
-      ...(isWriting && {
+      ...(hasWrittenResponse && {
         writing: scoreItem.writing,
         writingPassage: resolveQuestionScript(activeQuestion, questionText, questionText),
       }),
@@ -262,7 +265,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
               { label: 'Content', score: scoreItem.content ?? scoreItem.score },
               ...(scoreItem.grammar != null ? [{ label: 'Grammar', score: scoreItem.grammar }] : []),
               ...(scoreItem.vocabulary != null ? [{ label: 'Vocabulary', score: scoreItem.vocabulary }] : []),
-              ...(isWriting && !isWrittenSummary && scoreItem.spelling != null ? [{ label: 'Spelling', score: scoreItem.spelling }] : []),
+              ...(hasWrittenResponse && !isWrittenSummary && scoreItem.spelling != null ? [{ label: 'Spelling', score: scoreItem.spelling }] : []),
             ],
       speechTokens: tokens,
       wordStats,

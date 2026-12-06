@@ -103,11 +103,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const isDescribeImage = taskMeta.slug === 'describe-image';
   const isWriteEssay = taskMeta.slug === 'write-essay';
+  const isSpokenSummary = taskMeta.hasSpokenSummaryEditor;
   const isMcq = isMcqTask(taskMeta.slug);
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
-  const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks || isMcq || isReorder || isDragDrop;
-  const hasPassageStatus = isWriteEssay || isReorder || isDragDrop || taskMeta.hasDropdownBlanks || isReadingChoice(taskMeta.skill, taskMeta.slug);
+  const hasAttemptTimer = taskMeta.skill === 'writing' || Boolean(taskMeta.responseTimeLimitSeconds) || taskMeta.hasDropdownBlanks || isMcq || isReorder || isDragDrop;
+  const hasPassageStatus = Boolean(taskMeta.responseTimeLimitSeconds) || isReorder || isDragDrop || taskMeta.hasDropdownBlanks || isReadingChoice(taskMeta.skill, taskMeta.slug);
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
@@ -414,7 +415,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const resetInputsForNewQuestion = (targetQuestion) => {
     const isRedo = !targetQuestion;
     startedAtRef.current = null;
-    const repeatQuestion = isRedo || (isReorder && targetQuestion.id === activeQuestion?.id);
+    const repeatQuestion = isRedo || ((isReorder || isSpokenSummary) && targetQuestion.id === activeQuestion?.id);
     setAttemptNumber(number => repeatQuestion ? number + 1 : 0);
     voiceRecorderRef.current?.abort();
     voiceRecorderRef.current = null;
@@ -847,14 +848,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         )}
 
         <QuestionFooterControls
-          key={isWriteEssay ? `${taskKey}:${activeQuestion.id}` : speakingSampleKey}
+          key={isSpokenSummary ? `footer:${taskKey}:${activeQuestion.id}:${attemptNumber}` : isWriteEssay ? `${taskKey}:${activeQuestion.id}` : speakingSampleKey}
           essaySamples={isWriteEssay ? getEssaySamples(activeQuestion.modelAnswer?.sampleResponses) : undefined}
-          onOpenPracticeHistory={isWriteEssay && currentMyScores.length > 0 ? () => {
+          onOpenPracticeHistory={isSpokenSummary || (isWriteEssay && currentMyScores.length > 0) ? () => {
             setActiveBottomTab('my-score');
             communityTabsRef.current?.scrollIntoView({ block: 'start' });
           } : undefined}
           difficultyVote={difficultyVote}
-          showScoringTips={!taskMeta.hasDropdownBlanks && !isDragDrop && !isMcq}
+          showScoringTips={!taskMeta.hasDropdownBlanks && !isDragDrop && !isMcq && !isSpokenSummary}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
           submitDisabled={recorderState === 'starting' || !questionReadiness.ready || !hasStudentResponse}
@@ -867,9 +868,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
                   : 'Complete your answer before submitting'
                 : ''
           }
-          canShowAnswer={canShowAnswer && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt)) && (!isDragDrop || questionReadiness.ready)}
+          canShowAnswer={canShowAnswer && !isSpokenSummary && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt)) && (!isDragDrop || questionReadiness.ready)}
           answerOrder={reorderAnswerOrder}
-          script={hasSpeakingSample && !isSituation && !isDescribeImage ? resolveQuestionScript(activeQuestion) : undefined}
+          script={isSpokenSummary
+            ? resolveQuestionScript(activeQuestion, undefined, activeQuestion.transcriptText?.trim() || undefined)
+            : hasSpeakingSample && !isSituation && !isDescribeImage ? resolveQuestionScript(activeQuestion) : undefined}
           answerQuestionText={isShortAnswer
             ? activeQuestion.contentSnippet || activeQuestion.transcriptText || ''
             : ''}

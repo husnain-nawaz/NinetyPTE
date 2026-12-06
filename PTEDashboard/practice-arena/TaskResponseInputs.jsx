@@ -28,7 +28,7 @@ function PracticeTimer({ startedAtRef, countdownSeconds }) {
       const next = countdownSeconds ? Math.max(0, countdownSeconds - elapsed) : elapsed;
       setSeconds(next);
       if (countdownSeconds && !next) clearInterval(timer);
-    }, 1000);
+    }, 250);
     return () => clearInterval(timer);
   }, [startedAtRef, countdownSeconds]);
   return <span>{countdownSeconds ? 'Remaining Time' : 'Time'} <span className="tabular-nums text-teal-700">{formatMMSS(seconds)}</span></span>;
@@ -64,6 +64,8 @@ export default function TaskResponseInputs({
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
   const isWriting = taskMeta.skill === 'writing';
   const isWriteEssay = taskMeta.slug === 'write-essay';
+  const isSpokenSummary = taskMeta.hasSpokenSummaryEditor;
+  const usesResponseEditor = isWriting || isSpokenSummary;
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
   const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
@@ -147,14 +149,14 @@ export default function TaskResponseInputs({
     <textarea
       ref={editorRef}
       id={responseId}
-      rows={isWriteEssay ? 8 : 5}
+      rows={isWriteEssay || isSpokenSummary ? 8 : 5}
       aria-label="Your response"
       value={responseText}
       onChange={(e) => onChangeResponseText(e.target.value)}
       placeholder={taskMeta.placeholder || (isWriting || taskMeta.hasEditorToolbar
         ? 'Type your summary here...'
         : `Enter your ${taskMeta.title} response here...`)}
-      className={isWriting
+      className={usesResponseEditor
         ? 'block min-h-0 w-full flex-auto resize-none bg-transparent px-4 pt-4 pb-2 focus:outline-hidden'
         : `w-full rounded-xl border p-4 text-xs sm:text-sm focus:outline-none focus:border-[#00b4c6] ${darkMode
           ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-100 placeholder:text-zinc-500'
@@ -163,7 +165,7 @@ export default function TaskResponseInputs({
   );
 
   return (
-    <div className={resizePassage || isReorder ? 'space-y-3.5' : cardShellClass}>
+    <div className={resizePassage || isReorder || isSpokenSummary ? 'space-y-3.5' : cardShellClass}>
       {!isQuestionReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
           <Lock className="size-4 shrink-0" />
@@ -171,6 +173,18 @@ export default function TaskResponseInputs({
         </div>
       )}
 
+      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${usesResponseEditor || readingChoice ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+      {(taskMeta.responseTimeLimitSeconds || showReadingStatus) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+          <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={taskMeta.responseTimeLimitSeconds} />
+          <div className="flex flex-wrap items-center gap-2">
+            <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
+            {isSpokenSummary && activeQuestion.isNew && <span className="rounded bg-sky-100 px-2.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-200">New</span>}
+            {showReadingStatus && activeQuestion.prediction && <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-xs text-teal-700">Prediction</span>}
+            {showReadingStatus && practicedCount > 0 && <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-xs text-green-700">Practiced ({practicedCount})</span>}
+          </div>
+        </div>
+      )}
       {taskMeta.hasAudioPrompt && isQuestionReady && (
         <AudioPromptPlayer
           key={`${activeQuestion.id}:${attemptNumber}`}
@@ -180,18 +194,6 @@ export default function TaskResponseInputs({
           volumePct={promptVolumePct}
           onVolumeChange={handleVolumeChange}
         />
-      )}
-
-      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${isWriting || readingChoice ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-      {(isWriteEssay || showReadingStatus) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
-          <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={isWriteEssay ? 1200 : undefined} />
-          <div className="flex flex-wrap items-center gap-2">
-            <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
-            {showReadingStatus && activeQuestion.prediction && <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-xs text-teal-700">Prediction</span>}
-            {showReadingStatus && practicedCount > 0 && <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-xs text-green-700">Practiced ({practicedCount})</span>}
-          </div>
-        </div>
       )}
       {!isReorder && !isDragDrop && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
@@ -291,12 +293,12 @@ export default function TaskResponseInputs({
         </div>
       ) : (
         <div className="space-y-3">
-          {isWriting ? (
+          {usesResponseEditor ? (
             <ResizableWritingBox
-              className={writingFieldClass}
+              className={`${writingFieldClass} dark:border-teal-800 dark:bg-zinc-900 dark:text-zinc-100`}
               fieldId={responseId}
               label="response box"
-              minHeight={128}
+              minHeight={isSpokenSummary ? 184 : 128}
               disabled={!isQuestionReady}
             >
               {responseEditor}

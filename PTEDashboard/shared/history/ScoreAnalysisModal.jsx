@@ -336,7 +336,10 @@ function WritingScoreReview({ scoreLabels, row }) {
       <ScoreOverview labels={scoreLabels} scores={row.scores} enablingSkills={row.enablingSkills} />
 
       <CollapsibleTealSection title="Question">
-        <QuestionPassage {...row.writingPassage} className="text-sm" />
+        <div className="space-y-3">
+          {row.questionAudioUrl && <AudioWaveformPlayer compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />}
+          <QuestionPassage {...row.writingPassage} className="text-sm" />
+        </div>
       </CollapsibleTealSection>
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
