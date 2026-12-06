@@ -34,11 +34,12 @@ import {
   stopPronunciation,
 } from './services/pronunciation';
 import { createVoiceRecorderController, REPEAT_SENTENCE_SECONDS } from './services/audioRecorder';
-import { fetchDynamicTaskQuestions } from './services/practiceApi';
+import { fetchDynamicTaskQuestions, fetchPracticeQuestionDifficulties, openQuestionBankUpdates } from './services/practiceApi';
 
 const DEFAULT_PREP_SECONDS = 34;
 const DEFAULT_AUDIO_PROMPT_PREP_SECONDS = 3;
 const DEFAULT_RECORD_SECONDS = 35;
+const DIFFICULTY_REFRESH_MS = 3000;
 
 const RECORD_SECONDS_BY_TASK = {
   'read-aloud': 35,
@@ -245,19 +246,31 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     const controller = new AbortController();
     let loading = false;
     let needsInitialSelection = true;
-    const track = isCoreMode ? 'core' : 'academic';
+    let questionIds = null;
+    let refreshQueued = false;
+    const params = {
+      track: isCoreMode ? 'core' : 'academic',
+      skill: taskMeta.skill,
+      taskSlug: taskMeta.slug,
+      signal: controller.signal,
+    };
+    const finishLoading = () => {
+      loading = false;
+      if (refreshQueued && !controller.signal.aborted) {
+        refreshQueued = false;
+        loadQuestions();
+      }
+    };
     const loadQuestions = async () => {
-      if (loading) return;
+      if (loading) {
+        refreshQueued = true;
+        return;
+      }
       loading = true;
       try {
-        const rows = await fetchDynamicTaskQuestions({
-          track,
-          skill: taskMeta.skill,
-          taskSlug: taskMeta.slug,
-          allPages: true,
-          signal: controller.signal,
-        });
+        const rows = await fetchDynamicTaskQuestions({ ...params, allPages: true });
         if (controller.signal.aborted) return;
+        questionIds = new Set(rows.map(({ dbId }) => dbId));
         setDbQuestions(rows);
         setQuestionLoadFailed(false);
         if (needsInitialSelection && rows.length) {
@@ -269,8 +282,32 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       } catch {
         if (!controller.signal.aborted) setQuestionLoadFailed(true);
       } finally {
-        loading = false;
         if (!controller.signal.aborted) setHydratedTaskKey(taskKey);
+        finishLoading();
+      }
+    };
+
+    const syncDifficultiesFromServer = async () => {
+      if (loading || !questionIds || document.hidden) return;
+      loading = true;
+      try {
+        const levels = await fetchPracticeQuestionDifficulties(params);
+        if (controller.signal.aborted) return;
+        if (levels.size !== questionIds.size || [...levels.keys()].some((id) => !questionIds.has(id))) {
+          refreshQueued = true;
+          return;
+        }
+        setDbQuestions((questions) => {
+          if (questions.every((q) => q.difficulty === levels.get(q.dbId))) return questions;
+          return questions.map((q) => {
+            const difficulty = levels.get(q.dbId);
+            return difficulty === q.difficulty ? q : { ...q, difficulty };
+          });
+        });
+      } catch {
+        // Keep the last successful response and retry on the next refresh.
+      } finally {
+        finishLoading();
       }
     };
     loadQuestions();
@@ -282,9 +319,18 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
     window.addEventListener('focus', syncQuestionsFromServer);
     document.addEventListener('visibilitychange', syncQuestionsFromServer);
+    const timer = setInterval(syncDifficultiesFromServer, DIFFICULTY_REFRESH_MS);
+    const updates = openQuestionBankUpdates();
+    updates?.addEventListener('message', ({ data }) => {
+      if (!data?.tracks?.includes(params.track)) return;
+      if (data.skill && (data.skill !== params.skill || data.taskSlug !== params.taskSlug)) return;
+      syncQuestionsFromServer();
+    });
 
     return () => {
       controller.abort();
+      clearInterval(timer);
+      updates?.close();
       window.removeEventListener('focus', syncQuestionsFromServer);
       document.removeEventListener('visibilitychange', syncQuestionsFromServer);
     };

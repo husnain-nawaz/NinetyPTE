@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 import {
   BarChart2,
   Bookmark,
@@ -110,9 +111,12 @@ export default function QuestionToolbarHeader({
 
       {/* Row 3: Teal Question Title Bar */}
       <div className="rounded-xl bg-[#1db3a8] text-white px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 relative shadow-2xs">
-        <span className="text-xs sm:text-sm font-bold tracking-tight">
-          #{activeQuestion.id} | {activeQuestion.title}
-        </span>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="text-xs sm:text-sm font-bold tracking-tight">
+            #{activeQuestion.id} | {activeQuestion.title}
+          </span>
+          {taskMeta.skill !== 'speaking' && <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />}
+        </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
           <button

@@ -11,20 +11,9 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 
 const PAGE_SIZE = 10;
-
-const LEVEL_STYLES = {
-  Easy: 'border-emerald-200 bg-emerald-50 text-emerald-600',
-  Medium: 'border-amber-200 bg-amber-50 text-amber-600',
-  Difficult: 'border-rose-200 bg-rose-50 text-rose-600',
-};
-
-const LEVEL_DOT_STYLES = {
-  Easy: 'bg-emerald-500',
-  Medium: 'bg-amber-500',
-  Difficult: 'bg-rose-500',
-};
 
 function downloadTaskMaterial(taskMeta, questions) {
   const lines = [
@@ -33,7 +22,7 @@ function downloadTaskMaterial(taskMeta, questions) {
     '',
     ...questions.slice(0, 40).map(
       (q, i) =>
-        `${i + 1}. #${q.id} — ${q.title} [${q.difficulty}] (Appeared ${q.appearedCount}x)${
+        `${i + 1}. #${q.id} — ${q.title}${q.difficulty ? ` [${q.difficulty}]` : ''} (Appeared ${q.appearedCount}x)${
           q.contentSnippet ? ` :: ${q.contentSnippet}` : ''
         }`
     ),
@@ -681,18 +670,7 @@ export default function QuestionBankSidebarDrawer({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0 text-[10.5px] font-semibold">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 ${
-                          LEVEL_STYLES[q.difficulty] || LEVEL_STYLES.Medium
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            LEVEL_DOT_STYLES[q.difficulty] || LEVEL_DOT_STYLES.Medium
-                          }`}
-                        />
-                        {q.difficulty}
-                      </span>
+                      <QuestionDifficultyBadge difficulty={q.difficulty} />
 
                       {q.isNew && (
                         <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[#0c4a7e]">

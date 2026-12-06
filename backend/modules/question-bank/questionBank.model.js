@@ -180,13 +180,28 @@ export async function listQuestionsByTrack({
   }));
 }
 
+export async function listActiveQuestionDifficulties({ track, skill, taskSlug }) {
+  const source = await getDataSource(track === 'core' ? 'qCore' : 'qAcad');
+  const query = source.createQueryBuilder()
+    .select('q.id', 'id')
+    .addSelect('q.difficulty', 'difficulty')
+    .from('questions', 'q')
+    .where('q.is_active = 1 AND q.skill = :skill AND q.task_slug = :taskSlug', { skill, taskSlug })
+    .orderBy('q.id', 'DESC');
+  if (sharedQuestionTable) {
+    query.andWhere("(q.published_tracks IS NULL OR q.published_tracks IN (:track, 'both'))", { track });
+  }
+  return query.getRawMany();
+}
+
 export async function upsertQuestionInTrack(track, item, { connection, publishToBoth = false } = {}) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   const run = connection ? (statement, params) => runSql(connection, statement, params) : resolveQuestionPool(safeTrack).run;
   const questionCode =
     String(item.questionCode || '').trim() ||
     `${safeTrack.toUpperCase().slice(0, 4)}-${String(item.taskSlug || 'Q').toUpperCase().slice(0, 8)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-  const difficulty = String(item.difficulty ?? '').toLowerCase();
+  const requestedDifficulty = String(item.difficulty ?? '').trim().toLowerCase();
+  const difficulty = requestedDifficulty === 'difficult' ? 'hard' : requestedDifficulty;
 
   const [result] = await run(
     `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, transcript_text, media_asset_id, audio_url, image_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active${sharedQuestionTable ? ', published_tracks' : ''})

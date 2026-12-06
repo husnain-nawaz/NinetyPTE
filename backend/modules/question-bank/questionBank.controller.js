@@ -5,6 +5,7 @@ import {
   deleteQuestionInTrack,
   ensureQuestionBankTables,
   getQuestionBankSummaryCounts,
+  listActiveQuestionDifficulties,
   listQuestionsByTrack,
   upsertQuestionInBothTracks,
   upsertQuestionInTrack,
@@ -79,6 +80,18 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
 
 export const getTrackQuestions = trackQuestionsHandler(false);
 export const getAdminTrackQuestions = trackQuestionsHandler(true);
+
+export const getTrackQuestionDifficulties = asyncHandler(async (req, res) => {
+  const { track } = req.params;
+  const { skill, taskType } = req.query;
+  if (!validateTrack(track) || !['speaking', 'writing', 'reading', 'listening'].includes(skill) ||
+      typeof taskType !== 'string' || !/^[a-z0-9-]{1,80}$/.test(taskType)) {
+    return sendError(res, 'A valid track, skill and task type are required.', 400);
+  }
+  res.setHeader('Cache-Control', 'private, no-cache');
+  const rows = await listActiveQuestionDifficulties({ track, skill, taskSlug: taskType });
+  return sendSuccess(res, rows);
+});
 
 export const saveTrackQuestion = asyncHandler(async (req, res) => {
   const { track } = req.params;

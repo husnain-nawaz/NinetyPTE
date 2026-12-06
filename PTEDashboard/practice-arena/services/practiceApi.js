@@ -1,4 +1,21 @@
-const DIFFICULTY_LABELS = { easy: 'Easy', medium: 'Medium', hard: 'Difficult' };
+const DIFFICULTY_LABELS = new Map([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult'], ['difficult', 'Difficult']]);
+
+export function openQuestionBankUpdates() {
+  try {
+    return typeof BroadcastChannel === 'function' ? new BroadcastChannel('ninetypte:question-bank') : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPracticeQuestionDifficulties({ track, skill, taskSlug, signal }) {
+  const params = new URLSearchParams({ skill, taskType: taskSlug });
+  const res = await fetch(`/api/questions/${track}/difficulties?${params}`, { cache: 'no-cache', signal });
+  if (!res.ok) throw new Error(`Difficulty request failed (${res.status}).`);
+  const { data } = await res.json();
+  if (!Array.isArray(data)) throw new Error('Invalid difficulty response.');
+  return new Map(data.map(({ id, difficulty }) => [id, DIFFICULTY_LABELS.get(difficulty) ?? null]));
+}
 
 /**
  * Fetches Super Admin–created practice questions from dedicated Academic/Core databases
@@ -41,7 +58,7 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
     dbId: item.id,
     questionCode: item.questionCode,
     title: item.title,
-    difficulty: DIFFICULTY_LABELS[item.difficulty] ?? 'Medium',
+    difficulty: DIFFICULTY_LABELS.get(item.difficulty) ?? null,
     prediction: Boolean(item.isPrediction),
     newPrediction: Boolean(item.isPrediction),
     isNew: true,

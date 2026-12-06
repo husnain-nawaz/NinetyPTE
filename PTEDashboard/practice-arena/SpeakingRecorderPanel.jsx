@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   Image as ImageIcon,
-  Info,
   Loader2,
   Lock,
   Mic,
@@ -11,6 +10,7 @@ import {
 } from 'lucide-react';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import AudioPromptPlayer from './AudioPromptPlayer';
+import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 
 import {
   selectedAccent,
@@ -100,7 +100,6 @@ export default function SpeakingRecorderPanel({
       setFallbackVolumePct(safe);
     }
   };
-  const [difficultyInfoOpen, setDifficultyInfoOpen] = useState(false);
   const promptContent = activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText;
   const resolvedPromptAudioUrl = taskMeta.hasAudioPrompt
     ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
@@ -231,20 +230,7 @@ export default function SpeakingRecorderPanel({
         </div>
 
         <div className="flex items-center gap-2 relative">
-          <button
-            type="button"
-            onClick={() => setDifficultyInfoOpen((p) => !p)}
-            className="inline-flex items-center gap-1 rounded border border-[#f5c79e] bg-[#fdf4ec] px-2.5 py-0.5 text-[11px] font-semibold text-[#eb8c44] cursor-pointer"
-          >
-            <span>{activeQuestion.difficulty || 'Medium'}</span>
-            <Info className="w-3 h-3" />
-          </button>
-
-          {difficultyInfoOpen && (
-            <div className="absolute right-16 top-6 z-20 w-56 rounded-lg border border-slate-200 bg-white p-2.5 text-[11px] text-slate-600 shadow-lg">
-              Difficulty rating is aggregated from recent student attempts on #{activeQuestion.id}.
-            </div>
-          )}
+          <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
 
           {(activeQuestion.prediction || activeQuestion.newPrediction) && (
             <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-[11px] font-semibold text-[#1ea7a1]">
