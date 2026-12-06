@@ -1,107 +1,62 @@
 import crypto from 'node:crypto';
-import { getDatabase } from '../../config/database.js';
-
-const getPromoPool = () => getDatabase('promo');
+import { scalarFields } from '../../database/parameters.js';
+import { ensureTables } from '../../database/schema.js';
+import { getDataSource } from '../../config/database.js';
 
 /**
  * Ensures referrals, promo coupons, and B2B institute sales lead tables exist in `u340392193_npte_promo`.
  */
 export async function ensurePromoTables() {
-  const pool = getPromoPool();
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS referral_profiles (
-      user_id INT UNSIGNED NOT NULL PRIMARY KEY,
-      referral_code VARCHAR(32) NOT NULL UNIQUE,
-      points_balance INT UNSIGNED NOT NULL DEFAULT 0,
-      total_invited INT UNSIGNED NOT NULL DEFAULT 0,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS referral_events (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      referrer_user_id INT UNSIGNED NOT NULL,
-      referred_user_id INT UNSIGNED NOT NULL,
-      points_awarded INT UNSIGNED NOT NULL DEFAULT 4,
-      status ENUM('pending', 'credited') NOT NULL DEFAULT 'pending',
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS promo_coupons (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      code VARCHAR(48) NOT NULL UNIQUE,
-      discount_type ENUM('percent', 'fixed') NOT NULL DEFAULT 'percent',
-      discount_value DECIMAL(8,2) NOT NULL DEFAULT 10,
-      max_uses INT UNSIGNED NULL,
-      used_count INT UNSIGNED NOT NULL DEFAULT 0,
-      expires_at DATETIME NULL,
-      is_active TINYINT(1) NOT NULL DEFAULT 1
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS institute_sales_leads (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      institute_name VARCHAR(180) NOT NULL,
-      contact_name VARCHAR(120) NOT NULL,
-      email VARCHAR(190) NOT NULL,
-      phone VARCHAR(48) NULL,
-      seats_requested INT UNSIGNED NOT NULL DEFAULT 25,
-      notes TEXT NULL,
-      status ENUM('new', 'contacted', 'closed') NOT NULL DEFAULT 'new',
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
+  await ensureTables('promo', ['referral_profiles', 'referral_events', 'promo_coupons', 'institute_sales_leads']);
 }
 
 export async function getOrCreateReferralProfile(userId) {
-  const pool = getPromoPool();
-  const [rows] = await pool.run(
-    `SELECT user_id AS userId, referral_code AS referralCode, points_balance AS pointsBalance, total_invited AS totalInvited
-     FROM referral_profiles WHERE user_id = ? LIMIT 1`,
-    [userId]
-  );
-  if (rows[0]) return rows[0];
+  const source = await getDataSource('promo');
+  const profile = source.getRepository('referral_profiles').createQueryBuilder()
+    .select([
+      'user_id AS userId', 'referral_code AS referralCode', 'points_balance AS pointsBalance',
+      'total_invited AS totalInvited',
+    ])
+    .where('user_id = :userId', scalarFields({ userId }))
+    .limit(1);
+  const existing = await profile.getRawOne();
+  if (existing) return existing;
 
   const generatedCode = `NPTE${String(userId)}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-  await pool.run(
-    'INSERT IGNORE INTO referral_profiles (user_id, referral_code) VALUES (?, ?)',
-    [userId, generatedCode]
-  );
-  const [created] = await pool.run(
-    `SELECT user_id AS userId, referral_code AS referralCode, points_balance AS pointsBalance, total_invited AS totalInvited
-     FROM referral_profiles WHERE user_id = ? LIMIT 1`,
-    [userId]
-  );
-  return created[0];
+  await source.createQueryBuilder().insert().into('referral_profiles')
+    .values(scalarFields({
+      user_id: userId,
+      referral_code: generatedCode,
+    }))
+    .orIgnore()
+    .updateEntity(false).execute();
+  return profile.getRawOne();
 }
 
 export async function validatePromoCoupon(code) {
-  const pool = getPromoPool();
-  const [rows] = await pool.run(
-    `SELECT code, discount_type AS discountType, discount_value AS discountValue, max_uses AS maxUses, used_count AS usedCount, expires_at AS expiresAt
-     FROM promo_coupons WHERE UPPER(code) = UPPER(?) AND is_active = 1 LIMIT 1`,
-    [String(code || '').trim()]
-  );
+  const source = await getDataSource('promo');
+  const rows = await source.getRepository('promo_coupons').createQueryBuilder()
+    .select([
+      'code', 'discount_type AS discountType', 'discount_value AS discountValue',
+      'max_uses AS maxUses', 'used_count AS usedCount', 'expires_at AS expiresAt',
+    ])
+    .where('UPPER(code) = UPPER(:code) AND is_active = 1', scalarFields({ code: String(code || '').trim() }))
+    .limit(1)
+    .getRawMany();
   return rows[0] || null;
 }
 
 export async function submitInstituteLead(payload) {
-  const pool = getPromoPool();
-  const [res] = await pool.run(
-    `INSERT INTO institute_sales_leads (institute_name, contact_name, email, phone, seats_requested, notes)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [
-      payload.instituteName,
-      payload.contactName,
-      payload.email,
-      payload.phone || null,
-      Number(payload.seatsRequested) || 25,
-      payload.notes || null,
-    ]
-  );
-  return { leadId: res.insertId };
+  const source = await getDataSource('promo');
+  const res = await source.createQueryBuilder().insert().into('institute_sales_leads')
+    .values(scalarFields({
+      institute_name: payload.instituteName,
+      contact_name: payload.contactName,
+      email: payload.email,
+      phone: payload.phone || null,
+      seats_requested: Number(payload.seatsRequested) || 25,
+      notes: payload.notes || null,
+    }))
+    .updateEntity(false).execute();
+  return { leadId: res.raw.insertId };
 }

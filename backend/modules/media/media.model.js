@@ -1,117 +1,69 @@
 import crypto from 'node:crypto';
-import { getDatabase } from '../../config/database.js';
-
-const getMediaPool = () => getDatabase('media');
+import { scalarFields } from '../../database/parameters.js';
+import { ensureTables } from '../../database/schema.js';
+import { getDataSource } from '../../config/database.js';
 
 /**
  * Ensures media asset metadata table exists in `u340392193_npte_media`.
  * Stores ONLY links (`file_url`), Hostinger SSD paths (`storage_path`), and metadata—never binary blobs.
  */
 export async function ensureMediaTables() {
-  const pool = getMediaPool();
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS media_assets (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      asset_key VARCHAR(96) NOT NULL UNIQUE,
-      owner_user_id INT UNSIGNED NULL,
-      purpose ENUM('question_audio', 'user_recording', 'video', 'image') NOT NULL DEFAULT 'user_recording',
-      storage_provider ENUM('local', 'r2', 's3', 'external') NOT NULL DEFAULT 'local',
-      file_url VARCHAR(512) NOT NULL,
-      storage_path VARCHAR(512) NULL,
-      mime_type VARCHAR(96) NULL,
-      original_name VARCHAR(255) NULL,
-      byte_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
-      duration_ms INT UNSIGNED NULL,
-      transcript_text LONGTEXT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY idx_media_owner (owner_user_id, created_at)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  const [storageCols] = await pool.run("SHOW COLUMNS FROM media_assets LIKE 'storage_path'");
-  if (!storageCols.length) {
-    await pool.run('ALTER TABLE media_assets ADD COLUMN storage_path VARCHAR(512) NULL AFTER file_url');
-  }
+  await ensureTables('media', ['media_assets']);
 }
 
 let librarySchemaReady;
 
 export function ensureMediaLibrarySchema() {
-  librarySchemaReady ??= (async () => {
-    await ensureMediaTables();
-    const pool = getMediaPool();
-    const [columns] = await pool.run("SHOW COLUMNS FROM media_assets WHERE Field = 'original_name'");
-    if (columns.length) return;
-    try {
-      await pool.run('ALTER TABLE media_assets ADD COLUMN original_name VARCHAR(255) NULL');
-    } catch (error) {
-      if (error.code !== 'ER_DUP_FIELDNAME') throw error;
-    }
-  })().catch((error) => {
+  librarySchemaReady ??= ensureMediaTables().catch((error) => {
     librarySchemaReady = undefined;
     throw error;
   });
   return librarySchemaReady;
 }
 
-const LIBRARY_SCOPE = "owner_user_id = ? AND purpose IN ('image', 'question_audio', 'video') AND file_url LIKE '/api/media/file/%'";
+function libraryQuery(source, userId, purpose) {
+  const query = source.getRepository('media_assets').createQueryBuilder('media')
+    .where('media.owner_user_id = :userId', scalarFields({ userId }))
+    .andWhere("media.purpose IN ('image', 'question_audio', 'video')")
+    .andWhere("media.file_url LIKE '/api/media/file/%'");
+  if (purpose) query.andWhere('media.purpose = :purpose', scalarFields({ purpose }));
+  return query;
+}
+
 const LIBRARY_SORTS = new Map([
-  ['newest', 'created_at DESC, id DESC'],
-  ['oldest', 'created_at ASC, id ASC'],
-  ['largest', 'byte_size DESC, id DESC'],
-  ['smallest', 'byte_size ASC, id DESC'],
-  ['name', 'COALESCE(original_name, asset_key) ASC, id DESC'],
+  ['newest', ['media.created_at', 'DESC']],
+  ['oldest', ['media.created_at', 'ASC']],
+  ['largest', ['media.byte_size', 'DESC']],
+  ['smallest', ['media.byte_size', 'ASC']],
+  ['name', ['COALESCE(media.original_name, media.asset_key)', 'ASC']],
 ]);
 
 export async function listLibraryMedia(userId, {
   purpose, search, beforeId, mimeType, days, sort, page = 1, pageSize = 30,
 }) {
-  const filters = [LIBRARY_SCOPE];
-  const params = [userId];
-  if (purpose) {
-    filters.push('purpose = ?');
-    params.push(purpose);
-  }
-  const formatScope = filters.join(' AND ');
-  const formatParams = [...params];
-  if (search) {
-    filters.push("LOCATE(?, CONCAT_WS(' ', original_name, asset_key, transcript_text)) > 0");
-    params.push(search);
-  }
-  if (beforeId) {
-    filters.push('id < ?');
-    params.push(beforeId);
-  }
-  if (mimeType) {
-    filters.push('mime_type = ?');
-    params.push(mimeType);
-  }
-  if (days) {
-    filters.push('created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)');
-    params.push(days);
-  }
+  const source = await getDataSource('media');
+  const query = libraryQuery(source, userId, purpose);
+  const formatsQuery = query.clone().select('LOWER(media.mime_type)', 'mimeType')
+    .distinct(true).andWhere('media.mime_type IS NOT NULL').orderBy('mimeType', 'ASC');
+  if (search) query.andWhere("LOCATE(:search, CONCAT_WS(' ', media.original_name, media.asset_key, media.transcript_text)) > 0", scalarFields({ search }));
+  if (beforeId) query.andWhere('media.id < :beforeId', scalarFields({ beforeId }));
+  if (mimeType) query.andWhere('media.mime_type = :mimeType', scalarFields({ mimeType }));
+  if (days) query.andWhere('media.created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :days DAY)', scalarFields({ days }));
 
-  const pool = getMediaPool();
-  const where = filters.join(' AND ');
-  const [countResult, formatResult] = await Promise.all([
-    pool.run(`SELECT COUNT(*) AS total FROM media_assets WHERE ${where}`, params),
-    pool.run(`SELECT DISTINCT LOWER(mime_type) AS mimeType FROM media_assets
-                WHERE ${formatScope} AND mime_type IS NOT NULL ORDER BY mime_type`, formatParams),
-  ]);
-  const total = Number(countResult[0][0].total);
+  const [total, formats] = await Promise.all([query.getCount(), formatsQuery.getRawMany()]);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const orderBy = LIBRARY_SORTS.get(sort) || 'id DESC';
-  const [items] = await pool.run(
-    `SELECT id, asset_key AS assetKey, purpose, file_url AS fileUrl, original_name AS originalName,
-            mime_type AS mimeType, byte_size AS byteSize, created_at AS createdAt,
-            LEFT(transcript_text, 160) AS transcriptPreview
-     FROM media_assets WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
-    [...params, pageSize, (currentPage - 1) * pageSize]
-  );
+  const order = LIBRARY_SORTS.get(sort);
+  if (order) query.orderBy(...order);
+  const items = await query.select([
+    'media.id AS id', 'media.asset_key AS assetKey', 'media.purpose AS purpose', 'media.file_url AS fileUrl',
+    'media.original_name AS originalName', 'media.mime_type AS mimeType', 'media.byte_size AS byteSize',
+    'media.created_at AS createdAt', 'LEFT(media.transcript_text, 160) AS transcriptPreview',
+  ]).addOrderBy('media.id', sort === 'oldest' ? 'ASC' : 'DESC')
+    .limit(pageSize).offset((currentPage - 1) * pageSize).getRawMany();
   return {
     items,
-    formats: formatResult[0].map(({ mimeType }) => mimeType),
+    formats: formats.map(({ mimeType }) => mimeType),
     total,
     totalPages,
     page: currentPage,
@@ -121,70 +73,81 @@ export async function listLibraryMedia(userId, {
 }
 
 export async function listLegacyLibraryMedia(userId, purpose, byteSize) {
-  const [rows] = await getMediaPool().run(
-    `SELECT asset_key AS assetKey FROM media_assets
-     WHERE ${LIBRARY_SCOPE} AND purpose = ? AND byte_size = ? AND LEFT(asset_key, 7) <> 'sha256_'
-     ORDER BY id`,
-    [userId, purpose, byteSize]
-  );
-  return rows;
+  const source = await getDataSource('media');
+  return libraryQuery(source, userId, purpose).select('media.asset_key', 'assetKey')
+    .andWhere('media.byte_size = :byteSize', scalarFields({ byteSize }))
+    .andWhere("LEFT(media.asset_key, 7) <> 'sha256_'")
+    .orderBy('media.id', 'ASC').getRawMany();
 }
 
 export async function listUserMediaAssets(userId) {
-  const pool = getMediaPool();
-  const [rows] = await pool.run(
-    `SELECT id, asset_key AS assetKey, owner_user_id AS ownerUserId, purpose, storage_provider AS storageProvider,
-            file_url AS fileUrl, storage_path AS storagePath, mime_type AS mimeType, byte_size AS byteSize,
-            duration_ms AS durationMs, transcript_text AS transcriptText, created_at AS createdAt
-     FROM media_assets WHERE owner_user_id = ? ORDER BY id DESC LIMIT 100`,
-    [userId]
-  );
+  const source = await getDataSource('media');
+  const rows = await source.getRepository('media_assets').createQueryBuilder()
+    .select([
+      'id', 'asset_key AS assetKey', 'owner_user_id AS ownerUserId',
+      'purpose', 'storage_provider AS storageProvider', 'file_url AS fileUrl',
+      'storage_path AS storagePath', 'mime_type AS mimeType', 'byte_size AS byteSize',
+      'duration_ms AS durationMs', 'transcript_text AS transcriptText', 'created_at AS createdAt',
+    ])
+    .where('owner_user_id = :userId', scalarFields({ userId }))
+    .orderBy('id', 'DESC')
+    .limit(100)
+    .getRawMany();
   return rows;
 }
 
 export async function getMediaAssetByKey(assetKey) {
-  const pool = getMediaPool();
-  const [rows] = await pool.run(
-    `SELECT id, asset_key AS assetKey, owner_user_id AS ownerUserId, purpose, storage_provider AS storageProvider,
-            file_url AS fileUrl, storage_path AS storagePath, mime_type AS mimeType, byte_size AS byteSize,
-            duration_ms AS durationMs, transcript_text AS transcriptText
-     FROM media_assets WHERE asset_key = ? LIMIT 1`,
-    [assetKey]
-  );
+  const source = await getDataSource('media');
+  const rows = await source.getRepository('media_assets').createQueryBuilder()
+    .select([
+      'id', 'asset_key AS assetKey', 'owner_user_id AS ownerUserId',
+      'purpose', 'storage_provider AS storageProvider', 'file_url AS fileUrl',
+      'storage_path AS storagePath', 'mime_type AS mimeType', 'byte_size AS byteSize',
+      'duration_ms AS durationMs', 'transcript_text AS transcriptText',
+    ])
+    .where('asset_key = :assetKey', scalarFields({ assetKey }))
+    .limit(1)
+    .getRawMany();
   return rows?.[0] || null;
 }
 
 export async function registerMediaAsset(userId, payload) {
-  const pool = getMediaPool();
+  const source = await getDataSource('media');
   const assetKey = payload.assetKey || `asset_${crypto.randomBytes(12).toString('hex')}`;
-  const [res] = await pool.run(
-    `INSERT INTO media_assets (asset_key, owner_user_id, purpose, storage_provider, file_url, storage_path, mime_type, byte_size, duration_ms, transcript_text)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      assetKey,
-      userId || null,
-      payload.purpose || 'user_recording',
-      payload.storageProvider || 'local',
-      payload.fileUrl,
-      payload.storagePath || null,
-      payload.mimeType || null,
-      Number(payload.byteSize) || 0,
-      payload.durationMs ?? null,
-      payload.transcriptText || null,
-    ]
-  );
-  return { id: res.insertId, assetKey, fileUrl: payload.fileUrl };
+  const res = await source.createQueryBuilder().insert().into('media_assets')
+    .values(scalarFields({
+      asset_key: assetKey,
+      owner_user_id: userId || null,
+      purpose: payload.purpose || 'user_recording',
+      storage_provider: payload.storageProvider || 'local',
+      file_url: payload.fileUrl,
+      storage_path: payload.storagePath || null,
+      mime_type: payload.mimeType || null,
+      byte_size: Number(payload.byteSize) || 0,
+      duration_ms: payload.durationMs ?? null,
+      transcript_text: payload.transcriptText || null,
+    }))
+    .updateEntity(false).execute();
+  return { id: res.raw.insertId, assetKey, fileUrl: payload.fileUrl };
 }
 
 export async function registerLibraryMedia(userId, payload) {
-  const [result] = await getMediaPool().run(
-    `INSERT INTO media_assets (asset_key, owner_user_id, purpose, file_url, storage_path, mime_type,
-                              byte_size, duration_ms, transcript_text, original_name)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [payload.assetKey, userId, payload.purpose, payload.fileUrl, payload.storagePath, payload.mimeType,
-      payload.byteSize, payload.durationMs, payload.transcriptText, payload.originalName]
-  );
-  return { id: result.insertId, ...payload };
+  const source = await getDataSource('media');
+  const result = await source.createQueryBuilder().insert().into('media_assets')
+    .values(scalarFields({
+      asset_key: payload.assetKey,
+      owner_user_id: userId,
+      purpose: payload.purpose,
+      file_url: payload.fileUrl,
+      storage_path: payload.storagePath,
+      mime_type: payload.mimeType,
+      byte_size: payload.byteSize,
+      duration_ms: payload.durationMs,
+      transcript_text: payload.transcriptText,
+      original_name: payload.originalName,
+    }))
+    .updateEntity(false).execute();
+  return { id: result.raw.insertId, ...payload };
 }
 
 /**
@@ -192,12 +155,16 @@ export async function registerLibraryMedia(userId, payload) {
  */
 export async function getLegacyMediaBlobByKey(assetKey) {
   try {
-    const pool = getMediaPool();
-    const [rows] = await pool.run(
-      `SELECT asset_key AS assetKey, mime_type AS mimeType, byte_size AS byteSize, blob_data AS blobData
-       FROM media_blobs WHERE asset_key = ? LIMIT 1`,
-      [assetKey]
-    );
+    const source = await getDataSource('media');
+    const rows = await source.createQueryBuilder()
+      .select([
+        'asset_key AS assetKey', 'mime_type AS mimeType', 'byte_size AS byteSize',
+        'blob_data AS blobData',
+      ])
+      .from('media_blobs', 'media_blobs')
+      .where('asset_key = :assetKey', scalarFields({ assetKey }))
+      .limit(1)
+      .getRawMany();
     return rows?.[0] || null;
   } catch {
     return null;

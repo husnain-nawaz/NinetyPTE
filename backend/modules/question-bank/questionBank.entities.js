@@ -1,0 +1,41 @@
+import { EntitySchema } from 'typeorm';
+
+export const Questions = new EntitySchema({
+  name: 'questions',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    question_code: { type: 'varchar', length: 64, unique: true },
+    skill: { type: 'enum', enum: ['speaking', 'writing', 'reading', 'listening'] },
+    task_slug: { type: 'varchar', length: 80 },
+    title: { type: 'varchar', length: 255 },
+    prompt_text: { type: 'longtext', nullable: true },
+    prompt_document_json: { type: 'longtext', nullable: true },
+    transcript_text: { type: 'longtext', nullable: true },
+    media_asset_id: { type: 'int', unsigned: true, nullable: true },
+    audio_url: { type: 'varchar', length: 512, nullable: true },
+    image_url: { type: 'varchar', length: 512, nullable: true },
+    video_url: { type: 'varchar', length: 512, nullable: true },
+    model_answer_json: { type: 'longtext', nullable: true },
+    difficulty: { type: 'enum', enum: ['easy', 'medium', 'hard'], nullable: true },
+    is_prediction: { type: 'tinyint', width: 1, default: 0 },
+    prediction_month: { type: 'varchar', length: 32, nullable: true },
+    is_active: { type: 'tinyint', width: 1, default: 1 },
+    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+    published_tracks: { type: 'enum', enum: ['academic', 'core', 'both'], nullable: true },
+  },
+});
+
+export const QuestionBankTags = new EntitySchema({
+  name: 'question_bank_tags',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    question_id: { type: 'int', unsigned: true },
+    tag_name: { type: 'varchar', length: 64 },
+  },
+  indices: [
+    { name: 'uq_question_tag', columns: ['question_id', 'tag_name'], unique: true },
+  ],
+  foreignKeys: [
+    { name: 'fk_qb_tag_question', target: 'questions', columnNames: ['question_id'], referencedColumnNames: ['id'], onDelete: 'CASCADE' },
+  ],
+});

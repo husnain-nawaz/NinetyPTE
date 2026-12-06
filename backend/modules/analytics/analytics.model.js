@@ -1,73 +1,38 @@
-import { getDatabase } from '../../config/database.js';
+import { scalarFields } from '../../database/parameters.js';
+import { ensureTables } from '../../database/schema.js';
+import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { listActiveQuestionMetadata } from '../question-bank/questionBank.model.js';
-
-const getStatsPool = () => getDatabase('stats');
 
 /**
  * Ensures analytics & daily progress snapshot tables exist inside `u340392193_npte_stats`.
  */
 export async function ensureStatsTables() {
-  const pool = getStatsPool();
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS daily_progress_stats (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      user_id INT UNSIGNED NOT NULL,
-      stat_date DATE NOT NULL,
-      track ENUM('academic', 'core') NOT NULL DEFAULT 'academic',
-      speaking_count INT UNSIGNED NOT NULL DEFAULT 0,
-      speaking_seconds INT UNSIGNED NOT NULL DEFAULT 0,
-      speaking_avg DECIMAL(5,2) NOT NULL DEFAULT 0,
-      writing_count INT UNSIGNED NOT NULL DEFAULT 0,
-      writing_seconds INT UNSIGNED NOT NULL DEFAULT 0,
-      writing_avg DECIMAL(5,2) NOT NULL DEFAULT 0,
-      reading_count INT UNSIGNED NOT NULL DEFAULT 0,
-      reading_seconds INT UNSIGNED NOT NULL DEFAULT 0,
-      reading_avg DECIMAL(5,2) NOT NULL DEFAULT 0,
-      listening_count INT UNSIGNED NOT NULL DEFAULT 0,
-      listening_seconds INT UNSIGNED NOT NULL DEFAULT 0,
-      listening_avg DECIMAL(5,2) NOT NULL DEFAULT 0,
-      total_avg_score DECIMAL(5,2) NOT NULL DEFAULT 0,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY uq_user_date_track (user_id, stat_date, track)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS skill_analytics_snapshots (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      user_id INT UNSIGNED NOT NULL,
-      track ENUM('academic', 'core') NOT NULL DEFAULT 'academic',
-      period_key VARCHAR(32) NOT NULL,
-      metrics_json LONGTEXT NULL,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY uq_user_track_period (user_id, track, period_key)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
+  await ensureTables('stats', ['daily_progress_stats', 'skill_analytics_snapshots']);
 }
 
 export async function getUserDashboardStats(userId, track = 'academic') {
-  const pool = getStatsPool();
+  const source = await getDataSource('stats');
   const safeTrack = track === 'core' ? 'core' : 'academic';
-  const [dailyRows] = await pool.run(
-    `SELECT stat_date AS statDate, speaking_count AS speakingCount, speaking_seconds AS speakingSeconds, speaking_avg AS speakingAvg,
-            writing_count AS writingCount, writing_seconds AS writingSeconds, writing_avg AS writingAvg,
-            reading_count AS readingCount, reading_seconds AS readingSeconds, reading_avg AS readingAvg,
-            listening_count AS listeningCount, listening_seconds AS listeningSeconds, listening_avg AS listeningAvg,
-            total_avg_score AS totalAvgScore, updated_at AS updatedAt
-     FROM daily_progress_stats
-     WHERE user_id = ? AND track = ?
-     ORDER BY stat_date DESC
-     LIMIT 30`,
-    [userId, safeTrack]
-  );
+  const dailyRows = await source.getRepository('daily_progress_stats').createQueryBuilder()
+    .select([
+      'stat_date AS statDate', 'speaking_count AS speakingCount', 'speaking_seconds AS speakingSeconds',
+      'speaking_avg AS speakingAvg', 'writing_count AS writingCount', 'writing_seconds AS writingSeconds',
+      'writing_avg AS writingAvg', 'reading_count AS readingCount', 'reading_seconds AS readingSeconds',
+      'reading_avg AS readingAvg', 'listening_count AS listeningCount', 'listening_seconds AS listeningSeconds',
+      'listening_avg AS listeningAvg', 'total_avg_score AS totalAvgScore', 'updated_at AS updatedAt',
+    ])
+    .where('user_id = :userId AND track = :safeTrack', scalarFields({ userId, safeTrack }))
+    .orderBy('stat_date', 'DESC')
+    .limit(30)
+    .getRawMany();
 
-  const [snapshots] = await pool.run(
-    `SELECT period_key AS periodKey, metrics_json AS metrics, updated_at AS updatedAt
-     FROM skill_analytics_snapshots
-     WHERE user_id = ? AND track = ?`,
-    [userId, safeTrack]
-  );
+  const snapshots = await source.getRepository('skill_analytics_snapshots').createQueryBuilder()
+    .select([
+      'period_key AS periodKey', 'metrics_json AS metrics', 'updated_at AS updatedAt',
+    ])
+    .where('user_id = :userId AND track = :safeTrack', scalarFields({ userId, safeTrack }))
+    .getRawMany();
 
   return {
     track: safeTrack,
@@ -77,57 +42,47 @@ export async function getUserDashboardStats(userId, track = 'academic') {
 }
 
 export async function recordDailyProgress(userId, payload) {
-  const pool = getStatsPool();
+  const source = await getDataSource('stats');
   const statDate = payload.statDate || new Date().toISOString().slice(0, 10);
   const track = payload.track === 'core' ? 'core' : 'academic';
 
-  await pool.run(
-    `INSERT INTO daily_progress_stats (user_id, stat_date, track, speaking_count, speaking_seconds, speaking_avg, writing_count, writing_seconds, writing_avg, reading_count, reading_seconds, reading_avg, listening_count, listening_seconds, listening_avg, total_avg_score)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       speaking_count = VALUES(speaking_count),
-       speaking_seconds = VALUES(speaking_seconds),
-       speaking_avg = VALUES(speaking_avg),
-       writing_count = VALUES(writing_count),
-       writing_seconds = VALUES(writing_seconds),
-       writing_avg = VALUES(writing_avg),
-       reading_count = VALUES(reading_count),
-       reading_seconds = VALUES(reading_seconds),
-       reading_avg = VALUES(reading_avg),
-       listening_count = VALUES(listening_count),
-       listening_seconds = VALUES(listening_seconds),
-       listening_avg = VALUES(listening_avg),
-       total_avg_score = VALUES(total_avg_score)`,
-    [
-      userId,
-      statDate,
-      track,
-      Number(payload.speakingCount) || 0,
-      Number(payload.speakingSeconds) || 0,
-      Number(payload.speakingAvg) || 0,
-      Number(payload.writingCount) || 0,
-      Number(payload.writingSeconds) || 0,
-      Number(payload.writingAvg) || 0,
-      Number(payload.readingCount) || 0,
-      Number(payload.readingSeconds) || 0,
-      Number(payload.readingAvg) || 0,
-      Number(payload.listeningCount) || 0,
-      Number(payload.listeningSeconds) || 0,
-      Number(payload.listeningAvg) || 0,
-      Number(payload.totalAvgScore) || 0,
-    ]
-  );
+  return source.transaction(async manager => {
+    await manager.createQueryBuilder().insert().into('daily_progress_stats')
+      .values(scalarFields({
+        user_id: userId,
+        stat_date: statDate,
+        track,
+        speaking_count: Number(payload.speakingCount) || 0,
+        speaking_seconds: Number(payload.speakingSeconds) || 0,
+        speaking_avg: Number(payload.speakingAvg) || 0,
+        writing_count: Number(payload.writingCount) || 0,
+        writing_seconds: Number(payload.writingSeconds) || 0,
+        writing_avg: Number(payload.writingAvg) || 0,
+        reading_count: Number(payload.readingCount) || 0,
+        reading_seconds: Number(payload.readingSeconds) || 0,
+        reading_avg: Number(payload.readingAvg) || 0,
+        listening_count: Number(payload.listeningCount) || 0,
+        listening_seconds: Number(payload.listeningSeconds) || 0,
+        listening_avg: Number(payload.listeningAvg) || 0,
+        total_avg_score: Number(payload.totalAvgScore) || 0,
+      }))
+      .orUpdate(['speaking_count', 'speaking_seconds', 'speaking_avg', 'writing_count', 'writing_seconds', 'writing_avg', 'reading_count', 'reading_seconds', 'reading_avg', 'listening_count', 'listening_seconds', 'listening_avg', 'total_avg_score'])
+      .updateEntity(false).execute();
 
-  if (payload.metrics) {
-    await pool.run(
-      `INSERT INTO skill_analytics_snapshots (user_id, track, period_key, metrics_json)
-       VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE metrics_json = VALUES(metrics_json)`,
-      [userId, track, payload.periodKey || 'all_time', serializeJsonParam(payload.metrics, {})]
-    );
-  }
+    if (payload.metrics) {
+      await manager.createQueryBuilder().insert().into('skill_analytics_snapshots')
+        .values(scalarFields({
+          user_id: userId,
+          track,
+          period_key: payload.periodKey || 'all_time',
+          metrics_json: serializeJsonParam(payload.metrics, {}),
+        }))
+        .orUpdate(['metrics_json'])
+        .updateEntity(false).execute();
+    }
 
-  return { statDate, track };
+    return { statDate, track };
+  });
 }
 
 const SLUG_TO_ANALYTICS_CODE = {
@@ -238,10 +193,10 @@ function parseTimeframeDays(timeframe = 'Last 30 days') {
   return 30;
 }
 
-async function safeQuery(poolKey, sql, params = []) {
+async function analyticsRows(dbKey, build) {
   try {
-    const [rows] = await getDatabase(poolKey).run(sql, params);
-    return Array.isArray(rows) ? rows : [];
+    const source = await getDataSource(dbKey);
+    return await build(source).getRawMany();
   } catch {
     return [];
   }
@@ -271,39 +226,33 @@ export async function getRealtimePortalAnalytics(
 
   const [questionRows, evalRows, community24Rows, blueprintRows, mockSessionRows] = await Promise.all([
     listActiveQuestionMetadata(safeTrack).catch(() => []),
-    safeQuery(
-      'aiEval',
-      `SELECT id, source_type AS sourceType, source_ref_id AS sourceRefId, skill, task_slug AS taskSlug,
-              overall_score AS overallScore, breakdown_json AS breakdown, created_at AS createdAt
-       FROM ai_evaluations
-       WHERE user_id = ? AND track = ?
-       ORDER BY created_at ASC`,
-      [userId, safeTrack]
-    ),
-    safeQuery(
-      'aiEval',
-      `SELECT skill, task_slug AS taskSlug, COUNT(*) AS cnt
-       FROM ai_evaluations
-       WHERE track = ? AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)
-       GROUP BY skill, task_slug`,
-      [safeTrack]
-    ),
-    safeQuery(
-      'mockCatalog',
-      `SELECT mode, COUNT(*) AS total
-       FROM mock_blueprints
-       WHERE track = ? AND is_active = 1
-       GROUP BY mode`,
-      [safeTrack]
-    ),
-    safeQuery(
-      'mocks',
-      `SELECT mode, COUNT(*) AS done
-       FROM mock_sessions
-       WHERE user_id = ? AND track = ? AND status = 'completed'
-       GROUP BY mode`,
-      [userId, safeTrack]
-    ),
+    analyticsRows('aiEval', source => source.getRepository('ai_evaluations').createQueryBuilder()
+      .select([
+        'id', 'source_type AS sourceType', 'source_ref_id AS sourceRefId',
+        'skill', 'task_slug AS taskSlug', 'overall_score AS overallScore',
+        'breakdown_json AS breakdown', 'created_at AS createdAt',
+      ])
+      .where('user_id = :userId AND track = :safeTrack', scalarFields({ userId, safeTrack }))
+      .orderBy('created_at', 'ASC')),
+    analyticsRows('aiEval', source => source.getRepository('ai_evaluations').createQueryBuilder()
+      .select([
+        'skill', 'task_slug AS taskSlug', 'COUNT(*) AS cnt',
+      ])
+      .where('track = :safeTrack AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)', scalarFields({ safeTrack }))
+      .groupBy('skill')
+      .addGroupBy('task_slug')),
+    analyticsRows('mockCatalog', source => source.getRepository('mock_blueprints').createQueryBuilder()
+      .select([
+        'mode', 'COUNT(*) AS total',
+      ])
+      .where('track = :safeTrack AND is_active = 1', scalarFields({ safeTrack }))
+      .groupBy('mode')),
+    analyticsRows('mocks', source => source.getRepository('mock_sessions').createQueryBuilder()
+      .select([
+        'mode', 'COUNT(*) AS done',
+      ])
+      .where('user_id = :userId AND track = :safeTrack AND status = \'completed\'', scalarFields({ userId, safeTrack }))
+      .groupBy('mode')),
   ]);
 
   const fourteenDaysAgoMs = now.getTime() - 14 * 86400000;

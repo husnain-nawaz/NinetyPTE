@@ -1,85 +1,57 @@
-import { getDatabase } from '../../config/database.js';
-
-const getNotifyPool = () => getDatabase('notify');
+import { scalarFields } from '../../database/parameters.js';
+import { ensureTables } from '../../database/schema.js';
+import { getDataSource } from '../../config/database.js';
 
 /**
  * Ensures notifications, contact messages, and support tickets tables exist in `u340392193_npte_notify`.
  */
 export async function ensureNotificationTables() {
-  const pool = getNotifyPool();
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS user_notifications (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      user_id INT UNSIGNED NULL,
-      title VARCHAR(180) NOT NULL,
-      body TEXT NOT NULL,
-      category ENUM('system', 'subscription', 'score', 'promo') NOT NULL DEFAULT 'system',
-      is_read TINYINT(1) NOT NULL DEFAULT 0,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY idx_notify_user (user_id, is_read)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS contact_messages (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      name VARCHAR(120) NOT NULL,
-      email VARCHAR(190) NOT NULL,
-      subject VARCHAR(200) NOT NULL,
-      message TEXT NOT NULL,
-      status ENUM('new', 'replied') NOT NULL DEFAULT 'new',
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS support_tickets (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      user_id INT UNSIGNED NOT NULL,
-      category VARCHAR(80) NOT NULL,
-      subject VARCHAR(200) NOT NULL,
-      description TEXT NOT NULL,
-      status ENUM('open', 'in_progress', 'resolved') NOT NULL DEFAULT 'open',
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
+  await ensureTables('notify', ['user_notifications', 'contact_messages', 'support_tickets']);
 }
 
 export async function listUserNotifications(userId) {
-  const pool = getNotifyPool();
-  const [rows] = await pool.run(
-    `SELECT id, user_id AS userId, title, body, category, is_read AS isRead, created_at AS createdAt
-     FROM user_notifications
-     WHERE user_id = ? OR user_id IS NULL
-     ORDER BY id DESC LIMIT 50`,
-    [userId]
-  );
+  const source = await getDataSource('notify');
+  const rows = await source.getRepository('user_notifications').createQueryBuilder()
+    .select([
+      'id', 'user_id AS userId', 'title',
+      'body', 'category', 'is_read AS isRead',
+      'created_at AS createdAt',
+    ])
+    .where('user_id = :userId OR user_id IS NULL', scalarFields({ userId }))
+    .orderBy('id', 'DESC')
+    .limit(50)
+    .getRawMany();
   return rows.map((row) => ({ ...row, isRead: Boolean(row.isRead) }));
 }
 
 export async function markNotificationRead(userId, notificationId) {
-  const pool = getNotifyPool();
-  await pool.run('UPDATE user_notifications SET is_read = 1 WHERE id = ? AND user_id = ?', [
-    notificationId,
-    userId,
-  ]);
+  const source = await getDataSource('notify');
+  await source.getRepository('user_notifications').update(scalarFields({ id: notificationId, user_id: userId }), { is_read: 1 });
   return { updated: true };
 }
 
 export async function createContactMessage(payload) {
-  const pool = getNotifyPool();
-  const [res] = await pool.run(
-    'INSERT INTO contact_messages (name, email, subject, message) VALUES (?, ?, ?, ?)',
-    [payload.name, payload.email, payload.subject || 'Website Inquiry', payload.message]
-  );
-  return { messageId: res.insertId };
+  const source = await getDataSource('notify');
+  const res = await source.createQueryBuilder().insert().into('contact_messages')
+    .values(scalarFields({
+      name: payload.name,
+      email: payload.email,
+      subject: payload.subject || 'Website Inquiry',
+      message: payload.message,
+    }))
+    .updateEntity(false).execute();
+  return { messageId: res.raw.insertId };
 }
 
 export async function createSupportTicket(userId, payload) {
-  const pool = getNotifyPool();
-  const [res] = await pool.run(
-    'INSERT INTO support_tickets (user_id, category, subject, description) VALUES (?, ?, ?, ?)',
-    [userId, payload.category || 'General', payload.subject || 'Support Request', payload.description]
-  );
-  return { ticketId: res.insertId };
+  const source = await getDataSource('notify');
+  const res = await source.createQueryBuilder().insert().into('support_tickets')
+    .values(scalarFields({
+      user_id: userId,
+      category: payload.category || 'General',
+      subject: payload.subject || 'Support Request',
+      description: payload.description,
+    }))
+    .updateEntity(false).execute();
+  return { ticketId: res.raw.insertId };
 }

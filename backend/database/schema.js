@@ -1,0 +1,55 @@
+import { Table, TableForeignKey } from 'typeorm';
+import { getDataSource } from '../config/database.js';
+
+// Only add fields introduced after the original release to an existing installation.
+const addedColumns = {
+  questions: ['audio_url', 'image_url', 'video_url', 'prompt_document_json', 'published_tracks'],
+  media_assets: ['storage_path', 'original_name'],
+  ai_evaluations: ['recording_url'],
+};
+
+export async function ensureTables(dbKey, names) {
+  const source = await getDataSource(dbKey);
+  const runner = source.createQueryRunner();
+  try {
+    for (const name of names) {
+      const metadata = source.getMetadata(name);
+      const table = Table.create(metadata, source.driver);
+      table.foreignKeys = metadata.foreignKeys.map(key => TableForeignKey.create(key, source.driver));
+      for (const column of table.columns) {
+        if (['varchar', 'char', 'text', 'longtext'].includes(column.type)) {
+          column.charset = 'utf8mb4';
+          column.collation = 'utf8mb4_unicode_ci';
+        }
+      }
+      try {
+        await runner.createTable(table, true);
+      } catch (error) {
+        if (error.code !== 'ER_TABLE_EXISTS_ERROR') throw error;
+      }
+      if (!addedColumns[name]) continue;
+      const existing = await runner.getTable(name);
+      for (const columnName of addedColumns[name]) {
+        if (existing.findColumnByName(columnName)) continue;
+        try {
+          await runner.addColumn(name, table.findColumnByName(columnName));
+        } catch (error) {
+          if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+        }
+      }
+      if (name === 'questions') {
+        const difficulty = existing.findColumnByName('difficulty');
+        if (!difficulty.isNullable || (difficulty.default != null && difficulty.default !== 'NULL')) {
+          const optional = difficulty.clone();
+          optional.isNullable = true;
+          optional.default = undefined;
+          optional.charset = undefined;
+          optional.collation = undefined;
+          await runner.changeColumn(name, difficulty, optional);
+        }
+      }
+    }
+  } finally {
+    await runner.release();
+  }
+}

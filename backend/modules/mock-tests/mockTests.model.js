@@ -1,96 +1,29 @@
-import { getDatabase } from '../../config/database.js';
+import { scalarFields } from '../../database/parameters.js';
+import { ensureTables } from '../../database/schema.js';
+import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
-
-const getCatalogPool = () => getDatabase('mockCatalog');
-const getMocksPool = () => getDatabase('mocks');
 
 /**
  * Ensures Mock Catalog tables (`u340392193_NinetyPteMock`) and Student Mock Attempt tables (`u340392193_npte_mocks`).
  */
 export async function ensureMockTestTables() {
-  const catalogPool = getCatalogPool();
-  await catalogPool.run(`
-    CREATE TABLE IF NOT EXISTS mock_blueprints (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      blueprint_code VARCHAR(80) NOT NULL UNIQUE,
-      track ENUM('academic', 'core') NOT NULL DEFAULT 'academic',
-      mode ENUM('full', 'sectional', 'timed_sectional', 'custom') NOT NULL DEFAULT 'full',
-      skill_section ENUM('all', 'speaking', 'writing', 'reading', 'listening') NOT NULL DEFAULT 'all',
-      title VARCHAR(180) NOT NULL,
-      duration_minutes INT UNSIGNED NOT NULL DEFAULT 120,
-      question_count INT UNSIGNED NOT NULL DEFAULT 0,
-      sections_json LONGTEXT NULL,
-      is_free TINYINT(1) NOT NULL DEFAULT 0,
-      is_active TINYINT(1) NOT NULL DEFAULT 1,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  const mocksPool = getMocksPool();
-  await mocksPool.run(`
-    CREATE TABLE IF NOT EXISTS mock_sessions (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      user_id INT UNSIGNED NOT NULL,
-      blueprint_code VARCHAR(80) NOT NULL,
-      track ENUM('academic', 'core') NOT NULL DEFAULT 'academic',
-      mode ENUM('full', 'sectional', 'timed_sectional', 'custom') NOT NULL DEFAULT 'full',
-      skill_section ENUM('all', 'speaking', 'writing', 'reading', 'listening') NOT NULL DEFAULT 'all',
-      title VARCHAR(180) NOT NULL,
-      status ENUM('in_progress', 'completed', 'abandoned') NOT NULL DEFAULT 'in_progress',
-      elapsed_seconds INT UNSIGNED NOT NULL DEFAULT 0,
-      answers_json LONGTEXT NULL,
-      started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      completed_at DATETIME NULL,
-      KEY idx_mock_sessions_user (user_id, completed_at)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  await mocksPool.run(`
-    CREATE TABLE IF NOT EXISTS mock_score_reports (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      session_id INT UNSIGNED NOT NULL,
-      user_id INT UNSIGNED NOT NULL,
-      overall_score TINYINT UNSIGNED NOT NULL DEFAULT 0,
-      speaking_score TINYINT UNSIGNED NULL,
-      writing_score TINYINT UNSIGNED NULL,
-      reading_score TINYINT UNSIGNED NULL,
-      listening_score TINYINT UNSIGNED NULL,
-      enabling_skills_json LONGTEXT NULL,
-      ai_feedback_json LONGTEXT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      CONSTRAINT fk_mock_score_session FOREIGN KEY (session_id) REFERENCES mock_sessions(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  await mocksPool.run(`
-    CREATE TABLE IF NOT EXISTS mock_issue_reports (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      user_id INT UNSIGNED NOT NULL,
-      session_id INT UNSIGNED NULL,
-      blueprint_code VARCHAR(80) NOT NULL,
-      issue_category VARCHAR(80) NOT NULL,
-      description TEXT NOT NULL,
-      status ENUM('open', 'resolved') NOT NULL DEFAULT 'open',
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
+  await ensureTables('mockCatalog', ['mock_blueprints']);
+  await ensureTables('mocks', ['mock_sessions', 'mock_score_reports', 'mock_issue_reports']);
 }
 
 export async function listMockBlueprints(track) {
-  const pool = getCatalogPool();
-  const params = [];
-  let where = 'WHERE is_active = 1';
-  if (track === 'academic' || track === 'core') {
-    where += ' AND track = ?';
-    params.push(track);
-  }
-  const [rows] = await pool.run(
-    `SELECT id, blueprint_code AS blueprintCode, track, mode, skill_section AS skillSection,
-            title, duration_minutes AS durationMinutes, question_count AS questionCount,
-            sections_json AS sections, is_free AS isFree, created_at AS createdAt
-     FROM mock_blueprints ${where} ORDER BY id ASC`,
-    params
-  );
+  const source = await getDataSource('mockCatalog');
+  const query = source.getRepository('mock_blueprints').createQueryBuilder()
+    .select([
+      'id', 'blueprint_code AS blueprintCode', 'track',
+      'mode', 'skill_section AS skillSection', 'title',
+      'duration_minutes AS durationMinutes', 'question_count AS questionCount', 'sections_json AS sections',
+      'is_free AS isFree', 'created_at AS createdAt',
+    ])
+    .where('is_active = 1')
+    .orderBy('id', 'ASC');
+  if (track === 'academic' || track === 'core') query.andWhere('track = :track', { track });
+  const rows = await query.getRawMany();
   return rows.map((row) => ({
     ...row,
     isFree: Boolean(row.isFree),
@@ -99,54 +32,42 @@ export async function listMockBlueprints(track) {
 }
 
 export async function saveMockBlueprint(bp) {
-  const pool = getCatalogPool();
-  await pool.run(
-    `INSERT INTO mock_blueprints (blueprint_code, track, mode, skill_section, title, duration_minutes, question_count, sections_json, is_free)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       title = VALUES(title),
-       duration_minutes = VALUES(duration_minutes),
-       question_count = VALUES(question_count),
-       sections_json = VALUES(sections_json),
-       is_free = VALUES(is_free)`,
-    [
-      bp.blueprintCode,
-      bp.track || 'academic',
-      bp.mode || 'full',
-      bp.skillSection || 'all',
-      bp.title,
-      Number(bp.durationMinutes) || 120,
-      Number(bp.questionCount) || 0,
-      serializeJsonParam(bp.sections, []),
-      bp.isFree ? 1 : 0,
-    ]
-  );
+  const source = await getDataSource('mockCatalog');
+  await source.createQueryBuilder().insert().into('mock_blueprints')
+    .values(scalarFields({
+      blueprint_code: bp.blueprintCode,
+      track: bp.track || 'academic',
+      mode: bp.mode || 'full',
+      skill_section: bp.skillSection || 'all',
+      title: bp.title,
+      duration_minutes: Number(bp.durationMinutes) || 120,
+      question_count: Number(bp.questionCount) || 0,
+      sections_json: serializeJsonParam(bp.sections, []),
+      is_free: bp.isFree ? 1 : 0,
+    }))
+    .orUpdate(['title', 'duration_minutes', 'question_count', 'sections_json', 'is_free'])
+    .updateEntity(false).execute();
   return { blueprintCode: bp.blueprintCode };
 }
 
 export async function listUserMockAttempts(userId, track) {
-  const pool = getMocksPool();
-  const params = [userId];
-  let trackSql = '';
-  if (track === 'academic' || track === 'core') {
-    trackSql = ' AND s.track = ?';
-    params.push(track);
-  }
-  const [rows] = await pool.run(
-    `SELECT s.id, s.blueprint_code AS blueprintCode, s.track, s.mode, s.skill_section AS skillSection,
-            s.title, s.status, s.elapsed_seconds AS elapsedSeconds, s.answers_json AS answers,
-            s.started_at AS startedAt, s.completed_at AS completedAt,
-            r.overall_score AS overallScore, r.speaking_score AS speakingScore,
-            r.writing_score AS writingScore, r.reading_score AS readingScore,
-            r.listening_score AS listeningScore, r.enabling_skills_json AS enablingSkills,
-            r.ai_feedback_json AS aiFeedback
-     FROM mock_sessions s
-     LEFT JOIN mock_score_reports r ON r.session_id = s.id
-     WHERE s.user_id = ?${trackSql}
-     ORDER BY s.id DESC
-     LIMIT 100`,
-    params
-  );
+  const source = await getDataSource('mocks');
+  const query = source.createQueryBuilder()
+    .select([
+      's.id AS id', 's.blueprint_code AS blueprintCode', 's.track AS track',
+      's.mode AS mode', 's.skill_section AS skillSection', 's.title AS title',
+      's.status AS status', 's.elapsed_seconds AS elapsedSeconds', 's.answers_json AS answers',
+      's.started_at AS startedAt', 's.completed_at AS completedAt', 'r.overall_score AS overallScore',
+      'r.speaking_score AS speakingScore', 'r.writing_score AS writingScore', 'r.reading_score AS readingScore',
+      'r.listening_score AS listeningScore', 'r.enabling_skills_json AS enablingSkills', 'r.ai_feedback_json AS aiFeedback',
+    ])
+    .from('mock_sessions', 's')
+    .leftJoin('mock_score_reports', 'r', 'r.session_id = s.id')
+    .where('s.user_id = :userId', scalarFields({ userId }))
+    .orderBy('s.id', 'DESC')
+    .limit(100);
+  if (track === 'academic' || track === 'core') query.andWhere('s.track = :track', { track });
+  const rows = await query.getRawMany();
   return rows.map((row) => ({
     ...row,
     answers: parseJsonColumn(row.answers, {}),
@@ -156,57 +77,59 @@ export async function listUserMockAttempts(userId, track) {
 }
 
 export async function createUserMockAttempt(userId, payload) {
-  const pool = getMocksPool();
-  const [inserted] = await pool.run(
-    `INSERT INTO mock_sessions (user_id, blueprint_code, track, mode, skill_section, title, status, elapsed_seconds, answers_json, completed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      userId,
-      payload.blueprintCode || `custom-${Date.now()}`,
-      payload.track || 'academic',
-      payload.mode || 'full',
-      payload.skillSection || 'all',
-      payload.title || 'Mock Test',
-      payload.status || 'completed',
-      Number(payload.elapsedSeconds) || 0,
-      serializeJsonParam(payload.answers, {}),
-      payload.status === 'in_progress' ? null : new Date(),
-    ]
-  );
+  const source = await getDataSource('mocks');
+  return source.transaction(async manager => {
+    const inserted = await manager.createQueryBuilder().insert().into('mock_sessions')
+      .values(scalarFields({
+        user_id: userId,
+        blueprint_code: payload.blueprintCode || `custom-${Date.now()}`,
+        track: payload.track || 'academic',
+        mode: payload.mode || 'full',
+        skill_section: payload.skillSection || 'all',
+        title: payload.title || 'Mock Test',
+        status: payload.status || 'completed',
+        elapsed_seconds: Number(payload.elapsedSeconds) || 0,
+        answers_json: serializeJsonParam(payload.answers, {}),
+        completed_at: payload.status === 'in_progress' ? null : new Date(),
+      }))
+      .updateEntity(false).execute();
 
-  if (payload.scores) {
-    await pool.run(
-      `INSERT INTO mock_score_reports (session_id, user_id, overall_score, speaking_score, writing_score, reading_score, listening_score, enabling_skills_json, ai_feedback_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        inserted.insertId,
-        userId,
-        Number(payload.scores.overall) || 0,
-        payload.scores.speaking ?? null,
-        payload.scores.writing ?? null,
-        payload.scores.reading ?? null,
-        payload.scores.listening ?? null,
-        serializeJsonParam(payload.enablingSkills, null),
-        serializeJsonParam(payload.aiFeedback, null),
-      ]
-    );
-  }
+    if (payload.scores) {
+      await manager.createQueryBuilder().insert().into('mock_score_reports')
+        .values(scalarFields({
+          session_id: inserted.raw.insertId,
+          user_id: userId,
+          overall_score: Number(payload.scores.overall) || 0,
+          speaking_score: payload.scores.speaking ?? null,
+          writing_score: payload.scores.writing ?? null,
+          reading_score: payload.scores.reading ?? null,
+          listening_score: payload.scores.listening ?? null,
+          enabling_skills_json: serializeJsonParam(payload.enablingSkills, null),
+          ai_feedback_json: serializeJsonParam(payload.aiFeedback, null),
+        }))
+        .updateEntity(false).execute();
+    }
 
-  return { sessionId: inserted.insertId };
+    return { sessionId: inserted.raw.insertId };
+  });
 }
 
 export async function deleteUserMockAttempt(userId, sessionId) {
-  const pool = getMocksPool();
-  const [res] = await pool.run('DELETE FROM mock_sessions WHERE id = ? AND user_id = ?', [sessionId, userId]);
-  return res.affectedRows > 0;
+  const source = await getDataSource('mocks');
+  const result = await source.getRepository('mock_sessions').delete(scalarFields({ id: sessionId, user_id: userId }));
+  return result.affected > 0;
 }
 
 export async function submitMockIssueReport(userId, payload) {
-  const pool = getMocksPool();
-  const [res] = await pool.run(
-    `INSERT INTO mock_issue_reports (user_id, session_id, blueprint_code, issue_category, description)
-     VALUES (?, ?, ?, ?, ?)`,
-    [userId, payload.sessionId || null, payload.blueprintCode || 'general', payload.issueCategory || 'other', payload.description]
-  );
-  return { reportId: res.insertId };
+  const source = await getDataSource('mocks');
+  const res = await source.createQueryBuilder().insert().into('mock_issue_reports')
+    .values(scalarFields({
+      user_id: userId,
+      session_id: payload.sessionId || null,
+      blueprint_code: payload.blueprintCode || 'general',
+      issue_category: payload.issueCategory || 'other',
+      description: payload.description,
+    }))
+    .updateEntity(false).execute();
+  return { reportId: res.raw.insertId };
 }

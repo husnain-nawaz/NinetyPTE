@@ -1,0 +1,32 @@
+import { AiEvaluations, CommunityRecordings, AdminAiConfig } from '../modules/ai-evaluation/aiEvaluation.entities.js';
+import { DailyProgressStats, SkillAnalyticsSnapshots } from '../modules/analytics/analytics.entities.js';
+import { User } from '../modules/auth/user.entity.js';
+import { UserProfiles, PasswordResets } from '../modules/auth/auth.entities.js';
+import { SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders } from '../modules/billing/billing.entities.js';
+import { BlogPosts, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
+import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/logs/logs.entities.js';
+import { MediaAssets } from '../modules/media/media.entities.js';
+import { MockBlueprints, MockSessions, MockScoreReports, MockIssueReports } from '../modules/mock-tests/mockTests.entities.js';
+import { UserNotifications, ContactMessages, SupportTickets } from '../modules/notifications/notifications.entities.js';
+import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports } from '../modules/practice/practice.entities.js';
+import { ReferralProfiles, ReferralEvents, PromoCoupons, InstituteSalesLeads } from '../modules/promo/promo.entities.js';
+import { Questions, QuestionBankTags } from '../modules/question-bank/questionBank.entities.js';
+import { UiControls, AdminAnnouncements } from '../modules/ui-control/uiControl.entities.js';
+
+export const entitiesByDatabase = {
+  aiEval: [AiEvaluations, CommunityRecordings],
+  admin: [AdminAiConfig, UiControls, AdminAnnouncements],
+  stats: [DailyProgressStats, SkillAnalyticsSnapshots],
+  auth: [User, UserProfiles, PasswordResets],
+  billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders],
+  cms: [BlogPosts, StudyToolsItems, StrategyVideos],
+  logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],
+  media: [MediaAssets],
+  mockCatalog: [MockBlueprints],
+  mocks: [MockSessions, MockScoreReports, MockIssueReports],
+  notify: [UserNotifications, ContactMessages, SupportTickets],
+  practice: [PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports],
+  promo: [ReferralProfiles, ReferralEvents, PromoCoupons, InstituteSalesLeads],
+  qAcad: [Questions, QuestionBankTags],
+  qCore: [Questions, QuestionBankTags],
+};

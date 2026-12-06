@@ -1,0 +1,48 @@
+import { EntitySchema } from 'typeorm';
+
+export const BlogPosts = new EntitySchema({
+  name: 'blog_posts',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    slug: { type: 'varchar', length: 160, unique: true },
+    title: { type: 'varchar', length: 255 },
+    category: { type: 'varchar', length: 80, default: 'PTE Strategy' },
+    excerpt: { type: 'text', nullable: true },
+    content_html: { type: 'longtext', nullable: true },
+    read_minutes: { type: 'tinyint', unsigned: true, default: 5 },
+    is_published: { type: 'tinyint', width: 1, default: 1 },
+    published_at: { type: 'datetime', nullable: true },
+    updated_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' },
+  },
+});
+
+export const StudyToolsItems = new EntitySchema({
+  name: 'study_tools_items',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    track: { type: 'enum', enum: ['academic', 'core', 'both'], default: 'both' },
+    tool_type: { type: 'enum', enum: ['templates', 'collocations', 'materials', 'vocab', 'weightage', 'pattern'] },
+    title: { type: 'varchar', length: 200 },
+    category: { type: 'varchar', length: 80, nullable: true },
+    payload_json: { type: 'longtext', nullable: true },
+    sort_order: { type: 'int', default: 0 },
+    is_active: { type: 'tinyint', width: 1, default: 1 },
+    updated_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' },
+  },
+});
+
+export const StrategyVideos = new EntitySchema({
+  name: 'strategy_videos',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    track: { type: 'enum', enum: ['academic', 'core', 'both'], default: 'both' },
+    category: { type: 'varchar', length: 80, default: 'Guide' },
+    title: { type: 'varchar', length: 220 },
+    duration_label: { type: 'varchar', length: 24, default: '05:00' },
+    video_url: { type: 'varchar', length: 512 },
+    thumbnail_url: { type: 'varchar', length: 512, nullable: true },
+    sort_order: { type: 'int', default: 0 },
+    is_active: { type: 'tinyint', width: 1, default: 1 },
+    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+  },
+});

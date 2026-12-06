@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { User } from '../modules/auth/user.entity.js';
+import { entitiesByDatabase } from '../database/entities.js';
 import { DB_DEFINITIONS, env } from './env.js';
 
 const sources = new Map();
@@ -20,7 +20,7 @@ function configureDataSource(config, database) {
     username: config.user,
     password: config.password,
     database,
-    entities: config.key === 'auth' && database ? [User] : [],
+    entities: database ? entitiesByDatabase[config.key] : [],
     invalidWhereValuesBehavior: { null: 'throw', undefined: 'throw' },
     poolSize: config.connectionLimit,
     connectTimeout: 5000,
@@ -46,31 +46,6 @@ export function getDataSource(dbKey = 'auth') {
   return sources.get(dbKey);
 }
 
-export function getSqlParameters(values) {
-  return values.map((value) => {
-    if (value == null) return null;
-    if (typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value) ||
-        Buffer.isBuffer(value) || (value instanceof Date && Number.isFinite(value.getTime()))) return value;
-    const error = new Error('Invalid database parameter.');
-    error.statusCode = 400;
-    throw error;
-  });
-}
-
-// Retain tuple-shaped results for existing feature SQL while routing every statement through TypeORM.
-export async function runSql(target, statement, values = []) {
-  const parameters = getSqlParameters(values);
-  return [await target.query(statement, parameters)];
-}
-
-export function getDatabase(dbKey = 'auth') {
-  return {
-    async run(statement, values = []) {
-      return runSql(await getDataSource(dbKey), statement, values);
-    },
-  };
-}
-
 /**
  * Creates the target MySQL schema when missing on self-hosted/local MySQL instances.
  */
@@ -81,11 +56,11 @@ export async function ensureDatabaseExists(dbKey = 'auth') {
   }
   const bootstrap = await configureDataSource(cfg, undefined).initialize();
 
+  const runner = bootstrap.createQueryRunner();
   try {
-    await bootstrap.query(
-      `CREATE DATABASE IF NOT EXISTS \`${cfg.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
-    );
+    await runner.createDatabase(cfg.database, true);
   } finally {
+    await runner.release();
     await bootstrap.destroy();
   }
 }
@@ -95,10 +70,14 @@ export async function ensureDatabaseExists(dbKey = 'auth') {
  */
 export async function verifyDatabaseConnection(dbKey = 'auth') {
   const queryMetadata = async () => {
-    const [rows] = await getDatabase(dbKey).run(
-      'SELECT DATABASE() AS databaseName, VERSION() AS mysqlVersion, NOW() AS serverTime'
-    );
-    return rows[0];
+    const source = await getDataSource(dbKey);
+    return source.createQueryBuilder()
+      .select('DATABASE()', 'databaseName')
+      .addSelect('VERSION()', 'mysqlVersion')
+      .addSelect('NOW()', 'serverTime')
+      .from('information_schema.SCHEMATA', 's')
+      .where('s.SCHEMA_NAME = DATABASE()')
+      .getRawOne();
   };
 
   try {

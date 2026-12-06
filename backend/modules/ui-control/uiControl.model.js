@@ -1,36 +1,14 @@
-import { getDatabase } from '../../config/database.js';
+import { scalarFields } from '../../database/parameters.js';
+import { ensureTables } from '../../database/schema.js';
+import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
-
-const getAdminPool = () => getDatabase('admin');
 
 /**
  * Ensures `ui_controls` and `admin_announcements` exist in the Admin DB and seeds baseline toggles.
  */
 export async function ensureUiControlsTable() {
-  const pool = getAdminPool();
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS ui_controls (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      control_key VARCHAR(100) NOT NULL UNIQUE,
-      feature_group VARCHAR(60) NOT NULL DEFAULT 'general',
-      label VARCHAR(120) NOT NULL,
-      is_enabled TINYINT(1) NOT NULL DEFAULT 1,
-      config_json LONGTEXT NULL,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS admin_announcements (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      title VARCHAR(180) NOT NULL,
-      message_text TEXT NOT NULL,
-      cta_label VARCHAR(80) NULL,
-      cta_url VARCHAR(255) NULL,
-      is_active TINYINT(1) NOT NULL DEFAULT 1,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
+  await ensureTables('admin', ['ui_controls', 'admin_announcements']);
+  const source = await getDataSource('admin');
 
   const defaults = [
     [
@@ -65,11 +43,16 @@ export async function ensureUiControlsTable() {
 
   await Promise.all(
     defaults.map(([key, group, label, enabled, configJson]) =>
-      pool.run(
-        `INSERT IGNORE INTO ui_controls (control_key, feature_group, label, is_enabled, config_json)
-         VALUES (?, ?, ?, ?, ?)`,
-        [key, group, label, enabled, configJson]
-      )
+      source.createQueryBuilder().insert().into('ui_controls')
+        .values(scalarFields({
+          control_key: key,
+          feature_group: group,
+          label,
+          is_enabled: enabled,
+          config_json: configJson,
+        }))
+        .orIgnore()
+        .updateEntity(false).execute()
     )
   );
 }
@@ -87,13 +70,16 @@ function normalizeControlRow(row) {
  * Lists all UI control records ordered by feature group and key.
  */
 export async function listUiControls() {
-  const pool = getAdminPool();
-  const [rows] = await pool.run(
-    `SELECT id, control_key AS controlKey, feature_group AS featureGroup, label,
-            is_enabled AS isEnabled, config_json AS config, updated_at AS updatedAt
-     FROM ui_controls
-     ORDER BY feature_group ASC, control_key ASC`
-  );
+  const source = await getDataSource('admin');
+  const rows = await source.getRepository('ui_controls').createQueryBuilder()
+    .select([
+      'id', 'control_key AS controlKey', 'feature_group AS featureGroup',
+      'label', 'is_enabled AS isEnabled', 'config_json AS config',
+      'updated_at AS updatedAt',
+    ])
+    .orderBy('feature_group', 'ASC')
+    .addOrderBy('control_key', 'ASC')
+    .getRawMany();
   return rows.map(normalizeControlRow);
 }
 
@@ -101,15 +87,16 @@ export async function listUiControls() {
  * Retrieves a single UI control entry by its unique key.
  */
 export async function findUiControlByKey(controlKey) {
-  const pool = getAdminPool();
-  const [rows] = await pool.run(
-    `SELECT id, control_key AS controlKey, feature_group AS featureGroup, label,
-            is_enabled AS isEnabled, config_json AS config, updated_at AS updatedAt
-     FROM ui_controls
-     WHERE control_key = ?
-     LIMIT 1`,
-    [controlKey]
-  );
+  const source = await getDataSource('admin');
+  const rows = await source.getRepository('ui_controls').createQueryBuilder()
+    .select([
+      'id', 'control_key AS controlKey', 'feature_group AS featureGroup',
+      'label', 'is_enabled AS isEnabled', 'config_json AS config',
+      'updated_at AS updatedAt',
+    ])
+    .where('control_key = :controlKey', scalarFields({ controlKey }))
+    .limit(1)
+    .getRawMany();
   return normalizeControlRow(rows[0]);
 }
 
@@ -117,16 +104,16 @@ export async function findUiControlByKey(controlKey) {
  * Creates or updates a UI control record in real time.
  */
 export async function upsertUiControl({ controlKey, featureGroup = 'general', label, isEnabled = true, config = {} }) {
-  const pool = getAdminPool();
-  await pool.run(
-    `INSERT INTO ui_controls (control_key, feature_group, label, is_enabled, config_json)
-     VALUES (?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       feature_group = VALUES(feature_group),
-       label = VALUES(label),
-       is_enabled = VALUES(is_enabled),
-       config_json = VALUES(config_json)`,
-    [controlKey, featureGroup, label || controlKey, isEnabled ? 1 : 0, serializeJsonParam(config, {})]
-  );
+  const source = await getDataSource('admin');
+  await source.createQueryBuilder().insert().into('ui_controls')
+    .values(scalarFields({
+      control_key: controlKey,
+      feature_group: featureGroup,
+      label: label || controlKey,
+      is_enabled: isEnabled ? 1 : 0,
+      config_json: serializeJsonParam(config, {}),
+    }))
+    .orUpdate(['feature_group', 'label', 'is_enabled', 'config_json'])
+    .updateEntity(false).execute();
   return findUiControlByKey(controlKey);
 }
