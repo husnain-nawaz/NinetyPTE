@@ -64,17 +64,16 @@ export default function RealtimeWaveformCanvas({
       ctx.clearRect(0, 0, width, height);
       if (!count || !width) return;
       ctx.fillStyle = '#c4c4c4';
-      ctx.fillRect(0, mid, width, 1 / (window.devicePixelRatio || 1));
-      // Draw crisp thin individual vertical spikes with clear spacing so small
-      // pitch and loudness shifts stay sharp instead of merging into a thick block.
-      const spikes = Math.min(count, Math.max(80, Math.floor(width / 2.2)));
-      const step = width / spikes;
-      const barWidth = Math.max(0.75, Math.min(1, step * 0.45));
-      const halfBar = barWidth / 2;
-      const maxHeight = mid - 5;
-      for (let i = 0; i < spikes; i++) {
-        const start = Math.floor(i * count / spikes);
-        const end = Math.max(start + 1, Math.floor((i + 1) * count / spikes));
+      const centerLineHeight = 1 / (window.devicePixelRatio || 1);
+      ctx.fillRect(0, mid - centerLineHeight / 2, width, centerLineHeight);
+
+      const pointCount = Math.max(2, Math.min(count, Math.ceil(width / 3)));
+      const step = width / (pointCount - 1);
+      const maxHeight = mid - 10;
+      const envelope = new Float32Array(pointCount);
+      for (let i = 0; i < pointCount; i++) {
+        const start = Math.floor(i * count / pointCount);
+        const end = Math.max(start + 1, Math.floor((i + 1) * count / pointCount));
         let peak = 0;
         let energy = 0;
         for (let j = start; j < end; j++) {
@@ -86,11 +85,19 @@ export default function RealtimeWaveformCanvas({
         const rms = Math.sqrt(energy / Math.max(1, end - start));
         const rawLevel = peak * 0.85 + rms * 0.15;
         const displayLevel = Math.min(1, Math.pow(Math.max(0, rawLevel), 1.15));
-        const spikeHeight = displayLevel * maxHeight;
-        if (spikeHeight < 0.35) continue;
-        const x = (i + 0.5) * step;
-        ctx.fillRect(x - halfBar, mid - spikeHeight, barWidth, spikeHeight * 2);
+        envelope[i] = displayLevel * maxHeight;
       }
+
+      ctx.beginPath();
+      ctx.moveTo(0, mid - envelope[0]);
+      for (let i = 1; i < pointCount; i++) {
+        ctx.lineTo(i * step, mid - envelope[i]);
+      }
+      for (let i = pointCount - 1; i >= 0; i--) {
+        ctx.lineTo(i * step, mid + envelope[i]);
+      }
+      ctx.closePath();
+      ctx.fill();
     }
 
     function resize() {

@@ -523,7 +523,6 @@ export default function AudioWaveformPlayer({
           <RealtimeWaveformCanvas
             samples={displayedSamples}
             progressRef={progressRef}
-            height={80}
             onScrubStart={startScrub}
             onScrubEnd={endScrub}
             onSeekRatio={allowScrub ? ratio => {
@@ -534,7 +533,7 @@ export default function AudioWaveformPlayer({
           />
         </div>}
 
-      <div className={`flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 ${compact ? 'py-3.5 sm:flex-nowrap' : 'py-2'}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 ${compact ? 'py-3.5 sm:flex-nowrap' : 'py-1.5'}`}>
         <div className={`flex items-center gap-2.5 ${compact ? 'min-w-0 flex-1 basis-full sm:basis-auto' : ''}`}>
           <button
             type="button"
@@ -575,7 +574,7 @@ export default function AudioWaveformPlayer({
               />
             </div>
           ) : (
-            <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-zinc-300 tabular-nums">
+            <span className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 tabular-nums">
               {formatSec(currentTime)} /{' '}
               {effectiveTotalDuration > 0 ? formatSec(effectiveTotalDuration) : durationLabel}
             </span>
