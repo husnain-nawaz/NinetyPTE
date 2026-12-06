@@ -70,6 +70,7 @@ export default function AudioWaveformPlayer({
   isSilent = false,
   speechText = '',
   seedKey = '',
+  compact = false,
 }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState('1.0');
@@ -132,10 +133,11 @@ export default function AudioWaveformPlayer({
   const hasPlayableFile = Boolean(audioUrl) && !audioUnavailable;
   const limit = taskCode === 'RS' ? REPEAT_SENTENCE_SECONDS : Infinity;
   const checkSavedRecording = Number.isFinite(limit) && Boolean(audioUrl) && !audioUrl.startsWith('blob:');
+  const needsDecodedAudio = !compact || seekSource === audioUrl;
 
   // Recover detail for older attempts that stored only a coarse outline.
   useEffect(() => {
-    if (!audioUrl) return;
+    if (!audioUrl || !needsDecodedAudio) return;
     const request = new AbortController();
     let clipUrl;
     async function loadWaveform() {
@@ -158,11 +160,12 @@ export default function AudioWaveformPlayer({
       request.abort();
       if (clipUrl) URL.revokeObjectURL(clipUrl);
     };
-  }, [audioUrl, limit]);
+  }, [audioUrl, limit, needsDecodedAudio]);
 
   const decodedAudio = decoded?.url === audioUrl ? decoded : null;
-  const storedDuration =
-    durationSeconds > 0 ? durationSeconds : parseDurationLabelToSec(durationLabel) || 10;
+  const storedDuration = durationSeconds > 0
+    ? durationSeconds
+    : parseDurationLabelToSec(durationLabel) || (compact ? 0 : 10);
   const sourceDuration =
     Number.isFinite(audioDuration) && audioDuration > 0
       ? audioDuration
@@ -173,16 +176,17 @@ export default function AudioWaveformPlayer({
   const displayPosition = useCallback((seconds, rate = 0) => {
     seconds = Math.min(seconds, effectiveTotalDuration);
     const wholeSeconds = Math.floor(seconds);
-    if (wholeSeconds !== Math.floor(positionRef.current)) setCurrentTime(wholeSeconds);
+    if (compact) setCurrentTime(seconds);
+    else if (wholeSeconds !== Math.floor(positionRef.current)) setCurrentTime(wholeSeconds);
     positionRef.current = seconds;
     progressRef.current?.(seconds / effectiveTotalDuration, effectiveTotalDuration, rate);
-  }, [effectiveTotalDuration]);
+  }, [compact, effectiveTotalDuration]);
 
   const syncPlayhead = useCallback(audio => {
     if (scrubRef.current) return;
     const moving = !audio.paused && !audio.seeking && audio.readyState >= 3;
-    displayPosition(audio.ended ? 0 : audio.currentTime, moving ? audio.playbackRate : 0);
-  }, [displayPosition]);
+    displayPosition(audio.ended && !compact ? 0 : audio.currentTime, moving ? audio.playbackRate : 0);
+  }, [compact, displayPosition]);
 
   const timedSeconds = timedPlayback?.seconds;
   const timedPlaying = timedPlayback?.playing;
@@ -383,6 +387,25 @@ export default function AudioWaveformPlayer({
     }
   };
 
+  const seekCompactAudio = (seconds) => {
+    const audio = audioRef.current;
+    if (!audio?.readyState || !Number.isFinite(audio.duration)) return;
+    const target = Math.min(seconds, audio.duration);
+    const canSeekDirectly = Array.from({ length: audio.seekable.length }, (_, index) => index)
+      .some(index => target >= audio.seekable.start(index) && target <= audio.seekable.end(index));
+    if (canSeekDirectly) {
+      audio.currentTime = target;
+      displayPosition(target);
+      return;
+    }
+
+    scrubRef.current = { seconds: target, resume: scrubRef.current?.resume ?? !audio.paused, released: true };
+    audio.pause();
+    displayPosition(target);
+    setSeekSource(audioUrl);
+    finishSeek();
+  };
+
   if (!hasPlayableFile && !timedPlayback) {
     const unavailableMessage = isSilent
       ? 'No audio recorded for this attempt.'
@@ -398,7 +421,7 @@ export default function AudioWaveformPlayer({
   }
 
   return (
-    <div className="w-full self-start rounded-xl border border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27] overflow-hidden">
+    <div className={`w-full self-start rounded-xl border bg-white dark:bg-[#1a1f27] ${compact ? 'border-[#48c9cc] dark:border-teal-700' : 'overflow-hidden border-[#e2e2e2] dark:border-zinc-700'}`}>
       {hasPlayableFile && (
         <audio
           ref={audioRef}
@@ -409,8 +432,11 @@ export default function AudioWaveformPlayer({
             if (scrubRef.current) return;
             if (!el.paused && el.currentTime >= limit) el.pause();
             const seconds = Math.min(el.currentTime, effectiveTotalDuration);
-            positionRef.current = seconds;
-            setCurrentTime(Math.floor(seconds));
+            if (compact) displayPosition(seconds);
+            else {
+              positionRef.current = seconds;
+              setCurrentTime(Math.floor(seconds));
+            }
           }}
           onPlaying={event => syncPlayhead(event.currentTarget)}
           onWaiting={event => !scrubRef.current && displayPosition(event.currentTarget.currentTime)}
@@ -428,7 +454,7 @@ export default function AudioWaveformPlayer({
           onPause={event => {
             onPlayingChange?.(false);
             const audio = event.currentTarget;
-            if (!scrubRef.current) displayPosition(audio.ended ? 0 : audio.currentTime);
+            if (!scrubRef.current) displayPosition(audio.ended && !compact ? 0 : audio.currentTime);
             setPlaying(false);
           }}
           onError={() => {
@@ -453,13 +479,13 @@ export default function AudioWaveformPlayer({
             onPlayingChange?.(false);
             onEnded?.();
             setPlaying(false);
-            displayPosition(0);
+            displayPosition(compact ? effectiveTotalDuration : 0);
           }}
           className="hidden"
         />
       )}
 
-        <div className="border-b border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27]">
+        {!compact && <div className="border-b border-[#e2e2e2] dark:border-zinc-700 bg-white dark:bg-[#1a1f27]">
           <RealtimeWaveformCanvas
             samples={displayedSamples}
             progressRef={progressRef}
@@ -472,10 +498,10 @@ export default function AudioWaveformPlayer({
               displayPosition(scrubRef.current.seconds);
             } : undefined}
           />
-        </div>
+        </div>}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 sm:px-4 bg-white dark:bg-[#1a1f27]">
-        <div className="flex items-center gap-2.5">
+      <div className={`flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 ${compact ? 'py-3.5 sm:flex-nowrap' : 'py-2'}`}>
+        <div className={`flex items-center gap-2.5 ${compact ? 'min-w-0 flex-1 basis-full sm:basis-auto' : ''}`}>
           <button
             type="button"
             onClick={() => {
@@ -489,17 +515,39 @@ export default function AudioWaveformPlayer({
             }}
             disabled={playDisabled}
             aria-label={`${playing ? 'Pause' : 'Play'} ${audioLabel}`}
-            className="size-8 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] text-white flex items-center justify-center shrink-0 transition cursor-pointer disabled:opacity-50"
+            className={`rounded-full text-white flex items-center justify-center shrink-0 transition enabled:cursor-pointer disabled:opacity-50 ${compact ? 'size-9 bg-[#ef945d] hover:bg-[#e5864e]' : 'size-8 bg-[#45d0c7] hover:bg-[#32b9b0]'}`}
           >
             {playing || timedPlaying ? <Pause className="size-3.5 fill-current" /> : <Play className="size-4 ml-0.5 fill-current" />}
           </button>
-          <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-zinc-300 tabular-nums">
-            {formatSec(currentTime)} /{' '}
-            {effectiveTotalDuration > 0 ? formatSec(effectiveTotalDuration) : durationLabel}
-          </span>
+          {compact ? (
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div className="flex justify-between text-xs sm:text-sm font-medium text-slate-700 dark:text-zinc-200 tabular-nums">
+                <span>{formatSec(currentTime)}</span>
+                <span>{formatSec(effectiveTotalDuration)}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={effectiveTotalDuration || 1}
+                step="any"
+                value={currentTime}
+                disabled={playDisabled || !allowScrub || audioDuration <= 0}
+                onChange={(event) => seekCompactAudio(Number(event.target.value))}
+                aria-label="Question audio position"
+                aria-valuetext={`${formatSec(currentTime)} of ${formatSec(effectiveTotalDuration)}`}
+                className="recording-volume w-full"
+                style={{ height: '0.5rem', '--volume': `${effectiveTotalDuration ? currentTime / effectiveTotalDuration * 100 : 0}%` }}
+              />
+            </div>
+          ) : (
+            <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-zinc-300 tabular-nums">
+              {formatSec(currentTime)} /{' '}
+              {effectiveTotalDuration > 0 ? formatSec(effectiveTotalDuration) : durationLabel}
+            </span>
+          )}
         </div>
 
-        <div ref={speedControlRef} className="relative flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+        <div ref={speedControlRef} className={`relative flex items-center gap-2.5 sm:gap-3.5 shrink-0 ${compact ? 'ml-auto' : ''}`}>
           {audioUrl && downloadName && (
             <a
               href={audioUrl}
@@ -523,7 +571,7 @@ export default function AudioWaveformPlayer({
           </button>
 
           {speedMenuOpen && (
-            <div className="absolute right-20 bottom-9 z-30 w-16 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#181c23] py-1 shadow-xl text-center text-xs">
+            <div className={`absolute right-20 z-30 w-16 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#181c23] py-1 shadow-xl text-center text-xs ${compact ? 'top-full mt-2' : 'bottom-9'}`}>
               {SPEED_OPTIONS.map((opt) => (
                 <button
                   key={opt}

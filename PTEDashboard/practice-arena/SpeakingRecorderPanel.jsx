@@ -186,7 +186,6 @@ export default function SpeakingRecorderPanel({
   const isRecording = recorderState === 'recording';
   const isStarting = recorderState === 'starting';
   const isRecordingActive = isRecording || isStarting;
-  const isWaitingForRepeatSentence = isRepeatSentence && recorderState === 'idle' && (promptAudioWaiting || prepSecondsLeft > 0);
   const toggleRecording = isRecording ? onStopRecording : onStartRecording;
   const statusLabel = {
     starting: 'Recording',
@@ -198,7 +197,7 @@ export default function SpeakingRecorderPanel({
   const audioExtension = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' }[recordedMimeType?.split(';')[0]] || 'webm';
 
   const isStopping = recorderState === 'stopping';
-  const recordButtonDisabled = !isQuestionReady || isWaitingForRepeatSentence || isStarting || isStopping;
+  const recordButtonDisabled = !isQuestionReady || isStarting || isStopping || (isRepeatSentence && recorderState === 'idle' && promptAudioWaiting);
 
   return (
     <div className="space-y-3.5">
@@ -219,6 +218,8 @@ export default function SpeakingRecorderPanel({
             </span>
           ) : isRepeatSentence && recorderState === 'idle' && promptAudioWaiting ? (
             <span>Play the question audio to continue</span>
+          ) : isRepeatSentence && !promptAudioWaiting ? (
+            <span className="font-bold text-slate-800 dark:text-zinc-100">Completed</span>
           ) : recorderState === 'idle' ? (
             <span className="font-semibold text-slate-700">
               Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
@@ -261,6 +262,7 @@ export default function SpeakingRecorderPanel({
         isQuestionReady ? (
           <AudioPromptPlayer
             audioSrc={resolvedPromptAudioUrl}
+            compact={isRepeatSentence}
             volumePct={volumePct}
             onVolumeChange={setVolumePct}
             pauseTrigger={isRecordingActive}
@@ -394,8 +396,8 @@ export default function SpeakingRecorderPanel({
       {/* Recorder Box: Idle / Live Mic Recording vs Real Post-Record Waveform Player */}
       <div className="space-y-1.5">
         {taskMeta.hasAudioPrompt && isQuestionReady && (
-          <p className={`text-xs font-medium text-slate-700 dark:text-zinc-200 ${recorderState === 'idle' ? '' : 'invisible'}`}>
-            Recording will start soon
+          <p className={`text-xs font-medium text-slate-700 dark:text-zinc-200 ${isRepeatSentence || recorderState === 'idle' ? '' : 'invisible'}`}>
+            {isRepeatSentence && recorderState !== 'idle' ? statusLabel : 'Recording will start soon'}
           </p>
         )}
         {recorderState === 'recorded' ? (
@@ -422,7 +424,7 @@ export default function SpeakingRecorderPanel({
               {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
             </button>
           ) : (
-            <span className="self-center text-lg font-semibold sm:text-xl">{isWaitingForRepeatSentence ? 'Waiting to record' : 'Click to Start'}</span>
+            <span className="self-center text-lg font-semibold sm:text-xl">Click to Start</span>
           )}
           <div className="flex items-center gap-3 sm:gap-5">
             <button type="button" onClick={toggleRecording} disabled={recordButtonDisabled}

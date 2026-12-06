@@ -14,6 +14,7 @@ export default function AudioPromptPlayer({
   autoPlay = false,
   autoPlayDelaySeconds = 0,
   onCountdownChange,
+  compact = false,
 }) {
   const audioRef = useRef(null);
   const autoPlayHandledRef = useRef(false);
@@ -92,6 +93,8 @@ export default function AudioPromptPlayer({
         audioUrl={audioSrc}
         audioLabel={audioLabel}
         speechText={speechText}
+        compact={compact}
+        playDisabled={compact && pauseTrigger}
         pausePreview={pauseTrigger}
         startSpeechPreview={autoPlay && !audioSrc && !cancelAutoPlay && !pauseTrigger}
         mediaRef={audioRef}
