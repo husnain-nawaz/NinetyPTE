@@ -36,6 +36,7 @@ import {
   isScriptedSpeakingTask,
   matchShortQuestionAnswer,
 } from './scorers/speechWordAnalyzer.js';
+import { buildSpokenSummaryScore, prepareSpokenSummary } from './scorers/spokenSummaryScorer.js';
 
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
 const SAMPLE_RESPONSE_GUIDANCE = new Map([
@@ -166,7 +167,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const isPracticeDragDrop = sourceType === 'practice' && skill === 'reading' && taskSlug === DRAG_DROP_TASK;
   const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
   const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
-  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay || isPracticeDropdown || isPracticeDragDrop || isPracticeMcq || isPracticeReorder;
+  const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeEssay ||
+    isPracticeDropdown || isPracticeDragDrop || isPracticeMcq || isPracticeReorder;
   const question = usesQuestionBank
     ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
     : null;
@@ -179,6 +181,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const scoreFromPassage = isPracticeSpeaking && isScriptedSpeakingTask(taskSlug);
   const isDiscussionSummary = isPracticeSpeaking && taskSlug === 'summarize-group-discussion';
   const savedTranscript = question?.transcriptText?.trim() || '';
+  const spokenSummaryTranscript = isPracticeSpokenSummary ? savedTranscript || question.promptText?.trim() || '' : '';
+  if (isPracticeSpokenSummary && !spokenSummaryTranscript) {
+    const error = new Error('This question needs a saved audio transcript before it can be scored.');
+    error.statusCode = 422;
+    throw error;
+  }
   const referencePassage = isPracticeSpeaking
     ? question.promptText?.trim() || savedTranscript
     : null;
@@ -203,14 +211,14 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     throw error;
   }
   const promptText = dropdown?.text ?? (isPracticeEssay ? getEssayQuestionText(question)
-    : isPracticeMcq ? question.promptText || '' : isPracticeSpeaking ? '' : String(body.promptText || ''));
+    : isPracticeMcq ? question.promptText || '' : isPracticeSpeaking || isPracticeSpokenSummary ? '' : String(body.promptText || ''));
   if (isPracticeEssay && !promptText) {
     const error = new Error('This essay needs a saved question before it can be scored.');
     error.statusCode = 422;
     throw error;
   }
   const supplementalTranscript = isDiscussionSummary && savedTranscript !== referencePassage ? savedTranscript : '';
-  const transcriptText = question ? supplementalTranscript : String(body.transcriptText || '');
+  const transcriptText = question ? spokenSummaryTranscript || supplementalTranscript : String(body.transcriptText || '');
   const modelAnswer = isPracticeMcq || isPracticeReorder ? question.modelAnswer || {} : question?.modelAnswer || body.modelAnswer || {};
   if (isPracticeMcq && (!Array.isArray(modelAnswer.mcqOptions) || !modelAnswer.mcqOptions.some(option => option?.correct))) {
     const error = new Error('This question needs a saved correct option before it can be scored.');
@@ -225,6 +233,9 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const acceptedAnswers = taskSlug === 'answer-short-question' ? extractAcceptedShortAnswers(modelAnswer) : [];
   const response = body.response || {};
   const responseText = isPracticeSpeaking ? '' : String(response.responseText ?? '');
+  const spokenSummary = isPracticeSpokenSummary
+    ? prepareSpokenSummary({ track, referenceTranscript: spokenSummaryTranscript, responseText })
+    : null;
 
   let evaluated = null;
   let storedVoice = null;
@@ -282,6 +293,14 @@ export async function scoreAndPersistAttempt(user, body = {}) {
           minimumDurationSeconds: (scoreFromPassage && taskSlug === 'repeat-sentence') || taskSlug === 'answer-short-question' ? 0.5 : 2,
         });
       }
+    } else if (spokenSummary) {
+      if (spokenSummary.reason) {
+        evaluated = {
+          ...buildSpokenSummaryScore(spokenSummary),
+          modelVersion: 'deterministic-spoken-summary',
+          usedAiQuota: false,
+        };
+      }
     } else {
       evaluated = precheckWritingAttempt({
         responseText,
@@ -318,6 +337,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         audioMimeType: response.audioMimeType,
         durationSeconds: response.durationSeconds,
         scoreWrittenSummary,
+        spokenSummary,
         apiKeyOverride: activeRuntimeCfg.apiKey,
         modelOverride: activeRuntimeCfg.model,
       });
@@ -380,7 +400,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     const wordCount = responseText.trim() ? responseText.trim().split(/\s+/).length : 0;
     evaluated.breakdown = {
       ...evaluated.breakdown,
-      writing: { responseText, questionText: isPracticeSpokenSummary ? transcriptText.trim() || promptText : promptText, wordCount, durationSeconds },
+      writing: { responseText, questionText: isPracticeSpokenSummary ? spokenSummaryTranscript : promptText, wordCount, durationSeconds },
     };
     if (scoreWrittenSummary && !evaluated.breakdown.writtenSummary) {
       evaluated.overallScore = 0;

@@ -626,6 +626,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         vocabulary: scored.vocabularyScore,
         writing: scored.breakdown?.writing,
         writtenSummary: scored.breakdown?.writtenSummary,
+        spokenSummary: scored.breakdown?.spokenSummary,
         dropdownReview: scored.breakdown?.dropdownReview,
         dragDropReview: isDragDrop ? getDragDropReview(scored.breakdown) : undefined,
         reorderReview: scored.breakdown?.reorderReview,

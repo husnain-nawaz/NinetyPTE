@@ -261,7 +261,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
               { label: 'Fluency', score: scoreItem.fluency },
               { label: 'Pronunciation', score: scoreItem.pronunciation },
             ]
-          : scoreItem.writtenSummary?.traits ?? [
+          : (isSpokenSummary ? scoreItem.spokenSummary?.traits : scoreItem.writtenSummary?.traits) ?? [
               { label: 'Content', score: scoreItem.content ?? scoreItem.score },
               ...(scoreItem.grammar != null ? [{ label: 'Grammar', score: scoreItem.grammar }] : []),
               ...(scoreItem.vocabulary != null ? [{ label: 'Vocabulary', score: scoreItem.vocabulary }] : []),

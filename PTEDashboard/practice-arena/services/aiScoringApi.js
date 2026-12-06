@@ -118,6 +118,7 @@ export function mapStoredEvaluations(rawRows = []) {
       vocabulary: ev.vocabularyScore,
       writing: ev.breakdown?.writing,
       writtenSummary: ev.breakdown?.writtenSummary,
+      spokenSummary: ev.breakdown?.spokenSummary,
       dropdownReview: ev.breakdown?.dropdownReview,
       reorderReview,
       dragDropReview,
