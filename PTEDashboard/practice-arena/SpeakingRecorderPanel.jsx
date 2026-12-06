@@ -420,10 +420,12 @@ export default function SpeakingRecorderPanel({
               <span>Recording Locked</span>
             </span>
           ) : isRecordingActive || isStopping ? (
-            <button type="button" onClick={onStopRecording} disabled={isStarting || isStopping}
-              className="relative z-10 self-center text-lg font-semibold enabled:cursor-pointer disabled:cursor-default sm:text-xl">
-              {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
-            </button>
+            (!isRepeatSentence || !isStarting) && (
+              <button type="button" onClick={onStopRecording} disabled={isStarting || isStopping}
+                className="relative z-10 self-center text-lg font-semibold enabled:cursor-pointer disabled:cursor-default sm:text-xl">
+                {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
+              </button>
+            )
           ) : (
             <button type="button" onClick={onStartRecording} className="relative z-10 self-center cursor-pointer text-lg font-semibold sm:text-xl">
               Click to Start
