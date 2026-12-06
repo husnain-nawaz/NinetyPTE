@@ -18,6 +18,27 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-crossfade::view-transition {
+    pointer-events: none;
+  }
+
+  html.theme-crossfade::view-transition-old(root),
+  html.theme-crossfade::view-transition-new(root) {
+    animation-duration: 200ms;
+    animation-timing-function: ease-in-out;
+  }
+
+  html.theme-color-transition,
+  html.theme-color-transition *,
+  html.theme-color-transition *::before,
+  html.theme-color-transition *::after {
+    transition-property: background-color, border-color, color, fill, stroke, box-shadow;
+    transition-duration: 200ms;
+    transition-timing-function: ease-in-out;
+  }
+}
+
 .recording-volume {
   appearance: none;
   height: 5px;

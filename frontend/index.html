@@ -6,6 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
       try {
+        var useDarkTheme = localStorage.getItem('ninetypte_portal_dark') === 'true';
+        document.documentElement.classList.toggle('dark', useDarkTheme);
+        document.documentElement.style.colorScheme = useDarkTheme ? 'dark' : 'light';
+      } catch (e) {}
+      try {
         if (/^\/(?:login|signin|signup|register)\/?$/i.test(window.location.pathname)) {
           var rawUser = localStorage.getItem('ninetypte_user');
           if (rawUser) {
@@ -20,10 +25,6 @@
               window.location.replace(target);
             }
           }
-        }
-        if (localStorage.getItem('ninetypte_portal_dark') === 'true') {
-          document.documentElement.classList.add('dark');
-          document.documentElement.style.colorScheme = 'dark';
         }
       } catch (e) {}
     </script>

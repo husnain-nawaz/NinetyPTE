@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   PORTAL_DARK_MODE_KEY,
   PORTAL_MODE_KEY,
@@ -35,13 +36,12 @@ function syncDocumentDarkClass(isDark) {
  */
 export default function PortalProvider({ children }) {
   const [portalMode, setModeState] = useState(readInitialMode);
-  const [portalDarkMode, setDarkState] = useState(() => {
-    const initial = readInitialDark();
-    syncDocumentDarkClass(initial);
-    return initial;
-  });
+  const [portalDarkMode, setDarkState] = useState(readInitialDark);
+  const requestedDarkMode = useRef(portalDarkMode);
+  const themeTransition = useRef(null);
+  const themeTimer = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     syncDocumentDarkClass(portalDarkMode);
   }, [portalDarkMode]);
 
@@ -56,16 +56,44 @@ export default function PortalProvider({ children }) {
   }, []);
 
   const setPortalDarkMode = useCallback((nextVal) => {
-    setDarkState((prev) => {
-      const resolved = typeof nextVal === 'function' ? Boolean(nextVal(prev)) : Boolean(nextVal);
-      syncDocumentDarkClass(resolved);
-      try {
-        localStorage.setItem(PORTAL_DARK_MODE_KEY, String(resolved));
-      } catch {
-        // Ignore storage quota / privacy mode failures gracefully
-      }
-      return resolved;
-    });
+    const previous = requestedDarkMode.current;
+    const next = Boolean(typeof nextVal === 'function' ? nextVal(previous) : nextVal);
+    if (next === previous) return;
+    requestedDarkMode.current = next;
+
+    try {
+      localStorage.setItem(PORTAL_DARK_MODE_KEY, String(next));
+    } catch {
+      // The current tab still switches theme if storage is unavailable.
+    }
+
+    themeTransition.current?.skipTransition();
+    const root = document.documentElement;
+    const animate = !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const applyTheme = () => {
+      if (requestedDarkMode.current === next) flushSync(() => setDarkState(next));
+    };
+
+    if (animate && typeof document.startViewTransition === 'function') {
+      root.classList.add('theme-crossfade');
+      const transition = document.startViewTransition(applyTheme);
+      themeTransition.current = transition;
+      transition.ready.catch(() => {});
+      const finish = () => {
+        if (themeTransition.current !== transition) return;
+        themeTransition.current = null;
+        root.classList.remove('theme-crossfade');
+      };
+      transition.finished.then(finish, finish);
+      return;
+    }
+
+    if (animate) {
+      root.classList.add('theme-color-transition');
+      clearTimeout(themeTimer.current);
+      themeTimer.current = setTimeout(() => root.classList.remove('theme-color-transition'), 220);
+    }
+    applyTheme();
   }, []);
 
   return (
