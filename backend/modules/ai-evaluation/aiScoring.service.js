@@ -25,7 +25,9 @@ import {
   buildFallbackWordDetail,
   buildSpeechTokensAndStats,
   calibrateSpeakingScoresWithCoverage,
+  extractAcceptedShortAnswers,
   isScriptedSpeakingTask,
+  matchShortQuestionAnswer,
 } from './scorers/speechWordAnalyzer.js';
 
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
@@ -148,7 +150,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const promptText = question ? '' : String(body.promptText || '');
   const supplementalTranscript = isDiscussionSummary && savedTranscript !== referencePassage ? savedTranscript : '';
   const transcriptText = question ? supplementalTranscript : String(body.transcriptText || '');
-  const modelAnswer = body.modelAnswer || {};
+  const modelAnswer = question?.modelAnswer || body.modelAnswer || {};
+  const acceptedAnswers = taskSlug === 'answer-short-question' ? extractAcceptedShortAnswers(modelAnswer) : [];
   const response = body.response || {};
   const responseText = question ? '' : response.responseText;
 
@@ -200,7 +203,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
           durationSeconds: response.durationSeconds,
           audioBase64: response.audioBase64,
           responseText,
-          minimumDurationSeconds: scoreFromPassage && taskSlug === 'repeat-sentence' ? 0.5 : 2,
+          minimumDurationSeconds: (scoreFromPassage && taskSlug === 'repeat-sentence') || taskSlug === 'answer-short-question' ? 0.5 : 2,
         });
       }
     } else {
@@ -232,6 +235,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         promptText,
         transcriptText,
         referencePassage,
+        acceptedAnswers,
         responseText,
         audioBase64: response.audioBase64,
         audioMimeType: response.audioMimeType,
@@ -244,8 +248,19 @@ export async function scoreAndPersistAttempt(user, body = {}) {
 
     if (skill === 'speaking') {
       const detectedTranscript = evaluated.breakdown?.detectedTranscript || '';
+      const shortMatch = acceptedAnswers.length
+        ? matchShortQuestionAnswer(detectedTranscript, acceptedAnswers)
+        : null;
+      const tokenReferenceText = acceptedAnswers.length
+        ? shortMatch?.matchedAnswer || acceptedAnswers[0]
+        : question
+          ? scoreFromPassage
+            ? referencePassage
+            : ''
+          : transcriptText || promptText;
+
       const { speechTokens, wordStats, coverageRatio } = buildSpeechTokensAndStats({
-        referenceText: question ? (scoreFromPassage ? referencePassage : '') : (transcriptText || promptText),
+        referenceText: tokenReferenceText,
         detectedTranscript,
         modelWordScores: evaluated.breakdown?.wordScores || [],
         overallScore: evaluated.overallScore,
@@ -262,14 +277,16 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         coverageRatio,
         totalRefWords: wordStats?.total || 0,
         scoreFromPassage,
+        acceptedAnswers,
       });
 
       evaluated.breakdown = {
         ...evaluated.breakdown,
         ...(question && {
           referencePassage,
-          comparisonMode: scoreFromPassage ? 'word-order' : 'key-ideas',
+          comparisonMode: acceptedAnswers.length ? 'accepted-short-answers' : scoreFromPassage ? 'word-order' : 'key-ideas',
         }),
+        ...(acceptedAnswers.length ? { acceptedAnswers, matchedAnswer: shortMatch?.matchedAnswer || null } : {}),
         speechTokens,
         wordStats,
         coverageRatio,

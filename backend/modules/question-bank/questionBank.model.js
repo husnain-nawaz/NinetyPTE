@@ -107,6 +107,7 @@ export async function findActivePracticeSpeakingQuestion({ track, taskSlug, ques
     .select('q.question_code', 'questionCode')
     .addSelect('q.prompt_text', 'promptText')
     .addSelect('q.transcript_text', 'transcriptText')
+    .addSelect('q.model_answer_json', 'modelAnswer')
     .from('questions', 'q')
     .where('q.is_active = 1')
     .andWhere("q.skill = 'speaking'")
@@ -117,11 +118,12 @@ export async function findActivePracticeSpeakingQuestion({ track, taskSlug, ques
   }
 
   const byCode = await query.clone().andWhere('q.question_code = :questionId', { questionId }).getRawOne();
-  if (byCode) return byCode;
+  if (byCode) return { ...byCode, modelAnswer: parseJsonColumn(byCode.modelAnswer, null) };
 
   const id = Number(questionId);
   if (!/^\d+$/.test(questionId) || id < 1 || id > 4294967295) return null;
-  return query.andWhere('q.id = :id', { id }).getRawOne();
+  const byId = await query.andWhere('q.id = :id', { id }).getRawOne();
+  return byId ? { ...byId, modelAnswer: parseJsonColumn(byId.modelAnswer, null) } : null;
 }
 
 function activeQuestionScopes(track, question) {

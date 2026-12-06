@@ -11,6 +11,7 @@ import {
 } from './questionBank.model.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
+import { extractAcceptedShortAnswers } from '../ai-evaluation/scorers/speechWordAnalyzer.js';
 import { getQuestionBankRevision, publishQuestionBankUpdates, streamQuestionBankUpdates } from './questionBankUpdates.js';
 
 function validateTrack(track) {
@@ -126,6 +127,26 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     if (!String(req.body.promptText || '').trim() || !String(req.body.audioUrl || '').trim()) {
       return sendError(res, 'Provide the situation text and its audio.', 400);
     }
+  }
+  if (skill === 'speaking' && taskSlug === 'answer-short-question') {
+    if (imageUrl || videoUrl) return sendError(res, 'Answer Short Question accepts audio and short answers only.', 400);
+    if (!String(req.body.audioUrl || '').trim()) {
+      return sendError(res, 'Provide question audio for Answer Short Question.', 400);
+    }
+    const acceptedAnswers = extractAcceptedShortAnswers(req.body.modelAnswer || {});
+    if (!acceptedAnswers.length) {
+      return sendError(res, 'Provide at least one accepted short answer.', 400);
+    }
+    req.body = {
+      ...req.body,
+      imageUrl: null,
+      videoUrl: null,
+      modelAnswer: {
+        ...req.body.modelAnswer,
+        acceptedAnswers,
+        sampleAnswer: acceptedAnswers.join(' / '),
+      },
+    };
   }
   const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
   if (supportsOptionalVisuals && String(imageUrl || '').trim() && String(videoUrl || '').trim()) {

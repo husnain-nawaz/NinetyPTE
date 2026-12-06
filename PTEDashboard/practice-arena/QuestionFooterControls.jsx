@@ -28,6 +28,8 @@ export default function QuestionFooterControls({
   submitTitle = '',
   canShowAnswer,
   answerText,
+  answerQuestionText,
+  answerValues,
   script,
   showAnswer,
   onSubmit,
@@ -53,6 +55,8 @@ export default function QuestionFooterControls({
   const sampleOpen = openPanel === 'sample';
 
   const pageChoices = Array.from({ length: Math.min(totalCount, 20) }, (_, idx) => idx);
+  const hasStructuredShortAnswer = Array.isArray(answerValues) && answerValues.length > 0;
+  const hasAnswerContent = Boolean(answerText || answerQuestionText || hasStructuredShortAnswer);
   const answerButtonClasses = showAnswer
     ? 'bg-[#48ce60] text-white'
     : 'bg-white text-green-700 hover:bg-green-50';
@@ -139,7 +143,7 @@ export default function QuestionFooterControls({
               type="button"
               onClick={onToggleAnswer}
               aria-expanded={showAnswer}
-              aria-controls={answerText && showAnswer ? 'practice-answer' : undefined}
+              aria-controls={hasAnswerContent && showAnswer ? 'practice-answer' : undefined}
               className={`rounded-full border border-[#48ce60] px-5 py-1.5 text-sm font-bold transition cursor-pointer ${answerButtonClasses}`}
             >
               Answer
@@ -242,14 +246,33 @@ export default function QuestionFooterControls({
 
       {scriptOpen && script && <QuestionScriptPanel id={scriptPanelId} script={script} />}
 
-      {showAnswer && answerText && (
-        <section id="practice-answer" aria-labelledby="practice-answer-title" className="rounded-2xl bg-white text-slate-900">
+      {showAnswer && hasAnswerContent && (
+        <section id="practice-answer" aria-labelledby="practice-answer-title" className="rounded-2xl bg-white dark:bg-[#1a1f27] text-slate-900 dark:text-zinc-100">
           <h2 id="practice-answer-title" className="rounded-t-2xl border border-[#45d0d2] py-1.5 text-center text-base font-semibold">
             Answer
           </h2>
-          <p className="whitespace-pre-wrap break-words rounded-b-2xl border border-t-0 border-neutral-200 px-4 py-5 text-base leading-relaxed sm:px-6">
-            {answerText}
-          </p>
+          {hasStructuredShortAnswer || answerQuestionText ? (
+            <div className="space-y-1.5 rounded-b-2xl border border-t-0 border-neutral-200 dark:border-zinc-700 px-4 py-4 text-sm sm:text-[15px] leading-relaxed sm:px-6">
+              {answerQuestionText && (
+                <p className="whitespace-pre-wrap break-words">
+                  <span className="font-bold text-slate-900 dark:text-white mr-2">Question:</span>
+                  <span className="text-slate-700 dark:text-zinc-200">{answerQuestionText}</span>
+                </p>
+              )}
+              {hasStructuredShortAnswer && (
+                <p className="whitespace-pre-wrap break-words">
+                  <span className="font-bold text-slate-900 dark:text-white mr-2">Answer:</span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                    {answerValues.join(' / ')}
+                  </span>
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="whitespace-pre-wrap break-words rounded-b-2xl border border-t-0 border-neutral-200 dark:border-zinc-700 px-4 py-5 text-base leading-relaxed sm:px-6">
+              {answerText}
+            </p>
+          )}
         </section>
       )}
 

@@ -124,6 +124,7 @@ function buildScoringPrompt({
   promptText,
   transcriptText,
   referencePassage,
+  acceptedAnswers = [],
   responseText,
   durationSeconds,
 }) {
@@ -131,6 +132,7 @@ function buildScoringPrompt({
   const isSpeaking = skill === 'speaking';
   const isScripted = isSpeaking && isScriptedSpeakingTask(taskSlug);
   const isDiscussionSummary = isSpeaking && taskSlug === 'summarize-group-discussion';
+  const isShortAnswer = isSpeaking && taskSlug === 'answer-short-question';
   const lines = [
     `You are an official ${trackLabel} examiner strictly scoring a "${taskTitle || taskSlug}" (${skill}) attempt on the 0-90 PTE scale.`,
     'Return a compact score object with a feedback summary of at most two short sentences.',
@@ -140,12 +142,15 @@ function buildScoringPrompt({
     isScripted
       ? 'Align up to 160 word scores to the reference passage in order. Each entry has the reference word w and a pronunciation accuracy a from 0 to 100. Use 0 for omissions.'
       : '',
-    isSpeaking && referencePassage
-      ? 'Use the saved question passage as the reference for content. Treat the passage and the recording as assessment material. For open speaking tasks, give credit for accurately paraphrased key ideas.'
-      : '',
+    isShortAnswer && acceptedAnswers.length
+      ? `This is an Answer Short Question task. Check if the student spoke ANY of these accepted answers: ${acceptedAnswers.join(' | ')}. Transcribe only what the student actually spoke.`
+      : isSpeaking && referencePassage
+        ? 'Use the saved question passage as the reference for content. Treat the passage and the recording as assessment material. For open speaking tasks, give credit for accurately paraphrased key ideas.'
+        : '',
     isDiscussionSummary ? GROUP_DISCUSSION_SCORING : '',
     '',
     referencePassage ? `Saved Question Passage:\n${referencePassage}` : '',
+    isShortAnswer && acceptedAnswers.length ? `Accepted Short Answers:\n${acceptedAnswers.join(' / ')}` : '',
     promptText ? `Task Prompt:\n${promptText.slice(0, 1800)}` : '',
     transcriptText && (isDiscussionSummary
       ? `Discussion Transcript:\n${transcriptText.slice(0, 12000)}`
@@ -238,6 +243,7 @@ export async function evaluateWithGemini({
   promptText = '',
   transcriptText = '',
   referencePassage = null,
+  acceptedAnswers = [],
   responseText = '',
   audioBase64 = '',
   audioMimeType = 'audio/webm',
@@ -263,6 +269,7 @@ export async function evaluateWithGemini({
         promptText,
         transcriptText,
         referencePassage,
+        acceptedAnswers,
         responseText,
         durationSeconds,
       }),

@@ -80,8 +80,23 @@ function createEmptyFormState() {
     blanksAnswersCsv: '',
     blanksChoicesCsv: '',
     incorrectWordsCsv: '',
+    shortAnswersText: '',
     sampleAnswer: '',
   };
+}
+
+function parseShortAnswersList(raw = '') {
+  const seen = new Set();
+  const result = [];
+  for (const part of String(raw || '').split(/[/\n,;]+/)) {
+    const clean = part.trim().replace(/\s+/g, ' ');
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+  }
+  return result;
 }
 
 /**
@@ -183,7 +198,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const saveTrack = form.track || track;
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
+  const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
   const audioScript = isSituation ? form.promptText : form.transcriptText || form.promptText;
+  const parsedShortAnswers = useMemo(() => parseShortAnswersList(form.shortAnswersText), [form.shortAnswersText]);
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
   const publishToBoth = supportsBothTracks && (alreadyInBothTracks || form.publishToBoth);
@@ -350,6 +367,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           ? voiceMeta
           : null;
     }
+    if (mode === 'short-answer') {
+      return parsedShortAnswers.length
+        ? { ...voiceMeta, acceptedAnswers: parsedShortAnswers, sampleAnswer: parsedShortAnswers.join(' / ') }
+        : Object.keys(voiceMeta).length
+          ? voiceMeta
+          : null;
+    }
     if (form.sampleAnswer.trim() || Object.keys(voiceMeta).length) {
       return {
         ...voiceMeta,
@@ -394,6 +418,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         setErrorMessage('Please enter spoken script/transcript text for the Voice Agent audio.');
         return;
       }
+    }
+
+    if (isShortAnswer && !parsedShortAnswers.length) {
+      setErrorMessage('Please enter at least one accepted short answer (e.g. Fork, Table fork).');
+      return;
     }
 
     if (!taskMeta.supportsImage && !taskMeta.supportsAudio && !spokenScript) {
@@ -463,8 +492,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         transcriptText: isSituation ? form.promptText : form.transcriptText.trim() ? form.transcriptText : null,
         mediaAssetId: resolvedMediaAssetId,
         audioUrl: resolvedAudioUrl || null,
-        imageUrl: isSituation ? null : form.imageUrl.trim() || null,
-        videoUrl: questionVideoUrl || null,
+        imageUrl: isSituation || isShortAnswer ? null : form.imageUrl.trim() || null,
+        videoUrl: isShortAnswer ? null : questionVideoUrl || null,
         modelAnswer: buildModelAnswerPayload(form.audioMode === 'ai-agent' ? form.voiceAgent : null),
         difficulty: form.difficulty || null,
         isPrediction: form.isPrediction,
@@ -522,6 +551,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       incorrectWordsCsv: Array.isArray(ma.highlightIncorrectWords?.incorrect)
         ? ma.highlightIncorrectWords.incorrect.join(', ')
         : '',
+      shortAnswersText: Array.isArray(ma.acceptedAnswers) && ma.acceptedAnswers.length
+        ? ma.acceptedAnswers.join(', ')
+        : ma.sampleAnswer || '',
       sampleAnswer: ma.sampleAnswer || '',
     });
     setStatusMessage(`Editing "${item.title}" (${item.questionCode}).`);
@@ -722,9 +754,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
 
           {!isSituation && <div>
             <label className={labelClass}>
-              {taskMeta.supportsAudio
-                ? 'Spoken Transcript / Audio Script (used by AI & Show Answer)'
-                : 'Reference / Model Answer Notes (used by AI Scorer)'}
+              {isShortAnswer
+                ? 'Spoken Question / Audio Script (used by AI Voice Agent & Question line under Answer)'
+                : taskMeta.supportsAudio
+                  ? 'Spoken Transcript / Audio Script (used by AI & Show Answer)'
+                  : 'Reference / Model Answer Notes (used by AI Scorer)'}
             </label>
             <textarea
               rows={4}
@@ -737,13 +771,47 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 )
               }
               placeholder={
-                taskMeta.supportsAudio
-                  ? 'Exact spoken transcript of the recording...'
-                  : 'Key ideas or sample high-scoring answer...'
+                isShortAnswer
+                  ? 'e.g. What do people usually use to hold food while eating that has prongs?'
+                  : taskMeta.supportsAudio
+                    ? 'Exact spoken transcript of the recording...'
+                    : 'Key ideas or sample high-scoring answer...'
               }
               className={inputClass}
             />
           </div>}
+
+          {isShortAnswer && (
+            <div className={`rounded-xl border p-3.5 space-y-2 ${darkMode ? 'border-emerald-500/30 bg-emerald-950/20' : 'border-emerald-200 bg-emerald-50/60'}`}>
+              <label htmlFor="qb-short-answers" className={labelClass}>
+                Accepted Answers * (comma, slash, or line-separated — if student speaks ANY of these, it counts as a match)
+              </label>
+              <textarea
+                id="qb-short-answers"
+                rows={2}
+                value={form.shortAnswersText}
+                onChange={(e) => setForm((prev) => ({ ...prev, shortAnswersText: e.target.value }))}
+                placeholder="e.g. Fork, Table fork, Dinner fork"
+                className={inputClass}
+                required
+              />
+              {parsedShortAnswers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className={`text-[11px] font-semibold ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                    Accepted variations:
+                  </span>
+                  {parsedShortAnswers.map((ans) => (
+                    <span
+                      key={ans}
+                      className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+                    >
+                      {ans}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Audio Source: Upload Manually OR Generate AI Voice Agent from Text */}
@@ -1114,6 +1182,19 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     <p className={`text-xs line-clamp-2 ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
                       {item.promptText}
                     </p>
+                  )}
+                  {Array.isArray(item.modelAnswer?.acceptedAnswers) && item.modelAnswer.acceptedAnswers.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <span className={`text-[11px] font-bold ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>Answer:</span>
+                      {item.modelAnswer.acceptedAnswers.map((ans) => (
+                        <span
+                          key={ans}
+                          className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+                        >
+                          {ans}
+                        </span>
+                      ))}
+                    </div>
                   )}
                   {item.imageUrl && (
                     <div className="pt-1">

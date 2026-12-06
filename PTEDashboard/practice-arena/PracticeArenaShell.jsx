@@ -85,6 +85,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isInitialHydrating = hydratedTaskKey !== taskKey;
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
+  const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
 
   const recordDurationSeconds = RECORD_SECONDS_BY_TASK[taskMeta.slug] || DEFAULT_RECORD_SECONDS;
@@ -716,7 +717,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             attemptNumber={attemptNumber}
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
-            showAnswer={showAnswer && !isRepeatSentence && !hasSpeakingSample}
+            showAnswer={showAnswer && !isRepeatSentence && !hasSpeakingSample && !isShortAnswer}
             onLookupWord={setDictionaryWord}
             recorderState={recorderState}
             prepSecondsLeft={prepSecondsLeft}
@@ -790,6 +791,18 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           }
           canShowAnswer={canShowAnswer && !hasSpeakingSample}
           script={hasSpeakingSample && !isSituation ? resolveQuestionScript(activeQuestion) : undefined}
+          answerQuestionText={isShortAnswer
+            ? activeQuestion.contentSnippet || activeQuestion.transcriptText || ''
+            : ''}
+          answerValues={isShortAnswer
+            ? Array.isArray(activeQuestion.modelAnswer?.acceptedAnswers) && activeQuestion.modelAnswer.acceptedAnswers.length
+              ? activeQuestion.modelAnswer.acceptedAnswers
+              : activeQuestion.modelAnswer?.sampleAnswer
+                ? [activeQuestion.modelAnswer.sampleAnswer]
+                : activeQuestion.transcriptText
+                  ? [activeQuestion.transcriptText]
+                  : []
+            : undefined}
           answerText={isRepeatSentence
             ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText
             : ''}
