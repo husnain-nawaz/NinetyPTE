@@ -60,6 +60,7 @@ export default function AudioWaveformPlayer({
   mediaRef,
   audioLabel = 'recording',
   onPlayingChange,
+  onPlaybackStarted,
   onManualPlay,
   onEnded,
   playDisabled = false,
@@ -506,6 +507,7 @@ export default function AudioWaveformPlayer({
           onPlaying={event => {
             setLoadingPlayback(false);
             syncPlayhead(event.currentTarget);
+            onPlaybackStarted?.();
           }}
           onWaiting={event => {
             if (submittedRecording && !event.currentTarget.paused) setLoadingPlayback(true);

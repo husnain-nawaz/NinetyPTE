@@ -810,6 +810,7 @@ export const PRACTICE_TASKS_BY_KEY = {
     hasAudioPrompt: true,
     hasEditorToolbar: true,
     hasSpokenSummaryEditor: true,
+    promptAudioPrepSeconds: 10,
     responseTimeLimitSeconds: 600,
     instruction: 'Listen to the recording and write a 50–70 word summary for someone who did not hear it. You have 10 minutes to listen and write. Include the main points and use clear, accurate language.',
     seedRows: SUMMARIZE_SPOKEN_TEXT_SEED_ROWS,

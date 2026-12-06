@@ -8,6 +8,7 @@ export default function AudioPromptPlayer({
   volumePct = 80,
   onVolumeChange,
   onPlayingChange,
+  onPlaybackStarted,
   onEnded,
   onAutoPlayBlocked,
   pauseTrigger = false,
@@ -106,6 +107,7 @@ export default function AudioPromptPlayer({
         volume={volumePct}
         onVolumeChange={onVolumeChange}
         onPlayingChange={onPlayingChange}
+        onPlaybackStarted={onPlaybackStarted}
         onEnded={onEnded}
         onManualPlay={() => {
           autoPlayHandledRef.current = true;

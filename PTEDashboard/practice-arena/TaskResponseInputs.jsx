@@ -41,6 +41,8 @@ function PracticeTimer({ startedAtRef, countdownSeconds }) {
 export default function TaskResponseInputs({
   attemptNumber = 0,
   startedAtRef,
+  onStartAttempt,
+  questionActive = true,
   practicedCount = 0,
   taskMeta,
   activeQuestion,
@@ -65,6 +67,9 @@ export default function TaskResponseInputs({
   const isWriting = taskMeta.skill === 'writing';
   const isWriteEssay = taskMeta.slug === 'write-essay';
   const isSpokenSummary = taskMeta.hasSpokenSummaryEditor;
+  const [audioPrepSecondsLeft, setAudioPrepSecondsLeft] = useState(0);
+  const [hasStartedPrompt, setHasStartedPrompt] = useState(false);
+  const [needsManualPlay, setNeedsManualPlay] = useState(false);
   const usesResponseEditor = isWriting || isSpokenSummary;
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
@@ -176,7 +181,14 @@ export default function TaskResponseInputs({
       <fieldset disabled={!isQuestionReady} className={`min-w-0 ${usesResponseEditor || readingChoice ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
       {(taskMeta.responseTimeLimitSeconds || showReadingStatus) && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
-          <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={taskMeta.responseTimeLimitSeconds} />
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={taskMeta.responseTimeLimitSeconds} />
+            {isSpokenSummary && questionActive && !hasStartedPrompt && (
+              audioPrepSecondsLeft > 0
+                ? <span className="text-xs text-teal-700">Audio starts in <span className="tabular-nums">{audioPrepSecondsLeft}s</span></span>
+                : needsManualPlay && <span role="status" className="text-xs text-teal-700">Press Play to start</span>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
             {isSpokenSummary && activeQuestion.isNew && <span className="rounded bg-sky-100 px-2.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-200">New</span>}
@@ -188,9 +200,15 @@ export default function TaskResponseInputs({
       {taskMeta.hasAudioPrompt && isQuestionReady && (
         <AudioPromptPlayer
           key={`${activeQuestion.id}:${attemptNumber}`}
-          autoPlay={attemptNumber > 0}
-          autoPlayDelaySeconds={5}
+          autoPlay={isSpokenSummary ? questionActive && !hasStartedPrompt : attemptNumber > 0}
+          autoPlayDelaySeconds={taskMeta.promptAudioPrepSeconds ?? 5}
           audioSrc={resolvedListeningAudio}
+          onCountdownChange={isSpokenSummary ? setAudioPrepSecondsLeft : undefined}
+          onAutoPlayBlocked={isSpokenSummary ? () => setNeedsManualPlay(true) : undefined}
+          onPlaybackStarted={isSpokenSummary ? () => {
+            setHasStartedPrompt(true);
+            onStartAttempt?.();
+          } : undefined}
           volumePct={promptVolumePct}
           onVolumeChange={handleVolumeChange}
         />

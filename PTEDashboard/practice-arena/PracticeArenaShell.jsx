@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import { formatMMSS } from '../shared/formatMMSS';
@@ -177,6 +177,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const activeQuestion =
     questions.find((q) => q.id === selectedQuestion?.id) || questions[0] || null;
+  const attemptKey = `${taskKey}:${activeQuestion?.id}:${attemptNumber}`;
+  const startAttemptTimer = useCallback(() => {
+    if (startedAtRef.current?.attemptKey !== attemptKey) {
+      startedAtRef.current = { attemptKey, time: performance.now() };
+    }
+  }, [attemptKey]);
   const speakingSampleKey = hasSpeakingSample && activeQuestion
     ? JSON.stringify([
       taskKey,
@@ -215,13 +221,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   }, [reorderKey, reorderParagraphs]);
 
   useEffect(() => {
-    if (hasAttemptTimer && !drawerOpen && !isInitialHydrating && questionReadiness.ready) {
-      const attemptKey = `${taskKey}:${activeQuestion?.id}:${attemptNumber}`;
-      if (startedAtRef.current?.attemptKey !== attemptKey) {
-        startedAtRef.current = { attemptKey, time: performance.now() };
-      }
+    if (hasAttemptTimer && !isSpokenSummary && !drawerOpen && !isInitialHydrating && questionReadiness.ready) {
+      startAttemptTimer();
     }
-  }, [hasAttemptTimer, taskKey, drawerOpen, isInitialHydrating, questionReadiness.ready, activeQuestion?.id, attemptNumber]);
+  }, [hasAttemptTimer, isSpokenSummary, drawerOpen, isInitialHydrating, questionReadiness.ready, startAttemptTimer]);
 
   const hasStudentResponse = useMemo(() => {
     if (!questionReadiness.ready) return false;
@@ -822,8 +825,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           />
         ) : (
           <TaskResponseInputs
-            key={`${taskKey}:${activeQuestion.id}:${attemptNumber}`}
+            key={attemptKey}
             startedAtRef={startedAtRef}
+            onStartAttempt={startAttemptTimer}
+            questionActive={!drawerOpen}
             practicedCount={currentMyScores.length}
             attemptNumber={attemptNumber}
             taskMeta={taskMeta}
