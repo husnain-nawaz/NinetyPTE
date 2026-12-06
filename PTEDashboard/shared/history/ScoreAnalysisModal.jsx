@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -7,7 +7,12 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { resolveQuestionPromptAudioUrl, speakScoreWord } from '../../practice-arena/services/pronunciation';
+import {
+  pauseAllPageAudioPlayers,
+  resolveQuestionPromptAudioUrl,
+  speakScoreWord,
+  stopPronunciation,
+} from '../../practice-arena/services/pronunciation';
 import AudioWaveformPlayer from './AudioWaveformPlayer';
 
 function ScoreRingCard({ label, score, max = 90, accentClass, ringColor, wideLabel }) {
@@ -89,10 +94,13 @@ function TimeTakenCard({ timeTaken }) {
 
 function CollapsibleTealSection({ title, defaultOpen = false, rightIcon = null, children }) {
   const [open, setOpen] = useState(defaultOpen);
+  const panelId = useId();
   return (
     <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
       <button
         type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
         onClick={() => setOpen((prev) => !prev)}
         className="w-full bg-[#45d0c7] px-4 py-2 text-xs sm:text-[13px] font-bold text-white flex items-center justify-between cursor-pointer"
       >
@@ -103,7 +111,61 @@ function CollapsibleTealSection({ title, defaultOpen = false, rightIcon = null, 
           {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </span>
       </button>
-      {open && <div className="p-4 text-xs text-slate-600 leading-relaxed">{children}</div>}
+      <div id={panelId} hidden={!open} className="p-4 text-xs text-slate-600 leading-relaxed">
+        {open && children}
+      </div>
+    </div>
+  );
+}
+
+function LectureQuestionDetails({ audioUrl, imageUrl, videoUrl, questionText, title }) {
+  const audioRef = useRef(null);
+  const videoRef = useRef(null);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    const video = videoRef.current;
+    return () => {
+      audio?.pause();
+      video?.pause();
+    };
+  }, [audioUrl, videoUrl]);
+
+  return (
+    <div className="space-y-4">
+      {audioUrl && (
+        <AudioWaveformPlayer
+          compact
+          audioUrl={audioUrl}
+          audioLabel="question audio"
+          mediaRef={audioRef}
+        />
+      )}
+      {videoUrl ? (
+        <video
+          ref={videoRef}
+          src={videoUrl}
+          aria-label="Lecture video"
+          controls
+          playsInline
+          preload="metadata"
+          data-practice-recording=""
+          onPlay={(event) => {
+            stopPronunciation();
+            pauseAllPageAudioPlayers(event.currentTarget);
+          }}
+          className="mx-auto w-full max-w-2xl max-h-80 rounded-lg bg-black object-contain"
+        />
+      ) : imageUrl && (
+        <img
+          src={imageUrl}
+          alt={title ? `Lecture visual for ${title}` : 'Lecture visual'}
+          className="mx-auto max-h-80 max-w-full rounded-lg object-contain"
+        />
+      )}
+      {questionText && (
+        <p className="whitespace-pre-wrap break-words text-sm">{pronounceableWords(questionText)}</p>
+      )}
     </div>
   );
 }
@@ -150,6 +212,8 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
   const [dictationTab, setDictationTab] = useState('your');
   const [showFeedbackPanel, setShowFeedbackPanel] = useState(Boolean(row.aiFeedbackComment));
   const modalTitle = taskMeta.buttonLabel === 'Score' ? 'Score Analysis' : 'AI Score';
+  const lectureMedia = row.lectureMedia;
+  const hasQuestion = row.questionText || lectureMedia?.audioUrl || lectureMedia?.imageUrl || lectureMedia?.videoUrl;
 
   return (
     <div
@@ -236,14 +300,22 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 </div>
               </div>
 
-              {row.questionText && (
-                <CollapsibleTealSection title={row.comparisonMode ? 'Question Passage' : 'Question'}>
-                  <p>{pronounceableWords(row.questionText)}</p>
+              {hasQuestion && (
+                <CollapsibleTealSection
+                  key={row.id || row.qid}
+                  title={!lectureMedia && row.comparisonMode ? 'Question Passage' : 'Question'}
+                >
+                  {lectureMedia ? (
+                    <LectureQuestionDetails {...lectureMedia} questionText={row.questionText} title={row.title} />
+                  ) : (
+                    <p>{pronounceableWords(row.questionText)}</p>
+                  )}
                 </CollapsibleTealSection>
               )}
 
               <AudioWaveformPlayer
                 taskCode={taskMeta.code}
+                audioLabel={lectureMedia ? 'your recording' : 'recording'}
                 audioUrl={row.audioUrl || (row.audioBase64
                   ? row.audioBase64.startsWith('data:') ? row.audioBase64 : `data:${row.audioMimeType || 'audio/webm'};base64,${row.audioBase64}`
                   : '')}

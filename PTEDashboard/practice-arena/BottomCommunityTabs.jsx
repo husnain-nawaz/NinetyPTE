@@ -136,8 +136,9 @@ function ScoreButtons({ item, skill, onOpen }) {
 }
 
 export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
+  const isRetellLecture = taskMeta.slug === 'retell-lecture';
   const questionText = scoreItem.referencePassage ??
-    (activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText || '');
+    (activeQuestion.transcriptText || activeQuestion.contentSnippet || (isRetellLecture ? '' : taskMeta.promptText) || '');
   const tokens = scoreItem.speechTokens || [];
   const wordStats = scoreItem.wordStats || (tokens.length ? {
     good: tokens.filter((t) => t.status === 'good').length,
@@ -163,6 +164,13 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
       questionText,
+      ...(isRetellLecture && {
+        lectureMedia: {
+          audioUrl: activeQuestion.audioUrl || '',
+          imageUrl: activeQuestion.imageUrl || '',
+          videoUrl: activeQuestion.videoUrl || '',
+        },
+      }),
       detectedTranscript: scoreItem.detectedTranscript,
       comparisonMode: scoreItem.comparisonMode,
       aiFeedbackComment: scoreItem.feedbackSummary || '',
