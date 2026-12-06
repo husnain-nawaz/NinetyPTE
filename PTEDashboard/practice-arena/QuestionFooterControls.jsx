@@ -51,7 +51,7 @@ export default function QuestionFooterControls({
   const scriptPanelId = useId();
   const [jumpMenuOpen, setJumpMenuOpen] = useState(false);
   const [headsetHelpOpen, setHeadsetHelpOpen] = useState(false);
-  const [openPanel, setOpenPanel] = useState(() => essaySamples?.length ? 'sample' : null);
+  const [openPanel, setOpenPanel] = useState(null);
   const [sampleResponse, setSampleResponse] = useState('');
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleError, setSampleError] = useState('');
