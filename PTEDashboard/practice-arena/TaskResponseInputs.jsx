@@ -160,7 +160,7 @@ export default function TaskResponseInputs({
   );
 
   return (
-    <div className={resizePassage ? 'space-y-3.5' : cardShellClass}>
+    <div className={resizePassage || isReorder ? 'space-y-3.5' : cardShellClass}>
       {!isQuestionReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
           <Lock className="size-4 shrink-0" />

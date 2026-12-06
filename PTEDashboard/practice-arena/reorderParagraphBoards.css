@@ -1,0 +1,86 @@
+.ro-boards {
+  --ro-teal: #00bfc4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(3rem, 8vw, 8rem) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.ro-boards [data-reorder-panel] {
+  background: white;
+  border: 1px solid var(--ro-teal);
+  border-radius: 18px;
+}
+
+.ro-boards h3 {
+  display: grid;
+  place-items: center;
+  min-height: 64px;
+  background: var(--ro-teal);
+  color: #062d31;
+  font-size: 1.25rem;
+  letter-spacing: .04em;
+}
+
+.ro-boards [data-reorder-panel] > div {
+  padding: clamp(12px, 1.4vw, 20px);
+  min-height: 260px;
+}
+
+.ro-boards [data-reorder-card] {
+  align-items: stretch;
+  gap: 0;
+  min-height: 72px;
+  margin-block: 0;
+  padding: 0;
+  background: white;
+  color: #101820;
+  border: 1px solid var(--ro-teal);
+  border-radius: 10px;
+}
+
+.ro-boards [data-reorder-card] + [data-reorder-card] { margin-top: 16px; }
+
+.ro-boards [data-reorder-card] > div:first-of-type {
+  position: relative;
+  justify-content: center;
+  width: 50px;
+  border-radius: 8px 0 0 8px;
+  background: var(--ro-teal);
+  color: white;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.ro-boards .touch-none { position: absolute; inset: 0; }
+.ro-boards .touch-none svg { opacity: 0; }
+.ro-boards [data-reorder-card] > p {
+  align-self: center;
+  padding: 16px 20px;
+  font-size: clamp(1rem, 1.4vw, 1.25rem);
+  line-height: 1.5;
+}
+
+.ro-card-actions {
+  position: absolute;
+  bottom: 2px;
+  right: 3px;
+  display: flex;
+  border-radius: 8px;
+  background: white;
+  opacity: 0;
+  pointer-events: none;
+}
+[data-reorder-card]:hover .ro-card-actions,
+[data-reorder-card]:focus-within .ro-card-actions { opacity: 1; pointer-events: auto; }
+
+.ro-direction { display: flex; align-items: center; justify-content: center; color: #55d564; }
+.ro-direction i { width: clamp(10px, 1.8vw, 28px); aspect-ratio: 1; border: solid currentColor; border-width: 5px 5px 0 0; transform: rotate(45deg); }
+.ro-direction i:first-child, .ro-direction i:last-child { opacity: .5; }
+
+@media (max-width: 639px) {
+  .ro-boards { grid-template-columns: minmax(0, 1fr); }
+  .ro-direction { height: 36px; transform: rotate(90deg); }
+  .ro-boards [data-reorder-panel] > div { min-height: 110px; }
+  .ro-boards h3 { min-height: 46px; }
+  .ro-boards [data-reorder-card] > div:first-of-type { width: 38px; }
+}

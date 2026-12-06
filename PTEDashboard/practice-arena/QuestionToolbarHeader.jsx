@@ -112,9 +112,9 @@ export default function QuestionToolbarHeader({
       <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">{taskMeta.instruction}</p>
 
       {/* Row 3: Teal Question Title Bar */}
-      <div className="rounded-xl bg-[#1db3a8] text-white px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 relative shadow-2xs">
+      <div className={`rounded-xl text-white px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 relative shadow-2xs ${taskMeta.code === 'RO' ? 'bg-[#00bfc4]' : 'bg-[#1db3a8]'}`}>
         <div className="flex min-w-0 flex-[1_1_14rem] flex-wrap items-center gap-2">
-          <span title={questionTitle || undefined} className="min-w-0 truncate text-xs font-bold tracking-tight sm:text-sm">
+          <span title={questionTitle || undefined} className={`min-w-0 truncate font-bold tracking-tight ${taskMeta.code === 'RO' ? 'text-base sm:text-xl' : 'text-xs sm:text-sm'}`}>
             #{activeQuestion.id}{questionTitle && ` | ${questionTitle}`}
           </span>
           {showDifficulty && <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />}

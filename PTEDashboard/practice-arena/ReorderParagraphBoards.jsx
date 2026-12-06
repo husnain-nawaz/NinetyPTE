@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import './reorderParagraphBoards.css';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical } from 'lucide-react';
 import { getCorrectParagraphIds, getParagraphLabel } from '../../backend/modules/question-bank/reorderParagraphs.js';
 
@@ -89,7 +90,7 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
         className={`min-w-0 overflow-hidden rounded-2xl border ${darkMode ? 'border-zinc-600 bg-zinc-900' : 'border-teal-200 bg-slate-50/70'}`}>
         <h3 className={`border-b px-4 py-2.5 text-sm font-bold ${darkMode ? 'border-zinc-600 bg-teal-950 text-teal-100' : 'border-teal-200 bg-teal-50 text-teal-900'}`}>{title}</h3>
         <div className={`min-h-28 space-y-2.5 p-3 sm:min-h-40 ${placement?.panel === panel ? 'bg-teal-100/50 dark:bg-teal-950/40' : ''}`}>
-          {ids.length === 0 && <p className="px-2 py-6 text-center text-sm text-slate-500 dark:text-zinc-400">
+          {ids.length === 0 && <p className="sr-only">
             {isTarget ? 'Drop paragraphs here' : 'All paragraphs are in Target'}
           </p>}
           {ids.map((id, index) => {
@@ -106,7 +107,7 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
                 className={`relative flex items-start gap-2 rounded-xl border p-2.5 ${darkMode ? 'border-zinc-600 bg-zinc-800 text-zinc-100' : 'border-slate-200 bg-white text-slate-800'} ${showAnswer ? '' : 'cursor-grab active:cursor-grabbing'} ${draggedId === id ? 'opacity-45' : ''}`}>
                 {dropHere && <span aria-hidden="true" className={`pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-teal-600 ${placement.after ? '-bottom-1.5' : '-top-1.5'}`} />}
                 <div className="flex shrink-0 flex-col items-center gap-1.5">
-                  <span className="grid size-7 place-items-center rounded-md bg-teal-100 text-xs font-bold text-teal-900 dark:bg-teal-900 dark:text-teal-100">{card.label}</span>
+                  <span>{card.label}</span>
                   {!showAnswer && <span aria-hidden="true" className="touch-none select-none rounded p-1 text-slate-400"
                     onPointerDown={(event) => {
                       if (event.pointerType === 'mouse') return;
@@ -128,7 +129,7 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
                   </span>}
                 </div>
                 <p className="min-w-0 flex-1 whitespace-pre-wrap py-1 text-sm leading-relaxed wrap-break-word">{card.text}</p>
-                {!showAnswer && <div className="flex shrink-0 flex-col">
+                {!showAnswer && <div className="ro-card-actions">
                   <button type="button" className={actionClass} aria-label={`Move paragraph ${card.label} to ${isTarget ? 'Source' : 'Target'}`}
                     onClick={() => moveCard(id, { panel: isTarget ? 'source' : 'target' })}>
                     {isTarget ? <ArrowLeft className="size-4" /> : <ArrowRight className="size-4" />}
@@ -149,8 +150,9 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
   };
 
   return (
-    <div ref={boardRef} className="grid gap-4 sm:grid-cols-2">
+    <div ref={boardRef} className="ro-boards">
       {renderPanel('source', showAnswer ? [] : source.map(({ id }) => id).filter((id) => !targetIds.includes(id)))}
+      <div className="ro-direction" aria-hidden="true"><i /><i /><i /></div>
       {renderPanel('target', showAnswer ? getCorrectParagraphIds(source) : targetIds)}
       {touchPoint && draggedId && <span aria-hidden="true" className="pointer-events-none fixed z-50 grid size-9 place-items-center rounded-lg bg-teal-700 text-sm font-bold text-white shadow-lg"
         style={{ left: touchPoint.x + 8, top: touchPoint.y - 40 }}>{cards.get(draggedId).label}</span>}

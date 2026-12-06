@@ -732,7 +732,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         </div>
       )}
 
-      <main inert={drawerOpen} aria-busy={isInitialHydrating} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main inert={drawerOpen} aria-busy={isInitialHydrating} className={`flex-1 w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 ${isReorder ? 'max-w-[1500px] bg-white' : 'max-w-[1140px] lg:px-8'}`}>
         {isInitialHydrating ? (
           <div className="flex flex-col items-center justify-center py-24 gap-3">
             <CyanBarsLoader />
