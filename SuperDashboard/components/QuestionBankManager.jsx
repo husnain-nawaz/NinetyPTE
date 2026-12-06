@@ -2,7 +2,7 @@ import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveform
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
 import { dropdownQuestionError, passageBlankIds, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import { dragDropQuestionError, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
-import { isReadingMultipleAnswer, MCQ_OPTION_IDS, mcqOptionsError } from '../../backend/modules/question-bank/mcqOptions.js';
+import { isReadingChoice, MCQ_OPTION_IDS, mcqOptionsError } from '../../backend/modules/question-bank/mcqOptions.js';
 import {
   MIN_REORDER_PARAGRAPHS,
   REORDER_PARAGRAPH_IDS,
@@ -255,8 +255,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const isDragDrop = taskMeta.editorMode === 'blanks-dragdrop';
   const singleChoice = taskMeta.editorMode === 'mcq-single';
   const isChoiceTask = singleChoice || taskMeta.editorMode === 'mcq-multi';
-  const readingMultipleAnswer = isReadingMultipleAnswer(skill, taskSlug);
-  const ChoiceInput = readingMultipleAnswer ? 'textarea' : 'input';
+  const readingChoice = isReadingChoice(skill, taskSlug);
+  const ChoiceInput = readingChoice ? 'textarea' : 'input';
   const filledOptions = form.mcqOptions.filter(option => option.label.trim());
   const addParagraph = () => setForm((prev) => {
     const paragraphs = prev.reorderParagraphs;
@@ -426,7 +426,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       return {
         ...voiceMeta,
         mcqOptions: filledOptions,
-        ...(readingMultipleAnswer && { stem: form.mcqStem.trim() }),
+        ...(readingChoice && { stem: form.mcqStem.trim() }),
         sampleAnswer: form.sampleAnswer || undefined,
       };
     }
@@ -524,7 +524,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     }
 
     if (isChoiceTask) {
-      if (readingMultipleAnswer && !form.mcqStem.trim()) {
+      if (readingChoice && !form.mcqStem.trim()) {
         setErrorMessage('Enter the question students will answer below the passage.');
         return;
       }
@@ -889,7 +889,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         {!isReorder && <div className="space-y-4">
           {!isWriteEssay && <div>
             <label id="qb-question-passage-label" className={labelClass}>
-              {readingMultipleAnswer || isDragDrop ? 'Reading Passage *' : isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
+              {readingChoice || isDragDrop ? 'Reading Passage *' : isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
             </label>
             {(isDropdown || isDragDrop) && <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">
               Drag Blank between words or onto selected text to replace it. Drag a blank to move it, or select it and press Delete to remove it. Click Blank to insert it at the cursor.
@@ -924,7 +924,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               </div>
             </fieldset>
           ))}
-          {readingMultipleAnswer && (
+          {readingChoice && (
             <label className={labelClass}>
               Question *
               <textarea rows={2} className={`${inputClass} mt-1`} value={form.mcqStem}
@@ -932,7 +932,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 onChange={event => setForm(prev => ({ ...prev, mcqStem: event.target.value }))} />
             </label>
           )}
-          {!readingMultipleAnswer && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && <div>
+          {!readingChoice && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && <div>
             <label className={labelClass}>
               {isShortAnswer
                 ? 'Spoken Question / Audio Script (used by AI Voice Agent & Question line under Answer)'
@@ -1198,7 +1198,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             <legend className={labelClass}>
               Answer Options ({singleChoice ? 'Select one correct answer' : 'Check all correct answers'})
             </legend>
-            <div className={`grid grid-cols-1 gap-2.5 ${readingMultipleAnswer ? '' : 'sm:grid-cols-2'}`}>
+            <div className={`grid grid-cols-1 gap-2.5 ${readingChoice ? '' : 'sm:grid-cols-2'}`}>
               {form.mcqOptions.map(opt => (
                 <div key={opt.id} className="flex items-center gap-2">
                   <input
@@ -1218,7 +1218,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   />
                   <span className="w-5 shrink-0 text-xs font-black">{opt.id}.</span>
                   <ChoiceInput
-                    {...(readingMultipleAnswer ? { rows: 2 } : { type: 'text' })}
+                    {...(readingChoice ? { rows: 2 } : { type: 'text' })}
                     aria-label={`Option ${opt.id} text`}
                     value={opt.label}
                     onChange={(e) =>

@@ -10,7 +10,7 @@ import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
-import { isMcqTask, isReadingMultipleAnswer } from '../../backend/modules/question-bank/mcqOptions.js';
+import { isMcqTask, isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
@@ -107,7 +107,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
   const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks || isMcq || isReorder || isDragDrop;
-  const hasPassageStatus = isWriteEssay || isReorder || isDragDrop || taskMeta.hasDropdownBlanks || isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
+  const hasPassageStatus = isWriteEssay || isReorder || isDragDrop || taskMeta.hasDropdownBlanks || isReadingChoice(taskMeta.skill, taskMeta.slug);
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);

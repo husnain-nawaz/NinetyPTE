@@ -12,7 +12,7 @@ import {
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from './dragDropBlanks.js';
-import { isMcqTask, isReadingMultipleAnswer, mcqOptionsError } from './mcqOptions.js';
+import { isMcqTask, isReadingChoice, mcqOptionsError } from './mcqOptions.js';
 import { REORDER_TASK, reorderQuestionError } from './reorderParagraphs.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from './essaySamples.js';
@@ -144,7 +144,7 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (['reading', 'listening'].includes(skill) && isMcqTask(taskSlug)) {
     const issue = mcqOptionsError(req.body.modelAnswer?.mcqOptions, taskSlug !== 'multiple-choice-multiple');
     if (issue) return sendError(res, issue, 400);
-    if (isReadingMultipleAnswer(skill, taskSlug) && Object.hasOwn(req.body.modelAnswer, 'stem')) {
+    if (isReadingChoice(skill, taskSlug) && Object.hasOwn(req.body.modelAnswer, 'stem')) {
       const { stem } = req.body.modelAnswer;
       if (typeof stem !== 'string' || !stem.trim()) {
         return sendError(res, 'Enter the question students will answer below the passage.', 400);

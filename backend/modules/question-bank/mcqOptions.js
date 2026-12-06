@@ -5,8 +5,8 @@ export function isMcqTask(taskSlug) {
   return MCQ_TASKS.has(taskSlug);
 }
 
-export function isReadingMultipleAnswer(skill, taskSlug) {
-  return skill === 'reading' && taskSlug === 'multiple-choice-multiple';
+export function isReadingChoice(skill, taskSlug) {
+  return skill === 'reading' && (taskSlug === 'multiple-choice-single' || taskSlug === 'multiple-choice-multiple');
 }
 
 export function mcqOptionsError(options, singleChoice) {

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
-import { isReadingMultipleAnswer } from '../../backend/modules/question-bank/mcqOptions.js';
+import { isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionPassage from '../shared/QuestionPassage';
 import { formatMMSS } from '../shared/formatMMSS';
@@ -66,9 +66,9 @@ export default function TaskResponseInputs({
   const isWriteEssay = taskMeta.slug === 'write-essay';
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
-  const readingMultipleAnswer = isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
-  const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingMultipleAnswer || isDragDrop;
-  const showReadingStatus = taskMeta.hasDropdownBlanks || readingMultipleAnswer || isReorder || isDragDrop;
+  const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
+  const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingChoice || isDragDrop;
+  const showReadingStatus = taskMeta.hasDropdownBlanks || readingChoice || isReorder || isDragDrop;
   const promptId = useId();
   const responseId = useId();
   const editorRef = useRef(null);
@@ -112,6 +112,7 @@ export default function TaskResponseInputs({
   const effectiveMcqOptions = Array.isArray(customAnswer.mcqOptions)
     ? customAnswer.mcqOptions
     : taskMeta.mcqOptions;
+  const choiceInstruction = taskMeta.singleChoice ? 'Select the correct answer' : 'Select all correct answers';
   const dragDrop = isDragDrop && isQuestionReady ? readDragDropQuestion(activeQuestion.contentSnippet || '', customAnswer) : null;
   const effectiveTypedBlanks =
     (Array.isArray(customAnswer.answers) && Array.isArray(taskMeta.typedBlanksAnswers)
@@ -181,7 +182,7 @@ export default function TaskResponseInputs({
         />
       )}
 
-      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${isWriting || readingMultipleAnswer ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${isWriting || readingChoice ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
       {(isWriteEssay || showReadingStatus) && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
           <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={isWriteEssay ? 1200 : undefined} />
@@ -224,7 +225,7 @@ export default function TaskResponseInputs({
         )
       ) : taskMeta.hasDropdownBlanks ? null : Array.isArray(effectiveMcqOptions) ? (
         <MultipleChoiceOptions
-          stem={customAnswer.stem || (readingMultipleAnswer ? 'Select all correct answers' : '')}
+          stem={customAnswer.stem || (readingChoice ? choiceInstruction : '')}
           options={effectiveMcqOptions}
           singleChoice={taskMeta.singleChoice}
           selected={selectedChoices}
