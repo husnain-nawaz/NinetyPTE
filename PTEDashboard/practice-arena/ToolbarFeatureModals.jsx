@@ -1,6 +1,6 @@
 import { speakWord } from './services/pronunciation';
 import { lookupDictionaryWord } from './services/practiceApi';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -541,9 +541,16 @@ export function ExamCentreNoiseModal({
  * Interactive Dictionary modal supporting passage word clicks and full Definitions / Examples
  * card view with "Go Back" and "Add To Vocab-Bank" persistence.
  */
-export function DictionaryModal({ promptText, initialWord = '', onClose, onAddToVocabBank }) {
+export function DictionaryModal({ promptText, initialWord = '', onClose, onAddToVocabBank, nativeDialog = false }) {
   const [selectedWord, setSelectedWord] = useState(initialWord);
   const [addedToBank, setAddedToBank] = useState(false);
+  const dialogRef = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!nativeDialog || !selectedWord) return;
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, [nativeDialog, selectedWord]);
 
   const cleanLookup = (token) => token.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, '');
 
@@ -562,15 +569,14 @@ export function DictionaryModal({ promptText, initialWord = '', onClose, onAddTo
   }, [key, localEntry]);
 
   if (selectedWord) {
+    const close = nativeDialog ? () => dialogRef.current.close() : onClose;
     const entry = localEntry || (result?.key === key && result.entry);
     const status = result?.key === key ? result.error : 'Looking up word...';
-    return (
-      <div
-        className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-        onClick={onClose}
-      >
+    const content = (
         <div
-          role="dialog" aria-modal="true" aria-label="Dictionary"
+          role={nativeDialog ? undefined : 'dialog'}
+          aria-modal={nativeDialog ? undefined : true}
+          aria-label={nativeDialog ? undefined : 'Dictionary'}
           className="w-full max-w-[940px] max-h-[92dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-8 space-y-5 sm:space-y-7"
           onClick={(e) => e.stopPropagation()}
         >
@@ -578,7 +584,7 @@ export function DictionaryModal({ promptText, initialWord = '', onClose, onAddTo
             <h3 className="text-xl sm:text-2xl font-extrabold text-[#0b4a7b]">Dictionary</h3>
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               aria-label="Close dictionary modal"
               className="w-6 h-6 rounded-full border border-[#0b4a7b] text-[#0b4a7b] flex items-center justify-center cursor-pointer"
             >
@@ -634,7 +640,7 @@ export function DictionaryModal({ promptText, initialWord = '', onClose, onAddTo
             <button
               type="button"
               onClick={() => {
-                if (initialWord) return onClose();
+                if (initialWord || nativeDialog) return close();
                 setSelectedWord('');
                 setAddedToBank(false);
               }}
@@ -642,18 +648,40 @@ export function DictionaryModal({ promptText, initialWord = '', onClose, onAddTo
             >
               Go Back
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                onAddToVocabBank?.(selectedWord);
-                setAddedToBank(true);
-              }}
-              className="rounded-full bg-[#0b568c] hover:bg-[#08426d] px-6 py-2.5 text-base font-bold text-white cursor-pointer"
-            >
-              {addedToBank ? 'Added to Vocab-Bank' : 'Add To Vocab-Bank'}
-            </button>
+            {onAddToVocabBank && (
+              <button
+                type="button"
+                onClick={() => {
+                  onAddToVocabBank(selectedWord);
+                  setAddedToBank(true);
+                }}
+                className="rounded-full bg-[#0b568c] hover:bg-[#08426d] px-6 py-2.5 text-base font-bold text-white cursor-pointer"
+              >
+                {addedToBank ? 'Added to Vocab-Bank' : 'Add To Vocab-Bank'}
+              </button>
+            )}
           </div>
         </div>
+    );
+
+    return nativeDialog ? (
+      <dialog
+        ref={dialogRef}
+        aria-label="Dictionary"
+        onClose={onClose}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) close();
+        }}
+        className="m-auto w-[calc(100%_-_2rem)] max-w-[940px] max-h-[92dvh] overflow-hidden rounded-2xl bg-transparent p-0 backdrop:bg-slate-950/50"
+      >
+        {content}
+      </dialog>
+    ) : (
+      <div
+        className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+        onClick={close}
+      >
+        {content}
       </div>
     );
   }

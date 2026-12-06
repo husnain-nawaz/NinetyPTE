@@ -1,11 +1,13 @@
 import { useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { DictionaryModal } from '../practice-arena/ToolbarFeatureModals';
 
-export default function QuestionScriptButton({ script, renderScript }) {
+export default function QuestionScriptButton({ script }) {
   const dialogRef = useRef(null);
   const dialogId = useId();
   const titleId = useId();
   const [open, setOpen] = useState(false);
+  const [dictionaryWord, setDictionaryWord] = useState('');
 
   function showScript() {
     dialogRef.current.showModal();
@@ -49,11 +51,30 @@ export default function QuestionScriptButton({ script, renderScript }) {
         {open && (
           <div className="max-h-[65dvh] overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
             <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700 dark:text-zinc-300">
-              {(renderScript?.(script) ?? script) || 'No script has been saved for this question.'}
+              {script ? script.split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) => (
+                index % 2 ? (
+                  <button
+                    key={index}
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={`Look up ${part}`}
+                    onClick={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      setDictionaryWord(part.replaceAll('\u2019', "'"));
+                    }}
+                    className="cursor-pointer rounded-sm hover:bg-teal-50 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:hover:bg-teal-950 dark:hover:text-teal-200"
+                  >
+                    {part}
+                  </button>
+                ) : part
+              )) : 'No script has been saved for this question.'}
             </p>
           </div>
         )}
       </dialog>
+      {dictionaryWord && (
+        <DictionaryModal nativeDialog initialWord={dictionaryWord} onClose={() => setDictionaryWord('')} />
+      )}
     </>
   );
 }

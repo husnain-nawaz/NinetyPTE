@@ -164,7 +164,7 @@ function LectureQuestionDetails({ audioUrl, imageUrl, videoUrl, questionText, ti
           className="mx-auto max-h-80 max-w-full rounded-lg object-contain"
         />
       )}
-      {questionText && <QuestionScriptButton script={questionText} renderScript={pronounceableWords} />}
+      {questionText && <QuestionScriptButton script={questionText} />}
     </div>
   );
 }
