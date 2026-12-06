@@ -248,6 +248,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     } else {
       evaluated = precheckWritingAttempt({
         responseText,
+        taskSlug,
       });
     }
 

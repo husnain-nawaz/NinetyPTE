@@ -79,14 +79,14 @@ export function precheckSpeakingAttempt({
 /**
  * Checks if a Writing/SST attempt is too short before calling AI.
  */
-export function precheckWritingAttempt({ responseText = '' }) {
+export function precheckWritingAttempt({ responseText = '', taskSlug }) {
   const words = String(responseText || '')
     .trim()
     .split(/\s+/)
     .filter(Boolean);
   if (words.length < 5) {
     return buildResult({
-      overallScore: words.length === 0 ? 0 : 10,
+      overallScore: words.length === 0 || taskSlug === 'write-essay' ? 0 : 10,
       contentScore: 0,
       grammarScore: 0,
       spellingScore: 0,
