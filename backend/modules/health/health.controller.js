@@ -6,7 +6,9 @@ import { listUiControls } from '../ui-control/uiControl.model.js';
 /**
  * GET /api/health — checks connectivity across all configured NinetyPTE MySQL/MariaDB databases.
  */
-export async function getSystemHealth(_req, res) {
+export async function getSystemHealth(req, res) {
+  const detailed = req.user?.role === 'superadmin';
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const dbInfo = await initializeDatabase();
     const cluster = await verifyAllDatabaseConnections();
@@ -20,12 +22,14 @@ export async function getSystemHealth(_req, res) {
         service: 'ninetypte-backend',
         database: {
           connected: cluster.connectedCount > 0,
-          name: dbInfo.databaseName,
-          mysqlVersion: dbInfo.mysqlVersion,
-          serverTime: dbInfo.serverTime,
           connectedDatabases: cluster.connectedCount,
           totalDatabases: cluster.total,
-          cluster: cluster.databases,
+          ...(detailed && {
+            name: dbInfo.databaseName,
+            mysqlVersion: dbInfo.mysqlVersion,
+            serverTime: dbInfo.serverTime,
+            cluster: cluster.databases,
+          }),
         },
         uiControlsCount: uiControls.length,
       },
@@ -41,7 +45,7 @@ export async function getSystemHealth(_req, res) {
         service: 'ninetypte-backend',
         database: {
           connected: false,
-          error: err.message,
+          ...(detailed && { error: err.message }),
         },
         uiControlsCount: 0,
       },

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getPool } from '../../config/database.js';
+import { getDatabase, getDataSource, runSql } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
@@ -13,10 +13,10 @@ let trackColumnReady;
 
 function ensureTrackColumn(pool) {
   trackColumnReady ??= (async () => {
-    const [columns] = await pool.query("SHOW COLUMNS FROM questions WHERE Field = 'published_tracks'");
+    const [columns] = await pool.run("SHOW COLUMNS FROM questions WHERE Field = 'published_tracks'");
     if (columns.length) return;
     try {
-      await pool.query("ALTER TABLE questions ADD COLUMN published_tracks ENUM('academic', 'core', 'both') NULL");
+      await pool.run("ALTER TABLE questions ADD COLUMN published_tracks ENUM('academic', 'core', 'both') NULL");
     } catch (error) {
       if (error.code !== 'ER_DUP_FIELDNAME') throw error;
     }
@@ -28,23 +28,23 @@ function ensureTrackColumn(pool) {
 }
 
 function resolveQuestionPool(track = 'academic') {
-  return getPool(track === 'core' ? 'qCore' : 'qAcad');
+  return getDatabase(track === 'core' ? 'qCore' : 'qAcad');
 }
 
 async function ensureOptionalQuestionColumns(pool) {
-  const [audioCols] = await pool.query("SHOW COLUMNS FROM questions LIKE 'audio_url'");
+  const [audioCols] = await pool.run("SHOW COLUMNS FROM questions LIKE 'audio_url'");
   if (!audioCols.length) {
-    await pool.query('ALTER TABLE questions ADD COLUMN audio_url VARCHAR(512) NULL AFTER media_asset_id');
+    await pool.run('ALTER TABLE questions ADD COLUMN audio_url VARCHAR(512) NULL AFTER media_asset_id');
   }
-  const [imageCols] = await pool.query("SHOW COLUMNS FROM questions LIKE 'image_url'");
+  const [imageCols] = await pool.run("SHOW COLUMNS FROM questions LIKE 'image_url'");
   if (!imageCols.length) {
-    await pool.query('ALTER TABLE questions ADD COLUMN image_url VARCHAR(512) NULL AFTER audio_url');
+    await pool.run('ALTER TABLE questions ADD COLUMN image_url VARCHAR(512) NULL AFTER audio_url');
   }
 }
 
 async function ensureSingleQuestionBankSchema(dbKey) {
-  const pool = getPool(dbKey);
-  await pool.query(`
+  const pool = getDatabase(dbKey);
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS questions (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       question_code VARCHAR(64) NOT NULL UNIQUE,
@@ -67,12 +67,12 @@ async function ensureSingleQuestionBankSchema(dbKey) {
 
   await ensureOptionalQuestionColumns(pool);
 
-  const [[difficultyColumn]] = await pool.query("SHOW COLUMNS FROM questions LIKE 'difficulty'");
+  const [[difficultyColumn]] = await pool.run("SHOW COLUMNS FROM questions LIKE 'difficulty'");
   if (difficultyColumn.Null !== 'YES' || difficultyColumn.Default !== null) {
-    await pool.query(`ALTER TABLE questions MODIFY COLUMN difficulty ${QUESTION_DIFFICULTY_COLUMN}`);
+    await pool.run(`ALTER TABLE questions MODIFY COLUMN difficulty ${QUESTION_DIFFICULTY_COLUMN}`);
   }
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS question_bank_tags (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       question_id INT UNSIGNED NOT NULL,
@@ -89,7 +89,7 @@ async function ensureSingleQuestionBankSchema(dbKey) {
 export async function ensureQuestionBankTables() {
   await ensureSingleQuestionBankSchema('qAcad');
   if (sharedQuestionTable) {
-    await ensureTrackColumn(getPool('qAcad'));
+    await ensureTrackColumn(getDatabase('qAcad'));
   } else {
     await ensureSingleQuestionBankSchema('qCore');
   }
@@ -134,7 +134,7 @@ export async function listQuestionsByTrack({
 
   const whereClause = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
   params.push(Math.min(Math.max(Number(limit) || 100, 1), 300));
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, question_code AS questionCode, skill, task_slug AS taskSlug, title,
             prompt_text AS promptText, transcript_text AS transcriptText,
             media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl,
@@ -161,10 +161,14 @@ export async function listQuestionsByTrack({
   if (!includeTracks || sharedQuestionTable || !questions.length) return questions;
 
   const otherTrack = safeTrack === 'core' ? 'academic' : 'core';
-  const [matches] = await resolveQuestionPool(otherTrack).query(
-    'SELECT question_code AS questionCode, skill, task_slug AS taskSlug FROM questions WHERE question_code IN (?)',
-    [questions.map(({ questionCode }) => questionCode)]
-  );
+  const source = await getDataSource(otherTrack === 'core' ? 'qCore' : 'qAcad');
+  const matches = await source.createQueryBuilder()
+    .select('q.question_code', 'questionCode')
+    .addSelect('q.skill', 'skill')
+    .addSelect('q.task_slug', 'taskSlug')
+    .from('questions', 'q')
+    .where('q.question_code IN (:...codes)', { codes: questions.map(({ questionCode }) => questionCode) })
+    .getRawMany();
   const identity = ({ questionCode, skill, taskSlug }) => `${questionCode.toLowerCase()}|${skill}|${taskSlug}`;
   const otherQuestionKeys = new Set(matches.map(identity));
   return questions.map((question) => ({
@@ -175,13 +179,13 @@ export async function listQuestionsByTrack({
 
 export async function upsertQuestionInTrack(track, item, { connection, publishToBoth = false } = {}) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
-  const pool = connection || resolveQuestionPool(safeTrack);
+  const run = connection ? (statement, params) => runSql(connection, statement, params) : resolveQuestionPool(safeTrack).run;
   const questionCode =
     String(item.questionCode || '').trim() ||
     `${safeTrack.toUpperCase().slice(0, 4)}-${String(item.taskSlug || 'Q').toUpperCase().slice(0, 8)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const difficulty = String(item.difficulty ?? '').toLowerCase();
 
-  const [result] = await pool.query(
+  const [result] = await run(
     `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, transcript_text, media_asset_id, audio_url, image_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active${sharedQuestionTable ? ', published_tracks' : ''})
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${sharedQuestionTable ? ', ?' : ''})
      ON DUPLICATE KEY UPDATE
@@ -218,7 +222,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
     ]
   );
 
-  const [savedRows] = await pool.query(
+  const [savedRows] = await run(
     `SELECT id, question_code AS questionCode, skill, task_slug AS taskSlug, title,
             prompt_text AS promptText, transcript_text AS transcriptText,
             media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl,
@@ -248,10 +252,12 @@ export async function upsertQuestionInBothTracks(track, item) {
   try {
     const savedByTrack = {};
     for (const target of targets) {
-      const connection = await resolveQuestionPool(target).getConnection();
+      const source = await getDataSource(target === 'core' ? 'qCore' : 'qAcad');
+      const connection = source.createQueryRunner();
       connections.push(connection);
-      await connection.beginTransaction();
-      const [[existing]] = await connection.query(
+      await connection.startTransaction();
+      const [[existing]] = await runSql(
+        connection,
         'SELECT skill, task_slug AS taskSlug FROM questions WHERE question_code = ? FOR UPDATE',
         [questionCode]
       );
@@ -262,13 +268,13 @@ export async function upsertQuestionInBothTracks(track, item) {
       }
       savedByTrack[target] = await upsertQuestionInTrack(target, question, { connection, publishToBoth: true });
     }
-    for (const connection of connections) await connection.commit();
+    for (const connection of connections) await connection.commitTransaction();
     return { ...savedByTrack[track], tracks: ['academic', 'core'] };
   } catch (error) {
-    await Promise.allSettled(connections.map((connection) => connection.rollback()));
+    await Promise.allSettled(connections.filter((connection) => connection.isTransactionActive).map((connection) => connection.rollbackTransaction()));
     throw error;
   } finally {
-    for (const connection of connections) connection.release();
+    await Promise.allSettled(connections.map((connection) => connection.release()));
   }
 }
 
@@ -282,13 +288,13 @@ export async function deleteQuestionInTrack(track, idOrCode) {
   const params = hasNumericId ? [numericId, String(idOrCode)] : [String(idOrCode)];
   if (sharedQuestionTable) {
     const otherTrack = safeTrack === 'core' ? 'academic' : 'core';
-    const [updated] = await pool.query(
+    const [updated] = await pool.run(
       `UPDATE questions SET published_tracks = ? WHERE ${where} AND (published_tracks IS NULL OR published_tracks = 'both')`,
       [otherTrack, ...params]
     );
     if (updated.affectedRows) return true;
   }
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     `DELETE FROM questions WHERE ${where}${sharedQuestionTable ? ' AND published_tracks = ?' : ''}`,
     sharedQuestionTable ? [...params, safeTrack] : params
   );
@@ -298,7 +304,7 @@ export async function deleteQuestionInTrack(track, idOrCode) {
 
 export async function getQuestionBankSummaryCounts() {
   const entries = await Promise.all([...VALID_TRACKS].map(async (track) => {
-    const [rows] = await resolveQuestionPool(track).query(
+    const [rows] = await resolveQuestionPool(track).run(
       `SELECT skill, task_slug AS taskSlug, COUNT(*) AS total
        FROM questions WHERE is_active = 1 ${sharedQuestionTable ? `AND ${SHARED_TRACK_FILTER}` : ''}
        GROUP BY skill, task_slug`,
@@ -311,8 +317,8 @@ export async function getQuestionBankSummaryCounts() {
 
 export async function listActiveQuestionMetadata(track) {
   const pool = resolveQuestionPool(track);
-  if (sharedQuestionTable) await ensureTrackColumn(getPool('qAcad'));
-  const [rows] = await pool.query(
+  if (sharedQuestionTable) await ensureTrackColumn(getDatabase('qAcad'));
+  const [rows] = await pool.run(
     `SELECT id, question_code AS questionCode, skill, task_slug AS taskSlug,
             is_prediction AS isPrediction, created_at AS createdAt
      FROM questions WHERE is_active = 1 ${sharedQuestionTable ? `AND ${SHARED_TRACK_FILTER}` : ''}`,

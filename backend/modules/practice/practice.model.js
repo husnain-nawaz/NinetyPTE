@@ -1,13 +1,13 @@
-import { getPool } from '../../config/database.js';
+import { getDatabase } from '../../config/database.js';
 
-const getPracticePool = () => getPool('practice');
+const getPracticePool = () => getDatabase('practice');
 
 /**
  * Ensures Practice Arena attempts, notes, community answers, and issue reports exist in `u340392193_npte_practice`.
  */
 export async function ensurePracticeTables() {
   const pool = getPracticePool();
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS practice_attempts (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -26,7 +26,7 @@ export async function ensurePracticeTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS practice_notes (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -37,7 +37,7 @@ export async function ensurePracticeTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS community_answers (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -50,7 +50,7 @@ export async function ensurePracticeTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS question_issue_reports (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -75,13 +75,13 @@ export async function listPracticeAttempts(userId, skill) {
     params.push(skill);
   }
   sql += ' ORDER BY id DESC LIMIT 100';
-  const [rows] = await pool.query(sql, params);
+  const [rows] = await pool.run(sql, params);
   return rows.map((row) => ({ ...row, isAiScored: Boolean(row.isAiScored) }));
 }
 
 export async function savePracticeAttempt(userId, payload) {
   const pool = getPracticePool();
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     `INSERT INTO practice_attempts (user_id, track, skill, task_slug, question_code, response_text, audio_media_id, duration_seconds, score_obtained, score_max, is_ai_scored)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -103,7 +103,7 @@ export async function savePracticeAttempt(userId, payload) {
 
 export async function listCommunityAnswers(questionCode) {
   const pool = getPracticePool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, user_id AS userId, user_name AS userName, question_code AS questionCode,
             answer_text AS answerText, likes_count AS likesCount, created_at AS createdAt
      FROM community_answers WHERE question_code = ? ORDER BY id DESC LIMIT 50`,
@@ -114,7 +114,7 @@ export async function listCommunityAnswers(questionCode) {
 
 export async function createCommunityAnswer(user, questionCode, answerText) {
   const pool = getPracticePool();
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     `INSERT INTO community_answers (user_id, user_name, question_code, answer_text)
      VALUES (?, ?, ?, ?)`,
     [user.id, user.name || 'NinetyPTE Student', questionCode, answerText]

@@ -1,13 +1,13 @@
-import { getPool } from '../../config/database.js';
+import { getDatabase } from '../../config/database.js';
 
-const getNotifyPool = () => getPool('notify');
+const getNotifyPool = () => getDatabase('notify');
 
 /**
  * Ensures notifications, contact messages, and support tickets tables exist in `u340392193_npte_notify`.
  */
 export async function ensureNotificationTables() {
   const pool = getNotifyPool();
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS user_notifications (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NULL,
@@ -20,7 +20,7 @@ export async function ensureNotificationTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS contact_messages (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(120) NOT NULL,
@@ -32,7 +32,7 @@ export async function ensureNotificationTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS support_tickets (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -47,7 +47,7 @@ export async function ensureNotificationTables() {
 
 export async function listUserNotifications(userId) {
   const pool = getNotifyPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, user_id AS userId, title, body, category, is_read AS isRead, created_at AS createdAt
      FROM user_notifications
      WHERE user_id = ? OR user_id IS NULL
@@ -59,7 +59,7 @@ export async function listUserNotifications(userId) {
 
 export async function markNotificationRead(userId, notificationId) {
   const pool = getNotifyPool();
-  await pool.query('UPDATE user_notifications SET is_read = 1 WHERE id = ? AND user_id = ?', [
+  await pool.run('UPDATE user_notifications SET is_read = 1 WHERE id = ? AND user_id = ?', [
     notificationId,
     userId,
   ]);
@@ -68,7 +68,7 @@ export async function markNotificationRead(userId, notificationId) {
 
 export async function createContactMessage(payload) {
   const pool = getNotifyPool();
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     'INSERT INTO contact_messages (name, email, subject, message) VALUES (?, ?, ?, ?)',
     [payload.name, payload.email, payload.subject || 'Website Inquiry', payload.message]
   );
@@ -77,7 +77,7 @@ export async function createContactMessage(payload) {
 
 export async function createSupportTicket(userId, payload) {
   const pool = getNotifyPool();
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     'INSERT INTO support_tickets (user_id, category, subject, description) VALUES (?, ?, ?, ?)',
     [userId, payload.category || 'General', payload.subject || 'Support Request', payload.description]
   );

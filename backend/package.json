@@ -6,7 +6,7 @@
   "description": "Modular Express + MySQL2 API server for NinetyPTE",
   "main": "server.js",
   "engines": {
-    "node": ">=20.0.0"
+    "node": "^20.19.0 || ^22.13.0 || >=24.11.0"
   },
   "scripts": {
     "postinstall": "node scripts/buildFrontend.mjs",
@@ -19,8 +19,10 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "express-rate-limit": "8.7.5",
     "msedge-tts": "^2.1.1",
     "mysql2": "3.26.1",
-    "ninetypte": "file:.."
+    "ninetypte": "file:..",
+    "typeorm": "1.1.4"
   }
 }

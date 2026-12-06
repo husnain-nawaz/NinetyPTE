@@ -1,15 +1,15 @@
-import { getPool } from '../../config/database.js';
+import { getDatabase, getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
-const getAiPool = () => getPool('aiEval');
-const getAdminPool = () => getPool('admin');
+const getAiPool = () => getDatabase('aiEval');
+const getAdminPool = () => getDatabase('admin');
 
 /**
  * Ensures AI scoring & feedback table (`u340392193_npte_ai_eval`) and private admin AI key store (`u340392193_npte_admin`) exist.
  */
 export async function ensureAiEvaluationTables() {
   const pool = getAiPool();
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS ai_evaluations (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -34,12 +34,12 @@ export async function ensureAiEvaluationTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  const [recCols] = await pool.query("SHOW COLUMNS FROM ai_evaluations LIKE 'recording_url'");
+  const [recCols] = await pool.run("SHOW COLUMNS FROM ai_evaluations LIKE 'recording_url'");
   if (!recCols.length) {
-    await pool.query('ALTER TABLE ai_evaluations ADD COLUMN recording_url VARCHAR(512) NULL AFTER vocabulary_score');
+    await pool.run('ALTER TABLE ai_evaluations ADD COLUMN recording_url VARCHAR(512) NULL AFTER vocabulary_score');
   }
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS community_recordings (
       evaluation_id INT UNSIGNED PRIMARY KEY,
       author_name VARCHAR(160) NOT NULL,
@@ -49,7 +49,7 @@ export async function ensureAiEvaluationTables() {
   `);
 
   const adminPool = getAdminPool();
-  await adminPool.query(`
+  await adminPool.run(`
     CREATE TABLE IF NOT EXISTS admin_ai_config (
       id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
       gemini_api_key VARCHAR(255) NULL,
@@ -63,7 +63,7 @@ export async function ensureAiEvaluationTables() {
 export async function getPrivateAiConfig() {
   try {
     const adminPool = getAdminPool();
-    const [rows] = await adminPool.query(
+    const [rows] = await adminPool.run(
       `SELECT gemini_api_key AS geminiApiKey, gemini_model AS geminiModel, free_daily_limit AS freeDailyLimit
        FROM admin_ai_config WHERE id = 1 LIMIT 1`
     );
@@ -90,7 +90,7 @@ export async function savePrivateAiConfig({ geminiApiKey, geminiModel, freeDaily
       ? Math.max(1, Math.floor(Number(freeDailyLimit)))
       : existing?.freeDailyLimit || null;
 
-  await adminPool.query(
+  await adminPool.run(
     `INSERT INTO admin_ai_config (id, gemini_api_key, gemini_model, free_daily_limit)
      VALUES (1, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
@@ -106,7 +106,7 @@ export async function savePrivateAiConfig({ geminiApiKey, geminiModel, freeDaily
 export async function listUserAiEvaluations(userId, { track, skill, taskSlug } = {}) {
   const pool = getAiPool();
   const scoped = [track, skill, taskSlug].every(value => typeof value === 'string' && value.length > 0);
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, EXISTS(SELECT 1 FROM community_recordings c WHERE c.evaluation_id = ai_evaluations.id) AS communityShared,
             source_type AS sourceType, source_ref_id AS sourceRefId, track, skill,
             task_slug AS taskSlug, overall_score AS overallScore, content_score AS contentScore,
@@ -125,7 +125,7 @@ export async function listUserAiEvaluations(userId, { track, skill, taskSlug } =
 
 export async function setCommunityRecording(user, evaluationId, shared) {
   const pool = getAiPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT recording_url AS url FROM ai_evaluations
      WHERE id = ? AND user_id = ? AND source_type = 'practice' AND skill = 'speaking'`,
     [evaluationId, user.id]
@@ -134,19 +134,19 @@ export async function setCommunityRecording(user, evaluationId, shared) {
   if (shared) {
     const key = /^\/api\/media\/voice\/voice_(\d+)_[a-f0-9]{20}$/.exec(rows[0].url);
     if (!key || key[1] !== String(user.id)) return false;
-    await pool.query(
+    await pool.run(
       `INSERT INTO community_recordings (evaluation_id, author_name) VALUES (?, ?)
        ON DUPLICATE KEY UPDATE author_name = VALUES(author_name)`,
       [evaluationId, String(user.name || 'Student').slice(0, 160)]
     );
   } else {
-    await pool.query('DELETE FROM community_recordings WHERE evaluation_id = ?', [evaluationId]);
+    await pool.run('DELETE FROM community_recordings WHERE evaluation_id = ?', [evaluationId]);
   }
   return true;
 }
 
 export async function listCommunityRecordings(track, taskSlug, questionId) {
-  const [rows] = await getAiPool().query(
+  const [rows] = await getAiPool().run(
     `SELECT e.id, c.author_name AS author, e.overall_score AS overallScore,
             e.content_score AS contentScore, e.pronunciation_score AS pronunciationScore,
             e.fluency_score AS fluencyScore, e.recording_url AS recordingUrl,
@@ -169,9 +169,19 @@ export async function listCommunityRecordings(track, taskSlug, questionId) {
   });
 }
 
+export async function isCommunityRecordingShared(fileUrl, ownerId) {
+  const source = await getDataSource('aiEval');
+  const shared = await source.createQueryBuilder().select('c.evaluation_id', 'id')
+    .from('community_recordings', 'c')
+    .innerJoin('ai_evaluations', 'e', 'e.id = c.evaluation_id')
+    .where('e.recording_url = :fileUrl AND e.user_id = :ownerId', { fileUrl, ownerId })
+    .limit(1).getRawOne();
+  return Boolean(shared);
+}
+
 export async function countTodayUserAiEvaluations(userId) {
   const pool = getAiPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT COUNT(*) AS cnt
      FROM ai_evaluations
      WHERE user_id = ?
@@ -184,7 +194,7 @@ export async function countTodayUserAiEvaluations(userId) {
 
 export async function saveAiEvaluation(userId, payload) {
   const pool = getAiPool();
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     `INSERT INTO ai_evaluations (user_id, source_type, source_ref_id, track, skill, task_slug, overall_score, content_score, pronunciation_score, fluency_score, grammar_score, spelling_score, vocabulary_score, recording_url, feedback_summary, breakdown_json, model_version)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [

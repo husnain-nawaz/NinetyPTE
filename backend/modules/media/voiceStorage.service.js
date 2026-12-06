@@ -221,14 +221,23 @@ function libraryUploadResult(asset, reused) {
   return { id, assetKey, fileUrl, storagePath, byteSize, mimeType, reused };
 }
 
-function resolveCandidateSsdPaths(storagePath) {
-  const safeRelative = path.normalize(storagePath).replace(/^(\.\.(\/|\\|$))+/, '');
-  return [
-    { root: MEDIA_STORAGE_ROOT, candidate: path.join(MEDIA_STORAGE_ROOT, safeRelative) },
-    { root: LEGACY_BACKEND_STORAGE_DIR, candidate: path.join(LEGACY_BACKEND_STORAGE_DIR, safeRelative) },
-    { root: VOICE_STORAGE_ROOT, candidate: path.join(VOICE_STORAGE_ROOT, safeRelative) },
-    { root: LEGACY_VOICE_STORAGE_ROOT, candidate: path.join(LEGACY_VOICE_STORAGE_ROOT, safeRelative) },
-  ];
+async function resolveLocalMediaPath(storagePath, assetKey) {
+  const relative = storagePath.replaceAll('\\', '/');
+  if (path.isAbsolute(relative) || relative.includes(':') || relative.split('/').includes('..') ||
+      path.parse(relative).name !== assetKey) return null;
+  const roots = new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);
+  for (const root of roots) {
+    try {
+      const filePath = await fs.promises.realpath(path.resolve(root, relative));
+      const canonicalRoot = await fs.promises.realpath(root);
+      const fromRoot = path.relative(canonicalRoot, filePath);
+      if (fromRoot && !path.isAbsolute(fromRoot) && !fromRoot.startsWith(`..${path.sep}`) && fromRoot !== '..' &&
+          path.parse(filePath).name === assetKey && (await fs.promises.stat(filePath)).isFile()) return filePath;
+    } catch {
+      // Try the next configured or legacy media directory.
+    }
+  }
+  return null;
 }
 
 /**
@@ -239,12 +248,9 @@ export async function resolveStoredMediaFile(assetKey) {
   await ensureMediaTables();
   const meta = await getMediaAssetByKey(assetKey);
 
-  if (meta?.storagePath) {
-    for (const { root, candidate } of resolveCandidateSsdPaths(meta.storagePath)) {
-      if (candidate.startsWith(root) && fs.existsSync(candidate)) {
-        return { meta, fullPath: candidate, legacyBuffer: null };
-      }
-    }
+  if (meta?.storageProvider === 'local' && meta.storagePath) {
+    const fullPath = await resolveLocalMediaPath(meta.storagePath, assetKey);
+    if (fullPath) return { meta, fullPath, legacyBuffer: null };
   }
 
   // Legacy migration fallback ONLY for older question media rows created prior to SSD-only switch

@@ -1,14 +1,14 @@
-import { getPool } from '../../config/database.js';
+import { getDatabase } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
-const getAdminPool = () => getPool('admin');
+const getAdminPool = () => getDatabase('admin');
 
 /**
  * Ensures `ui_controls` and `admin_announcements` exist in the Admin DB and seeds baseline toggles.
  */
 export async function ensureUiControlsTable() {
   const pool = getAdminPool();
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS ui_controls (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       control_key VARCHAR(100) NOT NULL UNIQUE,
@@ -20,7 +20,7 @@ export async function ensureUiControlsTable() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS admin_announcements (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       title VARCHAR(180) NOT NULL,
@@ -65,7 +65,7 @@ export async function ensureUiControlsTable() {
 
   await Promise.all(
     defaults.map(([key, group, label, enabled, configJson]) =>
-      pool.query(
+      pool.run(
         `INSERT IGNORE INTO ui_controls (control_key, feature_group, label, is_enabled, config_json)
          VALUES (?, ?, ?, ?, ?)`,
         [key, group, label, enabled, configJson]
@@ -88,7 +88,7 @@ function normalizeControlRow(row) {
  */
 export async function listUiControls() {
   const pool = getAdminPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, control_key AS controlKey, feature_group AS featureGroup, label,
             is_enabled AS isEnabled, config_json AS config, updated_at AS updatedAt
      FROM ui_controls
@@ -102,7 +102,7 @@ export async function listUiControls() {
  */
 export async function findUiControlByKey(controlKey) {
   const pool = getAdminPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, control_key AS controlKey, feature_group AS featureGroup, label,
             is_enabled AS isEnabled, config_json AS config, updated_at AS updatedAt
      FROM ui_controls
@@ -118,7 +118,7 @@ export async function findUiControlByKey(controlKey) {
  */
 export async function upsertUiControl({ controlKey, featureGroup = 'general', label, isEnabled = true, config = {} }) {
   const pool = getAdminPool();
-  await pool.query(
+  await pool.run(
     `INSERT INTO ui_controls (control_key, feature_group, label, is_enabled, config_json)
      VALUES (?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE

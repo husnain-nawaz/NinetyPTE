@@ -1,15 +1,15 @@
-import { getPool } from '../../config/database.js';
+import { getDatabase } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { listActiveQuestionMetadata } from '../question-bank/questionBank.model.js';
 
-const getStatsPool = () => getPool('stats');
+const getStatsPool = () => getDatabase('stats');
 
 /**
  * Ensures analytics & daily progress snapshot tables exist inside `u340392193_npte_stats`.
  */
 export async function ensureStatsTables() {
   const pool = getStatsPool();
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS daily_progress_stats (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -33,7 +33,7 @@ export async function ensureStatsTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS skill_analytics_snapshots (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -49,7 +49,7 @@ export async function ensureStatsTables() {
 export async function getUserDashboardStats(userId, track = 'academic') {
   const pool = getStatsPool();
   const safeTrack = track === 'core' ? 'core' : 'academic';
-  const [dailyRows] = await pool.query(
+  const [dailyRows] = await pool.run(
     `SELECT stat_date AS statDate, speaking_count AS speakingCount, speaking_seconds AS speakingSeconds, speaking_avg AS speakingAvg,
             writing_count AS writingCount, writing_seconds AS writingSeconds, writing_avg AS writingAvg,
             reading_count AS readingCount, reading_seconds AS readingSeconds, reading_avg AS readingAvg,
@@ -62,7 +62,7 @@ export async function getUserDashboardStats(userId, track = 'academic') {
     [userId, safeTrack]
   );
 
-  const [snapshots] = await pool.query(
+  const [snapshots] = await pool.run(
     `SELECT period_key AS periodKey, metrics_json AS metrics, updated_at AS updatedAt
      FROM skill_analytics_snapshots
      WHERE user_id = ? AND track = ?`,
@@ -81,7 +81,7 @@ export async function recordDailyProgress(userId, payload) {
   const statDate = payload.statDate || new Date().toISOString().slice(0, 10);
   const track = payload.track === 'core' ? 'core' : 'academic';
 
-  await pool.query(
+  await pool.run(
     `INSERT INTO daily_progress_stats (user_id, stat_date, track, speaking_count, speaking_seconds, speaking_avg, writing_count, writing_seconds, writing_avg, reading_count, reading_seconds, reading_avg, listening_count, listening_seconds, listening_avg, total_avg_score)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
@@ -119,7 +119,7 @@ export async function recordDailyProgress(userId, payload) {
   );
 
   if (payload.metrics) {
-    await pool.query(
+    await pool.run(
       `INSERT INTO skill_analytics_snapshots (user_id, track, period_key, metrics_json)
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE metrics_json = VALUES(metrics_json)`,
@@ -240,7 +240,7 @@ function parseTimeframeDays(timeframe = 'Last 30 days') {
 
 async function safeQuery(poolKey, sql, params = []) {
   try {
-    const [rows] = await getPool(poolKey).query(sql, params);
+    const [rows] = await getDatabase(poolKey).run(sql, params);
     return Array.isArray(rows) ? rows : [];
   } catch {
     return [];

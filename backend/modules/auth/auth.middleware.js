@@ -3,7 +3,7 @@ import { findUserById } from './auth.model.js';
 import { AUTH_COOKIE_NAME, verifyAuthToken } from './auth.service.js';
 
 function parseCookies(cookieHeader) {
-  const result = {};
+  const result = Object.create(null);
   if (!cookieHeader || typeof cookieHeader !== 'string') return result;
   cookieHeader.split(';').forEach((part) => {
     const eqIdx = part.indexOf('=');
@@ -11,7 +11,11 @@ function parseCookies(cookieHeader) {
     const key = part.slice(0, eqIdx).trim();
     const val = part.slice(eqIdx + 1).trim();
     if (key) {
-      result[key] = decodeURIComponent(val);
+      try {
+        result[key] = decodeURIComponent(val);
+      } catch {
+        // Ignore malformed cookie values.
+      }
     }
   });
   return result;
@@ -58,8 +62,8 @@ export async function requireAuth(req, res, next) {
     }
     req.user = user;
     return next();
-  } catch (err) {
-    return sendError(res, err.message || 'Authentication failed', 401);
+  } catch {
+    return sendError(res, 'Authentication failed.', 401);
   }
 }
 

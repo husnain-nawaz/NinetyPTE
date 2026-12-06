@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
   ensureMediaLibrarySchema,
@@ -12,13 +13,13 @@ import {
   saveMediaFileToSsdStorage,
 } from './voiceStorage.service.js';
 
-function sendBufferWithRange(req, res, buffer, mimeType) {
+function sendBufferWithRange(req, res, buffer, mimeType, cacheControl) {
   const total = buffer.length;
   const rangeHeader = req.headers.range;
 
   res.setHeader('Content-Type', mimeType || 'application/octet-stream');
   res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Cache-Control', cacheControl);
 
   if (rangeHeader) {
     const match = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
@@ -38,14 +39,26 @@ function sendBufferWithRange(req, res, buffer, mimeType) {
   return res.send(buffer);
 }
 
-async function streamFileWithRange(req, res, fullPath, mimeType) {
+function pipeMedia(stream, res) {
+  stream.once('error', (error) => {
+    if (res.headersSent) res.destroy(error);
+    else {
+      res.removeHeader('Content-Length');
+      res.removeHeader('Content-Range');
+      res.status(404).end();
+    }
+  });
+  return stream.pipe(res);
+}
+
+async function streamFileWithRange(req, res, fullPath, mimeType, cacheControl) {
   const stat = await fs.promises.stat(fullPath);
   const total = stat.size;
   const rangeHeader = req.headers.range;
 
   res.setHeader('Content-Type', mimeType || 'application/octet-stream');
   res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Cache-Control', cacheControl);
 
   if (rangeHeader) {
     const match = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
@@ -56,13 +69,13 @@ async function streamFileWithRange(req, res, fullPath, mimeType) {
         res.status(206);
         res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
         res.setHeader('Content-Length', end - start + 1);
-        return fs.createReadStream(fullPath, { start, end }).pipe(res);
+        return pipeMedia(fs.createReadStream(fullPath, { start, end }), res);
       }
     }
   }
 
   res.setHeader('Content-Length', total);
-  return fs.createReadStream(fullPath).pipe(res);
+  return pipeMedia(fs.createReadStream(fullPath), res);
 }
 
 export const getUserMediaList = asyncHandler(async (req, res) => {
@@ -106,14 +119,23 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
 });
 
 export const createMediaMetadata = asyncHandler(async (req, res) => {
-  if (!req.body?.fileUrl) {
-    return sendError(res, 'fileUrl is required.', 400);
+  const { fileUrl, mimeType, transcriptText } = req.body || {};
+  let url;
+  try {
+    if (typeof fileUrl === 'string' && fileUrl.length <= 512) url = new URL(fileUrl);
+  } catch {
+    // Invalid or local paths cannot be registered as external metadata.
   }
-  if (/^sha256_/i.test(String(req.body.assetKey || ''))) {
-    return sendError(res, 'This asset key is reserved for library uploads.', 400);
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.href.length > 512) {
+    return sendError(res, 'A valid external HTTP or HTTPS media URL is required.', 400);
   }
   await ensureMediaTables();
-  const saved = await registerMediaAsset(req.user.id, req.body);
+  const saved = await registerMediaAsset(req.user.id, {
+    fileUrl: url.href,
+    storageProvider: 'external',
+    mimeType: typeof mimeType === 'string' ? mimeType.slice(0, 96) : null,
+    transcriptText: typeof transcriptText === 'string' ? transcriptText : null,
+  });
   return sendSuccess(res, saved, 'Registered media asset metadata', 201);
 });
 
@@ -125,7 +147,7 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
   return sendSuccess(res, saved, saved.reused ? 'Reused existing library file' : 'Saved media to library', saved.reused ? 200 : 201);
 });
 
-const handleStreamAsset = (defaultMime, notFoundMessage) =>
+const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =>
   asyncHandler(async (req, res) => {
     const { assetKey } = req.params;
     if (!/^[a-z0-9_-]{6,96}$/i.test(String(assetKey || ''))) {
@@ -136,16 +158,27 @@ const handleStreamAsset = (defaultMime, notFoundMessage) =>
     if (!found) {
       return sendError(res, notFoundMessage, 404);
     }
+    const voiceOwner = /^voice_(\d+)_[a-f0-9]+$/i.exec(assetKey)?.[1];
+    const studentRecording = found.meta?.purpose === 'user_recording' || /^voice_/i.test(assetKey);
+    if (studentRecording !== isVoiceRoute) return sendError(res, notFoundMessage, 404);
+    if (isVoiceRoute) {
+      const ownerId = Number(found.meta?.ownerUserId || voiceOwner);
+      const isOwner = Number.isSafeInteger(ownerId) && ownerId > 0 && Number(req.user?.id) === ownerId;
+      const shared = !isOwner && ownerId > 0 && await isCommunityRecordingShared(`/api/media/voice/${assetKey}`, ownerId);
+      if (!isOwner && !shared) return sendError(res, notFoundMessage, 404);
+    }
 
-    const mimeType = found.meta?.mimeType || defaultMime;
+    const registeredMime = found.meta?.mimeType || '';
+    const mimeType = /^(?:audio|image)\/[a-z0-9.+-]+$/i.test(registeredMime) ? registeredMime : defaultMime;
+    const cacheControl = isVoiceRoute ? 'private, no-store' : 'public, max-age=86400';
     if (mimeType === 'image/svg+xml') {
       res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
     }
     if (found.fullPath) {
-      return streamFileWithRange(req, res, found.fullPath, mimeType);
+      return streamFileWithRange(req, res, found.fullPath, mimeType, cacheControl);
     }
     if (found.legacyBuffer) {
-      return sendBufferWithRange(req, res, found.legacyBuffer, mimeType);
+      return sendBufferWithRange(req, res, found.legacyBuffer, mimeType, cacheControl);
     }
     return sendError(res, notFoundMessage, 404);
   });
@@ -158,4 +191,4 @@ export const streamMediaBlob = handleStreamAsset('application/octet-stream', 'Me
 /**
  * GET /api/media/voice/:assetKey — streams student voice recordings from Hostinger SSD with HTTP 206 support.
  */
-export const streamVoiceStorageFile = handleStreamAsset('audio/webm', 'Recorded voice file not found.');
+export const streamVoiceStorageFile = handleStreamAsset('audio/webm', 'Recorded voice file not found.', true);

@@ -17,7 +17,7 @@ export function errorHandler(err, _req, res, _next) {
   const statusCode = Number(err.statusCode) || 500;
   const payload = {
     success: false,
-    message: err.message || 'Internal Server Error',
+    message: statusCode >= 500 && env.nodeEnv !== 'development' ? 'Internal Server Error' : err.message || 'Internal Server Error',
   };
 
   if (env.nodeEnv === 'development' && err.stack) {

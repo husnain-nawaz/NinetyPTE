@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
-import { getPool } from '../../config/database.js';
+import { getDatabase, getDataSource } from '../../config/database.js';
+import { env } from '../../config/env.js';
+import { User } from './user.entity.js';
 import {
   hashPassword,
   SUPER_ADMIN_EMAIL,
   SUPER_ADMIN_EMAIL_LOWER,
+  verifyPassword,
 } from './auth.service.js';
 
 function sanitizePublicUser(row) {
@@ -23,15 +26,25 @@ function sanitizePublicUser(row) {
   };
 }
 
-const getAuthPool = () => getPool('auth');
+const getAuthPool = () => getDatabase('auth');
+const getUsers = async () => (await getDataSource('auth')).getRepository(User);
+let authSchemaReady;
+
+export function ensureUsersTable() {
+  authSchemaReady ??= initializeUsers().catch((error) => {
+    authSchemaReady = undefined;
+    throw error;
+  });
+  return authSchemaReady;
+}
 
 /**
  * Creates `users`, `user_profiles`, and `password_resets` tables in the Auth DB and ensures Super Admin exists.
  */
-export async function ensureUsersTable() {
+async function initializeUsers() {
   const pool = getAuthPool();
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS users (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(120) NOT NULL,
@@ -50,7 +63,7 @@ export async function ensureUsersTable() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS user_profiles (
       user_id INT UNSIGNED NOT NULL PRIMARY KEY,
       active_track ENUM('academic', 'core') NOT NULL DEFAULT 'academic',
@@ -62,7 +75,7 @@ export async function ensureUsersTable() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS password_resets (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -74,51 +87,46 @@ export async function ensureUsersTable() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  const [existingAdmin] = await pool.query(
-    'SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1',
-    [SUPER_ADMIN_EMAIL_LOWER]
-  );
-
-  if (existingAdmin.length === 0) {
-    await pool.query(
-      `INSERT INTO users (name, email, password_hash, auth_provider, role, email_verified)
-       VALUES (?, ?, ?, 'local', 'superadmin', 1)`,
-      ['Husnain', SUPER_ADMIN_EMAIL, hashPassword('12345678')]
-    );
+  const users = await getUsers();
+  const existingAdmin = await users.createQueryBuilder('user')
+    .addSelect('user.passwordHash')
+    .where('LOWER(user.email) = :email', { email: SUPER_ADMIN_EMAIL_LOWER })
+    .getOne();
+  const initialPassword = env.superAdminInitialPassword;
+  const hasStrongInitialPassword = initialPassword.length >= 16 && initialPassword.length <= 256;
+  if (!existingAdmin && hasStrongInitialPassword) {
+    await users.createQueryBuilder().insert().into(User).values({
+      name: 'Husnain', email: SUPER_ADMIN_EMAIL, passwordHash: hashPassword(initialPassword),
+      authProvider: 'local', role: 'superadmin', emailVerified: true,
+    }).orIgnore().execute();
+  } else if (existingAdmin?.role === 'superadmin') {
+    const usesLegacyDefault = verifyPassword('12345678', existingAdmin.passwordHash);
+    if (usesLegacyDefault || (!existingAdmin.passwordHash && hasStrongInitialPassword)) {
+      await users.createQueryBuilder().update(User)
+        .set({ passwordHash: hasStrongInitialPassword ? hashPassword(initialPassword) : null })
+        .where('id = :id AND password_hash <=> :previousHash', { id: existingAdmin.id, previousHash: existingAdmin.passwordHash })
+        .execute();
+    }
   }
 }
 
 export async function findUserByEmailWithSecret(email) {
-  const pool = getAuthPool();
-  const [rows] = await pool.query(
-    `SELECT id, name, email, phone_code AS phoneCode, phone, password_hash AS passwordHash,
-            auth_provider AS authProvider, google_id AS googleId, avatar_url AS avatarUrl,
-            role, email_verified AS emailVerified, last_login_at AS lastLoginAt, created_at AS createdAt
-     FROM users
-     WHERE LOWER(email) = ?
-     LIMIT 1`,
-    [String(email || '').trim().toLowerCase()]
-  );
-  return rows[0] || null;
+  const users = await getUsers();
+  return users.createQueryBuilder('user')
+    .addSelect(['user.passwordHash', 'user.googleId'])
+    .where('LOWER(user.email) = :email', { email: String(email || '').trim().toLowerCase() })
+    .getOne();
 }
 
 export async function findUserById(userId) {
-  const pool = getAuthPool();
-  const [rows] = await pool.query(
-    `SELECT id, name, email, phone_code AS phoneCode, phone,
-            auth_provider AS authProvider, avatar_url AS avatarUrl,
-            role, email_verified AS emailVerified, last_login_at AS lastLoginAt, created_at AS createdAt
-     FROM users
-     WHERE id = ?
-     LIMIT 1`,
-    [userId]
-  );
-  return sanitizePublicUser(rows[0]);
+  const id = Number(userId);
+  if (!Number.isSafeInteger(id) || id < 1) return null;
+  return sanitizePublicUser(await (await getUsers()).findOneBy({ id }));
 }
 
 export async function createLocalUser({ name, email, phoneCode = '+92', phone = '', passwordHash }) {
   const pool = getAuthPool();
-  const [result] = await pool.query(
+  const [result] = await pool.run(
     `INSERT INTO users (name, email, phone_code, phone, password_hash, auth_provider, role, email_verified, last_login_at)
      VALUES (?, ?, ?, ?, ?, 'local', 'student', 1, CURRENT_TIMESTAMP)`,
     [name.trim(), email.trim(), phoneCode || '+92', phone.trim(), passwordHash]
@@ -130,7 +138,7 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
   const pool = getAuthPool();
   const normalizedLower = email.trim().toLowerCase();
 
-  const [existingRows] = await pool.query(
+  const [existingRows] = await pool.run(
     'SELECT id, name, auth_provider AS authProvider, role FROM users WHERE google_id = ? OR LOWER(email) = ? LIMIT 1',
     [googleId, normalizedLower]
   );
@@ -139,7 +147,7 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
     const existing = existingRows[0];
     const nextProvider =
       existing.authProvider === 'local' ? 'both' : existing.authProvider || 'google';
-    await pool.query(
+    await pool.run(
       `UPDATE users
        SET google_id = ?,
            avatar_url = COALESCE(?, avatar_url),
@@ -154,7 +162,7 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
   }
 
   const assignedRole = normalizedLower === SUPER_ADMIN_EMAIL_LOWER ? 'superadmin' : 'student';
-  const [inserted] = await pool.query(
+  const [inserted] = await pool.run(
     `INSERT INTO users (name, email, google_id, avatar_url, auth_provider, role, email_verified, last_login_at)
      VALUES (?, ?, ?, ?, 'google', ?, 1, CURRENT_TIMESTAMP)`,
     [name.trim(), email.trim(), googleId, avatarUrl, assignedRole]
@@ -163,14 +171,15 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
 }
 
 export async function markUserLastLogin(userId) {
-  const pool = getAuthPool();
-  await pool.query('UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?', [userId]);
+  const id = Number(userId);
+  if (!Number.isSafeInteger(id) || id < 1) return;
+  await (await getUsers()).update({ id }, { lastLoginAt: () => 'CURRENT_TIMESTAMP' });
 }
 
 export async function createPasswordResetRequest(userId) {
   const pool = getAuthPool();
   const resetToken = crypto.randomBytes(32).toString('hex');
-  await pool.query(
+  await pool.run(
     `INSERT INTO password_resets (user_id, reset_token, expires_at)
      VALUES (?, ?, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 HOUR))`,
     [userId, resetToken]

@@ -5,6 +5,7 @@ export const AUTH_COOKIE_NAME = 'ninetypte_token';
 
 export const SUPER_ADMIN_EMAIL = 'Husnain@gmail.com';
 export const SUPER_ADMIN_EMAIL_LOWER = SUPER_ADMIN_EMAIL.toLowerCase();
+const sessionKey = crypto.createHmac('sha256', env.jwtSecret).update('ninetypte/session/v2').digest();
 
 function toBase64Url(input) {
   return Buffer.from(input)
@@ -32,7 +33,7 @@ export function hashPassword(password) {
  * Verifies a plain password against a `salt:derivedHex` scrypt hash in constant time.
  */
 export function verifyPassword(password, storedHash) {
-  if (!storedHash || !storedHash.includes(':')) return false;
+  if (typeof storedHash !== 'string' || !/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(storedHash)) return false;
   const [salt, keyHex] = storedHash.split(':');
   if (!salt || !keyHex) return false;
   const keyBuf = Buffer.from(keyHex, 'hex');
@@ -58,7 +59,7 @@ export function signAuthToken(user, expiresInSeconds = 60 * 60 * 24 * 7) {
   );
   const signingInput = `${header}.${payload}`;
   const sig = crypto
-    .createHmac('sha256', env.jwtSecret)
+    .createHmac('sha256', sessionKey)
     .update(signingInput)
     .digest('base64')
     .replace(/=/g, '')
@@ -71,14 +72,14 @@ export function signAuthToken(user, expiresInSeconds = 60 * 60 * 24 * 7) {
  * Verifies an HS256 JWT and returns decoded claims, or null when invalid/expired.
  */
 export function verifyAuthToken(token) {
-  if (!token || typeof token !== 'string') return null;
+  if (typeof token !== 'string' || token.length > 4096) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
 
   const [headerB64, payloadB64, sigB64] = parts;
   const signingInput = `${headerB64}.${payloadB64}`;
   const expectedSig = crypto
-    .createHmac('sha256', env.jwtSecret)
+    .createHmac('sha256', sessionKey)
     .update(signingInput)
     .digest('base64')
     .replace(/=/g, '')
@@ -92,9 +93,11 @@ export function verifyAuthToken(token) {
   }
 
   try {
+    const header = JSON.parse(fromBase64Url(headerB64));
     const claims = JSON.parse(fromBase64Url(payloadB64));
     const now = Math.floor(Date.now() / 1000);
-    if (!claims.sub || (claims.exp && claims.exp < now)) {
+    if (header?.alg !== 'HS256' || !Number.isSafeInteger(claims?.sub) || claims.sub < 1 ||
+        !Number.isSafeInteger(claims.exp) || claims.exp <= now) {
       return null;
     }
     return claims;
@@ -107,18 +110,20 @@ export function verifyAuthToken(token) {
  * Verifies a Google ID Token (`credential`) or OAuth2 Access Token (`accessToken`) directly with Google APIs.
  */
 export async function verifyGoogleToken({ credential, accessToken, expectedClientId }) {
+  if (!expectedClientId) throw new Error('Google Sign-In is unavailable.');
   if (credential) {
     const resp = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+      { signal: AbortSignal.timeout(8000) }
     );
     if (!resp.ok) {
       throw new Error('Invalid or expired Google credential token.');
     }
     const info = await resp.json();
-    if (expectedClientId && info.aud && info.aud !== expectedClientId) {
+    if (info.aud !== expectedClientId) {
       throw new Error('Google token client ID mismatch.');
     }
-    if (!info.email || (info.email_verified !== 'true' && info.email_verified !== true)) {
+    if (!info.sub || !info.email || (info.email_verified !== 'true' && info.email_verified !== true)) {
       throw new Error('Google account email is not verified.');
     }
     return {
@@ -131,9 +136,12 @@ export async function verifyGoogleToken({ credential, accessToken, expectedClien
 
   if (accessToken) {
     const [tokenInfoResp, userInfoResp] = await Promise.all([
-      fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`),
+      fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`, {
+        signal: AbortSignal.timeout(8000),
+      }),
       fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(8000),
       }),
     ]);
 
@@ -142,12 +150,12 @@ export async function verifyGoogleToken({ credential, accessToken, expectedClien
     }
 
     const tokenInfo = await tokenInfoResp.json();
-    if (expectedClientId && tokenInfo.aud && tokenInfo.aud !== expectedClientId) {
+    if ((tokenInfo.aud ?? tokenInfo.audience ?? tokenInfo.issued_to) !== expectedClientId) {
       throw new Error('Google access token audience mismatch.');
     }
 
     const profile = await userInfoResp.json();
-    if (!profile.email || profile.email_verified === false) {
+    if (!profile.sub || !profile.email || profile.email_verified !== true) {
       throw new Error('Google account email is not verified.');
     }
 

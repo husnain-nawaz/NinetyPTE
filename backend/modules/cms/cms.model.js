@@ -1,14 +1,14 @@
-import { getPool } from '../../config/database.js';
+import { getDatabase } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
-const getCmsPool = () => getPool('cms');
+const getCmsPool = () => getDatabase('cms');
 
 /**
  * Ensures CMS tables (`blog_posts`, `study_tools_items`, `strategy_videos`) exist in `u340392193_npte_cms`.
  */
 export async function ensureCmsTables() {
   const pool = getCmsPool();
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS blog_posts (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       slug VARCHAR(160) NOT NULL UNIQUE,
@@ -23,7 +23,7 @@ export async function ensureCmsTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS study_tools_items (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       track ENUM('academic', 'core', 'both') NOT NULL DEFAULT 'both',
@@ -37,7 +37,7 @@ export async function ensureCmsTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS strategy_videos (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       track ENUM('academic', 'core', 'both') NOT NULL DEFAULT 'both',
@@ -55,7 +55,7 @@ export async function ensureCmsTables() {
 
 export async function listBlogPosts() {
   const pool = getCmsPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, slug, title, category, excerpt, content_html AS contentHtml,
             read_minutes AS readMinutes, published_at AS publishedAt, updated_at AS updatedAt
      FROM blog_posts WHERE is_published = 1 ORDER BY id DESC LIMIT 100`
@@ -75,7 +75,7 @@ export async function listStudyTools({ track, toolType }) {
     filters.push('tool_type = ?');
     params.push(toolType);
   }
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, track, tool_type AS toolType, title, category, payload_json AS payload,
             sort_order AS sortOrder, updated_at AS updatedAt
      FROM study_tools_items
@@ -94,7 +94,7 @@ export async function listStrategyVideos(track) {
     where += " AND (track = ? OR track = 'both')";
     params.push(track);
   }
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, track, category, title, duration_label AS durationLabel, video_url AS videoUrl,
             thumbnail_url AS thumbnailUrl, sort_order AS sortOrder
      FROM strategy_videos ${where} ORDER BY sort_order ASC, id DESC`,
@@ -105,7 +105,7 @@ export async function listStrategyVideos(track) {
 
 export async function upsertStudyToolItem(item) {
   const pool = getCmsPool();
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     `INSERT INTO study_tools_items (track, tool_type, title, category, payload_json, sort_order)
      VALUES (?, ?, ?, ?, ?, ?)`,
     [

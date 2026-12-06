@@ -69,7 +69,7 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
     skill: req.query.skill,
     taskSlug: req.query.taskType,
     predictionOnly: req.query.predictionOnly === 'true',
-    includeInactive: includeTracks || req.query.includeInactive === 'true',
+    includeInactive: includeTracks,
     includeTracks,
     limit: req.query.limit,
     beforeId: req.query.beforeId,

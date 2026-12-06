@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
-import { getPool } from '../../config/database.js';
+import { getDatabase } from '../../config/database.js';
 
-const getPromoPool = () => getPool('promo');
+const getPromoPool = () => getDatabase('promo');
 
 /**
  * Ensures referrals, promo coupons, and B2B institute sales lead tables exist in `u340392193_npte_promo`.
  */
 export async function ensurePromoTables() {
   const pool = getPromoPool();
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS referral_profiles (
       user_id INT UNSIGNED NOT NULL PRIMARY KEY,
       referral_code VARCHAR(32) NOT NULL UNIQUE,
@@ -18,7 +18,7 @@ export async function ensurePromoTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS referral_events (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       referrer_user_id INT UNSIGNED NOT NULL,
@@ -29,7 +29,7 @@ export async function ensurePromoTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS promo_coupons (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       code VARCHAR(48) NOT NULL UNIQUE,
@@ -42,7 +42,7 @@ export async function ensurePromoTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS institute_sales_leads (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       institute_name VARCHAR(180) NOT NULL,
@@ -59,7 +59,7 @@ export async function ensurePromoTables() {
 
 export async function getOrCreateReferralProfile(userId) {
   const pool = getPromoPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT user_id AS userId, referral_code AS referralCode, points_balance AS pointsBalance, total_invited AS totalInvited
      FROM referral_profiles WHERE user_id = ? LIMIT 1`,
     [userId]
@@ -67,11 +67,11 @@ export async function getOrCreateReferralProfile(userId) {
   if (rows[0]) return rows[0];
 
   const generatedCode = `NPTE${String(userId)}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-  await pool.query(
+  await pool.run(
     'INSERT IGNORE INTO referral_profiles (user_id, referral_code) VALUES (?, ?)',
     [userId, generatedCode]
   );
-  const [created] = await pool.query(
+  const [created] = await pool.run(
     `SELECT user_id AS userId, referral_code AS referralCode, points_balance AS pointsBalance, total_invited AS totalInvited
      FROM referral_profiles WHERE user_id = ? LIMIT 1`,
     [userId]
@@ -81,7 +81,7 @@ export async function getOrCreateReferralProfile(userId) {
 
 export async function validatePromoCoupon(code) {
   const pool = getPromoPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT code, discount_type AS discountType, discount_value AS discountValue, max_uses AS maxUses, used_count AS usedCount, expires_at AS expiresAt
      FROM promo_coupons WHERE UPPER(code) = UPPER(?) AND is_active = 1 LIMIT 1`,
     [String(code || '').trim()]
@@ -91,7 +91,7 @@ export async function validatePromoCoupon(code) {
 
 export async function submitInstituteLead(payload) {
   const pool = getPromoPool();
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     `INSERT INTO institute_sales_leads (institute_name, contact_name, email, phone, seats_requested, notes)
      VALUES (?, ?, ?, ?, ?, ?)`,
     [

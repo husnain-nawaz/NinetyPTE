@@ -15,6 +15,10 @@ import {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function validEmail(email) {
+  return typeof email === 'string' && email.length <= 190 && EMAIL_REGEX.test(email);
+}
+
 async function resolveGoogleClientId() {
   if (env.googleClientId) return env.googleClientId;
   try {
@@ -74,29 +78,32 @@ export const getAuthConfig = asyncHandler(async (_req, res) => {
  * POST /api/auth/register — creates a new student account in MySQL.
  */
 export const registerUser = asyncHandler(async (req, res) => {
-  await ensureUsersTable();
   const { name, email, phoneCode = '+92', phone = '', password, confirmPassword, rememberMe = true } = req.body || {};
 
-  const trimmedName = String(name || '').trim();
-  const trimmedEmail = String(email || '').trim();
+  const trimmedName = typeof name === 'string' ? name.trim() : '';
+  const trimmedEmail = typeof email === 'string' ? email.trim() : '';
   const normalizedLower = trimmedEmail.toLowerCase();
 
-  if (trimmedName.length < 2) {
-    return sendError(res, 'Please enter your full name (at least 2 characters).', 400);
+  if (trimmedName.length < 2 || trimmedName.length > 120) {
+    return sendError(res, 'Please enter a name between 2 and 120 characters.', 400);
   }
-  if (!EMAIL_REGEX.test(trimmedEmail)) {
+  if (!validEmail(trimmedEmail)) {
     return sendError(res, 'Please enter a valid email address.', 400);
   }
   if (normalizedLower === SUPER_ADMIN_EMAIL_LOWER) {
     return sendError(res, 'This email is reserved for Super Admin. Please switch to Sign In.', 403);
   }
-  if (!password || String(password).length < 6) {
-    return sendError(res, 'Password must be at least 6 characters long.', 400);
+  if (typeof password !== 'string' || password.length < 6 || password.length > 256) {
+    return sendError(res, 'Password must be between 6 and 256 characters long.', 400);
   }
   if (confirmPassword !== undefined && password !== confirmPassword) {
     return sendError(res, 'Passwords do not match.', 400);
   }
+  if (typeof phoneCode !== 'string' || phoneCode.length > 16 || typeof phone !== 'string' || phone.length > 40) {
+    return sendError(res, 'Invalid phone number.', 400);
+  }
 
+  await ensureUsersTable();
   const existing = await findUserByEmailWithSecret(trimmedEmail);
   if (existing) {
     return sendError(res, 'An account with this email already exists. Please Sign In.', 409);
@@ -128,37 +135,24 @@ export const registerUser = asyncHandler(async (req, res) => {
  * POST /api/auth/login — authenticates email & password against MySQL `users`.
  */
 export const loginUser = asyncHandler(async (req, res) => {
-  await ensureUsersTable();
   const { email, password, rememberMe = true } = req.body || {};
 
-  const trimmedEmail = String(email || '').trim();
-  if (!EMAIL_REGEX.test(trimmedEmail) || !password) {
+  const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+  if (!validEmail(trimmedEmail) || typeof password !== 'string' || !password || password.length > 256) {
     return sendError(res, 'Please enter your email address and password.', 400);
   }
 
+  await ensureUsersTable();
   const userRecord = await findUserByEmailWithSecret(trimmedEmail);
   if (!userRecord) {
     logAuthEvent(req, 'login_failed', trimmedEmail, { reason: 'not_found' });
     return sendError(res, 'Invalid email or password.', 401);
   }
 
-  if (!userRecord.passwordHash) {
-    return sendError(
-      res,
-      'This account uses Google Sign-In. Please click "Continue With Google".',
-      401
-    );
-  }
-
   const valid = verifyPassword(password, userRecord.passwordHash);
   if (!valid) {
     logAuthEvent(req, 'login_failed', trimmedEmail, { reason: 'invalid_password' });
-    const isSuper = userRecord.role === 'superadmin';
-    return sendError(
-      res,
-      isSuper ? 'Invalid password for Super Admin account.' : 'Invalid email or password.',
-      401
-    );
+    return sendError(res, 'Invalid email or password.', 401);
   }
 
   await markUserLastLogin(userRecord.id);
@@ -182,13 +176,13 @@ export const loginUser = asyncHandler(async (req, res) => {
  * POST /api/auth/google — authenticates a verified Google ID token or Access Token directly.
  */
 export const googleDirectAuth = asyncHandler(async (req, res) => {
-  await ensureUsersTable();
   const { credential, accessToken, rememberMe = true } = req.body || {};
-
-  if (!credential && !accessToken) {
-    return sendError(res, 'Missing Google credential or access token.', 400);
+  const tokenToVerify = credential || accessToken;
+  if (typeof tokenToVerify !== 'string' || !tokenToVerify || tokenToVerify.length > 8192) {
+    return sendError(res, 'A valid Google credential or access token is required.', 400);
   }
 
+  await ensureUsersTable();
   const expectedClientId = await resolveGoogleClientId();
   let googleProfile;
   try {
@@ -258,12 +252,12 @@ export const logoutUser = asyncHandler(async (_req, res) => {
  * POST /api/auth/forgot-password — records a reset request cleanly in MySQL.
  */
 export const requestPasswordReset = asyncHandler(async (req, res) => {
-  await ensureUsersTable();
-  const email = String(req.body?.email || '').trim();
-  if (!EMAIL_REGEX.test(email)) {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  if (!validEmail(email)) {
     return sendError(res, 'Please enter a valid email address.', 400);
   }
 
+  await ensureUsersTable();
   const user = await findUserByEmailWithSecret(email);
   if (user && user.role !== 'superadmin') {
     await createPasswordResetRequest(user.id);

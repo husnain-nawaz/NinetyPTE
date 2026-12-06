@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import { getPool } from '../../config/database.js';
+import { getDatabase } from '../../config/database.js';
 
-const getMediaPool = () => getPool('media');
+const getMediaPool = () => getDatabase('media');
 
 /**
  * Ensures media asset metadata table exists in `u340392193_npte_media`.
@@ -9,7 +9,7 @@ const getMediaPool = () => getPool('media');
  */
 export async function ensureMediaTables() {
   const pool = getMediaPool();
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS media_assets (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       asset_key VARCHAR(96) NOT NULL UNIQUE,
@@ -28,9 +28,9 @@ export async function ensureMediaTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  const [storageCols] = await pool.query("SHOW COLUMNS FROM media_assets LIKE 'storage_path'");
+  const [storageCols] = await pool.run("SHOW COLUMNS FROM media_assets LIKE 'storage_path'");
   if (!storageCols.length) {
-    await pool.query('ALTER TABLE media_assets ADD COLUMN storage_path VARCHAR(512) NULL AFTER file_url');
+    await pool.run('ALTER TABLE media_assets ADD COLUMN storage_path VARCHAR(512) NULL AFTER file_url');
   }
 }
 
@@ -40,10 +40,10 @@ export function ensureMediaLibrarySchema() {
   librarySchemaReady ??= (async () => {
     await ensureMediaTables();
     const pool = getMediaPool();
-    const [columns] = await pool.query("SHOW COLUMNS FROM media_assets WHERE Field = 'original_name'");
+    const [columns] = await pool.run("SHOW COLUMNS FROM media_assets WHERE Field = 'original_name'");
     if (columns.length) return;
     try {
-      await pool.query('ALTER TABLE media_assets ADD COLUMN original_name VARCHAR(255) NULL');
+      await pool.run('ALTER TABLE media_assets ADD COLUMN original_name VARCHAR(255) NULL');
     } catch (error) {
       if (error.code !== 'ER_DUP_FIELDNAME') throw error;
     }
@@ -94,15 +94,15 @@ export async function listLibraryMedia(userId, {
   const pool = getMediaPool();
   const where = filters.join(' AND ');
   const [countResult, formatResult] = await Promise.all([
-    pool.query(`SELECT COUNT(*) AS total FROM media_assets WHERE ${where}`, params),
-    pool.query(`SELECT DISTINCT LOWER(mime_type) AS mimeType FROM media_assets
+    pool.run(`SELECT COUNT(*) AS total FROM media_assets WHERE ${where}`, params),
+    pool.run(`SELECT DISTINCT LOWER(mime_type) AS mimeType FROM media_assets
                 WHERE ${formatScope} AND mime_type IS NOT NULL ORDER BY mime_type`, formatParams),
   ]);
   const total = Number(countResult[0][0].total);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, totalPages);
   const orderBy = LIBRARY_SORTS.get(sort) || 'id DESC';
-  const [items] = await pool.query(
+  const [items] = await pool.run(
     `SELECT id, asset_key AS assetKey, purpose, file_url AS fileUrl, original_name AS originalName,
             mime_type AS mimeType, byte_size AS byteSize, created_at AS createdAt,
             LEFT(transcript_text, 160) AS transcriptPreview
@@ -121,7 +121,7 @@ export async function listLibraryMedia(userId, {
 }
 
 export async function listLegacyLibraryMedia(userId, purpose, byteSize) {
-  const [rows] = await getMediaPool().query(
+  const [rows] = await getMediaPool().run(
     `SELECT asset_key AS assetKey FROM media_assets
      WHERE ${LIBRARY_SCOPE} AND purpose = ? AND byte_size = ? AND LEFT(asset_key, 7) <> 'sha256_'
      ORDER BY id`,
@@ -132,7 +132,7 @@ export async function listLegacyLibraryMedia(userId, purpose, byteSize) {
 
 export async function listUserMediaAssets(userId) {
   const pool = getMediaPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, asset_key AS assetKey, owner_user_id AS ownerUserId, purpose, storage_provider AS storageProvider,
             file_url AS fileUrl, storage_path AS storagePath, mime_type AS mimeType, byte_size AS byteSize,
             duration_ms AS durationMs, transcript_text AS transcriptText, created_at AS createdAt
@@ -144,7 +144,7 @@ export async function listUserMediaAssets(userId) {
 
 export async function getMediaAssetByKey(assetKey) {
   const pool = getMediaPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, asset_key AS assetKey, owner_user_id AS ownerUserId, purpose, storage_provider AS storageProvider,
             file_url AS fileUrl, storage_path AS storagePath, mime_type AS mimeType, byte_size AS byteSize,
             duration_ms AS durationMs, transcript_text AS transcriptText
@@ -157,7 +157,7 @@ export async function getMediaAssetByKey(assetKey) {
 export async function registerMediaAsset(userId, payload) {
   const pool = getMediaPool();
   const assetKey = payload.assetKey || `asset_${crypto.randomBytes(12).toString('hex')}`;
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     `INSERT INTO media_assets (asset_key, owner_user_id, purpose, storage_provider, file_url, storage_path, mime_type, byte_size, duration_ms, transcript_text)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -177,7 +177,7 @@ export async function registerMediaAsset(userId, payload) {
 }
 
 export async function registerLibraryMedia(userId, payload) {
-  const [result] = await getMediaPool().query(
+  const [result] = await getMediaPool().run(
     `INSERT INTO media_assets (asset_key, owner_user_id, purpose, file_url, storage_path, mime_type,
                               byte_size, duration_ms, transcript_text, original_name)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -193,7 +193,7 @@ export async function registerLibraryMedia(userId, payload) {
 export async function getLegacyMediaBlobByKey(assetKey) {
   try {
     const pool = getMediaPool();
-    const [rows] = await pool.query(
+    const [rows] = await pool.run(
       `SELECT asset_key AS assetKey, mime_type AS mimeType, byte_size AS byteSize, blob_data AS blobData
        FROM media_blobs WHERE asset_key = ? LIMIT 1`,
       [assetKey]

@@ -1,7 +1,8 @@
-import mysql from 'mysql2/promise';
+import { DataSource } from 'typeorm';
+import { User } from '../modules/auth/user.entity.js';
 import { DB_DEFINITIONS, env } from './env.js';
 
-const pools = new Map();
+const sources = new Map();
 
 function resolveDbConfig(dbKey = 'auth') {
   const config = env.databases[dbKey];
@@ -11,51 +12,82 @@ function resolveDbConfig(dbKey = 'auth') {
   return config;
 }
 
+function configureDataSource(config, database) {
+  return new DataSource({
+    type: 'mysql',
+    host: config.host,
+    port: config.port,
+    username: config.user,
+    password: config.password,
+    database,
+    entities: config.key === 'auth' && database ? [User] : [],
+    invalidWhereValuesBehavior: { null: 'throw', undefined: 'throw' },
+    poolSize: config.connectionLimit,
+    connectTimeout: 5000,
+    charset: 'utf8mb4',
+    timezone: 'Z',
+    synchronize: false,
+    logging: false,
+    multipleStatements: false,
+    extra: { stringifyObjects: true, flags: ['-LOCAL_FILES'] },
+  });
+}
+
+export function getDataSource(dbKey = 'auth') {
+  if (!sources.has(dbKey)) {
+    const cfg = resolveDbConfig(dbKey);
+    const source = configureDataSource(cfg, cfg.database);
+    const initialized = source.initialize().catch((error) => {
+      if (sources.get(dbKey) === initialized) sources.delete(dbKey);
+      throw error;
+    });
+    sources.set(dbKey, initialized);
+  }
+  return sources.get(dbKey);
+}
+
+export function getSqlParameters(values) {
+  return values.map((value) => {
+    if (value == null) return null;
+    if (typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value) ||
+        Buffer.isBuffer(value) || (value instanceof Date && Number.isFinite(value.getTime()))) return value;
+    const error = new Error('Invalid database parameter.');
+    error.statusCode = 400;
+    throw error;
+  });
+}
+
+// Retain tuple-shaped results for existing feature SQL while routing every statement through TypeORM.
+export async function runSql(target, statement, values = []) {
+  const parameters = getSqlParameters(values);
+  return [await target.query(statement, parameters)];
+}
+
+export function getDatabase(dbKey = 'auth') {
+  return {
+    async run(statement, values = []) {
+      return runSql(await getDataSource(dbKey), statement, values);
+    },
+  };
+}
+
 /**
  * Creates the target MySQL schema when missing on self-hosted/local MySQL instances.
  */
 export async function ensureDatabaseExists(dbKey = 'auth') {
   const cfg = resolveDbConfig(dbKey);
-  const bootstrapConn = await mysql.createConnection({
-    host: cfg.host,
-    port: cfg.port,
-    user: cfg.user,
-    password: cfg.password,
-    multipleStatements: false,
-  });
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(cfg.database)) {
+    throw new Error('Invalid configured database name.');
+  }
+  const bootstrap = await configureDataSource(cfg, undefined).initialize();
 
   try {
-    const safeDbName = cfg.database.replace(/[^a-zA-Z0-9_]/g, '');
-    await bootstrapConn.query(
-      `CREATE DATABASE IF NOT EXISTS \`${safeDbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+    await bootstrap.query(
+      `CREATE DATABASE IF NOT EXISTS \`${cfg.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
     );
   } finally {
-    await bootstrapConn.end();
+    await bootstrap.destroy();
   }
-}
-
-/**
- * Returns the pooled MySQL/MariaDB client for a specific feature database key.
- */
-export function getPool(dbKey = 'auth') {
-  const cfg = resolveDbConfig(dbKey);
-  if (!pools.has(dbKey)) {
-    pools.set(
-      dbKey,
-      mysql.createPool({
-        host: cfg.host,
-        port: cfg.port,
-        user: cfg.user,
-        password: cfg.password,
-        database: cfg.database,
-        waitForConnections: true,
-        connectionLimit: cfg.connectionLimit,
-        queueLimit: 0,
-        timezone: 'Z',
-      })
-    );
-  }
-  return pools.get(dbKey);
 }
 
 /**
@@ -63,8 +95,7 @@ export function getPool(dbKey = 'auth') {
  */
 export async function verifyDatabaseConnection(dbKey = 'auth') {
   const queryMetadata = async () => {
-    const activePool = getPool(dbKey);
-    const [rows] = await activePool.query(
+    const [rows] = await getDatabase(dbKey).run(
       'SELECT DATABASE() AS databaseName, VERSION() AS mysqlVersion, NOW() AS serverTime'
     );
     return rows[0];
@@ -119,17 +150,11 @@ export async function verifyAllDatabaseConnections() {
  * Closes one pool cleanly or all active pools during graceful shutdown.
  */
 export async function closeDatabasePool(dbKey = null) {
-  if (dbKey) {
-    const existing = pools.get(dbKey);
-    if (existing) {
-      await existing.end();
-      pools.delete(dbKey);
-    }
-    return;
-  }
-
-  for (const [key, pool] of pools.entries()) {
-    await pool.end();
-    pools.delete(key);
+  const keys = dbKey ? [dbKey] : [...sources.keys()];
+  for (const key of keys) {
+    const pending = sources.get(key);
+    sources.delete(key);
+    const source = await pending?.catch(() => null);
+    if (source?.isInitialized) await source.destroy();
   }
 }

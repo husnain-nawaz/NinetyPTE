@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
@@ -12,6 +13,8 @@ const defaultPassword = process.env.DB_PASSWORD ?? process.env.MYSQL_PASSWORD ??
 const legacySingleDb = process.env.DB_NAME || process.env.MYSQL_DATABASE || '';
 const useDbNameAsUser = String(process.env.DB_USE_DB_NAME_AS_USER || '').toLowerCase() === 'true';
 const dbConnectionLimit = Number(process.env.DB_CONNECTION_LIMIT) || 2;
+const configuredJwtSecret = process.env.JWT_SECRET?.trim();
+const hasJwtSecret = configuredJwtSecret?.length >= 32 && configuredJwtSecret !== 'change_this_to_a_strong_random_secret';
 
 /**
  * Registry of dedicated NinetyPTE feature databases (supporting 15 isolated Hostinger DBs).
@@ -66,9 +69,9 @@ export const env = {
   port: Number(process.env.PORT) || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
-  jwtSecret:
-    process.env.JWT_SECRET ||
-    `ninetypte:${databases.auth.database}:${defaultPassword || 'fallback'}:session-key`,
+  jwtSecret: hasJwtSecret ? configuredJwtSecret : randomBytes(48).toString('hex'),
+  hasJwtSecret: Boolean(hasJwtSecret),
+  superAdminInitialPassword: process.env.SUPER_ADMIN_INITIAL_PASSWORD || '',
   googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
   geminiModel: 'gemini-3.5-flash-lite',

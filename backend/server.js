@@ -6,6 +6,9 @@ import { initializeDatabase } from './database/initDatabase.js';
 let serverInstance = null;
 
 async function startServer() {
+  if (env.nodeEnv === 'production' && !env.hasJwtSecret) {
+    console.warn('[NinetyPTE Auth] Set a random JWT_SECRET of at least 32 characters to keep sessions valid across restarts.');
+  }
   // Always bind HTTP server first so web hosts (Hostinger/Passenger/LiteSpeed) do not return 503 if MySQL credentials are still being configured.
   serverInstance = app.listen(env.port, () => {
     console.log(`[NinetyPTE API] Server listening at http://localhost:${env.port}`);

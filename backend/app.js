@@ -32,25 +32,36 @@ const allowedOrigins = (env.corsOrigin || '')
   .filter(Boolean);
 
 const app = express();
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (
-        !origin ||
-        allowedOrigins.includes('*') ||
-        allowedOrigins.includes(origin) ||
-        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
-        /^https:\/\/[a-z0-9-]+\.hostingersite\.com$/i.test(origin)
-      ) {
-        callback(null, true);
-        return;
-      }
-      callback(null, false);
-    },
-    credentials: true,
-  })
-);
+function isTrustedOrigin(req, origin) {
+  if (allowedOrigins.includes(origin)) return true;
+  try {
+    const url = new URL(origin);
+    return ['http:', 'https:'].includes(url.protocol) && url.host === req.get('host')?.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+app.use(cors((req, callback) => {
+  const origin = req.get('Origin');
+  const trusted = Boolean(origin && isTrustedOrigin(req, origin));
+  callback(null, { origin: trusted || (allowedOrigins.includes('*') ? '*' : false), credentials: trusted });
+}));
+app.use('/api', (req, res, next) => {
+  const origin = req.get('Origin');
+  if (origin && req.headers.cookie && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !isTrustedOrigin(req, origin)) {
+    return res.status(403).json({ success: false, message: 'Request origin is not allowed.' });
+  }
+  return next();
+});
 const parseJson = express.json({ limit: '10mb' });
 app.use((req, res, next) => {
   // The media route parses its base64 body after authorization.

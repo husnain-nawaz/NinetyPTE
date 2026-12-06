@@ -1,14 +1,14 @@
-import { getPool } from '../../config/database.js';
+import { getDatabase } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
-const getBillingPool = () => getPool('billing');
+const getBillingPool = () => getDatabase('billing');
 
 /**
  * Ensures subscription plans, active user memberships, transactions, and exam vouchers exist in `u340392193_npte_billing`.
  */
 export async function ensureBillingTables() {
   const pool = getBillingPool();
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS subscription_plans (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       plan_code VARCHAR(64) NOT NULL UNIQUE,
@@ -21,7 +21,7 @@ export async function ensureBillingTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS user_subscriptions (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -34,7 +34,7 @@ export async function ensureBillingTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS payment_transactions (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -50,7 +50,7 @@ export async function ensureBillingTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await pool.query(`
+  await pool.run(`
     CREATE TABLE IF NOT EXISTS exam_voucher_orders (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -72,7 +72,7 @@ export async function ensureBillingTables() {
 
   await Promise.all(
     starterPlans.map(([code, name, days, pkr, usd, features]) =>
-      pool.query(
+      pool.run(
         `INSERT IGNORE INTO subscription_plans (plan_code, name, duration_days, price_pkr, price_usd, features_json)
          VALUES (?, ?, ?, ?, ?, ?)`,
         [code, name, days, pkr, usd, serializeJsonParam(features, [])]
@@ -83,7 +83,7 @@ export async function ensureBillingTables() {
 
 export async function listSubscriptionPlans() {
   const pool = getBillingPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, plan_code AS planCode, name, duration_days AS durationDays,
             price_pkr AS pricePkr, price_usd AS priceUsd, features_json AS features
      FROM subscription_plans WHERE is_active = 1 ORDER BY duration_days ASC`
@@ -93,7 +93,7 @@ export async function listSubscriptionPlans() {
 
 export async function getUserActiveSubscription(userId) {
   const pool = getBillingPool();
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, plan_code AS planCode, status, starts_at AS startsAt, expires_at AS expiresAt, created_at AS createdAt
      FROM user_subscriptions WHERE user_id = ? ORDER BY id DESC LIMIT 1`,
     [userId]
@@ -103,7 +103,7 @@ export async function getUserActiveSubscription(userId) {
 
 export async function createPaymentOrder(userId, payload) {
   const pool = getBillingPool();
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     `INSERT INTO payment_transactions (user_id, plan_code, provider, provider_ref, amount, currency, status, metadata_json)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [

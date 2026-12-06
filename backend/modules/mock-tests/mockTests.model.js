@@ -1,15 +1,15 @@
-import { getPool } from '../../config/database.js';
+import { getDatabase } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
-const getCatalogPool = () => getPool('mockCatalog');
-const getMocksPool = () => getPool('mocks');
+const getCatalogPool = () => getDatabase('mockCatalog');
+const getMocksPool = () => getDatabase('mocks');
 
 /**
  * Ensures Mock Catalog tables (`u340392193_NinetyPteMock`) and Student Mock Attempt tables (`u340392193_npte_mocks`).
  */
 export async function ensureMockTestTables() {
   const catalogPool = getCatalogPool();
-  await catalogPool.query(`
+  await catalogPool.run(`
     CREATE TABLE IF NOT EXISTS mock_blueprints (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       blueprint_code VARCHAR(80) NOT NULL UNIQUE,
@@ -27,7 +27,7 @@ export async function ensureMockTestTables() {
   `);
 
   const mocksPool = getMocksPool();
-  await mocksPool.query(`
+  await mocksPool.run(`
     CREATE TABLE IF NOT EXISTS mock_sessions (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -45,7 +45,7 @@ export async function ensureMockTestTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await mocksPool.query(`
+  await mocksPool.run(`
     CREATE TABLE IF NOT EXISTS mock_score_reports (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       session_id INT UNSIGNED NOT NULL,
@@ -62,7 +62,7 @@ export async function ensureMockTestTables() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  await mocksPool.query(`
+  await mocksPool.run(`
     CREATE TABLE IF NOT EXISTS mock_issue_reports (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id INT UNSIGNED NOT NULL,
@@ -84,7 +84,7 @@ export async function listMockBlueprints(track) {
     where += ' AND track = ?';
     params.push(track);
   }
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT id, blueprint_code AS blueprintCode, track, mode, skill_section AS skillSection,
             title, duration_minutes AS durationMinutes, question_count AS questionCount,
             sections_json AS sections, is_free AS isFree, created_at AS createdAt
@@ -100,7 +100,7 @@ export async function listMockBlueprints(track) {
 
 export async function saveMockBlueprint(bp) {
   const pool = getCatalogPool();
-  await pool.query(
+  await pool.run(
     `INSERT INTO mock_blueprints (blueprint_code, track, mode, skill_section, title, duration_minutes, question_count, sections_json, is_free)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
@@ -132,7 +132,7 @@ export async function listUserMockAttempts(userId, track) {
     trackSql = ' AND s.track = ?';
     params.push(track);
   }
-  const [rows] = await pool.query(
+  const [rows] = await pool.run(
     `SELECT s.id, s.blueprint_code AS blueprintCode, s.track, s.mode, s.skill_section AS skillSection,
             s.title, s.status, s.elapsed_seconds AS elapsedSeconds, s.answers_json AS answers,
             s.started_at AS startedAt, s.completed_at AS completedAt,
@@ -157,7 +157,7 @@ export async function listUserMockAttempts(userId, track) {
 
 export async function createUserMockAttempt(userId, payload) {
   const pool = getMocksPool();
-  const [inserted] = await pool.query(
+  const [inserted] = await pool.run(
     `INSERT INTO mock_sessions (user_id, blueprint_code, track, mode, skill_section, title, status, elapsed_seconds, answers_json, completed_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -175,7 +175,7 @@ export async function createUserMockAttempt(userId, payload) {
   );
 
   if (payload.scores) {
-    await pool.query(
+    await pool.run(
       `INSERT INTO mock_score_reports (session_id, user_id, overall_score, speaking_score, writing_score, reading_score, listening_score, enabling_skills_json, ai_feedback_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -197,13 +197,13 @@ export async function createUserMockAttempt(userId, payload) {
 
 export async function deleteUserMockAttempt(userId, sessionId) {
   const pool = getMocksPool();
-  const [res] = await pool.query('DELETE FROM mock_sessions WHERE id = ? AND user_id = ?', [sessionId, userId]);
+  const [res] = await pool.run('DELETE FROM mock_sessions WHERE id = ? AND user_id = ?', [sessionId, userId]);
   return res.affectedRows > 0;
 }
 
 export async function submitMockIssueReport(userId, payload) {
   const pool = getMocksPool();
-  const [res] = await pool.query(
+  const [res] = await pool.run(
     `INSERT INTO mock_issue_reports (user_id, session_id, blueprint_code, issue_category, description)
      VALUES (?, ?, ?, ?, ?)`,
     [userId, payload.sessionId || null, payload.blueprintCode || 'general', payload.issueCategory || 'other', payload.description]
