@@ -10,21 +10,21 @@
   background: white;
   border: 1px solid var(--ro-teal);
   border-radius: 18px;
-  min-height: 45.5cqw;
+  min-height: 420px;
 }
 
 .ro-boards h3 {
   display: grid;
   place-items: center;
-  min-height: 68px;
+  min-height: 56px;
   background: var(--ro-teal);
   color: #062d31;
-  font-size: 1.25rem;
+  font-size: 18px;
   letter-spacing: .04em;
 }
 
 .ro-boards [data-reorder-panel] > div {
-  padding: clamp(12px, 1.4vw, 20px);
+  padding: 16px;
   min-height: 260px;
 }
 
@@ -34,7 +34,7 @@
   transition: opacity 120ms ease;
   align-items: stretch;
   gap: 0;
-  min-height: 72px;
+  min-height: 60px;
   margin-block: 0;
   padding: 0;
   background: white;
@@ -43,23 +43,23 @@
   border-radius: 10px;
 }
 
-.ro-boards [data-reorder-card] + [data-reorder-card] { margin-top: 18px; }
+.ro-boards [data-reorder-card] + [data-reorder-card] { margin-top: 14px; }
 
 .ro-boards [data-reorder-card] > div:first-of-type {
   position: relative;
   justify-content: center;
-  width: 50px;
+  width: 42px;
   border-radius: 8px 0 0 8px;
   background: var(--ro-teal);
   color: white;
-  font-size: 1.2rem;
+  font-size: 16px;
   font-weight: 700;
 }
 
 .ro-boards [data-reorder-card] > p, .ro-drag-preview > p {
   align-self: center;
-  padding: 19px 20px;
-  font-size: clamp(1rem, 1.4vw, 1.25rem);
+  padding: 14px 16px;
+  font-size: 16px;
   line-height: 1.5;
 }
 
@@ -78,8 +78,8 @@
   box-shadow: 0 8px 24px #0054572e;
 }
 .ro-drag-preview > span {
-  display: grid; place-items: center; flex: 0 0 50px;
-  background: #00c5c9; color: white; font-size: 1.2rem; font-weight: 700;
+  display: grid; place-items: center; flex: 0 0 42px;
+  background: #00c5c9; color: white; font-size: 16px; font-weight: 700;
 }
 .ro-drag-preview > p { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ro-end-marker { order: 1; height: 3px; margin-top: 6px; border-radius: 2px; background: #008f93; }
