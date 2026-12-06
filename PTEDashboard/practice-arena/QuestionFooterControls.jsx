@@ -33,6 +33,7 @@ export default function QuestionFooterControls({
   answerText,
   answerQuestionText,
   answerValues,
+  answerOrder,
   script,
   showAnswer,
   onSubmit,
@@ -63,7 +64,8 @@ export default function QuestionFooterControls({
 
   const pageChoices = Array.from({ length: Math.min(totalCount, 20) }, (_, idx) => idx);
   const hasStructuredShortAnswer = Array.isArray(answerValues) && answerValues.length > 0;
-  const hasAnswerContent = Boolean(answerText || answerQuestionText || hasStructuredShortAnswer);
+  const hasAnswerOrder = Boolean(answerOrder?.length);
+  const hasAnswerContent = Boolean(answerText || answerQuestionText || hasStructuredShortAnswer || hasAnswerOrder);
   const answerButtonClasses = showAnswer
     ? 'border-green-700 bg-green-700 text-white hover:bg-green-800'
     : 'border-green-400 bg-white text-green-700 hover:bg-green-50';
@@ -279,7 +281,15 @@ export default function QuestionFooterControls({
           <h2 id="practice-answer-title" className="rounded-t-2xl border border-[#45d0d2] py-1.5 text-center text-base font-semibold">
             Answer
           </h2>
-          {hasStructuredShortAnswer || answerQuestionText ? (
+          {hasAnswerOrder ? (
+            <ol aria-label="Correct paragraph order" className="flex flex-wrap justify-center gap-2.5 rounded-b-2xl border border-t-0 border-neutral-200 px-4 py-5 dark:border-zinc-700">
+              {answerOrder.map((label) => (
+                <li key={label} className="grid size-11 place-items-center rounded-lg bg-emerald-100 text-base font-bold text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100">
+                  {label}
+                </li>
+              ))}
+            </ol>
+          ) : hasStructuredShortAnswer || answerQuestionText ? (
             <div className="space-y-1.5 rounded-b-2xl border border-t-0 border-neutral-200 dark:border-zinc-700 px-4 py-4 text-sm sm:text-[15px] leading-relaxed sm:px-6">
               {answerQuestionText && (
                 <p className="whitespace-pre-wrap break-words">

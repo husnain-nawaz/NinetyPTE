@@ -208,11 +208,10 @@ export default function TaskResponseInputs({
       ) : questionPassage)}
 
       {isReorder ? (
-        reorderAttempt && <>
-          {showAnswer && <p className={bodyTextClass}>Correct order</p>}
+        reorderAttempt && (
           <ReorderParagraphBoards attempt={reorderAttempt} onChangeTarget={onChangeReorderTarget}
-            showAnswer={showAnswer} darkMode={darkMode} surfaceClass={wellSurfaceClass} textClass={bodyTextClass} />
-        </>
+            showAnswer={showAnswer} disabled={!isQuestionReady} darkMode={darkMode} surfaceClass={wellSurfaceClass} textClass={bodyTextClass} />
+        )
       ) : taskMeta.hasDropdownBlanks ? null : Array.isArray(effectiveMcqOptions) ? (
         <MultipleChoiceOptions
           stem={customAnswer.stem || (readingMultipleAnswer ? 'Select all correct answers' : '')}

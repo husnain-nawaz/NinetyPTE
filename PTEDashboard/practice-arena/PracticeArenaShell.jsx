@@ -11,7 +11,7 @@ import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { isMcqTask, isReadingMultipleAnswer } from '../../backend/modules/question-bank/mcqOptions.js';
-import { getCorrectParagraphIds, getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
+import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
 import TaskResponseInputs from './TaskResponseInputs';
@@ -202,6 +202,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const reorderKey = isReorder && questionReadiness.ready
     ? JSON.stringify([taskKey, activeQuestion.id, attemptNumber, reorderParagraphs]) : null;
   const currentReorderAttempt = reorderAttempt?.key === reorderKey ? reorderAttempt : null;
+  const reorderSource = currentReorderAttempt?.source;
+  const reorderAnswerOrder = showAnswer && reorderSource
+    ? getCorrectParagraphIds(reorderSource).map((id) => getParagraphLabel(reorderSource.findIndex((paragraph) => paragraph.id === id)))
+    : undefined;
   useEffect(() => {
     if (!reorderKey) return;
     const source = shuffleParagraphs(reorderParagraphs);
@@ -860,7 +864,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
                   : 'Complete your answer before submitting'
                 : ''
           }
-          canShowAnswer={canShowAnswer && !hasSpeakingSample}
+          canShowAnswer={canShowAnswer && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt))}
+          answerOrder={reorderAnswerOrder}
           script={hasSpeakingSample && !isSituation && !isDescribeImage ? resolveQuestionScript(activeQuestion) : undefined}
           answerQuestionText={isShortAnswer
             ? activeQuestion.contentSnippet || activeQuestion.transcriptText || ''

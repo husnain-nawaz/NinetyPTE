@@ -1,20 +1,27 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './reorderParagraphBoards.css';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
-import { getCorrectParagraphIds, getParagraphLabel } from '../../backend/modules/question-bank/reorderParagraphs.js';
+import { getParagraphLabel } from '../../backend/modules/question-bank/reorderParagraphs.js';
 
-export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAnswer, darkMode, surfaceClass, textClass }) {
+export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAnswer, disabled, darkMode, surfaceClass, textClass }) {
   const boardRef = useRef(null);
   const pointer = useRef(null);
   const previewRef = useRef(null);
   const previousPositions = useRef(null);
+  const keyboardFocus = useRef(null);
+  const keyboardInstructionsId = useId();
   const [draggedId, setDraggedId] = useState(null);
   const [placement, setPlacement] = useState(null);
+  const canMove = !showAnswer && !disabled;
   const { source, targetIds } = attempt;
   const cards = new Map(source.map((card, index) => [card.id, { ...card, label: getParagraphLabel(index) }]));
 
   useLayoutEffect(() => {
+    if (keyboardFocus.current !== null) {
+      const id = CSS.escape(keyboardFocus.current);
+      keyboardFocus.current = null;
+      boardRef.current.querySelector(`[data-reorder-card="${id}"]`)?.focus();
+    }
     const positions = previousPositions.current;
     previousPositions.current = null;
     if (!positions || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -50,13 +57,33 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
   };
 
   const moveCard = (id, to) => {
-    if (showAnswer || !cards.has(id) || !to || to.id === id) return;
+    if (!canMove || !cards.has(id) || !to || to.id === id) return;
     const next = targetIds.filter((item) => item !== id);
     if (to.panel === 'target') {
       const index = next.indexOf(to.id);
       next.splice(index < 0 ? next.length : index + Number(to.after), 0, id);
     }
     onChangeTarget(next);
+  };
+
+  const moveWithKeyboard = (event, id, ids, index, isTarget) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const { key } = event;
+    let destination;
+    if (key === (isTarget ? 'ArrowLeft' : 'ArrowRight')) {
+      destination = { panel: isTarget ? 'source' : 'target' };
+    } else if (isTarget && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      const after = key === 'ArrowDown';
+      const anchor = ids[index + (after ? 1 : -1)];
+      if (anchor !== undefined) destination = { panel: 'target', id: anchor, after };
+    } else {
+      return;
+    }
+    event.preventDefault();
+    if (destination) {
+      keyboardFocus.current = id;
+      moveCard(id, destination);
+    }
   };
 
   useEffect(() => {
@@ -87,7 +114,7 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
   }, [draggedId, showAnswer]);
 
   const startDrag = (event, id) => {
-    if (showAnswer || !event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
+    if (!canMove || !event.isPrimary || event.button !== 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
     pointer.current = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY,
@@ -123,8 +150,6 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
     setPlacement(null);
   };
 
-  const actionClass = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-teal-700 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-teal-600 disabled:cursor-default disabled:opacity-30 dark:text-teal-300 dark:hover:bg-zinc-700';
-
   const cardClass = `flex rounded-xl border ${darkMode ? 'border-zinc-600 bg-zinc-800' : 'border-slate-200 bg-white'}`;
   const labelClass = 'grid w-9 shrink-0 place-items-center rounded-l-xl bg-practice-accent font-bold text-white';
   const paragraphClass = 'min-w-0 flex-1 self-center whitespace-pre-wrap wrap-break-word px-3 py-3';
@@ -150,28 +175,19 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
             const card = cards.get(id);
             return (
               <div key={id} data-reorder-card={id} style={{ order: index * 2 }}
+                tabIndex={canMove ? 0 : undefined}
+                aria-describedby={canMove ? keyboardInstructionsId : undefined}
+                onKeyDown={canMove ? (event) => moveWithKeyboard(event, id, ids, index, isTarget) : undefined}
                 onPointerDown={(event) => startDrag(event, id)}
                 onPointerMove={trackPointer}
                 onPointerUp={(event) => finishDrag(event, true)}
                 onPointerCancel={(event) => finishDrag(event, false)}
                 onLostPointerCapture={(event) => finishDrag(event, false)}
-                className={`relative touch-none select-none ${cardClass} ${showAnswer ? '' : 'cursor-grab active:cursor-grabbing'} ${draggedId === id ? 'ro-lifted' : ''}`}>
+                className={`relative touch-none select-none ${cardClass} ${canMove ? 'cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:focus-visible:outline-teal-300' : ''} ${draggedId === id ? 'ro-lifted' : ''}`}>
                 <div className={labelClass}>
                   <span>{card.label}</span>
                 </div>
                 <p className={paragraphClass}>{card.text}</p>
-                {!showAnswer && <div className={`ro-card-actions ${darkMode ? 'bg-zinc-800' : 'bg-white'}`}>
-                  <button type="button" className={actionClass} aria-label={`Move paragraph ${card.label} to ${isTarget ? 'Source' : 'Target'}`}
-                    onClick={() => moveCard(id, { panel: isTarget ? 'source' : 'target' })}>
-                    {isTarget ? <ArrowLeft className="size-4" /> : <ArrowRight className="size-4" />}
-                  </button>
-                  {isTarget && <>
-                    <button type="button" className={actionClass} disabled={index === 0} aria-label={`Move paragraph ${card.label} up`}
-                      onClick={() => moveCard(id, { panel, id: ids[index - 1], after: false })}><ArrowUp className="size-4" /></button>
-                    <button type="button" className={actionClass} disabled={index === ids.length - 1} aria-label={`Move paragraph ${card.label} down`}
-                      onClick={() => moveCard(id, { panel, id: ids[index + 1], after: true })}><ArrowDown className="size-4" /></button>
-                  </>}
-                </div>}
               </div>
             );
           })}
@@ -182,9 +198,12 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
 
   return (
     <div ref={boardRef} className={`ro-boards ${textClass}`}>
-      {renderPanel('source', showAnswer ? [] : source.map(({ id }) => id).filter((id) => !targetIds.includes(id)))}
+      {canMove && <p id={keyboardInstructionsId} className="sr-only">
+        Use the right and left arrow keys to move a focused paragraph between Source and Target. Use the up and down arrow keys to reorder it in Target.
+      </p>}
+      {renderPanel('source', source.map(({ id }) => id).filter((id) => !targetIds.includes(id)))}
       <div className="ro-direction" aria-hidden="true"><i /><i /><i /></div>
-      {renderPanel('target', showAnswer ? getCorrectParagraphIds(source) : targetIds)}
+      {renderPanel('target', targetIds)}
       {draggedId && pointer.current && createPortal(
         <div aria-hidden="true" ref={previewRef} className={`ro-drag-preview shadow-lg ${cardClass} ${textClass}`}
           style={{ width: pointer.current.width, minHeight: pointer.current.height,

@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   ChevronDown,
-  ChevronUp,
   Check,
   Info,
   Monitor,
@@ -98,27 +97,40 @@ function TimeTakenCard({ timeTaken }) {
   );
 }
 
-function CollapsibleTealSection({ title, defaultOpen = false, rightIcon = null, children }) {
-  const [open, setOpen] = useState(defaultOpen);
+const SECTION_TRANSITION_MS = 240;
+
+function CollapsibleTealSection({ title, defaultOpen = false, children }) {
+  const [state, setState] = useState(defaultOpen ? 'open' : 'closed');
+  const open = state === 'open';
   const panelId = useId();
+
+  useEffect(() => {
+    if (state !== 'closing') return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => {
+      setState((current) => current === 'closing' ? 'closed' : current);
+    }, reducedMotion ? 0 : SECTION_TRANSITION_MS);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
   return (
     <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => setState((current) => current === 'open' ? 'closing' : 'open')}
         className="w-full bg-[#45d0c7] px-4 py-2 text-xs sm:text-[13px] font-bold text-white flex items-center justify-between cursor-pointer"
       >
         <span className="w-4" />
         <span>{title}</span>
-        <span className="inline-flex items-center gap-1.5">
-          {rightIcon}
-          {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-        </span>
+        <ChevronDown aria-hidden="true" className={`size-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
-      <div id={panelId} hidden={!open} className="p-4 text-xs text-slate-600 leading-relaxed">
-        {open && children}
+      <div id={panelId} inert={!open} style={{ transitionDuration: `${SECTION_TRANSITION_MS}ms` }}
+        className={`grid transition-[grid-template-rows] ease-out motion-reduce:transition-none ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+        <div className="min-h-0 overflow-hidden">
+          {state !== 'closed' && <div className="p-4 text-xs leading-relaxed text-slate-600">{children}</div>}
+        </div>
       </div>
     </div>
   );
@@ -374,18 +386,18 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/55 p-4 backdrop-blur-xs sm:py-8"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl overflow-hidden my-auto"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-4rem)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="bg-[#38c6bd] px-5 py-3 text-white flex items-center justify-between gap-3">
+        <div className="flex shrink-0 items-center justify-between gap-3 bg-[#38c6bd] px-5 py-3 text-white">
           <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold">
             <Monitor className="w-4 h-4" />
             <span>{row.qid}</span>
@@ -407,14 +419,13 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
         </div>
 
         {/* Body by Task Variant */}
-        <div className="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+        <div key={row.id || row.qid} className="min-h-0 space-y-4 overflow-y-auto p-5 sm:p-6">
           {taskMeta.modalType === 'speaking' && (
             <>
               <ScoreOverview labels={taskMeta.scoreLabels} scores={row.scores} enablingSkills={row.enablingSkills} />
 
               {hasQuestion && (
                 <CollapsibleTealSection
-                  key={row.id || row.qid}
                   title={!questionMedia && (row.comparisonMode || row.questionAudioUrl) ? 'Question Passage' : 'Question'}
                 >
                   {questionMedia ? (
@@ -550,13 +561,13 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
 
           {taskMeta.modalType === 'objective' && (
             <>
-              <CollapsibleTealSection title="Question" defaultOpen>
-                {row.audioDuration && (
+              <CollapsibleTealSection title="Question">
+                {(row.audioDuration || row.questionAudioUrl) && (
                   <div className="mb-3">
                     <AudioWaveformPlayer
                       smoothReviewProgress
                       durationLabel={row.audioDuration}
-                      audioUrl={resolveQuestionPromptAudioUrl({
+                      audioUrl={row.questionAudioUrl || resolveQuestionPromptAudioUrl({
                         id: row.qid || row.id,
                         audioUrl: row.promptAudioUrl,
                         transcriptText: row.correctSentence || row.questionPassage || row.questionText,
@@ -567,15 +578,23 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                   </div>
                 )}
 
-                {row.promptItems && (
-                  <div className="space-y-1">
-                    {row.promptItems.map((line, i) => (
-                      <p key={i}>{line}</p>
-                    ))}
-                  </div>
+                {row.promptItems?.length > 0 && (
+                  <ul className="space-y-2 text-sm text-slate-700">
+                    {row.promptItems.map((line, index) => {
+                      const labelEnd = line.indexOf('. ');
+                      return (
+                        <li key={index} className="whitespace-pre-wrap wrap-break-word">
+                          {labelEnd >= 0 ? <><strong>{line.slice(0, labelEnd + 1)}</strong>{line.slice(labelEnd + 1)}</> : line}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
 
                 {row.questionPassage && <p>{row.questionPassage}</p>}
+                {!row.promptItems?.length && !row.questionPassage && !row.questionSegments?.length && row.questionText && (
+                  <QuestionPassage text={row.questionText} className="text-sm" />
+                )}
 
                 {row.questionSegments && (
                   <p>
@@ -622,16 +641,16 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                   </div>
                   <div className="p-5 flex items-center justify-center min-h-[110px]">
                     {row.correctOrder ? (
-                      <div className="flex flex-wrap items-center gap-2.5">
+                      <ol aria-label="Correct paragraph order" className="flex flex-wrap justify-center gap-2">
                         {row.correctOrder.map((letter) => (
-                          <span
+                          <li
                             key={letter}
-                            className="w-10 h-10 rounded-lg bg-[#047806] text-white font-bold text-sm flex items-center justify-center"
+                            className="grid size-10 place-items-center rounded-lg bg-emerald-100 text-sm font-bold text-emerald-900"
                           >
                             {letter}
-                          </span>
+                          </li>
                         ))}
-                      </div>
+                      </ol>
                     ) : (
                       <ul className="space-y-1 text-xs font-semibold text-emerald-700 list-disc">
                         {(row.correctList || []).map((word, idx) => (
@@ -648,18 +667,20 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                   </div>
                   <div className="p-5 flex items-center justify-center min-h-[110px]">
                     {row.userOrder ? (
-                      <div className="flex flex-wrap items-center gap-y-2.5">
+                      <ol aria-label="Submitted paragraph order" className="flex w-full justify-center gap-1.5 py-2 sm:gap-2.5">
                         {row.userOrder.map((letter, idx) => {
                           const pair = row.pairStatuses?.[idx - 1];
                           return (
-                            <span key={`${letter}-${idx}`} className="flex items-center">
-                              {idx > 0 && <span role={pair ? 'img' : undefined} aria-label={pair ? `${row.userOrder[idx - 1]} and ${letter}: ${pair === 'good' ? 'correct pair' : 'incorrect pair'}` : undefined}
-                                className={`h-0.5 w-2.5 ${pair === 'good' ? 'bg-emerald-500' : pair === 'bad' ? 'bg-rose-500' : ''}`} />}
-                              <span className="flex size-10 items-center justify-center rounded-lg border border-[#7ce0d9] text-sm font-bold text-[#1ea7a1]">{letter}</span>
-                            </span>
+                            <li key={`${letter}-${idx}`} className="relative grid h-10 min-w-0 basis-10 place-items-center rounded-lg border border-teal-300 bg-teal-50 text-sm font-bold text-teal-800">
+                              {pair && (
+                                <span role="img" aria-label={`${row.userOrder[idx - 1]} and ${letter}: ${pair === 'good' ? 'correct pair' : 'incorrect pair'}`}
+                                  className={`absolute right-0 w-[calc(200%+0.375rem)] border-t-2 sm:w-[calc(200%+0.625rem)] ${idx % 2 ? '-top-2' : '-bottom-2'} ${pair === 'good' ? 'border-emerald-500' : 'border-dashed border-rose-500'}`} />
+                              )}
+                              {letter}
+                            </li>
                           );
                         })}
-                      </div>
+                      </ol>
                     ) : (
                       <ul className="space-y-1 text-xs font-semibold list-disc">
                         {(row.userList || []).map((entry, idx) => (
@@ -697,7 +718,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 <TimeTakenCard timeTaken={row.timeTaken} />
               </div>
 
-              <CollapsibleTealSection title="Question" defaultOpen>
+              <CollapsibleTealSection title="Question">
                 <AudioWaveformPlayer
                   smoothReviewProgress
                   durationLabel={row.audioDuration}
