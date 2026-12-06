@@ -254,6 +254,12 @@ async function apiFetchJson(url, options = {}) {
   };
 }
 
+export async function verifySuperAdminSession(userId, signal) {
+  const result = await apiFetchJson('/api/auth/session', { cache: 'no-store', signal });
+  const { authenticated, user } = result.data || {};
+  return Boolean(result.ok && authenticated && user?.id === userId && user?.role === 'superadmin');
+}
+
 /**
  * Loads public authentication config (e.g. whether Google Direct Auth is enabled and its Client ID).
  */

@@ -20,7 +20,8 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { clearUserSession, getStoredUser, isSuperAdmin } from '../../frontend/src/utils/auth';
+import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
+import { clearUserSession, isSuperAdmin, verifySuperAdminSession } from '../../frontend/src/utils/auth';
 import AcademicPracticeMegaMenu from '../PTEAcademic/navigation/AcademicPracticeMegaMenu';
 import CorePracticeMegaMenu from '../PTECore/navigation/CorePracticeMegaMenu';
 import LogoutConfirmModal from './profile/LogoutConfirmModal';
@@ -41,8 +42,10 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { portalMode, setPortalMode, portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
-  const user = getStoredUser() || {};
-  const superAdmin = isSuperAdmin(user);
+  const currentUser = useStoredAuthUser();
+  const user = currentUser || {};
+  const [verifiedAdminUser, setVerifiedAdminUser] = useState(null);
+  const superAdmin = Boolean(currentUser && currentUser === verifiedAdminUser);
   const practiceButtonRef = useRef(null);
   const mobilePracticeButtonRef = useRef(null);
   const practiceMenuRef = useRef(null);
@@ -52,6 +55,15 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
   const [variantOpen, setVariantOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+
+  useEffect(() => {
+    if (!isSuperAdmin(currentUser)) return;
+    const request = new AbortController();
+    verifySuperAdminSession(currentUser.id, request.signal).then((verified) => {
+      if (!request.signal.aborted) setVerifiedAdminUser(verified ? currentUser : null);
+    });
+    return () => request.abort();
+  }, [currentUser]);
 
   useEffect(() => {
     const handleNewNotification = (event) => {
@@ -342,6 +354,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                 <button
                   type="button"
                   onClick={() => setProfileOpen((prev) => !prev)}
+                  aria-label="Profile menu"
                   aria-expanded={profileOpen}
                   className={`flex items-center gap-2.5 rounded-full pl-2 pr-1 py-1 transition cursor-pointer ${
                     darkMode ? 'hover:bg-zinc-800/70' : 'hover:bg-slate-50'
@@ -423,6 +436,19 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                     </div>
 
                     <div className={`divide-y ${darkMode ? 'divide-zinc-800' : 'divide-slate-100'}`}>
+                      {superAdmin && (
+                        <Link
+                          to="/super-dashboard"
+                          onClick={() => setProfileOpen(false)}
+                          className={`flex items-center gap-3 px-2.5 py-2.5 font-semibold transition ${
+                            darkMode ? 'text-cyan-300 hover:bg-cyan-950/40' : 'text-[#087c8c] hover:bg-cyan-50'
+                          }`}
+                        >
+                          <ShieldCheck className="size-4 shrink-0" />
+                          <span>Super Admin Panel</span>
+                        </Link>
+                      )}
+
                       <Link
                         to="/mobile-app"
                         onClick={() => setProfileOpen(false)}
@@ -471,17 +497,6 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                           />
                         </button>
                       </div>
-
-                      {superAdmin && (
-                        <Link
-                          to="/super-dashboard"
-                          onClick={() => setProfileOpen(false)}
-                          className="flex items-center gap-3 px-2.5 py-2.5 font-semibold text-slate-800 hover:text-[#0097a7] transition"
-                        >
-                          <ShieldCheck className="w-4 h-4 text-[#00a8bd]" />
-                          <span>Super Dashboard</span>
-                        </Link>
-                      )}
 
                       <button
                         type="button"
@@ -587,8 +602,9 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
               Book Exam (Save Rs 7,100)
             </Link>
             {superAdmin && (
-              <Link to="/super-dashboard" onClick={() => setMobileMenuOpen(false)} className="block text-slate-900">
-                Super Dashboard
+              <Link to="/super-dashboard" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 font-semibold text-[#087c8c] dark:text-cyan-300">
+                <ShieldCheck className="size-4 shrink-0" />
+                Super Admin Panel
               </Link>
             )}
             <button
