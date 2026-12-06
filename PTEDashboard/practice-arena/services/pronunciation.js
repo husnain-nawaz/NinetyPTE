@@ -103,9 +103,9 @@ let stopActive;
 
 export function pauseAllPageAudioPlayers(exceptElement = null) {
   if (typeof document !== 'undefined') {
-    document.querySelectorAll('audio[data-practice-recording]').forEach((audioEl) => {
-      if (audioEl !== exceptElement && !audioEl.paused) {
-        audioEl.pause();
+    document.querySelectorAll('audio[data-practice-recording], video[data-practice-recording]').forEach((media) => {
+      if (media !== exceptElement && !media.paused) {
+        media.pause();
       }
     });
   }

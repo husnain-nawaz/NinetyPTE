@@ -59,6 +59,10 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
     transcriptText: item.transcriptText || '',
     audioUrl: item.audioUrl || '',
     imageUrl: item.imageUrl || '',
+    videoUrl: item.videoUrl || '',
+    ...(item.taskSlug === 'retell-lecture' && {
+      questionType: item.videoUrl ? 'Video Lecture' : item.imageUrl ? 'Audio + Slide' : 'Audio Only',
+    }),
     voiceAgent: item.modelAnswer?.voiceAgent || '',
     modelAnswer: item.modelAnswer || null,
     bookmarked: false,

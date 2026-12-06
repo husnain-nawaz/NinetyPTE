@@ -91,8 +91,8 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   const pageSize = Number(req.query.pageSize || 30);
   const days = Number(req.query.days || 0);
   const mimeType = String(req.query.mimeType || '').toLowerCase();
-  if (purpose && !['question_audio', 'image'].includes(purpose)) {
-    return sendError(res, 'Select an image or audio filter.', 400);
+  if (purpose && !['question_audio', 'image', 'video'].includes(purpose)) {
+    return sendError(res, 'Select an image, audio or video filter.', 400);
   }
   if (!Number.isSafeInteger(beforeId) || beforeId < 0) {
     return sendError(res, 'Invalid media page cursor.', 400);
@@ -141,7 +141,7 @@ export const createMediaMetadata = asyncHandler(async (req, res) => {
 
 export const uploadMediaBlob = asyncHandler(async (req, res) => {
   if (!req.body?.dataBase64) {
-    return sendError(res, 'dataBase64 is required to upload audio or image media.', 400);
+    return sendError(res, 'dataBase64 is required to upload media.', 400);
   }
   const saved = await saveMediaFileToSsdStorage(req.user.id, req.body);
   return sendSuccess(res, saved, saved.reused ? 'Reused existing library file' : 'Saved media to library', saved.reused ? 200 : 201);
@@ -169,7 +169,8 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
     }
 
     const registeredMime = found.meta?.mimeType || '';
-    const mimeType = /^(?:audio|image)\/[a-z0-9.+-]+$/i.test(registeredMime) ? registeredMime : defaultMime;
+    const isVideo = found.meta?.purpose === 'video' && ['video/mp4', 'video/webm'].includes(registeredMime);
+    const mimeType = isVideo || /^(?:audio|image)\/[a-z0-9.+-]+$/i.test(registeredMime) ? registeredMime : defaultMime;
     const cacheControl = isVoiceRoute ? 'private, no-store' : 'public, max-age=86400';
     if (mimeType === 'image/svg+xml') {
       res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
@@ -184,7 +185,7 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
   });
 
 /**
- * GET /api/media/file/:assetKey — streams question audio/images from Hostinger SSD with HTTP 206 support.
+ * GET /api/media/file/:assetKey — streams question media from Hostinger SSD with HTTP 206 support.
  */
 export const streamMediaBlob = handleStreamAsset('application/octet-stream', 'Media asset not found.');
 

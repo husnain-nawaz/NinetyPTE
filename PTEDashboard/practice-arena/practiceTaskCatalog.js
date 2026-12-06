@@ -589,6 +589,7 @@ export const PRACTICE_TASKS_BY_KEY = {
     continueItem: { id: '4000602', title: 'Increased Productivity' },
     hideDownloadButton: true,
     hasAudioPrompt: true,
+    hasOptionalLectureVisuals: true,
     questionTypeOptions: ['Audio Only', 'Audio + Slide', 'Video Lecture'],
     instruction: 'You will hear a lecture. After listening to the lecture, in 10 seconds, please speak into the microphone and retell what you have just heard from the lecture in your own words.',
     promptText: 'Audio Lecture Topic: Biological Factors shaping long-term adaptation and cognitive performance.',

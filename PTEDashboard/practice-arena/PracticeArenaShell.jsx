@@ -102,6 +102,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [attemptNumber, setAttemptNumber] = useState(0);
   const [promptAudioPlaying, setPromptAudioPlaying] = useState(false);
   const [promptAudioWaiting, setPromptAudioWaiting] = useState(isRepeatSentence);
+  const [completedLectureVideo, setCompletedLectureVideo] = useState(null);
   const [prepSecondsLeft, setPrepSecondsLeft] = useState(initialPrepSeconds);
   const [recordElapsed, setRecordElapsed] = useState(0);
   const [submittedScoreModal, setSubmittedScoreModal] = useState(null);
@@ -142,6 +143,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const activeQuestion =
     questions.find((q) => q.id === selectedQuestion?.id) || questions[0] || null;
+  const lectureVideoUrl = taskMeta.hasOptionalLectureVisuals ? activeQuestion?.videoUrl : '';
+  const lectureVideoKey = lectureVideoUrl ? `${activeQuestion.id}:${attemptNumber}:${lectureVideoUrl}` : null;
+  const waitingForLectureVideo = Boolean(lectureVideoKey && lectureVideoKey !== completedLectureVideo);
   const currentIndex = activeQuestion
     ? Math.max(0, questions.findIndex((q) => q.id === activeQuestion.id))
     : -1;
@@ -201,6 +205,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       taskMeta.skill !== 'speaking' ||
       recorderState !== 'idle' ||
       !micAutoStart ||
+      waitingForLectureVideo ||
       promptAudioPlaying ||
       promptAudioWaiting
     ) {
@@ -212,7 +217,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     const timer = setTimeout(() => setPrepSecondsLeft(prev => prev - 1), 1000);
     return () => clearTimeout(timer);
-  }, [isInitialHydrating, drawerOpen, questionReadiness.ready, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting]);
+  }, [isInitialHydrating, drawerOpen, questionReadiness.ready, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting, waitingForLectureVideo]);
+
+  useEffect(() => {
+    setPromptAudioPlaying(false);
+  }, [lectureVideoUrl]);
 
   // Smooth 60fps progress timer while recording
   useEffect(() => {
@@ -348,6 +357,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     pendingCaptureRef.current = null;
     setRecorderState('idle');
     setPromptAudioPlaying(false);
+    setCompletedLectureVideo(null);
     setPromptAudioWaiting(taskMeta.hasAudioPrompt && (isRedo || isRepeatSentence));
     setPrepSecondsLeft(initialPrepSeconds);
     setRecordElapsed(0);
@@ -402,7 +412,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     if (voiceRecorderRef.current) return;
     stopPronunciation();
-    if (isRepeatSentence) pauseAllPageAudioPlayers();
+    if (isRepeatSentence || lectureVideoKey) pauseAllPageAudioPlayers();
     const controller = createVoiceRecorderController(isRepeatSentence ? {
       maxSeconds: REPEAT_SENTENCE_SECONDS,
       onDeadline: () => {
@@ -710,13 +720,18 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             onStopRecording={handleStopRecording}
             onPromptPlayingChange={(playing) => {
               setPromptAudioPlaying(playing);
-              if (isRepeatSentence && playing && recorderState === 'idle') {
+              if ((isRepeatSentence || lectureVideoKey) && playing && recorderState === 'idle') {
                 setPromptAudioWaiting(true);
                 setPrepSecondsLeft(initialPrepSeconds);
+                if (lectureVideoKey) setCompletedLectureVideo(null);
               }
             }}
             onPromptWaitingChange={setPromptAudioWaiting}
-            onPromptEnded={() => setPromptAudioWaiting(false)}
+            onPromptEnded={() => {
+              setPromptAudioWaiting(false);
+              if (lectureVideoKey) setCompletedLectureVideo(lectureVideoKey);
+            }}
+            waitingForLectureVideo={waitingForLectureVideo}
             promptAudioWaiting={promptAudioWaiting}
             autoPlayPrompt={hasEnteredQuestion}
             volumePct={promptVolumePct}

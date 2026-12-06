@@ -10,6 +10,7 @@ const sharedQuestionTable = qAcad.host === qCore.host && qAcad.port === qCore.po
 const SHARED_TRACK_FILTER = "(published_tracks IS NULL OR published_tracks IN (?, 'both'))";
 
 let trackColumnReady;
+let questionSchemaReady;
 
 function ensureTrackColumn(pool) {
   trackColumnReady ??= (async () => {
@@ -36,13 +37,15 @@ function questionIdentity({ questionCode, skill, taskSlug }) {
 }
 
 async function ensureOptionalQuestionColumns(pool) {
-  const [audioCols] = await pool.run("SHOW COLUMNS FROM questions LIKE 'audio_url'");
-  if (!audioCols.length) {
-    await pool.run('ALTER TABLE questions ADD COLUMN audio_url VARCHAR(512) NULL AFTER media_asset_id');
-  }
-  const [imageCols] = await pool.run("SHOW COLUMNS FROM questions LIKE 'image_url'");
-  if (!imageCols.length) {
-    await pool.run('ALTER TABLE questions ADD COLUMN image_url VARCHAR(512) NULL AFTER audio_url');
+  const [columns] = await pool.run("SHOW COLUMNS FROM questions WHERE Field IN ('audio_url', 'image_url', 'video_url')");
+  const existing = new Set(columns.map(({ Field }) => Field));
+  for (const [column, after] of [['audio_url', 'media_asset_id'], ['image_url', 'audio_url'], ['video_url', 'image_url']]) {
+    if (existing.has(column)) continue;
+    try {
+      await pool.run(`ALTER TABLE questions ADD COLUMN ${column} VARCHAR(512) NULL AFTER ${after}`);
+    } catch (error) {
+      if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+    }
   }
 }
 
@@ -60,6 +63,7 @@ async function ensureSingleQuestionBankSchema(dbKey) {
       media_asset_id INT UNSIGNED NULL,
       audio_url VARCHAR(512) NULL,
       image_url VARCHAR(512) NULL,
+      video_url VARCHAR(512) NULL,
       model_answer_json LONGTEXT NULL,
       difficulty ${QUESTION_DIFFICULTY_COLUMN},
       is_prediction TINYINT(1) NOT NULL DEFAULT 0,
@@ -90,13 +94,16 @@ async function ensureSingleQuestionBankSchema(dbKey) {
 /**
  * Ensures both PTE Academic (`u340392193_npte_q_acad`) and PTE Core (`u340392193_npte_q_core`) question banks exist.
  */
-export async function ensureQuestionBankTables() {
-  await ensureSingleQuestionBankSchema('qAcad');
-  if (sharedQuestionTable) {
-    await ensureTrackColumn(getDatabase('qAcad'));
-  } else {
-    await ensureSingleQuestionBankSchema('qCore');
-  }
+export function ensureQuestionBankTables() {
+  questionSchemaReady ??= (async () => {
+    await ensureSingleQuestionBankSchema('qAcad');
+    if (sharedQuestionTable) await ensureTrackColumn(getDatabase('qAcad'));
+    else await ensureSingleQuestionBankSchema('qCore');
+  })().catch((error) => {
+    questionSchemaReady = undefined;
+    throw error;
+  });
+  return questionSchemaReady;
 }
 
 export async function listQuestionsByTrack({
@@ -141,7 +148,7 @@ export async function listQuestionsByTrack({
   const [rows] = await pool.run(
     `SELECT id, question_code AS questionCode, skill, task_slug AS taskSlug, title,
             prompt_text AS promptText, transcript_text AS transcriptText,
-            media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl,
+            media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl, video_url AS videoUrl,
             model_answer_json AS modelAnswer, difficulty, is_prediction AS isPrediction,
             prediction_month AS predictionMonth, is_active AS isActive, created_at AS createdAt
             ${sharedQuestionTable && includeTracks ? ', published_tracks AS publishedTracks' : ''}
@@ -197,7 +204,8 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   const difficulty = requestedDifficulty === 'difficult' ? 'hard' : requestedDifficulty;
   const trackColumn = sharedQuestionTable ? ', published_tracks AS publishedTracks' : '';
   const [[previous]] = await run(
-    `SELECT skill, task_slug AS taskSlug, difficulty, is_active AS isActive${trackColumn}
+    `SELECT skill, task_slug AS taskSlug, difficulty, is_active AS isActive,
+            audio_url AS audioUrl, image_url AS imageUrl, video_url AS videoUrl${trackColumn}
      FROM questions WHERE question_code = ?${connection ? ' FOR UPDATE' : ''}`,
     [questionCode]
   );
@@ -208,8 +216,8 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   }
 
   const [result] = await run(
-    `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, transcript_text, media_asset_id, audio_url, image_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active${sharedQuestionTable ? ', published_tracks' : ''})
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${sharedQuestionTable ? ', ?' : ''})
+    `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, transcript_text, media_asset_id, audio_url, image_url, video_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active${sharedQuestionTable ? ', published_tracks' : ''})
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${sharedQuestionTable ? ', ?' : ''})
      ON DUPLICATE KEY UPDATE
        skill = VALUES(skill),
        task_slug = VALUES(task_slug),
@@ -219,6 +227,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
        media_asset_id = VALUES(media_asset_id),
        audio_url = VALUES(audio_url),
        image_url = VALUES(image_url),
+       video_url = VALUES(video_url),
        model_answer_json = VALUES(model_answer_json),
        difficulty = VALUES(difficulty),
        is_prediction = VALUES(is_prediction),
@@ -235,6 +244,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
       item.mediaAssetId || null,
       item.audioUrl || null,
       item.imageUrl || null,
+      item.videoUrl || null,
       item.modelAnswer ? serializeJsonParam(item.modelAnswer, null) : null,
       ['easy', 'medium', 'hard'].includes(difficulty) ? difficulty : null,
       item.isPrediction ? 1 : 0,
@@ -247,7 +257,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   const [savedRows] = await run(
     `SELECT id, question_code AS questionCode, skill, task_slug AS taskSlug, title,
             prompt_text AS promptText, transcript_text AS transcriptText,
-            media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl,
+            media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl, video_url AS videoUrl,
             model_answer_json AS modelAnswer, difficulty, is_prediction AS isPrediction,
             prediction_month AS predictionMonth, is_active AS isActive, created_at AS createdAt${trackColumn}
      FROM questions WHERE question_code = ? LIMIT 1`,
@@ -258,10 +268,11 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   if (!saved) return { id: result.insertId, questionCode, track: safeTrack, changes: [] };
 
   const { publishedTracks, ...question } = saved;
-  const changedDifficultyOrMembership = !previous || previous.difficulty !== question.difficulty ||
+  const changedQuestion = !previous || previous.difficulty !== question.difficulty ||
     previous.isActive !== question.isActive || previous.skill !== question.skill ||
-    previous.taskSlug !== question.taskSlug || previous.publishedTracks !== publishedTracks;
-  const changes = changedDifficultyOrMembership
+    previous.taskSlug !== question.taskSlug || previous.publishedTracks !== publishedTracks ||
+    previous.audioUrl !== question.audioUrl || previous.imageUrl !== question.imageUrl || previous.videoUrl !== question.videoUrl;
+  const changes = changedQuestion
     ? [...activeQuestionScopes(safeTrack, previous), ...activeQuestionScopes(safeTrack, { ...question, publishedTracks })]
     : [];
   return {

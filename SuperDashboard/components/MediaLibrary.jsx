@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowDownUp, CalendarDays, ChevronLeft, ChevronRight, FileType, Image, LoaderCircle, Music, Search, Upload, X } from 'lucide-react';
+import { ArrowDownUp, CalendarDays, ChevronLeft, ChevronRight, FileType, Image, LoaderCircle, Music, Search, Upload, Video, X } from 'lucide-react';
 import { fetchMediaLibrary, uploadLibraryFile } from '../services/superAdminApi';
 
-const TYPES = { image: 'Image', question_audio: 'Audio' };
+const TYPES = { image: 'Image', question_audio: 'Audio', video: 'Video' };
+const FILE_TYPES = { image: 'image/*', question_audio: 'audio/*,.webm,.m4a,.opus', video: 'video/mp4,video/webm,.mp4,.webm' };
 const controlClass = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-[#14171c]';
 const DEFAULT_FILTERS = { purpose: '', search: '', mimeType: '', days: '', sort: 'newest', pageSize: 12 };
 
@@ -51,13 +52,13 @@ function LibraryUpload({ onComplete }) {
           <Upload aria-hidden="true" className="size-4" /> Upload media
         </span>
         <span role="status" className="text-slate-600 dark:text-zinc-300">
-          {progress ? `Uploading ${progress.current} of ${progress.total}…` : 'Choose or drop images and audio files. Up to 8 MB per file.'}
+          {progress ? `Uploading ${progress.current} of ${progress.total}…` : 'Choose or drop images, audio or MP4/WebM videos. Up to 8 MB per file.'}
         </span>
         <input
-          aria-label="Upload images or audio"
+          aria-label="Upload images, audio or videos"
           type="file"
           multiple
-          accept="image/*,audio/*,.webm,.m4a,.opus"
+          accept={Object.values(FILE_TYPES).join(',')}
           className="sr-only"
           disabled={Boolean(progress)}
           onChange={(event) => {
@@ -181,6 +182,7 @@ export default function MediaLibrary({ fixedPurpose, onSelect }) {
                 <option value="">All files</option>
                 <option value="image">Images</option>
                 <option value="question_audio">Audio</option>
+                <option value="video">Videos</option>
               </select>
             </label>
           )}
@@ -237,11 +239,15 @@ export default function MediaLibrary({ fixedPurpose, onSelect }) {
           {page.items.map((item) => {
             const name = item.originalName || item.assetKey;
             const isImage = item.purpose === 'image';
-            const Icon = isImage ? Image : Music;
+            const isVideo = item.purpose === 'video';
+            const kind = TYPES[item.purpose];
+            const Icon = isImage ? Image : isVideo ? Video : Music;
             return (
               <li key={item.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 dark:border-zinc-800 dark:bg-[#14171c]">
                 {isImage ? (
                   <img src={item.fileUrl} alt={name} loading="lazy" className="h-32 w-full rounded-lg bg-slate-50 object-contain dark:bg-zinc-900" />
+                ) : isVideo ? (
+                  <video aria-label={`Preview ${name}`} src={item.fileUrl} controls playsInline preload="none" className="h-32 w-full rounded-lg bg-black" />
                 ) : (
                   <audio aria-label={`Preview ${name}`} src={item.fileUrl} controls preload="none" className="h-10 w-full" />
                 )}
@@ -251,7 +257,7 @@ export default function MediaLibrary({ fixedPurpose, onSelect }) {
                     <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400">
                       <Icon aria-hidden="true" className="size-3.5 shrink-0" />
                       <p className="truncate">
-                        {TYPES[item.purpose]} · {Math.max(1, Math.round(Number(item.byteSize) / 1024))} KB
+                        {kind} · {Math.max(1, Math.round(Number(item.byteSize) / 1024))} KB
                         {item.createdAt && ` · ${new Date(item.createdAt).toLocaleDateString()}`}
                       </p>
                     </div>
@@ -264,7 +270,7 @@ export default function MediaLibrary({ fixedPurpose, onSelect }) {
                       onClick={() => onSelect(item)}
                       className="shrink-0 cursor-pointer rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-700"
                     >
-                      Use {isImage ? 'image' : 'audio'}
+                      Use {kind.toLowerCase()}
                     </button>
                   )}
                 </div>
@@ -336,7 +342,7 @@ export function MediaLibraryDialog({ purpose, onSelect, onClose, onUpload, uploa
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700">
             <Upload aria-hidden="true" className="size-3.5" />
             {uploading ? 'Uploading…' : `Upload ${type.toLowerCase()}`}
-            <input type="file" accept={purpose === 'image' ? 'image/*' : 'audio/*,.webm,.m4a,.opus'} disabled={uploading} onChange={onUpload} className="sr-only" />
+            <input type="file" accept={FILE_TYPES[purpose]} disabled={uploading} onChange={onUpload} className="sr-only" />
           </label>
           <button type="button" aria-label="Close library" className={`${controlClass} cursor-pointer`} onClick={onClose}><X className="size-4" /></button>
         </div>

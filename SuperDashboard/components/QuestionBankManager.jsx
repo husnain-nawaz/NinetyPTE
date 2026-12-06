@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Video,
 } from 'lucide-react';
 import { findPracticeTaskMeta } from '../data/practiceTasksMeta';
 import { MediaLibraryDialog } from './MediaLibrary';
@@ -68,6 +69,7 @@ function createEmptyFormState() {
     audioMode: 'upload', // 'upload' | 'ai-agent'
     voiceAgent: 'female-uk',
     imageUrl: '',
+    videoUrl: '',
     mediaAssetId: null,
     mcqOptions: DEFAULT_MCQ.map((o) => ({ ...o })),
     reorderParagraphs: DEFAULT_REORDER.map((r) => ({ ...r })),
@@ -82,6 +84,51 @@ function createEmptyFormState() {
  * Super Admin practice question manager for adding, uploading audio/image,
  * editing, and deleting track-specific questions stored in `qAcad` and `qCore`.
  */
+const VISUAL_ATTACHMENTS = {
+  image: { field: 'imageUrl', type: 'Image', accept: 'image/*', icon: ImageIcon },
+  video: { field: 'videoUrl', type: 'Video', accept: 'video/mp4,video/webm,.mp4,.webm', icon: Video },
+};
+
+function VisualAttachment({ purpose, title, url, darkMode, inputClass, busy, uploading, onOpenLibrary, onUpload, onChange }) {
+  const { type, accept, icon: Icon } = VISUAL_ATTACHMENTS[purpose];
+  return (
+    <div className={`space-y-2.5 rounded-xl border p-3.5 ${darkMode ? 'border-zinc-800 bg-[#0d0f12]' : 'border-slate-200 bg-slate-50'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor={`qb-${purpose}-url`} className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-600 dark:text-cyan-400">
+          <Icon className="size-3.5" /> {title}
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={onOpenLibrary}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/10 disabled:opacity-50 dark:text-cyan-400">
+            <Library className="size-3.5" /> Choose from Library
+          </button>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-cyan-600">
+            <Upload className="size-3.5" /> {uploading ? 'Uploading...' : `Upload ${type}`}
+            <input type="file" accept={accept} className="sr-only" disabled={busy} onChange={onUpload} />
+          </label>
+        </div>
+      </div>
+      <input id={`qb-${purpose}-url`} type="text" value={url} maxLength={512}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={purpose === 'video' ? 'Library video URL or direct HTTPS video URL' : 'Uploaded image URL or direct image URL'}
+        className={inputClass} />
+      {url.trim() && (
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-zinc-700 dark:bg-[#14171c]">
+          {purpose === 'video' ? (
+            <video src={url} aria-label="Lecture video preview" controls playsInline preload="metadata" className="max-h-48 min-w-0 rounded bg-black" />
+          ) : (
+            <img src={url} alt="Question image preview" className="max-h-36 min-w-0 w-auto rounded bg-white object-contain" />
+          )}
+          <button type="button" onClick={() => onChange('')} aria-label={`Remove ${type.toLowerCase()}`}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-500 hover:bg-rose-50">
+            <Trash2 className="size-3.5" /> Remove
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function QuestionAudioPreview({ audioUrl }) {
   const [open, setOpen] = useState(false);
   return (
@@ -113,6 +160,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
   const publishToBoth = supportsBothTracks && (alreadyInBothTracks || form.publishToBoth);
+  const visualPurposes = taskMeta.supportsLectureVisuals ? ['image', 'video'] : taskMeta.supportsImage ? ['image'] : [];
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -141,11 +189,25 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     };
   }, [track, skill, taskSlug]);
 
+  const setVisualUrl = (purpose, url, mediaAssetId = null) => {
+    const { field } = VISUAL_ATTACHMENTS[purpose];
+    setForm((prev) => ({
+      ...prev,
+      [field]: url,
+      ...(purpose === 'image' && taskMeta.supportsImage ? { mediaAssetId } : {}),
+    }));
+  };
+
   const attachMedia = (item, purpose) => {
+    if (purpose === 'image' || purpose === 'video') {
+      setVisualUrl(purpose, item.fileUrl, item.id);
+      return;
+    }
     setForm((prev) => ({
       ...prev,
       mediaAssetId: item.id,
-      ...(purpose === 'image' ? { imageUrl: item.fileUrl } : { audioUrl: item.fileUrl, audioMode: 'upload' }),
+      audioUrl: item.fileUrl,
+      audioMode: 'upload',
     }));
   };
 
@@ -280,6 +342,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     }
 
     const spokenScript = (form.transcriptText || form.promptText || '').trim();
+    const lectureVideoUrl = taskMeta.supportsLectureVisuals ? form.videoUrl.trim() : '';
     if (taskMeta.supportsAudio) {
       if (form.audioMode === 'upload' && !form.audioUrl.trim()) {
         setErrorMessage('Please upload an audio file or switch to AI Voice Agent from Text.');
@@ -358,6 +421,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         mediaAssetId: resolvedMediaAssetId,
         audioUrl: resolvedAudioUrl || null,
         imageUrl: form.imageUrl.trim() || null,
+        videoUrl: lectureVideoUrl || null,
         modelAnswer: buildModelAnswerPayload(form.audioMode === 'ai-agent' ? form.voiceAgent : null),
         difficulty: form.difficulty || null,
         isPrediction: form.isPrediction,
@@ -400,6 +464,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       audioMode: ma.voiceAgent ? 'ai-agent' : 'upload',
       voiceAgent: ma.voiceAgent || 'female-uk',
       imageUrl: item.imageUrl || '',
+      videoUrl: item.videoUrl || '',
       mediaAssetId: item.mediaAssetId || null,
       mcqOptions: Array.isArray(ma.mcqOptions) && ma.mcqOptions.length
         ? ma.mcqOptions.map((o) => ({ ...o }))
@@ -750,66 +815,21 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </div>
         )}
 
-        {/* Image Upload / URL for Describe Image */}
-        {taskMeta.supportsImage && (
-          <div
-            className={`rounded-xl border p-3.5 space-y-2.5 ${
-              darkMode ? 'border-zinc-800 bg-[#0d0f12]' : 'border-slate-200 bg-slate-50'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-500">
-                <ImageIcon className="w-3.5 h-3.5" />
-                Chart / Visual Image
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={mediaBusy || saving}
-                  onClick={() => openMediaPicker('image')}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/10 disabled:opacity-50 dark:text-cyan-400"
-                >
-                  <Library className="size-3.5" /> Choose from Library
-                </button>
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{uploadingMedia ? 'Uploading...' : 'Upload Image'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    disabled={mediaBusy || saving}
-                    onChange={(e) => handleFileUpload(e, 'image')}
-                  />
-                </label>
-              </div>
-            </div>
-            <input
-              type="text"
-              value={form.imageUrl}
-              onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value, mediaAssetId: null }))}
-              placeholder="Uploaded image URL or paste direct image URL"
-              className={inputClass}
-            />
-            {form.imageUrl && (
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#14171c] p-2.5">
-                <img
-                  src={form.imageUrl}
-                  alt="Describe Image preview"
-                  className="max-h-36 w-auto rounded object-contain bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, imageUrl: '', mediaAssetId: null }))}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 text-rose-500 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Remove</span>
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        {visualPurposes.map((purpose) => (
+          <VisualAttachment
+            key={purpose}
+            purpose={purpose}
+            title={taskMeta.supportsLectureVisuals ? `Lecture ${VISUAL_ATTACHMENTS[purpose].type} (optional)` : 'Chart / Visual Image'}
+            url={form[VISUAL_ATTACHMENTS[purpose].field]}
+            darkMode={darkMode}
+            inputClass={inputClass}
+            busy={mediaBusy || saving}
+            uploading={uploadingMedia}
+            onOpenLibrary={() => openMediaPicker(purpose)}
+            onUpload={(event) => handleFileUpload(event, purpose)}
+            onChange={(value) => setVisualUrl(purpose, value)}
+          />
+        ))}
 
         {/* Task-Specific Structured Answer Keys */}
         {(taskMeta.editorMode === 'mcq-single' || taskMeta.editorMode === 'mcq-multi') && (
@@ -1050,6 +1070,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   )}
                   {item.audioUrl && (
                     <QuestionAudioPreview audioUrl={item.audioUrl} />
+                  )}
+                  {item.videoUrl && (
+                    <video src={item.videoUrl} aria-label={`${item.title} video`} controls playsInline preload="none" className="max-h-40 max-w-full rounded-lg bg-black" />
                   )}
                 </div>
 

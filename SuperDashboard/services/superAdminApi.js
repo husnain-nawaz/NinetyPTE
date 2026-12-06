@@ -61,17 +61,19 @@ export function fetchMediaLibrary({ signal, ...filters }) {
 const MIME_BY_EXTENSION = new Map(Object.entries({
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
   svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', mp3: 'audio/mpeg', wav: 'audio/wav',
-  webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac',
+  mp4: 'video/mp4', webm: 'video/webm', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac',
 }));
 
 export async function uploadLibraryFile(file, { purpose, transcriptText = '' } = {}) {
   const extension = file.name.toLowerCase().split('.').at(-1);
   const defaultMimeType = MIME_BY_EXTENSION.get(extension);
-  const mimeType = /^(image|audio)\//i.test(file.type) ? file.type.toLowerCase() : defaultMimeType;
-  if (!mimeType) throw new Error('Choose a supported image or audio file.');
-  const mediaPurpose = mimeType.startsWith('image/') ? 'image' : 'question_audio';
+  const mimeType = purpose === 'question_audio' && extension === 'webm'
+    ? 'audio/webm'
+    : /^(image|audio|video)\//i.test(file.type) ? file.type.toLowerCase() : defaultMimeType;
+  if (!mimeType) throw new Error('Choose a supported image, audio or video file.');
+  const mediaPurpose = mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'question_audio';
   if (purpose && mediaPurpose !== purpose) {
-    throw new Error(purpose === 'image' ? 'Choose an image file.' : 'Choose an audio file.');
+    throw new Error('Choose a file that matches the selected media type.');
   }
   if (file.size > 8 * 1024 * 1024) throw new Error('The file exceeds the 8 MB limit.');
   const dataBase64 = await fileToDataUrl(file);

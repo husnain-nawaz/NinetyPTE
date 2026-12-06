@@ -54,7 +54,7 @@ export function ensureMediaLibrarySchema() {
   return librarySchemaReady;
 }
 
-const LIBRARY_SCOPE = "owner_user_id = ? AND purpose IN ('image', 'question_audio') AND file_url LIKE '/api/media/file/%'";
+const LIBRARY_SCOPE = "owner_user_id = ? AND purpose IN ('image', 'question_audio', 'video') AND file_url LIKE '/api/media/file/%'";
 const LIBRARY_SORTS = new Map([
   ['newest', 'created_at DESC, id DESC'],
   ['oldest', 'created_at ASC, id ASC'],

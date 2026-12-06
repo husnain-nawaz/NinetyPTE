@@ -16,6 +16,17 @@ function validateTrack(track) {
   return track === 'academic' || track === 'core';
 }
 
+function isLectureVideoUrl(value) {
+  if (typeof value !== 'string' || value.length > 512) return false;
+  if (/^\/api\/media\/file\/[a-z0-9_-]{6,96}$/i.test(value)) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 function getQuestionUpdateScope({ params, query }) {
   const { track } = params;
   const { skill, taskType } = query;
@@ -102,12 +113,16 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (!validateTrack(track)) {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
-  const { skill, taskSlug, title, publishToBoth } = req.body || {};
+  const { skill, taskSlug, title, publishToBoth, videoUrl } = req.body || {};
   if (!skill || !taskSlug || !title) {
     return sendError(res, 'skill, taskSlug, and title are required.', 400);
   }
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
+  }
+  if (videoUrl != null && videoUrl !== '' &&
+      (skill !== 'speaking' || taskSlug !== 'retell-lecture' || !isLectureVideoUrl(videoUrl))) {
+    return sendError(res, 'Re-tell Lecture video must be a library video or a direct HTTPS video URL.', 400);
   }
   await ensureQuestionBankTables();
   const { changes, ...saved } = publishToBoth === true
