@@ -1,8 +1,9 @@
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { Slice } from '@tiptap/pm/model';
 import StarterKit from '@tiptap/starter-kit';
-import { Bold, Heading2, Heading3, Italic, List, ListOrdered, Underline } from 'lucide-react';
+import { Bold, GripVertical, Heading2, Heading3, Italic, List, ListOrdered, Underline } from 'lucide-react';
 import { passagePlainText, plainPassageDocument } from '../../../backend/modules/question-bank/questionPassage.js';
+import { BLANK_DRAG_TYPE, blankNode, loadPassageBlanks, PassageBlank, serializePassageBlanks } from './passageBlankEditor';
 
 const extensions = [StarterKit.configure({
   blockquote: false,
@@ -13,6 +14,7 @@ const extensions = [StarterKit.configure({
   link: false,
   trailingNode: false,
 })];
+const blankExtensions = [...extensions, PassageBlank];
 
 const tools = [
   { label: 'Bold', icon: Bold, type: 'bold', apply: (chain) => chain.toggleBold() },
@@ -24,13 +26,25 @@ const tools = [
   { label: 'Numbered list', icon: ListOrdered, type: 'orderedList', apply: (chain) => chain.toggleOrderedList() },
 ];
 
-export default function QuestionPassageEditor({ id, text, document, onChange, blankMarker }) {
+export default function QuestionPassageEditor({ id, text, document, onChange, nextBlankId }) {
   const editor = useEditor({
-    extensions,
+    extensions: nextBlankId ? blankExtensions : extensions,
     content: document || plainPassageDocument(text),
+    onBeforeCreate: ({ editor }) => {
+      if (nextBlankId) loadPassageBlanks(editor);
+    },
     enableInputRules: false,
     enablePasteRules: false,
     editorProps: {
+      handleDrop(view, event) {
+        if (!nextBlankId || event.dataTransfer?.getData(BLANK_DRAG_TYPE) !== id) return false;
+        const target = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (!target || !view.state.doc.resolve(target.pos).parent.inlineContent) return true;
+        const { from, to } = view.state.selection;
+        const position = target.pos >= from && target.pos <= to ? { from, to } : target.pos;
+        editor.chain().focus().insertContentAt(position, blankNode(nextBlankId)).run();
+        return true;
+      },
       clipboardTextParser(text, context) {
         const passage = context.doc.type.schema.nodeFromJSON(plainPassageDocument(text));
         return Slice.maxOpen(passage.content);
@@ -44,7 +58,8 @@ export default function QuestionPassageEditor({ id, text, document, onChange, bl
       },
     },
     onUpdate: ({ editor }) => {
-      const updatedDocument = editor.getJSON();
+      const json = editor.getJSON();
+      const updatedDocument = nextBlankId ? serializePassageBlanks(json) : json;
       onChange(passagePlainText(updatedDocument), updatedDocument);
     },
   });
@@ -71,12 +86,17 @@ export default function QuestionPassageEditor({ id, text, document, onChange, bl
             <Icon aria-hidden="true" className="size-4" />
           </button>
         ))}
-        {blankMarker && (
-          <button type="button" disabled={!editor}
-            onMouseDown={event => event.preventDefault()}
-            onClick={() => editor?.chain().focus().insertContent(blankMarker).run()}
-            className="ml-2 rounded-md border border-cyan-600 px-3 text-xs font-bold text-cyan-700 hover:bg-cyan-50 dark:text-cyan-300">
-            Insert blank
+        {nextBlankId && (
+          <button type="button" disabled={!editor} draggable={Boolean(editor)}
+            onDragStart={event => {
+              event.dataTransfer.setData(BLANK_DRAG_TYPE, id);
+              event.dataTransfer.effectAllowed = 'copy';
+            }}
+            onClick={() => editor?.chain().focus().insertContent(blankNode(nextBlankId)).run()}
+            title="Drag into the passage or click to insert at the cursor"
+            className="ml-2 inline-flex cursor-grab items-center gap-1 rounded-md border border-cyan-600 px-2.5 text-xs font-bold text-cyan-700 hover:bg-cyan-50 active:cursor-grabbing dark:text-cyan-300">
+            <GripVertical aria-hidden="true" className="size-4" />
+            Blank
           </button>
         )}
       </div>

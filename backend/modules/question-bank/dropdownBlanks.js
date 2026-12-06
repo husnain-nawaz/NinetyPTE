@@ -34,8 +34,8 @@ export function readDropdownQuestion(text = '', model = {}) {
 export function dropdownQuestionError(text, blanks) {
   const ids = passageBlankIds(text);
   if (!ids.length) return 'Insert at least one blank in the passage.';
-  if (/\[\[|\]\]/.test(text.replace(/\[\[[1-9]\d*\]\]/g, ''))) return 'Use an Insert blank marker for each dropdown.';
-  if (new Set(ids).size !== ids.length) return 'Each blank marker must appear only once in the passage.';
+  if (/\[\[|\]\]/.test(text.replace(/\[\[[1-9]\d*\]\]/g, ''))) return 'Use the Blank control to add each dropdown.';
+  if (new Set(ids).size !== ids.length) return 'Each blank can appear only once in the passage.';
   if (!Array.isArray(blanks) || blanks.length !== ids.length) return 'Provide choices for every blank in the passage.';
   for (const [index, id] of ids.entries()) {
     const blank = blanks[index];

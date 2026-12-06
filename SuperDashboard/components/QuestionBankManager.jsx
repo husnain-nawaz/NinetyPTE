@@ -818,7 +818,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               {isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
             </label>
             {isDropdown && <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">
-              Place the cursor in the passage or select a word, then click Insert blank. Delete its marker to remove a blank.
+              Drag Blank between words or onto selected text to replace it. Drag a blank to move it, or select it and press Delete to remove it. Click Blank to insert it at the cursor.
             </p>}
             <Suspense fallback={<div role="status" className="min-h-52 rounded-xl border border-slate-200 p-4 text-sm dark:border-zinc-700">Loading passage editor…</div>}>
               <QuestionPassageEditor
@@ -826,7 +826,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 id="qb-question-passage"
                 text={form.promptText}
                 document={form.promptDocument}
-                blankMarker={isDropdown ? `[[${nextBlankId}]]` : undefined}
+                nextBlankId={isDropdown ? String(nextBlankId) : undefined}
                 onChange={(promptText, promptDocument) => setForm((prev) => ({ ...prev, promptText, promptDocument }))}
               />
             </Suspense>
@@ -1339,7 +1339,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   </div>
                   {item.promptText && (
                     <p className={`text-xs line-clamp-2 ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
-                      {item.promptText}
+                      {isDropdown ? item.promptText.replace(/\[\[([1-9]\d*)\]\]/g, '(Blank $1)') : item.promptText}
                     </p>
                   )}
                   {Array.isArray(item.modelAnswer?.acceptedAnswers) && item.modelAnswer.acceptedAnswers.length > 0 && (
