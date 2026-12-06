@@ -200,13 +200,13 @@ export default function AudioWaveformPlayer({
       seek.value = String(seconds);
       seek.style.setProperty('--volume', `${fraction * 100}%`);
     }
-    progressRef.current?.(fraction, effectiveTotalDuration, rate);
+    progressRef.current?.(fraction, Math.max(0.05, effectiveTotalDuration), rate);
   }, [effectiveTotalDuration]);
 
   const syncPlayhead = useCallback(audio => {
     if (scrubRef.current) return;
-    const moving = !audio.paused && !audio.seeking && audio.readyState >= 3;
-    displayPosition(audio.ended && !compact ? 0 : audio.currentTime, moving ? audio.playbackRate : 0);
+    const moving = !audio.paused && !audio.seeking && audio.readyState >= 2;
+    displayPosition(audio.ended && !compact ? 0 : audio.currentTime, moving ? (audio.playbackRate || 1) : 0);
   }, [compact, displayPosition]);
 
   const timedSeconds = timedPlayback?.seconds;
@@ -266,20 +266,20 @@ export default function AudioWaveformPlayer({
     };
   }, [audioRef]);
 
-  // Follow the media clock on every frame while rendering the time label only once per second.
+  // Follow the media clock on every animation frame for smooth 60fps progress in both waveform and compact players.
   useEffect(() => {
-    if (!compact || !playing || !hasPlayableFile) return;
+    if (!playing || !hasPlayableFile) return;
     const audio = audioRef.current;
     if (!audio) return;
     let frame;
     const tick = () => {
       if (audio.paused || audio.ended) return;
-      if (!audio.seeking && !scrubRef.current) displayPosition(audio.currentTime);
+      if (!audio.seeking && !scrubRef.current) syncPlayhead(audio);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [audioRef, compact, displayPosition, hasPlayableFile, playing]);
+  }, [audioRef, hasPlayableFile, playing, syncPlayhead]);
 
   // Legacy previews have no media clock. File playback follows native media events.
   useEffect(() => {
@@ -470,12 +470,7 @@ export default function AudioWaveformPlayer({
             const el = event.currentTarget;
             if (scrubRef.current) return;
             if (!el.paused && el.currentTime >= limit) el.pause();
-            const seconds = Math.min(el.currentTime, effectiveTotalDuration);
-            if (compact) displayPosition(seconds);
-            else {
-              positionRef.current = seconds;
-              setCurrentTime(Math.floor(seconds));
-            }
+            syncPlayhead(el);
           }}
           onPlaying={event => syncPlayhead(event.currentTarget)}
           onWaiting={event => !scrubRef.current && displayPosition(event.currentTarget.currentTime)}
