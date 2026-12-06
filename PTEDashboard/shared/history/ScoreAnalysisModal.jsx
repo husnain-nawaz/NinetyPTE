@@ -13,7 +13,7 @@ import {
   speakScoreWord,
   stopPronunciation,
 } from '../../practice-arena/services/pronunciation';
-import QuestionScriptButton from '../QuestionScriptButton';
+import QuestionScriptPanel, { QuestionScriptButton } from '../QuestionScriptPanel';
 import AudioWaveformPlayer from './AudioWaveformPlayer';
 
 function ScoreRingCard({ label, score, max = 90, accentClass, ringColor, wideLabel }) {
@@ -122,6 +122,8 @@ function CollapsibleTealSection({ title, defaultOpen = false, rightIcon = null, 
 function LectureQuestionDetails({ audioUrl, imageUrl, videoUrl, questionText, title }) {
   const audioRef = useRef(null);
   const videoRef = useRef(null);
+  const scriptPanelId = useId();
+  const [showScript, setShowScript] = useState(false);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -164,7 +166,14 @@ function LectureQuestionDetails({ audioUrl, imageUrl, videoUrl, questionText, ti
           className="mx-auto max-h-80 max-w-full rounded-lg object-contain"
         />
       )}
-      {questionText && <QuestionScriptButton script={questionText} />}
+      {questionText && (
+        <QuestionScriptButton
+          expanded={showScript}
+          panelId={scriptPanelId}
+          onToggle={() => setShowScript((previous) => !previous)}
+        />
+      )}
+      {questionText && showScript && <QuestionScriptPanel id={scriptPanelId} script={questionText} />}
     </div>
   );
 }

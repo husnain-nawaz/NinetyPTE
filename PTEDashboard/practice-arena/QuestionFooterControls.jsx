@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -8,7 +8,7 @@ import {
   Shuffle,
   Sparkles,
 } from 'lucide-react';
-import QuestionScriptButton from '../shared/QuestionScriptButton';
+import QuestionScriptPanel, { QuestionScriptButton } from '../shared/QuestionScriptPanel';
 
 const DIFFICULTY_OPTIONS = [
   { id: 'Easy', activeClass: 'border-emerald-300 bg-emerald-50 text-emerald-700', dotClass: 'bg-emerald-500' },
@@ -42,6 +42,7 @@ export default function QuestionFooterControls({
   totalCount,
   onJumpToIndex,
 }) {
+  const scriptPanelId = useId();
   const [jumpMenuOpen, setJumpMenuOpen] = useState(false);
   const [headsetHelpOpen, setHeadsetHelpOpen] = useState(false);
   const [sampleOpen, setSampleOpen] = useState(false);
@@ -139,7 +140,9 @@ export default function QuestionFooterControls({
               Answer
             </button>
           )}
-          {scriptText !== undefined && <QuestionScriptButton script={scriptText} />}
+          {scriptText !== undefined && (
+            <QuestionScriptButton expanded={showAnswer} panelId={scriptPanelId} onToggle={onToggleAnswer} />
+          )}
           <button
             type="button"
             onClick={onOpenTranslate}
@@ -227,6 +230,8 @@ export default function QuestionFooterControls({
           </button>
         </div>
       </div>
+
+      {showAnswer && scriptText !== undefined && <QuestionScriptPanel id={scriptPanelId} script={scriptText} />}
 
       {showAnswer && answerText && (
         <section id="practice-answer" aria-labelledby="practice-answer-title" className="rounded-2xl bg-white text-slate-900">
