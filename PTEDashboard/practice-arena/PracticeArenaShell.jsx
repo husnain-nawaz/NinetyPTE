@@ -859,7 +859,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       {dictionaryWord !== null && activeQuestion && (
         <DictionaryModal
           initialWord={dictionaryWord}
-          promptText={(taskMeta.skill === 'speaking' && activeQuestion.transcriptText) || activeQuestion.contentSnippet || taskMeta.promptText}
+          passage={resolveQuestionScript(
+            activeQuestion,
+            (taskMeta.skill === 'speaking' && activeQuestion.transcriptText) || activeQuestion.contentSnippet || taskMeta.promptText
+          )}
           onClose={() => setDictionaryWord(null)}
           onAddToVocabBank={(word) => {
             setBannerToast(`"${word}" saved to Vocab-Bank!`);

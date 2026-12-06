@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
+import QuestionPassage from '../shared/QuestionPassage';
 
 const NOISE_SCOPES = [
   {
@@ -537,14 +538,42 @@ export function ExamCentreNoiseModal({
   );
 }
 
-/**
- * Interactive Dictionary modal supporting passage word clicks and full Definitions / Examples
- * card view with "Go Back" and "Add To Vocab-Bank" persistence.
- */
-export function DictionaryModal({ promptText, initialWord = '', onClose, onAddToVocabBank, nativeDialog = false }) {
+export function DictionaryPassage({ passage, onLookupWord, className, emptyMessage }) {
+  const { text, document } = passage || {};
+  if (!text && !document) return <p className={className}>{emptyMessage}</p>;
+
+  return (
+    <QuestionPassage
+      text={text}
+      document={document}
+      className={className}
+      renderText={(value) => value.split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) => (
+        index % 2 ? (
+          <button
+            key={index}
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`Look up ${part}`}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              onLookupWord(part.replaceAll('\u2019', "'"));
+            }}
+            className="cursor-pointer rounded-sm hover:bg-teal-50 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:hover:bg-teal-950 dark:hover:text-teal-200"
+          >
+            {part}
+          </button>
+        ) : part
+      ))}
+    />
+  );
+}
+
+export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVocabBank, nativeDialog = false }) {
   const [selectedWord, setSelectedWord] = useState(initialWord);
   const [addedToBank, setAddedToBank] = useState(false);
   const dialogRef = useRef(null);
+  const passageScrollRef = useRef(null);
+  const passageScrollTop = useRef(0);
 
   useLayoutEffect(() => {
     if (!nativeDialog || !selectedWord) return;
@@ -552,7 +581,11 @@ export function DictionaryModal({ promptText, initialWord = '', onClose, onAddTo
     if (dialog && !dialog.open) dialog.showModal();
   }, [nativeDialog, selectedWord]);
 
-  const cleanLookup = (token) => token.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, '');
+  useLayoutEffect(() => {
+    if (!selectedWord && passageScrollRef.current) {
+      passageScrollRef.current.scrollTop = passageScrollTop.current;
+    }
+  }, [selectedWord]);
 
   const key = selectedWord.toLowerCase();
   const localEntry = Object.hasOwn(MINI_DICTIONARY_DETAILS, key) ? MINI_DICTIONARY_DETAILS[key] : null;
@@ -688,49 +721,48 @@ export function DictionaryModal({ promptText, initialWord = '', onClose, onAddTo
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-2 backdrop-blur-xs sm:p-5"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl space-y-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Dictionary"
+        className="flex max-h-[calc(100dvh_-_1rem)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh_-_2.5rem)] dark:bg-[#181c23]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-lg font-extrabold text-[#5ee1d9]">Dictionary</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Dictionary modal"
-            className="w-6 h-6 rounded-full bg-[#5ee1d9] hover:bg-[#3cc9c0] text-white flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5 stroke-[2.5]" />
-          </button>
+        <div className="shrink-0 space-y-1 border-b border-slate-200 px-5 py-4 sm:px-7 dark:border-zinc-700">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-lg font-extrabold text-teal-700 dark:text-teal-200">Dictionary</h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Dictionary modal"
+              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-teal-700 hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-teal-950"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-zinc-300">Click a word to look it up.</p>
         </div>
 
-        <p className="text-xs font-extrabold text-slate-800">Click word to check dictionary</p>
-
-        <div className="text-xs sm:text-[13px] leading-7 text-slate-700 flex flex-wrap gap-x-1">
-          {String(promptText || '')
-            .split(/\s+/)
-            .filter(Boolean)
-            .map((token, idx) => {
-              const cleaned = cleanLookup(token);
-              return (
-                <button
-                  key={`${idx}-${token}`}
-                  type="button"
-                  onClick={() => {
-                    if (cleaned) {
-                      setSelectedWord(cleaned);
-                      speakWord(cleaned);
-                    }
-                  }}
-                  className="rounded px-1 hover:bg-[#e2f9f7] hover:text-[#1db3a8] transition cursor-pointer"
-                >
-                  {token}
-                </button>
-              );
-            })}
+        <div
+          ref={passageScrollRef}
+          tabIndex={0}
+          role="region"
+          aria-label="Question passage"
+          className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4 sm:px-7 sm:py-5"
+        >
+          <DictionaryPassage
+            passage={passage}
+            emptyMessage="No passage has been saved for this question."
+            className="text-left text-base leading-7 text-slate-700 sm:leading-8 dark:text-zinc-200"
+            onLookupWord={(word) => {
+              passageScrollTop.current = passageScrollRef.current?.scrollTop || 0;
+              setSelectedWord(word);
+              speakWord(word);
+            }}
+          />
         </div>
       </div>
     </div>

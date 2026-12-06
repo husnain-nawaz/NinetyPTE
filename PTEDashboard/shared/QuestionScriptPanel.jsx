@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { DictionaryModal } from '../practice-arena/ToolbarFeatureModals';
-import QuestionPassage from './QuestionPassage';
+import { DictionaryModal, DictionaryPassage } from '../practice-arena/ToolbarFeatureModals';
 
 export function resolveQuestionScript(question, fallback, scoredPassage) {
   const { contentSnippet, promptDocument, transcriptText } = question;
@@ -45,27 +44,11 @@ export default function QuestionScriptPanel({ id, script }) {
       >
         Script
       </h2>
-      <QuestionPassage
-        text={script.text}
-        document={script.document}
+      <DictionaryPassage
+        passage={script}
+        onLookupWord={setDictionaryWord}
+        emptyMessage="No script has been saved for this question."
         className="px-5 py-4 text-base leading-7 text-slate-700 sm:px-6 sm:leading-8 dark:text-zinc-200"
-        renderText={(text) => text ? text.split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) => (
-          index % 2 ? (
-            <button
-              key={index}
-              type="button"
-              aria-haspopup="dialog"
-              aria-label={`Look up ${part}`}
-              onClick={(event) => {
-                event.currentTarget.focus({ preventScroll: true });
-                setDictionaryWord(part.replaceAll('\u2019', "'"));
-              }}
-              className="cursor-pointer rounded-sm hover:bg-teal-50 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:hover:bg-teal-950 dark:hover:text-teal-200"
-            >
-              {part}
-            </button>
-          ) : part
-        )) : 'No script has been saved for this question.'}
       />
       {dictionaryWord && (
         <DictionaryModal nativeDialog initialWord={dictionaryWord} onClose={() => setDictionaryWord('')} />
