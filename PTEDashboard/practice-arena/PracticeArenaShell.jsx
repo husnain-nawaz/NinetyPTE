@@ -10,7 +10,7 @@ import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
-import { isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
+import { isMcqTask, isReadingMultipleAnswer } from '../../backend/modules/question-bank/mcqOptions.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
 import TaskResponseInputs from './TaskResponseInputs';
@@ -92,7 +92,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isWriteEssay = taskMeta.slug === 'write-essay';
   const isMcq = isMcqTask(taskMeta.slug);
   const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks || isMcq;
-  const hasPassageStatus = isWriteEssay || taskMeta.hasDropdownBlanks;
+  const hasPassageStatus = isWriteEssay || taskMeta.hasDropdownBlanks || isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);

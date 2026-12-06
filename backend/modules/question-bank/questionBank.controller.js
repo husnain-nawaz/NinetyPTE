@@ -11,7 +11,7 @@ import {
 } from './questionBank.model.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
-import { isMcqTask, mcqOptionsError } from './mcqOptions.js';
+import { isMcqTask, isReadingMultipleAnswer, mcqOptionsError } from './mcqOptions.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from './essaySamples.js';
 import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
@@ -129,6 +129,13 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (['reading', 'listening'].includes(skill) && isMcqTask(taskSlug)) {
     const issue = mcqOptionsError(req.body.modelAnswer?.mcqOptions, taskSlug !== 'multiple-choice-multiple');
     if (issue) return sendError(res, issue, 400);
+    if (isReadingMultipleAnswer(skill, taskSlug) && Object.hasOwn(req.body.modelAnswer, 'stem')) {
+      const { stem } = req.body.modelAnswer;
+      if (typeof stem !== 'string' || !stem.trim()) {
+        return sendError(res, 'Enter the question students will answer below the passage.', 400);
+      }
+      req.body.modelAnswer.stem = stem.trim();
+    }
   }
   if (skill === 'reading' && taskSlug === DROPDOWN_TASK) {
     const doc = normalizePassageDocument(req.body.promptDocument);

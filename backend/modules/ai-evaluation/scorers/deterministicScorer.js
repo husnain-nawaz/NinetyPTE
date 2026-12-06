@@ -272,6 +272,7 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
         durationSeconds: Number.isFinite(response.durationSeconds) ? Math.max(0, Math.round(response.durationSeconds)) : null,
         mcqReview: {
           questionText: promptText,
+          stem: modelAnswer.stem,
           options: options.map(({ id, label }) => ({ id, label })),
           correctIds,
           selectedIds,

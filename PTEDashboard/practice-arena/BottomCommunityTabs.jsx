@@ -123,11 +123,12 @@ function ScoreIdentity({ name, timestamp, avatar }) {
 }
 
 function ScoreButtons({ item, skill, isMcq, onOpen }) {
+  const marks = item.mcqReview;
   return (
     <div className="flex shrink-0 items-center gap-2">
       <span className="flex items-center gap-3 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-4 font-semibold text-[#269fa5]">
         <span className="grid size-8 place-items-center rounded-full bg-[#58cacc] text-white">{skill[0].toUpperCase()}</span>
-        {item.score}/90
+        {marks ? `${marks.score}/${marks.max}` : `${item.score}/90`}
       </span>
       <button type="button" onClick={onOpen}
         className="flex items-center gap-2 rounded-full bg-[#ed945d] py-1 pl-1 pr-3 text-sm font-semibold text-white hover:bg-[#d88149]">
@@ -177,6 +178,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
         choiceReview: {
           ...scoreItem.mcqReview,
           questionText: scoreItem.mcqReview?.questionText ?? questionText,
+          stem: scoreItem.mcqReview ? scoreItem.mcqReview.stem : activeQuestion.modelAnswer?.stem,
           options: scoreItem.mcqReview?.options ?? activeQuestion.modelAnswer?.mcqOptions ?? [],
           durationSeconds: scoreItem.mcqDurationSeconds,
         },

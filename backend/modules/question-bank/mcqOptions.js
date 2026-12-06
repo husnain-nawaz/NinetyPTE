@@ -5,6 +5,10 @@ export function isMcqTask(taskSlug) {
   return MCQ_TASKS.has(taskSlug);
 }
 
+export function isReadingMultipleAnswer(skill, taskSlug) {
+  return skill === 'reading' && taskSlug === 'multiple-choice-multiple';
+}
+
 export function mcqOptionsError(options, singleChoice) {
   if (!Array.isArray(options) || options.length < 2 || options.length > MCQ_OPTION_IDS.length) {
     return `Enter between 2 and ${MCQ_OPTION_IDS.length} answer options.`;

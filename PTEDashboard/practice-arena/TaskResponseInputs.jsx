@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Lock } from 'lucide-react';
+import { isReadingMultipleAnswer } from '../../backend/modules/question-bank/mcqOptions.js';
 import QuestionPassage from '../shared/QuestionPassage';
 import { formatMMSS } from '../shared/formatMMSS';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import ResizableWritingBox from './ResizableWritingBox';
 import DropdownBlankPassage from './DropdownBlankPassage';
+import MultipleChoiceOptions from './MultipleChoiceOptions';
 import {
   loadProfileVolumePct,
   resolveQuestionPromptAudioUrl,
@@ -58,6 +60,9 @@ export default function TaskResponseInputs({
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
   const isWriting = taskMeta.skill === 'writing';
   const isWriteEssay = taskMeta.slug === 'write-essay';
+  const readingMultipleAnswer = isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
+  const showReadingStatus = taskMeta.hasDropdownBlanks || readingMultipleAnswer;
+  const resizePassage = isWriting || showReadingStatus;
   const promptId = useId();
   const responseId = useId();
   const editorRef = useRef(null);
@@ -129,7 +134,7 @@ export default function TaskResponseInputs({
     <QuestionPassage
       text={activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
       document={activeQuestion.promptDocument}
-      className={isWriting ? undefined : bodyTextClass}
+      className={resizePassage ? undefined : bodyTextClass}
     />
   );
   const responseEditor = (
@@ -152,7 +157,7 @@ export default function TaskResponseInputs({
   );
 
   return (
-    <div className={isWriting || taskMeta.hasDropdownBlanks ? 'space-y-3.5' : cardShellClass}>
+    <div className={resizePassage ? 'space-y-3.5' : cardShellClass}>
       {!isQuestionReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
           <Lock className="size-4 shrink-0" />
@@ -171,18 +176,18 @@ export default function TaskResponseInputs({
         />
       )}
 
-      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${isWriting ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-      {(isWriteEssay || taskMeta.hasDropdownBlanks) && (
+      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${isWriting || readingMultipleAnswer ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+      {(isWriteEssay || showReadingStatus) && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
           <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={isWriteEssay ? 1200 : undefined} />
           <div className="flex flex-wrap items-center gap-2">
             <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
-            {taskMeta.hasDropdownBlanks && activeQuestion.prediction && <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-xs text-teal-700">Prediction</span>}
-            {taskMeta.hasDropdownBlanks && practicedCount > 0 && <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-xs text-green-700">Practiced ({practicedCount})</span>}
+            {showReadingStatus && activeQuestion.prediction && <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-xs text-teal-700">Prediction</span>}
+            {showReadingStatus && practicedCount > 0 && <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-xs text-green-700">Practiced ({practicedCount})</span>}
           </div>
         </div>
       )}
-      {(!taskMeta.hasAudioPrompt || showAnswer) && (isWriting || taskMeta.hasDropdownBlanks ? (
+      {(!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
@@ -201,48 +206,14 @@ export default function TaskResponseInputs({
       ) : questionPassage)}
 
       {taskMeta.hasDropdownBlanks ? null : Array.isArray(effectiveMcqOptions) ? (
-        <div className="space-y-2.5">
-          {effectiveMcqOptions.map((opt) => {
-            const checked = selectedChoices.includes(opt.id);
-            const highlightCorrect = showAnswer && opt.correct;
-            return (
-              <label
-                key={opt.id}
-                className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm cursor-pointer transition ${
-                  highlightCorrect
-                    ? 'border-emerald-400 bg-emerald-50/70 text-emerald-900'
-                    : checked
-                    ? darkMode
-                      ? 'border-[#00b4c6] bg-cyan-950/60 text-white'
-                      : 'border-[#00b4c6] bg-cyan-50/50 text-slate-900'
-                    : darkMode
-                    ? 'border-zinc-600 bg-[#1f1f1f] hover:border-zinc-400 text-zinc-200'
-                    : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                }`}
-              >
-                <input
-                  type={taskMeta.singleChoice ? 'radio' : 'checkbox'}
-                  name={taskMeta.singleChoice ? 'mcq-single-choice' : undefined}
-                  checked={checked}
-                  onChange={() =>
-                    onChangeSelectedChoices((prev) =>
-                      taskMeta.singleChoice
-                        ? [opt.id]
-                        : prev.includes(opt.id)
-                        ? prev.filter((item) => item !== opt.id)
-                        : [...prev, opt.id]
-                    )
-                  }
-                  className="mt-0.5 rounded border-slate-300 text-[#00b4c6] focus:ring-[#00b4c6]"
-                />
-                <span>
-                  <strong className="mr-1.5">{opt.id}.</strong>
-                  {opt.label}
-                </span>
-              </label>
-            );
-          })}
-        </div>
+        <MultipleChoiceOptions
+          stem={customAnswer.stem || (readingMultipleAnswer ? 'Select all correct answers' : '')}
+          options={effectiveMcqOptions}
+          singleChoice={taskMeta.singleChoice}
+          selected={selectedChoices}
+          onChange={onChangeSelectedChoices}
+          showAnswer={showAnswer}
+        />
       ) : Array.isArray(taskMeta.reorderParagraphs) ? (
         <div className="space-y-2.5">
           {(showAnswer
