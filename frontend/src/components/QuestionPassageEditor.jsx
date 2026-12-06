@@ -24,7 +24,7 @@ const tools = [
   { label: 'Numbered list', icon: ListOrdered, type: 'orderedList', apply: (chain) => chain.toggleOrderedList() },
 ];
 
-export default function QuestionPassageEditor({ id, text, document, onChange }) {
+export default function QuestionPassageEditor({ id, text, document, onChange, blankMarker }) {
   const editor = useEditor({
     extensions,
     content: document || plainPassageDocument(text),
@@ -71,6 +71,14 @@ export default function QuestionPassageEditor({ id, text, document, onChange }) 
             <Icon aria-hidden="true" className="size-4" />
           </button>
         ))}
+        {blankMarker && (
+          <button type="button" disabled={!editor}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => editor?.chain().focus().insertContent(blankMarker).run()}
+            className="ml-2 rounded-md border border-cyan-600 px-3 text-xs font-bold text-cyan-700 hover:bg-cyan-50 dark:text-cyan-300">
+            Insert blank
+          </button>
+        )}
       </div>
       <div className="relative">
         {!text && (

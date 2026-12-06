@@ -3,6 +3,17 @@
 @source "../../SuperDashboard";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@supports (appearance: base-select) {
+  .reading-blank-select, .reading-blank-select::picker(select) { appearance: base-select; }
+  .reading-blank-select::picker-icon { display: none; }
+  .reading-blank-select:open + svg { rotate: 180deg; }
+  .reading-blank-select::picker(select) {
+    @apply rounded-md border border-slate-200 bg-white p-1 text-slate-800 shadow-lg dark:border-zinc-700 dark:bg-zinc-800 dark:text-white;
+  }
+  .reading-blank-select option:not([hidden]) { @apply cursor-pointer rounded-sm px-3 py-2 text-left; }
+  .reading-blank-select option:is(:hover, :focus-visible, :checked) { @apply bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-200; }
+}
+
 @layer base {
   body {
     @apply bg-slate-50 text-slate-900 antialiased font-sans;

@@ -1,4 +1,5 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { formatMMSS } from '../../shared/formatMMSS';
 import { toFriendlyUserError } from './userFacingError';
 
 async function authFetchJson(url, options = {}) {
@@ -88,9 +89,7 @@ export function mapStoredEvaluations(rawRows = []) {
     const ts = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')} ${dt.toLocaleDateString('en-GB')}`;
     const overall = Math.round(Number(ev.overallScore) || 0);
     const durSec = Number(ev.breakdown?.durationSeconds) || 0;
-    const durLabel = durSec > 0
-      ? `00:${String(Math.min(59, Math.max(1, Math.round(durSec)))).padStart(2, '0')}`
-      : '00:10';
+    const durLabel = durSec > 0 || ev.breakdown?.dropdownReview ? formatMMSS(Math.round(durSec)) : '00:10';
 
     return {
       id: `eval-${ev.id}`,
@@ -109,6 +108,7 @@ export function mapStoredEvaluations(rawRows = []) {
       vocabulary: ev.vocabularyScore,
       writing: ev.breakdown?.writing,
       writtenSummary: ev.breakdown?.writtenSummary,
+      dropdownReview: ev.breakdown?.dropdownReview,
       feedbackSummary: ev.feedbackSummary || '',
       modelVersion: ev.modelVersion,
       detectedTranscript: ev.breakdown?.detectedTranscript || null,

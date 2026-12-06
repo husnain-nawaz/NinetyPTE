@@ -49,9 +49,9 @@ export default function QuestionToolbarHeader({
   const activeColorMeta = BOOKMARK_COLORS.find((c) => c.id === activeQuestion.bookmarkColor);
 
   return (
-    <div className="space-y-3.5 relative">
+    <div className="space-y-3.5 relative" style={{ '--task-accent': taskMeta.badgeColor }}>
       {/* Row 1: Task Title + 4 Utility Icon Buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--task-accent) pb-3">
         <div className="flex items-center gap-3">
           <span
             className="w-9 h-9 rounded-full text-white text-xs font-extrabold flex items-center justify-center shadow-2xs shrink-0"
@@ -59,7 +59,7 @@ export default function QuestionToolbarHeader({
           >
             {taskMeta.code}
           </span>
-          <h1 className="text-base sm:text-lg font-extrabold text-slate-900">
+          <h1 className="text-base sm:text-lg font-extrabold text-[color-mix(in_srgb,var(--task-accent),#15334b_35%)]">
             {taskMeta.title}
           </h1>
         </div>
@@ -69,7 +69,7 @@ export default function QuestionToolbarHeader({
             to={analyticsPath}
             title="Performance Analytics"
             aria-label="Open performance analytics"
-            className="w-8 h-8 rounded-full bg-[#e8913a] hover:bg-[#d87c24] text-white flex items-center justify-center transition shadow-2xs"
+            className="w-8 h-8 rounded-full bg-(--task-accent) hover:brightness-90 text-white flex items-center justify-center transition shadow-2xs"
           >
             <BarChart2 className="w-4 h-4" />
           </Link>
@@ -77,7 +77,7 @@ export default function QuestionToolbarHeader({
             to={historyPath}
             title="Practice History"
             aria-label="Open practice history"
-            className="w-8 h-8 rounded-full bg-[#e8913a] hover:bg-[#d87c24] text-white flex items-center justify-center transition shadow-2xs"
+            className="w-8 h-8 rounded-full bg-(--task-accent) hover:brightness-90 text-white flex items-center justify-center transition shadow-2xs"
           >
             <TrendingUp className="w-4 h-4" />
           </Link>
@@ -85,7 +85,7 @@ export default function QuestionToolbarHeader({
             to={videosPath}
             title="Strategy Videos"
             aria-label="Watch task strategy video"
-            className="w-8 h-8 rounded-full bg-[#e8913a] hover:bg-[#d87c24] text-white flex items-center justify-center transition shadow-2xs"
+            className="w-8 h-8 rounded-full bg-(--task-accent) hover:brightness-90 text-white flex items-center justify-center transition shadow-2xs"
           >
             <PlaySquare className="w-4 h-4" />
           </Link>
@@ -94,7 +94,7 @@ export default function QuestionToolbarHeader({
             onClick={() => setInfoOpen((prev) => !prev)}
             title="Task Scoring & Timing Tips"
             aria-label="Toggle task tips"
-            className="w-8 h-8 rounded-full bg-[#e8913a] hover:bg-[#d87c24] text-white flex items-center justify-center transition shadow-2xs cursor-pointer"
+            className="w-8 h-8 rounded-full bg-(--task-accent) hover:brightness-90 text-white flex items-center justify-center transition shadow-2xs cursor-pointer"
           >
             <Info className="w-4 h-4" />
           </button>

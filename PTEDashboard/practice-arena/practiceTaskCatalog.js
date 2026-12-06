@@ -1,4 +1,5 @@
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
+import { dropdownQuestionError, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 
 const READ_ALOUD_RETURNING_BOOK_TEXT =
   'When returning a borrowed book, if there are missing pages, experts say transparency is key. Librarians and etiquette coaches note a recent rise in damaged book disputes, often caused by silent returns or unreported defects. "If something goes wrong, acknowledge it", says one Toronto librarian. "A simple apology and an offer to make it right prevent a small mistake from becoming a big misunderstanding".';
@@ -1059,6 +1060,11 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   }
   const rawSnippet = String(question.contentSnippet || '').trim();
   const hasRealSnippet = Boolean(rawSnippet && !rawSnippet.startsWith('Practice statement covering '));
+  if (taskMeta?.hasDropdownBlanks) {
+    const { text, blanks } = readDropdownQuestion(rawSnippet, question.modelAnswer);
+    const ready = hasRealSnippet && !dropdownQuestionError(text, blanks);
+    return { ready, reason: ready ? '' : 'The passage and its dropdown choices need to be completed in the question bank.' };
+  }
   const hasTranscript = Boolean(String(question.transcriptText || '').trim());
   const hasAudioFile = Boolean(String(question.audioUrl || '').trim());
   const hasImageFile = Boolean(String(question.imageUrl || '').trim());

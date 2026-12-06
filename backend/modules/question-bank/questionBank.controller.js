@@ -10,6 +10,8 @@ import {
   upsertQuestionInTrack,
 } from './questionBank.model.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
+import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
+import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from './essaySamples.js';
 import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
 import { extractAcceptedShortAnswers } from '../ai-evaluation/scorers/speechWordAnalyzer.js';
@@ -122,6 +124,18 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   }
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
+  }
+  if (skill === 'reading' && taskSlug === DROPDOWN_TASK) {
+    const doc = normalizePassageDocument(req.body.promptDocument);
+    if (req.body.promptDocument != null && !doc) return sendError(res, 'Invalid passage formatting.', 400);
+    const passage = doc ? passagePlainText(doc) : String(req.body.promptText || '');
+    if (!passage.trim()) return sendError(res, 'Enter the question passage.', 400);
+    const { text, blanks } = readDropdownQuestion(passage, req.body.modelAnswer);
+    const issue = dropdownQuestionError(text, blanks);
+    if (issue) return sendError(res, issue, 400);
+    req.body.promptText = text;
+    req.body.promptDocument = text === passage ? doc : null;
+    req.body.modelAnswer = { dropdownBlanks: blanks, answers: blanks.map(blank => blank.answer) };
   }
   const samples = req.body.modelAnswer?.sampleResponses;
   if (skill === 'writing' && taskSlug === 'write-essay' && samples !== undefined) {

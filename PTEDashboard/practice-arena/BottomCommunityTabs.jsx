@@ -131,7 +131,7 @@ function ScoreButtons({ item, skill, onOpen }) {
       <button type="button" onClick={onOpen}
         className="flex items-center gap-2 rounded-full bg-[#ed945d] py-1 pl-1 pr-3 text-sm font-semibold text-white hover:bg-[#d88149]">
         <span className="grid size-7 place-items-center rounded-full bg-white text-[#ed945d]"><Sparkles className="size-4" /></span>
-        AI Score
+        {item.dropdownReview ? 'Score' : 'AI Score'}
       </button>
     </div>
   );
@@ -141,6 +141,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const isSpeaking = taskMeta.skill === 'speaking';
   const isWriting = taskMeta.skill === 'writing';
   const isWrittenSummary = isWriting && taskMeta.slug === 'summarize-written-text';
+  const dropdownReview = scoreItem.dropdownReview;
   const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : 'Score';
   const isGroupDiscussion = taskMeta.slug === 'summarize-group-discussion';
   const showQuestionMedia = taskMeta.hasOptionalQuestionVisuals;
@@ -159,7 +160,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       code: taskMeta.code,
       title: taskMeta.title,
       skill: taskMeta.skill,
-      buttonLabel: 'AI Score',
+      buttonLabel: taskMeta.hasDropdownBlanks ? 'Score' : 'AI Score',
       modalType: isSpeaking ? 'speaking' : isWriting ? 'writing' : 'objective',
       scoreLabels: isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel],
     },
@@ -170,6 +171,16 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
       questionText,
+      ...(dropdownReview && {
+        questionPassage: dropdownReview.passage,
+        scoreCards: [{ label: 'Reading', score: dropdownReview.responses.filter(r => r.selected === r.answer).length, max: dropdownReview.responses.length }],
+        correctList: dropdownReview.responses.map(r => r.answer),
+        userList: dropdownReview.responses.map(r => ({ word: r.selected || 'Unanswered', correct: r.selected === r.answer })),
+        timeTaken: {
+          min: String(Math.floor(scoreItem.durationSeconds / 60)).padStart(2, '0'),
+          sec: String(scoreItem.durationSeconds % 60).padStart(2, '0'),
+        },
+      }),
       ...(isWriting && {
         writing: scoreItem.writing,
         writingPassage: resolveQuestionScript(activeQuestion, questionText, questionText),

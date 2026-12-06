@@ -101,7 +101,7 @@ export function precheckWritingAttempt({ responseText = '', taskSlug }) {
 /**
  * Evaluates objective Reading & Listening tasks locally at zero API cost.
  */
-export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcriptText = '', modelAnswer = {}, response = {} }) {
+export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcriptText = '', modelAnswer = {}, dropdown, response = {} }) {
   if (taskSlug === 'write-from-dictation') {
     const referenceRaw = transcriptText || modelAnswer?.referenceSentence || promptText || '';
     const refWords = referenceRaw.split(/\s+/).map(normalizeWord).filter(Boolean);
@@ -182,6 +182,24 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
       overallScore: score,
       feedbackSummary: `${hits}/${targetIncorrect.length} incorrect words spotted${falsePositives ? `, ${falsePositives} false highlight(s)` : ''}.`,
       breakdown: { hits, falsePositives, totalIncorrect: targetIncorrect.length },
+    });
+  }
+
+  if (dropdown) {
+    const responses = dropdown.blanks.map(({ id, answer, options }, index) => {
+      const selected = response.dropdownSelections ? response.dropdownSelections[id] : response.blankSelections?.[index];
+      return { answer, selected: options.includes(selected) ? selected : '' };
+    });
+    const correct = responses.filter(({ answer, selected }) => selected === answer).length;
+    const total = responses.length;
+    return buildResult({
+      overallScore: ratioToPteScore(correct, total),
+      feedbackSummary: `Matched ${correct} of ${total} blanks.`,
+      breakdown: {
+        correct, total,
+        durationSeconds: Number.isFinite(response.durationSeconds) ? Math.max(0, Math.round(response.durationSeconds)) : 0,
+        dropdownReview: { passage: dropdown.text.replace(/\[\[[1-9]\d*\]\]/g, '____'), responses },
+      },
     });
   }
 

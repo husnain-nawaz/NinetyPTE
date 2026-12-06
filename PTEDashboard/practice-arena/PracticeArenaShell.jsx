@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronsLeft } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
+import { formatMMSS } from '../shared/formatMMSS';
 import PTEDashboardHeader from '../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
 import BottomCommunityTabs, { buildModalPayload } from './BottomCommunityTabs';
@@ -88,6 +89,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const isDescribeImage = taskMeta.slug === 'describe-image';
   const isWriteEssay = taskMeta.slug === 'write-essay';
+  const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks;
+  const hasPassageStatus = isWriteEssay || taskMeta.hasDropdownBlanks;
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
@@ -138,7 +141,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [myScoresByQuestion, setMyScoresByQuestion] = useState({});
   const historyResetRef = useRef(false);
   const submitTimerRef = useRef(null);
-  const writingStartedAtRef = useRef(null);
+  const startedAtRef = useRef(null);
   const communityTabsRef = useRef(null);
   const voiceRecorderRef = useRef(null);
   const pendingCaptureRef = useRef(null);
@@ -180,13 +183,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   );
 
   useEffect(() => {
-    if (taskMeta.skill === 'writing' && !drawerOpen && !isInitialHydrating && questionReadiness.ready) {
-      const attemptKey = `${activeQuestion?.id}:${attemptNumber}`;
-      if (writingStartedAtRef.current?.attemptKey !== attemptKey) {
-        writingStartedAtRef.current = { attemptKey, time: performance.now() };
+    if (hasAttemptTimer && !drawerOpen && !isInitialHydrating && questionReadiness.ready) {
+      const attemptKey = `${taskKey}:${activeQuestion?.id}:${attemptNumber}`;
+      if (startedAtRef.current?.attemptKey !== attemptKey) {
+        startedAtRef.current = { attemptKey, time: performance.now() };
       }
     }
-  }, [taskMeta.skill, drawerOpen, isInitialHydrating, questionReadiness.ready, activeQuestion?.id, attemptNumber]);
+  }, [hasAttemptTimer, taskKey, drawerOpen, isInitialHydrating, questionReadiness.ready, activeQuestion?.id, attemptNumber]);
 
   const hasStudentResponse = useMemo(() => {
     if (!questionReadiness.ready) return false;
@@ -382,7 +385,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const resetInputsForNewQuestion = (targetQuestion) => {
     const nextQ = targetQuestion || activeQuestion;
     const isRedo = !targetQuestion;
-    writingStartedAtRef.current = null;
+    startedAtRef.current = null;
     setAttemptNumber(number => isRedo ? number + 1 : 0);
     voiceRecorderRef.current?.abort();
     voiceRecorderRef.current = null;
@@ -523,8 +526,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     setIsSubmitting(true);
     setActiveBottomTab('my-score');
 
-    const writingTime = writingStartedAtRef.current?.time;
-    const writingDuration = writingTime == null ? null : Math.round((performance.now() - writingTime) / 1000);
+    const start = startedAtRef.current?.time;
+    const elapsedSeconds = start == null ? null : Math.round((performance.now() - start) / 1000);
     let latestAudio = recordedAudioData;
     if (taskMeta.skill === 'speaking') {
       const capture = pendingCaptureRef.current ||
@@ -564,14 +567,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         modelAnswer: effectiveModelAnswer,
         response: {
           responseText,
-          blankSelections,
+          ...(taskMeta.hasDropdownBlanks ? { dropdownSelections: blankSelections } : { blankSelections }),
           selectedChoices,
           paragraphOrder,
           highlightedWords,
           audioBase64: latestAudio?.audioBase64 || '',
           audioMimeType: String(latestAudio?.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm',
-          durationSeconds: taskMeta.skill === 'writing'
-            ? writingDuration
+          durationSeconds: hasAttemptTimer
+            ? elapsedSeconds
             : Math.max(latestAudio?.exactDurationSec || latestAudio?.durationSeconds || recordElapsed || 0, 0),
           isSilent: Boolean(latestAudio?.isSilent),
           waveformBars: latestAudio?.waveformBars || null,
@@ -596,6 +599,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         vocabulary: scored.vocabularyScore,
         writing: scored.breakdown?.writing,
         writtenSummary: scored.breakdown?.writtenSummary,
+        dropdownReview: scored.breakdown?.dropdownReview,
         feedbackSummary: scored.feedbackSummary,
         modelVersion: scored.modelVersion,
         detectedTranscript: scored.breakdown?.detectedTranscript || null,
@@ -610,8 +614,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         audioBase64: latestAudio?.audioBase64 || '',
         audioMimeType: latestAudio?.mimeType || 'audio/webm',
         isSilent: Boolean(latestAudio?.isSilent) || (scored.overallScore <= 0 && !scored.breakdown?.detectedTranscript),
-        durationSeconds: latestAudio?.exactDurationSec || latestAudio?.durationSeconds || Math.round(recordElapsed) || 0,
-        durationLabel: `00:${String(Math.min(59, Math.max(Math.round(latestAudio?.durationSeconds || recordElapsed || 1), 1))).padStart(2, '0')}`,
+        durationSeconds: elapsedSeconds ?? (latestAudio?.exactDurationSec || latestAudio?.durationSeconds || Math.round(recordElapsed) || 0),
+        durationLabel: formatMMSS(elapsedSeconds ?? Math.max(1, Math.round(latestAudio?.durationSeconds || recordElapsed || 0))),
         shareToken: Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12),
         likes: 0,
         liked: false,
@@ -729,11 +733,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           taskMeta={taskMeta}
           activeQuestion={activeQuestion}
           questionTitle={isWriteEssay ? getEssayDisplayTitle(activeQuestion.title, activeQuestion.contentSnippet) : activeQuestion.title}
-          showDifficulty={isWriteEssay ? false : undefined}
+          showDifficulty={hasPassageStatus ? false : undefined}
           isCoreMode={isCoreMode}
           noiseEnabled={noiseConfig.enabled}
-          onOpenMicModal={isWriteEssay ? undefined : () => setMicModalOpen(true)}
-          onOpenNoiseModal={isWriteEssay ? undefined : () => setNoiseModalOpen(true)}
+          onOpenMicModal={hasPassageStatus ? undefined : () => setMicModalOpen(true)}
+          onOpenNoiseModal={hasPassageStatus ? undefined : () => setNoiseModalOpen(true)}
           onOpenDictionary={() => setDictionaryWord('')}
           onOpenNoteModal={() => setNoteModalOpen(true)}
           onSelectBookmarkColor={handleToggleBookmark}
@@ -783,7 +787,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         ) : (
           <TaskResponseInputs
             key={`${taskKey}:${activeQuestion.id}:${attemptNumber}`}
-            writingStartedAtRef={writingStartedAtRef}
+            startedAtRef={startedAtRef}
+            practicedCount={currentMyScores.length}
             attemptNumber={attemptNumber}
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
@@ -813,6 +818,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             communityTabsRef.current?.scrollIntoView({ block: 'start' });
           } : undefined}
           difficultyVote={difficultyVote}
+          showScoringTips={!taskMeta.hasDropdownBlanks}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
           submitDisabled={recorderState === 'starting' || !questionReadiness.ready || !hasStudentResponse}

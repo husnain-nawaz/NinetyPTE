@@ -6,7 +6,6 @@ import { env } from '../../config/env.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
-import { isWriteEssayTask } from './essayQuestion.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
 const { qAcad, qCore } = env.databases;
@@ -203,8 +202,8 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
 
   const { publishedTracks, ...question } = saved;
   const changedQuestion = !previous || previous.difficulty !== question.difficulty ||
-    (isWriteEssayTask(question.skill, question.taskSlug) &&
-      (previous.title !== question.title || previous.modelAnswer !== question.modelAnswer)) ||
+    previous.title !== question.title || previous.modelAnswer !== question.modelAnswer ||
+    previous.isPrediction !== question.isPrediction ||
     previous.imageType !== question.imageType ||
     previous.promptText !== question.promptText || previous.promptDocument !== question.promptDocument ||
     previous.transcriptText !== question.transcriptText ||

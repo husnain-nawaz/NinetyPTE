@@ -1,29 +1,31 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Lock } from 'lucide-react';
 import QuestionPassage from '../shared/QuestionPassage';
+import { formatMMSS } from '../shared/formatMMSS';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import ResizableWritingBox from './ResizableWritingBox';
+import DropdownBlankPassage from './DropdownBlankPassage';
 import {
   loadProfileVolumePct,
   resolveQuestionPromptAudioUrl,
   saveProfileVolumePct,
 } from './services/pronunciation';
 
-function EssayTimeRemaining({ writingStartedAtRef }) {
-  const duration = 20 * 60;
-  const [remaining, setRemaining] = useState(duration);
+function PracticeTimer({ startedAtRef, countdownSeconds }) {
+  const [seconds, setSeconds] = useState(countdownSeconds || 0);
   useEffect(() => {
     const timer = setInterval(() => {
-      const start = writingStartedAtRef?.current?.time;
+      const start = startedAtRef.current?.time;
       if (start == null) return;
-      const seconds = Math.max(0, duration - Math.floor((performance.now() - start) / 1000));
-      setRemaining(seconds);
-      if (!seconds) clearInterval(timer);
+      const elapsed = Math.floor((performance.now() - start) / 1000);
+      const next = countdownSeconds ? Math.max(0, countdownSeconds - elapsed) : elapsed;
+      setSeconds(next);
+      if (countdownSeconds && !next) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
-  }, [writingStartedAtRef, duration]);
-  return <span>Remaining Time <span className="tabular-nums text-teal-700">{String(Math.floor(remaining / 60)).padStart(2, '0')}:{String(remaining % 60).padStart(2, '0')}</span></span>;
+  }, [startedAtRef, countdownSeconds]);
+  return <span>{countdownSeconds ? 'Remaining Time' : 'Time'} <span className="tabular-nums text-teal-700">{formatMMSS(seconds)}</span></span>;
 }
 
 /**
@@ -32,7 +34,8 @@ function EssayTimeRemaining({ writingStartedAtRef }) {
  */
 export default function TaskResponseInputs({
   attemptNumber = 0,
-  writingStartedAtRef,
+  startedAtRef,
+  practicedCount = 0,
   taskMeta,
   activeQuestion,
   showAnswer,
@@ -98,9 +101,6 @@ export default function TaskResponseInputs({
   const effectiveMcqOptions = Array.isArray(customAnswer.mcqOptions)
     ? customAnswer.mcqOptions
     : taskMeta.mcqOptions;
-  const effectiveDropdownBlanks = Array.isArray(customAnswer.answers) && taskMeta.hasDropdownBlanks
-    ? customAnswer.answers
-    : ['develop', 'expanding'];
   const effectiveDragDrop = customAnswer.dragDropWordBank || taskMeta.dragDropWordBank;
   const effectiveTypedBlanks =
     (Array.isArray(customAnswer.answers) && Array.isArray(taskMeta.typedBlanksAnswers)
@@ -152,7 +152,7 @@ export default function TaskResponseInputs({
   );
 
   return (
-    <div className={isWriting ? 'space-y-3.5' : cardShellClass}>
+    <div className={isWriting || taskMeta.hasDropdownBlanks ? 'space-y-3.5' : cardShellClass}>
       {!isQuestionReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
           <Lock className="size-4 shrink-0" />
@@ -172,13 +172,17 @@ export default function TaskResponseInputs({
       )}
 
       <fieldset disabled={!isQuestionReady} className={`min-w-0 ${isWriting ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-      {isWriteEssay && (
-        <div className="flex items-center justify-between text-sm font-semibold">
-          <EssayTimeRemaining key={`${activeQuestion.id}:${attemptNumber}`} writingStartedAtRef={writingStartedAtRef} />
-          <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
+      {(isWriteEssay || taskMeta.hasDropdownBlanks) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+          <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={isWriteEssay ? 1200 : undefined} />
+          <div className="flex flex-wrap items-center gap-2">
+            <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
+            {taskMeta.hasDropdownBlanks && activeQuestion.prediction && <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-xs text-teal-700">Prediction</span>}
+            {taskMeta.hasDropdownBlanks && practicedCount > 0 && <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-xs text-green-700">Practiced ({practicedCount})</span>}
+          </div>
         </div>
       )}
-      {(!taskMeta.hasAudioPrompt || showAnswer) && (isWriting ? (
+      {(!taskMeta.hasAudioPrompt || showAnswer) && (isWriting || taskMeta.hasDropdownBlanks ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
@@ -189,42 +193,14 @@ export default function TaskResponseInputs({
         >
           <div id={promptId} role="region" aria-label="Question prompt" tabIndex={isQuestionReady ? 0 : undefined}
             className="min-h-0 flex-auto overflow-auto px-4 pt-4 pb-2 focus:outline-hidden">
-            {questionPassage}
+            {taskMeta.hasDropdownBlanks
+              ? isQuestionReady && <DropdownBlankPassage question={activeQuestion} selections={blankSelections} onChange={onChangeBlankSelections} showAnswer={showAnswer} />
+              : questionPassage}
           </div>
         </ResizableWritingBox>
       ) : questionPassage)}
 
-      {taskMeta.hasDropdownBlanks ? (
-        <div className={`${wellBoxClass} flex flex-wrap items-center gap-2 text-xs sm:text-sm ${darkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
-          <span className={headingAccentClass}>Select blanks:</span>
-          {effectiveDropdownBlanks.map((answerWord, blankIdx) => {
-            const options = [answerWord, 'restrict', 'observe', 'decline'];
-            const chosen = showAnswer ? answerWord : blankSelections[blankIdx] || '';
-            return (
-              <select
-                key={`${blankIdx}-${answerWord}`}
-                value={chosen}
-                onChange={(e) =>
-                  onChangeBlankSelections((prev) => ({ ...prev, [blankIdx]: e.target.value }))
-                }
-                aria-label={`Blank ${blankIdx + 1}`}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#00b4c6] ${
-                  darkMode
-                    ? 'border-zinc-500 bg-[#1f1f1f] text-zinc-100'
-                    : 'border-slate-300 bg-white text-[#0c4a7e]'
-                }`}
-              >
-                <option value="">-- Blank {blankIdx + 1} --</option>
-                {options.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            );
-          })}
-        </div>
-      ) : Array.isArray(effectiveMcqOptions) ? (
+      {taskMeta.hasDropdownBlanks ? null : Array.isArray(effectiveMcqOptions) ? (
         <div className="space-y-2.5">
           {effectiveMcqOptions.map((opt) => {
             const checked = selectedChoices.includes(opt.id);

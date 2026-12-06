@@ -29,6 +29,7 @@ export default function QuestionFooterControls({
   submitDisabled = false,
   submitTitle = '',
   canShowAnswer,
+  showScoringTips = true,
   answerText,
   answerQuestionText,
   answerValues,
@@ -359,7 +360,7 @@ export default function QuestionFooterControls({
       )}
 
       {/* Row 3: Scoring Info & Headset Tip */}
-      {!essaySamples && <div className="relative space-y-1.5 pt-1 text-sm text-slate-500">
+      {showScoringTips && !essaySamples && <div className="relative space-y-1.5 pt-1 text-sm text-slate-500">
         <p className="flex items-center gap-2">
           <Info className="w-3.5 h-3.5 text-[#38c6bd] shrink-0" />
           <span>AI Scoring is available once you submit your response.</span>

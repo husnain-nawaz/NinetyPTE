@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { env } from '../../config/env.js';
 import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
+import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
 import { findActivePracticeQuestion } from '../question-bank/questionBank.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
@@ -157,7 +158,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const scoreWrittenSummary = isPracticeWriting && taskSlug === 'summarize-written-text';
   const submittedQuestionId = String(body.questionId || body.sourceRefId || '');
   const isPracticeSpeaking = sourceType === 'practice' && skill === 'speaking';
-  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay;
+  const isPracticeDropdown = sourceType === 'practice' && skill === 'reading' && taskSlug === DROPDOWN_TASK;
+  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay || isPracticeDropdown;
   const question = usesQuestionBank
     ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
     : null;
@@ -181,7 +183,13 @@ export async function scoreAndPersistAttempt(user, body = {}) {
 
   const sourceRefId = question?.questionCode || submittedQuestionId || 'adhoc';
   const taskTitle = question ? taskSlug.replaceAll('-', ' ') : String(body.taskTitle || taskSlug);
-  const promptText = isPracticeEssay ? getEssayQuestionText(question) : isPracticeSpeaking ? '' : String(body.promptText || '');
+  const dropdown = isPracticeDropdown ? readDropdownQuestion(question.promptText || '', question.modelAnswer) : null;
+  if (dropdown && (!question.promptText?.trim() || dropdownQuestionError(dropdown.text, dropdown.blanks))) {
+    const error = new Error('This passage needs saved dropdown choices and answers before it can be scored.');
+    error.statusCode = 422;
+    throw error;
+  }
+  const promptText = dropdown?.text ?? (isPracticeEssay ? getEssayQuestionText(question) : isPracticeSpeaking ? '' : String(body.promptText || ''));
   if (isPracticeEssay && !promptText) {
     const error = new Error('This essay needs a saved question before it can be scored.');
     error.statusCode = 422;
@@ -217,6 +225,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       promptText,
       transcriptText,
       modelAnswer,
+      dropdown,
       response,
     });
   } else {

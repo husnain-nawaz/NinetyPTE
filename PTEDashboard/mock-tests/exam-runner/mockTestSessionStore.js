@@ -2,6 +2,8 @@ import {
   buildTaskQuestionList,
   resolvePracticeTask,
 } from '../../practice-arena/practiceTaskCatalog';
+import { formatMMSS } from '../../shared/formatMMSS';
+export { formatMMSS };
 import {
   HIGHLIGHT_INCORRECT_WORDS_PASSAGES,
   LISTENING_CHOICE_BANK,
@@ -103,16 +105,6 @@ export function formatExamDurationLabel(totalMinutes) {
   const hourStr = `${hours} hour${hours === 1 ? '' : 's'}`;
   if (rem === 0) return hourStr;
   return `${hourStr} & ${rem} minute${rem === 1 ? '' : 's'}`;
-}
-
-/**
- * Formats seconds into MM:SS for audio players and recording countdowns.
- */
-export function formatMMSS(totalSeconds) {
-  const safe = Math.max(0, Math.floor(totalSeconds || 0));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 /**
