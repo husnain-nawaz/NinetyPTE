@@ -227,7 +227,7 @@ export default function QuestionFooterControls({
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <div className="inline-flex items-center rounded-full bg-[#1db3a8] p-0.5 text-xs font-bold text-white shadow-2xs relative">
+          <div className="inline-flex items-center rounded-full bg-practice-accent p-0.5 text-xs font-bold text-white shadow-2xs relative">
             <button
               type="button"
               onClick={() => setJumpMenuOpen((prev) => !prev)}
@@ -265,7 +265,7 @@ export default function QuestionFooterControls({
             onClick={onNext}
             disabled={currentIndex >= totalCount - 1}
             aria-label="Next question"
-            className="w-8 h-8 rounded-full bg-[#1db3a8] hover:bg-[#179b91] disabled:opacity-40 text-white flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-full bg-practice-accent hover:bg-[#179b91] disabled:opacity-40 text-white flex items-center justify-center transition cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

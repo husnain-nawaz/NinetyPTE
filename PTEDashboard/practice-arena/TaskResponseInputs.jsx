@@ -122,9 +122,8 @@ export default function TaskResponseInputs({
     ? 'rounded-2xl border border-zinc-600 bg-[#2a2a2a] p-5 sm:p-6 shadow-2xs space-y-5'
     : 'rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs space-y-5';
 
-  const wellBoxClass = darkMode
-    ? 'rounded-xl border border-zinc-600 bg-[#232323] p-4'
-    : 'rounded-xl border border-slate-200 bg-slate-50/70 p-4';
+  const wellSurfaceClass = `rounded-xl border ${darkMode ? 'border-zinc-600 bg-[#232323]' : 'border-slate-200 bg-slate-50/70'}`;
+  const wellBoxClass = `${wellSurfaceClass} p-4`;
 
   const headingAccentClass = darkMode ? 'font-semibold text-sky-300' : 'font-semibold text-[#0c4a7e]';
   const bodyTextClass = darkMode
@@ -212,7 +211,7 @@ export default function TaskResponseInputs({
         reorderAttempt && <>
           {showAnswer && <p className={bodyTextClass}>Correct order</p>}
           <ReorderParagraphBoards attempt={reorderAttempt} onChangeTarget={onChangeReorderTarget}
-            showAnswer={showAnswer} darkMode={darkMode} />
+            showAnswer={showAnswer} darkMode={darkMode} surfaceClass={wellSurfaceClass} textClass={bodyTextClass} />
         </>
       ) : taskMeta.hasDropdownBlanks ? null : Array.isArray(effectiveMcqOptions) ? (
         <MultipleChoiceOptions

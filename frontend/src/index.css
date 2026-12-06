@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @source "../../PTEDashboard";
 @source "../../SuperDashboard";
+
+@theme {
+  --color-practice-accent: #1db3a8;
+}
 @custom-variant dark (&:where(.dark, .dark *));
 
 @supports (appearance: base-select) {

@@ -725,14 +725,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             onClick={() => setDrawerOpen(true)}
             aria-label="Open question bank"
             title="Open question bank"
-            className="w-8 h-9 rounded-l-lg bg-[#1db3a8] hover:bg-[#15978d] text-white flex items-center justify-center shadow-md cursor-pointer transition"
+            className="w-8 h-9 rounded-l-lg bg-practice-accent hover:bg-[#15978d] text-white flex items-center justify-center shadow-md cursor-pointer transition"
           >
             <ChevronsLeft className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      <main inert={drawerOpen} aria-busy={isInitialHydrating} className={`flex-1 w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 ${isReorder ? 'max-w-[1390px] bg-white' : 'max-w-[1140px] lg:px-8'}`}>
+      <main inert={drawerOpen} aria-busy={isInitialHydrating} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {isInitialHydrating ? (
           <div className="flex flex-col items-center justify-center py-24 gap-3">
             <CyanBarsLoader />
