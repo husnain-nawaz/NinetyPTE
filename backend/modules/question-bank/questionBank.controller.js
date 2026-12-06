@@ -10,6 +10,7 @@ import {
   upsertQuestionInTrack,
 } from './questionBank.model.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
+import { getEssaySamples, MAX_ESSAY_SAMPLES } from './essaySamples.js';
 import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
 import { extractAcceptedShortAnswers } from '../ai-evaluation/scorers/speechWordAnalyzer.js';
 import { getQuestionBankRevision, publishQuestionBankUpdates, streamQuestionBankUpdates } from './questionBankUpdates.js';
@@ -121,6 +122,13 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   }
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
+  }
+  const samples = req.body.modelAnswer?.sampleResponses;
+  if (skill === 'writing' && taskSlug === 'write-essay' && samples !== undefined) {
+    if (!Array.isArray(samples) || samples.length > MAX_ESSAY_SAMPLES || samples.some((sample) => typeof sample !== 'string')) {
+      return sendError(res, `Provide up to ${MAX_ESSAY_SAMPLES} sample essays as text.`, 400);
+    }
+    req.body.modelAnswer.sampleResponses = getEssaySamples(samples);
   }
   if (skill === 'speaking' && taskSlug === 'respond-to-a-situation') {
     if (imageUrl || videoUrl) return sendError(res, 'This task accepts situation text and audio only.', 400);

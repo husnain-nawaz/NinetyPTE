@@ -1,5 +1,6 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
+import { getEssaySamples, MAX_ESSAY_SAMPLES } from '../../backend/modules/question-bank/essaySamples.js';
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -83,6 +84,7 @@ function createEmptyFormState() {
     incorrectWordsCsv: '',
     shortAnswersText: '',
     sampleAnswer: '',
+    sampleResponses: [],
   };
 }
 
@@ -199,6 +201,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const saveTrack = form.track || track;
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
   const isDescribeImage = skill === 'speaking' && taskSlug === 'describe-image';
+  const isWriteEssay = skill === 'writing' && taskSlug === 'write-essay';
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
   const audioScript = isSituation ? form.promptText : form.transcriptText || form.promptText;
@@ -376,9 +379,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           ? voiceMeta
           : null;
     }
-    if (form.sampleAnswer.trim() || Object.keys(voiceMeta).length) {
+    if (isWriteEssay || form.sampleAnswer.trim() || Object.keys(voiceMeta).length) {
       return {
         ...voiceMeta,
+        ...(isWriteEssay && { sampleResponses: getEssaySamples(form.sampleResponses) }),
         ...(form.sampleAnswer.trim() ? { sampleAnswer: form.sampleAnswer.trim() } : {}),
       };
     }
@@ -559,6 +563,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         ? ma.acceptedAnswers.join(', ')
         : ma.sampleAnswer || '',
       sampleAnswer: ma.sampleAnswer || '',
+      sampleResponses: getEssaySamples(ma.sampleResponses),
     });
     setStatusMessage(`Editing "${item.title}" (${item.questionCode}).`);
   };
@@ -801,6 +806,31 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               className={inputClass}
             />
           </div>}
+
+          {isWriteEssay && (
+            <fieldset className="space-y-3">
+              <legend className={labelClass}>Sample responses for students</legend>
+              {Array.from({ length: MAX_ESSAY_SAMPLES }, (_, index) => (
+                <div key={index}>
+                  <label htmlFor={`qb-essay-sample-${index}`} className={labelClass}>Sample {index + 1}</label>
+                  <textarea
+                    id={`qb-essay-sample-${index}`}
+                    rows={5}
+                    className={inputClass}
+                    value={form.sampleResponses[index] || ''}
+                    onChange={(event) => {
+                      const text = event.target.value;
+                      setForm((prev) => {
+                        const sampleResponses = [...prev.sampleResponses];
+                        sampleResponses[index] = text;
+                        return { ...prev, sampleResponses };
+                      });
+                    }}
+                  />
+                </div>
+              ))}
+            </fieldset>
+          )}
 
           {isShortAnswer && (
             <div className={`rounded-xl border p-3.5 space-y-2 ${darkMode ? 'border-emerald-500/30 bg-emerald-950/20' : 'border-emerald-200 bg-emerald-50/60'}`}>

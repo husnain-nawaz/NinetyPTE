@@ -7,6 +7,7 @@ import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
 import BottomCommunityTabs, { buildModalPayload } from './BottomCommunityTabs';
 import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
+import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
 import TaskResponseInputs from './TaskResponseInputs';
@@ -85,6 +86,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isInitialHydrating = hydratedTaskKey !== taskKey;
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const isDescribeImage = taskMeta.slug === 'describe-image';
+  const isWriteEssay = taskMeta.slug === 'write-essay';
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
@@ -136,6 +138,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const historyResetRef = useRef(false);
   const submitTimerRef = useRef(null);
   const writingStartedAtRef = useRef(null);
+  const communityTabsRef = useRef(null);
   const voiceRecorderRef = useRef(null);
   const pendingCaptureRef = useRef(null);
   const startRecordingRef = useRef(null);
@@ -776,6 +779,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           />
         ) : (
           <TaskResponseInputs
+            key={`${taskKey}:${activeQuestion.id}:${attemptNumber}`}
+            writingStartedAtRef={writingStartedAtRef}
             attemptNumber={attemptNumber}
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
@@ -798,7 +803,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         )}
 
         <QuestionFooterControls
-          key={speakingSampleKey}
+          key={isWriteEssay ? `${taskKey}:${activeQuestion.id}:${attemptNumber}` : speakingSampleKey}
+          essaySamples={isWriteEssay ? getEssaySamples(activeQuestion.modelAnswer?.sampleResponses) : undefined}
+          onOpenPracticeHistory={isWriteEssay ? () => {
+            setActiveBottomTab('my-score');
+            communityTabsRef.current?.scrollIntoView({ block: 'start' });
+          } : undefined}
           difficultyVote={difficultyVote}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
@@ -853,6 +863,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         />
 
         <BottomCommunityTabs
+          sectionRef={communityTabsRef}
           key={taskMeta.skill === 'speaking' ? `${taskKey}:${activeQuestion.id}` : taskKey}
           track={isCoreMode ? 'core' : 'academic'}
           onSharingChange={(id, shared) => setMyScoresByQuestion(prev => ({

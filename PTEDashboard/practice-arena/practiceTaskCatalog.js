@@ -670,6 +670,7 @@ export const PRACTICE_TASKS_BY_KEY = {
     slug: 'write-essay',
     code: 'WE',
     title: 'Write Essay',
+    placeholder: 'Type your essay here...',
     totalQuestions: 521,
     startId: 8500521,
     continueItem: { id: '8500401', title: 'Public Transit Subsidies' },

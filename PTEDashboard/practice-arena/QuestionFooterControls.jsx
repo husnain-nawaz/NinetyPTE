@@ -39,6 +39,8 @@ export default function QuestionFooterControls({
   onOpenTranslate,
   onToggleAnswer,
   onLoadSampleResponse,
+  essaySamples,
+  onOpenPracticeHistory,
   onShuffle,
   onPrev,
   onNext,
@@ -53,6 +55,8 @@ export default function QuestionFooterControls({
   const [sampleResponse, setSampleResponse] = useState('');
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleError, setSampleError] = useState('');
+  const [essayIndex, setEssayIndex] = useState(0);
+  const activeEssayIndex = Math.min(essayIndex, Math.max(0, (essaySamples?.length || 0) - 1));
   const scriptOpen = openPanel === 'script';
   const sampleOpen = openPanel === 'sample';
 
@@ -77,7 +81,7 @@ export default function QuestionFooterControls({
 
   const toggleSample = () => {
     setOpenPanel(sampleOpen ? null : 'sample');
-    if (!sampleOpen && !sampleResponse && !sampleLoading && !sampleError) void loadSample();
+    if (!sampleOpen && onLoadSampleResponse && !sampleResponse && !sampleLoading && !sampleError) void loadSample();
   };
 
   return (
@@ -162,6 +166,12 @@ export default function QuestionFooterControls({
               onToggle={() => setOpenPanel(scriptOpen ? null : 'script')}
             />
           )}
+          {onOpenPracticeHistory && (
+            <button type="button" onClick={onOpenPracticeHistory} title="View your attempts for this question"
+              className={`${ACTION_BUTTON_CLASS} border-orange-300 bg-white text-orange-800 hover:bg-orange-50`}>
+              Practiced
+            </button>
+          )}
           {onOpenTranslate && (
             <button
               type="button"
@@ -171,16 +181,23 @@ export default function QuestionFooterControls({
               Translate
             </button>
           )}
-          {onLoadSampleResponse && (
+          {(onLoadSampleResponse || essaySamples) && (
             <button
               type="button"
               onClick={toggleSample}
               aria-expanded={sampleOpen}
               aria-controls={sampleOpen ? 'practice-sample-response' : undefined}
-              className={`${ACTION_BUTTON_CLASS} border-transparent bg-[#237b7d] text-white hover:bg-[#1a6668] aria-expanded:bg-teal-800`}
+              className={`${ACTION_BUTTON_CLASS} ${essaySamples
+                ? 'border-teal-400 bg-white text-teal-700 hover:bg-teal-50'
+                : 'border-transparent bg-[#237b7d] text-white hover:bg-[#1a6668] aria-expanded:bg-teal-800'}`}
             >
               <Sparkles aria-hidden="true" className="size-4" />
-              AI Sample Response
+              {essaySamples ? 'Sample Response' : 'AI Sample Response'}
+              {essaySamples && (
+                <span aria-hidden="true" className={`inline-flex w-9 items-center rounded-full p-0.5 ${sampleOpen ? 'justify-end bg-teal-500' : 'bg-slate-300'}`}>
+                  <span className="size-4 rounded-full bg-white shadow-sm" />
+                </span>
+              )}
             </button>
           )}
         </div>
@@ -284,7 +301,30 @@ export default function QuestionFooterControls({
         </section>
       )}
 
-      {sampleOpen && (
+      {sampleOpen && essaySamples && (
+        <section id="practice-sample-response" aria-labelledby="practice-sample-response-title"
+          className="overflow-hidden rounded-2xl border border-teal-400 bg-white text-slate-900">
+          <header className="flex flex-wrap items-center justify-center gap-3 border-b border-teal-300 px-4 py-3">
+            <h2 id="practice-sample-response-title" className="flex-1 text-center text-lg font-semibold">Sample Response</h2>
+            {essaySamples.length > 0 && (
+              <div className="flex items-center gap-2">
+                <button type="button" aria-label="Previous sample" disabled={activeEssayIndex === 0}
+                  className="rounded-full bg-teal-600 p-2 text-white disabled:bg-slate-400"
+                  onClick={() => setEssayIndex(activeEssayIndex - 1)}><ChevronLeft className="size-4" /></button>
+                <span aria-live="polite" className="rounded-full border border-teal-400 px-4 py-1 text-teal-700">{activeEssayIndex + 1}/{essaySamples.length}</span>
+                <button type="button" aria-label="Next sample" disabled={activeEssayIndex === essaySamples.length - 1}
+                  className="rounded-full bg-teal-600 p-2 text-white disabled:bg-slate-400"
+                  onClick={() => setEssayIndex(activeEssayIndex + 1)}><ChevronRight className="size-4" /></button>
+              </div>
+            )}
+          </header>
+          <p key={activeEssayIndex} tabIndex={0} className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words px-4 py-5 leading-relaxed sm:px-6">
+            {essaySamples[activeEssayIndex] || 'No sample responses have been added for this essay yet.'}
+          </p>
+        </section>
+      )}
+
+      {sampleOpen && onLoadSampleResponse && (
         <section
           id="practice-sample-response"
           aria-labelledby="practice-sample-response-title"
@@ -314,7 +354,7 @@ export default function QuestionFooterControls({
       )}
 
       {/* Row 3: Scoring Info & Headset Tip */}
-      <div className="relative space-y-1.5 pt-1 text-sm text-slate-500">
+      {!essaySamples && <div className="relative space-y-1.5 pt-1 text-sm text-slate-500">
         <p className="flex items-center gap-2">
           <Info className="w-3.5 h-3.5 text-[#38c6bd] shrink-0" />
           <span>AI Scoring is available once you submit your response.</span>
@@ -337,7 +377,7 @@ export default function QuestionFooterControls({
             prevent breathing plosives and ensure crisp phoneme recognition.
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

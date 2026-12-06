@@ -286,6 +286,7 @@ function NestedReplyList({ replies, likedIds, onToggleLike, onReply, onDeleteOwn
  * Delete Confirm, Score Comment, and detailed AI Score modal preview.
  */
 export default function BottomCommunityTabs({
+  sectionRef,
   activeTab,
   track,
   onSharingChange,
@@ -519,7 +520,7 @@ export default function BottomCommunityTabs({
   };
 
   return (
-    <section className="pt-2 space-y-4 relative">
+    <section ref={sectionRef} className="pt-2 space-y-4 relative">
       {/* Posted Successfully Toast */}
       {toastMessage && (
         <div className="fixed top-20 right-6 z-50 w-64 rounded-lg bg-white shadow-xl border border-slate-100 overflow-hidden">

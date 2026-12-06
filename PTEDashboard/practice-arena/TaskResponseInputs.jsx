@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Lock } from 'lucide-react';
 import QuestionPassage from '../shared/QuestionPassage';
+import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import {
   loadProfileVolumePct,
@@ -8,12 +9,29 @@ import {
   saveProfileVolumePct,
 } from './services/pronunciation';
 
+function EssayTimeRemaining({ writingStartedAtRef }) {
+  const duration = 20 * 60;
+  const [remaining, setRemaining] = useState(duration);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const start = writingStartedAtRef?.current?.time;
+      if (start == null) return;
+      const seconds = Math.max(0, duration - Math.floor((performance.now() - start) / 1000));
+      setRemaining(seconds);
+      if (!seconds) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [writingStartedAtRef, duration]);
+  return <span>Remaining Time <span className="tabular-nums text-teal-700">{String(Math.floor(remaining / 60)).padStart(2, '0')}:{String(remaining % 60).padStart(2, '0')}</span></span>;
+}
+
 /**
  * Shared response widgets for non-speaking practice tasks (Writing editor, Reading MCQ,
  * Re-order Paragraphs, Dropdown Blanks, Drag & Drop Blanks, Typed Blanks, and Highlight Incorrect Words).
  */
 export default function TaskResponseInputs({
   attemptNumber = 0,
+  writingStartedAtRef,
   taskMeta,
   activeQuestion,
   showAnswer,
@@ -34,6 +52,32 @@ export default function TaskResponseInputs({
   restrictionReason = '',
 }) {
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
+  const isWriteEssay = taskMeta.slug === 'write-essay';
+  const editorRef = useRef(null);
+  const [clipboardMessage, setClipboardMessage] = useState('');
+  const handleClipboard = async (action) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const { selectionStart: start, selectionEnd: end, value } = editor;
+    setClipboardMessage('');
+    try {
+      if (action === 'Paste') {
+        const text = await navigator.clipboard.readText();
+        if (editor !== editorRef.current || editor.value !== value || !text) return;
+        editor.setRangeText(text, start, end, 'end');
+      } else {
+        const text = start === end ? value : value.slice(start, end);
+        if (!text) return;
+        await navigator.clipboard.writeText(text);
+        if (action === 'Copy' || editor !== editorRef.current || editor.value !== value) return;
+        editor.setRangeText('', start === end ? 0 : start, start === end ? value.length : end, 'end');
+      }
+      onChangeResponseText(editor.value);
+      editor.focus();
+    } catch {
+      setClipboardMessage(`Use your keyboard shortcut for ${action.toLowerCase()}.`);
+    }
+  };
   const promptVolumePct = controlledVolumePct ?? fallbackVolumePct;
   const handleVolumeChange = (nextVal) => {
     const safe = saveProfileVolumePct(nextVal);
@@ -96,11 +140,17 @@ export default function TaskResponseInputs({
       )}
 
       <fieldset disabled={!isQuestionReady} className={!isQuestionReady ? 'opacity-50 pointer-events-none select-none space-y-5' : 'space-y-5'}>
+      {isWriteEssay && (
+        <div className="flex items-center justify-between text-sm font-semibold">
+          <EssayTimeRemaining key={`${activeQuestion.id}:${attemptNumber}`} writingStartedAtRef={writingStartedAtRef} />
+          <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
+        </div>
+      )}
       {(!taskMeta.hasAudioPrompt || showAnswer) && (
         <QuestionPassage
           text={activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
           document={activeQuestion.promptDocument}
-          className={bodyTextClass}
+          className={isWriteEssay ? `${bodyTextClass} rounded-xl border border-cyan-500 p-4` : bodyTextClass}
         />
       )}
 
@@ -378,7 +428,8 @@ export default function TaskResponseInputs({
       ) : (
         <div className="space-y-3">
           <textarea
-            rows={5}
+            ref={editorRef}
+            rows={isWriteEssay ? 8 : 5}
             value={responseText}
             onChange={(e) => onChangeResponseText(e.target.value)}
             placeholder={
@@ -397,47 +448,14 @@ export default function TaskResponseInputs({
           {(taskMeta.skill === 'writing' || taskMeta.hasEditorToolbar) && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                {[
-                  {
-                    label: 'Cut',
-                    onClick: () => {
-                      try {
-                        navigator.clipboard?.writeText(responseText);
-                      } catch {
-                        // Ignore clipboard failures
-                      }
-                      onChangeResponseText('');
-                    },
-                  },
-                  {
-                    label: 'Copy',
-                    onClick: () => {
-                      try {
-                        navigator.clipboard?.writeText(responseText);
-                      } catch {
-                        // Ignore clipboard failures
-                      }
-                    },
-                  },
-                  {
-                    label: 'Paste',
-                    onClick: async () => {
-                      try {
-                        const clip = await navigator.clipboard?.readText();
-                        if (clip) onChangeResponseText((prev) => `${prev}${clip}`);
-                      } catch {
-                        // Ignore clipboard failures
-                      }
-                    },
-                  },
-                ].map((btn) => (
+                {['Cut', 'Copy', 'Paste'].map((action) => (
                   <button
-                    key={btn.label}
+                    key={action}
                     type="button"
-                    onClick={btn.onClick}
-                    className="rounded-full bg-[#155e75] hover:bg-[#0e4456] px-4 py-1 text-xs font-bold text-white transition cursor-pointer"
+                    onClick={() => handleClipboard(action)}
+                    className="rounded-full bg-teal-700 hover:bg-teal-800 px-4 py-1 text-sm font-bold text-white transition cursor-pointer"
                   >
-                    {btn.label}
+                    {action}
                   </button>
                 ))}
               </div>
@@ -445,6 +463,7 @@ export default function TaskResponseInputs({
               <span className={`text-xs font-semibold ${darkMode ? 'text-zinc-300' : 'text-slate-500'}`}>
                 Word Count: {responseText.trim() ? responseText.trim().split(/\s+/).length : 0}
               </span>
+              {clipboardMessage && <p role="status" className="w-full text-sm">{clipboardMessage}</p>}
             </div>
           )}
         </div>
