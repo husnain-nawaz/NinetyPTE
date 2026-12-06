@@ -197,7 +197,6 @@ export default function SpeakingRecorderPanel({
   const audioExtension = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' }[recordedMimeType?.split(';')[0]] || 'webm';
 
   const isStopping = recorderState === 'stopping';
-  const hideRecordingEndStatus = isRepeatSentence && (isStopping || recorderState === 'recorded');
   const recordButtonDisabled = !isQuestionReady || isStarting || isStopping;
   const recorderPanelClickable = !recordButtonDisabled && (isRepeatSentence || !isRecordingActive);
 
@@ -226,7 +225,7 @@ export default function SpeakingRecorderPanel({
             <span className="font-semibold text-slate-700">
               Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
             </span>
-          ) : !hideRecordingEndStatus ? (
+          ) : !isRepeatSentence ? (
             <span className="font-semibold text-slate-700">{statusLabel}</span>
           ) : null}
         </div>
@@ -397,9 +396,9 @@ export default function SpeakingRecorderPanel({
 
       {/* Recorder Box: Idle / Live Mic Recording vs Real Post-Record Waveform Player */}
       <div className="space-y-1.5">
-        {taskMeta.hasAudioPrompt && isQuestionReady && !hideRecordingEndStatus && (
-          <p className={`text-xs font-medium text-slate-700 dark:text-zinc-200 ${isRepeatSentence || recorderState === 'idle' ? '' : 'invisible'}`}>
-            {isRepeatSentence && recorderState !== 'idle' ? statusLabel : 'Recording will start soon'}
+        {taskMeta.hasAudioPrompt && isQuestionReady && !isRepeatSentence && (
+          <p className={`text-xs font-medium text-slate-700 dark:text-zinc-200 ${recorderState === 'idle' ? '' : 'invisible'}`}>
+            Recording will start soon
           </p>
         )}
         {recorderState === 'recorded' ? (
