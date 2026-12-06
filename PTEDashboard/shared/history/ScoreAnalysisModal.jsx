@@ -319,10 +319,10 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                     <SpeakingQuestionDetails {...questionMedia} title={row.title} />
                   ) : (
                     <div className="space-y-4">
-                      {row.questionText && <p>{pronounceableWords(row.questionText)}</p>}
                       {row.questionAudioUrl && (
                         <AudioWaveformPlayer smoothReviewProgress compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />
                       )}
+                      {row.questionText && <p>{pronounceableWords(row.questionText)}</p>}
                     </div>
                   )}
                 </CollapsibleTealSection>

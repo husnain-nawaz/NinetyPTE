@@ -167,7 +167,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
       questionText,
-      ...(taskMeta.slug === 'respond-to-a-situation' && {
+      ...(taskMeta.hasAudioPrompt && !showQuestionMedia && {
         questionAudioUrl: resolveQuestionPromptAudioUrl(activeQuestion, taskMeta),
       }),
       ...(showQuestionMedia && {
