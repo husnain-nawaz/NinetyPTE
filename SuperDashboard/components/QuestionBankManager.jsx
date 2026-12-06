@@ -89,29 +89,45 @@ const VISUAL_ATTACHMENTS = {
   video: { field: 'videoUrl', type: 'Video', accept: 'video/mp4,video/webm,.mp4,.webm', icon: Video },
 };
 
-function VisualAttachment({ purpose, title, url, darkMode, inputClass, busy, uploading, onOpenLibrary, onUpload, onChange }) {
+function VisualAttachment({
+  purpose,
+  title,
+  url,
+  darkMode,
+  inputClass,
+  busy,
+  uploading,
+  lockedReason = '',
+  onOpenLibrary,
+  onUpload,
+  onChange,
+}) {
   const { type, accept, icon: Icon } = VISUAL_ATTACHMENTS[purpose];
+  const disabled = busy || Boolean(lockedReason);
   return (
-    <div className={`space-y-2.5 rounded-xl border p-3.5 ${darkMode ? 'border-zinc-800 bg-[#0d0f12]' : 'border-slate-200 bg-slate-50'}`}>
+    <div className={`space-y-2.5 rounded-xl border p-3.5 transition ${darkMode ? 'border-zinc-800 bg-[#0d0f12]' : 'border-slate-200 bg-slate-50'} ${lockedReason ? 'opacity-60' : ''}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={`qb-${purpose}-url`} className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-600 dark:text-cyan-400">
           <Icon className="size-3.5" /> {title}
         </label>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy} onClick={onOpenLibrary}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/10 disabled:opacity-50 dark:text-cyan-400">
+          <button type="button" disabled={disabled} onClick={onOpenLibrary}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/10 disabled:opacity-50 disabled:cursor-not-allowed dark:text-cyan-400">
             <Library className="size-3.5" /> Choose from Library
           </button>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-cyan-600">
+          <label className={`inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-[11px] font-bold text-white ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-cyan-600'}`}>
             <Upload className="size-3.5" /> {uploading ? 'Uploading...' : `Upload ${type}`}
-            <input type="file" accept={accept} className="sr-only" disabled={busy} onChange={onUpload} />
+            <input type="file" accept={accept} className="sr-only" disabled={disabled} onChange={onUpload} />
           </label>
         </div>
       </div>
-      <input id={`qb-${purpose}-url`} type="text" value={url} maxLength={512}
+      {lockedReason && (
+        <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">{lockedReason}</p>
+      )}
+      <input id={`qb-${purpose}-url`} type="text" value={url} maxLength={512} disabled={Boolean(lockedReason)}
         onChange={(event) => onChange(event.target.value)}
         placeholder={purpose === 'video' ? 'Library video URL or direct HTTPS video URL' : 'Uploaded image URL or direct image URL'}
-        className={inputClass} />
+        className={`${inputClass} disabled:cursor-not-allowed`} />
       {url.trim() && (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-zinc-700 dark:bg-[#14171c]">
           {purpose === 'video' ? (
@@ -191,9 +207,15 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
 
   const setVisualUrl = (purpose, url, mediaAssetId = null) => {
     const { field } = VISUAL_ATTACHMENTS[purpose];
+    const hasValue = Boolean(String(url || '').trim());
     setForm((prev) => ({
       ...prev,
       [field]: url,
+      ...(taskMeta.supportsLectureVisuals && hasValue
+        ? purpose === 'image'
+          ? { videoUrl: '' }
+          : { imageUrl: '' }
+        : {}),
       ...(purpose === 'image' && taskMeta.supportsImage ? { mediaAssetId } : {}),
     }));
   };
@@ -343,6 +365,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
 
     const spokenScript = (form.transcriptText || form.promptText || '').trim();
     const lectureVideoUrl = taskMeta.supportsLectureVisuals ? form.videoUrl.trim() : '';
+    if (taskMeta.supportsLectureVisuals && form.imageUrl.trim() && lectureVideoUrl) {
+      setErrorMessage('Only one visual attachment (either Image or Video) can be selected for Retell Lecture.');
+      return;
+    }
     if (taskMeta.supportsAudio) {
       if (form.audioMode === 'upload' && !form.audioUrl.trim()) {
         setErrorMessage('Please upload an audio file or switch to AI Voice Agent from Text.');
@@ -815,21 +841,30 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </div>
         )}
 
-        {visualPurposes.map((purpose) => (
-          <VisualAttachment
-            key={purpose}
-            purpose={purpose}
-            title={taskMeta.supportsLectureVisuals ? `Lecture ${VISUAL_ATTACHMENTS[purpose].type} (optional)` : 'Chart / Visual Image'}
-            url={form[VISUAL_ATTACHMENTS[purpose].field]}
-            darkMode={darkMode}
-            inputClass={inputClass}
-            busy={mediaBusy || saving}
-            uploading={uploadingMedia}
-            onOpenLibrary={() => openMediaPicker(purpose)}
-            onUpload={(event) => handleFileUpload(event, purpose)}
-            onChange={(value) => setVisualUrl(purpose, value)}
-          />
-        ))}
+        {visualPurposes.map((purpose) => {
+          const lockedReason =
+            taskMeta.supportsLectureVisuals && purpose === 'image' && form.videoUrl.trim()
+              ? 'Remove the Video above to attach an Image (only one can be selected).'
+              : taskMeta.supportsLectureVisuals && purpose === 'video' && form.imageUrl.trim()
+                ? 'Remove the Image above to attach a Video (only one can be selected).'
+                : '';
+          return (
+            <VisualAttachment
+              key={purpose}
+              purpose={purpose}
+              title={taskMeta.supportsLectureVisuals ? `Lecture ${VISUAL_ATTACHMENTS[purpose].type} (optional)` : 'Chart / Visual Image'}
+              url={form[VISUAL_ATTACHMENTS[purpose].field]}
+              darkMode={darkMode}
+              inputClass={inputClass}
+              busy={mediaBusy || saving}
+              uploading={uploadingMedia}
+              lockedReason={lockedReason}
+              onOpenLibrary={() => openMediaPicker(purpose)}
+              onUpload={(event) => handleFileUpload(event, purpose)}
+              onChange={(value) => setVisualUrl(purpose, value)}
+            />
+          );
+        })}
 
         {/* Task-Specific Structured Answer Keys */}
         {(taskMeta.editorMode === 'mcq-single' || taskMeta.editorMode === 'mcq-multi') && (

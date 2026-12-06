@@ -302,7 +302,7 @@ export default function SpeakingRecorderPanel({
 
       {taskMeta.hasOptionalLectureVisuals && (activeQuestion.videoUrl || activeQuestion.imageUrl) && (
         <div className="rounded-xl border border-[#8ce2dc] bg-white p-5 sm:p-6 flex flex-col items-center justify-center gap-4">
-          {activeQuestion.videoUrl && (
+          {activeQuestion.videoUrl ? (
             <video
               ref={lectureVideoRef}
               key={activeQuestion.videoUrl}
@@ -322,8 +322,7 @@ export default function SpeakingRecorderPanel({
               }}
               className="max-h-[340px] w-full max-w-2xl rounded-lg bg-black object-contain"
             />
-          )}
-          {activeQuestion.imageUrl && (
+          ) : (
             <img
               src={activeQuestion.imageUrl}
               alt={activeQuestion.title || 'Lecture visual'}

@@ -113,12 +113,20 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (!validateTrack(track)) {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
-  const { skill, taskSlug, title, publishToBoth, videoUrl } = req.body || {};
+  const { skill, taskSlug, title, publishToBoth, imageUrl, videoUrl } = req.body || {};
   if (!skill || !taskSlug || !title) {
     return sendError(res, 'skill, taskSlug, and title are required.', 400);
   }
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
+  }
+  if (
+    skill === 'speaking' &&
+    taskSlug === 'retell-lecture' &&
+    String(imageUrl || '').trim() &&
+    String(videoUrl || '').trim()
+  ) {
+    return sendError(res, 'Select either an Image or a Video for Retell Lecture, not both.', 400);
   }
   if (videoUrl != null && videoUrl !== '' &&
       (skill !== 'speaking' || taskSlug !== 'retell-lecture' || !isLectureVideoUrl(videoUrl))) {
