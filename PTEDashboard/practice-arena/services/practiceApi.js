@@ -1,4 +1,5 @@
 import { getOptionalQuestionMediaTypes } from '../../../backend/modules/question-bank/questionVisuals.js';
+import { getEssayQuestionText, isWriteEssayTask } from '../../../backend/modules/question-bank/essayQuestion.js';
 
 const DIFFICULTY_LABELS = new Map([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult'], ['difficult', 'Difficult']]);
 
@@ -47,6 +48,7 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
 
   return rows.map((item) => {
     const mediaTypes = getOptionalQuestionMediaTypes(item.skill || skill, item.taskSlug);
+    const isWriteEssay = isWriteEssayTask(item.skill || skill, item.taskSlug || taskSlug);
     return {
       id: item.questionCode || String(item.id),
       dbId: item.id,
@@ -59,9 +61,9 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
       fromDatabase: true,
       practicedCount: 0,
       appearedCount: 1,
-      contentSnippet: item.promptText || '',
+      contentSnippet: isWriteEssay ? getEssayQuestionText(item) : item.promptText || '',
       promptDocument: item.promptDocument || null,
-      transcriptText: item.transcriptText || '',
+      transcriptText: isWriteEssay ? '' : item.transcriptText || '',
       audioUrl: item.audioUrl || '',
       imageUrl: item.imageUrl || '',
       imageType: item.imageType ?? null,

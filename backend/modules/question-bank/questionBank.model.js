@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
+import { isWriteEssayTask } from './essayQuestion.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
 const { qAcad, qCore } = env.databases;
@@ -99,20 +100,21 @@ export async function listQuestionsByTrack({
   }));
 }
 
-export async function findActivePracticeSpeakingQuestion({ track, taskSlug, questionId }) {
+export async function findActivePracticeQuestion({ track, skill, taskSlug, questionId }) {
   if (!questionId || questionId.length > 64 || taskSlug.length > 80) return null;
 
   await ensureQuestionBankTables();
   const source = await getDataSource(track === 'core' ? 'qCore' : 'qAcad');
   const query = source.createQueryBuilder()
     .select('q.question_code', 'questionCode')
+    .addSelect('q.title', 'title')
     .addSelect('q.prompt_text', 'promptText')
     .addSelect('q.transcript_text', 'transcriptText')
     .addSelect('q.image_url', 'imageUrl')
     .addSelect('q.model_answer_json', 'modelAnswer')
     .from('questions', 'q')
     .where('q.is_active = 1')
-    .andWhere("q.skill = 'speaking'")
+    .andWhere('q.skill = :skill', { skill })
     .andWhere('q.task_slug = :taskSlug', { taskSlug });
 
   if (sharedQuestionTable) {
@@ -201,6 +203,8 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
 
   const { publishedTracks, ...question } = saved;
   const changedQuestion = !previous || previous.difficulty !== question.difficulty ||
+    (isWriteEssayTask(question.skill, question.taskSlug) &&
+      (previous.title !== question.title || previous.modelAnswer !== question.modelAnswer)) ||
     previous.imageType !== question.imageType ||
     previous.promptText !== question.promptText || previous.promptDocument !== question.promptDocument ||
     previous.transcriptText !== question.transcriptText ||

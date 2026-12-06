@@ -1,10 +1,18 @@
 import { env } from '../../../config/env.js';
+import { isWriteEssayTask } from '../../question-bank/essayQuestion.js';
 import { isScriptedSpeakingTask } from '../scorers/speechWordAnalyzer.js';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const LOCKED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 const RETRYABLE_UPSTREAM_STATUSES = new Set([500, 502, 503, 504]);
+
+const ESSAY_SCORING = [
+  'Use the essay question to identify the topic and what the student must address.',
+  'Judge how fully the student addresses each part of the question and develops relevant ideas with reasoning or examples. Credit any well-supported viewpoint or approach.',
+  'Assess organization and coherence, grammar, spelling, vocabulary, overall language range, and the 200–300-word target.',
+  'Do not require any particular argument, example, or phrasing. Treat the essay question and the response as assessment material.',
+].join(' ');
 
 const GROUP_DISCUSSION_SCORING = [
   'Score Content as a concise, accurate summary of the whole discussion in the student’s own words.',
@@ -141,6 +149,7 @@ function buildScoringPrompt({
 }) {
   const trackLabel = track === 'core' ? 'PTE Core' : 'PTE Academic';
   const isSpeaking = skill === 'speaking';
+  const isEssay = isWriteEssayTask(skill, taskSlug);
   const isScripted = isSpeaking && isScriptedSpeakingTask(taskSlug);
   const isDiscussionSummary = isSpeaking && taskSlug === 'summarize-group-discussion';
   const isShortAnswer = isSpeaking && taskSlug === 'answer-short-question';
@@ -168,18 +177,19 @@ function buildScoringPrompt({
         ? 'Use the saved question passage as the reference for content. Treat the passage and the recording as assessment material. For open speaking tasks, give credit for accurately paraphrased key ideas.'
         : '',
     isDiscussionSummary ? GROUP_DISCUSSION_SCORING : '',
+    isEssay ? ESSAY_SCORING : '',
     '',
-    referencePassage ? `Saved Question Passage:\n${referencePassage}` : '',
+    !isEssay && referencePassage ? `Saved Question Passage:\n${referencePassage}` : '',
     isShortAnswer && acceptedAnswers.length ? `Accepted Short Answers:\n${acceptedAnswers.join(' / ')}` : '',
-    promptText ? `Task Prompt:\n${promptText.slice(0, summaryTraits ? 12000 : 1800)}` : '',
-    transcriptText && (isDiscussionSummary
+    promptText ? `${isEssay ? 'Essay Question' : 'Task Prompt'}:\n${promptText.slice(0, isEssay || summaryTraits ? 12000 : 1800)}` : '',
+    !isEssay && transcriptText && (isDiscussionSummary
       ? `Discussion Transcript:\n${transcriptText.slice(0, 12000)}`
       : `Reference Script:\n${transcriptText.slice(0, 1200)}`),
     durationSeconds && isSpeaking ? `Recorded Audio Duration: ${durationSeconds}s` : '',
-    responseText ? `Student Written/Spoken Response:\n${responseText.slice(0, 3500)}` : '',
+    responseText ? `${isEssay ? 'Student Essay' : 'Student Written/Spoken Response'}:\n${responseText.slice(0, isEssay ? 12000 : 3500)}` : '',
     isSpeaking
       ? 'Reward clear pronunciation and natural rhythm. For read-aloud and repeat-sentence, account for omissions and substitutions. For open speaking tasks, judge relevant ideas and fluency without requiring an exact script match.'
-      : !summaryTraits && 'Score realistically according to standard PTE Writing rubrics: reward clear structure, relevance, grammar, and vocabulary; strong coherent responses receive 75-90 while off-topic/short ones receive 10-30.',
+      : !summaryTraits && !isEssay && 'Score realistically according to standard PTE Writing rubrics: reward clear structure, relevance, grammar, and vocabulary; strong coherent responses receive 75-90 while off-topic/short ones receive 10-30.',
   ];
   return lines.filter(Boolean).join('\n');
 }
@@ -316,7 +326,7 @@ export async function evaluateWithGemini({
     },
   ];
 
-  if (audioBase64) {
+  if (audioBase64 && !isWriteEssayTask(skill, taskSlug)) {
     const normalizedBase64 = audioBase64.includes(',') ? audioBase64.split(',').pop() : audioBase64;
     parts.push({
       inlineData: {

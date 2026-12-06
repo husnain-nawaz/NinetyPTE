@@ -1,5 +1,6 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
+import { getEssayQuestionText, isWriteEssayTask } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from '../../backend/modules/question-bank/essaySamples.js';
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -201,7 +202,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const saveTrack = form.track || track;
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
   const isDescribeImage = skill === 'speaking' && taskSlug === 'describe-image';
-  const isWriteEssay = skill === 'writing' && taskSlug === 'write-essay';
+  const isWriteEssay = isWriteEssayTask(skill, taskSlug);
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
   const audioScript = isSituation ? form.promptText : form.transcriptText || form.promptText;
@@ -395,8 +396,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setErrorMessage('');
     setStatusMessage('');
 
-    if (!form.title.trim()) {
-      setErrorMessage('Question title is required.');
+    const promptText = form.promptText.trim();
+    if (isWriteEssay ? !promptText : !form.title.trim()) {
+      setErrorMessage(isWriteEssay ? 'Enter the essay question students will answer.' : 'Question title is required.');
       return;
     }
 
@@ -431,7 +433,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       return;
     }
 
-    if (!taskMeta.supportsImage && !taskMeta.supportsAudio && !spokenScript) {
+    if (!isWriteEssay && !taskMeta.supportsImage && !taskMeta.supportsAudio && !spokenScript) {
       setErrorMessage('Please enter the question passage or prompt text before submitting.');
       return;
     }
@@ -492,9 +494,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         publishToBoth,
         skill,
         taskSlug,
-        title: form.title.trim(),
-        promptText: form.promptText.trim() ? form.promptText : null,
-        promptDocument: form.promptText.trim() ? form.promptDocument : null,
+        title: isWriteEssay
+          ? Array.from(promptText.replace(/\s+/g, ' ')).slice(0, 255).join('').trimEnd()
+          : form.title.trim(),
+        promptText: promptText ? (isWriteEssay ? promptText : form.promptText) : null,
+        promptDocument: promptText ? form.promptDocument : null,
         transcriptText: isSituation ? form.promptText : form.transcriptText.trim() ? form.transcriptText : null,
         mediaAssetId: resolvedMediaAssetId,
         audioUrl: resolvedAudioUrl || null,
@@ -538,7 +542,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       difficulty: item.difficulty ?? '',
       isPrediction: Boolean(item.isPrediction),
       predictionMonth: item.predictionMonth || 'Dec 2026',
-      promptText: item.promptText || (isSituation ? item.transcriptText : '') || '',
+      promptText: isWriteEssay ? getEssayQuestionText(item) : item.promptText || (isSituation ? item.transcriptText : '') || '',
       promptDocument: item.promptDocument || null,
       transcriptText: item.transcriptText || '',
       audioUrl: item.audioUrl || '',
@@ -701,17 +705,33 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         </div>
 
         <div className={`grid grid-cols-1 gap-3 sm:grid-cols-4 ${isDescribeImage ? 'lg:grid-cols-5' : ''}`}>
-          <div className="sm:col-span-2">
-            <label className={labelClass}>Question Title *</label>
-            <input
-              type="text"
-              value={form.title}
-              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-              placeholder={`e.g. Solar Microgrids (${taskMeta.code})`}
-              className={inputClass}
-              required
-            />
-          </div>
+          {isWriteEssay ? (
+            <div className="sm:col-span-2">
+              <label htmlFor="qb-essay-question" className={labelClass}>Essay Question *</label>
+              <textarea
+                id="qb-essay-question"
+                rows={3}
+                value={form.promptText}
+                onChange={(e) => setForm((prev) => ({ ...prev, promptText: e.target.value, promptDocument: null }))}
+                placeholder="Enter the full question students will answer."
+                className={inputClass}
+                required
+              />
+            </div>
+          ) : (
+            <div className="sm:col-span-2">
+              <label htmlFor="qb-question-title" className={labelClass}>Question Title *</label>
+              <input
+                id="qb-question-title"
+                type="text"
+                value={form.title}
+                onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                placeholder={`e.g. Solar Microgrids (${taskMeta.code})`}
+                className={inputClass}
+                required
+              />
+            </div>
+          )}
 
           <div>
             <label htmlFor="qb-difficulty" className={labelClass}>Difficulty</label>
@@ -763,7 +783,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         </div>
 
         <div className="space-y-4">
-          <div>
+          {!isWriteEssay && <div>
             <label id="qb-question-passage-label" className={labelClass}>
               {isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
             </label>
@@ -776,9 +796,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 onChange={(promptText, promptDocument) => setForm((prev) => ({ ...prev, promptText, promptDocument }))}
               />
             </Suspense>
-          </div>
+          </div>}
 
-          {!isSituation && <div>
+          {!isSituation && !isWriteEssay && <div>
             <label className={labelClass}>
               {isShortAnswer
                 ? 'Spoken Question / Audio Script (used by AI Voice Agent & Question line under Answer)'

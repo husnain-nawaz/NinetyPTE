@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { env } from '../../config/env.js';
 import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
-import { findActivePracticeSpeakingQuestion } from '../question-bank/questionBank.model.js';
+import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
+import { findActivePracticeQuestion } from '../question-bank/questionBank.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
   countTodayUserAiEvaluations,
@@ -65,7 +66,7 @@ export async function getPracticeSpeakingSample({ track, taskSlug, questionId })
     throw Object.assign(new Error('Select a supported practice question to get a sample response.'), { statusCode: 400 });
   }
 
-  const question = await findActivePracticeSpeakingQuestion({ track, taskSlug, questionId });
+  const question = await findActivePracticeQuestion({ track, skill: 'speaking', taskSlug, questionId });
   if (!question) {
     throw Object.assign(new Error('This practice question is no longer available.'), { statusCode: 404 });
   }
@@ -152,11 +153,13 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const taskSlug = String(body.taskSlug || 'read-aloud').toLowerCase();
   const sourceType = body.sourceType === 'mock' ? 'mock' : 'practice';
   const isPracticeWriting = sourceType === 'practice' && skill === 'writing';
+  const isPracticeEssay = isPracticeWriting && isWriteEssayTask(skill, taskSlug);
   const scoreWrittenSummary = isPracticeWriting && taskSlug === 'summarize-written-text';
   const submittedQuestionId = String(body.questionId || body.sourceRefId || '');
-  const usesQuestionBank = sourceType === 'practice' && skill === 'speaking';
+  const isPracticeSpeaking = sourceType === 'practice' && skill === 'speaking';
+  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay;
   const question = usesQuestionBank
-    ? await findActivePracticeSpeakingQuestion({ track, taskSlug, questionId: submittedQuestionId })
+    ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
     : null;
   if (usesQuestionBank && !question) {
     const error = new Error('This practice question is no longer available. Choose another question and try again.');
@@ -164,10 +167,10 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     throw error;
   }
 
-  const scoreFromPassage = Boolean(question) && isScriptedSpeakingTask(taskSlug);
-  const isDiscussionSummary = Boolean(question) && taskSlug === 'summarize-group-discussion';
+  const scoreFromPassage = isPracticeSpeaking && isScriptedSpeakingTask(taskSlug);
+  const isDiscussionSummary = isPracticeSpeaking && taskSlug === 'summarize-group-discussion';
   const savedTranscript = question?.transcriptText?.trim() || '';
-  const referencePassage = question
+  const referencePassage = isPracticeSpeaking
     ? question.promptText?.trim() || savedTranscript
     : null;
   if ((scoreFromPassage || isDiscussionSummary) && !referencePassage) {
@@ -178,13 +181,18 @@ export async function scoreAndPersistAttempt(user, body = {}) {
 
   const sourceRefId = question?.questionCode || submittedQuestionId || 'adhoc';
   const taskTitle = question ? taskSlug.replaceAll('-', ' ') : String(body.taskTitle || taskSlug);
-  const promptText = question ? '' : String(body.promptText || '');
+  const promptText = isPracticeEssay ? getEssayQuestionText(question) : isPracticeSpeaking ? '' : String(body.promptText || '');
+  if (isPracticeEssay && !promptText) {
+    const error = new Error('This essay needs a saved question before it can be scored.');
+    error.statusCode = 422;
+    throw error;
+  }
   const supplementalTranscript = isDiscussionSummary && savedTranscript !== referencePassage ? savedTranscript : '';
   const transcriptText = question ? supplementalTranscript : String(body.transcriptText || '');
   const modelAnswer = question?.modelAnswer || body.modelAnswer || {};
   const acceptedAnswers = taskSlug === 'answer-short-question' ? extractAcceptedShortAnswers(modelAnswer) : [];
   const response = body.response || {};
-  const responseText = question ? '' : String(response.responseText ?? '');
+  const responseText = isPracticeSpeaking ? '' : String(response.responseText ?? '');
 
   let evaluated = null;
   let storedVoice = null;
