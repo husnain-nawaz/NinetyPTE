@@ -1,7 +1,5 @@
 export const USER_STORAGE_KEY = 'ninetypte_user';
-export const SUPER_ADMIN_EMAIL = 'Husnain@gmail.com';
 export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
-const SUPER_ADMIN_EMAIL_LOWER = SUPER_ADMIN_EMAIL.toLowerCase();
 const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
 const GOOGLE_GSI_SCRIPT_ID = 'ninetypte-google-gsi';
 const GOOGLE_GSI_SRC = 'https://accounts.google.com/gsi/client';
@@ -163,16 +161,10 @@ export function getAuthToken() {
 }
 
 /**
- * Returns true strictly for an authenticated Super Admin session (Husnain@gmail.com).
+ * Checks the Super Admin role provided by the backend.
  */
 export function isSuperAdmin(user = getStoredUser()) {
-  if (!user || !user.isLoggedIn || user.role !== 'superadmin') {
-    return false;
-  }
-  return (
-    typeof user.email === 'string' &&
-    user.email.trim().toLowerCase() === SUPER_ADMIN_EMAIL_LOWER
-  );
+  return Boolean(user?.isLoggedIn && user.role === 'superadmin');
 }
 
 /**
@@ -181,19 +173,12 @@ export function isSuperAdmin(user = getStoredUser()) {
 export function persistUserSession(user, token = null, { cookieAuthenticated = false } = {}) {
   if (!user || typeof user !== 'object') return null;
   const previous = getStoredUser();
-  const normalizedRole =
-    String(user.email || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL_LOWER
-      ? 'superadmin'
-      : user.role === 'superadmin'
-        ? 'student'
-        : user.role || 'student';
-
   const resolvedToken = token || previous?.token || null;
   const isCookieSession = Boolean(cookieAuthenticated || (!resolvedToken && previous?.cookieAuthenticated));
 
   const sessionPayload = {
     ...user,
-    role: normalizedRole,
+    role: user.role || 'student',
     token: resolvedToken,
     ...(isCookieSession ? { cookieAuthenticated: true } : {}),
     isLoggedIn: true,
@@ -447,12 +432,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
 
       if (result.data.authenticated && result.data.user) {
         const serverUser = result.data.user;
-        const expectedRole =
-          String(serverUser.email || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL_LOWER
-            ? 'superadmin'
-            : serverUser.role === 'superadmin'
-              ? 'student'
-              : serverUser.role || 'student';
+        const expectedRole = serverUser.role || 'student';
 
         const isAlreadySynced =
           existing &&

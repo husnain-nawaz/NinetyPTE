@@ -7,8 +7,8 @@ import {
   AUTH_COOKIE_NAME,
   buildAuthCookieOptions,
   hashPassword,
+  isSuperAdminEmail,
   signAuthToken,
-  SUPER_ADMIN_EMAIL_LOWER,
   verifyGoogleToken,
   verifyPassword,
 } from './auth.service.js';
@@ -82,7 +82,6 @@ export const registerUser = asyncHandler(async (req, res) => {
 
   const trimmedName = typeof name === 'string' ? name.trim() : '';
   const trimmedEmail = typeof email === 'string' ? email.trim() : '';
-  const normalizedLower = trimmedEmail.toLowerCase();
 
   if (trimmedName.length < 2 || trimmedName.length > 120) {
     return sendError(res, 'Please enter a name between 2 and 120 characters.', 400);
@@ -90,7 +89,7 @@ export const registerUser = asyncHandler(async (req, res) => {
   if (!validEmail(trimmedEmail)) {
     return sendError(res, 'Please enter a valid email address.', 400);
   }
-  if (normalizedLower === SUPER_ADMIN_EMAIL_LOWER) {
+  if (isSuperAdminEmail(trimmedEmail)) {
     return sendError(res, 'This email is reserved for Super Admin. Please switch to Sign In.', 403);
   }
   if (typeof password !== 'string' || password.length < 6 || password.length > 256) {
@@ -155,11 +154,12 @@ export const loginUser = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid email or password.', 401);
   }
 
-  await markUserLastLogin(userRecord.id);
   const user = sanitizePublicUser({
     ...userRecord,
     lastLoginAt: new Date().toISOString(),
   });
+  if (!user) return sendError(res, 'Invalid email or password.', 401);
+  await markUserLastLogin(user.id);
   const expiresInSec = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
   const token = signAuthToken(user, expiresInSec);
   attachSessionCookie(res, token, Boolean(rememberMe));
@@ -193,6 +193,7 @@ export const googleDirectAuth = asyncHandler(async (req, res) => {
   }
 
   const user = await upsertGoogleUser(googleProfile);
+  if (!user) return sendError(res, 'Google sign-in is unavailable for this account.', 401);
   const expiresInSec = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
   const token = signAuthToken(user, expiresInSec);
   attachSessionCookie(res, token, Boolean(rememberMe));

@@ -4,13 +4,12 @@ import { env } from '../../config/env.js';
 import { User } from './user.entity.js';
 import {
   hashPassword,
-  SUPER_ADMIN_EMAIL,
-  SUPER_ADMIN_EMAIL_LOWER,
+  isSuperAdminEmail,
   verifyPassword,
 } from './auth.service.js';
 
 function sanitizePublicUser(row) {
-  if (!row) return null;
+  if (!row || (row.role === 'superadmin' && !isSuperAdminEmail(row.email))) return null;
   return {
     id: row.id,
     name: row.name,
@@ -87,16 +86,28 @@ async function initializeUsers() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
+  if (!env.superAdminEmail) {
+    console.warn('[NinetyPTE Auth] Set a valid SUPER_ADMIN_EMAIL to enable Super Admin access.');
+    return;
+  }
+
   const users = await getUsers();
   const existingAdmin = await users.createQueryBuilder('user')
     .addSelect('user.passwordHash')
-    .where('LOWER(user.email) = :email', { email: SUPER_ADMIN_EMAIL_LOWER })
+    .where('LOWER(user.email) = :email', { email: env.superAdminEmail })
     .getOne();
+  if (existingAdmin && (existingAdmin.role !== 'superadmin' || !isSuperAdminEmail(existingAdmin.email))) {
+    console.warn('[NinetyPTE Auth] SUPER_ADMIN_EMAIL conflicts with an existing account. Set an unused email to create a new Super Admin.');
+    return;
+  }
   const initialPassword = env.superAdminInitialPassword;
   const hasStrongInitialPassword = initialPassword.length >= 16 && initialPassword.length <= 256;
+  if (initialPassword && !hasStrongInitialPassword) {
+    console.warn('[NinetyPTE Auth] SUPER_ADMIN_INITIAL_PASSWORD must be between 16 and 256 characters.');
+  }
   if (!existingAdmin && hasStrongInitialPassword) {
     await users.createQueryBuilder().insert().into(User).values({
-      name: 'Husnain', email: SUPER_ADMIN_EMAIL, passwordHash: hashPassword(initialPassword),
+      name: 'Super Admin', email: env.superAdminEmail, passwordHash: hashPassword(initialPassword),
       authProvider: 'local', role: 'superadmin', emailVerified: true,
     }).orIgnore().execute();
   } else if (existingAdmin?.role === 'superadmin') {
@@ -139,12 +150,16 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
   const normalizedLower = email.trim().toLowerCase();
 
   const [existingRows] = await pool.run(
-    'SELECT id, name, auth_provider AS authProvider, role FROM users WHERE google_id = ? OR LOWER(email) = ? LIMIT 1',
-    [googleId, normalizedLower]
+    `SELECT id, email, google_id AS googleId, auth_provider AS authProvider, role
+     FROM users WHERE google_id = ? OR LOWER(email) = ? ORDER BY (google_id = ?) DESC LIMIT 1`,
+    [googleId, normalizedLower, googleId]
   );
 
   if (existingRows.length > 0) {
     const existing = existingRows[0];
+    if (existing.role === 'superadmin' &&
+        (!isSuperAdminEmail(existing.email) || !isSuperAdminEmail(email) ||
+          (existing.googleId && existing.googleId !== googleId))) return null;
     const nextProvider =
       existing.authProvider === 'local' ? 'both' : existing.authProvider || 'google';
     await pool.run(
@@ -161,7 +176,7 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
     return findUserById(existing.id);
   }
 
-  const assignedRole = normalizedLower === SUPER_ADMIN_EMAIL_LOWER ? 'superadmin' : 'student';
+  const assignedRole = isSuperAdminEmail(email) ? 'superadmin' : 'student';
   const [inserted] = await pool.run(
     `INSERT INTO users (name, email, google_id, avatar_url, auth_provider, role, email_verified, last_login_at)
      VALUES (?, ?, ?, ?, 'google', ?, 1, CURRENT_TIMESTAMP)`,

@@ -16,12 +16,7 @@
               parsedUser.isLoggedIn &&
               (parsedUser.token || parsedUser.cookieAuthenticated)
             ) {
-              var email =
-                typeof parsedUser.email === 'string' ? parsedUser.email.trim().toLowerCase() : '';
-              var target =
-                parsedUser.role === 'superadmin' && email === 'husnain@gmail.com'
-                  ? '/super-dashboard'
-                  : '/dashboard';
+              var target = parsedUser.role === 'superadmin' ? '/super-dashboard' : '/dashboard';
               window.location.replace(target);
             }
           }

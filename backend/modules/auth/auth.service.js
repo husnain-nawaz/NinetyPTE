@@ -3,9 +3,11 @@ import { env } from '../../config/env.js';
 
 export const AUTH_COOKIE_NAME = 'ninetypte_token';
 
-export const SUPER_ADMIN_EMAIL = 'Husnain@gmail.com';
-export const SUPER_ADMIN_EMAIL_LOWER = SUPER_ADMIN_EMAIL.toLowerCase();
 const sessionKey = crypto.createHmac('sha256', env.jwtSecret).update('ninetypte/session/v2').digest();
+
+export function isSuperAdminEmail(email) {
+  return Boolean(env.superAdminEmail) && typeof email === 'string' && email.trim().toLowerCase() === env.superAdminEmail;
+}
 
 function toBase64Url(input) {
   return Buffer.from(input)

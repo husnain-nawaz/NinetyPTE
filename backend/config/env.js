@@ -15,6 +15,10 @@ const useDbNameAsUser = String(process.env.DB_USE_DB_NAME_AS_USER || '').toLower
 const dbConnectionLimit = Number(process.env.DB_CONNECTION_LIMIT) || 2;
 const configuredJwtSecret = process.env.JWT_SECRET?.trim();
 const hasJwtSecret = configuredJwtSecret?.length >= 32 && configuredJwtSecret !== 'change_this_to_a_strong_random_secret';
+const configuredSuperAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase() || 'husnain@gmail.com';
+const superAdminEmail = configuredSuperAdminEmail.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(configuredSuperAdminEmail)
+  ? configuredSuperAdminEmail
+  : '';
 
 /**
  * Registry of dedicated NinetyPTE feature databases (supporting 15 isolated Hostinger DBs).
@@ -71,6 +75,7 @@ export const env = {
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
   jwtSecret: hasJwtSecret ? configuredJwtSecret : randomBytes(48).toString('hex'),
   hasJwtSecret: Boolean(hasJwtSecret),
+  superAdminEmail,
   superAdminInitialPassword: process.env.SUPER_ADMIN_INITIAL_PASSWORD || '',
   googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
