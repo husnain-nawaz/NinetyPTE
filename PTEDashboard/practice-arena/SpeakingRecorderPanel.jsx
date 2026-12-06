@@ -4,13 +4,11 @@ import {
   Image as ImageIcon,
   Loader2,
   Lock,
-  Mic,
-  Square,
   Volume2,
 } from 'lucide-react';
-import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
+import SpeakingMicRecorderBox from './SpeakingMicRecorderBox';
 
 import {
   selectedAccent,
@@ -206,22 +204,15 @@ export default function SpeakingRecorderPanel({
     else startReading();
   };
 
-  const isRecording = recorderState === 'recording';
-  const isStarting = recorderState === 'starting';
-  const isRecordingActive = isRecording || isStarting;
-  const toggleRecording = isRecording ? onStopRecording : onStartRecording;
+  const isRecordingActive = recorderState === 'recording' || recorderState === 'starting';
   const statusLabel = {
     starting: 'Recording',
     recording: 'Recording',
-    stopping: 'Finishing recording',
+    stopping: 'Recording',
     recorded: 'Recording Finished',
     unavailable: 'Ready to record',
   }[recorderState];
   const audioExtension = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' }[recordedMimeType?.split(';')[0]] || 'webm';
-
-  const isStopping = recorderState === 'stopping';
-  const recordButtonDisabled = !isQuestionReady || isStarting || isStopping;
-  const recorderPanelClickable = !recordButtonDisabled && (isRepeatSentence || !isRecordingActive);
 
   return (
     <div className="space-y-3.5">
@@ -275,7 +266,7 @@ export default function SpeakingRecorderPanel({
         isQuestionReady ? (
           <AudioPromptPlayer
             audioSrc={resolvedPromptAudioUrl}
-            compact={isRepeatSentence}
+            compact
             volumePct={volumePct}
             onVolumeChange={setVolumePct}
             pauseTrigger={isRecordingActive}
@@ -438,69 +429,27 @@ export default function SpeakingRecorderPanel({
         )
       )}
 
-      {/* Recorder Box: Idle / Live Mic Recording vs Real Post-Record Waveform Player */}
-      <div className="space-y-1.5">
-        {taskMeta.hasAudioPrompt && isQuestionReady && !isRepeatSentence && (
-          <p className={`text-xs font-medium text-slate-700 dark:text-zinc-200 ${recorderState === 'idle' ? '' : 'invisible'}`}>
-            Recording will start soon
-          </p>
-        )}
-        {recorderState === 'recorded' ? (
-        <AudioWaveformPlayer
-          key={recordedAudioUrl}
-          taskCode={taskMeta.code}
-          audioUrl={recordedAudioUrl}
-          waveformBars={recordedWaveformBars}
-          durationSeconds={recordedDurationSec || recordElapsed}
-          downloadName={`${taskMeta.code}-${activeQuestion.id}-voice.${audioExtension}`}
-          volume={volumePct}
-          onVolumeChange={setVolumePct}
-        />
-      ) : (
-          <div className={`relative flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6 ${!isQuestionReady ? 'opacity-65' : ''}`}>
-          {!isQuestionReady ? (
-            <span className="self-center inline-flex items-center gap-2 text-sm sm:text-base font-semibold text-amber-700 dark:text-amber-300">
-              <Lock className="size-4 shrink-0" />
-              <span>Recording Locked</span>
-            </span>
-          ) : isRecordingActive || isStopping ? (
-            (!isRepeatSentence || isRecording) && (
-              <button type="button" onClick={onStopRecording} disabled={isStarting || isStopping}
-                className="relative z-10 self-center text-lg font-semibold enabled:cursor-pointer disabled:cursor-default sm:text-xl">
-                {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
-              </button>
-            )
-          ) : (
-            <button type="button" onClick={onStartRecording} className="relative z-10 self-center cursor-pointer text-lg font-semibold sm:text-xl">
-              Click to Start
-            </button>
-          )}
-          <div className="flex items-center gap-3 sm:gap-5">
-            <button type="button" onClick={toggleRecording} disabled={recordButtonDisabled}
-              aria-label={isRecordingActive ? 'Stop recording' : 'Start recording'}
-              className={`flex size-12 shrink-0 items-center justify-center rounded-full bg-[#ef945d] text-white enabled:cursor-pointer disabled:cursor-default sm:size-14
-                ${!isQuestionReady ? 'opacity-50' : ''}
-                ${recorderPanelClickable ? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2' : ''}`}>
-              {!isQuestionReady ? <Lock className="size-5" /> : isRecordingActive ? <Square className="size-5 fill-current" /> : <Mic className="size-7" />}
-            </button>
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex justify-between text-base font-semibold tabular-nums sm:text-xl">
-                <span>{formatTimer(recordElapsed)}</span><span>{formatTimer(totalRecordSeconds)}</span>
-              </div>
-              <div className="h-3.5 overflow-hidden rounded-full bg-[#e3dad5]">
-                <div className="h-full" style={{
-                  width: `${Math.min(100, Math.max(0, (recordElapsed / totalRecordSeconds) * 100))}%`,
-                  background: 'repeating-linear-gradient(45deg,#13c9c8 0 13px,#37d5d2 13px 26px)',
-                }} />
-              </div>
-            </div>
-            <div className="h-[68px] w-7 shrink-0 sm:w-12">
-              {isRecordingActive && <MicrophoneMeter recorderRef={recorderRef} />}
-            </div>
-          </div>
-        </div>
-        )}
-      </div>
+      {/* Recorder Box: Shared Parent Speaking Recorder Component */}
+      <SpeakingMicRecorderBox
+        taskCode={taskMeta.code}
+        questionId={activeQuestion.id}
+        recorderState={recorderState}
+        isQuestionReady={isQuestionReady}
+        hasAudioPrompt={taskMeta.hasAudioPrompt}
+        isRepeatSentence={isRepeatSentence}
+        onStartRecording={onStartRecording}
+        onStopRecording={onStopRecording}
+        recordElapsed={recordElapsed}
+        totalRecordSeconds={totalRecordSeconds}
+        recordedAudioUrl={recordedAudioUrl}
+        recordedWaveformBars={recordedWaveformBars}
+        recordedDurationSec={recordedDurationSec}
+        audioExtension={audioExtension}
+        volumePct={volumePct}
+        onVolumeChange={setVolumePct}
+        micMeter={<MicrophoneMeter recorderRef={recorderRef} />}
+        formatTimer={formatTimer}
+      />
     </div>
   );
 }

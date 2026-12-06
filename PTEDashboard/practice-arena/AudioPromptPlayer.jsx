@@ -14,7 +14,7 @@ export default function AudioPromptPlayer({
   autoPlay = false,
   autoPlayDelaySeconds = 0,
   onCountdownChange,
-  compact = false,
+  compact = true,
 }) {
   const audioRef = useRef(null);
   const autoPlayHandledRef = useRef(false);
