@@ -1,4 +1,5 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { toFriendlyUserError } from './userFacingError';
 
 async function authFetchJson(url, options = {}) {
   const token = getAuthToken();
@@ -10,15 +11,26 @@ async function authFetchJson(url, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(url, {
-    credentials: 'include',
-    ...options,
-    headers,
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      credentials: 'include',
+      ...options,
+      headers,
+    });
+  } catch (err) {
+    throw new Error(
+      toFriendlyUserError(err, 'Unable to connect right now. Please check your internet connection and try again.')
+    );
+  }
 
   const body = await res.json().catch(() => null);
   if (!res.ok || body?.success === false) {
-    throw new Error(body?.message || `Request failed (${res.status})`);
+    const fallback =
+      res.status >= 500
+        ? 'Something went wrong while processing your request. Please try again in a moment.'
+        : 'Unable to complete your request. Please try again.';
+    throw new Error(toFriendlyUserError(body?.message || '', fallback));
   }
 
   return body?.data;

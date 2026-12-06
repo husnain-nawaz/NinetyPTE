@@ -3,10 +3,25 @@ import { env } from '../../../config/env.js';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const LOCKED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
-async function postGeminiGenerateContent(endpoint, body, timeoutMs = 15000) {
+const RETRYABLE_UPSTREAM_STATUSES = new Set([500, 502, 503, 504]);
+
+function normalizeInlineAudioMime(audioMimeType = '') {
+  const base = String(audioMimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
+  return base.startsWith('audio/') ? base : 'audio/webm';
+}
+
+function extractCandidateText(payload) {
+  const parts = payload?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  const nonThought = parts.filter((part) => !part?.thought && typeof part?.text === 'string').map((part) => part.text).join('');
+  if (nonThought.trim()) return nonThought;
+  return parts.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('');
+}
+
+async function postGeminiGenerateContent(endpoint, body, timeoutMs = 25000) {
   let response = null;
   let payload = null;
-  const retryDelays = [0, 750, 1500];
+  const retryDelays = [0, 800, 1600];
 
   for (let attempt = 0; attempt < retryDelays.length; attempt += 1) {
     if (retryDelays[attempt] > 0) {
@@ -21,18 +36,17 @@ async function postGeminiGenerateContent(endpoint, body, timeoutMs = 15000) {
       });
     } catch (fetchErr) {
       if (attempt === retryDelays.length - 1) {
-        const err = new Error(fetchErr?.message || 'Gemini request timed out');
+        console.error('[NinetyPTE Gemini] Request failed/timed out:', fetchErr?.message || fetchErr);
+        const err = new Error(fetchErr?.message || 'AI scoring request timed out.');
         err.statusCode = 504;
+        err.userMessage = 'AI scoring took too long. Please try submitting again.';
         throw err;
       }
       continue;
     }
 
     payload = await response.json().catch(() => null);
-    if (response.ok || (response.status !== 503 && attempt === retryDelays.length - 1)) {
-      break;
-    }
-    if (response.status !== 503) {
+    if (response.ok || !RETRYABLE_UPSTREAM_STATUSES.has(response.status) || attempt === retryDelays.length - 1) {
       break;
     }
   }
@@ -55,7 +69,7 @@ export async function translateSentences(sentences, language, apiKey = env.gemin
     contents: [{ role: 'user', parts: [{ text: JSON.stringify(sentences) }] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'ARRAY', items: { type: 'STRING' } } },
   });
-  const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('');
+  const text = extractCandidateText(payload);
   const result = response?.ok && parseJsonResponse(text);
   if (!Array.isArray(result) || result.length !== sentences.length ||
       !result.every(line => typeof line === 'string' && line.trim())) {
@@ -103,6 +117,15 @@ function parseJsonResponse(rawText) {
   try {
     return JSON.parse(cleaned);
   } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      try {
+        return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+      } catch {
+        return null;
+      }
+    }
     return null;
   }
 }
@@ -147,10 +170,10 @@ export async function evaluateWithGemini({
 }) {
   const activeApiKey = String(apiKeyOverride || env.geminiApiKey || '').trim();
   if (!activeApiKey) {
-    const err = new Error(
-      'GEMINI_API_KEY is missing. Add it in backend/.env, Hostinger Environment Variables, or Super Admin -> AI Scoring.'
-    );
+    console.error('[NinetyPTE Gemini] Active API key missing for AI evaluation.');
+    const err = new Error('AI scoring key missing.');
     err.statusCode = 503;
+    err.userMessage = 'AI scoring is temporarily unavailable. Please try again later.';
     throw err;
   }
 
@@ -173,7 +196,7 @@ export async function evaluateWithGemini({
     const normalizedBase64 = audioBase64.includes(',') ? audioBase64.split(',').pop() : audioBase64;
     parts.push({
       inlineData: {
-        mimeType: audioMimeType || 'audio/webm',
+        mimeType: normalizeInlineAudioMime(audioMimeType),
         data: normalizedBase64,
       },
     });
@@ -190,26 +213,31 @@ export async function evaluateWithGemini({
         responseMimeType: 'application/json',
       },
     },
-    15000
+    25000
   );
 
   if (!response?.ok) {
     const apiMessage = payload?.error?.message || `Gemini API returned HTTP ${response?.status || 502}`;
+    console.error(`[NinetyPTE Gemini] Score upstream HTTP ${response?.status}:`, apiMessage);
     if (response?.status === 429) {
       const err = new Error('Free AI scoring rate limit reached briefly. Please retry in a few seconds.');
       err.statusCode = 429;
+      err.userMessage = 'AI scoring is busy right now. Please wait a few seconds and try again.';
       throw err;
     }
     const err = new Error(apiMessage);
     err.statusCode = response?.status === 503 ? 503 : 502;
+    err.userMessage = 'AI scoring is temporarily unavailable. Please try again in a moment.';
     throw err;
   }
 
-  const textPart = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const textPart = extractCandidateText(payload);
   const parsed = parseJsonResponse(textPart);
   if (!parsed || typeof parsed !== 'object') {
-    const err = new Error('Gemini returned an unreadable evaluation payload.');
+    console.error('[NinetyPTE Gemini] Unparseable evaluation payload:', textPart.slice(0, 300));
+    const err = new Error('Unparseable AI evaluation payload.');
     err.statusCode = 502;
+    err.userMessage = 'We could not finish scoring that attempt. Please try submitting again.';
     throw err;
   }
 
@@ -256,8 +284,9 @@ export async function analyzeWordPronunciationWithGemini({
 }) {
   const activeApiKey = String(apiKeyOverride || env.geminiApiKey || '').trim();
   if (!activeApiKey) {
-    const err = new Error('GEMINI_API_KEY is missing.');
+    const err = new Error('AI scoring key missing.');
     err.statusCode = 503;
+    err.userMessage = 'Word pronunciation analysis is temporarily unavailable.';
     throw err;
   }
 
@@ -275,7 +304,7 @@ export async function analyzeWordPronunciationWithGemini({
     const normalizedBase64 = audioBase64.includes(',') ? audioBase64.split(',').pop() : audioBase64;
     parts.push({
       inlineData: {
-        mimeType: audioMimeType || 'audio/webm',
+        mimeType: normalizeInlineAudioMime(audioMimeType),
         data: normalizedBase64,
       },
     });
@@ -296,7 +325,7 @@ export async function analyzeWordPronunciationWithGemini({
   );
 
   if (response?.ok) {
-    const parsed = parseJsonResponse(payload?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+    const parsed = parseJsonResponse(extractCandidateText(payload));
     if (parsed && typeof parsed === 'object' && Array.isArray(parsed.phonemes)) {
       const acc = Math.round(Math.max(0, Math.min(100, Number(parsed.accuracy ?? wordAccuracy))));
       const wrapIpa = (val) => {
@@ -322,7 +351,7 @@ export async function analyzeWordPronunciationWithGemini({
       };
     }
   }
-  if (response.status === 429) {
+  if (response?.status === 429) {
     const err = new Error('AI rate limit reached briefly.');
     err.statusCode = 429;
     throw err;

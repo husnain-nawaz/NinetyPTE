@@ -27,6 +27,7 @@ import {
   mapStoredEvaluations,
   submitAttemptForScoring,
 } from './services/aiScoringApi';
+import { toFriendlyUserError } from './services/userFacingError';
 import {
   loadProfileVolumePct,
   pauseAllPageAudioPlayers,
@@ -535,7 +536,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           paragraphOrder,
           highlightedWords,
           audioBase64: latestAudio?.audioBase64 || '',
-          audioMimeType: latestAudio?.mimeType || 'audio/webm',
+          audioMimeType: String(latestAudio?.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm',
           durationSeconds: Math.max(Math.round(latestAudio?.durationSeconds || recordElapsed || 0), 0),
           isSilent: Boolean(latestAudio?.isSilent),
           waveformBars: latestAudio?.waveformBars || null,
@@ -594,7 +595,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       recordTodayPracticeAttempt(isCoreMode ? 'core' : 'academic', taskMeta.code);
     } catch (err) {
       setBannerToastType('error');
-      setBannerToast(err.message || 'Unable to score attempt right now.');
+      setBannerToast(toFriendlyUserError(err, 'Unable to submit your response right now. Please try again.'));
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
       submitTimerRef.current = setTimeout(() => {
         setBannerToast('');

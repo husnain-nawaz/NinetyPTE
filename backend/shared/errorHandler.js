@@ -1,28 +1,63 @@
-import { env } from '../config/env.js';
+const INTERNAL_ERROR_LEAK_RE =
+  /internal\s+server\s+error|sql|mysql|typeorm|econn|enotfound|etimedout|stack\s*trace|gemini_api_key|\.env\b|hostinger|request\s+failed\s*\(\d+\)|route\s+not\s+found|syntaxerror|typeerror|referenceerror|cannot\s+read\s+propert/i;
+
+function resolvePublicError(err) {
+  if (err?.type === 'entity.too.large') {
+    return {
+      statusCode: 413,
+      message: 'Your recording or file is too large to submit. Please try a shorter one.',
+    };
+  }
+  if (err?.type === 'entity.parse.failed') {
+    return {
+      statusCode: 400,
+      message: 'We could not process your request. Please refresh the page and try again.',
+    };
+  }
+
+  const statusCode = Number(err?.statusCode) || 500;
+  if (typeof err?.userMessage === 'string' && err.userMessage.trim()) {
+    return { statusCode, message: err.userMessage.trim() };
+  }
+
+  if (statusCode >= 500) {
+    if (statusCode === 504) {
+      return { statusCode, message: 'This is taking longer than expected. Please try again.' };
+    }
+    if (statusCode === 503) {
+      return { statusCode, message: 'This service is temporarily busy. Please try again in a moment.' };
+    }
+    return { statusCode, message: 'Something went wrong on our side. Please try again in a moment.' };
+  }
+
+  const rawMsg = typeof err?.message === 'string' ? err.message.trim() : '';
+  if (!rawMsg || INTERNAL_ERROR_LEAK_RE.test(rawMsg)) {
+    return { statusCode, message: 'Unable to complete your request. Please try again.' };
+  }
+  return { statusCode, message: rawMsg };
+}
 
 /**
- * Handles unmatched API routes cleanly.
+ * Handles unmatched API routes cleanly without exposing server routing internals.
  */
-export function notFoundHandler(req, res) {
+export function notFoundHandler(_req, res) {
   return res.status(404).json({
     success: false,
-    message: `Route not found: ${req.method} ${req.originalUrl}`,
+    message: 'The requested service could not be found.',
   });
 }
 
 /**
- * Centralized Express error middleware returning uniform JSON error payloads.
+ * Centralized Express error middleware returning user-safe JSON error payloads
+ * while logging full technical details on the server.
  */
-export function errorHandler(err, _req, res, _next) {
-  const statusCode = Number(err.statusCode) || 500;
-  const payload = {
-    success: false,
-    message: statusCode >= 500 && env.nodeEnv !== 'development' ? 'Internal Server Error' : err.message || 'Internal Server Error',
-  };
-
-  if (env.nodeEnv === 'development' && err.stack) {
-    payload.stack = err.stack;
+export function errorHandler(err, req, res, _next) {
+  const { statusCode, message } = resolvePublicError(err);
+  if (statusCode >= 500) {
+    console.error(`[NinetyPTE API ${statusCode}] ${req?.method || ''} ${req?.originalUrl || ''}:`, err?.message || err);
   }
-
-  return res.status(statusCode).json(payload);
+  return res.status(statusCode).json({
+    success: false,
+    message,
+  });
 }

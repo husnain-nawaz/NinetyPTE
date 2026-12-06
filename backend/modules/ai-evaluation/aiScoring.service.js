@@ -79,6 +79,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
 
   let evaluated = null;
   let storedVoice = null;
+  let activeRuntimeCfg = null;
+  let usedBeforeSave = null;
 
   if (skill === 'speaking' && response.audioBase64) {
     storedVoice = await saveUserVoiceAttemptFile(user.id, {
@@ -133,12 +135,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
 
     // 2. Call Gemini if pre-check passed
     if (!evaluated) {
-      const runtimeCfg = await resolveRuntimeAiConfig();
+      activeRuntimeCfg = await resolveRuntimeAiConfig();
       const isUnlimited = user?.role === 'superadmin' || String(user?.plan || '').toLowerCase() === 'premium';
-      const usedToday = await countTodayUserAiEvaluations(user.id);
-      const dailyLimit = runtimeCfg.freeDailyLimit;
+      usedBeforeSave = await countTodayUserAiEvaluations(user.id);
+      const dailyLimit = activeRuntimeCfg.freeDailyLimit;
 
-      if (!isUnlimited && usedToday >= dailyLimit) {
+      if (!isUnlimited && usedBeforeSave >= dailyLimit) {
         const err = new Error(
           `Free daily AI scoring limit (${dailyLimit}/${dailyLimit}) reached for today. Objective Reading/Listening tasks remain unlimited.`
         );
@@ -157,8 +159,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         audioBase64: response.audioBase64,
         audioMimeType: response.audioMimeType,
         durationSeconds: response.durationSeconds,
-        apiKeyOverride: runtimeCfg.apiKey,
-        modelOverride: runtimeCfg.model,
+        apiKeyOverride: activeRuntimeCfg.apiKey,
+        modelOverride: activeRuntimeCfg.model,
       });
       evaluated.usedAiQuota = true;
     }
@@ -215,9 +217,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     modelVersion: evaluated.modelVersion,
   });
 
-  const usedToday = await countTodayUserAiEvaluations(user.id);
-  const runtimeCfg = await resolveRuntimeAiConfig();
+  const runtimeCfg = activeRuntimeCfg || (await resolveRuntimeAiConfig().catch(() => ({ freeDailyLimit: env.aiScoreFreeDailyLimit || 10 })));
   const dailyLimit = runtimeCfg.freeDailyLimit;
+  const usedToday =
+    usedBeforeSave != null
+      ? usedBeforeSave + (evaluated?.usedAiQuota ? 1 : 0)
+      : await countTodayUserAiEvaluations(user.id).catch(() => 0);
 
   return {
     evaluationId: saved.evaluationId,

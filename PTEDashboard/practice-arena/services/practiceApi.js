@@ -27,17 +27,17 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
       cache: 'no-store',
       signal,
     });
-    if (!res.ok) throw new Error(`Question bank request failed (${res.status}).`);
+    if (!res.ok) throw new Error('Unable to load practice questions right now.');
     if (beforeId === Infinity) onRevision?.(res.headers.get('X-Question-Bank-Revision'));
     const { data: page } = await res.json();
-    if (!Array.isArray(page)) throw new Error('Question bank response is invalid.');
+    if (!Array.isArray(page)) throw new Error('Unable to load practice questions right now.');
 
     const lastId = Number(page.at(-1)?.id);
     if (lastId >= beforeId) break;
     rows.push(...page);
     if (!allPages || page.length < pageSize) break;
     if (!Number.isSafeInteger(lastId) || lastId < 1) {
-      throw new Error('Question bank page is missing a valid cursor.');
+      throw new Error('Unable to load practice questions right now.');
     }
     beforeId = lastId;
     params.set('beforeId', String(beforeId));

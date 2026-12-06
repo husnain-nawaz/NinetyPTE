@@ -3,61 +3,70 @@ import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
 const getAiPool = () => getDatabase('aiEval');
 const getAdminPool = () => getDatabase('admin');
+let aiTablesReadyPromise = null;
 
 /**
  * Ensures AI scoring & feedback table (`u340392193_npte_ai_eval`) and private admin AI key store (`u340392193_npte_admin`) exist.
  */
-export async function ensureAiEvaluationTables() {
-  const pool = getAiPool();
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS ai_evaluations (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      user_id INT UNSIGNED NOT NULL,
-      source_type ENUM('practice', 'mock') NOT NULL DEFAULT 'practice',
-      source_ref_id VARCHAR(80) NOT NULL,
-      track ENUM('academic', 'core') NOT NULL DEFAULT 'academic',
-      skill ENUM('speaking', 'writing', 'reading', 'listening') NOT NULL,
-      task_slug VARCHAR(80) NOT NULL,
-      overall_score DECIMAL(5,2) NOT NULL DEFAULT 0,
-      content_score DECIMAL(5,2) NULL,
-      pronunciation_score DECIMAL(5,2) NULL,
-      fluency_score DECIMAL(5,2) NULL,
-      grammar_score DECIMAL(5,2) NULL,
-      spelling_score DECIMAL(5,2) NULL,
-      vocabulary_score DECIMAL(5,2) NULL,
-      recording_url VARCHAR(512) NULL,
-      feedback_summary TEXT NULL,
-      breakdown_json LONGTEXT NULL,
-      model_version VARCHAR(48) NOT NULL DEFAULT 'ninetypte-v1',
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY idx_ai_eval_user (user_id, created_at)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
+export function ensureAiEvaluationTables() {
+  if (!aiTablesReadyPromise) {
+    aiTablesReadyPromise = (async () => {
+      const pool = getAiPool();
+      await pool.run(`
+        CREATE TABLE IF NOT EXISTS ai_evaluations (
+          id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          user_id INT UNSIGNED NOT NULL,
+          source_type ENUM('practice', 'mock') NOT NULL DEFAULT 'practice',
+          source_ref_id VARCHAR(80) NOT NULL,
+          track ENUM('academic', 'core') NOT NULL DEFAULT 'academic',
+          skill ENUM('speaking', 'writing', 'reading', 'listening') NOT NULL,
+          task_slug VARCHAR(80) NOT NULL,
+          overall_score DECIMAL(5,2) NOT NULL DEFAULT 0,
+          content_score DECIMAL(5,2) NULL,
+          pronunciation_score DECIMAL(5,2) NULL,
+          fluency_score DECIMAL(5,2) NULL,
+          grammar_score DECIMAL(5,2) NULL,
+          spelling_score DECIMAL(5,2) NULL,
+          vocabulary_score DECIMAL(5,2) NULL,
+          recording_url VARCHAR(512) NULL,
+          feedback_summary TEXT NULL,
+          breakdown_json LONGTEXT NULL,
+          model_version VARCHAR(48) NOT NULL DEFAULT 'ninetypte-v1',
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          KEY idx_ai_eval_user (user_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
 
-  const [recCols] = await pool.run("SHOW COLUMNS FROM ai_evaluations LIKE 'recording_url'");
-  if (!recCols.length) {
-    await pool.run('ALTER TABLE ai_evaluations ADD COLUMN recording_url VARCHAR(512) NULL AFTER vocabulary_score');
+      const [recCols] = await pool.run("SHOW COLUMNS FROM ai_evaluations LIKE 'recording_url'");
+      if (!recCols.length) {
+        await pool.run('ALTER TABLE ai_evaluations ADD COLUMN recording_url VARCHAR(512) NULL AFTER vocabulary_score');
+      }
+
+      await pool.run(`
+        CREATE TABLE IF NOT EXISTS community_recordings (
+          evaluation_id INT UNSIGNED PRIMARY KEY,
+          author_name VARCHAR(160) NOT NULL,
+          CONSTRAINT fk_community_evaluation FOREIGN KEY (evaluation_id)
+            REFERENCES ai_evaluations(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
+
+      const adminPool = getAdminPool();
+      await adminPool.run(`
+        CREATE TABLE IF NOT EXISTS admin_ai_config (
+          id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+          gemini_api_key VARCHAR(255) NULL,
+          gemini_model VARCHAR(80) NULL,
+          free_daily_limit INT UNSIGNED NULL,
+          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
+    })().catch((err) => {
+      aiTablesReadyPromise = null;
+      throw err;
+    });
   }
-
-  await pool.run(`
-    CREATE TABLE IF NOT EXISTS community_recordings (
-      evaluation_id INT UNSIGNED PRIMARY KEY,
-      author_name VARCHAR(160) NOT NULL,
-      CONSTRAINT fk_community_evaluation FOREIGN KEY (evaluation_id)
-        REFERENCES ai_evaluations(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-
-  const adminPool = getAdminPool();
-  await adminPool.run(`
-    CREATE TABLE IF NOT EXISTS admin_ai_config (
-      id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
-      gemini_api_key VARCHAR(255) NULL,
-      gemini_model VARCHAR(80) NULL,
-      free_daily_limit INT UNSIGNED NULL,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
+  return aiTablesReadyPromise;
 }
 
 export async function getPrivateAiConfig() {
@@ -192,6 +201,12 @@ export async function countTodayUserAiEvaluations(userId) {
   return Number(rows?.[0]?.cnt || 0);
 }
 
+function toFiniteScoreOrNull(value) {
+  if (value == null) return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
 export async function saveAiEvaluation(userId, payload) {
   const pool = getAiPool();
   const [res] = await pool.run(
@@ -199,22 +214,22 @@ export async function saveAiEvaluation(userId, payload) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       userId,
-      payload.sourceType || 'practice',
-      String(payload.sourceRefId || 'adhoc'),
-      payload.track || 'academic',
+      payload.sourceType === 'mock' ? 'mock' : 'practice',
+      String(payload.sourceRefId || 'adhoc').slice(0, 80),
+      payload.track === 'core' ? 'core' : 'academic',
       payload.skill,
-      payload.taskSlug || 'general',
-      Number(payload.overallScore) || 0,
-      payload.contentScore ?? null,
-      payload.pronunciationScore ?? null,
-      payload.fluencyScore ?? null,
-      payload.grammarScore ?? null,
-      payload.spellingScore ?? null,
-      payload.vocabularyScore ?? null,
-      payload.recordingUrl || null,
-      payload.feedbackSummary || null,
+      String(payload.taskSlug || 'general').slice(0, 80),
+      toFiniteScoreOrNull(payload.overallScore) ?? 0,
+      toFiniteScoreOrNull(payload.contentScore),
+      toFiniteScoreOrNull(payload.pronunciationScore),
+      toFiniteScoreOrNull(payload.fluencyScore),
+      toFiniteScoreOrNull(payload.grammarScore),
+      toFiniteScoreOrNull(payload.spellingScore),
+      toFiniteScoreOrNull(payload.vocabularyScore),
+      payload.recordingUrl ? String(payload.recordingUrl).slice(0, 512) : null,
+      payload.feedbackSummary ? String(payload.feedbackSummary) : null,
       payload.breakdown ? serializeJsonParam(payload.breakdown, null) : null,
-      payload.modelVersion || 'ninetypte-v1',
+      String(payload.modelVersion || 'ninetypte-v1').slice(0, 48),
     ]
   );
   return { evaluationId: res.insertId };

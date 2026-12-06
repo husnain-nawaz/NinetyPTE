@@ -20,6 +20,7 @@ import { getStoredUser } from '../../frontend/src/utils/auth';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import { fetchCommunityRecordings, scoreTier, setRecordingShared } from './services/aiScoringApi';
+import { toFriendlyUserError } from './services/userFacingError';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
 import { emitPortalNotification } from '../shared/notificationsData';
 import { COMMUNITY_SCORE_SEEDS, INITIAL_FORUM_POSTS } from './practiceTaskCatalog';
@@ -324,7 +325,11 @@ export default function BottomCommunityTabs({
           return rows.map(row => ({ ...row, replies: replies.get(row.id) || [] }));
         });
       })
-      .catch(error => { if (!request.signal.aborted) setCommunityError(error.message); })
+      .catch(error => {
+        if (!request.signal.aborted) {
+          setCommunityError(toFriendlyUserError(error, 'Unable to load community recordings right now.'));
+        }
+      })
       .finally(() => { if (!request.signal.aborted) setFetchingRecordings(false); });
     return () => request.abort();
   }, [activeTab, isSpeaking, track, taskMeta.slug, activeQuestion.id]);
@@ -338,7 +343,7 @@ export default function BottomCommunityTabs({
       triggerToast(shared ? 'Recording shared with Community Score.' : 'Recording removed from Community Score.');
       return true;
     } catch (error) {
-      triggerToast(error.message);
+      triggerToast(toFriendlyUserError(error, 'Unable to update sharing settings right now.'));
       return false;
     } finally {
       setSavingShare(false);

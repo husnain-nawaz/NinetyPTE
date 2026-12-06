@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getAuthToken } from '../../frontend/src/utils/auth';
 import { X } from 'lucide-react';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
+import { toFriendlyUserError } from './services/userFacingError';
 
 const TRANSLATION_LANGUAGES = [
   'Arabic',
@@ -69,16 +70,22 @@ export default function TranslateModal({ questionId, promptText, onClose }) {
         body: JSON.stringify({ sentences, language: selectedLanguage }),
         signal: request.signal,
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body?.message || 'Translation unavailable.');
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(toFriendlyUserError(body?.message, 'Translation is temporarily unavailable.'));
       const translations = body.data?.translations;
       if (!Array.isArray(translations) || translations.length !== sentences.length) {
-        throw new Error('Translation unavailable.');
+        throw new Error('Translation is temporarily unavailable.');
       }
       if (!request.signal.aborted) setResult({ sentences, language: selectedLanguage, translations });
     }
     translate().catch(error => {
-      if (!request.signal.aborted) setResult({ sentences, language: selectedLanguage, error: error.message });
+      if (!request.signal.aborted) {
+        setResult({
+          sentences,
+          language: selectedLanguage,
+          error: toFriendlyUserError(error, 'Translation is temporarily unavailable. Please try again.'),
+        });
+      }
     });
     return () => request.abort();
   }, [sentences, selectedLanguage, retry]);

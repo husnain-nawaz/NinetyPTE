@@ -189,7 +189,11 @@ export const googleDirectAuth = asyncHandler(async (req, res) => {
     googleProfile = await verifyGoogleToken({ credential, accessToken, expectedClientId });
   } catch (err) {
     logAuthEvent(req, 'google_failed', null, { error: err.message });
-    return sendError(res, err.message || 'Google verification failed.', 401);
+    const safeMsg =
+      err?.message === 'Google account email is not verified.'
+        ? err.message
+        : 'Google sign-in could not be verified. Please try again.';
+    return sendError(res, safeMsg, 401);
   }
 
   const user = await upsertGoogleUser(googleProfile);
