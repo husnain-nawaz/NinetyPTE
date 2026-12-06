@@ -35,7 +35,7 @@ export default function DropdownBlankPassage({ question, selections, onChange, s
               const choice = event.target.value;
               onChange(prev => ({ ...prev, [blank.id]: choice }));
             }}
-            className={`reading-blank-select w-44 max-w-full cursor-pointer appearance-none rounded-none border-0 border-b border-inherit bg-transparent py-1.5 pr-9 text-center text-base font-medium text-inherit focus-visible:outline-2 focus-visible:outline-teal-600 sm:w-48 ${showAnswer ? 'pl-9' : 'pl-3'}`}>
+            className="reading-blank-select w-44 max-w-full cursor-pointer appearance-none justify-center rounded-none border-0 border-b border-inherit bg-transparent px-9 py-1.5 text-center text-base font-medium text-inherit focus-visible:outline-2 focus-visible:outline-teal-600 sm:w-48">
             <option value="" hidden>Select Answer</option>
             {blank.options.map(option => <option key={option} value={option}>{option}</option>)}
           </select>
