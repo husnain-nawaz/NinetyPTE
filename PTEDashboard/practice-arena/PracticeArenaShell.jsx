@@ -9,6 +9,7 @@ import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
+import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { isMcqTask, isReadingMultipleAnswer } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
@@ -104,8 +105,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isWriteEssay = taskMeta.slug === 'write-essay';
   const isMcq = isMcqTask(taskMeta.slug);
   const isReorder = taskMeta.slug === REORDER_TASK;
-  const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks || isMcq || isReorder;
-  const hasPassageStatus = isWriteEssay || isReorder || taskMeta.hasDropdownBlanks || isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
+  const isDragDrop = taskMeta.hasDragDropBlanks;
+  const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks || isMcq || isReorder || isDragDrop;
+  const hasPassageStatus = isWriteEssay || isReorder || isDragDrop || taskMeta.hasDropdownBlanks || isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
@@ -232,7 +234,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     const model = activeQuestion?.modelAnswer || {};
     const hasBlanks =
       taskMeta.hasDropdownBlanks ||
-      Boolean(model.dragDropWordBank || taskMeta.dragDropWordBank) ||
+      taskMeta.hasDragDropBlanks ||
       Array.isArray(model.answers || model.typedBlanksAnswers || taskMeta.typedBlanksAnswers);
     if (hasBlanks) {
       return Object.values(blankSelections || {}).some((val) => String(val || '').trim().length > 0);
@@ -568,9 +570,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         ...(taskMeta.mcqOptions && !activeQuestion.modelAnswer?.mcqOptions
           ? { mcqOptions: taskMeta.mcqOptions }
           : {}),
-        ...(taskMeta.dragDropWordBank && !activeQuestion.modelAnswer?.dragDropWordBank
-          ? { dragDropWordBank: taskMeta.dragDropWordBank }
-          : {}),
         ...(taskMeta.typedBlanksAnswers && !activeQuestion.modelAnswer?.typedBlanksAnswers
           ? { typedBlanksAnswers: taskMeta.typedBlanksAnswers }
           : {}),
@@ -627,6 +626,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         writing: scored.breakdown?.writing,
         writtenSummary: scored.breakdown?.writtenSummary,
         dropdownReview: scored.breakdown?.dropdownReview,
+        dragDropReview: isDragDrop ? getDragDropReview(scored.breakdown) : undefined,
         reorderReview: scored.breakdown?.reorderReview,
         mcqReview: scored.breakdown?.mcqReview,
         mcqDurationSeconds: scored.breakdown?.durationSeconds,
@@ -710,7 +710,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const canShowAnswer =
     taskMeta.hasAudioPrompt ||
     taskMeta.hasDropdownBlanks ||
-    Boolean(taskMeta.dragDropWordBank) ||
+    isDragDrop ||
     Boolean(taskMeta.highlightIncorrectWords) ||
     Array.isArray(taskMeta.typedBlanksAnswers) ||
     Array.isArray(taskMeta.mcqOptions) ||
@@ -854,7 +854,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             communityTabsRef.current?.scrollIntoView({ block: 'start' });
           } : undefined}
           difficultyVote={difficultyVote}
-          showScoringTips={!taskMeta.hasDropdownBlanks && !isMcq}
+          showScoringTips={!taskMeta.hasDropdownBlanks && !isDragDrop && !isMcq}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
           submitDisabled={recorderState === 'starting' || !questionReadiness.ready || !hasStudentResponse}
@@ -867,7 +867,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
                   : 'Complete your answer before submitting'
                 : ''
           }
-          canShowAnswer={canShowAnswer && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt))}
+          canShowAnswer={canShowAnswer && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt)) && (!isDragDrop || questionReadiness.ready)}
           answerOrder={reorderAnswerOrder}
           script={hasSpeakingSample && !isSituation && !isDescribeImage ? resolveQuestionScript(activeQuestion) : undefined}
           answerQuestionText={isShortAnswer
@@ -910,7 +910,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
         <BottomCommunityTabs
           sectionRef={communityTabsRef}
-          key={taskMeta.skill === 'speaking' || isReorder ? `${taskKey}:${activeQuestion.id}` : taskKey}
+          key={taskMeta.skill === 'speaking' || isReorder || isDragDrop ? `${taskKey}:${activeQuestion.id}` : taskKey}
           track={isCoreMode ? 'core' : 'academic'}
           onSharingChange={(id, shared) => setMyScoresByQuestion(prev => ({
             ...prev,

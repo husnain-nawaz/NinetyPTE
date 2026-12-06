@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
+import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { isReadingMultipleAnswer } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionPassage from '../shared/QuestionPassage';
@@ -8,6 +9,7 @@ import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import ResizableWritingBox from './ResizableWritingBox';
 import DropdownBlankPassage from './DropdownBlankPassage';
+import DragDropBlankPassage from './DragDropBlankPassage';
 import MultipleChoiceOptions from './MultipleChoiceOptions';
 import ReorderParagraphBoards from './ReorderParagraphBoards';
 import {
@@ -63,9 +65,10 @@ export default function TaskResponseInputs({
   const isWriting = taskMeta.skill === 'writing';
   const isWriteEssay = taskMeta.slug === 'write-essay';
   const isReorder = taskMeta.slug === REORDER_TASK;
+  const isDragDrop = taskMeta.hasDragDropBlanks;
   const readingMultipleAnswer = isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
-  const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingMultipleAnswer;
-  const showReadingStatus = taskMeta.hasDropdownBlanks || readingMultipleAnswer || isReorder;
+  const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingMultipleAnswer || isDragDrop;
+  const showReadingStatus = taskMeta.hasDropdownBlanks || readingMultipleAnswer || isReorder || isDragDrop;
   const promptId = useId();
   const responseId = useId();
   const editorRef = useRef(null);
@@ -109,7 +112,7 @@ export default function TaskResponseInputs({
   const effectiveMcqOptions = Array.isArray(customAnswer.mcqOptions)
     ? customAnswer.mcqOptions
     : taskMeta.mcqOptions;
-  const effectiveDragDrop = customAnswer.dragDropWordBank || taskMeta.dragDropWordBank;
+  const dragDrop = isDragDrop && isQuestionReady ? readDragDropQuestion(activeQuestion.contentSnippet || '', customAnswer) : null;
   const effectiveTypedBlanks =
     (Array.isArray(customAnswer.answers) && Array.isArray(taskMeta.typedBlanksAnswers)
       ? customAnswer.answers
@@ -189,7 +192,7 @@ export default function TaskResponseInputs({
           </div>
         </div>
       )}
-      {!isReorder && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
+      {!isReorder && !isDragDrop && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
@@ -207,7 +210,14 @@ export default function TaskResponseInputs({
         </ResizableWritingBox>
       ) : questionPassage)}
 
-      {isReorder ? (
+      {isDragDrop ? (
+        dragDrop && (
+          <DragDropBlankPassage key={JSON.stringify([dragDrop.text, dragDrop.answers, dragDrop.choices])}
+            question={dragDrop} promptDocument={dragDrop.text === activeQuestion.contentSnippet ? activeQuestion.promptDocument : null}
+            selections={blankSelections} onChange={onChangeBlankSelections} showAnswer={showAnswer}
+            passageClass={`${writingFieldClass} dark:border-teal-800 dark:bg-zinc-900 dark:text-zinc-100`} />
+        )
+      ) : isReorder ? (
         reorderAttempt && (
           <ReorderParagraphBoards attempt={reorderAttempt} onChangeTarget={onChangeReorderTarget}
             showAnswer={showAnswer} disabled={!isQuestionReady} darkMode={darkMode} surfaceClass={wellSurfaceClass} textClass={bodyTextClass} />
@@ -221,75 +231,6 @@ export default function TaskResponseInputs({
           onChange={onChangeSelectedChoices}
           showAnswer={showAnswer}
         />
-      ) : effectiveDragDrop ? (
-        <div className="space-y-4">
-          <div className={`${wellBoxClass} flex flex-wrap items-center gap-2.5 text-xs sm:text-sm`}>
-            <span className={headingAccentClass}>Fill blanks:</span>
-            {effectiveDragDrop.answers.map((answerWord, slotIdx) => {
-              const placedWord = showAnswer ? answerWord : blankSelections[slotIdx];
-              return (
-                <button
-                  key={answerWord}
-                  type="button"
-                  onClick={() => {
-                    if (showAnswer || !placedWord) return;
-                    onChangeBlankSelections((prev) => {
-                      const next = { ...prev };
-                      delete next[slotIdx];
-                      return next;
-                    });
-                  }}
-                  className={`min-w-[84px] rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                    showAnswer
-                      ? 'border-emerald-400 bg-emerald-50 text-emerald-800'
-                      : placedWord
-                      ? darkMode
-                        ? 'border-[#00b4c6] bg-cyan-950/60 text-white'
-                        : 'border-[#00b4c6] bg-cyan-50 text-[#0c4a7e]'
-                      : darkMode
-                      ? 'border-dashed border-zinc-500 bg-[#1f1f1f] text-zinc-400'
-                      : 'border-dashed border-slate-300 bg-white text-slate-400'
-                  }`}
-                >
-                  {placedWord || `Blank ${slotIdx + 1}`}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {effectiveDragDrop.choices.map((chip) => {
-              const alreadyUsed = Object.values(blankSelections).includes(chip);
-              return (
-                <button
-                  key={chip}
-                  type="button"
-                  disabled={showAnswer || alreadyUsed}
-                  onClick={() => {
-                    const totalSlots = effectiveDragDrop.answers.length;
-                    for (let s = 0; s < totalSlots; s += 1) {
-                      if (!blankSelections[s]) {
-                        onChangeBlankSelections((prev) => ({ ...prev, [s]: chip }));
-                        break;
-                      }
-                    }
-                  }}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                    alreadyUsed
-                      ? darkMode
-                        ? 'border-zinc-700 bg-zinc-800 text-zinc-500 cursor-not-allowed'
-                        : 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
-                      : darkMode
-                      ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-200 hover:border-[#00b4c6] cursor-pointer'
-                      : 'border-slate-200 bg-white text-[#0c4a7e] hover:border-[#00b4c6] hover:bg-cyan-50 cursor-pointer'
-                  }`}
-                >
-                  {chip}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       ) : Array.isArray(effectiveTypedBlanks) ? (
         <div className={`${wellBoxClass} flex flex-wrap items-center gap-3 text-xs sm:text-sm`}>
           <span className={headingAccentClass}>Missing words:</span>

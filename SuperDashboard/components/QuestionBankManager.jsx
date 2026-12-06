@@ -1,6 +1,7 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
 import { dropdownQuestionError, passageBlankIds, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
+import { dragDropQuestionError, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { isReadingMultipleAnswer, MCQ_OPTION_IDS, mcqOptionsError } from '../../backend/modules/question-bank/mcqOptions.js';
 import {
   MIN_REORDER_PARAGRAPHS,
@@ -121,6 +122,7 @@ function createEmptyFormState() {
     blanksAnswersCsv: '',
     blanksChoicesCsv: '',
     dropdownDrafts: {},
+    dragDropAnswers: {},
     incorrectWordsCsv: '',
     shortAnswersText: '',
     sampleAnswer: '',
@@ -250,6 +252,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const reorderAnswerHint = isReorder ? `Use each paragraph letter once (${[...reorderLabels.values()].join(', ')}).` : '';
   const invalidReorderAnswer = isReorder && form.reorderAnswerDraft !== null;
   const isDropdown = taskMeta?.editorMode === 'blanks-dropdown';
+  const isDragDrop = taskMeta.editorMode === 'blanks-dragdrop';
   const singleChoice = taskMeta.editorMode === 'mcq-single';
   const isChoiceTask = singleChoice || taskMeta.editorMode === 'mcq-multi';
   const readingMultipleAnswer = isReadingMultipleAnswer(skill, taskSlug);
@@ -277,9 +280,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     options.splice(nextIndex === -1 ? options.length : nextIndex, 0, { id, label: '', correct: false });
     return { ...prev, mcqOptions: options };
   });
-  const blankIds = isDropdown ? [...new Set(passageBlankIds(form.promptText))] : [];
+  const blankIds = isDropdown || isDragDrop ? [...new Set(passageBlankIds(form.promptText))] : [];
   let nextBlankId = 1;
-  while (blankIds.includes(String(nextBlankId)) || Object.hasOwn(form.dropdownDrafts, nextBlankId)) nextBlankId++;
+  const blankDrafts = isDragDrop ? form.dragDropAnswers : form.dropdownDrafts;
+  while (blankIds.includes(String(nextBlankId)) || Object.hasOwn(blankDrafts, nextBlankId)) nextBlankId++;
   const dropdownBlanks = blankIds.map(id => {
     const draft = form.dropdownDrafts[id];
     const options = (draft?.choices || '').split('\n').map(choice => choice.trim()).filter(Boolean);
@@ -289,6 +293,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     ...prev,
     dropdownDrafts: { ...prev.dropdownDrafts, [id]: { ...prev.dropdownDrafts[id], [field]: value } },
   }));
+  const dragDropAnswers = isDragDrop ? blankIds.map((id) => form.dragDropAnswers[id]?.trim() || '') : [];
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
   const audioScript = isSituation ? form.promptText : form.transcriptText || form.promptText;
@@ -434,17 +439,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         .filter(Boolean);
       return answers.length ? { ...voiceMeta, answers } : Object.keys(voiceMeta).length ? voiceMeta : null;
     }
-    if (mode === 'blanks-dragdrop') {
-      const answers = form.blanksAnswersCsv
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+    if (isDragDrop) {
       const extras = form.blanksChoicesCsv
-        .split(',')
+        .split(/[,\n]/)
         .map((s) => s.trim())
         .filter(Boolean);
-      const choices = Array.from(new Set([...answers, ...extras]));
-      return answers.length ? { dragDropWordBank: { answers, choices }, answers } : null;
+      const distractors = [...new Set(extras)].filter((word) => !dragDropAnswers.includes(word));
+      return { dragDropWordBank: { answers: dragDropAnswers, choices: [...dragDropAnswers, ...distractors] } };
     }
     if (mode === 'highlight-incorrect') {
       const incorrect = form.incorrectWordsCsv
@@ -549,11 +550,14 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         return;
       }
     }
-    if (
-      (taskMeta.editorMode === 'blanks-typed' ||
-        taskMeta.editorMode === 'blanks-dragdrop') &&
-      !form.blanksAnswersCsv.trim()
-    ) {
+    if (isDragDrop) {
+      const issue = dragDropQuestionError({ text: promptText, answers: dragDropAnswers });
+      if (issue) {
+        setErrorMessage(issue);
+        return;
+      }
+    }
+    if (taskMeta.editorMode === 'blanks-typed' && !form.blanksAnswersCsv.trim()) {
       setErrorMessage('Please provide the blank answer keys before submitting.');
       return;
     }
@@ -622,10 +626,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setPassageEditorRevision((revision) => revision + 1);
     const ma = item.modelAnswer || {};
     const dropdown = isDropdown ? readDropdownQuestion(item.promptText || '', ma) : null;
+    const dragDrop = isDragDrop ? readDragDropQuestion(item.promptText || '', ma) : null;
+    const dragDropIds = dragDrop ? passageBlankIds(dragDrop.text) : [];
+    const markedPassage = dropdown?.text ?? dragDrop?.text;
     const essayQuestion = isWriteEssay ? getEssayQuestionText(item) : '';
     const answersList =
-      ma.answers || ma.dragDropWordBank?.answers || ma.typedBlanksAnswers || [];
-    const extrasList = (ma.dragDropWordBank?.choices || []).filter((c) => !answersList.includes(c));
+      dragDrop?.answers ?? ma.answers ?? ma.typedBlanksAnswers ?? [];
+    const extrasList = dragDrop ? dragDrop.choices.filter((word) => !dragDrop.answers.includes(word)) : [];
     setForm({
       ...createEmptyFormState(),
       questionCode: item.questionCode || '',
@@ -636,9 +643,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       difficulty: item.difficulty ?? '',
       isPrediction: Boolean(item.isPrediction),
       predictionMonth: item.predictionMonth || 'Dec 2026',
-      promptText: isWriteEssay ? essayQuestion : dropdown?.text ?? (item.promptText || (isSituation ? item.transcriptText : '') || ''),
-      promptDocument: dropdown && dropdown.text !== item.promptText ? null : item.promptDocument || null,
+      promptText: isWriteEssay ? essayQuestion : markedPassage ?? (item.promptText || (isSituation ? item.transcriptText : '') || ''),
+      promptDocument: markedPassage != null && markedPassage !== item.promptText ? null : item.promptDocument || null,
       dropdownDrafts: Object.fromEntries((dropdown?.blanks || []).map(({ id, options, answer }) => [id, { choices: options.join('\n'), answer }])),
+      dragDropAnswers: Object.fromEntries(dragDropIds.map((id, index) => [id, dragDrop.answers[index] || ''])),
       transcriptText: item.transcriptText || '',
       audioUrl: item.audioUrl || '',
       audioMode: ma.voiceAgent ? 'ai-agent' : 'upload',
@@ -652,7 +660,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         : DEFAULT_MCQ.map((o) => ({ ...o })),
       mcqStem: typeof ma.stem === 'string' ? ma.stem : '',
       reorderParagraphs: createReorderDraft(ma),
-      blanksAnswersCsv: answersList.join(', '),
+      blanksAnswersCsv: dragDrop && dragDropIds.length === dragDrop.answers.length ? '' : answersList.join(', '),
       blanksChoicesCsv: extrasList.join(', '),
       incorrectWordsCsv: Array.isArray(ma.highlightIncorrectWords?.incorrect)
         ? ma.highlightIncorrectWords.incorrect.join(', ')
@@ -881,9 +889,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         {!isReorder && <div className="space-y-4">
           {!isWriteEssay && <div>
             <label id="qb-question-passage-label" className={labelClass}>
-              {readingMultipleAnswer ? 'Reading Passage *' : isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
+              {readingMultipleAnswer || isDragDrop ? 'Reading Passage *' : isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
             </label>
-            {isDropdown && <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">
+            {(isDropdown || isDragDrop) && <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">
               Drag Blank between words or onto selected text to replace it. Drag a blank to move it, or select it and press Delete to remove it. Click Blank to insert it at the cursor.
             </p>}
             <Suspense fallback={<div role="status" className="min-h-52 rounded-xl border border-slate-200 p-4 text-sm dark:border-zinc-700">Loading passage editor…</div>}>
@@ -892,7 +900,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 id="qb-question-passage"
                 text={form.promptText}
                 document={form.promptDocument}
-                nextBlankId={isDropdown ? String(nextBlankId) : undefined}
+                nextBlankId={isDropdown || isDragDrop ? String(nextBlankId) : undefined}
                 onChange={(promptText, promptDocument) => setForm((prev) => ({ ...prev, promptText, promptDocument }))}
               />
             </Suspense>
@@ -924,7 +932,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 onChange={event => setForm(prev => ({ ...prev, mcqStem: event.target.value }))} />
             </label>
           )}
-          {!readingMultipleAnswer && !isSituation && !isWriteEssay && !isDropdown && <div>
+          {!readingMultipleAnswer && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && <div>
             <label className={labelClass}>
               {isShortAnswer
                 ? 'Spoken Question / Audio Script (used by AI Voice Agent & Question line under Answer)'
@@ -1330,8 +1338,36 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </fieldset>
         )}
 
-        {(taskMeta.editorMode === 'blanks-typed' ||
-          taskMeta.editorMode === 'blanks-dragdrop') && (
+        {isDragDrop && (
+          <div className="space-y-4">
+            {blankIds.length > 0 && (
+              <fieldset className="grid gap-4 rounded-xl border border-slate-200 px-4 pb-4 pt-2 sm:grid-cols-2 dark:border-zinc-700">
+                <legend className="px-2 text-sm font-bold">Correct blank answers</legend>
+                {blankIds.map((id) => (
+                  <label key={id} className={labelClass}>Blank {id}
+                    <input type="text" required value={form.dragDropAnswers[id] || ''} className={`${inputClass} mt-1`}
+                      onChange={(event) => {
+                        const { value } = event.currentTarget;
+                        setForm((prev) => ({ ...prev, dragDropAnswers: { ...prev.dragDropAnswers, [id]: value } }));
+                      }} />
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {form.blanksAnswersCsv && (
+              <p className="text-sm text-slate-600 dark:text-slate-300">Previous answer key: {form.blanksAnswersCsv}. Place the blanks to assign these answers.</p>
+            )}
+            <label className={labelClass}>Distractor words (optional, separated by commas or new lines)
+              <textarea rows={2} className={`${inputClass} mt-1`} value={form.blanksChoicesCsv}
+                onChange={(event) => {
+                  const { value } = event.currentTarget;
+                  setForm((prev) => ({ ...prev, blanksChoicesCsv: value }));
+                }} />
+            </label>
+          </div>
+        )}
+
+        {taskMeta.editorMode === 'blanks-typed' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>Correct Blank Answers (comma separated, in order)</label>
@@ -1343,18 +1379,6 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 className={inputClass}
               />
             </div>
-            {taskMeta.editorMode === 'blanks-dragdrop' && (
-              <div>
-                <label className={labelClass}>Extra Distractor Words (comma separated)</label>
-                <input
-                  type="text"
-                  value={form.blanksChoicesCsv}
-                  onChange={(e) => setForm((prev) => ({ ...prev, blanksChoicesCsv: e.target.value }))}
-                  placeholder="e.g. desert, fossil"
-                  className={inputClass}
-                />
-              </div>
-            )}
           </div>
         )}
 
@@ -1466,7 +1490,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   </div>
                   {item.promptText && (
                     <p className={`text-xs line-clamp-2 ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
-                      {isDropdown ? item.promptText.replace(/\[\[([1-9]\d*)\]\]/g, '(Blank $1)') : item.promptText}
+                      {isDropdown || isDragDrop ? item.promptText.replace(/\[\[([1-9]\d*)\]\]/g, '(Blank $1)') : item.promptText}
                     </p>
                   )}
                   {Array.isArray(item.modelAnswer?.acceptedAnswers) && item.modelAnswer.acceptedAnswers.length > 0 && (

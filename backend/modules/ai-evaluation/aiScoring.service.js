@@ -4,6 +4,7 @@ import { env } from '../../config/env.js';
 import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
+import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from '../question-bank/dragDropBlanks.js';
 import { isMcqTask } from '../question-bank/mcqOptions.js';
 import { getReorderParagraphs, REORDER_TASK } from '../question-bank/reorderParagraphs.js';
 import { findActivePracticeQuestion } from '../question-bank/questionBank.model.js';
@@ -161,9 +162,10 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const submittedQuestionId = String(body.questionId || body.sourceRefId || '');
   const isPracticeSpeaking = sourceType === 'practice' && skill === 'speaking';
   const isPracticeDropdown = sourceType === 'practice' && skill === 'reading' && taskSlug === DROPDOWN_TASK;
+  const isPracticeDragDrop = sourceType === 'practice' && skill === 'reading' && taskSlug === DRAG_DROP_TASK;
   const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
   const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
-  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay || isPracticeDropdown || isPracticeMcq || isPracticeReorder;
+  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay || isPracticeDropdown || isPracticeDragDrop || isPracticeMcq || isPracticeReorder;
   const question = usesQuestionBank
     ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
     : null;
@@ -190,6 +192,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const dropdown = isPracticeDropdown ? readDropdownQuestion(question.promptText || '', question.modelAnswer) : null;
   if (dropdown && (!question.promptText?.trim() || dropdownQuestionError(dropdown.text, dropdown.blanks))) {
     const error = new Error('This passage needs saved dropdown choices and answers before it can be scored.');
+    error.statusCode = 422;
+    throw error;
+  }
+  const dragDrop = isPracticeDragDrop ? readDragDropQuestion(question.promptText || '', question.modelAnswer) : null;
+  if (dragDrop && dragDropQuestionError(dragDrop)) {
+    const error = new Error('This passage needs saved blanks and correct answers before it can be scored.');
     error.statusCode = 422;
     throw error;
   }
@@ -241,6 +249,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       transcriptText,
       modelAnswer,
       dropdown,
+      dragDrop,
       response,
     });
     if (isPracticeMcq && skill === 'listening') {

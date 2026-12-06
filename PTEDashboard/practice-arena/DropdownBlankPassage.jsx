@@ -1,18 +1,13 @@
 import { Check, ChevronDown, Info, X } from 'lucide-react';
-import { passageBlankIds, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
+import { countFormattedBlankMarkers, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import QuestionPassage from '../shared/QuestionPassage';
-
-function countFormattedMarkers(node) {
-  if (node.type === 'text') return passageBlankIds(node.text).length;
-  return (node.content || []).reduce((sum, child) => sum + countFormattedMarkers(child), 0);
-}
 
 export default function DropdownBlankPassage({ question, selections, onChange, showAnswer }) {
   const { text, blanks } = readDropdownQuestion(question.contentSnippet, question.modelAnswer);
   const byId = new Map(blanks.map((blank, index) => [blank.id, { ...blank, index }]));
   // If formatting splits a marker between text nodes, use the complete passage for tokenization.
   const document = text === question.contentSnippet && question.promptDocument &&
-    countFormattedMarkers(question.promptDocument) === blanks.length ? question.promptDocument : null;
+    countFormattedBlankMarkers(question.promptDocument) === blanks.length ? question.promptDocument : null;
   const renderText = value => value.split(/(\[\[[1-9]\d*\]\])/g).map((part, partIndex) => {
     if (partIndex % 2 === 0) return part;
     const blank = byId.get(part.slice(2, -2));

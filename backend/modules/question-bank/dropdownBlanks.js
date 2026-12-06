@@ -4,6 +4,11 @@ export function passageBlankIds(text) {
   return Array.from(String(text || '').matchAll(/\[\[([1-9]\d*)\]\]/g), match => match[1]);
 }
 
+export function countFormattedBlankMarkers(node) {
+  if (node.type === 'text') return passageBlankIds(node.text).length;
+  return (node.content || []).reduce((sum, child) => sum + countFormattedBlankMarkers(child), 0);
+}
+
 // Read answer-only questions from the original editor without changing stored records.
 export function readDropdownQuestion(text = '', model = {}) {
   if (Array.isArray(model?.dropdownBlanks)) return { text, blanks: model.dropdownBlanks };

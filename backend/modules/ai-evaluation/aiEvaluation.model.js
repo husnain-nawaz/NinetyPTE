@@ -3,6 +3,7 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { getReorderReview, REORDER_TASK } from '../question-bank/reorderParagraphs.js';
+import { DRAG_DROP_TASK, getDragDropReview } from '../question-bank/dragDropBlanks.js';
 
 let aiTablesReadyPromise = null;
 
@@ -97,17 +98,19 @@ export async function listUserAiEvaluations(userId, { track, skill, taskSlug } =
 export async function setCommunityScoreShared(user, evaluationId, shared) {
   const source = await getDataSource('aiEval');
   const attempt = await source.getRepository('ai_evaluations').createQueryBuilder()
-    .select(['skill', 'recording_url AS url', 'breakdown_json AS breakdown'])
+    .select(['skill', 'task_slug AS taskSlug', 'recording_url AS url', 'breakdown_json AS breakdown'])
     .where("id = :evaluationId AND user_id = :id AND source_type = 'practice'", scalarFields({ evaluationId, id: user.id }))
-    .andWhere("(skill = 'speaking' OR (skill = 'reading' AND task_slug = :reorderTask))", { reorderTask: REORDER_TASK })
+    .andWhere("(skill = 'speaking' OR (skill = 'reading' AND task_slug IN (:reorderTask, :dragDropTask)))",
+      { reorderTask: REORDER_TASK, dragDropTask: DRAG_DROP_TASK })
     .getRawOne();
   if (!attempt) return false;
   if (shared) {
     if (attempt.skill === 'speaking') {
       const key = /^\/api\/media\/voice\/voice_(\d+)_[a-f0-9]{20}$/.exec(attempt.url);
       if (!key || key[1] !== String(user.id)) return false;
-    } else if (!getReorderReview(parseJsonColumn(attempt.breakdown, null))) {
-      return false;
+    } else {
+      const readReview = attempt.taskSlug === REORDER_TASK ? getReorderReview : getDragDropReview;
+      if (!readReview(parseJsonColumn(attempt.breakdown, null))) return false;
     }
     await source.createQueryBuilder().insert().into('community_recordings')
       .values(scalarFields({
@@ -123,7 +126,7 @@ export async function setCommunityScoreShared(user, evaluationId, shared) {
 }
 
 export async function listCommunityScores(track, taskSlug, questionId) {
-  const isReorder = taskSlug === REORDER_TASK;
+  const isReading = taskSlug === REORDER_TASK || taskSlug === DRAG_DROP_TASK;
   const source = await getDataSource('aiEval');
   const rows = await source.createQueryBuilder()
     .select([
@@ -134,17 +137,18 @@ export async function listCommunityScores(track, taskSlug, questionId) {
     .from('community_recordings', 'c')
     .innerJoin('ai_evaluations', 'e', 'e.id = c.evaluation_id')
     .where("e.source_type = 'practice' AND e.skill = :skill AND e.track = :track AND e.task_slug = :taskSlug AND e.source_ref_id = :questionId",
-      scalarFields({ skill: isReorder ? 'reading' : 'speaking', track, taskSlug, questionId }))
+      scalarFields({ skill: isReading ? 'reading' : 'speaking', track, taskSlug, questionId }))
     .orderBy('e.id', 'DESC')
     .limit(100)
     .getRawMany();
   return rows.flatMap(row => {
     const stats = parseJsonColumn(row.breakdown, {}) || {};
-    if (isReorder) {
-      const reorderReview = getReorderReview(stats);
-      if (!reorderReview) return [];
+    if (isReading) {
+      const isReorder = taskSlug === REORDER_TASK;
+      const review = isReorder ? getReorderReview(stats) : getDragDropReview(stats);
+      if (!review) return [];
       return [{ id: row.id, author: row.author, overallScore: row.overallScore, createdAt: row.createdAt, taskSlug,
-        breakdown: { reorderReview, durationSeconds: stats.durationSeconds } }];
+        skill: 'reading', breakdown: { [isReorder ? 'reorderReview' : 'dragDropReview']: review, durationSeconds: stats.durationSeconds } }];
     }
     return [{ ...row, breakdown: {
       waveformBars: stats.waveformBars,

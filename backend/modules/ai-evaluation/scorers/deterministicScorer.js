@@ -104,7 +104,7 @@ export function precheckWritingAttempt({ responseText = '', taskSlug }) {
 /**
  * Evaluates objective Reading & Listening tasks locally at zero API cost.
  */
-export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcriptText = '', modelAnswer = {}, dropdown, response = {} }) {
+export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcriptText = '', modelAnswer = {}, dropdown, dragDrop, response = {} }) {
   if (taskSlug === 'write-from-dictation') {
     const referenceRaw = transcriptText || modelAnswer?.referenceSentence || promptText || '';
     const refWords = referenceRaw.split(/\s+/).map(normalizeWord).filter(Boolean);
@@ -196,6 +196,28 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
       overallScore: score,
       feedbackSummary: `${hits}/${targetIncorrect.length} incorrect words spotted${falsePositives ? `, ${falsePositives} false highlight(s)` : ''}.`,
       breakdown: { hits, falsePositives, totalIncorrect: targetIncorrect.length },
+    });
+  }
+
+  if (dragDrop) {
+    const remaining = new Map();
+    for (const word of dragDrop.choices) remaining.set(word, (remaining.get(word) || 0) + 1);
+    const responses = dragDrop.answers.map((answer, index) => {
+      const word = response.blankSelections?.[index];
+      if (!remaining.get(word)) return { answer, selected: '' };
+      remaining.set(word, remaining.get(word) - 1);
+      return { answer, selected: word };
+    });
+    const correct = responses.filter(({ answer, selected }) => selected === answer).length;
+    const total = responses.length;
+    return buildResult({
+      overallScore: ratioToPteScore(correct, total),
+      feedbackSummary: `Matched ${correct} of ${total} blanks.`,
+      breakdown: {
+        correct, total,
+        durationSeconds: Math.max(0, Math.round(Number(response.durationSeconds) || 0)),
+        dragDropReview: { passage: dragDrop.text.replace(/\[\[[1-9]\d*\]\]/g, '____'), responses },
+      },
     });
   }
 

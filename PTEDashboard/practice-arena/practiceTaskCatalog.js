@@ -1,5 +1,6 @@
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { dropdownQuestionError, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
+import { dragDropQuestionError, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 
 const READ_ALOUD_RETURNING_BOOK_TEXT =
@@ -770,13 +771,8 @@ export const PRACTICE_TASKS_BY_KEY = {
     coreTotalQuestions: 1067,
     startId: 11001117,
     continueItem: { id: '11001113', title: 'Work Preparation' },
-    dragDropWordBank: {
-      answers: ['canopy', 'moisture', 'elevation', 'timber'],
-      choices: ['canopy', 'moisture', 'elevation', 'timber', 'desert', 'fossil'],
-    },
-    instruction: 'In the text below some words are missing. Drag words from the box below to the appropriate place in the text.',
-    promptText:
-      'High-altitude mountain forests form a dense [canopy] that traps seasonal [moisture] along steep ridges while supporting diverse [elevation] habitats and sustainable [timber] cycles.',
+    hasDragDropBlanks: true,
+    instruction: 'Drag a word from the word bank into each blank. To undo an answer, drag the word back to the bank.',
     seedRows: READING_DRAG_DROP_SEED_ROWS,
   },
   'reading/multiple-choice-single': {
@@ -1069,6 +1065,10 @@ export function evaluateQuestionReadiness(taskMeta, question) {
     const { text, blanks } = readDropdownQuestion(rawSnippet, question.modelAnswer);
     const ready = hasRealSnippet && !dropdownQuestionError(text, blanks);
     return { ready, reason: ready ? '' : 'The passage and its dropdown choices need to be completed in the question bank.' };
+  }
+  if (taskMeta?.hasDragDropBlanks) {
+    const ready = hasRealSnippet && !dragDropQuestionError(readDragDropQuestion(rawSnippet, question.modelAnswer));
+    return { ready, reason: ready ? '' : 'The passage and its blank answers need to be completed in the question bank.' };
   }
   const hasTranscript = Boolean(String(question.transcriptText || '').trim());
   const hasAudioFile = Boolean(String(question.audioUrl || '').trim());

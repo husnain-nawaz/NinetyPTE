@@ -11,6 +11,7 @@ import {
 } from './questionBank.model.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
+import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from './dragDropBlanks.js';
 import { isMcqTask, isReadingMultipleAnswer, mcqOptionsError } from './mcqOptions.js';
 import { REORDER_TASK, reorderQuestionError } from './reorderParagraphs.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
@@ -151,17 +152,26 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
       req.body.modelAnswer.stem = stem.trim();
     }
   }
-  if (skill === 'reading' && taskSlug === DROPDOWN_TASK) {
+  if (skill === 'reading' && (taskSlug === DROPDOWN_TASK || taskSlug === DRAG_DROP_TASK)) {
     const doc = normalizePassageDocument(req.body.promptDocument);
     if (req.body.promptDocument != null && !doc) return sendError(res, 'Invalid passage formatting.', 400);
     const passage = doc ? passagePlainText(doc) : String(req.body.promptText || '');
     if (!passage.trim()) return sendError(res, 'Enter the question passage.', 400);
-    const { text, blanks } = readDropdownQuestion(passage, req.body.modelAnswer);
-    const issue = dropdownQuestionError(text, blanks);
-    if (issue) return sendError(res, issue, 400);
-    req.body.promptText = text;
-    req.body.promptDocument = text === passage ? doc : null;
-    req.body.modelAnswer = { dropdownBlanks: blanks, answers: blanks.map(blank => blank.answer) };
+    if (taskSlug === DRAG_DROP_TASK) {
+      const dragDrop = readDragDropQuestion(passage, req.body.modelAnswer);
+      const issue = dragDropQuestionError(dragDrop);
+      if (issue) return sendError(res, issue, 400);
+      req.body.promptText = dragDrop.text;
+      req.body.promptDocument = dragDrop.text === passage ? doc : null;
+      req.body.modelAnswer = { dragDropWordBank: { answers: dragDrop.answers, choices: dragDrop.choices } };
+    } else {
+      const { text, blanks } = readDropdownQuestion(passage, req.body.modelAnswer);
+      const issue = dropdownQuestionError(text, blanks);
+      if (issue) return sendError(res, issue, 400);
+      req.body.promptText = text;
+      req.body.promptDocument = text === passage ? doc : null;
+      req.body.modelAnswer = { dropdownBlanks: blanks, answers: blanks.map(blank => blank.answer) };
+    }
   }
   const samples = req.body.modelAnswer?.sampleResponses;
   if (skill === 'writing' && taskSlug === 'write-essay' && samples !== undefined) {

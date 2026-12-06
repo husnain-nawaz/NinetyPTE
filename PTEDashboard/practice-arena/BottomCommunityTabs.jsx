@@ -123,26 +123,26 @@ function ScoreIdentity({ name, timestamp, avatar }) {
   );
 }
 
-function formatPracticeScore(item, taskSlug) {
-  const marks = item.reorderReview || item.mcqReview;
+function formatPracticeScore(item, taskMeta) {
+  const marks = item.reorderReview || item.mcqReview || item.dragDropReview;
   if (marks) return `${marks.score}/${marks.max}`;
   const blanks = item.dropdownReview?.responses;
   if (Array.isArray(blanks)) return `${blanks.filter(({ selected, answer }) => selected === answer).length}/${blanks.length}`;
-  return taskSlug === REORDER_TASK ? 'Unavailable' : `${item.score}/90`;
+  return taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks ? 'Unavailable' : `${item.score}/90`;
 }
 
 function ScoreButtons({ item, taskMeta, onOpen }) {
-  const { skill, slug, hasDropdownBlanks } = taskMeta;
+  const { skill, slug, hasDropdownBlanks, hasDragDropBlanks } = taskMeta;
   return (
     <div className="flex shrink-0 items-center gap-2">
       <span className="flex min-w-28 items-center gap-2 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-3 font-semibold tabular-nums text-teal-700">
         <span className="grid size-8 place-items-center rounded-full bg-[#58cacc] text-white">{skill[0].toUpperCase()}</span>
-        <span className="flex-1 text-center">{formatPracticeScore(item, slug)}</span>
+        <span className="flex-1 text-center">{formatPracticeScore(item, taskMeta)}</span>
       </span>
       <button type="button" onClick={onOpen}
         className="flex items-center gap-2 rounded-full bg-[#ed945d] py-1 pl-1 pr-3 text-sm font-semibold text-white hover:bg-[#d88149]">
         <span className="grid size-7 place-items-center rounded-full bg-white text-[#ed945d]"><Sparkles className="size-4" /></span>
-        {isMcqTask(slug) || hasDropdownBlanks || slug === REORDER_TASK || item.dropdownReview ? 'Score' : 'AI Score'}
+        {isMcqTask(slug) || hasDropdownBlanks || hasDragDropBlanks || slug === REORDER_TASK || item.dropdownReview ? 'Score' : 'AI Score'}
       </button>
     </div>
   );
@@ -153,7 +153,8 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const isWriting = taskMeta.skill === 'writing';
   const isWrittenSummary = isWriting && taskMeta.slug === 'summarize-written-text';
   const isMcq = isMcqTask(taskMeta.slug);
-  const dropdownReview = scoreItem.dropdownReview;
+  const blankReview = scoreItem.dragDropReview || scoreItem.dropdownReview;
+  const blankResponses = blankReview?.responses || [];
   const reorderReview = scoreItem.reorderReview;
   const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : 'Score';
   const isGroupDiscussion = taskMeta.slug === 'summarize-group-discussion';
@@ -173,7 +174,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       code: taskMeta.code,
       title: taskMeta.title,
       skill: taskMeta.skill,
-      buttonLabel: taskMeta.hasDropdownBlanks || isMcq || taskMeta.slug === REORDER_TASK ? 'Score' : 'AI Score',
+      buttonLabel: taskMeta.hasDropdownBlanks || taskMeta.hasDragDropBlanks || isMcq || taskMeta.slug === REORDER_TASK ? 'Score' : 'AI Score',
       modalType: isSpeaking ? 'speaking' : isWriting ? 'writing' : isMcq ? 'choice' : 'objective',
       scoreLabels: isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel],
     },
@@ -198,11 +199,11 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
           max: scoreItem.mcqReview?.max ?? 90,
         }],
       }),
-      ...(dropdownReview && {
-        questionPassage: dropdownReview.passage,
-        scoreCards: [{ label: 'Reading', score: dropdownReview.responses.filter(r => r.selected === r.answer).length, max: dropdownReview.responses.length }],
-        correctList: dropdownReview.responses.map(r => r.answer),
-        userList: dropdownReview.responses.map(r => ({ word: r.selected || 'Unanswered', correct: r.selected === r.answer })),
+      ...(blankReview && {
+        questionPassage: blankReview.passage,
+        scoreCards: [{ label: 'Reading', score: blankReview.score ?? blankResponses.filter(r => r.selected === r.answer).length, max: blankReview.max ?? blankResponses.length }],
+        correctList: blankResponses.map(r => r.answer),
+        userList: blankResponses.map(r => ({ word: r.selected || 'Unanswered', correct: r.selected === r.answer })),
         timeTaken: {
           min: String(Math.floor(scoreItem.durationSeconds / 60)).padStart(2, '0'),
           sec: String(scoreItem.durationSeconds % 60).padStart(2, '0'),
@@ -349,8 +350,8 @@ export default function BottomCommunityTabs({
 }) {
   const [forumPosts, setForumPosts] = useState(INITIAL_FORUM_POSTS);
   const isSpeaking = taskMeta.skill === 'speaking';
-  const isReorder = taskMeta.slug === REORDER_TASK;
-  const hasSharedScores = isSpeaking || isReorder;
+  const sharesAnswerScores = taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks;
+  const hasSharedScores = isSpeaking || sharesAnswerScores;
   const [communityRows, setCommunityRows] = useState(hasSharedScores ? [] : COMMUNITY_SCORE_SEEDS);
   const [fetchingScores, setFetchingScores] = useState(hasSharedScores && activeTab === 'community-score');
   const [communityRevision, setCommunityRevision] = useState(0);
@@ -361,7 +362,7 @@ export default function BottomCommunityTabs({
   const [likedIds, setLikedIds] = useState([]);
 
   const [communityTier, setCommunityTier] = useState(hasSharedScores ? 'All Scores' : 'Superior');
-  const [communitySort, setCommunitySort] = useState(isReorder ? 'latest' : 'highest');
+  const [communitySort, setCommunitySort] = useState(sharesAnswerScores ? 'latest' : 'highest');
   const [myTier, setMyTier] = useState('All Scores');
   const [mySort, setMySort] = useState('latest');
   const [showAllMine, setShowAllMine] = useState(false);
@@ -414,7 +415,7 @@ export default function BottomCommunityTabs({
       if (!shared) setCommunityRows((prev) => prev.filter((row) => row.id !== item.id));
       setCommunityRevision((revision) => revision + 1);
       setShareModalRow(null);
-      const label = isReorder ? 'Score' : 'Recording';
+      const label = sharesAnswerScores ? 'Score' : 'Recording';
       triggerToast(shared ? `${label} shared with Community Score.` : `${label} removed from Community Score.`);
       return true;
     } catch (error) {
@@ -476,7 +477,7 @@ export default function BottomCommunityTabs({
     const summary = [
       `NinetyPTE Score Report`,
       `Question: #${activeQuestion.id} — ${activeQuestion.title}`,
-      `Score: ${formatPracticeScore(entry, taskMeta.slug)}`,
+      `Score: ${formatPracticeScore(entry, taskMeta)}`,
       `Recorded: ${entry.timestamp}`,
     ].join('\n');
     const blob = new Blob([summary], { type: 'text/plain;charset=utf-8' });
@@ -624,13 +625,13 @@ export default function BottomCommunityTabs({
           {isSubmitting ? (
             <div className="py-5 flex flex-col items-center gap-2">
               <CyanBarsLoader label="Scoring your response" />
-              <p className="text-xs text-slate-500">Generating AI Score breakdown...</p>
+              <p className="text-xs text-slate-500">{sharesAnswerScores ? 'Checking your answers…' : 'Generating AI Score breakdown...'}</p>
             </div>
           ) : myScores.length === 0 ? (
             <p className="py-2 text-center text-xs text-slate-600">No Record Available</p>
           ) : (
             <div className="space-y-5">
-              <ScoreFilters tierFilter={myTier} sort={mySort} onSort={setMySort} showTiers={!isReorder}
+              <ScoreFilters tierFilter={myTier} sort={mySort} onSort={setMySort} showTiers={!sharesAnswerScores}
                 onTier={tier => { setMyTier(tier); setShowAllMine(false); }} />
               {!visibleMine.length && <p className="text-center text-sm text-slate-500">No attempts in this score range.</p>}
               {visibleMine.map(item => (
@@ -659,10 +660,10 @@ export default function BottomCommunityTabs({
                           <Headphones className="size-4" />
                         </button>
                       )}
-                      {(!isReorder || (item.evaluationId && item.reorderReview)) && <button
+                      {(!sharesAnswerScores || (item.evaluationId && (item.reorderReview || item.dragDropReview))) && <button
                         type="button"
                         onClick={() => setShareModalRow(item)}
-                        aria-label={isReorder ? 'Share score with community' : 'Share answer link'}
+                        aria-label={sharesAnswerScores ? 'Share score with community' : 'Share answer link'}
                       className="p-1 hover:text-[#1db3a8] cursor-pointer"
                     >
                       <Share2 className="w-4 h-4" />
@@ -870,7 +871,7 @@ export default function BottomCommunityTabs({
       {/* COMMUNITY SCORE TAB */}
       {activeTab === 'community-score' && (
         <div className={panel}>
-          <ScoreFilters tierFilter={communityTier} sort={communitySort} showTiers={!isReorder}
+          <ScoreFilters tierFilter={communityTier} sort={communitySort} showTiers={!sharesAnswerScores}
             onTier={tier => { setCommunityTier(tier); setShowAllCommunity(false); triggerCommunityLoading(); }}
             onSort={sort => { setCommunitySort(sort); triggerCommunityLoading(); }} />
 
@@ -1142,24 +1143,24 @@ export default function BottomCommunityTabs({
             <div className="w-16 h-16 mx-auto rounded-full bg-[#e6f9f8] border-2 border-[#4bd5cc] text-[#4bd5cc] flex items-center justify-center">
               <Check className="w-8 h-8 stroke-[2.5]" />
             </div>
-            <h3 className="text-xl font-extrabold text-slate-900">{isReorder ? 'Community Score' : 'Answer Link Generated'}</h3>
+            <h3 className="text-xl font-extrabold text-slate-900">{sharesAnswerScores ? 'Community Score' : 'Answer Link Generated'}</h3>
             <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-sm mx-auto leading-relaxed">
-              {isReorder
-                ? 'Sharing shows your display name, pair score, and submitted order to other learners.'
+              {sharesAnswerScores
+                ? 'Sharing shows your display name, score, and any saved answer details to other learners.'
                 : 'By sharing this, you are allowing others to access this score report with all your recorded responses.'}
             </p>
-            {!isReorder && <p className="text-xs text-slate-600 break-all px-2">
+            {!sharesAnswerScores && <p className="text-xs text-slate-600 break-all px-2">
               {`https://ninetypte.com/v1/shared-user-score/${taskMeta.skill}/1/${shareModalRow.shareToken}`}
             </p>}
-            {shareModalRow.evaluationId && (isReorder || (isSpeaking && shareModalRow.audioUrl?.startsWith('/api/media/voice/'))) && (
+            {shareModalRow.evaluationId && (sharesAnswerScores || (isSpeaking && shareModalRow.audioUrl?.startsWith('/api/media/voice/'))) && (
               <button type="button" disabled={savingShare}
                 onClick={() => changeSharing(shareModalRow, !shareModalRow.communityShared)}
                 className="rounded-full bg-[#168985] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                {shareModalRow.communityShared ? 'Remove from Community Score' : isReorder ? 'Share score with Community' : 'Share recording with Community'}
+                {shareModalRow.communityShared ? 'Remove from Community Score' : sharesAnswerScores ? 'Share score with Community' : 'Share recording with Community'}
               </button>
             )}
             <div className="grid grid-cols-2 gap-4 pt-2 max-w-sm mx-auto">
-              {!isReorder && <button
+              {!sharesAnswerScores && <button
                 type="button"
                 onClick={() =>
                   handleCopyShareLink(
@@ -1173,7 +1174,7 @@ export default function BottomCommunityTabs({
               <button
                 type="button"
                 onClick={() => setShareModalRow(null)}
-                className={`rounded-full bg-[#ef3c2d] hover:bg-[#d82d1f] py-2 text-xs font-bold text-white cursor-pointer ${isReorder ? 'col-span-2' : ''}`}
+                className={`rounded-full bg-[#ef3c2d] hover:bg-[#d82d1f] py-2 text-xs font-bold text-white cursor-pointer ${sharesAnswerScores ? 'col-span-2' : ''}`}
               >
                 Cancel
               </button>
