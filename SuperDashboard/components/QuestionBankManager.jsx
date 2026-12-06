@@ -67,6 +67,29 @@ function createReorderDraft(modelAnswer) {
   return paragraphs;
 }
 
+function getReorderDraftLabels(paragraphs) {
+  const ids = new Set(paragraphs.map(({ id }) => id));
+  const availableLetters = REORDER_PARAGRAPH_IDS.filter((letter) => !ids.has(letter));
+  return new Map(paragraphs.map(({ id }) => [id, REORDER_PARAGRAPH_IDS.includes(id) ? id : availableLetters.shift() ?? id]));
+}
+
+function updateReorderAnswer(form, value) {
+  const answer = value.toUpperCase().replace(/[\s,]+/g, '');
+  const labels = getReorderDraftLabels(form.reorderParagraphs);
+  const ranks = new Map(Array.from(answer, (label, index) => [label, index + 1]));
+  if (answer.length !== labels.size || ranks.size !== labels.size || [...labels.values()].some((label) => !ranks.has(label))) {
+    return { ...form, reorderAnswerDraft: answer };
+  }
+  return {
+    ...form,
+    reorderAnswerDraft: null,
+    reorderParagraphs: form.reorderParagraphs.map((paragraph) => ({
+      ...paragraph,
+      correctOrder: ranks.get(labels.get(paragraph.id)),
+    })),
+  };
+}
+
 const TRACK_LABELS = { academic: 'PTE Academic', core: 'PTE Core' };
 
 function createEmptyFormState() {
@@ -94,6 +117,7 @@ function createEmptyFormState() {
     mcqOptions: DEFAULT_MCQ.map((o) => ({ ...o })),
     mcqStem: '',
     reorderParagraphs: createReorderDraft(),
+    reorderAnswerDraft: null,
     blanksAnswersCsv: '',
     blanksChoicesCsv: '',
     dropdownDrafts: {},
@@ -219,6 +243,12 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const isDescribeImage = skill === 'speaking' && taskSlug === 'describe-image';
   const isWriteEssay = isWriteEssayTask(skill, taskSlug);
   const isReorder = taskMeta.editorMode === 'reorder';
+  const reorderLabels = isReorder ? getReorderDraftLabels(form.reorderParagraphs) : null;
+  const reorderAnswer = isReorder
+    ? form.reorderAnswerDraft ?? getCorrectParagraphIds(form.reorderParagraphs).map((id) => reorderLabels.get(id)).join('')
+    : '';
+  const reorderAnswerHint = isReorder ? `Use each paragraph letter once (${[...reorderLabels.values()].join(', ')}).` : '';
+  const invalidReorderAnswer = isReorder && form.reorderAnswerDraft !== null;
   const isDropdown = taskMeta?.editorMode === 'blanks-dropdown';
   const singleChoice = taskMeta.editorMode === 'mcq-single';
   const isChoiceTask = singleChoice || taskMeta.editorMode === 'mcq-multi';
@@ -229,7 +259,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     const paragraphs = prev.reorderParagraphs;
     const id = REORDER_PARAGRAPH_IDS.find((letter) => !paragraphs.some((paragraph) => paragraph.id === letter));
     if (!id || paragraphs.length >= REORDER_PARAGRAPH_IDS.length) return prev;
-    return { ...prev, reorderParagraphs: [...paragraphs, { id, text: '', correctOrder: paragraphs.length + 1 }] };
+    return { ...prev, reorderAnswerDraft: null, reorderParagraphs: [...paragraphs, { id, text: '', correctOrder: paragraphs.length + 1 }] };
   });
   const removeParagraph = (box) => setForm((prev) => {
     if (prev.reorderParagraphs.length <= MIN_REORDER_PARAGRAPHS) return prev;
@@ -237,7 +267,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       ...paragraph,
       correctOrder: paragraph.correctOrder - Number(paragraph.correctOrder > box.correctOrder),
     }));
-    return { ...prev, reorderParagraphs: paragraphs };
+    return { ...prev, reorderAnswerDraft: null, reorderParagraphs: paragraphs };
   });
   const addChoice = () => setForm(prev => {
     const id = MCQ_OPTION_IDS.find(letter => !prev.mcqOptions.some(option => option.id === letter));
@@ -505,7 +535,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     }
 
     if (isReorder) {
-      const issue = reorderQuestionError(form.reorderParagraphs);
+      const issue = invalidReorderAnswer ? reorderAnswerHint : reorderQuestionError(form.reorderParagraphs);
       if (issue) {
         setErrorMessage(issue);
         return;
@@ -1223,10 +1253,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             <div className="space-y-3">
               {form.reorderParagraphs.map((box) => (
                 <div key={box.id} className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
-                  <label htmlFor={`qb-paragraph-${box.id}`} className="w-5 pt-3 text-xs font-black">{box.id}</label>
+                  <label htmlFor={`qb-paragraph-${box.id}`} className="w-5 pt-3 text-xs font-black">{reorderLabels.get(box.id)}</label>
                   <textarea
                     id={`qb-paragraph-${box.id}`}
-                    aria-label={`Paragraph ${box.id}`}
+                    aria-label={`Paragraph ${reorderLabels.get(box.id)}`}
                     rows={2}
                     required
                     value={box.text}
@@ -1238,16 +1268,17 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                         ),
                       }))
                     }
-                    placeholder={`Paragraph ${box.id} text`}
+                    placeholder={`Paragraph ${reorderLabels.get(box.id)} text`}
                     className={`${inputClass} min-w-0 flex-1 basis-4/5 resize-y sm:basis-auto`}
                   />
                   <select
-                    aria-label={`Correct order for paragraph ${box.id}`}
+                    aria-label={`Correct order for paragraph ${reorderLabels.get(box.id)}`}
                     value={box.correctOrder}
                     onChange={(e) => {
                       const correctOrder = Number(e.target.value);
                       setForm((prev) => ({
                         ...prev,
+                        reorderAnswerDraft: null,
                         reorderParagraphs: prev.reorderParagraphs.map((item) =>
                           item.id === box.id ? { ...item, correctOrder }
                             : item.correctOrder === correctOrder ? { ...item, correctOrder: box.correctOrder } : item
@@ -1261,7 +1292,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     ))}
                   </select>
                   {form.reorderParagraphs.length > MIN_REORDER_PARAGRAPHS && (
-                    <button type="button" onClick={() => removeParagraph(box)} aria-label={`Remove paragraph ${box.id}`}
+                    <button type="button" onClick={() => removeParagraph(box)} aria-label={`Remove paragraph ${reorderLabels.get(box.id)}`}
                       className="rounded-xl border border-slate-300 p-3 text-slate-500 hover:text-rose-600 dark:border-zinc-700">
                       <Trash2 className="size-4" />
                     </button>
@@ -1275,6 +1306,26 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 <Plus className="size-4" /> Add Paragraph
               </button>
               <span className="text-xs text-slate-500 dark:text-zinc-400">{form.reorderParagraphs.length} / {REORDER_PARAGRAPH_IDS.length} boxes · Minimum {MIN_REORDER_PARAGRAPHS}</span>
+            </div>
+            <div className="max-w-xs space-y-1.5">
+              <label htmlFor="qb-reorder-answer" className={labelClass}>Correct Answer</label>
+              <input
+                id="qb-reorder-answer"
+                type="text"
+                value={reorderAnswer}
+                onChange={(event) => {
+                  const { value } = event.currentTarget;
+                  setForm((prev) => updateReorderAnswer(prev, value));
+                }}
+                autoCapitalize="characters"
+                spellCheck={false}
+                aria-invalid={invalidReorderAnswer}
+                aria-describedby="qb-reorder-answer-hint"
+                className={`${inputClass} font-mono tracking-wider`}
+              />
+              <p id="qb-reorder-answer-hint" className={`text-xs ${invalidReorderAnswer ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-zinc-400'}`}>
+                {reorderAnswerHint}
+              </p>
             </div>
           </fieldset>
         )}
