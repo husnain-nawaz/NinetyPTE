@@ -16,6 +16,7 @@ import {
   selectedAccent,
   selectAccent,
   speakWord,
+  stopPronunciation,
   availableAccents,
   warmPronunciation,
   resolveQuestionPromptAudioUrl,
@@ -72,6 +73,7 @@ export default function SpeakingRecorderPanel({
   onPromptWaitingChange,
   onPromptEnded,
   promptAudioWaiting,
+  waitingForLectureVideo = false,
   autoPlayPrompt = true,
   volumePct: controlledVolumePct,
   onVolumeChange: onControlledVolumeChange,
@@ -90,6 +92,7 @@ export default function SpeakingRecorderPanel({
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [promptCountdownLeft, setPromptCountdownLeft] = useState(autoPlayPrompt ? promptDelaySeconds : 0);
   const stopReadingRef = useRef(null);
+  const lectureVideoRef = useRef(null);
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
   const volumePct = controlledVolumePct ?? fallbackVolumePct;
   const setVolumePct = (nextVal) => {
@@ -100,10 +103,18 @@ export default function SpeakingRecorderPanel({
       setFallbackVolumePct(safe);
     }
   };
+  const lectureHasOnlyVideo = Boolean(
+    taskMeta.hasOptionalLectureVisuals &&
+      activeQuestion.videoUrl &&
+      !activeQuestion.audioUrl &&
+      !String(activeQuestion.transcriptText || '').trim() &&
+      !String(activeQuestion.contentSnippet || '').trim()
+  );
   const promptContent = activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText;
-  const resolvedPromptAudioUrl = taskMeta.hasAudioPrompt
-    ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
-    : '';
+  const resolvedPromptAudioUrl =
+    taskMeta.hasAudioPrompt && !lectureHasOnlyVideo
+      ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
+      : '';
 
   useEffect(() => {
     const request = new AbortController();
@@ -134,9 +145,22 @@ export default function SpeakingRecorderPanel({
   useEffect(() => {
     if (recorderState === 'starting') {
       stopReadingRef.current?.();
+      if (lectureVideoRef.current && !lectureVideoRef.current.paused) {
+        lectureVideoRef.current.pause();
+      }
       pauseAllPageAudioPlayers();
     }
   }, [recorderState]);
+
+  useEffect(() => {
+    const onPreempt = (event) => {
+      if (lectureVideoRef.current && event.detail?.exceptElement !== lectureVideoRef.current && !lectureVideoRef.current.paused) {
+        lectureVideoRef.current.pause();
+      }
+    };
+    window.addEventListener('practice-audio-preempt', onPreempt);
+    return () => window.removeEventListener('practice-audio-preempt', onPreempt);
+  }, []);
 
   useEffect(() => () => {
     stopReadingRef.current?.();
@@ -220,6 +244,8 @@ export default function SpeakingRecorderPanel({
             <span>Play the question audio to continue</span>
           ) : isRepeatSentence && !promptAudioWaiting ? (
             <span className="font-bold text-slate-800 dark:text-zinc-100">Completed</span>
+          ) : lectureHasOnlyVideo && waitingForLectureVideo && recorderState === 'idle' ? (
+            <span>Play the lecture video to continue</span>
           ) : recorderState === 'idle' ? (
             <span className="font-semibold text-slate-700">
               Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
@@ -245,7 +271,7 @@ export default function SpeakingRecorderPanel({
       </div>
 
       {/* Audio / Image Prompt Extras matching Repeat Sentence horizontal teal+orange bar */}
-      {taskMeta.hasAudioPrompt && (
+      {taskMeta.hasAudioPrompt && !lectureHasOnlyVideo && (
         isQuestionReady ? (
           <AudioPromptPlayer
             audioSrc={resolvedPromptAudioUrl}
@@ -272,6 +298,39 @@ export default function SpeakingRecorderPanel({
             <span>{restrictionReason || 'Audio has not been uploaded yet for this question.'}</span>
           </div>
         )
+      )}
+
+      {taskMeta.hasOptionalLectureVisuals && (activeQuestion.videoUrl || activeQuestion.imageUrl) && (
+        <div className="rounded-xl border border-[#8ce2dc] bg-white p-5 sm:p-6 flex flex-col items-center justify-center gap-4">
+          {activeQuestion.videoUrl && (
+            <video
+              ref={lectureVideoRef}
+              key={activeQuestion.videoUrl}
+              src={activeQuestion.videoUrl}
+              controls
+              playsInline
+              preload="metadata"
+              onPlay={(event) => {
+                stopPronunciation();
+                pauseAllPageAudioPlayers(event.currentTarget);
+                onPromptPlayingChange?.(true);
+              }}
+              onPause={() => onPromptPlayingChange?.(false)}
+              onEnded={() => {
+                onPromptPlayingChange?.(false);
+                onPromptEnded?.();
+              }}
+              className="max-h-[340px] w-full max-w-2xl rounded-lg bg-black object-contain"
+            />
+          )}
+          {activeQuestion.imageUrl && (
+            <img
+              src={activeQuestion.imageUrl}
+              alt={activeQuestion.title || 'Lecture visual'}
+              className="max-h-[340px] w-auto max-w-full rounded-lg object-contain bg-white"
+            />
+          )}
+        </div>
       )}
 
       {taskMeta.hasImagePrompt && (

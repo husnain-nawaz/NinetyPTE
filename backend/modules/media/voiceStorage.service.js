@@ -18,6 +18,7 @@ export const LEGACY_BACKEND_STORAGE_DIR = path.resolve(__dirname, '../../storage
 export const LEGACY_VOICE_STORAGE_ROOT = path.join(LEGACY_BACKEND_STORAGE_DIR, 'voice-attempts');
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const MAX_VIDEO_UPLOAD_BYTES = 24 * 1024 * 1024;
 
 /**
  * Resolves the persistent Hostinger SSD storage root outside the Git deploy/release path on Linux,
@@ -51,6 +52,7 @@ function extensionForMime(mimeType = '') {
   if (clean.includes('webp')) return 'webp';
   if (clean.includes('gif')) return 'gif';
   if (clean.includes('svg')) return 'svg';
+  if (clean === 'video/mp4') return 'mp4';
   if (clean.includes('mp4') || clean.includes('m4a')) return 'm4a';
   if (clean.includes('ogg')) return 'ogg';
   if (clean.includes('wav')) return 'wav';
@@ -58,7 +60,7 @@ function extensionForMime(mimeType = '') {
   return 'webm';
 }
 
-function decodeBase64Payload(rawData, fallbackMime = 'audio/mpeg') {
+function decodeBase64Payload(rawData, fallbackMime = 'audio/mpeg', maxBytes = MAX_UPLOAD_BYTES) {
   const raw = String(rawData || '').trim();
   const dataMatch = /^data:([^;]+);base64,(.+)$/i.exec(raw);
   const mimeType = String(fallbackMime || dataMatch?.[1] || 'audio/mpeg').split(';')[0].trim().slice(0, 96);
@@ -70,8 +72,8 @@ function decodeBase64Payload(rawData, fallbackMime = 'audio/mpeg') {
     err.statusCode = 400;
     throw err;
   }
-  if (buffer.length > MAX_UPLOAD_BYTES) {
-    const err = new Error('Uploaded file exceeds the 8 MB limit.');
+  if (buffer.length > maxBytes) {
+    const err = new Error(`Uploaded file exceeds the ${Math.round(maxBytes / (1024 * 1024))} MB limit.`);
     err.statusCode = 413;
     throw err;
   }
@@ -145,13 +147,19 @@ export async function saveUserVoiceAttemptFile(
  * Persists uploaded and generated question media once per owner, type, and file content.
  */
 export async function saveMediaFileToSsdStorage(userId, payload = {}) {
-  const { buffer, mimeType: decodedMime } = decodeBase64Payload(payload.dataBase64, payload.mimeType || null);
+  const isVideoUpload = payload.purpose === 'video' || String(payload.mimeType || '').toLowerCase().startsWith('video/');
+  const { buffer, mimeType: decodedMime } = decodeBase64Payload(
+    payload.dataBase64,
+    payload.mimeType || null,
+    isVideoUpload ? MAX_VIDEO_UPLOAD_BYTES : MAX_UPLOAD_BYTES
+  );
   const mimeType = decodedMime.toLowerCase();
-  const purpose = payload.purpose || (mimeType.startsWith('image/') ? 'image' : 'question_audio');
+  const purpose = payload.purpose || (mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'question_audio');
   const validType = (purpose === 'image' && mimeType.startsWith('image/')) ||
-    (purpose === 'question_audio' && mimeType.startsWith('audio/'));
+    (purpose === 'question_audio' && mimeType.startsWith('audio/')) ||
+    (purpose === 'video' && isSupportedVideo(buffer, mimeType));
   if (!validType) {
-    const error = new Error('Choose an audio or image file that matches the selected media type.');
+    const error = new Error('Choose an image, audio, or MP4/WebM video that matches the selected media type.');
     error.statusCode = 400;
     throw error;
   }
@@ -180,7 +188,7 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
     }
   }
 
-  const folder = purpose === 'image' ? 'images' : 'question-audio';
+  const folder = purpose === 'image' ? 'images' : purpose === 'video' ? 'videos' : 'question-audio';
   const storagePath = path.posix.join(folder, 'library', hash.slice(0, 2), assetKey);
   const fullPath = path.join(MEDIA_STORAGE_ROOT, storagePath);
   if (existing && fs.existsSync(fullPath)) return libraryUploadResult(existing, true);
@@ -214,6 +222,11 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
     if (!saved) throw error;
     return libraryUploadResult(saved, true);
   }
+}
+
+function isSupportedVideo(buffer, mimeType) {
+  if (mimeType === 'video/mp4') return buffer.length >= 12 && buffer.toString('ascii', 4, 8) === 'ftyp';
+  return mimeType === 'video/webm' && buffer.length >= 4 && buffer.readUInt32BE(0) === 0x1a45dfa3;
 }
 
 function libraryUploadResult(asset, reused) {
