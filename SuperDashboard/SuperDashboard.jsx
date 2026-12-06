@@ -155,7 +155,7 @@ export default function SuperDashboard() {
           onSelectTask={handleSelectTask}
         />
 
-        <main className="flex-1 p-5 sm:p-8 overflow-y-auto">
+        <main className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-8">
           <div className="max-w-5xl mx-auto">
             {activeView === 'overview' && (
               <SuperOverviewPanel

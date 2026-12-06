@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -8,6 +8,8 @@ import {
   LayoutDashboard,
   Library,
   Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
   PenTool,
   X,
 } from 'lucide-react';
@@ -19,6 +21,7 @@ const SKILL_ICONS = {
   reading: BookOpen,
   listening: Headphones,
 };
+const SIDEBAR_PREFERENCE = 'ninetypte:superadmin-sidebar-collapsed';
 
 /**
  * Super Admin sidebar navigation organizing Overview, Gemini AI Scoring,
@@ -37,6 +40,14 @@ export default function SuperAdminSidebar({
   onSelectLibrary,
   onSelectTask,
 }) {
+  const navId = useId();
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_PREFERENCE) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [expandedSkills, setExpandedSkills] = useState({
     speaking: true,
     writing: true,
@@ -44,100 +55,100 @@ export default function SuperAdminSidebar({
     listening: activeView === 'questions' && selectedSkill === 'listening',
   });
 
-  const toggleSkill = (skill) => {
-    setExpandedSkills((prev) => ({ ...prev, [skill]: !prev[skill] }));
-  };
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_PREFERENCE, String(collapsed));
+    } catch {
+      // The sidebar can still be toggled when storage is unavailable.
+    }
+  }, [collapsed]);
+
+  const mainLinks = [
+    { view: 'overview', label: 'Overview', Icon: LayoutDashboard, select: onSelectOverview },
+    { view: 'library', label: 'Library', Icon: Library, select: onSelectLibrary },
+    { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu, select: onSelectAiScoring },
+  ];
 
   const countMap = {};
   for (const row of summaryCounts.combined || []) {
     countMap[`${row.skill}/${row.taskSlug}`] = Number(row.total || 0);
   }
 
-  const navContent = (
-    <div className="flex flex-col h-full">
+  const renderNavigation = (compact, mobile) => (
+    <div className="flex h-full min-w-0 flex-col">
       <div
-        className={`px-4 py-3.5 border-b flex items-center justify-between ${
+        className={`flex min-h-12 items-center gap-2 border-b px-3 ${
+          compact ? 'justify-center' : 'justify-between'
+        } ${
           darkMode ? 'border-zinc-800' : 'border-slate-200'
         }`}
       >
         <span
-          className={`text-[11px] font-extrabold uppercase tracking-wider ${
+          className={`${compact ? 'sr-only' : 'truncate'} text-[11px] font-extrabold uppercase tracking-wider ${
             darkMode ? 'text-zinc-400' : 'text-slate-500'
           }`}
         >
           Admin Navigation
         </span>
-        {onCloseMobile && (
+        {mobile ? (
           <button
             type="button"
             onClick={onCloseMobile}
             aria-label="Close sidebar"
             className="lg:hidden p-1 rounded hover:bg-slate-200/50 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setCollapsed((previous) => !previous)}
+            aria-expanded={!compact}
+            aria-controls={navId}
+            aria-label={compact ? 'Expand admin sidebar' : 'Collapse admin sidebar'}
+            title={compact ? 'Expand sidebar' : 'Collapse sidebar'}
+            className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-md transition ${
+              darkMode ? 'text-zinc-300 hover:bg-zinc-800' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {compact
+              ? <PanelLeftOpen aria-hidden="true" className="size-4" />
+              : <PanelLeftClose aria-hidden="true" className="size-4" />}
           </button>
         )}
       </div>
 
-      <div className="p-3 space-y-1.5 overflow-y-auto flex-1">
-        <button
-          type="button"
-          onClick={() => {
-            onSelectOverview();
-            onCloseMobile?.();
-          }}
-          className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-            activeView === 'overview'
-              ? 'bg-cyan-500/15 text-cyan-500 border border-cyan-500/30'
-              : darkMode
-                ? 'text-zinc-300 hover:bg-zinc-800/70'
-                : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <LayoutDashboard className="w-4 h-4 shrink-0" />
-          <span>Overview</span>
-        </button>
+      <nav id={mobile ? undefined : navId} aria-label="Admin navigation" className={`flex-1 space-y-1.5 overflow-y-auto ${compact ? 'p-2' : 'p-3'}`}>
+        {mainLinks.map(({ view, label, Icon, select }) => (
+          <button
+            key={view}
+            type="button"
+            aria-current={activeView === view ? 'page' : undefined}
+            title={compact ? label : undefined}
+            onClick={() => {
+              select();
+              onCloseMobile?.();
+            }}
+            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
+              compact ? 'justify-center px-2' : 'px-3'
+            } ${
+              activeView === view
+                ? 'border border-cyan-500/30 bg-cyan-500/15 text-cyan-500'
+                : darkMode
+                  ? 'text-zinc-300 hover:bg-zinc-800/70'
+                  : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            <span className={compact ? 'sr-only' : 'truncate'}>{label}</span>
+          </button>
+        ))}
 
-        <button
-          type="button"
-          aria-current={activeView === 'library' ? 'page' : undefined}
-          onClick={() => {
-            onSelectLibrary();
-            onCloseMobile?.();
-          }}
-          className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-            activeView === 'library'
-              ? 'bg-cyan-500/15 text-cyan-500 border border-cyan-500/30'
-              : darkMode
-                ? 'text-zinc-300 hover:bg-zinc-800/70'
-                : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <Library className="w-4 h-4 shrink-0" />
-          <span>Library</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onSelectAiScoring();
-            onCloseMobile?.();
-          }}
-          className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-            activeView === 'ai-scoring'
-              ? 'bg-cyan-500/15 text-cyan-500 border border-cyan-500/30'
-              : darkMode
-                ? 'text-zinc-300 hover:bg-zinc-800/70'
-                : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <Cpu className="w-4 h-4 shrink-0" />
-          <span>AI Scoring (Gemini)</span>
-        </button>
-
-        <div className="pt-3 pb-1 px-2">
+        <div className={compact
+          ? `my-3 border-t ${darkMode ? 'border-zinc-800' : 'border-slate-200'}`
+          : 'px-2 pt-3 pb-1'}>
           <p
-            className={`text-[10px] font-extrabold uppercase tracking-wider ${
+            className={`${compact ? 'sr-only' : 'truncate'} text-[10px] font-extrabold uppercase tracking-wider ${
               darkMode ? 'text-zinc-500' : 'text-slate-400'
             }`}
           >
@@ -147,27 +158,37 @@ export default function SuperAdminSidebar({
 
         {PRACTICE_SKILL_GROUPS.map((group) => {
           const Icon = SKILL_ICONS[group.skill] || BookOpen;
-          const isOpen = Boolean(expandedSkills[group.skill]);
+          const isOpen = !compact && Boolean(expandedSkills[group.skill]);
+          const isActiveGroup = compact && activeView === 'questions' && selectedSkill === group.skill;
           return (
             <div key={group.skill} className="space-y-1">
               <button
                 type="button"
-                onClick={() => toggleSkill(group.skill)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  darkMode
-                    ? 'text-zinc-200 hover:bg-zinc-800/60'
-                    : 'text-slate-700 hover:bg-slate-100'
+                aria-expanded={isOpen}
+                title={compact ? group.label : undefined}
+                onClick={() => {
+                  if (compact) setCollapsed(false);
+                  setExpandedSkills((previous) => ({ ...previous, [group.skill]: compact || !previous[group.skill] }));
+                }}
+                className={`flex w-full cursor-pointer items-center rounded-xl text-xs font-bold transition ${
+                  compact ? 'justify-center p-2.5' : 'justify-between px-3 py-2'
+                } ${
+                  isActiveGroup
+                    ? 'bg-cyan-500/15 text-cyan-500'
+                    : darkMode
+                      ? 'text-zinc-200 hover:bg-zinc-800/60'
+                      : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 <span className="flex items-center gap-2">
-                  <Icon className="w-3.5 h-3.5 text-cyan-500" />
-                  <span>{group.label}</span>
+                  <Icon aria-hidden="true" className="size-3.5 shrink-0 text-cyan-500" />
+                  <span className={compact ? 'sr-only' : 'truncate'}>{group.label}</span>
                 </span>
-                {isOpen ? (
+                {!compact && (isOpen ? (
                   <ChevronDown className="w-3.5 h-3.5 opacity-60" />
                 ) : (
                   <ChevronRight className="w-3.5 h-3.5 opacity-60" />
-                )}
+                ))}
               </button>
 
               {isOpen && (
@@ -182,6 +203,7 @@ export default function SuperAdminSidebar({
                       <button
                         key={`${group.skill}-${task.slug}`}
                         type="button"
+                        aria-current={isSelected ? 'page' : undefined}
                         onClick={() => {
                           onSelectTask(group.skill, task.slug);
                           onCloseMobile?.();
@@ -216,18 +238,20 @@ export default function SuperAdminSidebar({
             </div>
           );
         })}
-      </div>
+      </nav>
     </div>
   );
 
   return (
     <>
       <aside
-        className={`hidden lg:flex lg:flex-col w-72 shrink-0 border-r ${
+        className={`hidden shrink-0 overflow-hidden border-r transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex lg:flex-col ${
+          collapsed ? 'w-16' : 'w-72'
+        } ${
           darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
         }`}
       >
-        {navContent}
+        {renderNavigation(collapsed, false)}
       </aside>
 
       {mobileOpen && (
@@ -238,7 +262,7 @@ export default function SuperAdminSidebar({
               darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
             }`}
           >
-            {navContent}
+            {renderNavigation(false, true)}
           </aside>
         </div>
       )}
