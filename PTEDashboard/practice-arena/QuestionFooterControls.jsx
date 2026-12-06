@@ -45,10 +45,12 @@ export default function QuestionFooterControls({
   const scriptPanelId = useId();
   const [jumpMenuOpen, setJumpMenuOpen] = useState(false);
   const [headsetHelpOpen, setHeadsetHelpOpen] = useState(false);
-  const [sampleOpen, setSampleOpen] = useState(false);
+  const [openPanel, setOpenPanel] = useState(null);
   const [sampleResponse, setSampleResponse] = useState('');
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleError, setSampleError] = useState('');
+  const scriptOpen = openPanel === 'script';
+  const sampleOpen = openPanel === 'sample';
 
   const pageChoices = Array.from({ length: Math.min(totalCount, 20) }, (_, idx) => idx);
   const answerButtonClasses = showAnswer
@@ -68,7 +70,7 @@ export default function QuestionFooterControls({
   };
 
   const toggleSample = () => {
-    setSampleOpen(!sampleOpen);
+    setOpenPanel(sampleOpen ? null : 'sample');
     if (!sampleOpen && !sampleResponse && !sampleLoading && !sampleError) void loadSample();
   };
 
@@ -123,7 +125,10 @@ export default function QuestionFooterControls({
 
           <button
             type="button"
-            onClick={onRedo}
+            onClick={() => {
+              setOpenPanel(null);
+              onRedo();
+            }}
             className="rounded-full border border-slate-300 bg-white hover:bg-slate-50 px-5 py-1.5 text-xs font-semibold text-slate-700 transition cursor-pointer"
           >
             Redo
@@ -141,7 +146,11 @@ export default function QuestionFooterControls({
             </button>
           )}
           {script && (
-            <QuestionScriptButton expanded={showAnswer} panelId={scriptPanelId} onToggle={onToggleAnswer} />
+            <QuestionScriptButton
+              expanded={scriptOpen}
+              panelId={scriptPanelId}
+              onToggle={() => setOpenPanel(scriptOpen ? null : 'script')}
+            />
           )}
           <button
             type="button"
@@ -156,7 +165,7 @@ export default function QuestionFooterControls({
               onClick={toggleSample}
               aria-expanded={sampleOpen}
               aria-controls={sampleOpen ? 'practice-sample-response' : undefined}
-              className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-teal-700 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-teal-700 aria-expanded:bg-teal-800 cursor-pointer"
             >
               <Sparkles aria-hidden="true" className="size-4" />
               AI Sample Response
@@ -231,7 +240,7 @@ export default function QuestionFooterControls({
         </div>
       </div>
 
-      {showAnswer && script && <QuestionScriptPanel id={scriptPanelId} script={script} />}
+      {scriptOpen && script && <QuestionScriptPanel id={scriptPanelId} script={script} />}
 
       {showAnswer && answerText && (
         <section id="practice-answer" aria-labelledby="practice-answer-title" className="rounded-2xl bg-white text-slate-900">
