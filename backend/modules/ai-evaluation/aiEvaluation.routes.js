@@ -8,8 +8,8 @@ import {
   generatePracticeSampleResponse,
   getScoringEngineStatus,
   getUserEvaluations,
-  getCommunityRecordings,
-  updateCommunityRecording,
+  getCommunityScores,
+  updateCommunityScoreSharing,
   updateAiEngineConfig,
 } from './aiEvaluation.controller.js';
 
@@ -24,8 +24,8 @@ const sampleResponseLimit = rateLimit({
 });
 
 aiEvaluationRouter.get('/', requireAuth, getUserEvaluations);
-aiEvaluationRouter.get('/community', requireAuth, getCommunityRecordings);
-aiEvaluationRouter.put('/:id/community', requireAuth, updateCommunityRecording);
+aiEvaluationRouter.get('/community', requireAuth, getCommunityScores);
+aiEvaluationRouter.put('/:id/community', requireAuth, updateCommunityScoreSharing);
 aiEvaluationRouter.get('/status', requireAuth, getScoringEngineStatus);
 aiEvaluationRouter.put('/config', requireSuperAdmin, updateAiEngineConfig);
 aiEvaluationRouter.post('/score', requireAuth, evaluatePracticeAttempt);

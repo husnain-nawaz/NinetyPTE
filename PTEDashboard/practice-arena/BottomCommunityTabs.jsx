@@ -18,10 +18,11 @@ import {
 } from 'lucide-react';
 import { getStoredUser } from '../../frontend/src/utils/auth';
 import { isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
+import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
-import { fetchCommunityRecordings, scoreTier, setRecordingShared } from './services/aiScoringApi';
+import { fetchCommunityScores, scoreTier, setCommunityScoreShared } from './services/aiScoringApi';
 import { toFriendlyUserError } from './services/userFacingError';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
 import { resolveQuestionPromptAudioUrl } from './services/pronunciation';
@@ -41,11 +42,11 @@ const COMMUNITY_SORT_OPTIONS = [
   { id: 'latest', label: 'Latest first', pillLabel: 'Sort: Latest' },
 ];
 
-function ScoreFilters({ tierFilter, sort, onTier, onSort }) {
+function ScoreFilters({ tierFilter, sort, onTier, onSort, showTiers = true }) {
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      {showTiers && <div className="flex flex-wrap items-center gap-2">
         {SCORE_TIER_FILTERS.map((tier) => {
           const active = tierFilter === tier;
           return (
@@ -64,7 +65,7 @@ function ScoreFilters({ tierFilter, sort, onTier, onSort }) {
             </button>
           );
         })}
-      </div>
+      </div>}
 
       <div className="relative">
         <button
@@ -122,18 +123,26 @@ function ScoreIdentity({ name, timestamp, avatar }) {
   );
 }
 
-function ScoreButtons({ item, skill, isMcq, onOpen }) {
-  const marks = item.mcqReview;
+function formatPracticeScore(item, taskSlug) {
+  const marks = item.reorderReview || item.mcqReview;
+  if (marks) return `${marks.score}/${marks.max}`;
+  const blanks = item.dropdownReview?.responses;
+  if (Array.isArray(blanks)) return `${blanks.filter(({ selected, answer }) => selected === answer).length}/${blanks.length}`;
+  return taskSlug === REORDER_TASK ? 'Unavailable' : `${item.score}/90`;
+}
+
+function ScoreButtons({ item, taskMeta, onOpen }) {
+  const { skill, slug, hasDropdownBlanks } = taskMeta;
   return (
     <div className="flex shrink-0 items-center gap-2">
-      <span className="flex items-center gap-3 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-4 font-semibold text-[#269fa5]">
+      <span className="flex min-w-28 items-center gap-2 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-3 font-semibold tabular-nums text-teal-700">
         <span className="grid size-8 place-items-center rounded-full bg-[#58cacc] text-white">{skill[0].toUpperCase()}</span>
-        {marks ? `${marks.score}/${marks.max}` : `${item.score}/90`}
+        <span className="flex-1 text-center">{formatPracticeScore(item, slug)}</span>
       </span>
       <button type="button" onClick={onOpen}
         className="flex items-center gap-2 rounded-full bg-[#ed945d] py-1 pl-1 pr-3 text-sm font-semibold text-white hover:bg-[#d88149]">
         <span className="grid size-7 place-items-center rounded-full bg-white text-[#ed945d]"><Sparkles className="size-4" /></span>
-        {isMcq || item.dropdownReview || item.reorderReview ? 'Score' : 'AI Score'}
+        {isMcqTask(slug) || hasDropdownBlanks || slug === REORDER_TASK || item.dropdownReview ? 'Score' : 'AI Score'}
       </button>
     </div>
   );
@@ -164,7 +173,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       code: taskMeta.code,
       title: taskMeta.title,
       skill: taskMeta.skill,
-      buttonLabel: taskMeta.hasDropdownBlanks || isMcq || reorderReview ? 'Score' : 'AI Score',
+      buttonLabel: taskMeta.hasDropdownBlanks || isMcq || taskMeta.slug === REORDER_TASK ? 'Score' : 'AI Score',
       modalType: isSpeaking ? 'speaking' : isWriting ? 'writing' : isMcq ? 'choice' : 'objective',
       scoreLabels: isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel],
     },
@@ -340,16 +349,19 @@ export default function BottomCommunityTabs({
 }) {
   const [forumPosts, setForumPosts] = useState(INITIAL_FORUM_POSTS);
   const isSpeaking = taskMeta.skill === 'speaking';
-  const [communityRows, setCommunityRows] = useState(isSpeaking ? [] : COMMUNITY_SCORE_SEEDS);
-  const [fetchingRecordings, setFetchingRecordings] = useState(isSpeaking && activeTab === 'community-score');
+  const isReorder = taskMeta.slug === REORDER_TASK;
+  const hasSharedScores = isSpeaking || isReorder;
+  const [communityRows, setCommunityRows] = useState(hasSharedScores ? [] : COMMUNITY_SCORE_SEEDS);
+  const [fetchingScores, setFetchingScores] = useState(hasSharedScores && activeTab === 'community-score');
+  const [communityRevision, setCommunityRevision] = useState(0);
   const [communityError, setCommunityError] = useState('');
   const [savingShare, setSavingShare] = useState(false);
   const [showAllForum, setShowAllForum] = useState(false);
   const [showAllCommunity, setShowAllCommunity] = useState(false);
   const [likedIds, setLikedIds] = useState([]);
 
-  const [communityTier, setCommunityTier] = useState(isSpeaking ? 'All Scores' : 'Superior');
-  const [communitySort, setCommunitySort] = useState('highest');
+  const [communityTier, setCommunityTier] = useState(hasSharedScores ? 'All Scores' : 'Superior');
+  const [communitySort, setCommunitySort] = useState(isReorder ? 'latest' : 'highest');
   const [myTier, setMyTier] = useState('All Scores');
   const [mySort, setMySort] = useState('latest');
   const [showAllMine, setShowAllMine] = useState(false);
@@ -374,9 +386,11 @@ export default function BottomCommunityTabs({
   const loadingTimerRef = useRef(null);
 
   useEffect(() => {
-    if (!isSpeaking || activeTab !== 'community-score') return;
+    if (!hasSharedScores || activeTab !== 'community-score') return;
     const request = new AbortController();
-    fetchCommunityRecordings({ track, taskSlug: taskMeta.slug, questionId: activeQuestion.id }, request.signal)
+    setFetchingScores(true);
+    setCommunityError('');
+    fetchCommunityScores({ track, taskSlug: taskMeta.slug, questionId: activeQuestion.id }, request.signal)
       .then(rows => {
         if (!request.signal.aborted) setCommunityRows(prev => {
           const replies = new Map(prev.map(row => [row.id, row.replies]));
@@ -385,20 +399,23 @@ export default function BottomCommunityTabs({
       })
       .catch(error => {
         if (!request.signal.aborted) {
-          setCommunityError(toFriendlyUserError(error, 'Unable to load community recordings right now.'));
+          setCommunityError(toFriendlyUserError(error, 'Unable to load community scores right now.'));
         }
       })
-      .finally(() => { if (!request.signal.aborted) setFetchingRecordings(false); });
+      .finally(() => { if (!request.signal.aborted) setFetchingScores(false); });
     return () => request.abort();
-  }, [activeTab, isSpeaking, track, taskMeta.slug, activeQuestion.id]);
+  }, [activeTab, hasSharedScores, track, taskMeta.slug, activeQuestion.id, communityRevision]);
 
   async function changeSharing(item, shared) {
     setSavingShare(true);
     try {
-      await setRecordingShared(item.evaluationId, shared);
+      await setCommunityScoreShared(item.evaluationId, shared);
       onSharingChange(item.id, shared);
+      if (!shared) setCommunityRows((prev) => prev.filter((row) => row.id !== item.id));
+      setCommunityRevision((revision) => revision + 1);
       setShareModalRow(null);
-      triggerToast(shared ? 'Recording shared with Community Score.' : 'Recording removed from Community Score.');
+      const label = isReorder ? 'Score' : 'Recording';
+      triggerToast(shared ? `${label} shared with Community Score.` : `${label} removed from Community Score.`);
       return true;
     } catch (error) {
       triggerToast(toFriendlyUserError(error, 'Unable to update sharing settings right now.'));
@@ -459,7 +476,7 @@ export default function BottomCommunityTabs({
     const summary = [
       `NinetyPTE Score Report`,
       `Question: #${activeQuestion.id} — ${activeQuestion.title}`,
-      `Score: ${String(entry.score).padStart(2, '0')}/90`,
+      `Score: ${formatPracticeScore(entry, taskMeta.slug)}`,
       `Recorded: ${entry.timestamp}`,
     ].join('\n');
     const blob = new Blob([summary], { type: 'text/plain;charset=utf-8' });
@@ -583,8 +600,8 @@ export default function BottomCommunityTabs({
               key={tab.id}
               type="button"
               onClick={() => {
-                if (isSpeaking && !active && tab.id === 'community-score') {
-                  setFetchingRecordings(true);
+                if (hasSharedScores && !active && tab.id === 'community-score') {
+                  setFetchingScores(true);
                   setCommunityError('');
                 }
                 onChangeTab(tab.id);
@@ -613,14 +630,14 @@ export default function BottomCommunityTabs({
             <p className="py-2 text-center text-xs text-slate-600">No Record Available</p>
           ) : (
             <div className="space-y-5">
-              <ScoreFilters tierFilter={myTier} sort={mySort} onSort={setMySort}
+              <ScoreFilters tierFilter={myTier} sort={mySort} onSort={setMySort} showTiers={!isReorder}
                 onTier={tier => { setMyTier(tier); setShowAllMine(false); }} />
               {!visibleMine.length && <p className="text-center text-sm text-slate-500">No attempts in this score range.</p>}
               {visibleMine.map(item => (
                 <div key={item.id} className={scoreCard}>
                   <div className={rowLayout}>
                     <ScoreIdentity name={student?.name || 'You'} timestamp={item.timestamp} avatar={student?.avatarUrl} />
-                    <ScoreButtons item={item} skill={taskMeta.skill} isMcq={isMcqTask(taskMeta.slug)}
+                    <ScoreButtons item={item} taskMeta={taskMeta}
                       onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
                     <div className="flex items-center gap-2 text-slate-400 ml-auto">
                       <button
@@ -642,14 +659,14 @@ export default function BottomCommunityTabs({
                           <Headphones className="size-4" />
                         </button>
                       )}
-                      <button
+                      {(!isReorder || (item.evaluationId && item.reorderReview)) && <button
                         type="button"
                         onClick={() => setShareModalRow(item)}
-                        aria-label="Share answer link"
+                        aria-label={isReorder ? 'Share score with community' : 'Share answer link'}
                       className="p-1 hover:text-[#1db3a8] cursor-pointer"
                     >
                       <Share2 className="w-4 h-4" />
-                    </button>
+                    </button>}
                     <button
                       type="button"
                       onClick={() => setDeleteTargetId(item.id)}
@@ -853,11 +870,11 @@ export default function BottomCommunityTabs({
       {/* COMMUNITY SCORE TAB */}
       {activeTab === 'community-score' && (
         <div className={panel}>
-          <ScoreFilters tierFilter={communityTier} sort={communitySort}
+          <ScoreFilters tierFilter={communityTier} sort={communitySort} showTiers={!isReorder}
             onTier={tier => { setCommunityTier(tier); setShowAllCommunity(false); triggerCommunityLoading(); }}
             onSort={sort => { setCommunitySort(sort); triggerCommunityLoading(); }} />
 
-          {communityLoading || fetchingRecordings ? (
+          {communityLoading || fetchingScores ? (
             <div className="py-10 flex items-center justify-center">
               <CyanBarsLoader label="Loading community scores" />
             </div>
@@ -865,7 +882,7 @@ export default function BottomCommunityTabs({
             <div className="space-y-5">
               {communityError ? <p role="alert" className="py-3 text-center text-sm text-rose-600">{communityError}</p>
                 : visibleCommunityRows.length === 0 && <p className="py-3 text-center text-sm text-slate-500">
-                  {communityRows.length ? 'No recordings in this score range.' : 'No recordings shared for this question yet.'}
+                  {communityRows.length ? 'No attempts in this score range.' : 'No scores shared for this question yet.'}
                 </p>}
               {visibleCommunityRows.map((item) => {
                 const liked = likedIds.includes(item.id);
@@ -878,7 +895,7 @@ export default function BottomCommunityTabs({
                   >
                     <div className={rowLayout}>
                       <ScoreIdentity name={item.author} timestamp={item.timestamp} avatar={item.avatarUrl} />
-                      <ScoreButtons item={item} skill={taskMeta.skill} isMcq={isMcqTask(taskMeta.slug)}
+                      <ScoreButtons item={item} taskMeta={taskMeta}
                         onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
                       <div className="flex items-center gap-2 text-slate-400 text-xs ml-auto">
                         {isSpeaking && (item.audioUrl || !item.isSilent) && <button type="button" aria-label="Listen to recording"
@@ -1125,23 +1142,24 @@ export default function BottomCommunityTabs({
             <div className="w-16 h-16 mx-auto rounded-full bg-[#e6f9f8] border-2 border-[#4bd5cc] text-[#4bd5cc] flex items-center justify-center">
               <Check className="w-8 h-8 stroke-[2.5]" />
             </div>
-            <h3 className="text-xl font-extrabold text-slate-900">Answer Link Generated</h3>
+            <h3 className="text-xl font-extrabold text-slate-900">{isReorder ? 'Community Score' : 'Answer Link Generated'}</h3>
             <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-sm mx-auto leading-relaxed">
-              By sharing this, you are allowing others to access this score report with all your
-              recorded responses.
+              {isReorder
+                ? 'Sharing shows your display name, pair score, and submitted order to other learners.'
+                : 'By sharing this, you are allowing others to access this score report with all your recorded responses.'}
             </p>
-            <p className="text-xs text-slate-600 break-all px-2">
+            {!isReorder && <p className="text-xs text-slate-600 break-all px-2">
               {`https://ninetypte.com/v1/shared-user-score/${taskMeta.skill}/1/${shareModalRow.shareToken}`}
-            </p>
-            {isSpeaking && shareModalRow.evaluationId && shareModalRow.audioUrl?.startsWith('/api/media/voice/') && (
+            </p>}
+            {shareModalRow.evaluationId && (isReorder || (isSpeaking && shareModalRow.audioUrl?.startsWith('/api/media/voice/'))) && (
               <button type="button" disabled={savingShare}
                 onClick={() => changeSharing(shareModalRow, !shareModalRow.communityShared)}
                 className="rounded-full bg-[#168985] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                {shareModalRow.communityShared ? 'Remove from Community Score' : 'Share recording with Community'}
+                {shareModalRow.communityShared ? 'Remove from Community Score' : isReorder ? 'Share score with Community' : 'Share recording with Community'}
               </button>
             )}
             <div className="grid grid-cols-2 gap-4 pt-2 max-w-sm mx-auto">
-              <button
+              {!isReorder && <button
                 type="button"
                 onClick={() =>
                   handleCopyShareLink(
@@ -1151,11 +1169,11 @@ export default function BottomCommunityTabs({
                 className="rounded-full bg-[#4bd5cc] hover:bg-[#38c6bd] py-2 text-xs font-bold text-white cursor-pointer"
               >
                 {linkCopied ? 'Copied!' : 'Copy Link'}
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={() => setShareModalRow(null)}
-                className="rounded-full bg-[#ef3c2d] hover:bg-[#d82d1f] py-2 text-xs font-bold text-white cursor-pointer"
+                className={`rounded-full bg-[#ef3c2d] hover:bg-[#d82d1f] py-2 text-xs font-bold text-white cursor-pointer ${isReorder ? 'col-span-2' : ''}`}
               >
                 Cancel
               </button>

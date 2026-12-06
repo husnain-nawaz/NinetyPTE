@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronsLeft } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import { formatMMSS } from '../shared/formatMMSS';
@@ -721,20 +720,24 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     <div className="min-h-screen bg-[#f8fbfd] text-slate-800 flex flex-col font-sans relative">
       <PTEDashboardHeader />
 
-      {/* Right-Edge Collapsible Drawer Trigger */}
-      {!drawerOpen && (
-        <div className="fixed right-0 top-[26%] z-30 flex flex-col gap-16">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Open question bank"
-            title="Open question bank"
-            className="w-8 h-9 rounded-l-lg bg-practice-accent hover:bg-[#15978d] text-white flex items-center justify-center shadow-md cursor-pointer transition"
-          >
-            <ChevronsLeft className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+      <QuestionBankSidebarDrawer
+        key={`${taskMeta.skill}-${taskMeta.slug}`}
+        isOpen={drawerOpen}
+        isLoading={isInitialHydrating}
+        onOpen={() => setDrawerOpen(true)}
+        onClose={() => {
+          setDrawerOpen(false);
+          setHasEnteredQuestion(true);
+        }}
+        taskMeta={taskMeta}
+        questions={questions}
+        activeQuestionId={activeQuestion?.id}
+        onSelectQuestion={resetInputsForNewQuestion}
+        onToggleBookmark={handleToggleBookmark}
+        onResetPractice={handleResetPractice}
+        questionLoadFailed={questionLoadFailed}
+        onRetryQuestionLoad={retryQuestionLoad}
+      />
 
       <main inert={drawerOpen} aria-busy={isInitialHydrating} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {isInitialHydrating ? (
@@ -907,7 +910,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
         <BottomCommunityTabs
           sectionRef={communityTabsRef}
-          key={taskMeta.skill === 'speaking' ? `${taskKey}:${activeQuestion.id}` : taskKey}
+          key={taskMeta.skill === 'speaking' || isReorder ? `${taskKey}:${activeQuestion.id}` : taskKey}
           track={isCoreMode ? 'core' : 'academic'}
           onSharingChange={(id, shared) => setMyScoresByQuestion(prev => ({
             ...prev,
@@ -1054,23 +1057,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         </div>
       )}
 
-      <QuestionBankSidebarDrawer
-        key={`${taskMeta.skill}-${taskMeta.slug}`}
-        isOpen={drawerOpen}
-        isLoading={isInitialHydrating}
-        onClose={() => {
-          setDrawerOpen(false);
-          setHasEnteredQuestion(true);
-        }}
-        taskMeta={taskMeta}
-        questions={questions}
-        activeQuestionId={activeQuestion?.id}
-        onSelectQuestion={resetInputsForNewQuestion}
-        onToggleBookmark={handleToggleBookmark}
-        onResetPractice={handleResetPractice}
-        questionLoadFailed={questionLoadFailed}
-        onRetryQuestionLoad={retryQuestionLoad}
-      />
     </div>
   );
 }

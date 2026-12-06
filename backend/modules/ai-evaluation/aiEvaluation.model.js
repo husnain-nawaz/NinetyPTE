@@ -2,6 +2,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { getReorderReview, REORDER_TASK } from '../question-bank/reorderParagraphs.js';
 
 let aiTablesReadyPromise = null;
 
@@ -93,18 +94,21 @@ export async function listUserAiEvaluations(userId, { track, skill, taskSlug } =
   return rows.map((row) => ({ ...row, breakdown: parseJsonColumn(row.breakdown, null) }));
 }
 
-export async function setCommunityRecording(user, evaluationId, shared) {
+export async function setCommunityScoreShared(user, evaluationId, shared) {
   const source = await getDataSource('aiEval');
-  const rows = await source.getRepository('ai_evaluations').createQueryBuilder()
-    .select([
-      'recording_url AS url',
-    ])
-    .where('id = :evaluationId AND user_id = :id AND source_type = \'practice\' AND skill = \'speaking\'', scalarFields({ evaluationId, id: user.id }))
-    .getRawMany();
-  if (!rows.length) return false;
+  const attempt = await source.getRepository('ai_evaluations').createQueryBuilder()
+    .select(['skill', 'recording_url AS url', 'breakdown_json AS breakdown'])
+    .where("id = :evaluationId AND user_id = :id AND source_type = 'practice'", scalarFields({ evaluationId, id: user.id }))
+    .andWhere("(skill = 'speaking' OR (skill = 'reading' AND task_slug = :reorderTask))", { reorderTask: REORDER_TASK })
+    .getRawOne();
+  if (!attempt) return false;
   if (shared) {
-    const key = /^\/api\/media\/voice\/voice_(\d+)_[a-f0-9]{20}$/.exec(rows[0].url);
-    if (!key || key[1] !== String(user.id)) return false;
+    if (attempt.skill === 'speaking') {
+      const key = /^\/api\/media\/voice\/voice_(\d+)_[a-f0-9]{20}$/.exec(attempt.url);
+      if (!key || key[1] !== String(user.id)) return false;
+    } else if (!getReorderReview(parseJsonColumn(attempt.breakdown, null))) {
+      return false;
+    }
     await source.createQueryBuilder().insert().into('community_recordings')
       .values(scalarFields({
         evaluation_id: evaluationId,
@@ -118,7 +122,8 @@ export async function setCommunityRecording(user, evaluationId, shared) {
   return true;
 }
 
-export async function listCommunityRecordings(track, taskSlug, questionId) {
+export async function listCommunityScores(track, taskSlug, questionId) {
+  const isReorder = taskSlug === REORDER_TASK;
   const source = await getDataSource('aiEval');
   const rows = await source.createQueryBuilder()
     .select([
@@ -128,19 +133,26 @@ export async function listCommunityRecordings(track, taskSlug, questionId) {
     ])
     .from('community_recordings', 'c')
     .innerJoin('ai_evaluations', 'e', 'e.id = c.evaluation_id')
-    .where('e.source_type = \'practice\' AND e.skill = \'speaking\' AND e.track = :track AND e.task_slug = :taskSlug AND e.source_ref_id = :questionId', scalarFields({ track, taskSlug, questionId }))
+    .where("e.source_type = 'practice' AND e.skill = :skill AND e.track = :track AND e.task_slug = :taskSlug AND e.source_ref_id = :questionId",
+      scalarFields({ skill: isReorder ? 'reading' : 'speaking', track, taskSlug, questionId }))
     .orderBy('e.id', 'DESC')
     .limit(100)
     .getRawMany();
-  return rows.map(row => {
+  return rows.flatMap(row => {
     const stats = parseJsonColumn(row.breakdown, {}) || {};
-    return { ...row, breakdown: {
+    if (isReorder) {
+      const reorderReview = getReorderReview(stats);
+      if (!reorderReview) return [];
+      return [{ id: row.id, author: row.author, overallScore: row.overallScore, createdAt: row.createdAt, taskSlug,
+        breakdown: { reorderReview, durationSeconds: stats.durationSeconds } }];
+    }
+    return [{ ...row, breakdown: {
       waveformBars: stats.waveformBars,
       durationSeconds: stats.durationSeconds,
       detectedTranscript: stats.detectedTranscript,
       speechTokens: stats.speechTokens,
       wordStats: stats.wordStats,
-    } };
+    } }];
   });
 }
 
@@ -149,7 +161,7 @@ export async function isCommunityRecordingShared(fileUrl, ownerId) {
   const shared = await source.createQueryBuilder().select('c.evaluation_id', 'id')
     .from('community_recordings', 'c')
     .innerJoin('ai_evaluations', 'e', 'e.id = c.evaluation_id')
-    .where('e.recording_url = :fileUrl AND e.user_id = :ownerId', { fileUrl, ownerId })
+    .where("e.skill = 'speaking' AND e.recording_url = :fileUrl AND e.user_id = :ownerId", { fileUrl, ownerId })
     .limit(1).getRawOne();
   return Boolean(shared);
 }

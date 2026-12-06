@@ -2,8 +2,8 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import {
   ensureAiEvaluationTables,
   listUserAiEvaluations,
-  listCommunityRecordings,
-  setCommunityRecording,
+  listCommunityScores,
+  setCommunityScoreShared,
   saveAiEvaluation,
 } from './aiEvaluation.model.js';
 import {
@@ -20,25 +20,25 @@ export const getUserEvaluations = asyncHandler(async (req, res) => {
   return sendSuccess(res, rows, 'Loaded AI scoring evaluations');
 });
 
-export const getCommunityRecordings = asyncHandler(async (req, res) => {
+export const getCommunityScores = asyncHandler(async (req, res) => {
   const { track, taskSlug, questionId } = req.query;
   if (!['academic', 'core'].includes(track) || typeof taskSlug !== 'string' || !taskSlug ||
       typeof questionId !== 'string' || !questionId) {
-    return sendError(res, 'A track, speaking task and question are required.', 400);
+    return sendError(res, 'A track, task and question are required.', 400);
   }
   await ensureAiEvaluationTables();
-  return sendSuccess(res, await listCommunityRecordings(track, taskSlug, questionId));
+  return sendSuccess(res, await listCommunityScores(track, taskSlug, questionId));
 });
 
-export const updateCommunityRecording = asyncHandler(async (req, res) => {
+export const updateCommunityScoreSharing = asyncHandler(async (req, res) => {
   const { shared } = req.body || {};
   const id = Number(req.params.id);
   if (typeof shared !== 'boolean' || !Number.isSafeInteger(id) || id < 1) {
-    return sendError(res, 'Invalid recording or sharing setting.', 400);
+    return sendError(res, 'Invalid attempt or sharing setting.', 400);
   }
   await ensureAiEvaluationTables();
-  if (!await setCommunityRecording(req.user, id, shared)) {
-    return sendError(res, 'Your saved recording could not be found.', 404);
+  if (!await setCommunityScoreShared(req.user, id, shared)) {
+    return sendError(res, 'This attempt is unavailable for community sharing.', 404);
   }
   return sendSuccess(res, { shared });
 });

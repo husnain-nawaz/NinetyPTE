@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowDownUp,
@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
   ChevronsRight,
   Search,
   X,
@@ -14,6 +15,7 @@ import {
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 
 const PAGE_SIZE = 10;
+const drawerHandleClass = 'h-14 w-11 place-items-center rounded-l-full border-r-4 border-cyan-400 bg-sky-800 text-white shadow-md transition-colors hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:h-16 sm:w-12';
 
 function downloadTaskMaterial(taskMeta, questions) {
   const lines = [
@@ -46,6 +48,7 @@ function downloadTaskMaterial(taskMeta, questions) {
 export default function QuestionBankSidebarDrawer({
   isOpen,
   isLoading,
+  onOpen,
   onClose,
   taskMeta,
   questions,
@@ -56,6 +59,7 @@ export default function QuestionBankSidebarDrawer({
   questionLoadFailed,
   onRetryQuestionLoad,
 }) {
+  const drawerId = useId();
   const [practiceStatus, setPracticeStatus] = useState('all'); // 'all' | 'practiced' | 'not_practiced'
   const [displayContent, setDisplayContent] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -153,6 +157,13 @@ export default function QuestionBankSidebarDrawer({
   };
 
   return (
+    <>
+      {!isOpen && (
+        <button type="button" onClick={onOpen} aria-label="Open question bank" aria-expanded={false} aria-controls={drawerId}
+          className={`${drawerHandleClass} fixed right-0 top-[26%] z-30 grid -translate-y-1/2 cursor-pointer`}>
+          <ChevronsLeft aria-hidden="true" className="size-7" strokeWidth={1.75} />
+        </button>
+      )}
     <div
       inert={!isOpen}
       className={`fixed inset-0 z-50 flex justify-end overflow-x-clip transition-colors duration-300 motion-reduce:transition-none ${
@@ -161,11 +172,12 @@ export default function QuestionBankSidebarDrawer({
       onClick={onClose}
     >
       <div
+        id={drawerId}
         role="dialog"
         aria-modal="true"
         aria-label={`${taskMeta.title} question bank`}
         className={`relative flex h-full w-full flex-col bg-white shadow-2xl transition-transform duration-300 ease-out motion-reduce:transition-none lg:w-[70%] ${
-          isOpen ? 'translate-x-0 starting:translate-x-[calc(100%_+_2.5rem)]' : 'translate-x-[calc(100%_+_2.5rem)]'
+          isOpen ? 'translate-x-0 starting:translate-x-[calc(100%_+_4rem)]' : 'translate-x-[calc(100%_+_4rem)]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -174,9 +186,9 @@ export default function QuestionBankSidebarDrawer({
           type="button"
           onClick={onClose}
           aria-label="Collapse question sidebar"
-          className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-[#00b4c6] hover:bg-[#0097a7] text-white shadow-lg absolute -left-4 top-1/2 -translate-y-1/2 z-10 cursor-pointer transition"
+          className={`${drawerHandleClass} absolute right-full top-[26%] z-10 hidden -translate-y-1/2 cursor-pointer lg:grid`}
         >
-          <ChevronsRight className="w-4 h-4" />
+          <ChevronsRight aria-hidden="true" className="size-7" strokeWidth={1.75} />
         </button>
 
         {/* Drawer Top Bar */}
@@ -206,7 +218,7 @@ export default function QuestionBankSidebarDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close drawer"
-              className="sm:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 lg:hidden"
             >
               <X className="w-4 h-4" />
             </button>
@@ -822,5 +834,6 @@ export default function QuestionBankSidebarDrawer({
         </div>
       </div>
     </div>
+    </>
   );
 }

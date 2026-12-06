@@ -37,3 +37,21 @@ export function getCorrectParagraphIds(paragraphs) {
 export function getParagraphLabel(index) {
   return REORDER_PARAGRAPH_IDS[index] ?? String(index + 1);
 }
+
+export function getReorderReview(breakdown) {
+  const review = breakdown?.reorderReview;
+  const score = review?.score ?? breakdown?.matchedPairs;
+  const max = review?.max ?? breakdown?.totalPairs;
+  if (!Number.isInteger(score) || !Number.isInteger(max) || max < 1 || score < 0 || score > max) return undefined;
+
+  const readList = (items) => Array.isArray(items) && items.every((item) => typeof item === 'string')
+    ? items.slice(0, REORDER_PARAGRAPH_IDS.length) : undefined;
+  return {
+    score,
+    max,
+    promptItems: readList(review?.promptItems),
+    correctOrder: readList(review?.correctOrder),
+    userOrder: readList(review?.userOrder),
+    pairStatuses: readList(review?.pairStatuses)?.map((status) => status === 'good' || status === 'bad' ? status : null),
+  };
+}
