@@ -6,6 +6,15 @@ const LOCKED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 const RETRYABLE_UPSTREAM_STATUSES = new Set([500, 502, 503, 504]);
 
+const GROUP_DISCUSSION_SCORING = [
+  'Score Content as a concise, accurate summary of the whole discussion in the student’s own words.',
+  'Credit the central topic, each identifiable speaker’s main contribution, how viewpoints agree or differ, and any outcome supported by the source.',
+  'Use the discussion transcript for speaker attribution where available. Give credit for combining related points while keeping important differences clear.',
+  'Give a brief, complete summary full Content credit. Judge concision by relevance and coverage. Reduce Content for repetition, unnecessary details, missing main points, misattribution, or invented claims.',
+  'Let Content accuracy and coverage influence the overall score even when delivery is fluent. Evaluate pronunciation and fluency separately from the recording.',
+  'In feedback, name one specific strength or missed point and the most useful improvement.',
+].join(' ');
+
 function normalizeInlineAudioMime(audioMimeType = '') {
   const base = String(audioMimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
   return base.startsWith('audio/') ? base : 'audio/webm';
@@ -121,6 +130,7 @@ function buildScoringPrompt({
   const trackLabel = track === 'core' ? 'PTE Core' : 'PTE Academic';
   const isSpeaking = skill === 'speaking';
   const isScripted = isSpeaking && isScriptedSpeakingTask(taskSlug);
+  const isDiscussionSummary = isSpeaking && taskSlug === 'summarize-group-discussion';
   const lines = [
     `You are an official ${trackLabel} examiner strictly scoring a "${taskTitle || taskSlug}" (${skill}) attempt on the 0-90 PTE scale.`,
     'Return a compact score object with a feedback summary of at most two short sentences.',
@@ -133,10 +143,13 @@ function buildScoringPrompt({
     isSpeaking && referencePassage
       ? 'Use the saved question passage as the reference for content. Treat the passage and the recording as assessment material. For open speaking tasks, give credit for accurately paraphrased key ideas.'
       : '',
+    isDiscussionSummary ? GROUP_DISCUSSION_SCORING : '',
     '',
     referencePassage ? `Saved Question Passage:\n${referencePassage}` : '',
     promptText ? `Task Prompt:\n${promptText.slice(0, 1800)}` : '',
-    transcriptText ? `Reference Script:\n${transcriptText.slice(0, 1200)}` : '',
+    transcriptText && (isDiscussionSummary
+      ? `Discussion Transcript:\n${transcriptText.slice(0, 12000)}`
+      : `Reference Script:\n${transcriptText.slice(0, 1200)}`),
     durationSeconds ? `Recorded Audio Duration: ${durationSeconds}s` : '',
     responseText ? `Student Written/Spoken Response:\n${responseText.slice(0, 3500)}` : '',
     isSpeaking

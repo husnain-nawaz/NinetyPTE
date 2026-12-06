@@ -31,7 +31,7 @@ import {
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
 const SAMPLE_RESPONSE_GUIDANCE = new Map([
   ['retell-lecture', 'Retell the central idea and the key supporting points in your own words.'],
-  ['summarize-group-discussion', 'Summarize the main viewpoints across speakers and any stated outcome.'],
+  ['summarize-group-discussion', 'Give a concise paraphrase of the topic, the speakers’ main contributions, how their views relate, and any stated outcome.'],
   ['respond-to-a-situation', 'Speak directly to the person in the scenario. Address the requirements using the appropriate level of formality.'],
 ]);
 const sampleResponses = new Map();
@@ -132,11 +132,13 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   }
 
   const scoreFromPassage = Boolean(question) && isScriptedSpeakingTask(taskSlug);
+  const isDiscussionSummary = Boolean(question) && taskSlug === 'summarize-group-discussion';
+  const savedTranscript = question?.transcriptText?.trim() || '';
   const referencePassage = question
-    ? (question.promptText?.trim() || question.transcriptText?.trim() || '')
+    ? question.promptText?.trim() || savedTranscript
     : null;
-  if (scoreFromPassage && !referencePassage) {
-    const error = new Error('This question needs a reference passage before it can be scored.');
+  if ((scoreFromPassage || isDiscussionSummary) && !referencePassage) {
+    const error = new Error('This question needs a saved passage or transcript before it can be scored.');
     error.statusCode = 422;
     throw error;
   }
@@ -144,7 +146,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const sourceRefId = question?.questionCode || submittedQuestionId || 'adhoc';
   const taskTitle = question ? taskSlug.replaceAll('-', ' ') : String(body.taskTitle || taskSlug);
   const promptText = question ? '' : String(body.promptText || '');
-  const transcriptText = question ? '' : String(body.transcriptText || '');
+  const supplementalTranscript = isDiscussionSummary && savedTranscript !== referencePassage ? savedTranscript : '';
+  const transcriptText = question ? supplementalTranscript : String(body.transcriptText || '');
   const modelAnswer = body.modelAnswer || {};
   const response = body.response || {};
   const responseText = question ? '' : response.responseText;

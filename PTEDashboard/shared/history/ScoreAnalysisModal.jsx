@@ -119,7 +119,7 @@ function CollapsibleTealSection({ title, defaultOpen = false, rightIcon = null, 
   );
 }
 
-function LectureQuestionDetails({ audioUrl, imageUrl, videoUrl, questionText, title }) {
+function SpeakingQuestionDetails({ audioUrl, imageUrl, videoUrl, scriptText, title }) {
   const audioRef = useRef(null);
   const videoRef = useRef(null);
   const scriptPanelId = useId();
@@ -148,7 +148,7 @@ function LectureQuestionDetails({ audioUrl, imageUrl, videoUrl, questionText, ti
         <video
           ref={videoRef}
           src={videoUrl}
-          aria-label="Lecture video"
+          aria-label="Question video"
           controls
           playsInline
           preload="metadata"
@@ -162,18 +162,18 @@ function LectureQuestionDetails({ audioUrl, imageUrl, videoUrl, questionText, ti
       ) : imageUrl && (
         <img
           src={imageUrl}
-          alt={title ? `Lecture visual for ${title}` : 'Lecture visual'}
+          alt={title ? `Question visual for ${title}` : 'Question visual'}
           className="mx-auto max-h-80 max-w-full rounded-lg object-contain"
         />
       )}
-      {questionText && (
+      {scriptText && (
         <QuestionScriptButton
           expanded={showScript}
           panelId={scriptPanelId}
           onToggle={() => setShowScript((previous) => !previous)}
         />
       )}
-      {questionText && showScript && <QuestionScriptPanel id={scriptPanelId} script={questionText} />}
+      {scriptText && showScript && <QuestionScriptPanel id={scriptPanelId} script={scriptText} />}
     </div>
   );
 }
@@ -220,8 +220,9 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
   const [dictationTab, setDictationTab] = useState('your');
   const [showFeedbackPanel, setShowFeedbackPanel] = useState(Boolean(row.aiFeedbackComment));
   const modalTitle = taskMeta.buttonLabel === 'Score' ? 'Score Analysis' : 'AI Score';
-  const lectureMedia = row.lectureMedia;
-  const hasQuestion = row.questionText || lectureMedia?.audioUrl || lectureMedia?.imageUrl || lectureMedia?.videoUrl;
+  const questionMedia = row.questionMedia;
+  const hasQuestion = row.questionText || questionMedia?.scriptText ||
+    questionMedia?.audioUrl || questionMedia?.imageUrl || questionMedia?.videoUrl;
 
   return (
     <div
@@ -311,10 +312,10 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               {hasQuestion && (
                 <CollapsibleTealSection
                   key={row.id || row.qid}
-                  title={!lectureMedia && row.comparisonMode ? 'Question Passage' : 'Question'}
+                  title={!questionMedia && row.comparisonMode ? 'Question Passage' : 'Question'}
                 >
-                  {lectureMedia ? (
-                    <LectureQuestionDetails {...lectureMedia} questionText={row.questionText} title={row.title} />
+                  {questionMedia ? (
+                    <SpeakingQuestionDetails {...questionMedia} title={row.title} />
                   ) : (
                     <p>{pronounceableWords(row.questionText)}</p>
                   )}
@@ -323,7 +324,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
 
               <AudioWaveformPlayer
                 taskCode={taskMeta.code}
-                audioLabel={lectureMedia ? 'your recording' : 'recording'}
+                audioLabel={questionMedia ? 'your recording' : 'recording'}
                 audioUrl={row.audioUrl || (row.audioBase64
                   ? row.audioBase64.startsWith('data:') ? row.audioBase64 : `data:${row.audioMimeType || 'audio/webm'};base64,${row.audioBase64}`
                   : '')}

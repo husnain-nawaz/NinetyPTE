@@ -620,7 +620,7 @@ export const PRACTICE_TASKS_BY_KEY = {
     continueItem: { id: '26000202', title: 'A Trip to Iceland' },
     hideDownloadButton: true,
     hasAudioPrompt: true,
-    instruction: 'You will hear three people having a discussion. After listening to the discussion, summarize their main viewpoints and conclusion clearly in your response.',
+    instruction: 'You will hear three people discussing a topic. Briefly summarize the main topic, each speaker’s viewpoint, and any agreement or conclusion in your own words.',
     promptText: 'Group Discussion Topic: Choosing quiet study places across campus during peak exam weeks.',
     seedRows: SUMMARIZE_GROUP_DISCUSSION_SEED_ROWS,
   },
