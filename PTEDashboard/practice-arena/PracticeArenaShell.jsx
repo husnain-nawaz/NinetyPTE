@@ -102,7 +102,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [recorderState, setRecorderState] = useState('idle');
   const [attemptNumber, setAttemptNumber] = useState(0);
   const [promptAudioPlaying, setPromptAudioPlaying] = useState(false);
-  const [promptAudioWaiting, setPromptAudioWaiting] = useState(isRepeatSentence);
+  const [promptAudioWaiting, setPromptAudioWaiting] = useState(() => Boolean(taskMeta.hasAudioPrompt));
   const [completedLectureVideo, setCompletedLectureVideo] = useState(null);
   const [prepSecondsLeft, setPrepSecondsLeft] = useState(initialPrepSeconds);
   const [recordElapsed, setRecordElapsed] = useState(0);
@@ -359,7 +359,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     setRecorderState('idle');
     setPromptAudioPlaying(false);
     setCompletedLectureVideo(null);
-    setPromptAudioWaiting(taskMeta.hasAudioPrompt && (isRedo || isRepeatSentence));
+    setPromptAudioWaiting(Boolean(taskMeta.hasAudioPrompt));
     setPrepSecondsLeft(initialPrepSeconds);
     setRecordElapsed(0);
     setSubmittedScoreModal(null);
@@ -413,7 +413,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     if (voiceRecorderRef.current) return;
     stopPronunciation();
-    if (isRepeatSentence || lectureVideoKey) pauseAllPageAudioPlayers();
+    if (taskMeta.hasAudioPrompt || lectureVideoKey) pauseAllPageAudioPlayers();
     const controller = createVoiceRecorderController(isRepeatSentence ? {
       maxSeconds: REPEAT_SENTENCE_SECONDS,
       onDeadline: () => {
@@ -721,7 +721,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             onStopRecording={handleStopRecording}
             onPromptPlayingChange={(playing) => {
               setPromptAudioPlaying(playing);
-              if ((isRepeatSentence || lectureVideoKey) && playing && recorderState === 'idle') {
+              if ((taskMeta.hasAudioPrompt || lectureVideoKey) && playing && recorderState === 'idle') {
                 setPromptAudioWaiting(true);
                 setPrepSecondsLeft(initialPrepSeconds);
                 if (lectureVideoKey) setCompletedLectureVideo(null);

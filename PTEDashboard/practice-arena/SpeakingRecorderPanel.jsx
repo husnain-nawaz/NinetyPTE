@@ -79,7 +79,7 @@ export default function SpeakingRecorderPanel({
   restrictionReason = '',
 }) {
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
-  const promptDelaySeconds = isRepeatSentence ? 3 : attemptNumber > 0 ? 5 : 0;
+  const promptDelaySeconds = isRepeatSentence ? 3 : attemptNumber > 0 ? 5 : 3;
   const [voiceOptions, setVoiceOptions] = useState(availableAccents);
   const [voiceId, setVoiceId] = useState(() => selectedAccent().id);
   const selectedVoice = voiceOptions.find(option => option.id === voiceId) || voiceOptions[0];
@@ -113,6 +113,12 @@ export default function SpeakingRecorderPanel({
     taskMeta.hasAudioPrompt && !lectureHasOnlyVideo
       ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
       : '';
+
+  useEffect(() => {
+    if (lectureHasOnlyVideo) {
+      onPromptWaitingChange?.(false);
+    }
+  }, [lectureHasOnlyVideo, onPromptWaitingChange]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -231,7 +237,7 @@ export default function SpeakingRecorderPanel({
               {isRepeatSentence ? 'Beginning in' : 'Audio starts in'}{' '}
               <span className="font-bold text-[#1db3a8] tabular-nums">{isRepeatSentence ? String(promptCountdownLeft).padStart(2, '0') : promptCountdownLeft} sec</span>
             </span>
-          ) : isRepeatSentence && recorderState === 'idle' && promptAudioWaiting ? (
+          ) : taskMeta.hasAudioPrompt && !lectureHasOnlyVideo && recorderState === 'idle' && promptAudioWaiting ? (
             <span>Play the question audio to continue</span>
           ) : isRepeatSentence && !promptAudioWaiting ? (
             <span className="font-bold text-slate-800 dark:text-zinc-100">Completed</span>
@@ -271,17 +277,20 @@ export default function SpeakingRecorderPanel({
             onVolumeChange={setVolumePct}
             pauseTrigger={isRecordingActive}
             cancelAutoPlay={recorderState !== 'idle'}
-            autoPlay={autoPlayPrompt && (promptDelaySeconds > 0 || taskMeta.slug === 'answer-short-question')}
+            autoPlay={autoPlayPrompt}
             autoPlayDelaySeconds={promptDelaySeconds}
             onCountdownChange={(sec) => {
               setPromptCountdownLeft(sec);
-              if (!isRepeatSentence) onPromptWaitingChange?.(sec > 0);
+              if (sec > 0) onPromptWaitingChange?.(true);
             }}
             onPlayingChange={(nextPlaying) => {
               setAudioPlaying(nextPlaying);
               onPromptPlayingChange?.(nextPlaying);
             }}
-            onEnded={isRepeatSentence ? onPromptEnded : undefined}
+            onAutoPlayBlocked={() => {
+              onPromptWaitingChange?.(true);
+            }}
+            onEnded={onPromptEnded}
           />
         ) : (
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3.5 flex items-center gap-2.5 text-xs font-medium text-amber-800">

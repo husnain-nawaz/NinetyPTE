@@ -9,6 +9,7 @@ export default function AudioPromptPlayer({
   onVolumeChange,
   onPlayingChange,
   onEnded,
+  onAutoPlayBlocked,
   pauseTrigger = false,
   cancelAutoPlay = false,
   autoPlay = false,
@@ -20,6 +21,8 @@ export default function AudioPromptPlayer({
   const autoPlayHandledRef = useRef(false);
   const onCountdownRef = useRef(onCountdownChange);
   onCountdownRef.current = onCountdownChange;
+  const onAutoPlayBlockedRef = useRef(onAutoPlayBlocked);
+  onAutoPlayBlockedRef.current = onAutoPlayBlocked;
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -78,7 +81,9 @@ export default function AudioPromptPlayer({
     autoPlayHandledRef.current = true;
     const el = audioRef.current;
     if (el) {
-      el.play().catch(() => {});
+      el.play().catch(() => {
+        onAutoPlayBlockedRef.current?.();
+      });
     }
     return undefined;
     // Intentionally trigger autoPlay once when countdown hits 0
