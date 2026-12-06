@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from 'lucide-react';
 import { countFormattedBlankMarkers, passageBlankIds } from '../../backend/modules/question-bank/dropdownBlanks.js';
@@ -47,6 +47,8 @@ export default function DragDropBlankPassage({ question, promptDocument, selecti
 
   const ids = passageBlankIds(text);
   const slots = new Map(ids.map((id, index) => [id, index]));
+  const longestWord = choices.reduce((length, word) => Math.max(length, word.length), 0);
+  const blankWidth = `clamp(7rem, calc(${longestWord}ch + 3.5rem), 16rem)`;
   const formattedPassage = promptDocument && countFormattedBlankMarkers(promptDocument) === ids.length ? promptDocument : null;
   const used = new Map();
   for (const word of Object.values(selections)) used.set(word, (used.get(word) || 0) + 1);
@@ -57,7 +59,7 @@ export default function DragDropBlankPassage({ question, promptDocument, selecti
   });
 
   const placeWord = ({ word, from }, to) => {
-    if (!showAnswer) onChange((previous) => transferWord(previous, wordBank, { word, from }, to));
+    onChange((previous) => transferWord(previous, wordBank, { word, from }, to));
   };
 
   const dropTarget = (event) => {
@@ -67,7 +69,7 @@ export default function DragDropBlankPassage({ question, promptDocument, selecti
 
   const startDrag = (event, word, from = null) => {
     ignoreClick.current = false;
-    if (showAnswer || !word || !event.isPrimary || event.button !== 0 || pointer.current) return;
+    if (!word || !event.isPrimary || event.button !== 0 || pointer.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointer.current = { word, from, id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
   };
@@ -117,28 +119,32 @@ export default function DragDropBlankPassage({ question, promptDocument, selecti
     const isCorrect = word === answers[slot];
     const status = isCorrect ? 'correct' : word ? 'incorrect' : 'unanswered';
     const label = `Blank ${slot + 1}${word ? `, ${word}` : ', empty'}${showAnswer ? `, ${status}` : ''}`;
+    const showCorrection = showAnswer && !isCorrect;
+    const correctionId = `${passageId}-answer-${slot}`;
     const surface = showAnswer
       ? isCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200'
         : 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-200'
       : 'border-slate-300 bg-slate-100 text-teal-900 hover:border-teal-500 dark:border-zinc-600 dark:bg-zinc-800 dark:text-teal-100';
 
     return (
-      <span key={index} className="mx-1 inline-flex max-w-full flex-wrap items-baseline gap-x-2 gap-y-1 align-baseline leading-normal">
-        <button type="button" disabled={showAnswer} aria-label={label} data-blank-drop={slot}
+      <Fragment key={index}>
+        <button type="button" aria-label={label} aria-describedby={showCorrection ? correctionId : undefined} data-blank-drop={slot}
           {...dragHandlers(word, slot)} onClick={(event) => activateBlank(event, slot, word)}
-          className={`${wordClass} inline-flex min-h-8 min-w-28 max-w-full items-center justify-center gap-1.5 wrap-anywhere ${surface} ${word && !showAnswer ? 'touch-none cursor-grab select-none active:cursor-grabbing' : ''} ${drag?.target === String(slot) ? 'ring-2 ring-teal-500' : ''} focus-visible:outline-2 focus-visible:outline-teal-600`}>
-          {showAnswer && (isCorrect ? <Check aria-hidden="true" className="size-4 shrink-0" /> : <X aria-hidden="true" className="size-4 shrink-0" />)}
-          {word}
+          className={`relative mx-1 inline-flex h-9 w-[var(--blank-width)] max-w-full items-center justify-center rounded-lg border px-7 align-middle text-sm font-semibold ${surface} ${word ? 'touch-none cursor-grab select-none active:cursor-grabbing' : 'cursor-pointer'} ${drag?.target === String(slot) ? 'ring-2 ring-teal-500' : ''} focus-visible:outline-2 focus-visible:outline-teal-600`}>
+          {showAnswer && (isCorrect
+            ? <Check aria-hidden="true" className="absolute left-2 top-1/2 size-4 -translate-y-1/2" />
+            : <X aria-hidden="true" className="absolute left-2 top-1/2 size-4 -translate-y-1/2" />)}
+          <span className="min-w-0 truncate" title={word}>{word}</span>
         </button>
-        {showAnswer && !isCorrect && <span className="border-b border-emerald-500 px-1 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+        {showCorrection && <span id={correctionId} className="mr-1 inline-block max-w-full border-b border-emerald-500 px-1 align-middle text-sm font-semibold leading-normal wrap-anywhere text-emerald-700 dark:text-emerald-300">
           <span className="sr-only">Correct answer: </span>{answers[slot]}
         </span>}
-      </span>
+      </Fragment>
     );
   });
 
   return (
-    <div ref={exerciseRef} className="min-w-0 space-y-4">
+    <div ref={exerciseRef} className="min-w-0 space-y-4" style={{ '--blank-width': blankWidth }}>
       <ResizableWritingBox className={passageClass} fieldId={passageId} label="question passage" minHeight={125} initialMaxHeight={560}>
         <div id={passageId} role="region" aria-label="Question passage" aria-describedby={helpId} tabIndex={0}
           className="min-h-0 flex-auto overflow-auto px-4 py-3 focus:outline-hidden sm:px-5">
@@ -149,17 +155,17 @@ export default function DragDropBlankPassage({ question, promptDocument, selecti
       <div role="group" aria-label="Word bank" aria-describedby={helpId} data-blank-drop="bank"
         className={`flex min-h-16 flex-wrap content-center items-center gap-2.5 rounded-xl border border-teal-200 bg-white px-4 py-3 dark:border-teal-800 dark:bg-zinc-900 ${drag?.target === 'bank' ? 'ring-2 ring-teal-500' : ''}`}>
         {availableWords.map(({ word, index }) => (
-          <button key={index} type="button" disabled={showAnswer} aria-pressed={selectedChoice === index}
+          <button key={index} type="button" aria-pressed={selectedChoice === index}
             {...dragHandlers(word)} onClick={(event) => {
               if (event.detail && ignoreClick.current) return;
               setSelectedChoice((current) => current === index ? null : index);
             }}
-            className={`${wordClass} border-teal-500/70 bg-teal-50/60 text-teal-800 aria-pressed:bg-teal-700 aria-pressed:text-white dark:border-teal-600 dark:bg-teal-950 dark:text-teal-100 ${showAnswer ? '' : 'touch-none cursor-grab select-none hover:border-teal-700 active:cursor-grabbing'} focus-visible:outline-2 focus-visible:outline-teal-600`}>
+            className={`${wordClass} touch-none cursor-grab select-none border-teal-500/70 bg-teal-50/60 text-teal-800 hover:border-teal-700 aria-pressed:bg-teal-700 aria-pressed:text-white active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-teal-600 dark:bg-teal-950 dark:text-teal-100`}>
             {word}
           </button>
         ))}
       </div>
-      {drag && !showAnswer && createPortal(
+      {drag && createPortal(
         <span aria-hidden="true" className={`${wordClass} pointer-events-none fixed z-60 border-teal-600 bg-teal-700 text-white shadow-lg`}
           style={{ left: drag.x + 10, top: drag.y + 10 }}>
           {drag.word}

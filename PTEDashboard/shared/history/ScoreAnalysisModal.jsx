@@ -386,7 +386,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/55 p-4 backdrop-blur-xs sm:py-8"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/55 p-4 backdrop-blur-xs sm:py-8"
       onClick={onClose}
     >
       <div
