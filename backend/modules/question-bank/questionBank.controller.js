@@ -10,13 +10,14 @@ import {
   upsertQuestionInTrack,
 } from './questionBank.model.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
+import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
 import { getQuestionBankRevision, publishQuestionBankUpdates, streamQuestionBankUpdates } from './questionBankUpdates.js';
 
 function validateTrack(track) {
   return track === 'academic' || track === 'core';
 }
 
-function isLectureVideoUrl(value) {
+function isQuestionVideoUrl(value) {
   if (typeof value !== 'string' || value.length > 512) return false;
   if (/^\/api\/media\/file\/[a-z0-9_-]{6,96}$/i.test(value)) return true;
   try {
@@ -120,17 +121,13 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
   }
-  if (
-    skill === 'speaking' &&
-    taskSlug === 'retell-lecture' &&
-    String(imageUrl || '').trim() &&
-    String(videoUrl || '').trim()
-  ) {
-    return sendError(res, 'Select either an Image or a Video for Retell Lecture, not both.', 400);
+  const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
+  if (supportsOptionalVisuals && String(imageUrl || '').trim() && String(videoUrl || '').trim()) {
+    return sendError(res, 'Choose one visual attachment, either an image or a video.', 400);
   }
   if (videoUrl != null && videoUrl !== '' &&
-      (skill !== 'speaking' || taskSlug !== 'retell-lecture' || !isLectureVideoUrl(videoUrl))) {
-    return sendError(res, 'Re-tell Lecture video must be a library video or a direct HTTPS video URL.', 400);
+      (!supportsOptionalVisuals || !isQuestionVideoUrl(videoUrl))) {
+    return sendError(res, 'Choose a library video or a direct HTTPS video URL for a supported question type.', 400);
   }
   await ensureQuestionBankTables();
   const { changes, ...saved } = publishToBoth === true

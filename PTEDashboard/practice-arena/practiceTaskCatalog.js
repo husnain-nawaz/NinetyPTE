@@ -1,3 +1,5 @@
+import { getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
+
 const READ_ALOUD_RETURNING_BOOK_TEXT =
   'When returning a borrowed book, if there are missing pages, experts say transparency is key. Librarians and etiquette coaches note a recent rise in damaged book disputes, often caused by silent returns or unreported defects. "If something goes wrong, acknowledge it", says one Toronto librarian. "A simple apology and an offer to make it right prevent a small mistake from becoming a big misunderstanding".';
 
@@ -589,8 +591,6 @@ export const PRACTICE_TASKS_BY_KEY = {
     continueItem: { id: '4000602', title: 'Increased Productivity' },
     hideDownloadButton: true,
     hasAudioPrompt: true,
-    hasOptionalLectureVisuals: true,
-    questionTypeOptions: ['Audio Only', 'Audio + Slide', 'Video Lecture'],
     instruction: 'You will hear a lecture. After listening to the lecture, in 10 seconds, please speak into the microphone and retell what you have just heard from the lecture in your own words.',
     promptText: 'Audio Lecture Topic: Biological Factors shaping long-term adaptation and cognitive performance.',
     seedRows: RETELL_LECTURE_SEED_ROWS,
@@ -972,6 +972,7 @@ export function resolvePracticeTask(skill, taskSlug, isCoreMode = false) {
   const totalQuestions =
     isCoreMode && raw.coreTotalQuestions ? raw.coreTotalQuestions : raw.totalQuestions;
   const title = isCoreMode && raw.coreTitle ? raw.coreTitle : raw.title;
+  const optionalMediaTypes = getOptionalQuestionMediaTypes(raw.skill, raw.slug);
 
   const isAudioListeningTask =
     raw.hasAudioPrompt ||
@@ -986,6 +987,8 @@ export function resolvePracticeTask(skill, taskSlug, isCoreMode = false) {
     ...raw,
     title,
     totalQuestions,
+    hasOptionalQuestionVisuals: Boolean(optionalMediaTypes),
+    questionTypeOptions: optionalMediaTypes ? Object.values(optionalMediaTypes) : raw.questionTypeOptions,
     hasAudioPrompt: isAudioListeningTask,
     supportsDisplayContent: isShortCodeTask,
     badgeColor: SKILL_BADGE_COLORS[raw.skill] || '#eb8c44',
@@ -1058,6 +1061,7 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   const hasTranscript = Boolean(String(question.transcriptText || '').trim());
   const hasAudioFile = Boolean(String(question.audioUrl || '').trim());
   const hasImageFile = Boolean(String(question.imageUrl || '').trim());
+  const hasQuestionVideo = Boolean(taskMeta?.hasOptionalQuestionVisuals && String(question.videoUrl || '').trim());
   const hasStructuredModel = Boolean(
     question.modelAnswer?.mcqOptions?.length ||
       question.modelAnswer?.reorderParagraphs?.length ||
@@ -1075,7 +1079,7 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   }
 
   if (taskMeta?.hasAudioPrompt) {
-    if (hasAudioFile || hasTranscript || hasRealSnippet) {
+    if (hasAudioFile || hasQuestionVideo || hasTranscript || hasRealSnippet) {
       return { ready: true, reason: '' };
     }
     return {

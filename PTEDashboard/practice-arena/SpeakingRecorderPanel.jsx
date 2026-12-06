@@ -71,7 +71,7 @@ export default function SpeakingRecorderPanel({
   onPromptWaitingChange,
   onPromptEnded,
   promptAudioWaiting,
-  waitingForLectureVideo = false,
+  waitingForQuestionVideo = false,
   autoPlayPrompt = true,
   volumePct: controlledVolumePct,
   onVolumeChange: onControlledVolumeChange,
@@ -90,7 +90,7 @@ export default function SpeakingRecorderPanel({
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [promptCountdownLeft, setPromptCountdownLeft] = useState(autoPlayPrompt ? promptDelaySeconds : 0);
   const stopReadingRef = useRef(null);
-  const lectureVideoRef = useRef(null);
+  const questionVideoRef = useRef(null);
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
   const volumePct = controlledVolumePct ?? fallbackVolumePct;
   const setVolumePct = (nextVal) => {
@@ -101,8 +101,8 @@ export default function SpeakingRecorderPanel({
       setFallbackVolumePct(safe);
     }
   };
-  const lectureHasOnlyVideo = Boolean(
-    taskMeta.hasOptionalLectureVisuals &&
+  const questionHasOnlyVideo = Boolean(
+    taskMeta.hasOptionalQuestionVisuals &&
       activeQuestion.videoUrl &&
       !activeQuestion.audioUrl &&
       !String(activeQuestion.transcriptText || '').trim() &&
@@ -110,15 +110,15 @@ export default function SpeakingRecorderPanel({
   );
   const promptContent = activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText;
   const resolvedPromptAudioUrl =
-    taskMeta.hasAudioPrompt && !lectureHasOnlyVideo
+    taskMeta.hasAudioPrompt && !questionHasOnlyVideo
       ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
       : '';
 
   useEffect(() => {
-    if (lectureHasOnlyVideo) {
+    if (questionHasOnlyVideo) {
       onPromptWaitingChange?.(false);
     }
-  }, [lectureHasOnlyVideo, onPromptWaitingChange]);
+  }, [questionHasOnlyVideo, onPromptWaitingChange]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -149,8 +149,8 @@ export default function SpeakingRecorderPanel({
   useEffect(() => {
     if (recorderState === 'starting') {
       stopReadingRef.current?.();
-      if (lectureVideoRef.current && !lectureVideoRef.current.paused) {
-        lectureVideoRef.current.pause();
+      if (questionVideoRef.current && !questionVideoRef.current.paused) {
+        questionVideoRef.current.pause();
       }
       pauseAllPageAudioPlayers();
     }
@@ -158,8 +158,8 @@ export default function SpeakingRecorderPanel({
 
   useEffect(() => {
     const onPreempt = (event) => {
-      if (lectureVideoRef.current && event.detail?.exceptElement !== lectureVideoRef.current && !lectureVideoRef.current.paused) {
-        lectureVideoRef.current.pause();
+      if (questionVideoRef.current && event.detail?.exceptElement !== questionVideoRef.current && !questionVideoRef.current.paused) {
+        questionVideoRef.current.pause();
       }
     };
     window.addEventListener('practice-audio-preempt', onPreempt);
@@ -232,17 +232,17 @@ export default function SpeakingRecorderPanel({
             </span>
           ) : taskMeta.hasAudioPrompt && audioPlaying ? (
             <span className="font-bold text-slate-800">Playing</span>
-          ) : taskMeta.hasAudioPrompt && promptCountdownLeft > 0 && recorderState === 'idle' ? (
+          ) : taskMeta.hasAudioPrompt && !questionHasOnlyVideo && promptCountdownLeft > 0 && recorderState === 'idle' ? (
             <span className="font-semibold text-slate-700">
               {isRepeatSentence ? 'Beginning in' : 'Audio starts in'}{' '}
               <span className="font-bold text-[#1db3a8] tabular-nums">{isRepeatSentence ? String(promptCountdownLeft).padStart(2, '0') : promptCountdownLeft} sec</span>
             </span>
-          ) : taskMeta.hasAudioPrompt && !lectureHasOnlyVideo && recorderState === 'idle' && promptAudioWaiting ? (
+          ) : taskMeta.hasAudioPrompt && !questionHasOnlyVideo && recorderState === 'idle' && promptAudioWaiting ? (
             <span>Play the question audio to continue</span>
           ) : isRepeatSentence && !promptAudioWaiting ? (
             <span className="font-bold text-slate-800 dark:text-zinc-100">Completed</span>
-          ) : lectureHasOnlyVideo && waitingForLectureVideo && recorderState === 'idle' ? (
-            <span>Play the lecture video to continue</span>
+          ) : questionHasOnlyVideo && waitingForQuestionVideo && recorderState === 'idle' ? (
+            <span>Play the question video to continue</span>
           ) : recorderState === 'idle' ? (
             <span className="font-semibold text-slate-700">
               Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
@@ -268,7 +268,7 @@ export default function SpeakingRecorderPanel({
       </div>
 
       {/* Audio / Image Prompt Extras matching Repeat Sentence horizontal teal+orange bar */}
-      {taskMeta.hasAudioPrompt && !lectureHasOnlyVideo && (
+      {taskMeta.hasAudioPrompt && !questionHasOnlyVideo && (
         isQuestionReady ? (
           <AudioPromptPlayer
             audioSrc={resolvedPromptAudioUrl}
@@ -300,13 +300,14 @@ export default function SpeakingRecorderPanel({
         )
       )}
 
-      {taskMeta.hasOptionalLectureVisuals && (activeQuestion.videoUrl || activeQuestion.imageUrl) && (
+      {taskMeta.hasOptionalQuestionVisuals && (activeQuestion.videoUrl || activeQuestion.imageUrl) && (
         <div className="rounded-xl border border-[#8ce2dc] bg-white p-5 sm:p-6 flex flex-col items-center justify-center gap-4">
           {activeQuestion.videoUrl ? (
             <video
-              ref={lectureVideoRef}
+              ref={questionVideoRef}
               key={activeQuestion.videoUrl}
               src={activeQuestion.videoUrl}
+              aria-label="Question video"
               controls
               playsInline
               preload="metadata"
@@ -325,7 +326,7 @@ export default function SpeakingRecorderPanel({
           ) : (
             <img
               src={activeQuestion.imageUrl}
-              alt={activeQuestion.title || 'Lecture visual'}
+              alt={activeQuestion.title || 'Question visual'}
               className="max-h-[340px] w-auto max-w-full rounded-lg object-contain bg-white"
             />
           )}

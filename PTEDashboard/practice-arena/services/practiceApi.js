@@ -1,3 +1,5 @@
+import { getOptionalQuestionMediaTypes } from '../../../backend/modules/question-bank/questionVisuals.js';
+
 const DIFFICULTY_LABELS = new Map([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult'], ['difficult', 'Difficult']]);
 
 export function openPracticeQuestionUpdates({ track, skill, taskSlug }) {
@@ -43,30 +45,33 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
     params.set('beforeId', String(beforeId));
   }
 
-  return rows.map((item) => ({
-    id: item.questionCode || String(item.id),
-    dbId: item.id,
-    questionCode: item.questionCode,
-    title: item.title,
-    difficulty: DIFFICULTY_LABELS.get(item.difficulty) ?? null,
-    prediction: Boolean(item.isPrediction),
-    newPrediction: Boolean(item.isPrediction),
-    isNew: true,
-    fromDatabase: true,
-    practicedCount: 0,
-    appearedCount: 1,
-    contentSnippet: item.promptText || '',
-    transcriptText: item.transcriptText || '',
-    audioUrl: item.audioUrl || '',
-    imageUrl: item.imageUrl || '',
-    videoUrl: item.videoUrl || '',
-    ...(item.taskSlug === 'retell-lecture' && {
-      questionType: item.videoUrl ? 'Video Lecture' : item.imageUrl ? 'Audio + Slide' : 'Audio Only',
-    }),
-    voiceAgent: item.modelAnswer?.voiceAgent || '',
-    modelAnswer: item.modelAnswer || null,
-    bookmarked: false,
-  }));
+  return rows.map((item) => {
+    const mediaTypes = getOptionalQuestionMediaTypes(item.skill || skill, item.taskSlug);
+    return {
+      id: item.questionCode || String(item.id),
+      dbId: item.id,
+      questionCode: item.questionCode,
+      title: item.title,
+      difficulty: DIFFICULTY_LABELS.get(item.difficulty) ?? null,
+      prediction: Boolean(item.isPrediction),
+      newPrediction: Boolean(item.isPrediction),
+      isNew: true,
+      fromDatabase: true,
+      practicedCount: 0,
+      appearedCount: 1,
+      contentSnippet: item.promptText || '',
+      transcriptText: item.transcriptText || '',
+      audioUrl: item.audioUrl || '',
+      imageUrl: item.imageUrl || '',
+      videoUrl: item.videoUrl || '',
+      ...(mediaTypes && {
+        questionType: item.videoUrl ? mediaTypes.video : item.imageUrl ? mediaTypes.image : mediaTypes.audio,
+      }),
+      voiceAgent: item.modelAnswer?.voiceAgent || '',
+      modelAnswer: item.modelAnswer || null,
+      bookmarked: false,
+    };
+  });
 }
 
 /**

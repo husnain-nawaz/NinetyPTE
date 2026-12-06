@@ -137,7 +137,7 @@ function ScoreButtons({ item, skill, onOpen }) {
 
 export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const isGroupDiscussion = taskMeta.slug === 'summarize-group-discussion';
-  const showQuestionMedia = isGroupDiscussion || taskMeta.slug === 'retell-lecture';
+  const showQuestionMedia = taskMeta.hasOptionalQuestionVisuals;
   const questionText = scoreItem.referencePassage ??
     (activeQuestion.transcriptText || activeQuestion.contentSnippet || (showQuestionMedia ? '' : taskMeta.promptText) || '');
   const tokens = scoreItem.speechTokens || [];

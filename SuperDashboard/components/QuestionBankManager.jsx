@@ -1,5 +1,6 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
+import { getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -131,7 +132,7 @@ function VisualAttachment({
       {url.trim() && (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-zinc-700 dark:bg-[#14171c]">
           {purpose === 'video' ? (
-            <video src={url} aria-label="Lecture video preview" controls playsInline preload="metadata" className="max-h-48 min-w-0 rounded bg-black" />
+            <video src={url} aria-label="Question video preview" controls playsInline preload="metadata" className="max-h-48 min-w-0 rounded bg-black" />
           ) : (
             <img src={url} alt="Question image preview" className="max-h-36 min-w-0 w-auto rounded bg-white object-contain" />
           )}
@@ -176,7 +177,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
   const publishToBoth = supportsBothTracks && (alreadyInBothTracks || form.publishToBoth);
-  const visualPurposes = taskMeta.supportsLectureVisuals ? ['image', 'video'] : taskMeta.supportsImage ? ['image'] : [];
+  const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
+  const visualPurposes = supportsOptionalVisuals ? ['image', 'video'] : taskMeta.supportsImage ? ['image'] : [];
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -211,7 +213,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setForm((prev) => ({
       ...prev,
       [field]: url,
-      ...(taskMeta.supportsLectureVisuals && hasValue
+      ...(supportsOptionalVisuals && hasValue
         ? purpose === 'image'
           ? { videoUrl: '' }
           : { imageUrl: '' }
@@ -364,9 +366,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     }
 
     const spokenScript = (form.transcriptText || form.promptText || '').trim();
-    const lectureVideoUrl = taskMeta.supportsLectureVisuals ? form.videoUrl.trim() : '';
-    if (taskMeta.supportsLectureVisuals && form.imageUrl.trim() && lectureVideoUrl) {
-      setErrorMessage('Only one visual attachment (either Image or Video) can be selected for Retell Lecture.');
+    const questionVideoUrl = supportsOptionalVisuals ? form.videoUrl.trim() : '';
+    if (form.imageUrl.trim() && questionVideoUrl) {
+      setErrorMessage('Choose one visual attachment, either an image or a video.');
       return;
     }
     if (taskMeta.supportsAudio) {
@@ -447,7 +449,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         mediaAssetId: resolvedMediaAssetId,
         audioUrl: resolvedAudioUrl || null,
         imageUrl: form.imageUrl.trim() || null,
-        videoUrl: lectureVideoUrl || null,
+        videoUrl: questionVideoUrl || null,
         modelAnswer: buildModelAnswerPayload(form.audioMode === 'ai-agent' ? form.voiceAgent : null),
         difficulty: form.difficulty || null,
         isPrediction: form.isPrediction,
@@ -843,16 +845,16 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
 
         {visualPurposes.map((purpose) => {
           const lockedReason =
-            taskMeta.supportsLectureVisuals && purpose === 'image' && form.videoUrl.trim()
+            supportsOptionalVisuals && purpose === 'image' && form.videoUrl.trim()
               ? 'Remove the Video above to attach an Image (only one can be selected).'
-              : taskMeta.supportsLectureVisuals && purpose === 'video' && form.imageUrl.trim()
+              : supportsOptionalVisuals && purpose === 'video' && form.imageUrl.trim()
                 ? 'Remove the Image above to attach a Video (only one can be selected).'
                 : '';
           return (
             <VisualAttachment
               key={purpose}
               purpose={purpose}
-              title={taskMeta.supportsLectureVisuals ? `Lecture ${VISUAL_ATTACHMENTS[purpose].type} (optional)` : 'Chart / Visual Image'}
+              title={supportsOptionalVisuals ? `Question ${VISUAL_ATTACHMENTS[purpose].type} (optional)` : 'Chart / Visual Image'}
               url={form[VISUAL_ATTACHMENTS[purpose].field]}
               darkMode={darkMode}
               inputClass={inputClass}
