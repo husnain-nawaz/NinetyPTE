@@ -187,6 +187,32 @@ export async function listQuestionsByTrack({
   }));
 }
 
+export async function findActivePracticeSpeakingQuestion({ track, taskSlug, questionId }) {
+  if (!questionId || questionId.length > 64 || taskSlug.length > 80) return null;
+
+  await ensureQuestionBankTables();
+  const source = await getDataSource(track === 'core' ? 'qCore' : 'qAcad');
+  const query = source.createQueryBuilder()
+    .select('q.question_code', 'questionCode')
+    .addSelect('q.prompt_text', 'promptText')
+    .addSelect('q.transcript_text', 'transcriptText')
+    .from('questions', 'q')
+    .where('q.is_active = 1')
+    .andWhere("q.skill = 'speaking'")
+    .andWhere('q.task_slug = :taskSlug', { taskSlug });
+
+  if (sharedQuestionTable) {
+    query.andWhere("(q.published_tracks IS NULL OR q.published_tracks IN (:track, 'both'))", { track });
+  }
+
+  const byCode = await query.clone().andWhere('q.question_code = :questionId', { questionId }).getRawOne();
+  if (byCode) return byCode;
+
+  const id = Number(questionId);
+  if (!/^\d+$/.test(questionId) || id < 1 || id > 4294967295) return null;
+  return query.andWhere('q.id = :id', { id }).getRawOne();
+}
+
 function activeQuestionScopes(track, question) {
   if (!question?.isActive) return [];
   const published = sharedQuestionTable ? question.publishedTracks : track;

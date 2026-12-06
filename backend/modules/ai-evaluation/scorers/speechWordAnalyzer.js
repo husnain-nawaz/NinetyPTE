@@ -1,7 +1,12 @@
 function normalizeToken(word = '') {
   return String(word)
     .toLowerCase()
-    .replace(/^[^a-z0-9']+|[^a-z0-9']+$/g, '');
+    .replace(/[‘’]/g, "'")
+    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
+}
+
+export function isScriptedSpeakingTask(taskSlug) {
+  return taskSlug === 'read-aloud' || taskSlug === 'repeat-sentence';
 }
 
 function classifyAccuracy(accuracy) {
@@ -58,11 +63,12 @@ export function buildSpeechTokensAndStats({
   overallScore = 0,
   pronunciationScore = 0,
   isSilent = false,
+  requireTranscript = false,
 }) {
   const refTokens = String(referenceText || '')
     .trim()
     .split(/\s+/)
-    .filter(Boolean);
+    .filter(normalizeToken);
 
   if (!refTokens.length) {
     return {
@@ -72,7 +78,13 @@ export function buildSpeechTokensAndStats({
     };
   }
 
-  if (isSilent || Number(overallScore) <= 0) {
+  const detectedWords = String(detectedTranscript || '')
+    .trim()
+    .split(/\s+/)
+    .map(normalizeToken)
+    .filter(Boolean);
+
+  if (isSilent || (requireTranscript ? !detectedWords.length : Number(overallScore) <= 0)) {
     const speechTokens = refTokens.map((text, index) => ({
       index,
       text,
@@ -81,17 +93,12 @@ export function buildSpeechTokensAndStats({
     }));
     return {
       speechTokens,
-      wordStats: { good: 0, avg: 0, bad: refTokens.length, total: refTokens.length },
+      wordStats: { good: 0, avg: 0, bad: refTokens.length, total: refTokens.length, matched: 0 },
       coverageRatio: 0,
     };
   }
 
   const refNorms = refTokens.map(normalizeToken);
-  const detectedWords = String(detectedTranscript || '')
-    .trim()
-    .split(/\s+/)
-    .map(normalizeToken)
-    .filter(Boolean);
 
   const hasTranscript = detectedWords.length > 0;
   const matchedIndices = hasTranscript
@@ -119,7 +126,7 @@ export function buildSpeechTokensAndStats({
       accuracy = nearHit ? 42 : 12;
     } else if (modelMatchesWord && Number.isFinite(Number(modelEntry.accuracy ?? modelEntry.a))) {
       accuracy = Math.round(Math.max(0, Math.min(100, Number(modelEntry.accuracy ?? modelEntry.a))));
-      if (hasTranscript && accuracy < 35) accuracy = 55;
+      if (!requireTranscript && hasTranscript && accuracy < 35) accuracy = 55;
     } else if (hasTranscript && inOrderedSpeech) {
       const basePron = Number(pronunciationScore) || Number(overallScore) || 70;
       accuracy = Math.round(Math.max(45, Math.min(96, basePron)));
@@ -141,20 +148,18 @@ export function buildSpeechTokensAndStats({
   });
 
   const coverageRatio = hasTranscript
-    ? Number((matchedIndices.size / refTokens.length).toFixed(3))
+    ? matchedIndices.size / refTokens.length
     : Math.min(1, (good + avg * 0.6) / refTokens.length);
 
   return {
     speechTokens,
-    wordStats: { good, avg, bad, total: refTokens.length },
+    wordStats: { good, avg, bad, total: refTokens.length, matched: matchedIndices?.size },
     coverageRatio,
   };
 }
 
 /**
- * Balanced official-style PTE calibration for Speaking tasks:
- * realistic scoring proportional to passage coverage, fluency, and pronunciation
- * (neither overly lenient on skipped text nor excessively punitive).
+ * Combines scripted passage coverage with fluency and pronunciation.
  */
 export function calibrateSpeakingScoresWithCoverage({
   skill,
@@ -163,14 +168,15 @@ export function calibrateSpeakingScoresWithCoverage({
   detectedTranscript = '',
   coverageRatio = 1,
   totalRefWords = 0,
+  scoreFromPassage = false,
 }) {
   if (skill !== 'speaking') return evaluated;
   const wordsSpoken = String(detectedTranscript || '')
     .trim()
     .split(/\s+/)
-    .filter(Boolean).length;
+    .filter(normalizeToken).length;
 
-  if (wordsSpoken === 0) {
+  if (wordsSpoken === 0 || (scoreFromPassage && coverageRatio === 0)) {
     return {
       ...evaluated,
       overallScore: 0,
@@ -180,17 +186,19 @@ export function calibrateSpeakingScoresWithCoverage({
     };
   }
 
-  const isScriptedTask = taskSlug === 'read-aloud' || taskSlug === 'repeat-sentence';
-  if (!isScriptedTask || totalRefWords <= 0) {
+  if (!isScriptedSpeakingTask(taskSlug) || totalRefWords <= 0) {
     return evaluated;
   }
 
-  const matchedCount = coverageRatio * totalRefWords;
+  const matchedCount = Math.round(coverageRatio * totalRefWords);
   const offScriptWords = Math.max(0, wordsSpoken - matchedCount);
   const offScriptPenalty = Math.min(18, Math.round((offScriptWords / Math.max(1, totalRefWords)) * 20));
 
-  const contentCap = Math.max(8, Math.round(coverageRatio * 90) - offScriptPenalty);
-  const contentScore = Math.min(evaluated.contentScore ?? contentCap, contentCap);
+  const coverageScore = Math.round(coverageRatio * 90) - offScriptPenalty;
+  const contentCap = Math.max(8, coverageScore);
+  const contentScore = scoreFromPassage
+    ? Math.max(0, coverageScore)
+    : Math.min(evaluated.contentScore ?? contentCap, contentCap);
 
   let skillCeiling = 90;
   if (coverageRatio < 0.3) {
@@ -217,7 +225,9 @@ export function calibrateSpeakingScoresWithCoverage({
     contentScore,
     pronunciationScore,
     fluencyScore,
-    overallScore: Math.max(0, Math.min(90, Math.min(evaluated.overallScore, calibratedOverall))),
+    overallScore: scoreFromPassage
+      ? calibratedOverall
+      : Math.max(0, Math.min(90, Math.min(evaluated.overallScore, calibratedOverall))),
   };
 }
 

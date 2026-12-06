@@ -537,7 +537,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           highlightedWords,
           audioBase64: latestAudio?.audioBase64 || '',
           audioMimeType: String(latestAudio?.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm',
-          durationSeconds: Math.max(Math.round(latestAudio?.durationSeconds || recordElapsed || 0), 0),
+          durationSeconds: Math.max(latestAudio?.exactDurationSec || latestAudio?.durationSeconds || recordElapsed || 0, 0),
           isSilent: Boolean(latestAudio?.isSilent),
           waveformBars: latestAudio?.waveformBars || null,
         },
@@ -562,6 +562,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         feedbackSummary: scored.feedbackSummary,
         modelVersion: scored.modelVersion,
         detectedTranscript: scored.breakdown?.detectedTranscript || null,
+        referencePassage: scored.breakdown?.referencePassage,
+        comparisonMode: scored.breakdown?.comparisonMode,
         speechTokens: Array.isArray(scored.breakdown?.speechTokens)
           ? scored.breakdown.speechTokens
           : null,
@@ -570,7 +572,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         audioUrl: scored.recordingUrl || latestAudio?.objectUrl || '',
         audioBase64: latestAudio?.audioBase64 || '',
         audioMimeType: latestAudio?.mimeType || 'audio/webm',
-        isSilent: Boolean(latestAudio?.isSilent) || scored.overallScore <= 0,
+        isSilent: Boolean(latestAudio?.isSilent) || (scored.overallScore <= 0 && !scored.breakdown?.detectedTranscript),
         durationSeconds: latestAudio?.exactDurationSec || latestAudio?.durationSeconds || Math.round(recordElapsed) || 0,
         durationLabel: `00:${String(Math.min(59, Math.max(Math.round(latestAudio?.durationSeconds || recordElapsed || 1), 1))).padStart(2, '0')}`,
         shareToken: Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12),

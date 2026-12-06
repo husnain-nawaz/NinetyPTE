@@ -236,9 +236,11 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 </div>
               </div>
 
-              <CollapsibleTealSection title="Question">
-                <p>{pronounceableWords(row.questionText)}</p>
-              </CollapsibleTealSection>
+              {row.questionText && (
+                <CollapsibleTealSection title={row.comparisonMode ? 'Question Passage' : 'Question'}>
+                  <p>{pronounceableWords(row.questionText)}</p>
+                </CollapsibleTealSection>
+              )}
 
               <AudioWaveformPlayer
                 taskCode={taskMeta.code}
@@ -248,7 +250,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 waveformBars={row.waveformBars || null}
                 durationLabel={row.duration}
                 durationSeconds={row.durationSeconds || 0}
-                isSilent={Boolean(row.isSilent || (row.scores?.Speaking ?? 1) === 0)}
+                isSilent={Boolean(row.isSilent || ((row.scores?.Speaking ?? 1) === 0 && !row.detectedTranscript))}
                 speechText={row.detectedTranscript || row.plainTranscript || row.questionText || ''}
                 seedKey={row.id || row.qid || ''}
               />
@@ -256,13 +258,23 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="bg-[#45d0c7] px-4 py-2 text-xs font-bold text-white flex items-center justify-between">
                   <span className="w-4" />
-                  <span>AI Speech to Text</span>
+                  <span>{row.comparisonMode === 'word-order' ? 'Passage Comparison' : 'AI Speech to Text'}</span>
                   <Info className="w-4 h-4" />
                 </div>
 
                 <div className="p-4 text-xs sm:text-[13px] leading-relaxed text-slate-600 space-y-3">
-                  {row.speechTokens && (
+                  {row.detectedTranscript && !row.plainTranscript && (
+                    <p>
+                      {row.comparisonMode === 'word-order' && <span className="font-semibold">What you said </span>}
+                      {pronounceableWords(row.detectedTranscript)}
+                    </p>
+                  )}
+
+                  {row.speechTokens?.length > 0 && (
                     <>
+                      {row.comparisonMode === 'word-order' && row.wordStats?.matched != null && (
+                        <p className="font-semibold">{row.wordStats.matched} / {row.wordStats.total} words matched in order</p>
+                      )}
                       <p className="flex flex-wrap gap-x-1.5 gap-y-1">
                         {row.speechTokens.map((tok, i) => (
                           <button

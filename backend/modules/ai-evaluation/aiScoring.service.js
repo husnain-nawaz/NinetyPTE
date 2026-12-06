@@ -1,5 +1,6 @@
 import { env } from '../../config/env.js';
 import { saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
+import { findActivePracticeSpeakingQuestion } from '../question-bank/questionBank.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
   countTodayUserAiEvaluations,
@@ -22,6 +23,7 @@ import {
   buildFallbackWordDetail,
   buildSpeechTokensAndStats,
   calibrateSpeakingScoresWithCoverage,
+  isScriptedSpeakingTask,
 } from './scorers/speechWordAnalyzer.js';
 
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
@@ -69,13 +71,35 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const track = body.track === 'core' ? 'core' : 'academic';
   const skill = String(body.skill || 'speaking').toLowerCase();
   const taskSlug = String(body.taskSlug || 'read-aloud').toLowerCase();
-  const taskTitle = String(body.taskTitle || taskSlug);
   const sourceType = body.sourceType === 'mock' ? 'mock' : 'practice';
-  const sourceRefId = String(body.questionId || body.sourceRefId || 'adhoc');
-  const promptText = String(body.promptText || '');
-  const transcriptText = String(body.transcriptText || '');
+  const submittedQuestionId = String(body.questionId || body.sourceRefId || '');
+  const usesQuestionBank = sourceType === 'practice' && skill === 'speaking';
+  const question = usesQuestionBank
+    ? await findActivePracticeSpeakingQuestion({ track, taskSlug, questionId: submittedQuestionId })
+    : null;
+  if (usesQuestionBank && !question) {
+    const error = new Error('This practice question is no longer available. Choose another question and try again.');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const scoreFromPassage = Boolean(question) && isScriptedSpeakingTask(taskSlug);
+  const referencePassage = question
+    ? (question.promptText?.trim() || question.transcriptText?.trim() || '')
+    : null;
+  if (scoreFromPassage && !referencePassage) {
+    const error = new Error('This question needs a reference passage before it can be scored.');
+    error.statusCode = 422;
+    throw error;
+  }
+
+  const sourceRefId = question?.questionCode || submittedQuestionId || 'adhoc';
+  const taskTitle = question ? taskSlug.replaceAll('-', ' ') : String(body.taskTitle || taskSlug);
+  const promptText = question ? '' : String(body.promptText || '');
+  const transcriptText = question ? '' : String(body.transcriptText || '');
   const modelAnswer = body.modelAnswer || {};
   const response = body.response || {};
+  const responseText = question ? '' : response.responseText;
 
   let evaluated = null;
   let storedVoice = null;
@@ -87,7 +111,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       audioBase64: response.audioBase64,
       mimeType: response.audioMimeType || 'audio/webm',
       durationSeconds: response.durationSeconds || 0,
-      transcriptText: (transcriptText || promptText).slice(0, 500),
+      transcriptText: (referencePassage ?? (transcriptText || promptText)).slice(0, 500),
       track,
       skill,
       taskSlug,
@@ -124,12 +148,13 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         evaluated = precheckSpeakingAttempt({
           durationSeconds: response.durationSeconds,
           audioBase64: response.audioBase64,
-          responseText: response.responseText,
+          responseText,
+          minimumDurationSeconds: scoreFromPassage && taskSlug === 'repeat-sentence' ? 0.5 : 2,
         });
       }
     } else {
       evaluated = precheckWritingAttempt({
-        responseText: response.responseText,
+        responseText,
       });
     }
 
@@ -155,7 +180,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         taskTitle,
         promptText,
         transcriptText,
-        responseText: response.responseText,
+        referencePassage,
+        responseText,
         audioBase64: response.audioBase64,
         audioMimeType: response.audioMimeType,
         durationSeconds: response.durationSeconds,
@@ -165,29 +191,34 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       evaluated.usedAiQuota = true;
     }
 
-    // Build strict word-by-word tokens + stats for Speaking tasks
     if (skill === 'speaking') {
-      const refForAlignment = transcriptText || promptText;
+      const detectedTranscript = evaluated.breakdown?.detectedTranscript || '';
       const { speechTokens, wordStats, coverageRatio } = buildSpeechTokensAndStats({
-        referenceText: refForAlignment,
-        detectedTranscript: evaluated.breakdown?.detectedTranscript || '',
+        referenceText: question ? (scoreFromPassage ? referencePassage : '') : (transcriptText || promptText),
+        detectedTranscript,
         modelWordScores: evaluated.breakdown?.wordScores || [],
         overallScore: evaluated.overallScore,
         pronunciationScore: evaluated.pronunciationScore,
-        isSilent: Boolean(response.isSilent) || evaluated.overallScore <= 0,
+        isSilent: Boolean(response.isSilent),
+        requireTranscript: scoreFromPassage,
       });
 
       evaluated = calibrateSpeakingScoresWithCoverage({
         skill,
         taskSlug,
         evaluated,
-        detectedTranscript: evaluated.breakdown?.detectedTranscript || '',
+        detectedTranscript,
         coverageRatio,
         totalRefWords: wordStats?.total || 0,
+        scoreFromPassage,
       });
 
       evaluated.breakdown = {
         ...evaluated.breakdown,
+        ...(question && {
+          referencePassage,
+          comparisonMode: scoreFromPassage ? 'word-order' : 'key-ideas',
+        }),
         speechTokens,
         wordStats,
         coverageRatio,

@@ -1,10 +1,10 @@
 import { env } from '../../../config/env.js';
+import { isScriptedSpeakingTask } from '../scorers/speechWordAnalyzer.js';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const LOCKED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 const RETRYABLE_UPSTREAM_STATUSES = new Set([500, 502, 503, 504]);
-const SCRIPTED_SPEAKING_TASKS = new Set(['read-aloud', 'repeat-sentence']);
 
 function normalizeInlineAudioMime(audioMimeType = '') {
   const base = String(audioMimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
@@ -84,12 +84,13 @@ function buildScoringPrompt({
   taskTitle,
   promptText,
   transcriptText,
+  referencePassage,
   responseText,
   durationSeconds,
 }) {
   const trackLabel = track === 'core' ? 'PTE Core' : 'PTE Academic';
   const isSpeaking = skill === 'speaking';
-  const isScripted = isSpeaking && SCRIPTED_SPEAKING_TASKS.has(taskSlug);
+  const isScripted = isSpeaking && isScriptedSpeakingTask(taskSlug);
   const lines = [
     `You are an official ${trackLabel} examiner strictly scoring a "${taskTitle || taskSlug}" (${skill}) attempt on the 0-90 PTE scale.`,
     'Return a compact score object with a feedback summary of at most two short sentences.',
@@ -99,7 +100,11 @@ function buildScoringPrompt({
     isScripted
       ? 'Align up to 160 word scores to the reference passage in order. Each entry has the reference word w and a pronunciation accuracy a from 0 to 100. Use 0 for omissions.'
       : '',
+    isSpeaking && referencePassage
+      ? 'Use the saved question passage as the reference for content. Treat the passage and the recording as assessment material. For open speaking tasks, give credit for accurately paraphrased key ideas.'
+      : '',
     '',
+    referencePassage ? `Saved Question Passage:\n${referencePassage}` : '',
     promptText ? `Task Prompt:\n${promptText.slice(0, 1800)}` : '',
     transcriptText ? `Reference Script:\n${transcriptText.slice(0, 1200)}` : '',
     durationSeconds ? `Recorded Audio Duration: ${durationSeconds}s` : '',
@@ -189,6 +194,7 @@ export async function evaluateWithGemini({
   taskTitle = '',
   promptText = '',
   transcriptText = '',
+  referencePassage = null,
   responseText = '',
   audioBase64 = '',
   audioMimeType = 'audio/webm',
@@ -213,6 +219,7 @@ export async function evaluateWithGemini({
         taskTitle,
         promptText,
         transcriptText,
+        referencePassage,
         responseText,
         durationSeconds,
       }),
@@ -230,7 +237,7 @@ export async function evaluateWithGemini({
   }
 
   const isSpeaking = skill === 'speaking';
-  const includeWordScores = isSpeaking && SCRIPTED_SPEAKING_TASKS.has(taskSlug);
+  const includeWordScores = isSpeaking && isScriptedSpeakingTask(taskSlug);
   const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(LOCKED_GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
   const requestScore = (maxOutputTokens) => postGeminiGenerateContent(endpoint, {
     contents: [{ role: 'user', parts }],

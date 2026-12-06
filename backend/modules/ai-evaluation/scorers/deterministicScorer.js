@@ -37,8 +37,13 @@ function buildResult({
 /**
  * Checks if a Speaking attempt is empty/too short before calling any paid/free AI API.
  */
-export function precheckSpeakingAttempt({ durationSeconds = 0, audioBase64 = '', responseText = '' }) {
-  if (Number(durationSeconds) < 2 && !String(responseText || '').trim()) {
+export function precheckSpeakingAttempt({
+  durationSeconds = 0,
+  audioBase64 = '',
+  responseText = '',
+  minimumDurationSeconds = 2,
+}) {
+  if (Number(durationSeconds) < minimumDurationSeconds && !String(responseText || '').trim()) {
     return {
       overallScore: 0,
       contentScore: 0,
@@ -47,7 +52,7 @@ export function precheckSpeakingAttempt({ durationSeconds = 0, audioBase64 = '',
       grammarScore: null,
       spellingScore: null,
       vocabularyScore: null,
-      feedbackSummary: 'Recording was shorter than 2 seconds. Speak clearly for at least 3-5 seconds to be scored.',
+      feedbackSummary: `Recording was shorter than ${minimumDurationSeconds} seconds. Record your full response and try again.`,
       breakdown: { reason: 'recording_too_short' },
       modelVersion: 'deterministic-precheck',
       usedAiQuota: false,
