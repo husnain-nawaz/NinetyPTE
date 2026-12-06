@@ -115,6 +115,7 @@ export function mapStoredEvaluations(rawRows = []) {
       writing: ev.breakdown?.writing,
       writtenSummary: ev.breakdown?.writtenSummary,
       dropdownReview: ev.breakdown?.dropdownReview,
+      reorderReview: breakdown?.reorderReview,
       mcqReview: breakdown?.mcqReview || legacyMcq,
       mcqDurationSeconds: breakdown?.durationSeconds,
       feedbackSummary: ev.feedbackSummary || '',

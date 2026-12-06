@@ -12,6 +12,7 @@ import {
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
 import { isMcqTask, isReadingMultipleAnswer, mcqOptionsError } from './mcqOptions.js';
+import { REORDER_TASK, reorderQuestionError } from './reorderParagraphs.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from './essaySamples.js';
 import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
@@ -125,6 +126,19 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   }
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
+  }
+  if (skill === 'reading' && taskSlug === REORDER_TASK) {
+    if (typeof title !== 'string' || !title.trim()) return sendError(res, 'Question title is required.', 400);
+    const paragraphs = req.body.modelAnswer?.reorderParagraphs;
+    const issue = reorderQuestionError(paragraphs);
+    if (issue) return sendError(res, issue, 400);
+    req.body.title = title.trim();
+    req.body.promptText = null;
+    req.body.promptDocument = null;
+    req.body.transcriptText = null;
+    req.body.modelAnswer = {
+      reorderParagraphs: paragraphs.map(({ id, text, correctOrder }) => ({ id, text: text.trim(), correctOrder })),
+    };
   }
   if (['reading', 'listening'].includes(skill) && isMcqTask(taskSlug)) {
     const issue = mcqOptionsError(req.body.modelAnswer?.mcqOptions, taskSlug !== 'multiple-choice-multiple');

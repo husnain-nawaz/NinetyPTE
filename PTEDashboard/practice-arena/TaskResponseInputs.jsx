@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { isReadingMultipleAnswer } from '../../backend/modules/question-bank/mcqOptions.js';
+import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionPassage from '../shared/QuestionPassage';
 import { formatMMSS } from '../shared/formatMMSS';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
@@ -8,6 +9,7 @@ import AudioPromptPlayer from './AudioPromptPlayer';
 import ResizableWritingBox from './ResizableWritingBox';
 import DropdownBlankPassage from './DropdownBlankPassage';
 import MultipleChoiceOptions from './MultipleChoiceOptions';
+import ReorderParagraphBoards from './ReorderParagraphBoards';
 import {
   loadProfileVolumePct,
   resolveQuestionPromptAudioUrl,
@@ -47,8 +49,8 @@ export default function TaskResponseInputs({
   onChangeBlankSelections,
   selectedChoices,
   onChangeSelectedChoices,
-  paragraphOrder,
-  onChangeParagraphOrder,
+  reorderAttempt,
+  onChangeReorderTarget,
   highlightedWords,
   onChangeHighlightedWords,
   darkMode = false,
@@ -60,9 +62,10 @@ export default function TaskResponseInputs({
   const [fallbackVolumePct, setFallbackVolumePct] = useState(loadProfileVolumePct);
   const isWriting = taskMeta.skill === 'writing';
   const isWriteEssay = taskMeta.slug === 'write-essay';
+  const isReorder = taskMeta.slug === REORDER_TASK;
   const readingMultipleAnswer = isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
-  const showReadingStatus = taskMeta.hasDropdownBlanks || readingMultipleAnswer;
-  const resizePassage = isWriting || showReadingStatus;
+  const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingMultipleAnswer;
+  const showReadingStatus = taskMeta.hasDropdownBlanks || readingMultipleAnswer || isReorder;
   const promptId = useId();
   const responseId = useId();
   const editorRef = useRef(null);
@@ -187,7 +190,7 @@ export default function TaskResponseInputs({
           </div>
         </div>
       )}
-      {(!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
+      {!isReorder && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
@@ -205,7 +208,13 @@ export default function TaskResponseInputs({
         </ResizableWritingBox>
       ) : questionPassage)}
 
-      {taskMeta.hasDropdownBlanks ? null : Array.isArray(effectiveMcqOptions) ? (
+      {isReorder ? (
+        reorderAttempt && <>
+          {showAnswer && <p className={bodyTextClass}>Correct order</p>}
+          <ReorderParagraphBoards attempt={reorderAttempt} onChangeTarget={onChangeReorderTarget}
+            showAnswer={showAnswer} darkMode={darkMode} />
+        </>
+      ) : taskMeta.hasDropdownBlanks ? null : Array.isArray(effectiveMcqOptions) ? (
         <MultipleChoiceOptions
           stem={customAnswer.stem || (readingMultipleAnswer ? 'Select all correct answers' : '')}
           options={effectiveMcqOptions}
@@ -214,78 +223,6 @@ export default function TaskResponseInputs({
           onChange={onChangeSelectedChoices}
           showAnswer={showAnswer}
         />
-      ) : Array.isArray(taskMeta.reorderParagraphs) ? (
-        <div className="space-y-2.5">
-          {(showAnswer
-            ? [...paragraphOrder].sort((a, b) => a.correctOrder - b.correctOrder)
-            : paragraphOrder
-          ).map((item, idx) => (
-            <div
-              key={item.id}
-              className={`rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm ${
-                showAnswer
-                  ? 'border-emerald-400 bg-emerald-50/70 text-emerald-900'
-                  : darkMode
-                  ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-200'
-                  : 'border-slate-200 bg-white text-slate-700'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <span
-                  className={`w-6 h-6 rounded-md font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 ${
-                    darkMode ? 'bg-zinc-700 text-sky-300' : 'bg-[#eef6fd] text-[#0c4a7e]'
-                  }`}
-                >
-                  {showAnswer ? item.correctOrder : item.id}
-                </span>
-                <span>{item.text}</span>
-              </div>
-
-              {!showAnswer && (
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() =>
-                      onChangeParagraphOrder((prev) => {
-                        const next = [...prev];
-                        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                        return next;
-                      })
-                    }
-                    aria-label="Move paragraph up"
-                    className={`p-1.5 rounded border disabled:opacity-35 cursor-pointer ${
-                      darkMode
-                        ? 'border-zinc-500 text-zinc-200 hover:bg-zinc-700'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <ArrowUp className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === paragraphOrder.length - 1}
-                    onClick={() =>
-                      onChangeParagraphOrder((prev) => {
-                        const next = [...prev];
-                        [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-                        return next;
-                      })
-                    }
-                    aria-label="Move paragraph down"
-                    className={`p-1.5 rounded border disabled:opacity-35 cursor-pointer ${
-                      darkMode
-                        ? 'border-zinc-500 text-zinc-200 hover:bg-zinc-700'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <ArrowDown className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
       ) : effectiveDragDrop ? (
         <div className="space-y-4">
           <div className={`${wellBoxClass} flex flex-wrap items-center gap-2.5 text-xs sm:text-sm`}>

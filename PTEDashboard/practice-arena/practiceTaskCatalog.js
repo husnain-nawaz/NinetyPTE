@@ -1,5 +1,6 @@
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { dropdownQuestionError, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
+import { getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 
 const READ_ALOUD_RETURNING_BOOK_TEXT =
   'When returning a borrowed book, if there are missing pages, experts say transparency is key. Librarians and etiquette coaches note a recent rise in damaged book disputes, often caused by silent returns or unreported defects. "If something goes wrong, acknowledge it", says one Toronto librarian. "A simple apology and an offer to make it right prevent a small mistake from becoming a big misunderstanding".';
@@ -755,7 +756,7 @@ export const PRACTICE_TASKS_BY_KEY = {
       { id: 'C', correctOrder: 4, text: 'Digital compression later allowed hundreds of high-definition channels to share a single orbital slot.' },
       { id: 'D', correctOrder: 3, text: 'This breakthrough enabled rural households to receive live news and educational programming directly.' },
     ],
-    instruction: 'The text boxes in the left panel have been placed in a random order. Restore the original order cleanly.',
+    instruction: 'Drag the paragraphs from Source to Target and arrange them in the correct order.',
     promptText: 'Arrange statements A–D into logical chronological order from earliest satellite relay to modern digital broadcasting.',
     seedRows: REORDER_PARAGRAPHS_SEED_ROWS,
   },
@@ -1057,6 +1058,10 @@ export function buildTaskQuestionList(taskMeta) {
 export function evaluateQuestionReadiness(taskMeta, question) {
   if (!question) {
     return { ready: false, reason: 'No question selected.' };
+  }
+  if (taskMeta?.slug === REORDER_TASK) {
+    const ready = getReorderParagraphs(question.modelAnswer).length >= 2;
+    return { ready, reason: ready ? '' : 'Add paragraph boxes and their correct order in the question bank.' };
   }
   const rawSnippet = String(question.contentSnippet || '').trim();
   const hasRealSnippet = Boolean(rawSnippet && !rawSnippet.startsWith('Practice statement covering '));

@@ -11,6 +11,7 @@ import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { isMcqTask, isReadingMultipleAnswer } from '../../backend/modules/question-bank/mcqOptions.js';
+import { getCorrectParagraphIds, getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
 import TaskResponseInputs from './TaskResponseInputs';
@@ -47,6 +48,18 @@ const DEFAULT_PREP_SECONDS = 34;
 const DEFAULT_AUDIO_PROMPT_PREP_SECONDS = 3;
 const DEFAULT_RECORD_SECONDS = 35;
 const SPEAKING_SAMPLE_TASKS = new Set(['describe-image', 'retell-lecture', 'summarize-group-discussion', 'respond-to-a-situation']);
+
+function shuffleParagraphs(paragraphs) {
+  const correctIds = getCorrectParagraphIds(paragraphs);
+  const shuffled = [...paragraphs];
+  do {
+    for (let index = shuffled.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(Math.random() * (index + 1));
+      [shuffled[index], shuffled[swap]] = [shuffled[swap], shuffled[index]];
+    }
+  } while (shuffled.every(({ id }, index) => id === correctIds[index]));
+  return shuffled;
+}
 
 const RECORD_SECONDS_BY_TASK = {
   'read-aloud': 35,
@@ -91,8 +104,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isDescribeImage = taskMeta.slug === 'describe-image';
   const isWriteEssay = taskMeta.slug === 'write-essay';
   const isMcq = isMcqTask(taskMeta.slug);
-  const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks || isMcq;
-  const hasPassageStatus = isWriteEssay || taskMeta.hasDropdownBlanks || isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
+  const isReorder = taskMeta.slug === REORDER_TASK;
+  const hasAttemptTimer = taskMeta.skill === 'writing' || taskMeta.hasDropdownBlanks || isMcq || isReorder;
+  const hasPassageStatus = isWriteEssay || isReorder || taskMeta.hasDropdownBlanks || isReadingMultipleAnswer(taskMeta.skill, taskMeta.slug);
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
@@ -130,7 +144,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [responseText, setResponseText] = useState('');
   const [blankSelections, setBlankSelections] = useState({});
   const [selectedChoices, setSelectedChoices] = useState([]);
-  const [paragraphOrder, setParagraphOrder] = useState(() => taskMeta.reorderParagraphs || []);
+  const [reorderAttempt, setReorderAttempt] = useState(null);
   const [highlightedWords, setHighlightedWords] = useState([]);
   const [recordedAudioData, setRecordedAudioData] = useState(null);
 
@@ -183,6 +197,16 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     () => evaluateQuestionReadiness(taskMeta, activeQuestion),
     [taskMeta, activeQuestion]
   );
+  const modelAnswer = activeQuestion?.modelAnswer;
+  const reorderParagraphs = useMemo(() => getReorderParagraphs(modelAnswer), [modelAnswer]);
+  const reorderKey = isReorder && questionReadiness.ready
+    ? JSON.stringify([taskKey, activeQuestion.id, attemptNumber, reorderParagraphs]) : null;
+  const currentReorderAttempt = reorderAttempt?.key === reorderKey ? reorderAttempt : null;
+  useEffect(() => {
+    if (!reorderKey) return;
+    const source = shuffleParagraphs(reorderParagraphs);
+    setReorderAttempt((previous) => previous?.key === reorderKey ? previous : { key: reorderKey, source, targetIds: [] });
+  }, [reorderKey, reorderParagraphs]);
 
   useEffect(() => {
     if (hasAttemptTimer && !drawerOpen && !isInitialHydrating && questionReadiness.ready) {
@@ -195,6 +219,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const hasStudentResponse = useMemo(() => {
     if (!questionReadiness.ready) return false;
+    if (isReorder) return Boolean(currentReorderAttempt?.targetIds.length);
     if (taskMeta.skill === 'speaking') {
       return (
         recorderState === 'recording' ||
@@ -215,12 +240,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     if (model.highlightIncorrectWords || taskMeta.highlightIncorrectWords) {
       return Array.isArray(highlightedWords) && highlightedWords.length > 0;
     }
-    if (Array.isArray(model.reorderParagraphs || taskMeta.reorderParagraphs)) {
-      return Array.isArray(paragraphOrder) && paragraphOrder.length > 0;
-    }
     return Boolean(responseText.trim());
   }, [
     questionReadiness.ready,
+    isReorder,
+    currentReorderAttempt,
     taskMeta,
     activeQuestion,
     recorderState,
@@ -228,7 +252,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     blankSelections,
     selectedChoices,
     highlightedWords,
-    paragraphOrder,
     responseText,
   ]);
 
@@ -316,7 +339,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         if (needsInitialSelection && rows.length) {
           const firstQuestion = rows.find((q) => q.id === requestedQuestionId) || rows[0];
           setSelectedQuestion(firstQuestion);
-          setParagraphOrder(firstQuestion.modelAnswer?.reorderParagraphs || taskMeta.reorderParagraphs || []);
           needsInitialSelection = false;
         }
       } catch {
@@ -346,7 +368,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       updates?.close();
       document.removeEventListener('visibilitychange', refreshChangedQuestions);
     };
-  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, taskMeta.reorderParagraphs, requestedQuestionId, questionLoadAttempt]);
+  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, requestedQuestionId, questionLoadAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -385,10 +407,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   }, []);
 
   const resetInputsForNewQuestion = (targetQuestion) => {
-    const nextQ = targetQuestion || activeQuestion;
     const isRedo = !targetQuestion;
     startedAtRef.current = null;
-    setAttemptNumber(number => isRedo ? number + 1 : 0);
+    const repeatQuestion = isRedo || (isReorder && targetQuestion.id === activeQuestion?.id);
+    setAttemptNumber(number => repeatQuestion ? number + 1 : 0);
     voiceRecorderRef.current?.abort();
     voiceRecorderRef.current = null;
     pendingCaptureRef.current = null;
@@ -403,7 +425,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     setResponseText('');
     setBlankSelections({});
     setSelectedChoices([]);
-    setParagraphOrder(nextQ?.modelAnswer?.reorderParagraphs || taskMeta.reorderParagraphs || []);
+    if (isReorder) setReorderAttempt(null);
     setHighlightedWords([]);
     setShowAnswer(false);
     setDifficultyVote('');
@@ -543,9 +565,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         ...(taskMeta.mcqOptions && !activeQuestion.modelAnswer?.mcqOptions
           ? { mcqOptions: taskMeta.mcqOptions }
           : {}),
-        ...(taskMeta.reorderParagraphs && !activeQuestion.modelAnswer?.reorderParagraphs
-          ? { reorderParagraphs: taskMeta.reorderParagraphs }
-          : {}),
         ...(taskMeta.dragDropWordBank && !activeQuestion.modelAnswer?.dragDropWordBank
           ? { dragDropWordBank: taskMeta.dragDropWordBank }
           : {}),
@@ -571,7 +590,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           responseText,
           ...(taskMeta.hasDropdownBlanks ? { dropdownSelections: blankSelections } : { blankSelections }),
           selectedChoices,
-          paragraphOrder,
+          ...(isReorder && {
+            reorderTargetIds: currentReorderAttempt.targetIds,
+            reorderSourceIds: currentReorderAttempt.source.map(({ id }) => id),
+          }),
           highlightedWords,
           audioBase64: latestAudio?.audioBase64 || '',
           audioMimeType: String(latestAudio?.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm',
@@ -602,6 +624,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         writing: scored.breakdown?.writing,
         writtenSummary: scored.breakdown?.writtenSummary,
         dropdownReview: scored.breakdown?.dropdownReview,
+        reorderReview: scored.breakdown?.reorderReview,
         mcqReview: scored.breakdown?.mcqReview,
         mcqDurationSeconds: scored.breakdown?.durationSeconds,
         feedbackSummary: scored.feedbackSummary,
@@ -688,7 +711,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     Boolean(taskMeta.highlightIncorrectWords) ||
     Array.isArray(taskMeta.typedBlanksAnswers) ||
     Array.isArray(taskMeta.mcqOptions) ||
-    Array.isArray(taskMeta.reorderParagraphs);
+    isReorder;
 
   return (
     <div className="min-h-screen bg-[#f8fbfd] text-slate-800 flex flex-col font-sans relative">
@@ -807,8 +830,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             onChangeBlankSelections={setBlankSelections}
             selectedChoices={selectedChoices}
             onChangeSelectedChoices={setSelectedChoices}
-            paragraphOrder={paragraphOrder}
-            onChangeParagraphOrder={setParagraphOrder}
+            reorderAttempt={currentReorderAttempt}
+            onChangeReorderTarget={(targetIds) => setReorderAttempt((previous) => (
+              previous?.key === reorderKey ? { ...previous, targetIds } : previous
+            ))}
             highlightedWords={highlightedWords}
             onChangeHighlightedWords={setHighlightedWords}
           />
@@ -903,7 +928,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       {translateOpen && activeQuestion && (
         <TranslateModal
           questionId={activeQuestion.id}
-          promptText={activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText}
+          promptText={isReorder ? currentReorderAttempt?.source.map(({ text }) => text).join('\n\n') || ''
+            : activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText}
           onClose={() => setTranslateOpen(false)}
         />
       )}

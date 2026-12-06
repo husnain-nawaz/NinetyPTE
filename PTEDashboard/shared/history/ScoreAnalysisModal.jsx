@@ -648,21 +648,14 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                   </div>
                   <div className="p-5 flex items-center justify-center min-h-[110px]">
                     {row.userOrder ? (
-                      <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-y-2.5">
                         {row.userOrder.map((letter, idx) => {
-                          const prevBad = idx > 0 && row.pairStatuses?.[idx - 1] === 'bad';
-                          const nextGood = row.pairStatuses?.[idx] === 'good';
-                          const borderAccent = prevBad
-                            ? 'border-t-2 border-t-rose-500'
-                            : nextGood
-                            ? 'border-b-2 border-b-emerald-500'
-                            : '';
+                          const pair = row.pairStatuses?.[idx - 1];
                           return (
-                            <span
-                              key={`${letter}-${idx}`}
-                              className={`w-10 h-10 rounded-lg border border-[#7ce0d9] text-[#1ea7a1] font-bold text-sm flex items-center justify-center ${borderAccent}`}
-                            >
-                              {letter}
+                            <span key={`${letter}-${idx}`} className="flex items-center">
+                              {idx > 0 && <span role={pair ? 'img' : undefined} aria-label={pair ? `${row.userOrder[idx - 1]} and ${letter}: ${pair === 'good' ? 'correct pair' : 'incorrect pair'}` : undefined}
+                                className={`h-0.5 w-2.5 ${pair === 'good' ? 'bg-emerald-500' : pair === 'bad' ? 'bg-rose-500' : ''}`} />}
+                              <span className="flex size-10 items-center justify-center rounded-lg border border-[#7ce0d9] text-sm font-bold text-[#1ea7a1]">{letter}</span>
                             </span>
                           );
                         })}

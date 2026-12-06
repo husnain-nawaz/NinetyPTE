@@ -3,6 +3,13 @@ import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/
 import { dropdownQuestionError, passageBlankIds, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import { isReadingMultipleAnswer, MCQ_OPTION_IDS, mcqOptionsError } from '../../backend/modules/question-bank/mcqOptions.js';
 import {
+  MIN_REORDER_PARAGRAPHS,
+  REORDER_PARAGRAPH_IDS,
+  getCorrectParagraphIds,
+  getReorderParagraphs,
+  reorderQuestionError,
+} from '../../backend/modules/question-bank/reorderParagraphs.js';
+import {
   getEssayDisplayTitle,
   getEssayQuestionText,
   getEssayTitleFromQuestion,
@@ -49,12 +56,16 @@ const AI_VOICE_AGENTS = [
 
 const DEFAULT_MCQ = MCQ_OPTION_IDS.slice(0, 4).map(id => ({ id, label: '', correct: false }));
 
-const DEFAULT_REORDER = [
-  { id: 'A', correctOrder: 1, text: '' },
-  { id: 'B', correctOrder: 2, text: '' },
-  { id: 'C', correctOrder: 3, text: '' },
-  { id: 'D', correctOrder: 4, text: '' },
-];
+function createReorderDraft(modelAnswer) {
+  const saved = getReorderParagraphs(modelAnswer);
+  const correctIds = getCorrectParagraphIds(saved);
+  const paragraphs = saved.map(({ id, text }) => ({ id, text, correctOrder: correctIds.indexOf(id) + 1 }));
+  for (const id of REORDER_PARAGRAPH_IDS) {
+    if (paragraphs.length >= MIN_REORDER_PARAGRAPHS) break;
+    if (!correctIds.includes(id)) paragraphs.push({ id, text: '', correctOrder: paragraphs.length + 1 });
+  }
+  return paragraphs;
+}
 
 const TRACK_LABELS = { academic: 'PTE Academic', core: 'PTE Core' };
 
@@ -82,7 +93,7 @@ function createEmptyFormState() {
     mediaAssetId: null,
     mcqOptions: DEFAULT_MCQ.map((o) => ({ ...o })),
     mcqStem: '',
-    reorderParagraphs: DEFAULT_REORDER.map((r) => ({ ...r })),
+    reorderParagraphs: createReorderDraft(),
     blanksAnswersCsv: '',
     blanksChoicesCsv: '',
     dropdownDrafts: {},
@@ -207,12 +218,27 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
   const isDescribeImage = skill === 'speaking' && taskSlug === 'describe-image';
   const isWriteEssay = isWriteEssayTask(skill, taskSlug);
+  const isReorder = taskMeta.editorMode === 'reorder';
   const isDropdown = taskMeta?.editorMode === 'blanks-dropdown';
   const singleChoice = taskMeta.editorMode === 'mcq-single';
   const isChoiceTask = singleChoice || taskMeta.editorMode === 'mcq-multi';
   const readingMultipleAnswer = isReadingMultipleAnswer(skill, taskSlug);
   const ChoiceInput = readingMultipleAnswer ? 'textarea' : 'input';
   const filledOptions = form.mcqOptions.filter(option => option.label.trim());
+  const addParagraph = () => setForm((prev) => {
+    const paragraphs = prev.reorderParagraphs;
+    const id = REORDER_PARAGRAPH_IDS.find((letter) => !paragraphs.some((paragraph) => paragraph.id === letter));
+    if (!id || paragraphs.length >= REORDER_PARAGRAPH_IDS.length) return prev;
+    return { ...prev, reorderParagraphs: [...paragraphs, { id, text: '', correctOrder: paragraphs.length + 1 }] };
+  });
+  const removeParagraph = (box) => setForm((prev) => {
+    if (prev.reorderParagraphs.length <= MIN_REORDER_PARAGRAPHS) return prev;
+    const paragraphs = prev.reorderParagraphs.filter(({ id }) => id !== box.id).map((paragraph) => ({
+      ...paragraph,
+      correctOrder: paragraph.correctOrder - Number(paragraph.correctOrder > box.correctOrder),
+    }));
+    return { ...prev, reorderParagraphs: paragraphs };
+  });
   const addChoice = () => setForm(prev => {
     const id = MCQ_OPTION_IDS.find(letter => !prev.mcqOptions.some(option => option.id === letter));
     if (!id || prev.mcqOptions.length >= MCQ_OPTION_IDS.length) return prev;
@@ -369,10 +395,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         sampleAnswer: form.sampleAnswer || undefined,
       };
     }
-    if (mode === 'reorder') {
-      const cleaned = form.reorderParagraphs.filter((r) => r.text.trim());
-      return cleaned.length ? { reorderParagraphs: cleaned } : null;
-    }
+    if (isReorder) return { reorderParagraphs: form.reorderParagraphs };
     if (isDropdown) return { dropdownBlanks, answers: dropdownBlanks.map(blank => blank.answer) };
     if (mode === 'blanks-typed') {
       const answers = form.blanksAnswersCsv
@@ -427,7 +450,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setErrorMessage('');
     setStatusMessage('');
 
-    const promptText = form.promptText.trim();
+    const promptText = isReorder ? '' : form.promptText.trim();
     if (isWriteEssay ? !promptText : !form.title.trim()) {
       setErrorMessage(isWriteEssay ? 'Enter the essay question students will answer.' : 'Question title is required.');
       return;
@@ -464,7 +487,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       return;
     }
 
-    if (!isWriteEssay && !taskMeta.supportsImage && !taskMeta.supportsAudio && !spokenScript) {
+    if (!isWriteEssay && !isReorder && !taskMeta.supportsImage && !taskMeta.supportsAudio && !spokenScript) {
       setErrorMessage('Please enter the question passage or prompt text before submitting.');
       return;
     }
@@ -481,10 +504,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       }
     }
 
-    if (taskMeta.editorMode === 'reorder') {
-      const filledParas = form.reorderParagraphs.filter((r) => r.text.trim());
-      if (filledParas.length < 2) {
-        setErrorMessage('Please enter at least 2 paragraphs for Re-order Paragraphs.');
+    if (isReorder) {
+      const issue = reorderQuestionError(form.reorderParagraphs);
+      if (issue) {
+        setErrorMessage(issue);
         return;
       }
     }
@@ -598,9 +621,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         ? ma.mcqOptions.map((o) => ({ ...o }))
         : DEFAULT_MCQ.map((o) => ({ ...o })),
       mcqStem: typeof ma.stem === 'string' ? ma.stem : '',
-      reorderParagraphs: Array.isArray(ma.reorderParagraphs) && ma.reorderParagraphs.length
-        ? ma.reorderParagraphs.map((r) => ({ ...r }))
-        : DEFAULT_REORDER.map((r) => ({ ...r })),
+      reorderParagraphs: createReorderDraft(ma),
       blanksAnswersCsv: answersList.join(', '),
       blanksChoicesCsv: extrasList.join(', '),
       incorrectWordsCsv: Array.isArray(ma.highlightIncorrectWords?.incorrect)
@@ -762,7 +783,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               />
             </div>
           )}
-          <div className="sm:col-span-2">
+          <div className={isReorder ? 'sm:col-span-full' : 'sm:col-span-2'}>
             <label htmlFor="qb-question-title" className={labelClass}>
               {isWriteEssay ? 'Display Title (optional)' : 'Question Title *'}
             </label>
@@ -778,7 +799,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             />
           </div>
 
-          <div>
+          {!isReorder && <div>
             <label htmlFor="qb-difficulty" className={labelClass}>Difficulty</label>
             <select
               id="qb-difficulty"
@@ -791,7 +812,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               <option value="hard">Difficult</option>
               <option value="" aria-label="No difficulty" />
             </select>
-          </div>
+          </div>}
 
           {isDescribeImage && (
             <div>
@@ -810,7 +831,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             </div>
           )}
 
-          <div>
+          {!isReorder && <div>
             <label className={labelClass}>Prediction Tag</label>
             <div className="flex items-center gap-2 pt-1.5">
               <input
@@ -824,10 +845,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 Weekly Prediction
               </label>
             </div>
-          </div>
+          </div>}
         </div>
 
-        <div className="space-y-4">
+        {!isReorder && <div className="space-y-4">
           {!isWriteEssay && <div>
             <label id="qb-question-passage-label" className={labelClass}>
               {readingMultipleAnswer ? 'Reading Passage *' : isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
@@ -990,7 +1011,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               )}
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Audio Source: Upload Manually OR Generate AI Voice Agent from Text */}
         {taskMeta.supportsAudio && (
@@ -1196,49 +1217,66 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </fieldset>
         )}
 
-        {taskMeta.editorMode === 'reorder' && (
-          <div className="space-y-2">
-            <label className={labelClass}>Paragraph Boxes & Correct Sequence (1..4)</label>
-            <div className="space-y-2">
-              {form.reorderParagraphs.map((box, idx) => (
-                <div key={box.id} className="flex items-center gap-2">
-                  <span className="text-xs font-black w-6">{box.id}</span>
-                  <input
-                    type="text"
+        {isReorder && (
+          <fieldset className="space-y-3">
+            <legend className={labelClass}>Paragraph Boxes &amp; Correct Order</legend>
+            <div className="space-y-3">
+              {form.reorderParagraphs.map((box) => (
+                <div key={box.id} className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
+                  <label htmlFor={`qb-paragraph-${box.id}`} className="w-5 pt-3 text-xs font-black">{box.id}</label>
+                  <textarea
+                    id={`qb-paragraph-${box.id}`}
+                    aria-label={`Paragraph ${box.id}`}
+                    rows={2}
+                    required
                     value={box.text}
                     onChange={(e) =>
                       setForm((prev) => ({
                         ...prev,
-                        reorderParagraphs: prev.reorderParagraphs.map((item, i) =>
-                          i === idx ? { ...item, text: e.target.value } : item
+                        reorderParagraphs: prev.reorderParagraphs.map((item) =>
+                          item.id === box.id ? { ...item, text: e.target.value } : item
                         ),
                       }))
                     }
                     placeholder={`Paragraph ${box.id} text`}
-                    className={inputClass}
+                    className={`${inputClass} min-w-0 flex-1 basis-4/5 resize-y sm:basis-auto`}
                   />
                   <select
+                    aria-label={`Correct order for paragraph ${box.id}`}
                     value={box.correctOrder}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const correctOrder = Number(e.target.value);
                       setForm((prev) => ({
                         ...prev,
-                        reorderParagraphs: prev.reorderParagraphs.map((item, i) =>
-                          i === idx ? { ...item, correctOrder: Number(e.target.value) } : item
+                        reorderParagraphs: prev.reorderParagraphs.map((item) =>
+                          item.id === box.id ? { ...item, correctOrder }
+                            : item.correctOrder === correctOrder ? { ...item, correctOrder: box.correctOrder } : item
                         ),
-                      }))
-                    }
-                    className={`${inputClass} !w-24`}
+                      }));
+                    }}
+                    className={`${inputClass} !w-28`}
                   >
-                    {[1, 2, 3, 4].map((ord) => (
-                      <option key={ord} value={ord}>
-                        Order {ord}
-                      </option>
+                    {form.reorderParagraphs.map((_, index) => (
+                      <option key={index + 1} value={index + 1}>Order {index + 1}</option>
                     ))}
                   </select>
+                  {form.reorderParagraphs.length > MIN_REORDER_PARAGRAPHS && (
+                    <button type="button" onClick={() => removeParagraph(box)} aria-label={`Remove paragraph ${box.id}`}
+                      className="rounded-xl border border-slate-300 p-3 text-slate-500 hover:text-rose-600 dark:border-zinc-700">
+                      <Trash2 className="size-4" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
-          </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={addParagraph} disabled={form.reorderParagraphs.length >= REORDER_PARAGRAPH_IDS.length}
+                className="inline-flex items-center gap-2 rounded-xl border border-cyan-600 px-3 py-2 text-xs font-bold text-cyan-700 hover:bg-cyan-50 dark:text-cyan-300 dark:hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45">
+                <Plus className="size-4" /> Add Paragraph
+              </button>
+              <span className="text-xs text-slate-500 dark:text-zinc-400">{form.reorderParagraphs.length} / {REORDER_PARAGRAPH_IDS.length} boxes · Minimum {MIN_REORDER_PARAGRAPHS}</span>
+            </div>
+          </fieldset>
         )}
 
         {(taskMeta.editorMode === 'blanks-typed' ||

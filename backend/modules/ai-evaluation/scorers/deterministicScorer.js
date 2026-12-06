@@ -1,4 +1,5 @@
 import { isMcqTask } from '../../question-bank/mcqOptions.js';
+import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../question-bank/reorderParagraphs.js';
 
 function normalizeWord(word = '') {
   return String(word)
@@ -131,14 +132,10 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
     });
   }
 
-  if (taskSlug === 'reorder-paragraphs') {
-    const expected = Array.isArray(modelAnswer?.reorderParagraphs) ? modelAnswer.reorderParagraphs : [];
-    const submittedIds = Array.isArray(response.paragraphOrder)
-      ? response.paragraphOrder.map((p) => p.id)
-      : [];
-    const correctIds = [...expected]
-      .sort((a, b) => a.correctOrder - b.correctOrder)
-      .map((p) => p.id);
+  if (taskSlug === REORDER_TASK) {
+    const expected = getReorderParagraphs(modelAnswer);
+    const paragraphs = new Map(expected.map(({ id, text }) => [id, text]));
+    const correctIds = getCorrectParagraphIds(expected);
 
     if (correctIds.length < 2) {
       return buildResult({
@@ -147,21 +144,36 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
       });
     }
 
-    let pairs = 0;
+    const sourceIds = response.reorderSourceIds;
+    const hasSourceOrder = Array.isArray(sourceIds) && sourceIds.length === paragraphs.size &&
+      new Set(sourceIds).size === paragraphs.size && sourceIds.every((id) => paragraphs.has(id));
+    const displayIds = hasSourceOrder ? sourceIds : [...paragraphs.keys()];
+    const labels = new Map(displayIds.map((id, index) => [id, hasSourceOrder ? getParagraphLabel(index) : id]));
+    const responseIds = Array.isArray(response.reorderTargetIds) ? response.reorderTargetIds
+      : Array.isArray(response.paragraphOrder) ? response.paragraphOrder.map((paragraph) => paragraph?.id) : [];
+    const submittedIds = [...new Set(responseIds.filter((id) => paragraphs.has(id)))];
+    const pairStatuses = submittedIds.slice(0, -1).map((id, index) => (
+      correctIds[correctIds.indexOf(id) + 1] === submittedIds[index + 1] ? 'good' : 'bad'
+    ));
+    const pairs = pairStatuses.filter((status) => status === 'good').length;
     const totalPairs = correctIds.length - 1;
-    for (let i = 0; i < totalPairs; i += 1) {
-      const a = correctIds[i];
-      const b = correctIds[i + 1];
-      const pos = submittedIds.indexOf(a);
-      if (pos !== -1 && submittedIds[pos + 1] === b) {
-        pairs += 1;
-      }
-    }
     const score = ratioToPteScore(pairs, totalPairs);
     return buildResult({
       overallScore: score,
       feedbackSummary: `Matched ${pairs} of ${totalPairs} adjacent paragraph pairs.`,
-      breakdown: { matchedPairs: pairs, totalPairs },
+      breakdown: {
+        matchedPairs: pairs,
+        totalPairs,
+        durationSeconds: Math.max(0, Math.round(Number(response.durationSeconds) || 0)),
+        reorderReview: {
+          score: pairs,
+          max: totalPairs,
+          promptItems: displayIds.map((id) => `${labels.get(id)}. ${paragraphs.get(id)}`),
+          correctOrder: correctIds.map((id) => labels.get(id)),
+          userOrder: submittedIds.map((id) => labels.get(id)),
+          pairStatuses,
+        },
+      },
     });
   }
 

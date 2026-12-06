@@ -5,6 +5,7 @@ import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voice
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
 import { isMcqTask } from '../question-bank/mcqOptions.js';
+import { getReorderParagraphs, REORDER_TASK } from '../question-bank/reorderParagraphs.js';
 import { findActivePracticeQuestion } from '../question-bank/questionBank.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
@@ -161,7 +162,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const isPracticeSpeaking = sourceType === 'practice' && skill === 'speaking';
   const isPracticeDropdown = sourceType === 'practice' && skill === 'reading' && taskSlug === DROPDOWN_TASK;
   const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
-  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay || isPracticeDropdown || isPracticeMcq;
+  const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
+  const usesQuestionBank = isPracticeSpeaking || isPracticeEssay || isPracticeDropdown || isPracticeMcq || isPracticeReorder;
   const question = usesQuestionBank
     ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
     : null;
@@ -200,9 +202,14 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   }
   const supplementalTranscript = isDiscussionSummary && savedTranscript !== referencePassage ? savedTranscript : '';
   const transcriptText = question ? supplementalTranscript : String(body.transcriptText || '');
-  const modelAnswer = isPracticeMcq ? question.modelAnswer || {} : question?.modelAnswer || body.modelAnswer || {};
+  const modelAnswer = isPracticeMcq || isPracticeReorder ? question.modelAnswer || {} : question?.modelAnswer || body.modelAnswer || {};
   if (isPracticeMcq && (!Array.isArray(modelAnswer.mcqOptions) || !modelAnswer.mcqOptions.some(option => option?.correct))) {
     const error = new Error('This question needs a saved correct option before it can be scored.');
+    error.statusCode = 422;
+    throw error;
+  }
+  if (isPracticeReorder && getReorderParagraphs(modelAnswer).length < 2) {
+    const error = new Error('This question needs saved paragraphs and their correct order before it can be scored.');
     error.statusCode = 422;
     throw error;
   }

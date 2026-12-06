@@ -133,7 +133,7 @@ function ScoreButtons({ item, skill, isMcq, onOpen }) {
       <button type="button" onClick={onOpen}
         className="flex items-center gap-2 rounded-full bg-[#ed945d] py-1 pl-1 pr-3 text-sm font-semibold text-white hover:bg-[#d88149]">
         <span className="grid size-7 place-items-center rounded-full bg-white text-[#ed945d]"><Sparkles className="size-4" /></span>
-        {isMcq || item.dropdownReview ? 'Score' : 'AI Score'}
+        {isMcq || item.dropdownReview || item.reorderReview ? 'Score' : 'AI Score'}
       </button>
     </div>
   );
@@ -145,6 +145,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const isWrittenSummary = isWriting && taskMeta.slug === 'summarize-written-text';
   const isMcq = isMcqTask(taskMeta.slug);
   const dropdownReview = scoreItem.dropdownReview;
+  const reorderReview = scoreItem.reorderReview;
   const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : 'Score';
   const isGroupDiscussion = taskMeta.slug === 'summarize-group-discussion';
   const showQuestionMedia = taskMeta.hasOptionalQuestionVisuals;
@@ -163,7 +164,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       code: taskMeta.code,
       title: taskMeta.title,
       skill: taskMeta.skill,
-      buttonLabel: taskMeta.hasDropdownBlanks || isMcq ? 'Score' : 'AI Score',
+      buttonLabel: taskMeta.hasDropdownBlanks || isMcq || reorderReview ? 'Score' : 'AI Score',
       modalType: isSpeaking ? 'speaking' : isWriting ? 'writing' : isMcq ? 'choice' : 'objective',
       scoreLabels: isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel],
     },
@@ -196,6 +197,17 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
         timeTaken: {
           min: String(Math.floor(scoreItem.durationSeconds / 60)).padStart(2, '0'),
           sec: String(scoreItem.durationSeconds % 60).padStart(2, '0'),
+        },
+      }),
+      ...(reorderReview && {
+        promptItems: reorderReview.promptItems,
+        scoreCards: [{ label: 'Reading', score: reorderReview.score, max: reorderReview.max }],
+        correctOrder: reorderReview.correctOrder,
+        userOrder: reorderReview.userOrder,
+        pairStatuses: reorderReview.pairStatuses,
+        timeTaken: {
+          min: String(Math.floor((scoreItem.durationSeconds || 0) / 60)).padStart(2, '0'),
+          sec: String((scoreItem.durationSeconds || 0) % 60).padStart(2, '0'),
         },
       }),
       ...(isWriting && {
