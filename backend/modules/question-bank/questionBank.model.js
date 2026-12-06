@@ -31,6 +31,10 @@ function resolveQuestionPool(track = 'academic') {
   return getDatabase(track === 'core' ? 'qCore' : 'qAcad');
 }
 
+function questionIdentity({ questionCode, skill, taskSlug }) {
+  return JSON.stringify([questionCode.toLowerCase(), skill, taskSlug]);
+}
+
 async function ensureOptionalQuestionColumns(pool) {
   const [audioCols] = await pool.run("SHOW COLUMNS FROM questions LIKE 'audio_url'");
   if (!audioCols.length) {
@@ -169,11 +173,10 @@ export async function listQuestionsByTrack({
     .from('questions', 'q')
     .where('q.question_code IN (:...codes)', { codes: questions.map(({ questionCode }) => questionCode) })
     .getRawMany();
-  const identity = ({ questionCode, skill, taskSlug }) => `${questionCode.toLowerCase()}|${skill}|${taskSlug}`;
-  const otherQuestionKeys = new Set(matches.map(identity));
+  const otherQuestionKeys = new Set(matches.map(questionIdentity));
   return questions.map((question) => ({
     ...question,
-    tracks: otherQuestionKeys.has(identity(question)) ? ['academic', 'core'] : [safeTrack],
+    tracks: otherQuestionKeys.has(questionIdentity(question)) ? ['academic', 'core'] : [safeTrack],
   }));
 }
 
@@ -303,16 +306,38 @@ export async function deleteQuestionInTrack(track, idOrCode) {
 }
 
 export async function getQuestionBankSummaryCounts() {
-  const entries = await Promise.all([...VALID_TRACKS].map(async (track) => {
+  const banks = sharedQuestionTable ? ['academic'] : [...VALID_TRACKS];
+  const entries = await Promise.all(banks.map(async (track) => {
     const [rows] = await resolveQuestionPool(track).run(
-      `SELECT skill, task_slug AS taskSlug, COUNT(*) AS total
-       FROM questions WHERE is_active = 1 ${sharedQuestionTable ? `AND ${SHARED_TRACK_FILTER}` : ''}
-       GROUP BY skill, task_slug`,
-      sharedQuestionTable ? [track] : []
+      `SELECT question_code AS questionCode, skill, task_slug AS taskSlug${sharedQuestionTable ? ', published_tracks AS publishedTracks' : ''}
+       FROM questions WHERE is_active = 1`
     );
     return [track, rows];
   }));
-  return Object.fromEntries(entries);
+
+  const counts = { academic: new Map(), core: new Map(), combined: new Map() };
+  const seen = new Set();
+  const increment = (group, { skill, taskSlug }) => {
+    const key = `${skill}/${taskSlug}`;
+    const row = counts[group].get(key);
+    if (row) row.total += 1;
+    else counts[group].set(key, { skill, taskSlug, total: 1 });
+  };
+
+  for (const [track, questions] of entries) {
+    for (const question of questions) {
+      const publishedTrack = sharedQuestionTable ? question.publishedTracks : track;
+      if (publishedTrack !== 'core') increment('academic', question);
+      if (publishedTrack !== 'academic') increment('core', question);
+
+      const key = questionIdentity(question);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      increment('combined', question);
+    }
+  }
+
+  return Object.fromEntries(Object.entries(counts).map(([group, rows]) => [group, [...rows.values()]]));
 }
 
 export async function listActiveQuestionMetadata(track) {

@@ -23,9 +23,7 @@ export default function SuperOverviewPanel({
   const totalCore = sumRows(summaryCounts.core);
 
   const countForSkill = (skill) =>
-    [...(summaryCounts.academic || []), ...(summaryCounts.core || [])]
-      .filter((r) => r.skill === skill)
-      .reduce((acc, r) => acc + Number(r.total || 0), 0);
+    sumRows((summaryCounts.combined || []).filter((row) => row.skill === skill));
 
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'

@@ -49,9 +49,8 @@ export default function SuperAdminSidebar({
   };
 
   const countMap = {};
-  for (const row of [...(summaryCounts.academic || []), ...(summaryCounts.core || [])]) {
-    const k = `${row.skill}/${row.taskSlug}`;
-    countMap[k] = (countMap[k] || 0) + Number(row.total || 0);
+  for (const row of summaryCounts.combined || []) {
+    countMap[`${row.skill}/${row.taskSlug}`] = Number(row.total || 0);
   }
 
   const navContent = (
