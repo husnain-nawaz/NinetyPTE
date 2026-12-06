@@ -30,13 +30,12 @@ export default function DropdownBlankPassage({ question, selections, onChange, s
       <span key={partIndex} className="mx-1 inline-flex max-w-full flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className={`relative inline-block max-w-full ${colors}`}>
           <select aria-label={`Blank ${blank.index + 1}${showAnswer ? `, ${status.toLowerCase()}` : ''}`}
-            disabled={showAnswer}
             value={selected}
             onChange={event => {
               const choice = event.target.value;
               onChange(prev => ({ ...prev, [blank.id]: choice }));
             }}
-            className={`reading-blank-select w-44 max-w-full cursor-pointer appearance-none rounded-none border-0 border-b border-inherit bg-transparent py-1.5 pr-9 text-center text-base font-medium text-inherit focus-visible:outline-2 focus-visible:outline-teal-600 disabled:cursor-default disabled:opacity-100 sm:w-48 ${showAnswer ? 'pl-9' : 'pl-3'}`}>
+            className={`reading-blank-select w-44 max-w-full cursor-pointer appearance-none rounded-none border-0 border-b border-inherit bg-transparent py-1.5 pr-9 text-center text-base font-medium text-inherit focus-visible:outline-2 focus-visible:outline-teal-600 sm:w-48 ${showAnswer ? 'pl-9' : 'pl-3'}`}>
             <option value="" hidden>Select Answer</option>
             {blank.options.map(option => <option key={option} value={option}>{option}</option>)}
           </select>
