@@ -198,6 +198,7 @@ export default function SpeakingRecorderPanel({
   const audioExtension = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' }[recordedMimeType?.split(';')[0]] || 'webm';
 
   const isStopping = recorderState === 'stopping';
+  const recordButtonDisabled = !isQuestionReady || isWaitingForRepeatSentence || isStarting || isStopping;
 
   return (
     <div className="space-y-3.5">
@@ -417,22 +418,18 @@ export default function SpeakingRecorderPanel({
             </span>
           ) : isRecordingActive || isStopping ? (
             <button type="button" onClick={onStopRecording} disabled={isStarting || isStopping}
-              className="self-center cursor-pointer text-lg font-semibold disabled:cursor-wait sm:text-xl">
+              className="self-center text-lg font-semibold enabled:cursor-pointer disabled:cursor-default sm:text-xl">
               {isStarting ? 'Starting recording' : isStopping ? statusLabel : 'Click to Stop'}
             </button>
           ) : (
             <span className="self-center text-lg font-semibold sm:text-xl">{isWaitingForRepeatSentence ? 'Waiting to record' : 'Click to Start'}</span>
           )}
           <div className="flex items-center gap-3 sm:gap-5">
-            <button type="button" onClick={toggleRecording} disabled={!isQuestionReady || isWaitingForRepeatSentence || isStarting || isStopping}
+            <button type="button" onClick={toggleRecording} disabled={recordButtonDisabled}
               aria-label={isRecordingActive ? 'Stop recording' : 'Start recording'}
-              className={`flex size-12 shrink-0 items-center justify-center rounded-full bg-[#ef945d] text-white sm:size-14 ${
-                !isQuestionReady
-                  ? 'cursor-not-allowed opacity-50'
-                  : `cursor-pointer disabled:cursor-wait ${
-                      !isRecordingActive && !isStopping ? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2' : ''
-                    }`
-              }`}>
+              className={`flex size-12 shrink-0 items-center justify-center rounded-full bg-[#ef945d] text-white enabled:cursor-pointer disabled:cursor-default sm:size-14
+                ${!isQuestionReady ? 'opacity-50' : ''}
+                ${!recordButtonDisabled && !isRecordingActive ? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2' : ''}`}>
               {!isQuestionReady ? <Lock className="size-5" /> : isRecordingActive ? <Square className="size-5 fill-current" /> : <Mic className="size-7" />}
             </button>
             <div className="min-w-0 flex-1 space-y-2">
