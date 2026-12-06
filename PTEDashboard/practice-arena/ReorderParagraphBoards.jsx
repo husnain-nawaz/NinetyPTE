@@ -1,16 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import './reorderParagraphBoards.css';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import { getCorrectParagraphIds, getParagraphLabel } from '../../backend/modules/question-bank/reorderParagraphs.js';
 
 export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAnswer, darkMode }) {
   const boardRef = useRef(null);
-  const dragId = useRef(null);
+  const pointer = useRef(null);
+  const previewRef = useRef(null);
+  const previousPositions = useRef(null);
   const [draggedId, setDraggedId] = useState(null);
   const [placement, setPlacement] = useState(null);
-  const [touchPoint, setTouchPoint] = useState(null);
   const { source, targetIds } = attempt;
   const cards = new Map(source.map((card, index) => [card.id, { ...card, label: getParagraphLabel(index) }]));
+
+  useLayoutEffect(() => {
+    const positions = previousPositions.current;
+    previousPositions.current = null;
+    if (!positions || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const row of boardRef.current.querySelectorAll('[data-reorder-card]')) {
+      const before = positions.get(row.dataset.reorderCard);
+      if (!before) continue;
+      const after = row.getBoundingClientRect();
+      const x = before.left - after.left;
+      const y = before.top - after.top;
+      if (x || y) row.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
+        { duration: 160, easing: 'ease-out' });
+    }
+  }, [targetIds]);
 
   const dropPosition = (element, y) => {
     const panel = element?.closest('[data-reorder-panel]');
@@ -30,18 +47,6 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
     };
   };
 
-  useEffect(() => {
-    if (!touchPoint) return;
-    const edge = 64;
-    const speed = touchPoint.y < edge ? -12 : touchPoint.y > window.innerHeight - edge ? 12 : 0;
-    if (!speed) return;
-    const timer = window.setInterval(() => {
-      window.scrollBy(0, speed);
-      setPlacement(dropPosition(document.elementFromPoint(touchPoint.x, touchPoint.y), touchPoint.y));
-    }, 20);
-    return () => window.clearInterval(timer);
-  }, [touchPoint]);
-
   const moveCard = (id, to) => {
     if (showAnswer || !cards.has(id) || !to || to.id === id) return;
     const next = targetIds.filter((item) => item !== id);
@@ -52,17 +57,68 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
     onChangeTarget(next);
   };
 
-  const startDrag = (id) => {
-    dragId.current = id;
-    setDraggedId(id);
+  useEffect(() => {
+    if (!draggedId || showAnswer) return;
+    let frame;
+    let lastTime = performance.now();
+    let previousSpot;
+    const track = (now) => {
+      const drag = pointer.current;
+      if (!drag) return;
+      const { x, y, offsetX, offsetY } = drag;
+      const preview = previewRef.current;
+      if (preview) preview.style.transform = `translate3d(${x - offsetX}px, ${y - offsetY}px, 0)`;
+      const edge = 60;
+      const speed = Math.min(1, Math.max(0, (y - window.innerHeight + edge) / edge))
+        - Math.min(1, Math.max(0, (edge - y) / edge));
+      if (speed) window.scrollBy(0, speed * Math.min(32, now - lastTime) * 0.8);
+      lastTime = now;
+      const spot = dropPosition(document.elementFromPoint(x, y), y);
+      if (spot?.id !== previousSpot?.id || spot?.panel !== previousSpot?.panel || spot?.after !== previousSpot?.after) {
+        previousSpot = spot;
+        setPlacement(spot);
+      }
+      frame = requestAnimationFrame(track);
+    };
+    frame = requestAnimationFrame(track);
+    return () => cancelAnimationFrame(frame);
+  }, [draggedId, showAnswer]);
+
+  const startDrag = (event, id) => {
+    if (showAnswer || !event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointer.current = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+      startX: event.clientX, startY: event.clientY, offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top, width: rect.width, height: rect.height, active: false };
   };
 
-  const finishDrag = (to) => {
-    moveCard(dragId.current, to);
-    dragId.current = null;
+  const trackPointer = (event) => {
+    const drag = pointer.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    if (!drag.active && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 4) {
+      drag.active = true;
+      setDraggedId(drag.id);
+    }
+  };
+
+  const finishDrag = (event, commit) => {
+    const drag = pointer.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    pointer.current = null;
+    if (drag.active && commit) {
+      const spot = dropPosition(document.elementFromPoint(event.clientX, event.clientY), event.clientY);
+      if (spot && spot.id !== drag.id) {
+        previousPositions.current = new Map(Array.from(boardRef.current.querySelectorAll('[data-reorder-card]'),
+          (row) => [row.dataset.reorderCard, row.getBoundingClientRect()]));
+        if (previewRef.current) previousPositions.current.set(drag.id, previewRef.current.getBoundingClientRect());
+        moveCard(drag.id, spot);
+      }
+    }
     setDraggedId(null);
     setPlacement(null);
-    setTouchPoint(null);
   };
 
   const actionClass = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-teal-700 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-teal-600 disabled:cursor-default disabled:opacity-30 dark:text-teal-300 dark:hover:bg-zinc-700';
@@ -73,23 +129,10 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
     const highlighted = isTarget && placement?.panel === panel;
     return (
       <section aria-label={title} data-reorder-panel={panel}
-        onDragOver={(event) => {
-          if (!dragId.current) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'move';
-          setPlacement(dropPosition(event.target, event.clientY));
-        }}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setPlacement(null);
-        }}
-        onDrop={(event) => {
-          if (!dragId.current) return;
-          event.preventDefault();
-          finishDrag(dropPosition(event.target, event.clientY));
-        }}
         className={`min-w-0 overflow-hidden rounded-2xl border ${darkMode ? 'border-zinc-600 bg-zinc-900' : 'border-teal-200 bg-slate-50/70'}`}>
         <h3 className={`border-b px-4 py-2.5 text-sm font-bold ${darkMode ? 'border-zinc-600 bg-teal-950 text-teal-100' : 'border-teal-200 bg-teal-50 text-teal-900'}`}>{title}</h3>
-        <div className={`min-h-28 space-y-2.5 p-3 sm:min-h-40 ${placement?.panel === panel ? 'bg-teal-100/50 dark:bg-teal-950/40' : ''}`}>
+        <div className={`relative flex flex-col min-h-28 space-y-2.5 p-3 sm:min-h-40 ${placement?.panel === panel ? 'bg-teal-100/50 dark:bg-teal-950/40' : ''}`}>
+          {highlighted && !placement.id && <span aria-hidden="true" className="ro-end-marker" />}
           {ids.length === 0 && <p className="sr-only">
             {isTarget ? 'Drop paragraphs here' : 'All paragraphs are in Target'}
           </p>}
@@ -97,36 +140,16 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
             const card = cards.get(id);
             const dropHere = highlighted && placement?.id === id && draggedId !== id;
             return (
-              <div key={id} data-reorder-card={id} draggable={!showAnswer}
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = 'move';
-                  event.dataTransfer.setData('text/plain', card.label);
-                  startDrag(id);
-                }}
-                onDragEnd={() => finishDrag(null)}
+              <div key={id} data-reorder-card={id}
+                onPointerDown={(event) => startDrag(event, id)}
+                onPointerMove={trackPointer}
+                onPointerUp={(event) => finishDrag(event, true)}
+                onPointerCancel={(event) => finishDrag(event, false)}
+                onLostPointerCapture={(event) => finishDrag(event, false)}
                 className={`relative flex items-start gap-2 rounded-xl border p-2.5 ${darkMode ? 'border-zinc-600 bg-zinc-800 text-zinc-100' : 'border-slate-200 bg-white text-slate-800'} ${showAnswer ? '' : 'cursor-grab active:cursor-grabbing'} ${draggedId === id ? 'opacity-45' : ''}`}>
                 {dropHere && <span aria-hidden="true" className={`pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-teal-600 ${placement.after ? '-bottom-1.5' : '-top-1.5'}`} />}
                 <div className="flex shrink-0 flex-col items-center gap-1.5">
                   <span>{card.label}</span>
-                  {!showAnswer && <span aria-hidden="true" className="touch-none select-none rounded p-1 text-slate-400"
-                    onPointerDown={(event) => {
-                      if (event.pointerType === 'mouse') return;
-                      event.currentTarget.setPointerCapture(event.pointerId);
-                      startDrag(id);
-                      setTouchPoint({ x: event.clientX, y: event.clientY });
-                    }}
-                    onPointerMove={(event) => {
-                      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                      setTouchPoint({ x: event.clientX, y: event.clientY });
-                      setPlacement(dropPosition(document.elementFromPoint(event.clientX, event.clientY), event.clientY));
-                    }}
-                    onPointerUp={(event) => {
-                      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                      finishDrag(dropPosition(document.elementFromPoint(event.clientX, event.clientY), event.clientY));
-                    }}
-                    onPointerCancel={() => finishDrag(null)}>
-                    <GripVertical className="size-4" />
-                  </span>}
                 </div>
                 <p className="min-w-0 flex-1 whitespace-pre-wrap py-1 text-sm leading-relaxed wrap-break-word">{card.text}</p>
                 {!showAnswer && <div className="ro-card-actions">
@@ -154,8 +177,13 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
       {renderPanel('source', showAnswer ? [] : source.map(({ id }) => id).filter((id) => !targetIds.includes(id)))}
       <div className="ro-direction" aria-hidden="true"><i /><i /><i /></div>
       {renderPanel('target', showAnswer ? getCorrectParagraphIds(source) : targetIds)}
-      {touchPoint && draggedId && <span aria-hidden="true" className="pointer-events-none fixed z-50 grid size-9 place-items-center rounded-lg bg-teal-700 text-sm font-bold text-white shadow-lg"
-        style={{ left: touchPoint.x + 8, top: touchPoint.y - 40 }}>{cards.get(draggedId).label}</span>}
+      {draggedId && pointer.current && createPortal(
+        <div aria-hidden="true" ref={previewRef} className="ro-drag-preview"
+          style={{ width: pointer.current.width, minHeight: pointer.current.height,
+            transform: `translate3d(${pointer.current.x - pointer.current.offsetX}px, ${pointer.current.y - pointer.current.offsetY}px, 0)` }}>
+          <span>{cards.get(draggedId).label}</span><p>{cards.get(draggedId).text}</p>
+        </div>, document.body)}
+
     </div>
   );
 }
