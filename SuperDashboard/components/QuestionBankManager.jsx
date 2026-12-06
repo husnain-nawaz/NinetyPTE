@@ -835,15 +835,47 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
 
           {isWriteEssay && (
             <fieldset className="space-y-3">
-              <legend className={labelClass}>Sample responses for students</legend>
-              {Array.from({ length: MAX_ESSAY_SAMPLES }, (_, index) => (
+              <legend className={labelClass}>Sample responses for students (optional)</legend>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={saving || form.sampleResponses.length >= MAX_ESSAY_SAMPLES}
+                  onClick={() => setForm((prev) => prev.sampleResponses.length >= MAX_ESSAY_SAMPLES
+                    ? prev
+                    : { ...prev, sampleResponses: [...prev.sampleResponses, ''] })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500 px-3 py-1.5 text-xs font-semibold text-cyan-700 hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-cyan-300 dark:hover:bg-cyan-950"
+                >
+                  <Plus aria-hidden="true" className="size-3.5" />
+                  Add Sample
+                </button>
+                <span role="status" className="text-xs text-slate-600 dark:text-zinc-400">
+                  {form.sampleResponses.length} of {MAX_ESSAY_SAMPLES} sample slots
+                </span>
+              </div>
+              {form.sampleResponses.map((sample, index) => (
                 <div key={index}>
-                  <label htmlFor={`qb-essay-sample-${index}`} className={labelClass}>Sample {index + 1}</label>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label htmlFor={`qb-essay-sample-${index}`} className={labelClass}>Sample {index + 1}</label>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      aria-label={`Remove sample ${index + 1}`}
+                      onClick={() => setForm((prev) => ({
+                        ...prev,
+                        sampleResponses: prev.sampleResponses.filter((_, sampleIndex) => sampleIndex !== index),
+                      }))}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-950"
+                    >
+                      <Trash2 aria-hidden="true" className="size-3.5" />
+                      Remove
+                    </button>
+                  </div>
                   <textarea
                     id={`qb-essay-sample-${index}`}
                     rows={5}
                     className={inputClass}
-                    value={form.sampleResponses[index] || ''}
+                    disabled={saving}
+                    value={sample}
                     onChange={(event) => {
                       const text = event.target.value;
                       setForm((prev) => {
