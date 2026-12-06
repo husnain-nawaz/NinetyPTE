@@ -23,6 +23,7 @@ import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
 import { fetchCommunityRecordings, scoreTier, setRecordingShared } from './services/aiScoringApi';
 import { toFriendlyUserError } from './services/userFacingError';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
+import { resolveQuestionPromptAudioUrl } from './services/pronunciation';
 import { emitPortalNotification } from '../shared/notificationsData';
 import { COMMUNITY_SCORE_SEEDS, INITIAL_FORUM_POSTS } from './practiceTaskCatalog';
 
@@ -166,6 +167,9 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
       questionText,
+      ...(taskMeta.slug === 'respond-to-a-situation' && {
+        questionAudioUrl: resolveQuestionPromptAudioUrl(activeQuestion, taskMeta),
+      }),
       ...(showQuestionMedia && {
         questionMedia: {
           audioUrl: activeQuestion.audioUrl || '',

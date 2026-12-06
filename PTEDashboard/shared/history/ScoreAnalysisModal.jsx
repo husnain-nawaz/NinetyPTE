@@ -221,7 +221,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
   const [showFeedbackPanel, setShowFeedbackPanel] = useState(Boolean(row.aiFeedbackComment));
   const modalTitle = taskMeta.buttonLabel === 'Score' ? 'Score Analysis' : 'AI Score';
   const questionMedia = row.questionMedia;
-  const hasQuestion = row.questionText || questionMedia?.script?.text ||
+  const hasQuestion = row.questionText || row.questionAudioUrl || questionMedia?.script?.text ||
     questionMedia?.audioUrl || questionMedia?.imageUrl || questionMedia?.videoUrl;
 
   return (
@@ -312,19 +312,24 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               {hasQuestion && (
                 <CollapsibleTealSection
                   key={row.id || row.qid}
-                  title={!questionMedia && row.comparisonMode ? 'Question Passage' : 'Question'}
+                  title={!questionMedia && (row.comparisonMode || row.questionAudioUrl) ? 'Question Passage' : 'Question'}
                 >
                   {questionMedia ? (
                     <SpeakingQuestionDetails {...questionMedia} title={row.title} />
                   ) : (
-                    <p>{pronounceableWords(row.questionText)}</p>
+                    <div className="space-y-4">
+                      {row.questionText && <p>{pronounceableWords(row.questionText)}</p>}
+                      {row.questionAudioUrl && (
+                        <AudioWaveformPlayer compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />
+                      )}
+                    </div>
                   )}
                 </CollapsibleTealSection>
               )}
 
               <AudioWaveformPlayer
                 taskCode={taskMeta.code}
-                audioLabel={questionMedia ? 'your recording' : 'recording'}
+                audioLabel={questionMedia || row.questionAudioUrl ? 'your recording' : 'recording'}
                 audioUrl={row.audioUrl || (row.audioBase64
                   ? row.audioBase64.startsWith('data:') ? row.audioBase64 : `data:${row.audioMimeType || 'audio/webm'};base64,${row.audioBase64}`
                   : '')}
