@@ -123,8 +123,8 @@ export default function TaskResponseInputs({
     ? 'text-sm sm:text-[15px] leading-relaxed text-zinc-100'
     : 'text-sm sm:text-[15px] leading-relaxed text-slate-700';
   const writingFieldClass = `w-full rounded-xl border text-base leading-7 ${darkMode
-    ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-100'
-    : 'border-teal-400/70 bg-white text-slate-800'}`;
+    ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-100 focus-within:border-teal-400'
+    : 'border-teal-400/70 bg-white text-slate-800 focus-within:border-teal-700'}`;
   const questionPassage = (
     <QuestionPassage
       text={activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
@@ -144,7 +144,7 @@ export default function TaskResponseInputs({
         ? 'Type your summary here...'
         : `Enter your ${taskMeta.title} response here...`)}
       className={isWriting
-        ? 'block min-h-0 w-full flex-auto resize-none bg-transparent px-4 pt-4 pb-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-600'
+        ? 'block min-h-0 w-full flex-auto resize-none bg-transparent px-4 pt-4 pb-2 focus:outline-hidden'
         : `w-full rounded-xl border p-4 text-xs sm:text-sm focus:outline-none focus:border-[#00b4c6] ${darkMode
           ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-100 placeholder:text-zinc-500'
           : 'border-slate-200 bg-white text-slate-800'}`}
@@ -188,7 +188,7 @@ export default function TaskResponseInputs({
           disabled={!isQuestionReady}
         >
           <div id={promptId} role="region" aria-label="Question prompt" tabIndex={isQuestionReady ? 0 : undefined}
-            className="min-h-0 flex-auto overflow-auto px-4 pt-4 pb-2">
+            className="min-h-0 flex-auto overflow-auto px-4 pt-4 pb-2 focus:outline-hidden">
             {questionPassage}
           </div>
         </ResizableWritingBox>
