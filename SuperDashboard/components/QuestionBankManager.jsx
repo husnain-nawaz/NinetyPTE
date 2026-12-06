@@ -1,7 +1,7 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
 import { getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -25,6 +25,8 @@ import {
   saveTrackQuestion,
   uploadLibraryFile,
 } from '../services/superAdminApi';
+
+const QuestionPassageEditor = lazy(() => import('../../frontend/src/components/QuestionPassageEditor'));
 
 const AI_VOICE_AGENTS = [
   { id: 'female-uk', label: 'Female (UK) — Sonia' },
@@ -65,6 +67,7 @@ function createEmptyFormState() {
     isPrediction: true,
     predictionMonth: 'Dec 2026',
     promptText: '',
+    promptDocument: null,
     transcriptText: '',
     audioUrl: '',
     audioMode: 'upload', // 'upload' | 'ai-agent'
@@ -171,6 +174,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
   const [deletingItem, setDeletingItem] = useState(false);
   const [form, setForm] = useState(() => createEmptyFormState());
+  const [passageEditorRevision, setPassageEditorRevision] = useState(0);
+  const resetForm = () => {
+    setForm(createEmptyFormState());
+    setPassageEditorRevision((revision) => revision + 1);
+  };
   const mediaBusy = uploadingMedia || generatingVoice;
   const saveTrack = form.track || track;
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
@@ -444,8 +452,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         skill,
         taskSlug,
         title: form.title.trim(),
-        promptText: form.promptText.trim() || null,
-        transcriptText: form.transcriptText.trim() || null,
+        promptText: form.promptText.trim() ? form.promptText : null,
+        promptDocument: form.promptText.trim() ? form.promptDocument : null,
+        transcriptText: form.transcriptText.trim() ? form.transcriptText : null,
         mediaAssetId: resolvedMediaAssetId,
         audioUrl: resolvedAudioUrl || null,
         imageUrl: form.imageUrl.trim() || null,
@@ -460,7 +469,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       setStatusMessage(
         `Saved "${saved.title}" (${saved.questionCode}) to ${publishToBoth ? 'PTE Academic and PTE Core' : TRACK_LABELS[saveTrack]}.`
       );
-      setForm(createEmptyFormState());
+      resetForm();
       await loadItems();
       onDataChanged?.();
     } catch (err) {
@@ -472,6 +481,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   };
 
   const handleEditItem = (item) => {
+    setPassageEditorRevision((revision) => revision + 1);
     const ma = item.modelAnswer || {};
     const answersList =
       ma.answers || ma.dragDropWordBank?.answers || ma.typedBlanksAnswers || [];
@@ -487,6 +497,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       isPrediction: Boolean(item.isPrediction),
       predictionMonth: item.predictionMonth || 'Dec 2026',
       promptText: item.promptText || '',
+      promptDocument: item.promptDocument || null,
       transcriptText: item.transcriptText || '',
       audioUrl: item.audioUrl || '',
       audioMode: ma.voiceAgent ? 'ai-agent' : 'upload',
@@ -531,7 +542,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       await deleteTrackQuestion(targetTrack, targetId);
       setItems((prev) => prev.filter((q) => q.track !== targetTrack || q.id !== deleteConfirmTarget.id));
       if (form.questionCode === deletedCode && form.track === targetTrack) {
-        setForm(createEmptyFormState());
+        resetForm();
       }
       setDeleteConfirmTarget(null);
       setStatusMessage(`Removed "${deletedTitle}" from ${TRACK_LABELS[targetTrack]}.`);
@@ -618,7 +629,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             <button
               type="button"
               disabled={mediaBusy}
-              onClick={() => setForm(createEmptyFormState())}
+              onClick={resetForm}
               className="text-xs font-bold text-cyan-500 hover:underline cursor-pointer"
             >
               Cancel Edit
@@ -687,18 +698,20 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="space-y-4">
           <div>
-            <label className={labelClass}>
+            <label id="qb-question-passage-label" className={labelClass}>
               {taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
             </label>
-            <textarea
-              rows={4}
-              value={form.promptText}
-              onChange={(e) => setForm((prev) => ({ ...prev, promptText: e.target.value }))}
-              placeholder="Enter passage, question stem, or words like [blank1] and [blank2]..."
-              className={inputClass}
-            />
+            <Suspense fallback={<div role="status" className="min-h-52 rounded-xl border border-slate-200 p-4 text-sm dark:border-zinc-700">Loading passage editor…</div>}>
+              <QuestionPassageEditor
+                key={passageEditorRevision}
+                id="qb-question-passage"
+                text={form.promptText}
+                document={form.promptDocument}
+                onChange={(promptText, promptDocument) => setForm((prev) => ({ ...prev, promptText, promptDocument }))}
+              />
+            </Suspense>
           </div>
 
           <div>

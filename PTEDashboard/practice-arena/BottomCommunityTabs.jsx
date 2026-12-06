@@ -19,6 +19,7 @@ import {
 import { getStoredUser } from '../../frontend/src/utils/auth';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
+import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
 import { fetchCommunityRecordings, scoreTier, setRecordingShared } from './services/aiScoringApi';
 import { toFriendlyUserError } from './services/userFacingError';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
@@ -170,7 +171,11 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
           audioUrl: activeQuestion.audioUrl || '',
           imageUrl: activeQuestion.imageUrl || '',
           videoUrl: activeQuestion.videoUrl || '',
-          scriptText: isGroupDiscussion ? activeQuestion.transcriptText?.trim() || questionText : questionText,
+          script: resolveQuestionScript(
+            activeQuestion,
+            isGroupDiscussion && activeQuestion.transcriptText?.trim() ? activeQuestion.transcriptText : questionText,
+            scoreItem.referencePassage
+          ),
         },
       }),
       detectedTranscript: scoreItem.detectedTranscript,

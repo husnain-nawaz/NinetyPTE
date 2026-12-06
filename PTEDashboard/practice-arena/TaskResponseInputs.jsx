@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Lock } from 'lucide-react';
+import QuestionPassage from '../shared/QuestionPassage';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import {
   loadProfileVolumePct,
@@ -96,9 +97,11 @@ export default function TaskResponseInputs({
 
       <fieldset disabled={!isQuestionReady} className={!isQuestionReady ? 'opacity-50 pointer-events-none select-none space-y-5' : 'space-y-5'}>
       {(!taskMeta.hasAudioPrompt || showAnswer) && (
-        <p className={bodyTextClass}>
-          {activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
-        </p>
+        <QuestionPassage
+          text={activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
+          document={activeQuestion.promptDocument}
+          className={bodyTextClass}
+        />
       )}
 
       {taskMeta.hasDropdownBlanks ? (

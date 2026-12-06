@@ -9,6 +9,7 @@ import {
 import AudioPromptPlayer from './AudioPromptPlayer';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 import SpeakingMicRecorderBox from './SpeakingMicRecorderBox';
+import QuestionPassage from '../shared/QuestionPassage';
 
 import {
   selectedAccent,
@@ -357,8 +358,11 @@ export default function SpeakingRecorderPanel({
       {((!taskMeta.hasAudioPrompt && !taskMeta.hasImagePrompt) || showAnswer) && (
         isQuestionReady || showAnswer ? (
         <div className="rounded-xl border border-[#8ce2dc] bg-white px-5 pt-5 pb-4 space-y-4">
-          <p className="text-sm sm:text-[15px] leading-relaxed text-slate-800">
-            {String(promptContent || '').split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) =>
+          <QuestionPassage
+            text={promptContent}
+            document={promptContent === activeQuestion.contentSnippet ? activeQuestion.promptDocument : null}
+            className="text-sm sm:text-[15px] leading-relaxed text-slate-800"
+            renderText={(text) => text.split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) =>
               index % 2 ? (
                 <button key={index} type="button" onClick={() => onLookupWord(part)}
                   className="cursor-pointer rounded-sm hover:bg-[#e2f9f7] hover:text-[#117e78] focus-visible:outline-2">
@@ -366,7 +370,7 @@ export default function SpeakingRecorderPanel({
                 </button>
               ) : part
             )}
-          </p>
+          />
 
           {!voiceOptions.length && <p className="text-sm text-slate-600">Try Microsoft Edge with online voices enabled for natural English playback.</p>}
           {voiceError && <p role="status" className="text-sm text-slate-600">Voice playback failed. Try again or choose another voice.</p>}

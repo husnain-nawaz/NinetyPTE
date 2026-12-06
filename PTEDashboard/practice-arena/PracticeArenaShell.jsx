@@ -11,6 +11,7 @@ import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
 import TaskResponseInputs from './TaskResponseInputs';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
+import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
 import {
   AppearedInExamModal,
   DictionaryModal,
@@ -787,11 +788,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
                 : ''
           }
           canShowAnswer={canShowAnswer && !hasSpeakingSample}
-          scriptText={
-            hasSpeakingSample
-              ? activeQuestion.transcriptText?.trim() || activeQuestion.contentSnippet?.trim() || ''
-              : undefined
-          }
+          script={hasSpeakingSample ? resolveQuestionScript(activeQuestion) : undefined}
           answerText={isRepeatSentence
             ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText
             : ''}

@@ -60,6 +60,7 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
       practicedCount: 0,
       appearedCount: 1,
       contentSnippet: item.promptText || '',
+      promptDocument: item.promptDocument || null,
       transcriptText: item.transcriptText || '',
       audioUrl: item.audioUrl || '',
       imageUrl: item.imageUrl || '',

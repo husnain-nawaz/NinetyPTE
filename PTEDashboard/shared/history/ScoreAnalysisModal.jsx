@@ -119,7 +119,7 @@ function CollapsibleTealSection({ title, defaultOpen = false, rightIcon = null, 
   );
 }
 
-function SpeakingQuestionDetails({ audioUrl, imageUrl, videoUrl, scriptText, title }) {
+function SpeakingQuestionDetails({ audioUrl, imageUrl, videoUrl, script, title }) {
   const audioRef = useRef(null);
   const videoRef = useRef(null);
   const scriptPanelId = useId();
@@ -166,14 +166,14 @@ function SpeakingQuestionDetails({ audioUrl, imageUrl, videoUrl, scriptText, tit
           className="mx-auto max-h-80 max-w-full rounded-lg object-contain"
         />
       )}
-      {scriptText && (
+      {script?.text && (
         <QuestionScriptButton
           expanded={showScript}
           panelId={scriptPanelId}
           onToggle={() => setShowScript((previous) => !previous)}
         />
       )}
-      {scriptText && showScript && <QuestionScriptPanel id={scriptPanelId} script={scriptText} />}
+      {script?.text && showScript && <QuestionScriptPanel id={scriptPanelId} script={script} />}
     </div>
   );
 }
@@ -221,7 +221,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
   const [showFeedbackPanel, setShowFeedbackPanel] = useState(Boolean(row.aiFeedbackComment));
   const modalTitle = taskMeta.buttonLabel === 'Score' ? 'Score Analysis' : 'AI Score';
   const questionMedia = row.questionMedia;
-  const hasQuestion = row.questionText || questionMedia?.scriptText ||
+  const hasQuestion = row.questionText || questionMedia?.script?.text ||
     questionMedia?.audioUrl || questionMedia?.imageUrl || questionMedia?.videoUrl;
 
   return (

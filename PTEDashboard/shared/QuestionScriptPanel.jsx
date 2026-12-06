@@ -1,5 +1,15 @@
 import { useState } from 'react';
 import { DictionaryModal } from '../practice-arena/ToolbarFeatureModals';
+import QuestionPassage from './QuestionPassage';
+
+export function resolveQuestionScript(question, fallback, scoredPassage) {
+  const { contentSnippet, promptDocument, transcriptText } = question;
+  if (promptDocument && contentSnippet?.trim() &&
+      (scoredPassage == null || scoredPassage.trim() === contentSnippet.trim())) {
+    return { text: contentSnippet, document: promptDocument };
+  }
+  return { text: fallback ?? (transcriptText?.trim() ? transcriptText : contentSnippet || '') };
+}
 
 export function QuestionScriptButton({ expanded, panelId, onToggle }) {
   const appearance = expanded
@@ -35,8 +45,11 @@ export default function QuestionScriptPanel({ id, script }) {
       >
         Script
       </h2>
-      <p className="break-words px-5 py-4 text-base leading-7 text-slate-700 sm:px-6 sm:leading-8 dark:text-zinc-200">
-        {script ? script.split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) => (
+      <QuestionPassage
+        text={script.text}
+        document={script.document}
+        className="px-5 py-4 text-base leading-7 text-slate-700 sm:px-6 sm:leading-8 dark:text-zinc-200"
+        renderText={(text) => text ? text.split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) => (
           index % 2 ? (
             <button
               key={index}
@@ -53,7 +66,7 @@ export default function QuestionScriptPanel({ id, script }) {
             </button>
           ) : part
         )) : 'No script has been saved for this question.'}
-      </p>
+      />
       {dictionaryWord && (
         <DictionaryModal nativeDialog initialWord={dictionaryWord} onClose={() => setDictionaryWord('')} />
       )}

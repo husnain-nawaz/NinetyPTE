@@ -1,0 +1,44 @@
+const markTags = new Map([
+  ['bold', 'strong'],
+  ['italic', 'em'],
+  ['underline', 'u'],
+  ['strike', 's'],
+]);
+const blockStyles = {
+  paragraph: { tag: 'p', className: 'min-h-[1lh]' },
+  bulletList: { tag: 'ul', className: 'list-disc pl-6' },
+  orderedList: { tag: 'ol', className: 'list-decimal pl-6' },
+  listItem: { tag: 'li', className: 'space-y-1' },
+};
+
+function PassageNode({ node, renderText }) {
+  if (node.type === 'hardBreak') return <br />;
+  if (node.type === 'text') {
+    return (node.marks || []).reduce((content, mark) => {
+      const Tag = markTags.get(mark.type);
+      return Tag ? <Tag>{content}</Tag> : content;
+    }, renderText(node.text));
+  }
+
+  const children = node.content?.map((child, index) => <PassageNode key={index} node={child} renderText={renderText} />);
+  if (node.type === 'doc') return children;
+  if (node.type === 'heading') {
+    return node.attrs?.level === 3
+      ? <h3 className="text-base font-bold">{children}</h3>
+      : <h2 className="text-lg font-bold">{children}</h2>;
+  }
+  const style = Object.hasOwn(blockStyles, node.type) ? blockStyles[node.type] : null;
+  if (!style) return null;
+  const Tag = style.tag;
+  return <Tag className={style.className} start={node.type === 'orderedList' ? node.attrs?.start : undefined}>{children}</Tag>;
+}
+
+export default function QuestionPassage({ text, document, renderText = (value) => value, className = '' }) {
+  return document ? (
+    <div className={`space-y-3 whitespace-pre-wrap break-words ${className}`}>
+      <PassageNode node={document} renderText={renderText} />
+    </div>
+  ) : (
+    <p className={`whitespace-pre-wrap break-words ${className}`}>{renderText(text || '')}</p>
+  );
+}

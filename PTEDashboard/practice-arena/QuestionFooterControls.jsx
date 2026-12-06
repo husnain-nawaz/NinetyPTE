@@ -28,7 +28,7 @@ export default function QuestionFooterControls({
   submitTitle = '',
   canShowAnswer,
   answerText,
-  scriptText,
+  script,
   showAnswer,
   onSubmit,
   onRedo,
@@ -140,7 +140,7 @@ export default function QuestionFooterControls({
               Answer
             </button>
           )}
-          {scriptText !== undefined && (
+          {script && (
             <QuestionScriptButton expanded={showAnswer} panelId={scriptPanelId} onToggle={onToggleAnswer} />
           )}
           <button
@@ -231,7 +231,7 @@ export default function QuestionFooterControls({
         </div>
       </div>
 
-      {showAnswer && scriptText !== undefined && <QuestionScriptPanel id={scriptPanelId} script={scriptText} />}
+      {showAnswer && script && <QuestionScriptPanel id={scriptPanelId} script={script} />}
 
       {showAnswer && answerText && (
         <section id="practice-answer" aria-labelledby="practice-answer-title" className="rounded-2xl bg-white text-slate-900">

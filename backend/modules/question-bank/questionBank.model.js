@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { normalizePassageDocument, passagePlainText } from '../../../shared/questionPassage.js';
 import { getDatabase, getDataSource, runSql } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
@@ -37,12 +38,17 @@ function questionIdentity({ questionCode, skill, taskSlug }) {
 }
 
 async function ensureOptionalQuestionColumns(pool) {
-  const [columns] = await pool.run("SHOW COLUMNS FROM questions WHERE Field IN ('audio_url', 'image_url', 'video_url')");
+  const [columns] = await pool.run("SHOW COLUMNS FROM questions WHERE Field IN ('audio_url', 'image_url', 'video_url', 'prompt_document_json')");
   const existing = new Set(columns.map(({ Field }) => Field));
-  for (const [column, after] of [['audio_url', 'media_asset_id'], ['image_url', 'audio_url'], ['video_url', 'image_url']]) {
+  for (const [column, definition] of [
+    ['audio_url', 'VARCHAR(512) NULL AFTER media_asset_id'],
+    ['image_url', 'VARCHAR(512) NULL AFTER audio_url'],
+    ['video_url', 'VARCHAR(512) NULL AFTER image_url'],
+    ['prompt_document_json', 'LONGTEXT NULL AFTER prompt_text'],
+  ]) {
     if (existing.has(column)) continue;
     try {
-      await pool.run(`ALTER TABLE questions ADD COLUMN ${column} VARCHAR(512) NULL AFTER ${after}`);
+      await pool.run(`ALTER TABLE questions ADD COLUMN ${column} ${definition}`);
     } catch (error) {
       if (error.code !== 'ER_DUP_FIELDNAME') throw error;
     }
@@ -59,6 +65,7 @@ async function ensureSingleQuestionBankSchema(dbKey) {
       task_slug VARCHAR(80) NOT NULL,
       title VARCHAR(255) NOT NULL,
       prompt_text LONGTEXT NULL,
+      prompt_document_json LONGTEXT NULL,
       transcript_text LONGTEXT NULL,
       media_asset_id INT UNSIGNED NULL,
       audio_url VARCHAR(512) NULL,
@@ -147,7 +154,7 @@ export async function listQuestionsByTrack({
   params.push(Math.min(Math.max(Number(limit) || 100, 1), 300));
   const [rows] = await pool.run(
     `SELECT id, question_code AS questionCode, skill, task_slug AS taskSlug, title,
-            prompt_text AS promptText, transcript_text AS transcriptText,
+            prompt_text AS promptText, prompt_document_json AS promptDocument, transcript_text AS transcriptText,
             media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl, video_url AS videoUrl,
             model_answer_json AS modelAnswer, difficulty, is_prediction AS isPrediction,
             prediction_month AS predictionMonth, is_active AS isActive, created_at AS createdAt
@@ -165,6 +172,7 @@ export async function listQuestionsByTrack({
     isPrediction: Boolean(row.isPrediction),
     isActive: Boolean(row.isActive),
     modelAnswer: parseJsonColumn(row.modelAnswer, null),
+    promptDocument: parseJsonColumn(row.promptDocument, null),
     ...(includeTracks && sharedQuestionTable && {
       tracks: publishedTracks && publishedTracks !== 'both' ? [safeTrack] : ['academic', 'core'],
     }),
@@ -223,6 +231,13 @@ function activeQuestionScopes(track, question) {
 export async function upsertQuestionInTrack(track, item, { connection, publishToBoth = false } = {}) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   const run = connection ? (statement, params) => runSql(connection, statement, params) : resolveQuestionPool(safeTrack).run;
+  const promptDocument = normalizePassageDocument(item.promptDocument);
+  if (item.promptDocument != null && !promptDocument) {
+    const error = new Error('The question passage contains unsupported formatting.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const promptText = (promptDocument ? passagePlainText(promptDocument) : item.promptText) || null;
   const questionCode =
     String(item.questionCode || '').trim() ||
     `${safeTrack.toUpperCase().slice(0, 4)}-${String(item.taskSlug || 'Q').toUpperCase().slice(0, 8)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -231,6 +246,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   const trackColumn = sharedQuestionTable ? ', published_tracks AS publishedTracks' : '';
   const [[previous]] = await run(
     `SELECT skill, task_slug AS taskSlug, difficulty, is_active AS isActive,
+            prompt_text AS promptText, prompt_document_json AS promptDocument, transcript_text AS transcriptText,
             audio_url AS audioUrl, image_url AS imageUrl, video_url AS videoUrl${trackColumn}
      FROM questions WHERE question_code = ?${connection ? ' FOR UPDATE' : ''}`,
     [questionCode]
@@ -241,14 +257,18 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
     throw error;
   }
 
+  const storedPromptDocument = promptDocument
+    ? serializeJsonParam(promptDocument, null)
+    : item.promptDocument === undefined && previous?.promptText === promptText ? previous.promptDocument : null;
   const [result] = await run(
-    `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, transcript_text, media_asset_id, audio_url, image_url, video_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active${sharedQuestionTable ? ', published_tracks' : ''})
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${sharedQuestionTable ? ', ?' : ''})
+    `INSERT INTO questions (question_code, skill, task_slug, title, prompt_text, prompt_document_json, transcript_text, media_asset_id, audio_url, image_url, video_url, model_answer_json, difficulty, is_prediction, prediction_month, is_active${sharedQuestionTable ? ', published_tracks' : ''})
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${sharedQuestionTable ? ', ?' : ''})
      ON DUPLICATE KEY UPDATE
        skill = VALUES(skill),
        task_slug = VALUES(task_slug),
        title = VALUES(title),
        prompt_text = VALUES(prompt_text),
+       prompt_document_json = VALUES(prompt_document_json),
        transcript_text = VALUES(transcript_text),
        media_asset_id = VALUES(media_asset_id),
        audio_url = VALUES(audio_url),
@@ -265,7 +285,8 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
       item.skill,
       item.taskSlug,
       item.title,
-      item.promptText || null,
+      promptText,
+      storedPromptDocument,
       item.transcriptText || null,
       item.mediaAssetId || null,
       item.audioUrl || null,
@@ -282,7 +303,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
 
   const [savedRows] = await run(
     `SELECT id, question_code AS questionCode, skill, task_slug AS taskSlug, title,
-            prompt_text AS promptText, transcript_text AS transcriptText,
+            prompt_text AS promptText, prompt_document_json AS promptDocument, transcript_text AS transcriptText,
             media_asset_id AS mediaAssetId, audio_url AS audioUrl, image_url AS imageUrl, video_url AS videoUrl,
             model_answer_json AS modelAnswer, difficulty, is_prediction AS isPrediction,
             prediction_month AS predictionMonth, is_active AS isActive, created_at AS createdAt${trackColumn}
@@ -295,6 +316,8 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
 
   const { publishedTracks, ...question } = saved;
   const changedQuestion = !previous || previous.difficulty !== question.difficulty ||
+    previous.promptText !== question.promptText || previous.promptDocument !== question.promptDocument ||
+    previous.transcriptText !== question.transcriptText ||
     previous.isActive !== question.isActive || previous.skill !== question.skill ||
     previous.taskSlug !== question.taskSlug || previous.publishedTracks !== publishedTracks ||
     previous.audioUrl !== question.audioUrl || previous.imageUrl !== question.imageUrl || previous.videoUrl !== question.videoUrl;
@@ -307,6 +330,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
     isPrediction: Boolean(question.isPrediction),
     isActive: Boolean(question.isActive),
     modelAnswer: parseJsonColumn(question.modelAnswer, null),
+    promptDocument: parseJsonColumn(question.promptDocument, null),
     changes,
   };
 }
