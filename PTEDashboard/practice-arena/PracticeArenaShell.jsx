@@ -42,7 +42,7 @@ import { fetchDynamicTaskQuestions, openPracticeQuestionUpdates } from './servic
 const DEFAULT_PREP_SECONDS = 34;
 const DEFAULT_AUDIO_PROMPT_PREP_SECONDS = 3;
 const DEFAULT_RECORD_SECONDS = 35;
-const SPEAKING_SAMPLE_TASKS = new Set(['retell-lecture', 'summarize-group-discussion', 'respond-to-a-situation']);
+const SPEAKING_SAMPLE_TASKS = new Set(['describe-image', 'retell-lecture', 'summarize-group-discussion', 'respond-to-a-situation']);
 
 const RECORD_SECONDS_BY_TASK = {
   'read-aloud': 35,
@@ -84,6 +84,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
   const isInitialHydrating = hydratedTaskKey !== taskKey;
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
+  const isDescribeImage = taskMeta.slug === 'describe-image';
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
@@ -151,7 +152,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const activeQuestion =
     questions.find((q) => q.id === selectedQuestion?.id) || questions[0] || null;
   const speakingSampleKey = hasSpeakingSample && activeQuestion
-    ? JSON.stringify([taskKey, activeQuestion.id, activeQuestion.contentSnippet, activeQuestion.transcriptText])
+    ? JSON.stringify([
+      taskKey,
+      activeQuestion.id,
+      activeQuestion.contentSnippet,
+      activeQuestion.transcriptText,
+      isDescribeImage ? activeQuestion.imageUrl : undefined,
+    ])
     : undefined;
   const questionVideoUrl = taskMeta.hasOptionalQuestionVisuals ? activeQuestion?.videoUrl : '';
   const questionVideoKey = questionVideoUrl ? `${activeQuestion.id}:${attemptNumber}:${questionVideoUrl}` : null;
@@ -647,7 +654,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const canShowAnswer =
     taskMeta.hasAudioPrompt ||
-    taskMeta.hasImagePrompt ||
     taskMeta.hasDropdownBlanks ||
     Boolean(taskMeta.dragDropWordBank) ||
     Boolean(taskMeta.highlightIncorrectWords) ||
@@ -776,6 +782,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
         <QuestionFooterControls
           key={speakingSampleKey}
+          isDescribeImage={isDescribeImage}
           difficultyVote={difficultyVote}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
@@ -790,7 +797,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
                 : ''
           }
           canShowAnswer={canShowAnswer && !hasSpeakingSample}
-          script={hasSpeakingSample && !isSituation ? resolveQuestionScript(activeQuestion) : undefined}
+          script={hasSpeakingSample && !isSituation && !isDescribeImage ? resolveQuestionScript(activeQuestion) : undefined}
           answerQuestionText={isShortAnswer
             ? activeQuestion.contentSnippet || activeQuestion.transcriptText || ''
             : ''}
@@ -809,7 +816,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           showAnswer={showAnswer}
           onSubmit={handleSubmitAttempt}
           onRedo={() => resetInputsForNewQuestion(null)}
-          onOpenTranslate={() => setTranslateOpen(true)}
+          onOpenTranslate={isDescribeImage ? undefined : () => setTranslateOpen(true)}
           onToggleAnswer={() => setShowAnswer((prev) => !prev)}
           onLoadSampleResponse={hasSpeakingSample ? () => fetchSpeakingSampleResponse({
             track: isCoreMode ? 'core' : 'academic',

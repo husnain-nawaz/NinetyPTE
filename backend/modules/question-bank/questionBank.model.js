@@ -107,6 +107,7 @@ export async function findActivePracticeSpeakingQuestion({ track, taskSlug, ques
     .select('q.question_code', 'questionCode')
     .addSelect('q.prompt_text', 'promptText')
     .addSelect('q.transcript_text', 'transcriptText')
+    .addSelect('q.image_url', 'imageUrl')
     .addSelect('q.model_answer_json', 'modelAnswer')
     .from('questions', 'q')
     .where('q.is_active = 1')

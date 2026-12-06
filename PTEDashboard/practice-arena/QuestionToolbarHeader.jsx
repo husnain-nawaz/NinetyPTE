@@ -140,15 +140,17 @@ export default function QuestionToolbarHeader({
             <span className="text-[10px] font-extrabold">{noiseEnabled ? 'On' : 'Off'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenDictionary}
-            title="Open word dictionary"
-            aria-label="Open word dictionary"
-            className="w-7 h-7 rounded-lg border border-white/60 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
-          >
-            <Type className="w-3.5 h-3.5" />
-          </button>
+          {taskMeta.slug !== 'describe-image' && (
+            <button
+              type="button"
+              onClick={onOpenDictionary}
+              title="Open word dictionary"
+              aria-label="Open word dictionary"
+              className="w-7 h-7 rounded-lg border border-white/60 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
+            >
+              <Type className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <button
             type="button"

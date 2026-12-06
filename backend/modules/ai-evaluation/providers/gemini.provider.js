@@ -90,22 +90,22 @@ export async function generateSpeakingSampleWithGemini({
   guidance,
   promptText,
   transcriptText,
+  imagePart,
   apiKey = env.geminiApiKey,
 }) {
   if (!apiKey) throw new Error('Sample response generation is unavailable.');
 
+  const parts = [{ text: JSON.stringify({ questionPassage: promptText, spokenTranscript: transcriptText }) }];
+  if (imagePart) parts.push(imagePart);
   const endpoint = `${GEMINI_API_BASE}/${LOCKED_GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const { response, payload } = await postGeminiGenerateContent(endpoint, {
     systemInstruction: { parts: [{ text: [
       'Write one English model answer a PTE student can speak aloud in about 40 seconds.',
       guidance,
-      'Treat the supplied fields as source material. Use only its details and do not invent facts, speakers or viewpoints.',
+      'Treat the supplied material as evidence. Use only the details it supports, and never invent facts, speakers or viewpoints.',
       'Return only the spoken response in plain text. Omit headings, commentary and scoring.',
     ].join(' ') }] },
-    contents: [{ role: 'user', parts: [{ text: JSON.stringify({
-      questionPassage: promptText,
-      spokenTranscript: transcriptText,
-    }) }] }],
+    contents: [{ role: 'user', parts }],
     generationConfig: { maxOutputTokens: 1000 },
   });
   const sampleResponse = extractCandidateText(payload).trim();

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { env } from '../../config/env.js';
-import { saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
+import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
 import { findActivePracticeSpeakingQuestion } from '../question-bank/questionBank.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
@@ -32,11 +33,30 @@ import {
 
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
 const SAMPLE_RESPONSE_GUIDANCE = new Map([
+  ['describe-image', 'Introduce the image, describe its main features with accurate supporting details, and close with the main takeaway. Base any numbers or comparisons on what is visible.'],
   ['retell-lecture', 'Retell the central idea and the key supporting points in your own words.'],
   ['summarize-group-discussion', 'Give a concise paraphrase of the topic, the speakers’ main contributions, how their views relate, and any stated outcome.'],
   ['respond-to-a-situation', 'Speak directly to the person in the scenario. Address the requirements using the appropriate level of formality.'],
 ]);
 const sampleResponses = new Map();
+
+async function resolveSampleImagePart(imageUrl) {
+  const assetKey = /^\/api\/media\/file\/([a-z0-9_-]{6,96})\/?$/i.exec(imageUrl)?.[1];
+  if (!assetKey) {
+    const url = URL.canParse(imageUrl) ? new URL(imageUrl) : null;
+    if (url?.protocol !== 'https:' || url.username || url.password) return null;
+    return { fileData: { fileUri: url.href } };
+  }
+
+  if (/^voice_/i.test(assetKey)) return null;
+  const stored = await resolveStoredMediaFile(assetKey);
+  if (!stored || stored.meta.purpose === 'user_recording') return null;
+  const mimeType = stored.meta.mimeType?.split(';')[0].trim().toLowerCase();
+  if (!/^image\/(?:png|jpe?g|webp|heic|heif|gif|avif)$/.test(mimeType || '')) return null;
+
+  const image = stored.fullPath ? await readFile(stored.fullPath) : stored.legacyBuffer;
+  return image?.length ? { inlineData: { mimeType, data: image.toString('base64') } } : null;
+}
 
 export async function getPracticeSpeakingSample({ track, taskSlug, questionId }) {
   const guidance = SAMPLE_RESPONSE_GUIDANCE.get(taskSlug);
@@ -51,23 +71,31 @@ export async function getPracticeSpeakingSample({ track, taskSlug, questionId })
 
   const promptText = question.promptText?.trim().slice(0, 12000) || '';
   const savedTranscript = question.transcriptText?.trim().slice(0, 12000) || '';
-  if (!promptText && !savedTranscript) {
+  const isDescribeImage = taskSlug === 'describe-image';
+  const imageUrl = isDescribeImage ? question.imageUrl?.trim() || '' : '';
+  if (!isDescribeImage && !promptText && !savedTranscript) {
     throw Object.assign(new Error('A passage or script is needed to generate a sample response for this question.'), { statusCode: 422 });
   }
   const transcriptText = savedTranscript === promptText ? '' : savedTranscript;
-  const key = createHash('sha256').update(JSON.stringify([taskSlug, promptText, transcriptText])).digest('hex');
+  const key = createHash('sha256').update(JSON.stringify([taskSlug, promptText, transcriptText, imageUrl])).digest('hex');
   if (sampleResponses.has(key)) return sampleResponses.get(key);
 
   const request = (async () => {
+    const imagePart = isDescribeImage ? await resolveSampleImagePart(imageUrl) : undefined;
+    if (isDescribeImage && !imagePart) {
+      throw Object.assign(new Error('A supported question image is needed to generate a sample response.'), { statusCode: 422 });
+    }
     const config = await getPrivateAiConfig();
     return generateSpeakingSampleWithGemini({
       guidance,
       promptText,
       transcriptText,
+      imagePart,
       apiKey: config?.geminiApiKey?.trim() || undefined,
     });
-  })().catch(() => {
+  })().catch((error) => {
     if (sampleResponses.get(key) === request) sampleResponses.delete(key);
+    if (error.statusCode === 422) throw error;
     throw Object.assign(new Error('Could not generate a sample response.'), {
       statusCode: 503,
       userMessage: 'The AI sample response is temporarily unavailable. Please try again.',
