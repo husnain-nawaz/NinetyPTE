@@ -138,6 +138,7 @@ function SpeakingQuestionDetails({ audioUrl, imageUrl, videoUrl, script, title }
     <div className="space-y-4">
       {audioUrl && (
         <AudioWaveformPlayer
+          smoothReviewProgress
           compact
           audioUrl={audioUrl}
           audioLabel="question audio"
@@ -320,7 +321,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                     <div className="space-y-4">
                       {row.questionText && <p>{pronounceableWords(row.questionText)}</p>}
                       {row.questionAudioUrl && (
-                        <AudioWaveformPlayer compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />
+                        <AudioWaveformPlayer smoothReviewProgress compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />
                       )}
                     </div>
                   )}
@@ -328,6 +329,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
               )}
 
               <AudioWaveformPlayer
+                smoothReviewProgress
                 taskCode={taskMeta.code}
                 audioLabel={questionMedia || row.questionAudioUrl ? 'your recording' : 'recording'}
                 audioUrl={row.audioUrl || (row.audioBase64
@@ -443,6 +445,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
                 {row.audioDuration && (
                   <div className="mb-3">
                     <AudioWaveformPlayer
+                      smoothReviewProgress
                       durationLabel={row.audioDuration}
                       audioUrl={resolveQuestionPromptAudioUrl({
                         id: row.qid || row.id,
@@ -594,6 +597,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose }) {
 
               <CollapsibleTealSection title="Question" defaultOpen>
                 <AudioWaveformPlayer
+                  smoothReviewProgress
                   durationLabel={row.audioDuration}
                   audioUrl={resolveQuestionPromptAudioUrl({
                     id: row.qid || row.id,

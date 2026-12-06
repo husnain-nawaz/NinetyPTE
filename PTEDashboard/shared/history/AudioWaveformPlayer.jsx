@@ -71,6 +71,7 @@ export default function AudioWaveformPlayer({
   speechText = '',
   seedKey = '',
   compact = false,
+  smoothReviewProgress = false,
 }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState('1.0');
@@ -95,6 +96,7 @@ export default function AudioWaveformPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const positionRef = useRef(0);
+  const reviewClock = useRef(null);
   const progressRef = useRef(null);
   const compactSeekRef = useRef(null);
   const waitingToPlayRef = useRef(false);
@@ -141,6 +143,7 @@ export default function AudioWaveformPlayer({
     waitingToPlayRef.current = false;
     scrubRef.current = null;
     setSeekSource('');
+    reviewClock.current = null;
     positionRef.current = 0;
     progressRef.current?.(0);
     setCurrentTime(0);
@@ -206,8 +209,25 @@ export default function AudioWaveformPlayer({
   const syncPlayhead = useCallback(audio => {
     if (scrubRef.current) return;
     const moving = !audio.paused && !audio.seeking && audio.readyState >= 2;
-    displayPosition(audio.ended && !compact ? 0 : audio.currentTime, moving ? (audio.playbackRate || 1) : 0);
-  }, [compact, displayPosition]);
+    const rate = audio.playbackRate || 1;
+    let seconds = audio.currentTime;
+    if (smoothReviewProgress && moving && audio.readyState >= 3) {
+      // Some saved media report the same timestamp for several display frames.
+      // Advance the display between readings without seeking the audio element.
+      const now = performance.now();
+      const last = reviewClock.current;
+      if (last && last.rate === rate && seconds >= last.mediaTime) {
+        const predicted = last.displayTime + (now - last.frameTime) * rate / 1000;
+        if (Math.abs(predicted - seconds) < 0.3) {
+          seconds = Math.min(predicted, seconds + 0.15 * rate);
+        }
+      }
+      reviewClock.current = { frameTime: now, displayTime: seconds, mediaTime: audio.currentTime, rate };
+    } else {
+      reviewClock.current = null;
+    }
+    displayPosition(audio.ended && !compact ? 0 : seconds, moving ? rate : 0);
+  }, [compact, displayPosition, smoothReviewProgress]);
 
   const timedSeconds = timedPlayback?.seconds;
   const timedPlaying = timedPlayback?.playing;
@@ -474,7 +494,10 @@ export default function AudioWaveformPlayer({
           }}
           onPlaying={event => syncPlayhead(event.currentTarget)}
           onWaiting={event => !scrubRef.current && displayPosition(event.currentTarget.currentTime)}
-          onSeeking={event => !scrubRef.current && displayPosition(event.currentTarget.currentTime)}
+          onSeeking={event => {
+            reviewClock.current = null;
+            if (!scrubRef.current) displayPosition(event.currentTarget.currentTime);
+          }}
           onSeeked={event => syncPlayhead(event.currentTarget)}
           onRateChange={event => syncPlayhead(event.currentTarget)}
           preload="auto"
@@ -486,6 +509,7 @@ export default function AudioWaveformPlayer({
             onPlayingChange?.(true);
           }}
           onPause={event => {
+            reviewClock.current = null;
             onPlayingChange?.(false);
             const audio = event.currentTarget;
             if (!scrubRef.current) displayPosition(audio.ended && !compact ? 0 : audio.currentTime);
