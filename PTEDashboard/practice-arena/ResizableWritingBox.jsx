@@ -1,0 +1,89 @@
+import { useEffect, useRef, useState } from 'react';
+import { Menu } from 'lucide-react';
+
+const MAX_HEIGHT = 960;
+const KEYBOARD_STEP = 24;
+
+export default function ResizableWritingBox({
+  children,
+  className,
+  fieldId,
+  label,
+  minHeight,
+  initialMaxHeight,
+  disabled,
+}) {
+  const boxRef = useRef(null);
+  const dragRef = useRef(null);
+  const [height, setHeight] = useState();
+  const [measuredHeight, setMeasuredHeight] = useState(minHeight);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const observer = new ResizeObserver(() => setMeasuredHeight(box.offsetHeight));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+
+  const resize = (nextHeight) => {
+    setHeight(Math.min(MAX_HEIGHT, Math.max(minHeight, nextHeight)));
+  };
+
+  const startDrag = (event) => {
+    if (event.button !== 0 || dragRef.current) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { pointerId: event.pointerId, y: event.clientY, height: boxRef.current.offsetHeight };
+  };
+
+  const handleDrag = (event) => {
+    const drag = dragRef.current;
+    if (drag?.pointerId === event.pointerId) resize(drag.height + event.clientY - drag.y);
+  };
+
+  const endDrag = (event) => {
+    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+  };
+
+  const handleKeyDown = (event) => {
+    const currentHeight = boxRef.current.offsetHeight;
+    const keyHeights = {
+      ArrowDown: currentHeight + KEYBOARD_STEP,
+      ArrowUp: currentHeight - KEYBOARD_STEP,
+      Home: minHeight,
+      End: MAX_HEIGHT,
+    };
+    if (!Object.hasOwn(keyHeights, event.key)) return;
+    event.preventDefault();
+    resize(keyHeights[event.key]);
+  };
+
+  return (
+    <div
+      ref={boxRef}
+      className={`flex min-w-0 flex-col overflow-hidden ${className}`}
+      style={{ height, minHeight, maxHeight: height == null ? initialMaxHeight : MAX_HEIGHT }}
+    >
+      {children}
+      {!disabled && (
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-label={`Resize ${label}`}
+          aria-controls={fieldId}
+          aria-orientation="horizontal"
+          aria-valuemin={minHeight}
+          aria-valuemax={MAX_HEIGHT}
+          aria-valuenow={measuredHeight}
+          title={`Drag to resize ${label} or use the Up and Down arrow keys`}
+          onPointerDown={startDrag}
+          onPointerMove={handleDrag}
+          onLostPointerCapture={endDrag}
+          onKeyDown={handleKeyDown}
+          className="flex h-7 shrink-0 touch-none cursor-row-resize select-none items-center justify-center text-slate-500 hover:bg-teal-500/10 hover:text-teal-700 focus-visible:bg-teal-500/10 focus-visible:-outline-offset-2 focus-visible:outline-teal-600"
+        >
+          <Menu aria-hidden="true" className="size-5" strokeWidth={1.5} />
+        </div>
+      )}
+    </div>
+  );
+}
