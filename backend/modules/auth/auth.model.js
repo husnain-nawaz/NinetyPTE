@@ -138,6 +138,129 @@ export async function markUserLastLogin(userId) {
   await (await getUsers()).update({ id }, { lastLoginAt: () => 'CURRENT_TIMESTAMP' });
 }
 
+const VALID_USER_ROLES = new Set(['student', 'superadmin']);
+const VALID_AUTH_PROVIDERS = new Set(['local', 'google', 'both']);
+const ACTIVITY_WINDOW_HOURS = new Map([
+  ['24h', 24],
+  ['7d', 24 * 7],
+  ['30d', 24 * 30],
+]);
+const USER_SORT_OPTIONS = new Map([
+  ['recent_login', [['user.lastLoginAt', 'DESC'], ['user.id', 'DESC']]],
+  ['newest', [['user.createdAt', 'DESC'], ['user.id', 'DESC']]],
+  ['oldest', [['user.createdAt', 'ASC'], ['user.id', 'ASC']]],
+  ['name_asc', [['user.name', 'ASC'], ['user.id', 'ASC']]],
+]);
+
+/**
+ * Lists users for Super Admin with server-side search, role/provider/activity filters, sorting, and pagination.
+ */
+export async function listAdminUsers({
+  search = '',
+  role = 'all',
+  provider = 'all',
+  activity = 'logged_in',
+  sort = 'recent_login',
+  page = 1,
+  pageSize = 10,
+} = {}) {
+  await ensureUsersTable();
+  const users = await getUsers();
+
+  const safePageSize = Math.min(Math.max(Number(pageSize) || 10, 1), 50);
+  const requestedPage = Math.max(Number(page) || 1, 1);
+
+  const qb = users.createQueryBuilder('user').select([
+    'user.id',
+    'user.name',
+    'user.email',
+    'user.phoneCode',
+    'user.phone',
+    'user.avatarUrl',
+    'user.authProvider',
+    'user.role',
+    'user.emailVerified',
+    'user.lastLoginAt',
+    'user.createdAt',
+  ]);
+
+  const cleanSearch = String(search || '').trim().toLowerCase().slice(0, 120);
+  if (cleanSearch) {
+    qb.andWhere(
+      '(LOWER(user.name) LIKE :q OR LOWER(user.email) LIKE :q OR LOWER(COALESCE(user.phone, \'\')) LIKE :q)',
+      { q: `%${cleanSearch}%` }
+    );
+  }
+
+  if (VALID_USER_ROLES.has(role)) {
+    qb.andWhere('user.role = :role', { role });
+  }
+
+  if (VALID_AUTH_PROVIDERS.has(provider)) {
+    qb.andWhere('user.authProvider = :provider', { provider });
+  }
+
+  if (activity === 'logged_in') {
+    qb.andWhere('user.lastLoginAt IS NOT NULL');
+  } else if (ACTIVITY_WINDOW_HOURS.has(activity)) {
+    const cutoff = new Date(Date.now() - ACTIVITY_WINDOW_HOURS.get(activity) * 3600 * 1000);
+    qb.andWhere('user.lastLoginAt >= :cutoff', { cutoff });
+  }
+
+  const orderPairs = USER_SORT_OPTIONS.get(sort) || USER_SORT_OPTIONS.get('recent_login');
+  orderPairs.forEach(([col, dir], idx) => {
+    if (idx === 0) qb.orderBy(col, dir);
+    else qb.addOrderBy(col, dir);
+  });
+
+  const total = await qb.getCount();
+  const totalPages = Math.max(1, Math.ceil(total / safePageSize));
+  const safePage = Math.min(requestedPage, totalPages);
+
+  const rows = await qb
+    .offset((safePage - 1) * safePageSize)
+    .limit(safePageSize)
+    .getMany();
+
+  const source = await getDataSource('auth');
+  const [summaryRow] = await source.query(
+    `SELECT
+       COUNT(*) AS totalUsers,
+       SUM(last_login_at IS NOT NULL) AS loggedInUsers,
+       SUM(last_login_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)) AS activeLast24h,
+       SUM(role = 'student') AS students,
+       SUM(role = 'superadmin') AS admins
+     FROM users`
+  );
+
+  return {
+    items: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      phoneCode: row.phoneCode || '+92',
+      phone: row.phone || '',
+      avatarUrl: row.avatarUrl || null,
+      authProvider: row.authProvider || 'local',
+      role: row.role || 'student',
+      emailVerified: Boolean(row.emailVerified),
+      lastLoginAt: row.lastLoginAt || null,
+      createdAt: row.createdAt || null,
+    })),
+    total,
+    page: safePage,
+    pageSize: safePageSize,
+    totalPages,
+    summary: {
+      totalUsers: Number(summaryRow?.totalUsers || 0),
+      loggedInUsers: Number(summaryRow?.loggedInUsers || 0),
+      activeLast24h: Number(summaryRow?.activeLast24h || 0),
+      students: Number(summaryRow?.students || 0),
+      admins: Number(summaryRow?.admins || 0),
+    },
+  };
+}
+
 export async function createPasswordResetRequest(userId) {
   const source = await getDataSource('auth');
   const resetToken = crypto.randomBytes(32).toString('hex');

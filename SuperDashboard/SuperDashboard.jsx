@@ -8,6 +8,7 @@ import MediaLibrary from './components/MediaLibrary';
 import QuestionBankManager from './components/QuestionBankManager';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
 import SuperOverviewPanel from './components/SuperOverviewPanel';
+import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import { PRACTICE_SKILL_GROUPS } from './data/practiceTasksMeta';
 import { fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
 
@@ -26,7 +27,7 @@ export default function SuperDashboard() {
   const requestedView = searchParams.get('view');
   const validTask = PRACTICE_SKILL_GROUPS.some((group) => group.skill === selectedSkill &&
     group.tasks.some((task) => task.slug === selectedTaskSlug));
-  const activeView = requestedView === 'library' || requestedView === 'ai-scoring' ||
+  const activeView = requestedView === 'users' || requestedView === 'library' || requestedView === 'ai-scoring' ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [summaryCounts, setSummaryCounts] = useState({ academic: [], core: [] });
@@ -150,6 +151,7 @@ export default function SuperDashboard() {
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
           onSelectOverview={() => setActiveView('overview')}
+          onSelectUsers={() => setActiveView('users')}
           onSelectAiScoring={() => setActiveView('ai-scoring')}
           onSelectLibrary={() => setActiveView('library')}
           onSelectTask={handleSelectTask}
@@ -166,6 +168,8 @@ export default function SuperDashboard() {
                 onSelectAiScoring={() => setActiveView('ai-scoring')}
               />
             )}
+
+            {activeView === 'users' && <UsersDirectoryPanel darkMode={darkMode} />}
 
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}
 

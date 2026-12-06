@@ -1,6 +1,6 @@
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { ensureUsersTable, findUserByEmailWithSecret, createLocalUser, upsertGoogleUser, markUserLastLogin, createPasswordResetRequest, sanitizePublicUser } from './auth.model.js';
+import { ensureUsersTable, findUserByEmailWithSecret, createLocalUser, upsertGoogleUser, markUserLastLogin, createPasswordResetRequest, listAdminUsers, sanitizePublicUser } from './auth.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import { writeAuthSecurityLog } from '../logs/logs.model.js';
 import {
@@ -215,6 +215,23 @@ export const googleDirectAuth = asyncHandler(async (req, res) => {
  */
 export const getCurrentUser = asyncHandler(async (req, res) => {
   return sendSuccess(res, { user: req.user }, 'Authenticated user loaded');
+});
+
+/**
+ * GET /api/auth/users — lists logged-in/registered accounts with search, filters, and pagination for Super Admin.
+ */
+export const listRegisteredUsers = asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  const data = await listAdminUsers({
+    search: typeof req.query.search === 'string' ? req.query.search : '',
+    role: typeof req.query.role === 'string' ? req.query.role : 'all',
+    provider: typeof req.query.provider === 'string' ? req.query.provider : 'all',
+    activity: typeof req.query.activity === 'string' ? req.query.activity : 'logged_in',
+    sort: typeof req.query.sort === 'string' ? req.query.sort : 'recent_login',
+    page: req.query.page,
+    pageSize: req.query.pageSize,
+  });
+  return sendSuccess(res, data, 'Loaded users directory');
 });
 
 /**

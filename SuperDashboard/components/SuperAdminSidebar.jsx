@@ -11,6 +11,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
+  Users,
   X,
 } from 'lucide-react';
 import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
@@ -36,6 +37,7 @@ export default function SuperAdminSidebar({
   mobileOpen = false,
   onCloseMobile,
   onSelectOverview,
+  onSelectUsers,
   onSelectAiScoring,
   onSelectLibrary,
   onSelectTask,
@@ -65,6 +67,7 @@ export default function SuperAdminSidebar({
 
   const mainLinks = [
     { view: 'overview', label: 'Overview', Icon: LayoutDashboard, select: onSelectOverview },
+    { view: 'users', label: 'Users', Icon: Users, select: onSelectUsers },
     { view: 'library', label: 'Library', Icon: Library, select: onSelectLibrary },
     { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu, select: onSelectAiScoring },
   ];

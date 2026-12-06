@@ -58,6 +58,14 @@ export function fetchMediaLibrary({ signal, ...filters }) {
   return apiRequest(`/api/media/library?${params}`, { signal });
 }
 
+export function fetchAdminUsers({ signal, ...filters } = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value != null && value !== '') params.set(key, String(value));
+  }
+  return apiRequest(`/api/auth/users?${params.toString()}`, { signal });
+}
+
 const MIME_BY_EXTENSION = new Map(Object.entries({
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
   svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', mp3: 'audio/mpeg', wav: 'audio/wav',
