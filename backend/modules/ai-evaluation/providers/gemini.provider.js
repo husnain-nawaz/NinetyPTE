@@ -4,6 +4,7 @@ const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models
 const LOCKED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 const RETRYABLE_UPSTREAM_STATUSES = new Set([500, 502, 503, 504]);
+const SCRIPTED_SPEAKING_TASKS = new Set(['read-aloud', 'repeat-sentence']);
 
 function normalizeInlineAudioMime(audioMimeType = '') {
   const base = String(audioMimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
@@ -13,9 +14,7 @@ function normalizeInlineAudioMime(audioMimeType = '') {
 function extractCandidateText(payload) {
   const parts = payload?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return '';
-  const nonThought = parts.filter((part) => !part?.thought && typeof part?.text === 'string').map((part) => part.text).join('');
-  if (nonThought.trim()) return nonThought;
-  return parts.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('');
+  return parts.filter((part) => !part?.thought && typeof part?.text === 'string').map((part) => part.text).join('');
 }
 
 async function postGeminiGenerateContent(endpoint, body, timeoutMs = 25000) {
@@ -90,22 +89,50 @@ function buildScoringPrompt({
 }) {
   const trackLabel = track === 'core' ? 'PTE Core' : 'PTE Academic';
   const isSpeaking = skill === 'speaking';
+  const isScripted = isSpeaking && SCRIPTED_SPEAKING_TASKS.has(taskSlug);
   const lines = [
     `You are an official ${trackLabel} examiner strictly scoring a "${taskTitle || taskSlug}" (${skill}) attempt on the 0-90 PTE scale.`,
-    'Return ONLY a compact JSON object with keys:',
+    'Return a compact score object with a feedback summary of at most two short sentences.',
     isSpeaking
-      ? 'overallScore (integer 0-90, MUST be 0 if silent/noise-only), contentScore (integer 0-90), pronunciationScore (integer 0-90), fluencyScore (integer 0-90), feedbackSummary (concise 1-2 sentence coaching tip), detectedTranscript (exact verbatim words spoken by the student WITHOUT correcting mistakes or auto-completing skipped words; "" if silent), wordScores (array aligned strictly in order for each word in the Task Prompt: { "w": "<prompt word>", "a": <0-100 pronunciation accuracy integer; 0 if omitted or wrong word spoken; 45-75 if mispronounced/hesitant; 80-98 if clear> }).'
-      : 'overallScore (integer 10-90), contentScore (integer 0-90), grammarScore (integer 0-90), spellingScore (integer 0-90), vocabularyScore (integer 0-90), feedbackSummary (concise 1-2 sentence coaching tip), detectedTranscript (null).',
+      ? 'Set the overall score to 0 for silent or noise-only recordings. Transcribe the words actually spoken without correcting them or filling in omissions. Use an empty transcript for silence.'
+      : 'Use an overall score from 10 to 90 and score grammar, spelling, vocabulary, and content separately.',
+    isScripted
+      ? 'Align up to 160 word scores to the reference passage in order. Each entry has the reference word w and a pronunciation accuracy a from 0 to 100. Use 0 for omissions.'
+      : '',
     '',
     promptText ? `Task Prompt:\n${promptText.slice(0, 1800)}` : '',
     transcriptText ? `Reference Script:\n${transcriptText.slice(0, 1200)}` : '',
     durationSeconds ? `Recorded Audio Duration: ${durationSeconds}s` : '',
     responseText ? `Student Written/Spoken Response:\n${responseText.slice(0, 3500)}` : '',
     isSpeaking
-      ? 'Score realistically according to standard official Pearson PTE Academic rubrics (balanced, neither overly harsh nor lenient): transcribe verbatim without guessing skipped words, reward clear pronunciation and natural rhythm on spoken portions, and deduct proportionally for skipped phrases, hesitations, or off-script words.'
+      ? 'Reward clear pronunciation and natural rhythm. For read-aloud and repeat-sentence, account for omissions and substitutions. For open speaking tasks, judge relevant ideas and fluency without requiring an exact script match.'
       : 'Score realistically according to standard PTE Writing rubrics: reward clear structure, relevance, grammar, and vocabulary; strong coherent responses receive 75-90 while off-topic/short ones receive 10-30.',
   ];
   return lines.filter(Boolean).join('\n');
+}
+
+function scoringSchema(isSpeaking, includeWordScores) {
+  const score = { type: 'integer', minimum: 0, maximum: 90 };
+  const properties = {
+    overallScore: score,
+    contentScore: score,
+    feedbackSummary: { type: 'string' },
+    ...(isSpeaking
+      ? { pronunciationScore: score, fluencyScore: score, detectedTranscript: { type: 'string' } }
+      : { grammarScore: score, spellingScore: score, vocabularyScore: score }),
+  };
+  if (includeWordScores) {
+    properties.wordScores = {
+      type: 'array',
+      maxItems: 160,
+      items: {
+        type: 'object',
+        properties: { w: { type: 'string' }, a: { type: 'integer', minimum: 0, maximum: 100 } },
+        required: ['w', 'a'],
+      },
+    };
+  }
+  return { type: 'object', properties, required: Object.keys(properties) };
 }
 
 function parseJsonResponse(rawText) {
@@ -202,19 +229,26 @@ export async function evaluateWithGemini({
     });
   }
 
+  const isSpeaking = skill === 'speaking';
+  const includeWordScores = isSpeaking && SCRIPTED_SPEAKING_TASKS.has(taskSlug);
   const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(LOCKED_GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
-  const { response, payload } = await postGeminiGenerateContent(
-    endpoint,
-    {
-      contents: [{ role: 'user', parts }],
-      generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: skill === 'speaking' ? 2400 : 400,
-        responseMimeType: 'application/json',
-      },
+  const requestScore = (maxOutputTokens) => postGeminiGenerateContent(endpoint, {
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      maxOutputTokens,
+      responseMimeType: 'application/json',
+      responseJsonSchema: scoringSchema(isSpeaking, includeWordScores),
     },
-    25000
-  );
+  });
+  const maxOutputTokens = includeWordScores ? 4200 : isSpeaking ? 1600 : 700;
+  let { response, payload } = await requestScore(maxOutputTokens);
+  let parsed = parseJsonResponse(extractCandidateText(payload));
+  const finishReason = payload?.candidates?.[0]?.finishReason;
+  if (response?.ok && !Number.isInteger(parsed?.overallScore) &&
+      !payload?.promptFeedback?.blockReason && (!finishReason || ['MAX_TOKENS', 'STOP'].includes(finishReason))) {
+    ({ response, payload } = await requestScore(maxOutputTokens * 2));
+    parsed = parseJsonResponse(extractCandidateText(payload));
+  }
 
   if (!response?.ok) {
     const apiMessage = payload?.error?.message || `Gemini API returned HTTP ${response?.status || 502}`;
@@ -231,17 +265,19 @@ export async function evaluateWithGemini({
     throw err;
   }
 
-  const textPart = extractCandidateText(payload);
-  const parsed = parseJsonResponse(textPart);
-  if (!parsed || typeof parsed !== 'object') {
-    console.error('[NinetyPTE Gemini] Unparseable evaluation payload:', textPart.slice(0, 300));
+  if (!Number.isInteger(parsed?.overallScore)) {
+    console.error('[NinetyPTE Gemini] Incomplete score response:', {
+      taskSlug,
+      responseId: payload?.responseId,
+      finishReason: payload?.candidates?.[0]?.finishReason,
+      blockReason: payload?.promptFeedback?.blockReason,
+    });
     const err = new Error('Unparseable AI evaluation payload.');
     err.statusCode = 502;
     err.userMessage = 'We could not finish scoring that attempt. Please try submitting again.';
     throw err;
   }
 
-  const isSpeaking = skill === 'speaking';
   const minScore = isSpeaking ? 0 : 10;
   return {
     overallScore: clampPteScore(parsed.overallScore, minScore, 90),
