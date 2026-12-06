@@ -34,9 +34,11 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
     if (!panel || !boardRef.current?.contains(panel)) return null;
     const panelName = panel.dataset.reorderPanel;
     if (panelName === 'source') return { panel: panelName };
+    const gap = element.closest('[data-drop-gap]');
+    if (gap) return { panel: panelName, id: gap.dataset.anchor || undefined, after: gap.dataset.after === 'true' };
     const row = element.closest('[data-reorder-card]');
     if (!row) {
-      const nextRow = [...panel.querySelectorAll('[data-reorder-card]')].find((card) => card.getBoundingClientRect().top > y);
+      const nextRow = [...panel.querySelectorAll('[data-reorder-card]')].find((card) => card.dataset.reorderCard !== pointer.current?.id && card.getBoundingClientRect().top > y);
       return { panel: panelName, id: nextRow?.dataset.reorderCard, after: false };
     }
     const rect = row.getBoundingClientRect();
@@ -90,7 +92,7 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
     event.currentTarget.setPointerCapture(event.pointerId);
     pointer.current = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY,
       startX: event.clientX, startY: event.clientY, offsetX: event.clientX - rect.left,
-      offsetY: event.clientY - rect.top, width: rect.width, height: rect.height, active: false };
+      offsetY: event.clientY - rect.top, panelHeight: event.currentTarget.closest('[data-reorder-panel]').offsetHeight, width: rect.width, height: rect.height, active: false };
   };
 
   const trackPointer = (event) => {
@@ -130,28 +132,30 @@ export default function ReorderParagraphBoards({ attempt, onChangeTarget, showAn
   const renderPanel = (panel, ids) => {
     const isTarget = panel === 'target';
     const title = isTarget ? 'Target' : 'Source';
-    const highlighted = isTarget && placement?.panel === panel;
+    const showGap = isTarget && placement?.panel === panel && draggedId && pointer.current;
+    const anchorIndex = ids.indexOf(placement?.id);
+    const gapOrder = anchorIndex < 0 ? ids.length * 2 : anchorIndex * 2 + (placement?.after ? 1 : -1);
     return (
       <section aria-label={title} data-reorder-panel={panel}
-        className={`min-w-0 overflow-hidden ${surfaceClass}`}>
-        <h3 className="bg-practice-accent px-4 py-2.5 text-center font-bold text-white">{title}</h3>
-        <div className={`relative flex flex-col min-h-28 space-y-2.5 p-3 sm:min-h-40 ${placement?.panel === panel ? 'bg-teal-100/50 dark:bg-teal-950/40' : ''}`}>
-          {highlighted && !placement.id && <span aria-hidden="true" className="ro-end-marker" />}
+        style={draggedId ? { minHeight: pointer.current?.panelHeight } : undefined}
+        className={`ro-panel min-w-0 overflow-hidden ${surfaceClass}`}>
+        <h3 className="bg-practice-accent px-4 py-3 text-center font-semibold text-slate-950">{title}</h3>
+        <div className="relative flex min-h-28 flex-col gap-2.5 p-3 sm:min-h-40">
+          {showGap && <div aria-hidden="true" data-drop-gap="" data-anchor={placement.id} data-after={String(Boolean(placement.after))}
+            style={{ order: gapOrder, height: pointer.current.height }} />}
           {ids.length === 0 && <p className="sr-only">
             {isTarget ? 'Drop paragraphs here' : 'All paragraphs are in Target'}
           </p>}
           {ids.map((id, index) => {
             const card = cards.get(id);
-            const dropHere = highlighted && placement?.id === id && draggedId !== id;
             return (
-              <div key={id} data-reorder-card={id}
+              <div key={id} data-reorder-card={id} style={{ order: index * 2 }}
                 onPointerDown={(event) => startDrag(event, id)}
                 onPointerMove={trackPointer}
                 onPointerUp={(event) => finishDrag(event, true)}
                 onPointerCancel={(event) => finishDrag(event, false)}
                 onLostPointerCapture={(event) => finishDrag(event, false)}
-                className={`relative touch-none select-none ${cardClass} ${showAnswer ? '' : 'cursor-grab active:cursor-grabbing'} ${draggedId === id ? 'opacity-45' : ''}`}>
-                {dropHere && <span aria-hidden="true" className={`pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-teal-600 ${placement.after ? '-bottom-1.5' : '-top-1.5'}`} />}
+                className={`relative touch-none select-none ${cardClass} ${showAnswer ? '' : 'cursor-grab active:cursor-grabbing'} ${draggedId === id ? 'ro-lifted' : ''}`}>
                 <div className={labelClass}>
                   <span>{card.label}</span>
                 </div>

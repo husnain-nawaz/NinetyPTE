@@ -1,8 +1,8 @@
 .ro-boards {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 9% minmax(0, 1fr);
   align-items: stretch;
-  gap: .75rem;
+
 }
 
 .ro-drag-preview {
@@ -13,7 +13,15 @@
   will-change: transform;
 }
 
-.ro-end-marker { order: 1; height: 3px; margin-top: 6px; border-radius: 2px; background: var(--color-practice-accent); }
+.ro-boards .ro-panel, .ro-boards [data-reorder-card], .ro-drag-preview {
+  border-color: var(--color-practice-accent);
+}
+
+.ro-boards .ro-lifted {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
 
 .ro-card-actions {
   position: absolute;
@@ -27,7 +35,7 @@
 [data-reorder-card]:hover .ro-card-actions,
 [data-reorder-card]:focus-within .ro-card-actions { opacity: 1; pointer-events: auto; }
 
-.ro-direction { display: flex; align-items: center; justify-content: center; color: var(--color-practice-accent); }
+.ro-direction { display: flex; align-items: center; justify-content: center; color: var(--color-green-500); }
 .ro-direction i { width: clamp(10px, 1vw, 16px); aspect-ratio: 1; border: solid currentColor; border-width: 5px 5px 0 0; transform: rotate(45deg); }
 .ro-direction i:first-child, .ro-direction i:last-child { opacity: .5; }
 
