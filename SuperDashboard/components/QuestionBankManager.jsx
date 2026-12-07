@@ -17,6 +17,11 @@ import {
   tokenizeHiwPassage,
 } from '../../backend/modules/question-bank/highlightIncorrect.js';
 import {
+  isWriteFromDictationTask,
+  readWriteFromDictationQuestion,
+  writeFromDictationQuestionError,
+} from '../../backend/modules/question-bank/writeFromDictation.js';
+import {
   getListeningChoiceStem,
   isHighlightCorrectSummary,
   isListeningChoiceWithStem,
@@ -331,17 +336,20 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const dragDropAnswers = isDragDrop ? blankIds.map((id) => form.dragDropAnswers[id]?.trim() || '') : [];
   const typedBlankAnswers = isTypedBlanks ? blankIds.map((id) => form.dragDropAnswers[id]?.trim() || '') : [];
   const isHighlightIncorrect = isHighlightIncorrectTask(skill, taskSlug) || taskMeta.editorMode === 'highlight-incorrect';
+  const isWfd = isWriteFromDictationTask(skill, taskSlug);
   const hiwTokens = isHighlightIncorrect ? tokenizeHiwPassage(form.promptText) : [];
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
   const audioScript = isSituation
     ? form.promptText
     : form.transcriptText ||
-      (isTypedBlanks
-        ? buildTypedBlanksTranscript(form.promptText, typedBlankAnswers)
-        : isHighlightIncorrect
-          ? buildHiwSpokenTranscript(hiwTokens, form.hiwTargets)
-          : form.promptText);
+      (isWfd
+        ? ''
+        : isTypedBlanks
+          ? buildTypedBlanksTranscript(form.promptText, typedBlankAnswers)
+          : isHighlightIncorrect
+            ? buildHiwSpokenTranscript(hiwTokens, form.hiwTargets)
+            : form.promptText);
   const parsedShortAnswers = useMemo(() => parseShortAnswersList(form.shortAnswersText), [form.shortAnswersText]);
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
@@ -511,6 +519,12 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           ? voiceMeta
           : null;
     }
+    if (isWfd) {
+      const sentence = form.transcriptText.trim();
+      return sentence || Object.keys(voiceMeta).length
+        ? { ...voiceMeta, ...(sentence && { referenceSentence: sentence }) }
+        : null;
+    }
     if (isWriteEssay || form.sampleAnswer.trim() || Object.keys(voiceMeta).length) {
       return {
         ...voiceMeta,
@@ -624,6 +638,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         return;
       }
     }
+    if (isWfd) {
+      const issue = writeFromDictationQuestionError({ sentence: form.transcriptText });
+      if (issue) {
+        setErrorMessage(issue);
+        return;
+      }
+    }
 
     setSaving(true);
     try {
@@ -651,8 +672,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         skill,
         taskSlug,
         title: form.title.trim() || getEssayTitleFromQuestion(promptText),
-        promptText: hasRichAudioTranscript ? null : promptText ? (isWriteEssay ? promptText : form.promptText) : null,
-        promptDocument: hasRichAudioTranscript ? null : promptText ? form.promptDocument : null,
+        promptText: hasRichAudioTranscript ? null : isWfd ? (form.transcriptText.trim() || null) : promptText ? (isWriteEssay ? promptText : form.promptText) : null,
+        promptDocument: hasRichAudioTranscript || isWfd ? null : promptText ? form.promptDocument : null,
         transcriptText: isSituation
           ? form.promptText
           : (form.transcriptText.trim() ||
@@ -705,6 +726,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       dragDrop?.answers ?? typedBlanks?.answers ?? ma.answers ?? ma.typedBlanksAnswers ?? [];
     const extrasList = dragDrop ? dragDrop.choices.filter((word) => !dragDrop.answers.includes(word)) : [];
     const hiwParsed = isHighlightIncorrect ? readHighlightIncorrectQuestion(item.promptText || '', ma) : null;
+    const wfdParsed = isWfd ? readWriteFromDictationQuestion(item) : null;
     setForm({
       ...createEmptyFormState(),
       questionCode: item.questionCode || '',
@@ -717,15 +739,17 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       predictionMonth: item.predictionMonth || 'Dec 2026',
       promptText: isWriteEssay
         ? essayQuestion
-        : hasRichAudioTranscript
+        : hasRichAudioTranscript || isWfd
           ? ''
           : markedPassage ?? (item.promptText || (isSituation ? item.transcriptText : '') || ''),
-      promptDocument: hasRichAudioTranscript || (markedPassage != null && markedPassage !== item.promptText)
+      promptDocument: hasRichAudioTranscript || isWfd || (markedPassage != null && markedPassage !== item.promptText)
         ? null
         : item.promptDocument || null,
       dropdownDrafts: Object.fromEntries((dropdown?.blanks || []).map(({ id, options, answer }) => [id, { choices: options.join('\n'), answer }])),
       dragDropAnswers: Object.fromEntries(blankMarkerIds.map((id, index) => [id, answersList[index] || ''])),
-      transcriptText: item.transcriptText || (hasRichAudioTranscript && (!listeningChoiceWithStem || (ma.stem && item.promptText !== ma.stem)) ? item.promptText || '' : ''),
+      transcriptText: isWfd
+        ? wfdParsed?.sentence || ''
+        : item.transcriptText || (hasRichAudioTranscript && (!listeningChoiceWithStem || (ma.stem && item.promptText !== ma.stem)) ? item.promptText || '' : ''),
       transcriptDocument: ma.transcriptDocument || (hasRichAudioTranscript && !item.transcriptText && (!listeningChoiceWithStem || (ma.stem && item.promptText !== ma.stem)) ? item.promptDocument || null : null),
       audioUrl: item.audioUrl || '',
       audioMode: !listeningMultipleChoice && ma.voiceAgent ? 'ai-agent' : 'upload',
@@ -967,7 +991,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         </div>
 
         {!isReorder && <div className="space-y-4">
-          {!isWriteEssay && !hasRichAudioTranscript && <div>
+          {!isWriteEssay && !hasRichAudioTranscript && !isWfd && <div>
             <label id="qb-question-passage-label" className={labelClass}>
               {readingChoice || isDragDrop ? 'Reading Passage *' : isTypedBlanks ? 'Passage with Blanks *' : isHighlightIncorrect ? 'Transcription Passage Shown to Student *' : isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
             </label>
@@ -1042,12 +1066,14 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             <label className={labelClass}>
               {isShortAnswer
                 ? 'Spoken Question / Audio Script (used by AI Voice Agent & Question line under Answer)'
-                : taskMeta.supportsAudio
-                  ? 'Spoken Transcript / Audio Script (used by AI & Show Answer)'
-                  : 'Reference / Model Answer Notes (used by AI Scorer)'}
+                : isWfd
+                  ? 'Dictation Sentence * (used for AI Voice Agent, Answer reveal, AI Score, T & Translate)'
+                  : taskMeta.supportsAudio
+                    ? 'Spoken Transcript / Audio Script (used by AI & Show Answer)'
+                    : 'Reference / Model Answer Notes (used by AI Scorer)'}
             </label>
             <textarea
-              rows={4}
+              rows={isWfd ? 3 : 4}
               value={taskMeta.supportsAudio ? form.transcriptText : form.sampleAnswer}
               onChange={(e) =>
                 setForm((prev) =>
@@ -1059,7 +1085,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               placeholder={
                 isShortAnswer
                   ? 'e.g. What do people usually use to hold food while eating that has prongs?'
-                  : isTypedBlanks
+                  : isWfd
+                    ? 'e.g. Teachers should establish clear rules before classes begin.'
+                    : isTypedBlanks
                     ? 'Optional: exact spoken transcript (auto-filled from passage + blank answers if left blank)'
                     : isHighlightIncorrect
                       ? 'Optional: spoken audio transcript (auto-built from passage + spoken replacements below if left blank)'

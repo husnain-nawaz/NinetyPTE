@@ -6,6 +6,7 @@ import {
   splitHiwToken,
 } from '../../question-bank/highlightIncorrect.js';
 import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../question-bank/reorderParagraphs.js';
+import { analyzeDictationResponse } from '../../question-bank/writeFromDictation.js';
 
 function normalizeWord(word = '') {
   return String(word)
@@ -113,28 +114,24 @@ export function precheckWritingAttempt({ responseText = '', taskSlug }) {
 export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcriptText = '', modelAnswer = {}, dropdown, dragDrop, typedBlanks, response = {} }) {
   if (taskSlug === 'write-from-dictation') {
     const referenceRaw = transcriptText || modelAnswer?.referenceSentence || promptText || '';
-    const refWords = referenceRaw.split(/\s+/).map(normalizeWord).filter(Boolean);
-    const typedWords = String(response.responseText || '')
-      .split(/\s+/)
-      .map(normalizeWord)
-      .filter(Boolean);
-
-    const remainingRef = [...refWords];
-    let matched = 0;
-    for (const w of typedWords) {
-      const idx = remainingRef.indexOf(w);
-      if (idx !== -1) {
-        matched += 1;
-        remainingRef.splice(idx, 1);
-      }
-    }
-    const overall = refWords.length ? ratioToPteScore(matched, refWords.length) : 0;
+    const analyzed = analyzeDictationResponse(referenceRaw, response.responseText || '');
     return buildResult({
-      overallScore: overall,
-      contentScore: overall,
-      spellingScore: overall,
-      feedbackSummary: `Matched ${matched} of ${refWords.length} key dictation words.`,
-      breakdown: { matched, total: refWords.length },
+      overallScore: analyzed.overallScore,
+      contentScore: analyzed.overallScore,
+      spellingScore: analyzed.overallScore,
+      feedbackSummary: `Matched ${analyzed.matchedCount} of ${analyzed.totalWords} key dictation words.`,
+      breakdown: {
+        matched: analyzed.matchedCount,
+        total: analyzed.totalWords,
+        durationSeconds: Number.isFinite(response.durationSeconds) ? Math.max(0, Math.round(response.durationSeconds)) : 0,
+        dictationReview: {
+          scoreCards: analyzed.scoreCards,
+          correctSentence: analyzed.correctSentence,
+          userResponseText: analyzed.userResponseText,
+          analyzedTokens: analyzed.analyzedTokens,
+          suggestions: analyzed.suggestions,
+        },
+      },
     });
   }
 

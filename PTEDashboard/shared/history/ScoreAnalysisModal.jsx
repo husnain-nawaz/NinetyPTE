@@ -812,7 +812,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 <AudioWaveformPlayer
                   smoothReviewProgress
                   durationLabel={row.audioDuration}
-                  audioUrl={resolveQuestionPromptAudioUrl({
+                  audioUrl={row.questionAudioUrl || resolveQuestionPromptAudioUrl({
                     id: row.qid || row.id,
                     audioUrl: row.promptAudioUrl,
                     transcriptText: row.correctSentence || row.questionPassage || row.questionText,
@@ -889,7 +889,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
               </div>
 
               <CollapsibleTealSection title="Suggestions" defaultOpen>
-                <p className="font-semibold text-slate-700">{row.suggestions}</p>
+                <p className="whitespace-pre-line font-semibold text-slate-700">{row.suggestions}</p>
               </CollapsibleTealSection>
             </>
           )}

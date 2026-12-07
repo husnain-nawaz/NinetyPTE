@@ -12,6 +12,7 @@ import { getEssaySamples } from '../../backend/modules/question-bank/essaySample
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
 import { getHiwReview, isHighlightIncorrectTask } from '../../backend/modules/question-bank/highlightIncorrect.js';
+import { getDictationReview, isWriteFromDictationTask } from '../../backend/modules/question-bank/writeFromDictation.js';
 import {
   isListeningChoiceWithStem,
   isMcqTask,
@@ -117,6 +118,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isDragDrop = taskMeta.hasDragDropBlanks;
   const isTypedBlanks = isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
   const isHiw = isHighlightIncorrectTask(taskMeta.skill, taskMeta.slug);
+  const isWfd = isWriteFromDictationTask(taskMeta.skill, taskMeta.slug);
   const hasAttemptTimer = taskMeta.skill !== 'speaking' || Boolean(taskMeta.responseTimeLimitSeconds);
   const hasPassageStatus = taskMeta.skill !== 'speaking';
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
@@ -646,6 +648,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         dragDropReview: isDragDrop ? getDragDropReview(scored.breakdown) : undefined,
         typedBlanksReview: isTypedBlanks ? getTypedBlanksReview(scored.breakdown) : undefined,
         hiwReview: isHiw ? getHiwReview(scored.breakdown) : undefined,
+        dictationReview: isWfd ? getDictationReview(scored.breakdown) : undefined,
         reorderReview: scored.breakdown?.reorderReview,
         mcqReview: scored.breakdown?.mcqReview,
         mcqDurationSeconds: scored.breakdown?.durationSeconds,
@@ -899,7 +902,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
                   ? [activeQuestion.transcriptText]
                   : []
             : undefined}
-          answerText={isRepeatSentence
+          answerText={isRepeatSentence || isWfd
             ? activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText
             : ''}
           showAnswer={showAnswer}

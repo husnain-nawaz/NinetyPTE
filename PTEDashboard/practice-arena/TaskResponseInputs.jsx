@@ -8,6 +8,7 @@ import {
   readHighlightIncorrectQuestion,
   splitHiwToken,
 } from '../../backend/modules/question-bank/highlightIncorrect.js';
+import { isWriteFromDictationTask } from '../../backend/modules/question-bank/writeFromDictation.js';
 import {
   getListeningChoiceStem,
   isListeningChoiceWithStem,
@@ -106,7 +107,8 @@ export default function TaskResponseInputs({
   const [audioPrepSecondsLeft, setAudioPrepSecondsLeft] = useState(0);
   const [hasStartedPrompt, setHasStartedPrompt] = useState(false);
   const [needsManualPlay, setNeedsManualPlay] = useState(false);
-  const usesResponseEditor = isWriting || isSpokenSummary;
+  const isWriteFromDictation = isWriteFromDictationTask(taskMeta.skill, taskMeta.slug);
+  const usesResponseEditor = isWriting || isSpokenSummary || isWriteFromDictation;
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
   const isTypedBlanks = isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
@@ -225,7 +227,7 @@ export default function TaskResponseInputs({
   );
 
   return (
-    <div className={resizePassage || isReorder || isSpokenSummary || listeningChoiceWithStem || isStemlessChoice || isHighlightIncorrect ? 'space-y-3.5' : cardShellClass}>
+    <div className={resizePassage || isReorder || isSpokenSummary || isWriteFromDictation || listeningChoiceWithStem || isStemlessChoice || isHighlightIncorrect ? 'space-y-3.5' : cardShellClass}>
       {!isQuestionReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
           <Lock className="size-4 shrink-0" />
@@ -277,7 +279,7 @@ export default function TaskResponseInputs({
           onVolumeChange={handleVolumeChange}
         />
       )}
-      {!listeningChoiceWithStem && !isStemlessChoice && !isReorder && !isDragDrop && !isTypedBlanks && !isHighlightIncorrect && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
+      {!listeningChoiceWithStem && !isStemlessChoice && !isReorder && !isDragDrop && !isTypedBlanks && !isHighlightIncorrect && !isWriteFromDictation && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
@@ -484,7 +486,7 @@ export default function TaskResponseInputs({
               </div>
 
               <span className={`text-sm font-semibold tabular-nums ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-                Word Count: {responseText.trim() ? responseText.trim().split(/\s+/).length : 0}
+                Word Count: {String(responseText.trim() ? responseText.trim().split(/\s+/).length : 0).padStart(2, '0')}
               </span>
               {clipboardMessage && <p role="status" className="w-full text-sm">{clipboardMessage}</p>}
             </div>

@@ -25,6 +25,11 @@ import {
   readHighlightIncorrectQuestion,
 } from './highlightIncorrect.js';
 import {
+  isWriteFromDictationTask,
+  readWriteFromDictationQuestion,
+  writeFromDictationQuestionError,
+} from './writeFromDictation.js';
+import {
   getListeningChoiceStem,
   isListeningChoiceWithStem,
   isMcqTask,
@@ -263,6 +268,27 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
         incorrect: hiw.incorrect,
         targets: hiw.targets,
       },
+    };
+  }
+  if (isWriteFromDictationTask(skill, taskSlug)) {
+    const wfd = readWriteFromDictationQuestion({
+      promptText: req.body.promptText,
+      transcriptText: req.body.transcriptText,
+      modelAnswer: req.body.modelAnswer,
+    });
+    const issue = writeFromDictationQuestionError(wfd);
+    if (issue) return sendError(res, issue, 400);
+    if (typeof req.body.audioUrl !== 'string' || !req.body.audioUrl.trim()) {
+      return sendError(res, 'Attach the question audio.', 400);
+    }
+    const voiceAgent = req.body.modelAnswer?.voiceAgent;
+    req.body.audioUrl = req.body.audioUrl.trim();
+    req.body.promptText = wfd.sentence;
+    req.body.promptDocument = null;
+    req.body.transcriptText = wfd.sentence;
+    req.body.modelAnswer = {
+      ...(voiceAgent ? { voiceAgent } : {}),
+      referenceSentence: wfd.sentence,
     };
   }
   const samples = req.body.modelAnswer?.sampleResponses;

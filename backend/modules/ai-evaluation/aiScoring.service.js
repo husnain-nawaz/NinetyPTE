@@ -16,6 +16,11 @@ import {
   readHighlightIncorrectQuestion,
 } from '../question-bank/highlightIncorrect.js';
 import {
+  isWriteFromDictationTask,
+  readWriteFromDictationQuestion,
+  writeFromDictationQuestionError,
+} from '../question-bank/writeFromDictation.js';
+import {
   getListeningChoiceStem,
   isListeningChoiceWithStem,
   isMcqTask,
@@ -183,12 +188,13 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const isPracticeDragDrop = sourceType === 'practice' && skill === 'reading' && taskSlug === DRAG_DROP_TASK;
   const isPracticeTypedBlanks = sourceType === 'practice' && isListeningTypedBlanks(skill, taskSlug);
   const isPracticeHiw = sourceType === 'practice' && isHighlightIncorrectTask(skill, taskSlug);
+  const isPracticeWfd = sourceType === 'practice' && isWriteFromDictationTask(skill, taskSlug);
   const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
   const listeningChoiceWithStem = isPracticeMcq && isListeningChoiceWithStem(skill, taskSlug);
   const stemlessListeningChoice = isPracticeMcq && isStemlessListeningChoice(skill, taskSlug);
   const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
   const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeEssay ||
-    isPracticeDropdown || isPracticeDragDrop || isPracticeTypedBlanks || isPracticeHiw || isPracticeMcq || isPracticeReorder;
+    isPracticeDropdown || isPracticeDragDrop || isPracticeTypedBlanks || isPracticeHiw || isPracticeWfd || isPracticeMcq || isPracticeReorder;
   const question = usesQuestionBank
     ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
     : null;
@@ -242,6 +248,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     error.statusCode = 422;
     throw error;
   }
+  const wfdQuestion = isPracticeWfd ? readWriteFromDictationQuestion(question) : null;
+  if (wfdQuestion && (!question.audioUrl?.trim() || writeFromDictationQuestionError(wfdQuestion))) {
+    const error = new Error('This question needs saved audio and dictation sentence before it can be scored.');
+    error.statusCode = 422;
+    throw error;
+  }
   const promptText = dropdown?.text ?? (isPracticeEssay ? getEssayQuestionText(question)
     : isPracticeMcq ? question.promptText || '' : isPracticeSpeaking || isPracticeSpokenSummary ? '' : String(body.promptText || ''));
   if (isPracticeEssay && !promptText) {
@@ -250,8 +262,10 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     throw error;
   }
   const supplementalTranscript = isDiscussionSummary && savedTranscript !== referencePassage ? savedTranscript : '';
-  const transcriptText = question ? spokenSummaryTranscript || supplementalTranscript : String(body.transcriptText || '');
-  const modelAnswer = isPracticeMcq || isPracticeReorder || isPracticeTypedBlanks || isPracticeHiw
+  const transcriptText = question
+    ? (isPracticeWfd ? wfdQuestion.sentence : spokenSummaryTranscript || supplementalTranscript)
+    : String(body.transcriptText || '');
+  const modelAnswer = isPracticeMcq || isPracticeReorder || isPracticeTypedBlanks || isPracticeHiw || isPracticeWfd
     ? question.modelAnswer || {}
     : question?.modelAnswer || body.modelAnswer || {};
   if (isPracticeMcq && (!Array.isArray(modelAnswer.mcqOptions) || !modelAnswer.mcqOptions.some(option => option?.correct))) {
@@ -317,6 +331,9 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     }
     if (evaluated?.breakdown?.hiwReview) {
       evaluated.breakdown.hiwReview.audioUrl = question.audioUrl || '';
+    }
+    if (evaluated?.breakdown?.dictationReview) {
+      evaluated.breakdown.dictationReview.audioUrl = question.audioUrl || '';
     }
   } else {
     // 1. Pre-check empty/silent/too-short attempts for $0 before spending API quota

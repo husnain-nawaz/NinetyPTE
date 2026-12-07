@@ -12,6 +12,11 @@ import {
   readHighlightIncorrectQuestion,
 } from '../../backend/modules/question-bank/highlightIncorrect.js';
 import {
+  isWriteFromDictationTask,
+  readWriteFromDictationQuestion,
+  writeFromDictationQuestionError,
+} from '../../backend/modules/question-bank/writeFromDictation.js';
+import {
   isListeningChoiceWithStem,
   isStemlessListeningChoice,
   mcqOptionsError,
@@ -978,7 +983,7 @@ export const PRACTICE_TASKS_BY_KEY = {
     hasAudioPrompt: true,
     hasEditorToolbar: true,
     placeholder: 'Type your response here...',
-    instruction: 'You will hear a sentence. Type the sentence in the box below exactly as you hear it. You will hear the sentence only once.',
+    instruction: 'You will hear a sentence. Type the sentence in the box below exactly as you hear it. Write as much of the sentence as you can. You will hear the sentence only once.',
     promptText: 'Students who attend tutorial sessions regularly submit more structured final assignments.',
     seedRows: WRITE_FROM_DICTATION_SEED_ROWS,
   },
@@ -1125,6 +1130,17 @@ export function evaluateQuestionReadiness(taskMeta, question) {
         : hiw.incorrect.length
           ? ''
           : 'This question needs incorrect words marked in the question bank.';
+    return { ready: !reason, reason };
+  }
+  if (isWriteFromDictationTask(taskMeta?.skill, taskMeta?.slug)) {
+    const wfd = readWriteFromDictationQuestion({
+      promptText: rawSnippet || '',
+      transcriptText: question.transcriptText || '',
+      modelAnswer: question.modelAnswer,
+    });
+    const reason = !hasAudioFile
+      ? 'This question needs an audio recording in the question bank.'
+      : writeFromDictationQuestionError(wfd);
     return { ready: !reason, reason };
   }
   const hasImageFile = Boolean(String(question.imageUrl || '').trim());

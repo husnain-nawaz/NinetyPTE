@@ -6,6 +6,7 @@ import { getReorderReview, REORDER_TASK } from '../question-bank/reorderParagrap
 import { DRAG_DROP_TASK, getDragDropReview } from '../question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, TYPED_BLANKS_TASK } from '../question-bank/typedBlanks.js';
 import { getHiwReview, HIW_TASK } from '../question-bank/highlightIncorrect.js';
+import { getDictationReview, WFD_TASK } from '../question-bank/writeFromDictation.js';
 
 let aiTablesReadyPromise = null;
 
@@ -102,8 +103,8 @@ export async function setCommunityScoreShared(user, evaluationId, shared) {
   const attempt = await source.getRepository('ai_evaluations').createQueryBuilder()
     .select(['skill', 'task_slug AS taskSlug', 'recording_url AS url', 'breakdown_json AS breakdown'])
     .where("id = :evaluationId AND user_id = :id AND source_type = 'practice'", scalarFields({ evaluationId, id: user.id }))
-    .andWhere("(skill = 'speaking' OR (skill = 'reading' AND task_slug IN (:reorderTask, :dragDropTask)) OR (skill = 'listening' AND task_slug IN (:typedBlanksTask, :hiwTask)))",
-      { reorderTask: REORDER_TASK, dragDropTask: DRAG_DROP_TASK, typedBlanksTask: TYPED_BLANKS_TASK, hiwTask: HIW_TASK })
+    .andWhere("(skill = 'speaking' OR (skill = 'reading' AND task_slug IN (:reorderTask, :dragDropTask)) OR (skill = 'listening' AND task_slug IN (:typedBlanksTask, :hiwTask, :wfdTask)))",
+      { reorderTask: REORDER_TASK, dragDropTask: DRAG_DROP_TASK, typedBlanksTask: TYPED_BLANKS_TASK, hiwTask: HIW_TASK, wfdTask: WFD_TASK })
     .getRawOne();
   if (!attempt) return false;
   if (shared) {
@@ -114,7 +115,9 @@ export async function setCommunityScoreShared(user, evaluationId, shared) {
       const readReview = attempt.skill === 'listening'
         ? attempt.taskSlug === HIW_TASK
           ? getHiwReview
-          : getTypedBlanksReview
+          : attempt.taskSlug === WFD_TASK
+            ? getDictationReview
+            : getTypedBlanksReview
         : attempt.taskSlug === REORDER_TASK
           ? getReorderReview
           : getDragDropReview;
@@ -137,7 +140,8 @@ export async function listCommunityScores(track, taskSlug, questionId, skill = '
   const isReading = taskSlug === REORDER_TASK || (skill === 'reading' && taskSlug === DRAG_DROP_TASK);
   const isListeningTyped = skill === 'listening' && taskSlug === TYPED_BLANKS_TASK;
   const isListeningHiw = skill === 'listening' && taskSlug === HIW_TASK;
-  const effectiveSkill = isReading ? 'reading' : isListeningTyped || isListeningHiw ? 'listening' : 'speaking';
+  const isListeningWfd = skill === 'listening' && taskSlug === WFD_TASK;
+  const effectiveSkill = isReading ? 'reading' : isListeningTyped || isListeningHiw || isListeningWfd ? 'listening' : 'speaking';
   const source = await getDataSource('aiEval');
   const rows = await source.createQueryBuilder()
     .select([
@@ -154,22 +158,26 @@ export async function listCommunityScores(track, taskSlug, questionId, skill = '
     .getRawMany();
   return rows.flatMap(row => {
     const stats = parseJsonColumn(row.breakdown, {}) || {};
-    if (isReading || isListeningTyped || isListeningHiw) {
+    if (isReading || isListeningTyped || isListeningHiw || isListeningWfd) {
       const isReorder = taskSlug === REORDER_TASK;
       const reviewKey = isListeningHiw
         ? 'hiwReview'
-        : isListeningTyped
-          ? 'typedBlanksReview'
-          : isReorder
-            ? 'reorderReview'
-            : 'dragDropReview';
+        : isListeningWfd
+          ? 'dictationReview'
+          : isListeningTyped
+            ? 'typedBlanksReview'
+            : isReorder
+              ? 'reorderReview'
+              : 'dragDropReview';
       const readReview = isListeningHiw
         ? getHiwReview
-        : isListeningTyped
-          ? getTypedBlanksReview
-          : isReorder
-            ? getReorderReview
-            : getDragDropReview;
+        : isListeningWfd
+          ? getDictationReview
+          : isListeningTyped
+            ? getTypedBlanksReview
+            : isReorder
+              ? getReorderReview
+              : getDragDropReview;
       const review = readReview(stats);
       if (!review) return [];
       return [{ id: row.id, author: row.author, overallScore: row.overallScore, createdAt: row.createdAt, taskSlug,
