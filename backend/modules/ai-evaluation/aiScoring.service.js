@@ -38,6 +38,7 @@ import {
   savePrivateAiConfig,
 } from './aiEvaluation.model.js';
 import {
+  analyzeQuickDiagnosticWithGemini,
   analyzeWordPronunciationWithGemini,
   evaluateWithGemini,
   generateSpeakingSampleWithGemini,
@@ -572,4 +573,54 @@ export async function getWordPronunciationDetail(body = {}) {
   } catch {
     return buildFallbackWordDetail(word, wordAccuracy);
   }
+}
+
+/**
+ * Runs real-time dashboard diagnostic checks (Pitch Analyzer, Speech Test, Listening Test)
+ * via the configured Gemini model.
+ */
+export async function evaluateQuickAudioCheck(body = {}) {
+  const mode = String(body.mode || '').toLowerCase();
+  if (!['pitch', 'speech', 'listening'].includes(mode)) {
+    throw Object.assign(new Error('Unsupported diagnostic mode.'), { statusCode: 400 });
+  }
+
+  const action = mode === 'listening' && body.action === 'prompt' ? 'prompt' : 'evaluate';
+  const audioBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+  const userResponse = typeof body.userResponse === 'string' ? body.userResponse.trim() : '';
+  const targetPrompt = typeof body.targetPrompt === 'string' ? body.targetPrompt.trim() : '';
+
+  if (audioBase64.length > 6_000_000) {
+    throw Object.assign(new Error('Audio clip is too large for a quick check. Keep recordings under 15 seconds.'), {
+      statusCode: 413,
+    });
+  }
+
+  if ((mode === 'pitch' || mode === 'speech') && !audioBase64) {
+    throw Object.assign(new Error('Please record audio from your microphone first.'), { statusCode: 400 });
+  }
+
+  if (mode === 'listening' && action === 'evaluate') {
+    if (!targetPrompt) {
+      throw Object.assign(new Error('Generate and play a listening prompt first.'), { statusCode: 400 });
+    }
+    if (!userResponse && !audioBase64) {
+      throw Object.assign(new Error('Type or speak what you heard before checking.'), { statusCode: 400 });
+    }
+  }
+
+  const runtimeCfg = await resolveRuntimeAiConfig();
+  return analyzeQuickDiagnosticWithGemini({
+    mode,
+    action,
+    audioBase64,
+    audioMimeType: body.audioMimeType || 'audio/webm',
+    measuredPitchHz: Number(body.measuredPitchHz) || 0,
+    pitchRangeHz: body.pitchRangeHz && typeof body.pitchRangeHz === 'object' ? body.pitchRangeHz : null,
+    durationSeconds: Number(body.durationSeconds) || 0,
+    targetPrompt,
+    userResponse,
+    excludeSentences: Array.isArray(body.excludeSentences) ? body.excludeSentences : [],
+    apiKeyOverride: runtimeCfg.apiKey,
+  });
 }

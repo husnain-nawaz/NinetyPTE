@@ -7,15 +7,14 @@ import {
   Gift,
   Info,
   Link2,
-  Mic,
   Play,
-  RotateCcw,
   Settings,
   Target,
   Trophy,
   UserPlus,
 } from 'lucide-react';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
+import { PitchAnalyzerCard, SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
 
 const pad2 = (num) => String(num).padStart(2, '0');
 
@@ -35,13 +34,6 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
   const [calendarMonthOffset, setCalendarMonthOffset] = useState(0);
   const [taskSkill, setTaskSkill] = useState('Speaking');
 
-  const [analyzingPitch, setAnalyzingPitch] = useState(false);
-  const [pitchHz, setPitchHz] = useState(0);
-
-  const [quickTestMode, setQuickTestMode] = useState('speech');
-  const [speechResponse, setSpeechResponse] = useState('');
-  const [listeningMicActive, setListeningMicActive] = useState(false);
-
   useEffect(() => {
     if (!examDateStr) return undefined;
     const tick = () => {
@@ -58,24 +50,6 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [examDateStr]);
-
-  useEffect(() => {
-    if (!analyzingPitch) return undefined;
-    const interval = setInterval(() => {
-      setPitchHz(Math.floor(115 + Math.random() * 65));
-    }, 450);
-    return () => clearInterval(interval);
-  }, [analyzingPitch]);
-
-  const handleTogglePitch = () => {
-    if (analyzingPitch) {
-      setAnalyzingPitch(false);
-      setPitchHz(0);
-    } else {
-      setAnalyzingPitch(true);
-      setPitchHz(138);
-    }
-  };
 
   const handleCopyReferral = () => {
     const shareUrl = `${window.location.origin}/signup?ref=002087161`;
@@ -465,106 +439,11 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
         </div>
       </div>
 
-      {/* 5. Pitch Analyzer Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
-        <h3 className="text-sm font-bold text-slate-800 mb-3.5">Pitch Analyzer</h3>
-        <div className="flex items-center gap-5">
-          <svg className="w-36 h-20 shrink-0" viewBox="0 0 120 70" aria-hidden="true">
-            <path d="M 14 60 A 46 46 0 0 1 106 60" fill="none" stroke="#e2e8f0" strokeWidth="12" strokeDasharray="3 3" />
-            {analyzingPitch && (
-              <path d="M 14 60 A 46 46 0 0 1 82 22" fill="none" stroke="#0d5488" strokeWidth="12" strokeDasharray="3 3" />
-            )}
-            <circle cx="60" cy="60" r="4" fill="#64748b" />
-          </svg>
+      {/* 5. Real-Time Pitch Analyzer (Web Audio + Gemini AI) */}
+      <PitchAnalyzerCard />
 
-          <div>
-            <p className="text-2xl font-extrabold text-[#0d5488]">
-              {pad2(pitchHz)} <span className="text-xs font-bold text-slate-400">HZ</span>
-            </p>
-            <p className="text-xs text-slate-400 leading-snug mt-1">
-              Click to measure your exact pitch in real-time.
-            </p>
-            <button
-              type="button"
-              onClick={handleTogglePitch}
-              className="mt-3 rounded-full bg-[#0d5488] hover:bg-[#093e66] text-white px-5 py-2 text-xs font-bold transition cursor-pointer"
-            >
-              {analyzingPitch ? 'Stop Analysis' : 'Start Analysis'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 6. Quick Speech Test / Listening Test Widget */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
-        <div className="grid grid-cols-2 rounded-full border border-slate-200 p-1 mb-4">
-          <button
-            type="button"
-            onClick={() => setQuickTestMode('speech')}
-            className={`rounded-full py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
-              quickTestMode === 'speech' ? 'bg-[#634ce6] text-white shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Speech Test
-          </button>
-          <button
-            type="button"
-            onClick={() => setQuickTestMode('listening')}
-            className={`rounded-full py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
-              quickTestMode === 'listening' ? 'bg-[#634ce6] text-white shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Listening Test
-          </button>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => {
-              setListeningMicActive((prev) => !prev);
-              if (!speechResponse) setSpeechResponse('Microphone signal clear.');
-            }}
-            aria-label="Toggle microphone test"
-            className={`relative w-24 h-24 rounded-full border flex items-center justify-center shrink-0 transition cursor-pointer ${
-              listeningMicActive ? 'border-[#634ce6] bg-[#f4f1fe]' : 'border-indigo-100 bg-[#faf9ff]'
-            }`}
-          >
-            <span className="w-14 h-14 rounded-full border border-indigo-200 flex items-center justify-center text-[#634ce6]">
-              <Mic className="w-6 h-6" />
-            </span>
-          </button>
-
-          <div className="flex-1 space-y-2.5">
-            <p className="text-xs text-slate-500 flex items-center gap-1.5">
-              <Info className="w-4 h-4 text-slate-400 shrink-0" />
-              <span>
-                {quickTestMode === 'speech'
-                  ? 'Click the microphone to start speaking.'
-                  : 'Listen carefully and confirm playback clarity.'}
-              </span>
-            </p>
-            <input
-              type="text"
-              value={speechResponse}
-              onChange={(e) => setSpeechResponse(e.target.value)}
-              placeholder="Your Response..."
-              className="w-full rounded-full border border-slate-200 px-3.5 py-2 text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-indigo-400"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setSpeechResponse('');
-                setListeningMicActive(false);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-indigo-300 px-4 py-1.5 text-xs font-semibold text-[#634ce6] hover:bg-indigo-50 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Refresh</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      {/* 6. Real-Time Speech Test / Listening Test Widget (Gemini AI) */}
+      <SpeechListeningTestCard />
 
       {/* 7. Stay Connected */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">

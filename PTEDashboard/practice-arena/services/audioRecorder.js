@@ -25,6 +25,53 @@ function chooseSupportedMimeType() {
 export const WAVEFORM_POINTS = 4096;
 export const REPEAT_SENTENCE_SECONDS = 15;
 
+/**
+ * Estimates fundamental vocal pitch (Hz) from time-domain PCM samples via
+ * normalized autocorrelation across human speech bounds (65 Hz - 400 Hz).
+ * Returns 0 on silence or noisy/aperiodic frames.
+ */
+export function detectFundamentalPitchHz(samples, sampleRate) {
+  if (!samples?.length || !sampleRate) return 0;
+  const n = samples.length;
+  let meanSq = 0;
+  for (let i = 0; i < n; i += 1) {
+    meanSq += samples[i] * samples[i];
+  }
+  const rms = Math.sqrt(meanSq / n);
+  if (rms < 0.012) return 0;
+
+  const minLag = Math.max(16, Math.floor(sampleRate / 400));
+  const maxLag = Math.min(Math.floor(n / 2), Math.floor(sampleRate / 65));
+  if (maxLag <= minLag) return 0;
+
+  let bestLag = -1;
+  let bestCorr = 0;
+  for (let lag = minLag; lag <= maxLag; lag += 1) {
+    let cross = 0;
+    let normA = 0;
+    let normB = 0;
+    const limit = n - lag;
+    for (let i = 0; i < limit; i += 1) {
+      const a = samples[i];
+      const b = samples[i + lag];
+      cross += a * b;
+      normA += a * a;
+      normB += b * b;
+    }
+    const denom = Math.sqrt(normA * normB);
+    if (denom <= 0) continue;
+    const corr = cross / denom;
+    if (corr > bestCorr) {
+      bestCorr = corr;
+      bestLag = lag;
+    }
+  }
+
+  if (bestLag <= 0 || bestCorr < 0.56) return 0;
+  const hz = sampleRate / bestLag;
+  return hz >= 65 && hz <= 400 ? Math.round(hz) : 0;
+}
+
 // MediaRecorder can deliver its final chunk late when the browser suspends a tab.
 function encodePcmWav(audio, frames) {
   const channels = audio.numberOfChannels;
@@ -119,7 +166,7 @@ export async function analyzeAudioBlobWaveform(blob, maxSeconds = Infinity, prep
  * Browser MediaRecorder controller capturing compressed voice (~32 kbps),
  * providing live microphone AnalyserNode peak levels during recording and dense PCM envelopes on stop.
  */
-export function createVoiceRecorderController({ maxSeconds = Infinity, onDeadline } = {}) {
+export function createVoiceRecorderController({ maxSeconds = Infinity, onDeadline, playBeep = true } = {}) {
   let deadlineTimer;
   let mediaStream = null;
   let recorder = null;
@@ -214,12 +261,24 @@ export function createVoiceRecorderController({ maxSeconds = Infinity, onDeadlin
         };
         recorder.start(200);
         if (Number.isFinite(maxSeconds)) deadlineTimer = setTimeout(onDeadline, maxSeconds * 1000);
-        playStartBeep().catch(() => {});
+        if (playBeep) playStartBeep().catch(() => {});
         return { active: true, mimeType: recorder.mimeType || mimeType || 'audio/webm' };
       } catch {
         cleanupStream();
         return { active: false };
       }
+    },
+
+    sampleTelemetry() {
+      if (!liveAnalyser || !liveDataBuf || !liveCtx) {
+        return { level: 0, pitchHz: 0 };
+      }
+      liveAnalyser.getFloatTimeDomainData(liveDataBuf);
+      let peak = 0;
+      for (const sample of liveDataBuf) peak = Math.max(peak, Math.abs(sample));
+      const level = Math.max(0, Math.min(1, (20 * Math.log10(peak || 1e-6) + 60) / 60));
+      const pitchHz = detectFundamentalPitchHz(liveDataBuf, liveCtx.sampleRate);
+      return { level, pitchHz };
     },
 
     sampleMicLevel() {

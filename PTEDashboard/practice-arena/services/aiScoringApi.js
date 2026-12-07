@@ -72,6 +72,16 @@ export function fetchWordPronunciationDetail(payload) {
 }
 
 /**
+ * Runs real-time Pitch, Speech, and Listening diagnostic checks via Gemini.
+ */
+export function runQuickAudioCheck(payload) {
+  return authFetchJson('/api/ai-eval/quick-check', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
  * Loads past AI-scored attempts for a given task grouped by questionId from `u340392193_npte_ai_eval`.
  */
 export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug }) {

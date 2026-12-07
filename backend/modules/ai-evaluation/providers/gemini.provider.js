@@ -601,3 +601,271 @@ export async function analyzeWordPronunciationWithGemini({
   err.statusCode = 502;
   throw err;
 }
+
+const DIAGNOSTIC_MODES = new Set(['pitch', 'speech', 'listening']);
+
+function buildQuickDiagnosticSpec({
+  mode,
+  action,
+  measuredPitchHz,
+  pitchRangeHz,
+  durationSeconds,
+  targetPrompt,
+  userResponse,
+  excludeSentences,
+}) {
+  if (mode === 'listening' && action === 'prompt') {
+    const excludeList = Array.isArray(excludeSentences)
+      ? excludeSentences.map((s) => String(s || '').trim()).filter(Boolean).slice(-6)
+      : [];
+    return {
+      temperature: 0.85,
+      maxOutputTokens: 220,
+      prompt: [
+        'Generate 1 natural English sentence (9 to 15 words) suitable for a PTE Academic listening & dictation check.',
+        'Use clear vocabulary, everyday academic or real-world context, single sentence ending with a period, and no numbers or obscure proper nouns.',
+        excludeList.length ? `Do not repeat or closely mirror these sentences: ${JSON.stringify(excludeList)}.` : '',
+      ].filter(Boolean).join('\n'),
+      schema: {
+        type: 'object',
+        properties: {
+          sentence: { type: 'string' },
+          topic: { type: 'string' },
+        },
+        required: ['sentence', 'topic'],
+      },
+    };
+  }
+
+  if (mode === 'pitch') {
+    const pitchSummary = pitchRangeHz && Number(pitchRangeHz.avg) > 0
+      ? `Client Web Audio pitch telemetry -> current/last: ${Math.round(measuredPitchHz || 0)} Hz, min: ${Math.round(pitchRangeHz.min || 0)} Hz, avg: ${Math.round(pitchRangeHz.avg || 0)} Hz, max: ${Math.round(pitchRangeHz.max || 0)} Hz.`
+      : 'Client Web Audio pitch telemetry reported minimal/no steady voiced signal.';
+    return {
+      temperature: 0.2,
+      maxOutputTokens: 320,
+      prompt: [
+        'Analyze this short microphone calibration recording for a PTE student using the Pitch Analyzer.',
+        `Recording duration: ${Math.max(1, Math.round(Number(durationSeconds) || 0))}s. ${pitchSummary}`,
+        'Listen carefully to the attached audio. Set voiceDetected=true only if genuine human speech/voice is audible (false for silence, clicks, or room fan noise).',
+        'Classify pitch register ("Low", "Balanced", "Bright", or "Silent"), mic clarityStatus ("Clear", "Noisy", "Clipped", or "Silent"), clarityScore (0-100 integer), estimatedPitchHz (integer Hz if voiced, else 0), and give one short helpful sentence of feedback on vocal stability and mic readiness.',
+      ].join('\n'),
+      schema: {
+        type: 'object',
+        properties: {
+          voiceDetected: { type: 'boolean' },
+          estimatedPitchHz: { type: 'integer', minimum: 0, maximum: 450 },
+          register: { type: 'string', enum: ['Low', 'Balanced', 'Bright', 'Silent'] },
+          clarityStatus: { type: 'string', enum: ['Clear', 'Noisy', 'Clipped', 'Silent'] },
+          clarityScore: { type: 'integer', minimum: 0, maximum: 100 },
+          feedback: { type: 'string' },
+        },
+        required: ['voiceDetected', 'estimatedPitchHz', 'register', 'clarityStatus', 'clarityScore', 'feedback'],
+      },
+    };
+  }
+
+  if (mode === 'speech') {
+    return {
+      temperature: 0.15,
+      maxOutputTokens: 450,
+      prompt: [
+        'Listen closely to the student microphone recording for a quick PTE Speech Test.',
+        `Recording duration: ${Math.max(1, Math.round(Number(durationSeconds) || 0))}s.`,
+        targetPrompt ? `Suggested practice phrase (optional — the student may speak freely): "${String(targetPrompt).slice(0, 300)}"` : '',
+        'Rules:',
+        '1. Transcribe strictly what the student actually spoke in `transcript`. Return empty string "" if silent, unintelligible static, or breathing only — NEVER invent words.',
+        '2. Set voiceDetected=true only when intelligible English speech is present.',
+        '3. Rate signal clarityStatus ("Clear", "Muffled", "Noisy", or "Silent"), clarityScore (0-100), pronunciationScore (0-90 PTE scale), fluencyScore (0-90 PTE scale), and give 1 concise sentence of practical microphone/delivery feedback.',
+      ].filter(Boolean).join('\n'),
+      schema: {
+        type: 'object',
+        properties: {
+          voiceDetected: { type: 'boolean' },
+          transcript: { type: 'string' },
+          clarityStatus: { type: 'string', enum: ['Clear', 'Muffled', 'Noisy', 'Silent'] },
+          clarityScore: { type: 'integer', minimum: 0, maximum: 100 },
+          pronunciationScore: { type: 'integer', minimum: 0, maximum: 90 },
+          fluencyScore: { type: 'integer', minimum: 0, maximum: 90 },
+          feedback: { type: 'string' },
+        },
+        required: ['voiceDetected', 'transcript', 'clarityStatus', 'clarityScore', 'pronunciationScore', 'fluencyScore', 'feedback'],
+      },
+    };
+  }
+
+  return {
+    temperature: 0.15,
+    maxOutputTokens: 420,
+    prompt: [
+      'Evaluate a student\'s quick PTE Listening Test response.',
+      `Target spoken sentence: "${String(targetPrompt || '').slice(0, 400)}"`,
+      userResponse ? `Student typed response: "${String(userResponse).slice(0, 500)}"` : 'No typed response provided; transcribe the attached spoken repeat audio verbatim.',
+      'Compare the student response (or spoken repeat transcript) accurately against the target sentence.',
+      'Return verbatim transcript, accuracyPct (0-100 integer reflecting word and meaning accuracy), matched (true when accuracyPct >= 75), missedWords (up to 6 key omitted or wrong words), and 1 concise helpful sentence of feedback.',
+    ].join('\n'),
+    schema: {
+      type: 'object',
+      properties: {
+        transcript: { type: 'string' },
+        accuracyPct: { type: 'integer', minimum: 0, maximum: 100 },
+        matched: { type: 'boolean' },
+        missedWords: { type: 'array', maxItems: 6, items: { type: 'string' } },
+        feedback: { type: 'string' },
+      },
+      required: ['transcript', 'accuracyPct', 'matched', 'missedWords', 'feedback'],
+    },
+  };
+}
+
+/**
+ * Runs real-time multimodal audio & listening checks via the locked Gemini model.
+ */
+export async function analyzeQuickDiagnosticWithGemini({
+  mode = 'speech',
+  action = 'evaluate',
+  audioBase64 = '',
+  audioMimeType = 'audio/webm',
+  measuredPitchHz = 0,
+  pitchRangeHz = null,
+  durationSeconds = 0,
+  targetPrompt = '',
+  userResponse = '',
+  excludeSentences = [],
+  apiKeyOverride = '',
+}) {
+  const safeMode = DIAGNOSTIC_MODES.has(mode) ? mode : 'speech';
+  const safeAction = safeMode === 'listening' && action === 'prompt' ? 'prompt' : 'evaluate';
+  const activeApiKey = String(apiKeyOverride || env.geminiApiKey || '').trim();
+  if (!activeApiKey) {
+    const err = new Error('AI diagnostics key missing.');
+    err.statusCode = 503;
+    err.userMessage = 'Gemini diagnostics are temporarily unavailable. Please configure your Gemini key.';
+    throw err;
+  }
+
+  const spec = buildQuickDiagnosticSpec({
+    mode: safeMode,
+    action: safeAction,
+    measuredPitchHz,
+    pitchRangeHz,
+    durationSeconds,
+    targetPrompt,
+    userResponse,
+    excludeSentences,
+  });
+
+  const parts = [{ text: spec.prompt }];
+  if (audioBase64 && !(safeMode === 'listening' && safeAction === 'prompt')) {
+    const normalizedBase64 = audioBase64.includes(',') ? audioBase64.split(',').pop() : audioBase64;
+    if (normalizedBase64) {
+      parts.push({
+        inlineData: {
+          mimeType: normalizeInlineAudioMime(audioMimeType),
+          data: normalizedBase64,
+        },
+      });
+    }
+  }
+
+  const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(LOCKED_GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+  const { response, payload } = await postGeminiGenerateContent(
+    endpoint,
+    {
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: spec.temperature,
+        maxOutputTokens: spec.maxOutputTokens,
+        responseMimeType: 'application/json',
+        responseJsonSchema: spec.schema,
+      },
+    },
+    18000
+  );
+
+  if (!response?.ok) {
+    const apiMessage = payload?.error?.message || `Gemini API returned HTTP ${response?.status || 502}`;
+    if (response?.status === 429) {
+      const err = new Error('AI rate limit reached briefly.');
+      err.statusCode = 429;
+      err.userMessage = 'Gemini is busy right now. Please wait a few seconds and try again.';
+      throw err;
+    }
+    const err = new Error(apiMessage);
+    err.statusCode = response?.status === 503 ? 503 : 502;
+    err.userMessage = 'Gemini diagnostic check is temporarily unavailable. Please try again.';
+    throw err;
+  }
+
+  const parsed = parseJsonResponse(extractCandidateText(payload));
+  if (!parsed || typeof parsed !== 'object') {
+    const err = new Error('Invalid diagnostic response from Gemini.');
+    err.statusCode = 502;
+    err.userMessage = 'Could not complete the audio check. Please try again.';
+    throw err;
+  }
+
+  if (safeMode === 'listening' && safeAction === 'prompt') {
+    const sentence = String(parsed.sentence || '').trim().replace(/\s+/g, ' ').slice(0, 240);
+    if (!sentence) {
+      const err = new Error('Empty listening sentence returned by Gemini.');
+      err.statusCode = 502;
+      err.userMessage = 'Could not generate a listening sentence right now.';
+      throw err;
+    }
+    return {
+      mode: 'listening',
+      action: 'prompt',
+      sentence,
+      topic: String(parsed.topic || 'Academic Listening').slice(0, 60),
+      source: 'gemini',
+      modelVersion: LOCKED_GEMINI_MODEL,
+    };
+  }
+
+  if (safeMode === 'pitch') {
+    const voiceDetected = Boolean(parsed.voiceDetected);
+    return {
+      mode: 'pitch',
+      voiceDetected,
+      estimatedPitchHz: voiceDetected ? Math.round(Math.max(0, Math.min(450, Number(parsed.estimatedPitchHz) || 0))) : 0,
+      register: voiceDetected ? String(parsed.register || 'Balanced') : 'Silent',
+      clarityStatus: voiceDetected ? String(parsed.clarityStatus || 'Good') : 'Silent',
+      clarityScore: Math.round(Math.max(0, Math.min(100, Number(parsed.clarityScore) || 0))),
+      feedback: String(parsed.feedback || '').slice(0, 220),
+      source: 'gemini',
+      modelVersion: LOCKED_GEMINI_MODEL,
+    };
+  }
+
+  if (safeMode === 'speech') {
+    const voiceDetected = Boolean(parsed.voiceDetected) && Boolean(String(parsed.transcript || '').trim());
+    return {
+      mode: 'speech',
+      voiceDetected,
+      transcript: voiceDetected ? String(parsed.transcript || '').trim().slice(0, 600) : '',
+      clarityStatus: voiceDetected ? String(parsed.clarityStatus || 'Clear') : 'Silent',
+      clarityScore: Math.round(Math.max(0, Math.min(100, Number(parsed.clarityScore) || 0))),
+      pronunciationScore: voiceDetected ? clampPteScore(parsed.pronunciationScore, 0, 90) : 0,
+      fluencyScore: voiceDetected ? clampPteScore(parsed.fluencyScore, 0, 90) : 0,
+      feedback: String(parsed.feedback || '').slice(0, 220),
+      source: 'gemini',
+      modelVersion: LOCKED_GEMINI_MODEL,
+    };
+  }
+
+  const accuracyPct = Math.round(Math.max(0, Math.min(100, Number(parsed.accuracyPct) || 0)));
+  return {
+    mode: 'listening',
+    action: 'evaluate',
+    transcript: String(parsed.transcript || userResponse || '').trim().slice(0, 600),
+    accuracyPct,
+    matched: Boolean(parsed.matched ?? accuracyPct >= 75),
+    missedWords: Array.isArray(parsed.missedWords)
+      ? parsed.missedWords.map((w) => String(w || '').trim()).filter(Boolean).slice(0, 6)
+      : [],
+    feedback: String(parsed.feedback || '').slice(0, 220),
+    source: 'gemini',
+    modelVersion: LOCKED_GEMINI_MODEL,
+  };
+}

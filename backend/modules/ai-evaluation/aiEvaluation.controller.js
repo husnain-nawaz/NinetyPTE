@@ -7,6 +7,7 @@ import {
   saveAiEvaluation,
 } from './aiEvaluation.model.js';
 import {
+  evaluateQuickAudioCheck,
   getAiScoringStatusForUser,
   getPracticeSpeakingSample,
   getWordPronunciationDetail,
@@ -72,6 +73,11 @@ export const evaluateWordPronunciation = asyncHandler(async (req, res) => {
   }
   const detail = await getWordPronunciationDetail(req.body);
   return sendSuccess(res, detail, 'Loaded word pronunciation breakdown');
+});
+
+export const runQuickAudioCheck = asyncHandler(async (req, res) => {
+  const result = await evaluateQuickAudioCheck(req.body || {});
+  return sendSuccess(res, result, 'Completed real-time Gemini diagnostic');
 });
 
 export const createDirectEvaluation = asyncHandler(async (req, res) => {
