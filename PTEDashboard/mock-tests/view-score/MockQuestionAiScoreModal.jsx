@@ -266,6 +266,8 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
             >
               {isListeningAnalysisModal && (
                 <AudioWaveformPlayer
+                  smoothReviewProgress
+                  compact
                   audioLabel="question audio"
                   audioUrl={promptAudioUrl}
                   speechText={questionResult.promptText}
@@ -516,6 +518,8 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
               bodyClassName="p-4"
             >
               <AudioWaveformPlayer
+                smoothReviewProgress
+                compact
                 audioLabel="question audio"
                 audioUrl={promptAudioUrl}
                 speechText={questionResult.promptText}
@@ -689,6 +693,8 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
             >
               {isSstModal ? (
                 <AudioWaveformPlayer
+                  smoothReviewProgress
+                  compact
                   audioLabel="question audio"
                   audioUrl={promptAudioUrl}
                   speechText={questionResult.promptText}
@@ -816,6 +822,8 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
 
                 {questionResult.hasPromptAudio && (
                   <AudioWaveformPlayer
+                    smoothReviewProgress
+                    compact
                     audioLabel="question audio"
                     audioUrl={promptAudioUrl}
                     speechText={questionResult.promptText}

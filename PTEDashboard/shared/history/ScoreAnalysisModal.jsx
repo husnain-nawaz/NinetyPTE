@@ -344,7 +344,7 @@ function ChoiceScoreReview({ review, scoreCards, questionAudioUrl }) {
       <CollapsibleTealSection title="Question">
         <div className="space-y-3">
           {questionAudioUrl && (
-            <AudioWaveformPlayer audioLabel="question audio" audioUrl={questionAudioUrl} durationLabel={audioDuration} />
+            <AudioWaveformPlayer smoothReviewProgress compact audioLabel="question audio" audioUrl={questionAudioUrl} durationLabel={audioDuration} />
           )}
           {questionText && <QuestionPassage text={questionText} className="text-sm" />}
           {stem && <p className="text-sm font-semibold text-slate-900">{stem}</p>}
@@ -655,6 +655,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                   <div className="mb-3">
                     <AudioWaveformPlayer
                       smoothReviewProgress
+                      compact
                       durationLabel={row.audioDuration}
                       audioUrl={row.questionAudioUrl || resolveQuestionPromptAudioUrl({
                         id: row.qid || row.id,
@@ -811,6 +812,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
               <CollapsibleTealSection title="Question">
                 <AudioWaveformPlayer
                   smoothReviewProgress
+                  compact
                   durationLabel={row.audioDuration}
                   audioUrl={row.questionAudioUrl || resolveQuestionPromptAudioUrl({
                     id: row.qid || row.id,
