@@ -1,4 +1,4 @@
-import { speakWord } from './services/pronunciation';
+import { speakWord, stopPronunciation } from './services/pronunciation';
 import { lookupDictionaryWord } from './services/practiceApi';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -575,6 +575,13 @@ export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVoc
   const passageScrollRef = useRef(null);
   const passageScrollTop = useRef(0);
 
+  useEffect(() => () => stopPronunciation(), []);
+
+  const handleCloseModal = () => {
+    stopPronunciation();
+    onClose?.();
+  };
+
   useLayoutEffect(() => {
     if (!nativeDialog || !selectedWord) return;
     const dialog = dialogRef.current;
@@ -602,7 +609,12 @@ export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVoc
   }, [key, localEntry]);
 
   if (selectedWord) {
-    const close = nativeDialog ? () => dialogRef.current.close() : onClose;
+    const close = nativeDialog
+      ? () => {
+        stopPronunciation();
+        dialogRef.current?.close();
+      }
+      : handleCloseModal;
     const entry = localEntry || (result?.key === key && result.entry);
     const status = result?.key === key ? result.error : 'Looking up word...';
     const content = (
@@ -673,6 +685,7 @@ export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVoc
             <button
               type="button"
               onClick={() => {
+                stopPronunciation();
                 if (initialWord || nativeDialog) return close();
                 setSelectedWord('');
                 setAddedToBank(false);
@@ -701,7 +714,7 @@ export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVoc
       <dialog
         ref={dialogRef}
         aria-label="Dictionary"
-        onClose={onClose}
+        onClose={handleCloseModal}
         onClick={(event) => {
           if (event.target === event.currentTarget) close();
         }}
@@ -722,7 +735,7 @@ export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVoc
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-2 backdrop-blur-xs sm:p-5"
-      onClick={onClose}
+      onClick={handleCloseModal}
     >
       <div
         role="dialog"
@@ -736,7 +749,7 @@ export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVoc
             <h3 className="text-lg font-extrabold text-teal-700 dark:text-teal-200">Dictionary</h3>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCloseModal}
               aria-label="Close Dictionary modal"
               className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-teal-700 hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-teal-950"
             >

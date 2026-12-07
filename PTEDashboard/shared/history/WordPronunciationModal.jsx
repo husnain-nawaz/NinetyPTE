@@ -1,6 +1,7 @@
+import { useEffect } from 'react';
 import AudioWaveformPlayer from './AudioWaveformPlayer';
 import { Globe, Mic, Volume2, X } from 'lucide-react';
-import { speakWord as playNeuralVoice, VOICE_OPTIONS } from '../../practice-arena/services/pronunciation';
+import { speakWord as playNeuralVoice, stopPronunciation, VOICE_OPTIONS } from '../../practice-arena/services/pronunciation';
 import CyanBarsLoader from '../CyanBarsLoader';
 
 function speakWord(word, lang) {
@@ -46,7 +47,17 @@ export default function WordPronunciationModal({
   userAudioUrl = '',
   onClose,
 }) {
+  useEffect(() => {
+    if (!word) return undefined;
+    return () => stopPronunciation();
+  }, [word]);
+
   if (!word) return null;
+
+  const handleClose = () => {
+    stopPronunciation();
+    onClose?.();
+  };
 
   const pct = detail?.accuracy ?? 0;
   const theme = getAccuracyTheme(pct);
@@ -55,7 +66,7 @@ export default function WordPronunciationModal({
   return (
     <div
       className="fixed inset-0 z-60 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl p-5 sm:p-7 relative"
@@ -63,7 +74,7 @@ export default function WordPronunciationModal({
       >
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleClose}
           aria-label="Close word pronunciation details"
           className="absolute right-4 top-4 w-7 h-7 rounded-full border border-[#0b4a7b]/40 text-[#0b4a7b] hover:bg-slate-100 flex items-center justify-center cursor-pointer"
         >

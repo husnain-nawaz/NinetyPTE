@@ -466,10 +466,17 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
   const hasQuestion = row.questionText || row.questionAudioUrl || questionMedia?.script?.text ||
     questionMedia?.audioUrl || questionMedia?.imageUrl || questionMedia?.videoUrl;
 
+  useEffect(() => () => stopPronunciation(), []);
+
+  const handleClose = () => {
+    stopPronunciation();
+    onClose?.();
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/55 p-4 backdrop-blur-xs sm:py-8"
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-4rem)]"
@@ -492,7 +499,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close modal"
             className="justify-self-end w-6 h-6 rounded-full bg-white text-[#38c6bd] hover:bg-slate-100 flex items-center justify-center cursor-pointer"
           >

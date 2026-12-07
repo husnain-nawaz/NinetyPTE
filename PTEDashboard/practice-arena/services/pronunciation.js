@@ -197,21 +197,33 @@ function playPronunciation(text, option, volume, onFinish, onStart) {
   let audio;
   let blobUrl;
   let utterance;
+  let finished = false;
 
-  function stop(failed = false) {
-    if (request.signal.aborted) return;
-    request.abort();
-    stopActive = undefined;
+  function cleanupMedia() {
     if (audio) {
       audio.onplaying = audio.onended = audio.onerror = null;
       audio.pause();
-      audio.src = '';
+      audio.removeAttribute('src');
+      audio.load();
+      audio = null;
     }
-    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    if (blobUrl) {
+      URL.revokeObjectURL(blobUrl);
+      blobUrl = null;
+    }
     if (utterance) {
       utterance.onstart = utterance.onend = utterance.onerror = null;
       window.speechSynthesis?.cancel();
+      utterance = null;
     }
+  }
+
+  function stop(failed = false) {
+    if (finished) return;
+    finished = true;
+    if (!request.signal.aborted) request.abort();
+    if (stopActive === stop) stopActive = undefined;
+    cleanupMedia();
     onFinish?.(failed === true);
   }
   stopActive = stop;
@@ -228,7 +240,13 @@ function playPronunciation(text, option, volume, onFinish, onStart) {
     utterance.voice = localVoice;
     utterance.lang = option.lang;
     utterance.volume = volume;
-    utterance.onstart = onStart || null;
+    utterance.onstart = () => {
+      if (request.signal.aborted) {
+        cleanupMedia();
+        return;
+      }
+      onStart?.();
+    };
     utterance.onend = () => stop(false);
     utterance.onerror = () => stop(true);
     synth.speak(utterance);
@@ -236,14 +254,20 @@ function playPronunciation(text, option, volume, onFinish, onStart) {
 
   async function play() {
     const trimmed = String(text || '').trim();
-    if (!trimmed) return stop(true);
+    if (!trimmed || request.signal.aborted) return stop(true);
 
     // Fast path: direct streaming GET <audio> URL starts playing on the first arriving MP3 frame.
     if (option.cloud !== false && trimmed.length <= 1500) {
       const streamUrl = `/api/practice/pronunciation?voice=${encodeURIComponent(option.id)}&text=${encodeURIComponent(trimmed)}`;
       audio = new Audio(streamUrl);
       audio.volume = volume;
-      audio.onplaying = onStart || null;
+      audio.onplaying = () => {
+        if (request.signal.aborted) {
+          cleanupMedia();
+          return;
+        }
+        onStart?.();
+      };
       audio.onended = () => stop(false);
       audio.onerror = () => {
         if (!request.signal.aborted) {
@@ -253,11 +277,15 @@ function playPronunciation(text, option, volume, onFinish, onStart) {
       };
       try {
         await audio.play();
+        if (request.signal.aborted) cleanupMedia();
         return;
       } catch {
+        if (request.signal.aborted) return;
         audio = null;
       }
     }
+
+    if (request.signal.aborted) return;
 
     // Long text fallback via POST buffer
     if (option.cloud !== false && trimmed.length <= 2500) {
@@ -273,24 +301,34 @@ function playPronunciation(text, option, volume, onFinish, onStart) {
           },
           body: JSON.stringify({ text: trimmed, voice: option.id }),
         });
+        if (request.signal.aborted) return;
         if (res.ok && res.headers.get('Content-Type')?.startsWith('audio/')) {
           const blob = await res.blob();
           if (request.signal.aborted) return;
           blobUrl = URL.createObjectURL(blob);
           audio = new Audio(blobUrl);
           audio.volume = volume;
-          audio.onplaying = onStart || null;
+          audio.onplaying = () => {
+            if (request.signal.aborted) {
+              cleanupMedia();
+              return;
+            }
+            onStart?.();
+          };
           audio.onended = () => stop(false);
           audio.onerror = () => stop(true);
           await audio.play();
+          if (request.signal.aborted) cleanupMedia();
           return;
         }
       } catch {
-        // Fall through to strict local match
+        if (request.signal.aborted) return;
       }
     }
 
-    playLocalFallbackIfStrictGenderMatch();
+    if (!request.signal.aborted) {
+      playLocalFallbackIfStrictGenderMatch();
+    }
   }
 
   play().catch(() => stop(true));
