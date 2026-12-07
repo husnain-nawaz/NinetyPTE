@@ -21,6 +21,7 @@ import {
   PREBUILT_THEME_TEMPLATES,
   useTheme,
 } from '../../../frontend/src/theme';
+import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import ThemeTemplateCard from './ThemeTemplateCard';
 
 const LIGHT_TOKEN_FIELDS = [
@@ -98,6 +99,7 @@ export default function ThemeManagerPanel({ darkMode }) {
   const [draftName, setDraftName] = useState('My Custom Theme');
   const [draftDescription, setDraftDescription] = useState('Custom brand light & dark theme');
   const [draftTokens, setDraftTokens] = useState(() => ({ ...activeTheme.tokens }));
+  const [pendingDeleteTheme, setPendingDeleteTheme] = useState(null);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -503,7 +505,7 @@ export default function ThemeManagerPanel({ darkMode }) {
                 busy={themeSaving}
                 onApply={handleApplyTheme}
                 onCustomize={handleLoadIntoBuilder}
-                onDelete={handleDeleteCustomTheme}
+                onDelete={(theme) => setPendingDeleteTheme(theme)}
               />
             ))}
           </div>
@@ -749,6 +751,21 @@ export default function ThemeManagerPanel({ darkMode }) {
           </button>
         </div>
       </div>
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeleteTheme)}
+        title="Delete Custom Theme?"
+        message="Are you sure you want to permanently delete this custom theme from the database?"
+        itemLabel={pendingDeleteTheme?.name || ''}
+        darkMode={darkMode}
+        busy={themeSaving}
+        onCancel={() => setPendingDeleteTheme(null)}
+        onConfirm={async () => {
+          if (!pendingDeleteTheme) return;
+          const target = pendingDeleteTheme;
+          await handleDeleteCustomTheme(target);
+          setPendingDeleteTheme(null);
+        }}
+      />
     </section>
   );
 }

@@ -28,6 +28,7 @@ import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
 import { fetchCommunityScores, scoreTier, setCommunityScoreShared } from './services/aiScoringApi';
 import { toFriendlyUserError } from './services/userFacingError';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
+import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { resolveQuestionPromptAudioUrl } from './services/pronunciation';
 import { emitPortalNotification } from '../shared/notificationsData';
 import { COMMUNITY_SCORE_SEEDS, INITIAL_FORUM_POSTS } from './practiceTaskCatalog';
@@ -425,6 +426,7 @@ export default function BottomCommunityTabs({
   const [shareModalRow, setShareModalRow] = useState(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
+  const [pendingCommunityDelete, setPendingCommunityDelete] = useState(null);
   const [scoreCommentTarget, setScoreCommentTarget] = useState(null);
   const [scoreCommentText, setScoreCommentText] = useState('');
 
@@ -838,7 +840,12 @@ export default function BottomCommunityTabs({
                         <button
                           type="button"
                           onClick={() =>
-                            setForumPosts((prev) => prev.filter((item) => item.id !== post.id))
+                            setPendingCommunityDelete({
+                              title: 'Delete Forum Post?',
+                              message: 'Are you sure you want to delete this forum post?',
+                              onConfirm: () =>
+                                setForumPosts((prev) => prev.filter((item) => item.id !== post.id)),
+                            })
                           }
                           aria-label="Delete forum post"
                           className="p-1 hover:text-rose-500 cursor-pointer"
@@ -880,13 +887,18 @@ export default function BottomCommunityTabs({
                       setCommentDialog({ mode: 'forum-reply', targetId: post.id });
                     }}
                     onDeleteOwn={(replyId) =>
-                      setForumPosts((prev) =>
-                        prev.map((p) =>
-                          p.id === post.id
-                            ? { ...p, replies: p.replies.filter((r) => r.id !== replyId) }
-                            : p
-                        )
-                      )
+                      setPendingCommunityDelete({
+                        title: 'Delete Reply?',
+                        message: 'Are you sure you want to delete your reply?',
+                        onConfirm: () =>
+                          setForumPosts((prev) =>
+                            prev.map((p) =>
+                              p.id === post.id
+                                ? { ...p, replies: p.replies.filter((r) => r.id !== replyId) }
+                                : p
+                            )
+                          ),
+                      })
                     }
                   />
 
@@ -1007,13 +1019,18 @@ export default function BottomCommunityTabs({
                         setCommentDialog({ mode: 'community-reply', targetId: item.id });
                       }}
                       onDeleteOwn={(replyId) =>
-                        setCommunityRows((prev) =>
-                          prev.map((row) =>
-                            row.id === item.id
-                              ? { ...row, replies: row.replies.filter((r) => r.id !== replyId) }
-                              : row
-                          )
-                        )
+                        setPendingCommunityDelete({
+                          title: 'Delete Reply?',
+                          message: 'Are you sure you want to delete your comment reply?',
+                          onConfirm: () =>
+                            setCommunityRows((prev) =>
+                              prev.map((row) =>
+                                row.id === item.id
+                                  ? { ...row, replies: row.replies.filter((r) => r.id !== replyId) }
+                                  : row
+                              )
+                            ),
+                        })
                       }
                     />
                   </div>
@@ -1100,13 +1117,18 @@ export default function BottomCommunityTabs({
                     setCommentDialog({ mode: 'forum-reply', targetId: viewAllThread.id });
                   }}
                   onDeleteOwn={(replyId) =>
-                    setForumPosts((prev) =>
-                      prev.map((p) =>
-                        p.id === viewAllThread.id
-                          ? { ...p, replies: p.replies.filter((r) => r.id !== replyId) }
-                          : p
-                      )
-                    )
+                    setPendingCommunityDelete({
+                      title: 'Delete Reply?',
+                      message: 'Are you sure you want to delete this reply?',
+                      onConfirm: () =>
+                        setForumPosts((prev) =>
+                          prev.map((p) =>
+                            p.id === viewAllThread.id
+                              ? { ...p, replies: p.replies.filter((r) => r.id !== replyId) }
+                              : p
+                          )
+                        ),
+                    })
                   }
                 />
               </div>
@@ -1334,6 +1356,17 @@ export default function BottomCommunityTabs({
           onClose={() => setAiScorePreview(null)}
         />
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingCommunityDelete)}
+        title={pendingCommunityDelete?.title || 'Confirm Delete'}
+        message={pendingCommunityDelete?.message || 'Are you sure you want to delete this item?'}
+        onCancel={() => setPendingCommunityDelete(null)}
+        onConfirm={() => {
+          pendingCommunityDelete?.onConfirm?.();
+          setPendingCommunityDelete(null);
+        }}
+      />
     </section>
   );
 }

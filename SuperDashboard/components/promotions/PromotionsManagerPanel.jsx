@@ -20,6 +20,7 @@ import {
   RightRailPromoCard,
   usePromotions,
 } from '../../../frontend/src/promotions';
+import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import PromoEditorView from './PromoEditorView';
 
 const PLACEMENT_LABELS = {
@@ -53,6 +54,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
   const [editorState, setEditorState] = useState(null); // null | { mode: 'new' | 'edit', promo: object }
   const [filterCountry, setFilterCountry] = useState('all');
   const [previewingPromo, setPreviewingPromo] = useState(null);
+  const [pendingDeletePromo, setPendingDeletePromo] = useState(null);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -317,12 +319,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
                       type="button"
                       disabled={promotionsSaving}
                       aria-label={`Delete ${promo.name}`}
-                      onClick={() =>
-                        persistPromotionsList(
-                          promotions.filter((item) => item.id !== promo.id),
-                          `Deleted "${promo.name}".`
-                        )
-                      }
+                      onClick={() => setPendingDeletePromo(promo)}
                       className={`p-2 rounded-xl border text-xs cursor-pointer ${
                         darkMode ? 'border-zinc-700 text-zinc-400 hover:text-rose-400' : 'border-slate-200 text-slate-500 hover:text-rose-600'
                       }`}
@@ -355,6 +352,25 @@ export default function PromotionsManagerPanel({ darkMode }) {
       {previewingPromo?.placement === 'floating-card' && (
         <FloatingPromoCard promo={previewingPromo} isPreview onDismiss={() => setPreviewingPromo(null)} />
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeletePromo)}
+        title="Delete Promotion?"
+        message="Are you sure you want to permanently delete this promotional modal/banner? It will immediately stop appearing on the website."
+        itemLabel={pendingDeletePromo?.name || ''}
+        darkMode={darkMode}
+        busy={promotionsSaving}
+        onCancel={() => setPendingDeletePromo(null)}
+        onConfirm={async () => {
+          if (!pendingDeletePromo) return;
+          const target = pendingDeletePromo;
+          await persistPromotionsList(
+            promotions.filter((item) => item.id !== target.id),
+            `Deleted "${target.name}".`
+          );
+          setPendingDeletePromo(null);
+        }}
+      />
     </section>
   );
 }

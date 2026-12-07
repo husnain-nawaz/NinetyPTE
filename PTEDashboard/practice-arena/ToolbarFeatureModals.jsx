@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import QuestionPassage from '../shared/QuestionPassage';
+import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 
 const NOISE_SCOPES = [
   {
@@ -848,6 +849,7 @@ export function AppearedInExamModal({
   onDeleteAppeared,
 }) {
   const [addingAgain, setAddingAgain] = useState(appearedEntries.length === 0);
+  const [pendingDeleteEntry, setPendingDeleteEntry] = useState(null);
   const [examDate, setExamDate] = useState('27/11/26');
   const [venue, setVenue] = useState('');
   const [memory, setMemory] = useState('');
@@ -922,7 +924,7 @@ export function AppearedInExamModal({
 
                   <button
                     type="button"
-                    onClick={() => onDeleteAppeared?.(entry.id)}
+                    onClick={() => setPendingDeleteEntry(entry)}
                     aria-label="Remove exam appearance entry"
                     className="p-1.5 text-slate-400 hover:text-rose-500 transition cursor-pointer shrink-0"
                   >
@@ -1003,6 +1005,18 @@ export function AppearedInExamModal({
           </form>
         )}
       </div>
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeleteEntry)}
+        title="Delete Exam Appearance Entry?"
+        message="Are you sure you want to remove this exam appearance record?"
+        itemLabel={pendingDeleteEntry ? `${pendingDeleteEntry.examDate} — ${pendingDeleteEntry.venue}` : ''}
+        onCancel={() => setPendingDeleteEntry(null)}
+        onConfirm={() => {
+          if (pendingDeleteEntry) onDeleteAppeared?.(pendingDeleteEntry.id);
+          setPendingDeleteEntry(null);
+        }}
+      />
     </div>
   );
 }

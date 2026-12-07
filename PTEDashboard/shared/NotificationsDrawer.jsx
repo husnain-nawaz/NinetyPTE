@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MessageSquare, ThumbsUp, Trash2, X } from 'lucide-react';
+import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 
 /**
  * Right-side slide-over Notifications drawer with All/Unread tabs,
@@ -15,15 +16,16 @@ export default function NotificationsDrawer({
   onReadAll,
 }) {
   const [filterTab, setFilterTab] = useState('all');
+  const [confirmTarget, setConfirmTarget] = useState(null);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!isOpen || confirmTarget) return undefined;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, confirmTarget, onClose]);
 
   if (!isOpen) return null;
 
@@ -87,7 +89,7 @@ export default function NotificationsDrawer({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onDeleteAll}
+              onClick={() => setConfirmTarget({ mode: 'all' })}
               disabled={notifications.length === 0}
               className="rounded-full border border-rose-500 text-rose-500 hover:bg-rose-50 px-3.5 py-1 text-xs font-semibold transition disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
@@ -162,7 +164,7 @@ export default function NotificationsDrawer({
                     aria-label={`Delete notification: ${item.title}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDeleteOne(item.id);
+                      setConfirmTarget({ mode: 'one', item });
                     }}
                     className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
                   >
@@ -183,6 +185,24 @@ export default function NotificationsDrawer({
           )}
         </div>
       </aside>
+
+      <ConfirmDeleteModal
+        open={Boolean(confirmTarget)}
+        title={confirmTarget?.mode === 'all' ? 'Delete All Notifications?' : 'Delete Notification?'}
+        message={
+          confirmTarget?.mode === 'all'
+            ? 'Are you sure you want to delete all notifications from your inbox?'
+            : 'Are you sure you want to delete this notification?'
+        }
+        itemLabel={confirmTarget?.item?.title || ''}
+        confirmLabel={confirmTarget?.mode === 'all' ? 'Yes, Delete All' : 'Yes, Delete'}
+        onCancel={() => setConfirmTarget(null)}
+        onConfirm={() => {
+          if (confirmTarget?.mode === 'all') onDeleteAll?.();
+          else if (confirmTarget?.item?.id) onDeleteOne?.(confirmTarget.item.id);
+          setConfirmTarget(null);
+        }}
+      />
     </div>
   );
 }

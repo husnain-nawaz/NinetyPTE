@@ -25,6 +25,7 @@ import {
 import PTEDashboardHeader from '../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
 import { usePortal } from '../shared/portalContext';
+import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { MockActionToast } from './MockReportIssueModal';
 import {
   CreateCustomMockModal,
@@ -261,6 +262,7 @@ export default function PortalMockTestsPage({
     location.state?.examAction === 'resume' ? readInProgressMock(activeTrack) : null
   );
   const [pendingNewTestItem, setPendingNewTestItem] = useState(null);
+  const [pendingDeleteAttempt, setPendingDeleteAttempt] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef(null);
 
@@ -1032,11 +1034,7 @@ export default function PortalMockTestsPage({
                         )}
                         <button
                           type="button"
-                          onClick={() => {
-                            const remaining = deleteMockAttempt(activeTrack, entry.id);
-                            setAttemptsStore((prev) => ({ ...prev, [activeTrack]: remaining }));
-                            triggerToast('Record removed successfully!');
-                          }}
+                          onClick={() => setPendingDeleteAttempt(entry)}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/50 hover:bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-500 transition cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1074,6 +1072,22 @@ export default function PortalMockTestsPage({
           onCancelNo={() => setPendingNewTestItem(null)}
         />
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeleteAttempt)}
+        title="Delete Mock Test Record?"
+        message="Are you sure you want to delete this mock test score record? This action cannot be undone."
+        itemLabel={pendingDeleteAttempt?.title || ''}
+        darkMode={darkMode}
+        onCancel={() => setPendingDeleteAttempt(null)}
+        onConfirm={() => {
+          if (!pendingDeleteAttempt) return;
+          const remaining = deleteMockAttempt(activeTrack, pendingDeleteAttempt.id);
+          setAttemptsStore((prev) => ({ ...prev, [activeTrack]: remaining }));
+          setPendingDeleteAttempt(null);
+          triggerToast('Record removed successfully!');
+        }}
+      />
 
       {activeExamSession && (
         <MockTestExamShell

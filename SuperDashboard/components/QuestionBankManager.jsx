@@ -63,6 +63,7 @@ import {
   Video,
 } from 'lucide-react';
 import { findPracticeTaskMeta } from '../data/practiceTasksMeta';
+import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { MediaLibraryDialog } from './MediaLibrary';
 import {
   deleteTrackQuestion,
@@ -196,6 +197,7 @@ function VisualAttachment({
   onOpenLibrary,
   onUpload,
   onChange,
+  onRequestRemove,
 }) {
   const { type, accept, icon: Icon } = VISUAL_ATTACHMENTS[purpose];
   const disabled = busy || Boolean(lockedReason);
@@ -230,7 +232,7 @@ function VisualAttachment({
           ) : (
             <img src={url} alt="Question image preview" className="max-h-36 min-w-0 w-auto rounded bg-white object-contain" />
           )}
-          <button type="button" onClick={() => onChange('')} aria-label={`Remove ${type.toLowerCase()}`}
+          <button type="button" onClick={() => onRequestRemove ? onRequestRemove() : onChange('')} aria-label={`Remove ${type.toLowerCase()}`}
             className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-500 hover:bg-rose-50">
             <Trash2 className="size-3.5" /> Remove
           </button>
@@ -264,6 +266,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const [errorMessage, setErrorMessage] = useState('');
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
   const [deletingItem, setDeletingItem] = useState(false);
+  const [pendingFieldRemove, setPendingFieldRemove] = useState(null);
   const [form, setForm] = useState(() => createEmptyFormState());
   const [passageEditorRevision, setPassageEditorRevision] = useState(0);
   const resetForm = () => {
@@ -1126,10 +1129,18 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                       type="button"
                       disabled={saving}
                       aria-label={`Remove sample ${index + 1}`}
-                      onClick={() => setForm((prev) => ({
-                        ...prev,
-                        sampleResponses: prev.sampleResponses.filter((_, sampleIndex) => sampleIndex !== index),
-                      }))}
+                      onClick={() =>
+                        setPendingFieldRemove({
+                          title: `Remove Sample ${index + 1}?`,
+                          message: 'Are you sure you want to remove this sample response?',
+                          itemLabel: `Sample ${index + 1}`,
+                          onConfirm: () =>
+                            setForm((prev) => ({
+                              ...prev,
+                              sampleResponses: prev.sampleResponses.filter((_, sampleIndex) => sampleIndex !== index),
+                            })),
+                        })
+                      }
                       className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-950"
                     >
                       <Trash2 aria-hidden="true" className="size-3.5" />
@@ -1326,6 +1337,14 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               onOpenLibrary={() => openMediaPicker(purpose)}
               onUpload={(event) => handleFileUpload(event, purpose)}
               onChange={(value) => setVisualUrl(purpose, value)}
+              onRequestRemove={() =>
+                setPendingFieldRemove({
+                  title: `Remove Attached ${VISUAL_ATTACHMENTS[purpose].type}?`,
+                  message: `Are you sure you want to remove this ${VISUAL_ATTACHMENTS[purpose].type.toLowerCase()} from the question?`,
+                  itemLabel: VISUAL_ATTACHMENTS[purpose].type,
+                  onConfirm: () => setVisualUrl(purpose, ''),
+                })
+              }
             />
           );
         })}
@@ -1372,10 +1391,20 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   />
                   <button type="button" aria-label={`Remove option ${opt.id}`}
                     disabled={form.mcqOptions.length <= 2}
-                    onClick={() => setForm(prev => prev.mcqOptions.length <= 2 ? prev : {
-                      ...prev,
-                      mcqOptions: prev.mcqOptions.filter(item => item.id !== opt.id),
-                    })}
+                    onClick={() => {
+                      if (form.mcqOptions.length <= 2) return;
+                      setPendingFieldRemove({
+                        title: `Remove Option ${opt.id}?`,
+                        message: 'Are you sure you want to remove this answer choice option?',
+                        itemLabel: `Option ${opt.id}${opt.text ? `: ${opt.text}` : ''}`,
+                        onConfirm: () =>
+                          setForm((prev) =>
+                            prev.mcqOptions.length <= 2
+                              ? prev
+                              : { ...prev, mcqOptions: prev.mcqOptions.filter((item) => item.id !== opt.id) }
+                          ),
+                      });
+                    }}
                     className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-default disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-rose-950">
                     <Trash2 aria-hidden="true" className="size-4" />
                   </button>
@@ -1438,8 +1467,19 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                     ))}
                   </select>
                   {form.reorderParagraphs.length > MIN_REORDER_PARAGRAPHS && (
-                    <button type="button" onClick={() => removeParagraph(box)} aria-label={`Remove paragraph ${reorderLabels.get(box.id)}`}
-                      className="rounded-xl border border-slate-300 p-3 text-slate-500 hover:text-rose-600 dark:border-zinc-700">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPendingFieldRemove({
+                          title: `Remove Paragraph ${reorderLabels.get(box.id)}?`,
+                          message: 'Are you sure you want to remove this paragraph box?',
+                          itemLabel: `Paragraph ${reorderLabels.get(box.id)}`,
+                          onConfirm: () => removeParagraph(box),
+                        })
+                      }
+                      aria-label={`Remove paragraph ${reorderLabels.get(box.id)}`}
+                      className="rounded-xl border border-slate-300 p-3 text-slate-500 hover:text-rose-600 dark:border-zinc-700 cursor-pointer"
+                    >
                       <Trash2 className="size-4" />
                     </button>
                   )}
@@ -1582,10 +1622,18 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                       <button
                         type="button"
                         aria-label={`Remove ${target.wrong}`}
-                        onClick={() => setForm((prev) => ({
-                          ...prev,
-                          hiwTargets: prev.hiwTargets.filter((item) => item.index !== target.index),
-                        }))}
+                        onClick={() =>
+                          setPendingFieldRemove({
+                            title: 'Remove Incorrect Word Pair?',
+                            message: 'Are you sure you want to remove this Highlight Incorrect Words pair?',
+                            itemLabel: `${target.wrong} -> ${target.correct}`,
+                            onConfirm: () =>
+                              setForm((prev) => ({
+                                ...prev,
+                                hiwTargets: prev.hiwTargets.filter((item) => item.index !== target.index),
+                              })),
+                          })
+                        }
                         className="text-rose-500 hover:text-rose-600 p-1 cursor-pointer"
                       >
                         <Trash2 className="size-3.5" />
@@ -1828,6 +1876,20 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </div>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingFieldRemove)}
+        title={pendingFieldRemove?.title || 'Confirm Remove'}
+        message={pendingFieldRemove?.message || 'Are you sure you want to remove this item?'}
+        itemLabel={pendingFieldRemove?.itemLabel || ''}
+        confirmLabel="Yes, Remove"
+        darkMode={darkMode}
+        onCancel={() => setPendingFieldRemove(null)}
+        onConfirm={() => {
+          pendingFieldRemove?.onConfirm?.();
+          setPendingFieldRemove(null);
+        }}
+      />
     </div>
   );
 }
