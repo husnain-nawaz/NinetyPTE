@@ -108,6 +108,7 @@ function createEmptyFormState() {
     promptText: '',
     promptDocument: null,
     transcriptText: '',
+    transcriptDocument: null,
     audioUrl: '',
     audioMode: 'upload', // 'upload' | 'ai-agent'
     voiceAgent: 'female-uk',
@@ -427,6 +428,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         ...voiceMeta,
         mcqOptions: filledOptions,
         ...(hasChoiceStem && { stem: form.mcqStem.trim() }),
+        ...(listeningMultipleChoice && form.transcriptText.trim() && form.transcriptDocument && {
+          transcriptDocument: form.transcriptDocument,
+        }),
         ...(!listeningMultipleChoice && { sampleAnswer: form.sampleAnswer || undefined }),
       };
     }
@@ -648,6 +652,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       dropdownDrafts: Object.fromEntries((dropdown?.blanks || []).map(({ id, options, answer }) => [id, { choices: options.join('\n'), answer }])),
       dragDropAnswers: Object.fromEntries(dragDropIds.map((id, index) => [id, dragDrop.answers[index] || ''])),
       transcriptText: item.transcriptText || '',
+      transcriptDocument: ma.transcriptDocument || null,
       audioUrl: item.audioUrl || '',
       audioMode: !listeningMultipleChoice && ma.voiceAgent ? 'ai-agent' : 'upload',
       voiceAgent: ma.voiceAgent || 'female-uk',
@@ -931,6 +936,25 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 placeholder="Enter the question shown above the answer options"
                 onChange={event => setForm(prev => ({ ...prev, mcqStem: event.target.value }))} />
             </label>
+          )}
+          {listeningMultipleChoice && (
+            <div>
+              <label id="qb-audio-transcript-label" className={labelClass}>
+                Audio Transcript / Script (shown in T Dictionary &amp; Script)
+              </label>
+              <Suspense fallback={<div role="status" className="min-h-52 rounded-xl border border-slate-200 p-4 text-sm dark:border-zinc-700">Loading script editor…</div>}>
+                <QuestionPassageEditor
+                  key={`transcript-${passageEditorRevision}`}
+                  id="qb-audio-transcript"
+                  text={form.transcriptText}
+                  document={form.transcriptDocument}
+                  placeholder="Enter or paste the audio transcript / script"
+                  onChange={(transcriptText, transcriptDocument) =>
+                    setForm((prev) => ({ ...prev, transcriptText, transcriptDocument }))
+                  }
+                />
+              </Suspense>
+            </div>
           )}
           {!hasChoiceStem && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && <div>
             <label className={labelClass}>

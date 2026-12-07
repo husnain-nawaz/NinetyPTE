@@ -146,12 +146,22 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     const issue = mcqOptionsError(req.body.modelAnswer?.mcqOptions, taskSlug !== 'multiple-choice-multiple', { requireLetterIds: listeningMultipleChoice });
     if (issue) return sendError(res, issue, 400);
     if (listeningMultipleChoice) {
-      const { audioUrl, modelAnswer, promptText } = req.body;
+      const { audioUrl, modelAnswer, promptText, transcriptText } = req.body;
       const stem = getListeningChoiceStem(modelAnswer, promptText);
       if (!stem) return sendError(res, 'Enter the question shown above the answer options.', 400);
       if (typeof audioUrl !== 'string' || !audioUrl.trim()) return sendError(res, 'Attach the question audio.', 400);
+      const transcriptDoc = normalizePassageDocument(modelAnswer?.transcriptDocument);
+      if (modelAnswer?.transcriptDocument != null && !transcriptDoc) {
+        return sendError(res, 'Invalid audio transcript formatting.', 400);
+      }
+      const resolvedTranscript = transcriptDoc ? passagePlainText(transcriptDoc).trim() : String(transcriptText || '').trim();
       req.body.audioUrl = audioUrl.trim();
-      req.body.modelAnswer = { stem, mcqOptions: modelAnswer.mcqOptions };
+      req.body.transcriptText = resolvedTranscript || null;
+      req.body.modelAnswer = {
+        stem,
+        mcqOptions: modelAnswer.mcqOptions,
+        ...(resolvedTranscript && transcriptDoc && { transcriptDocument: transcriptDoc }),
+      };
     } else if (isReadingChoice(skill, taskSlug) && Object.hasOwn(req.body.modelAnswer, 'stem')) {
       const { stem } = req.body.modelAnswer;
       if (typeof stem !== 'string' || !stem.trim()) {

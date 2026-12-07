@@ -872,7 +872,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           canShowAnswer={canShowAnswer && !isSpokenSummary && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt)) && (!isDragDrop || questionReadiness.ready)}
           answerOrder={reorderAnswerOrder}
           script={listeningMultipleChoice && activeQuestion.transcriptText?.trim()
-            ? { text: activeQuestion.transcriptText }
+            ? resolveQuestionScript(activeQuestion, activeQuestion.transcriptText, activeQuestion.transcriptText.trim())
             : isSpokenSummary
             ? resolveQuestionScript(activeQuestion, undefined, activeQuestion.transcriptText?.trim() || undefined)
             : hasSpeakingSample && !isSituation && !isDescribeImage ? resolveQuestionScript(activeQuestion) : undefined}
@@ -962,7 +962,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           initialWord={dictionaryWord}
           passage={resolveQuestionScript(
             activeQuestion,
-            (taskMeta.skill === 'speaking' && activeQuestion.transcriptText) || activeQuestion.contentSnippet || taskMeta.promptText
+            ((taskMeta.skill === 'speaking' || taskMeta.hasAudioPrompt) && activeQuestion.transcriptText?.trim()
+              ? activeQuestion.transcriptText
+              : '') || activeQuestion.contentSnippet || taskMeta.promptText
           )}
           onClose={() => setDictionaryWord(null)}
           onAddToVocabBank={(word) => {

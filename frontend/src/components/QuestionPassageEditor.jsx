@@ -26,7 +26,14 @@ const tools = [
   { label: 'Numbered list', icon: ListOrdered, type: 'orderedList', apply: (chain) => chain.toggleOrderedList() },
 ];
 
-export default function QuestionPassageEditor({ id, text, document, onChange, nextBlankId }) {
+export default function QuestionPassageEditor({
+  id,
+  text,
+  document,
+  onChange,
+  nextBlankId,
+  placeholder = 'Enter or paste the question passage',
+}) {
   const editor = useEditor({
     extensions: nextBlankId ? blankExtensions : extensions,
     content: document || plainPassageDocument(text),
@@ -103,7 +110,7 @@ export default function QuestionPassageEditor({ id, text, document, onChange, ne
       <div className="relative">
         {!text && (
           <span aria-hidden="true" className="pointer-events-none absolute left-4 top-3 text-sm leading-7 text-slate-500">
-            Enter or paste the question passage
+            {placeholder}
           </span>
         )}
         <EditorContent editor={editor} />

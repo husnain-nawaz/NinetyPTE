@@ -2,7 +2,13 @@ import { useState } from 'react';
 import { DictionaryModal, DictionaryPassage } from '../practice-arena/ToolbarFeatureModals';
 
 export function resolveQuestionScript(question, fallback, scoredPassage) {
-  const { contentSnippet, promptDocument, transcriptText } = question;
+  const { contentSnippet, promptDocument, transcriptText, modelAnswer } = question || {};
+  const transcriptDocument = modelAnswer?.transcriptDocument;
+  if (transcriptDocument && transcriptText?.trim() &&
+      (fallback == null || fallback.trim() === transcriptText.trim()) &&
+      (scoredPassage == null || scoredPassage.trim() === transcriptText.trim())) {
+    return { text: transcriptText, document: transcriptDocument };
+  }
   if (promptDocument && contentSnippet?.trim() &&
       (scoredPassage == null || scoredPassage.trim() === contentSnippet.trim())) {
     return { text: contentSnippet, document: promptDocument };
