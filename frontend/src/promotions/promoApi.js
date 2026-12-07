@@ -22,6 +22,20 @@ export async function fetchSitePromotions({ signal } = {}) {
   return normalizePromotionsConfig(payload?.data?.config || {});
 }
 
+export async function fetchVisitorCountry({ signal } = {}) {
+  try {
+    const res = await fetch('/api/ui-control/visitor-geo', {
+      credentials: 'include',
+      cache: 'no-store',
+      signal,
+    });
+    const payload = await res.json().catch(() => null);
+    return payload?.data?.countryCode || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function saveSitePromotions(promotionsConfig) {
   const normalized = normalizePromotionsConfig(promotionsConfig);
   const token = getAuthToken();

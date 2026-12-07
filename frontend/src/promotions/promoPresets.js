@@ -1,3 +1,43 @@
+export const PROMO_COUNTRIES = [
+  { code: 'IN', name: 'India' },
+  { code: 'PK', name: 'Pakistan' },
+  { code: 'AE', name: 'United Arab Emirates' },
+  { code: 'SA', name: 'Saudi Arabia' },
+  { code: 'NP', name: 'Nepal' },
+  { code: 'BD', name: 'Bangladesh' },
+  { code: 'LK', name: 'Sri Lanka' },
+  { code: 'AU', name: 'Australia' },
+  { code: 'GB', name: 'United Kingdom' },
+  { code: 'CA', name: 'Canada' },
+  { code: 'US', name: 'United States' },
+  { code: 'NZ', name: 'New Zealand' },
+  { code: 'SG', name: 'Singapore' },
+  { code: 'IE', name: 'Ireland' },
+  { code: 'DE', name: 'Germany' },
+  { code: 'PH', name: 'Philippines' },
+  { code: 'MY', name: 'Malaysia' },
+  { code: 'NG', name: 'Nigeria' },
+];
+
+export const PROMO_WEEKDAYS = [
+  { day: 1, short: 'Mon', label: 'Monday' },
+  { day: 2, short: 'Tue', label: 'Tuesday' },
+  { day: 3, short: 'Wed', label: 'Wednesday' },
+  { day: 4, short: 'Thu', label: 'Thursday' },
+  { day: 5, short: 'Fri', label: 'Friday' },
+  { day: 6, short: 'Sat', label: 'Saturday' },
+  { day: 0, short: 'Sun', label: 'Sunday' },
+];
+
+export const PROMO_CATEGORIES = [
+  { id: 'limited-offer', label: 'Limited Time Off' },
+  { id: 'festival', label: 'Festival (Diwali / Eid)' },
+  { id: 'friday-sale', label: 'Friday / Weekend Sale' },
+  { id: 'new-joining', label: 'New Joining Offer' },
+  { id: 'announcement', label: 'Product / Course Highlight' },
+  { id: 'custom', label: 'Custom Campaign' },
+];
+
 export const PROMO_GRADIENT_PRESETS = [
   {
     id: 'ocean-offer',
@@ -9,6 +49,24 @@ export const PROMO_GRADIENT_PRESETS = [
     highlightColor: '#d946ef',
   },
   {
+    id: 'diwali-festive',
+    name: 'Festive Diwali Gold & Royal Plum',
+    bgFrom: '#3b0764',
+    bgVia: '#701a75',
+    bgTo: '#b45309',
+    eyebrowColor: '#fde047',
+    highlightColor: '#fbbf24',
+  },
+  {
+    id: 'eid-emerald',
+    name: 'Eid Emerald & Gold',
+    bgFrom: '#052e26',
+    bgVia: '#065f46',
+    bgTo: '#0d9488',
+    eyebrowColor: '#fde68a',
+    highlightColor: '#34d399',
+  },
+  {
     id: 'midnight-noir',
     name: 'Midnight Obsidian',
     bgFrom: '#090d16',
@@ -18,26 +76,8 @@ export const PROMO_GRADIENT_PRESETS = [
     highlightColor: '#facc15',
   },
   {
-    id: 'royal-indigo',
-    name: 'Royal Indigo & Sky',
-    bgFrom: '#1e1b4b',
-    bgVia: '#3730a3',
-    bgTo: '#0284c7',
-    eyebrowColor: '#67e8f9',
-    highlightColor: '#f472b6',
-  },
-  {
-    id: 'emerald-jade',
-    name: 'Emerald Pro',
-    bgFrom: '#052e26',
-    bgVia: '#065f46',
-    bgTo: '#0d9488',
-    eyebrowColor: '#6ee7b7',
-    highlightColor: '#fde047',
-  },
-  {
     id: 'sunset-berry',
-    name: 'Sunset Berry Coral',
+    name: 'Friday Rush Coral & Berry',
     bgFrom: '#4a044e',
     bgVia: '#9d174d',
     bgTo: '#ea580c',
@@ -62,8 +102,14 @@ export function createPromoObject(overrides = {}) {
   return {
     id: overrides.id || `promo-${Date.now().toString(36)}`,
     name: 'Limited Time 20% Off Offer',
+    campaignCategory: 'limited-offer',
     enabled: true,
     placement: 'dashboard-banner',
+    countryScope: 'all',
+    targetCountries: [],
+    scheduleDays: [],
+    startsAt: '',
+    endsAt: '',
     targetScope: 'dashboard',
     targetPaths: ['/dashboard', '/v1/dashboard', '/v1/core/dashboard'],
     audience: 'all',
@@ -97,47 +143,156 @@ export function createPromoObject(overrides = {}) {
   };
 }
 
+/**
+ * Curated campaign presets used inside the "+ New Promotion" wizard.
+ */
 export const PROMO_STARTER_TEMPLATES = [
   {
     templateId: 'limited-offer-banner',
-    templateTitle: 'Limited Time 20% Off Banner',
-    templateSubtitle: 'Matches the top dashboard offer banner with gift art, pills & countdown.',
+    templateTitle: 'Limited Time 20% Off',
+    templateSubtitle: 'Classic offer with countdown clock, feature pills & gift artwork.',
+    badge: 'Popular',
     promo: createPromoObject({
-      name: 'Limited Time 20% Off Banner',
+      name: 'Limited Time 20% Off Offer',
+      campaignCategory: 'limited-offer',
       placement: 'dashboard-banner',
-      targetScope: 'dashboard',
+      countryScope: 'all',
       imageMode: 'gift-art',
       showCountdown: true,
       rollingHours: 6,
     }),
   },
   {
-    templateId: 'website-offer-popup',
-    templateTitle: 'Site-Wide Offer Popup Modal',
-    templateSubtitle: 'Centered modal popup on any or selected website pages with CTA & timer.',
+    templateId: 'diwali-india-offer',
+    templateTitle: 'Diwali Festival Offer (IN)',
+    templateSubtitle: 'Festive offer automatically shown only to India & Nepal visitors.',
+    badge: 'India / Nepal',
     promo: createPromoObject({
-      name: 'Special Flash Sale Popup',
+      name: 'Diwali Mega PTE Sale',
+      campaignCategory: 'festival',
       placement: 'popup-modal',
+      countryScope: 'specific',
+      targetCountries: ['IN', 'NP'],
       targetScope: 'all',
-      targetPaths: ['/'],
-      description: 'Unlock unlimited AI scoring, full mock tests, and prediction files at our lowest price.',
-      imageMode: 'gift-art',
-      ctaLabel: 'Upgrade Now & Save 20%',
+      eyebrow: 'HAPPY DIWALI! FESTIVAL SPECIAL',
+      headlinePrefix: 'Celebrate with',
+      headlineHighlight: '30% Off',
+      headlineSuffix: 'All Plans',
+      description: 'Light up your PTE preparation with full AI scoring, predictions & mock tests.',
+      features: ['30% Festival Discount', 'AI Feedback', 'VIP Predictions'],
+      ctaLabel: 'Claim Diwali Offer',
       ctaUrl: '/pricing',
+      imageMode: 'gift-art',
+      gradientPreset: 'diwali-festive',
+      bgFrom: '#3b0764',
+      bgVia: '#701a75',
+      bgTo: '#b45309',
+      eyebrowColor: '#fde047',
+      highlightColor: '#fbbf24',
       showCountdown: true,
-      rollingHours: 12,
+      rollingHours: 48,
       delaySeconds: 1,
     }),
   },
   {
-    templateId: 'right-rail-card',
-    templateTitle: 'Right Sidebar Promo Card',
-    templateSubtitle: 'Compact right-column promo card inside Student Dashboard home.',
+    templateId: 'eid-offer',
+    templateTitle: 'Eid Special Offer (PK/AE/SA)',
+    templateSubtitle: 'Tailored Eid campaign targeted to Pakistan, UAE, Saudi Arabia & BD.',
+    badge: 'Eid Regional',
     promo: createPromoObject({
-      name: 'Boost Your Exam Confidence',
-      placement: 'right-rail-card',
+      name: 'Eid Mubarak Exclusive Pass',
+      campaignCategory: 'festival',
+      placement: 'popup-modal',
+      countryScope: 'specific',
+      targetCountries: ['PK', 'AE', 'SA', 'BD'],
+      targetScope: 'all',
+      eyebrow: 'EID MUBARAK SPECIAL OFFER',
+      headlinePrefix: 'Enjoy',
+      headlineHighlight: '25% Off',
+      headlineSuffix: 'Premium Practice',
+      description: 'Special Eid gift on full mock tests, speaking AI feedback, and exam vouchers.',
+      features: ['Eid 25% Discount', 'Unlimited AI Practice', 'Mock Tests'],
+      ctaLabel: 'Unlock Eid Deal',
+      ctaUrl: '/pricing',
+      imageMode: 'gift-art',
+      gradientPreset: 'eid-emerald',
+      bgFrom: '#052e26',
+      bgVia: '#065f46',
+      bgTo: '#0d9488',
+      eyebrowColor: '#fde68a',
+      highlightColor: '#34d399',
+      showCountdown: true,
+      rollingHours: 72,
+      delaySeconds: 1,
+    }),
+  },
+  {
+    templateId: 'friday-flash-sale',
+    templateTitle: 'Friday Flash Sale',
+    templateSubtitle: 'Automatically activates on Fridays across dashboard or website.',
+    badge: 'Fridays',
+    promo: createPromoObject({
+      name: 'Friday Flash Sale',
+      campaignCategory: 'friday-sale',
+      placement: 'dashboard-banner',
+      countryScope: 'all',
+      scheduleDays: [5],
       targetScope: 'dashboard',
-      eyebrow: 'FEATURED OFFER',
+      eyebrow: 'FRIDAY FLASH SALE',
+      headlinePrefix: 'Get',
+      headlineHighlight: '25% Off',
+      headlineSuffix: 'Today Only',
+      features: ['Valid Every Friday', 'AI Feedback', 'Unlimited MockTest'],
+      ctaLabel: 'Grab Friday Deal',
+      ctaUrl: '/v1/buy-subscription',
+      gradientPreset: 'sunset-berry',
+      bgFrom: '#4a044e',
+      bgVia: '#9d174d',
+      bgTo: '#ea580c',
+      eyebrowColor: '#fdba74',
+      highlightColor: '#fef08a',
+      showCountdown: true,
+      rollingHours: 12,
+    }),
+  },
+  {
+    templateId: 'new-joining-welcome',
+    templateTitle: 'New Joining Welcome Gift',
+    templateSubtitle: 'Shown to new/guest visitors across public pages & pricing.',
+    badge: 'New Users',
+    promo: createPromoObject({
+      name: 'New Joining Welcome Discount',
+      campaignCategory: 'new-joining',
+      placement: 'popup-modal',
+      countryScope: 'all',
+      audience: 'guests',
+      targetScope: 'landing',
+      eyebrow: 'WELCOME TO NINETYPTE',
+      headlinePrefix: 'New User Gift:',
+      headlineHighlight: '15% Off',
+      headlineSuffix: 'First Plan',
+      description: 'Start your PTE preparation today with instant AI scoring and full mock exams.',
+      features: ['First-Time Bonus', 'Instant AI Score', 'Free Sample Test'],
+      ctaLabel: 'Start With 15% Off',
+      ctaUrl: '/signup',
+      imageMode: 'gift-art',
+      showCountdown: true,
+      rollingHours: 24,
+      delaySeconds: 2,
+    }),
+  },
+  {
+    templateId: 'right-rail-card',
+    templateTitle: 'Right Sidebar Spotlight',
+    templateSubtitle: 'Compact promotional card shown in the Dashboard right sidebar.',
+    badge: 'Sidebar',
+    promo: createPromoObject({
+      name: 'Sidebar Spotlight Card',
+      campaignCategory: 'announcement',
+      placement: 'right-rail-card',
+      countryScope: 'all',
+      targetScope: 'dashboard',
+      eyebrow: 'FEATURED COURSE',
       headlinePrefix: 'Prepare for',
       headlineHighlight: 'PTE 90+',
       headlineSuffix: 'with Confidence',
@@ -153,28 +308,6 @@ export const PROMO_STARTER_TEMPLATES = [
       bgTo: '#1f2937',
       eyebrowColor: '#38bdf8',
       highlightColor: '#ffffff',
-    }),
-  },
-  {
-    templateId: 'floating-corner-offer',
-    templateTitle: 'Floating Corner Offer Toast',
-    templateSubtitle: 'Non-intrusive corner popup banner for Pricing, Landing, or Portal pages.',
-    promo: createPromoObject({
-      name: 'Floating Promo Reminder',
-      placement: 'floating-card',
-      targetScope: 'landing',
-      targetPaths: ['/', '/pricing', '/mock-tests'],
-      eyebrow: 'LIMITED TIME',
-      headlinePrefix: 'Flat',
-      headlineHighlight: '20% Off',
-      headlineSuffix: 'Exam Packs',
-      features: ['AI Scoring', 'Unlimited MockTest'],
-      ctaLabel: 'Get Deal',
-      ctaUrl: '/pricing',
-      showCountdown: true,
-      rollingHours: 6,
-      imageMode: 'gift-art',
-      delaySeconds: 1,
     }),
   },
 ];
@@ -232,7 +365,6 @@ export function matchesPromoRoute(promo, pathname) {
     return !isPortal && !isAuth;
   }
 
-  // scope === 'custom'
   const patterns = Array.isArray(promo.targetPaths) ? promo.targetPaths : [];
   if (!patterns.length) return false;
   return patterns.some((rawPattern) => {
@@ -251,4 +383,73 @@ export function matchesPromoAudience(promo, user) {
   if (audience === 'logged-in') return Boolean(user);
   if (audience === 'guests') return !user;
   return true;
+}
+
+export function matchesPromoCountry(promo, visitorCountry) {
+  if (!promo || promo.countryScope !== 'specific') return true;
+  const targets = Array.isArray(promo.targetCountries)
+    ? promo.targetCountries.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean)
+    : [];
+  if (!targets.length) return true;
+  if (!visitorCountry) return false;
+  return targets.includes(String(visitorCountry).trim().toUpperCase());
+}
+
+export function matchesPromoSchedule(promo, now = new Date()) {
+  if (!promo) return false;
+  const days = Array.isArray(promo.scheduleDays) ? promo.scheduleDays : [];
+  if (days.length > 0 && !days.includes(now.getDay())) {
+    return false;
+  }
+  if (promo.startsAt) {
+    const startMs = new Date(promo.startsAt).getTime();
+    if (Number.isFinite(startMs) && now.getTime() < startMs) return false;
+  }
+  if (promo.endsAt) {
+    const endMs = new Date(promo.endsAt).getTime();
+    if (Number.isFinite(endMs) && now.getTime() > endMs) return false;
+  }
+  return true;
+}
+
+const TIMEZONE_TO_COUNTRY = {
+  'asia/kolkata': 'IN',
+  'asia/calcutta': 'IN',
+  'asia/karachi': 'PK',
+  'asia/dubai': 'AE',
+  'asia/riyadh': 'SA',
+  'asia/kathmandu': 'NP',
+  'asia/katmandu': 'NP',
+  'asia/dhaka': 'BD',
+  'asia/colombo': 'LK',
+  'asia/singapore': 'SG',
+  'asia/manila': 'PH',
+  'asia/kuala_lumpur': 'MY',
+  'asia/kuching': 'MY',
+  'europe/london': 'GB',
+  'europe/dublin': 'IE',
+  'europe/berlin': 'DE',
+  'pacific/auckland': 'NZ',
+  'africa/lagos': 'NG',
+};
+
+export function inferClientCountryCode() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const tz = String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+    if (TIMEZONE_TO_COUNTRY[tz]) return TIMEZONE_TO_COUNTRY[tz];
+    if (tz.startsWith('australia/')) return 'AU';
+    if (tz.startsWith('america/toronto') || tz.startsWith('america/vancouver') || tz.startsWith('america/edmonton') || tz.startsWith('america/winnipeg') || tz.startsWith('america/halifax')) {
+      return 'CA';
+    }
+    if (tz.startsWith('america/new_york') || tz.startsWith('america/chicago') || tz.startsWith('america/denver') || tz.startsWith('america/los_angeles') || tz.startsWith('america/phoenix')) {
+      return 'US';
+    }
+    const lang = String(navigator.language || '');
+    const regionMatch = lang.match(/[-_]([A-Za-z]{2})$/);
+    if (regionMatch) return regionMatch[1].toUpperCase();
+  } catch {
+    // Ignore Intl errors
+  }
+  return null;
 }

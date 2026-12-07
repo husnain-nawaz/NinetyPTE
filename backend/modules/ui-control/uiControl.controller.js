@@ -7,6 +7,29 @@ import {
 } from './uiControl.model.js';
 
 /**
+ * GET /api/ui-control/visitor-geo — resolves visitor country code from trusted edge/CDN headers when available.
+ */
+export const getVisitorGeoInfo = asyncHandler(async (req, res) => {
+  const headerCandidates = [
+    req.get('cf-ipcountry'),
+    req.get('x-vercel-ip-country'),
+    req.get('cloudfront-viewer-country'),
+    req.get('x-country-code'),
+    req.get('x-geoip-country'),
+  ];
+  const rawCountry = headerCandidates.find((val) => typeof val === 'string' && /^[A-Z]{2}$/i.test(val.trim()) && !['XX', 'T1'].includes(val.trim().toUpperCase()));
+  const countryCode = rawCountry ? rawCountry.trim().toUpperCase() : null;
+  return sendSuccess(
+    res,
+    {
+      countryCode,
+      source: countryCode ? 'edge-header' : 'client-fallback',
+    },
+    'Resolved visitor geo metadata'
+  );
+});
+
+/**
  * GET /api/ui-control — returns all UI control records from MySQL.
  */
 export const getAllUiControls = asyncHandler(async (_req, res) => {
@@ -68,9 +91,12 @@ function sanitizeSiteThemePayload(config = {}) {
 
 const VALID_PROMO_PLACEMENTS = new Set(['dashboard-banner', 'right-rail-card', 'popup-modal', 'floating-card']);
 const VALID_TARGET_SCOPES = new Set(['all', 'dashboard', 'landing', 'practice', 'custom']);
+const VALID_COUNTRY_SCOPES = new Set(['all', 'specific']);
+const VALID_PROMO_CATEGORIES = new Set(['limited-offer', 'festival', 'friday-sale', 'new-joining', 'announcement', 'custom']);
 const VALID_AUDIENCES = new Set(['all', 'logged-in', 'guests']);
 const VALID_IMAGE_MODES = new Set(['none', 'gift-art', 'side-image', 'top-cover', 'full-banner-image']);
 const VALID_FREQUENCIES = new Set(['always-per-load', 'once-per-session', 'once-until-updated']);
+const COUNTRY_CODE_RE = /^[A-Z]{2}$/;
 
 function sanitizePromoUrl(value, allowEmpty = true) {
   if (typeof value !== 'string') return '';
@@ -94,8 +120,18 @@ function sanitizePromotionsPayload(config = {}) {
     .map((item, idx) => ({
       id: typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 64) : `promo-${idx + 1}`,
       name: String(item.name || 'Promotional Offer').trim().slice(0, 80),
+      campaignCategory: VALID_PROMO_CATEGORIES.has(item.campaignCategory) ? item.campaignCategory : 'limited-offer',
       enabled: Boolean(item.enabled),
       placement: VALID_PROMO_PLACEMENTS.has(item.placement) ? item.placement : 'dashboard-banner',
+      countryScope: VALID_COUNTRY_SCOPES.has(item.countryScope) ? item.countryScope : 'all',
+      targetCountries: Array.isArray(item.targetCountries)
+        ? [...new Set(item.targetCountries.map((c) => String(c || '').trim().toUpperCase()).filter((c) => COUNTRY_CODE_RE.test(c)))].slice(0, 40)
+        : [],
+      scheduleDays: Array.isArray(item.scheduleDays)
+        ? [...new Set(item.scheduleDays.map((d) => Number(d)).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))]
+        : [],
+      startsAt: typeof item.startsAt === 'string' ? item.startsAt.trim().slice(0, 40) : '',
+      endsAt: typeof item.endsAt === 'string' ? item.endsAt.trim().slice(0, 40) : '',
       targetScope: VALID_TARGET_SCOPES.has(item.targetScope) ? item.targetScope : 'dashboard',
       targetPaths: Array.isArray(item.targetPaths)
         ? item.targetPaths.map((p) => String(p || '').trim().slice(0, 120)).filter((p) => p.startsWith('/')).slice(0, 20)

@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useStoredAuthUser } from '../hooks/useStoredAuthUser';
 import { usePromotions } from './promoContext';
-import { matchesPromoAudience, matchesPromoRoute } from './promoPresets';
+import {
+  matchesPromoAudience,
+  matchesPromoCountry,
+  matchesPromoRoute,
+  matchesPromoSchedule,
+} from './promoPresets';
 import { FloatingPromoCard, PopupPromoModal } from './PromoRenderer';
 
 function isPromoHidden(promo, dismissedIds) {
@@ -19,19 +24,27 @@ function isPromoHidden(promo, dismissedIds) {
 export default function PromoOverlayRenderer() {
   const { pathname } = useLocation();
   const currentUser = useStoredAuthUser();
-  const { promotions, dismissedIds, dismissPromotion } = usePromotions();
+  const { promotions, visitorCountry, dismissedIds, dismissPromotion } = usePromotions();
   const [locallyHiddenIds, setLocallyHiddenIds] = useState({});
   const [readyDelayIds, setReadyDelayIds] = useState({});
+  const [clockDate, setClockDate] = useState(() => new Date());
+
+  useEffect(() => {
+    const interval = setInterval(() => setClockDate(new Date()), 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   const matchingOverlays = useMemo(() => {
     return [...(promotions || [])]
       .filter((promo) => promo.enabled)
       .filter((promo) => promo.placement === 'popup-modal' || promo.placement === 'floating-card')
       .filter((promo) => matchesPromoAudience(promo, currentUser))
+      .filter((promo) => matchesPromoCountry(promo, visitorCountry))
+      .filter((promo) => matchesPromoSchedule(promo, clockDate))
       .filter((promo) => matchesPromoRoute(promo, pathname))
       .filter((promo) => !locallyHiddenIds[promo.id] && !isPromoHidden(promo, dismissedIds))
       .sort((a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99));
-  }, [promotions, currentUser, pathname, locallyHiddenIds, dismissedIds]);
+  }, [promotions, visitorCountry, currentUser, pathname, locallyHiddenIds, dismissedIds, clockDate]);
 
   const activePopup = matchingOverlays.find((item) => item.placement === 'popup-modal') || null;
   const activeFloating = matchingOverlays.find((item) => item.placement === 'floating-card') || null;

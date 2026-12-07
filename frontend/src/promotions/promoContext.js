@@ -4,6 +4,7 @@ import { createDefaultSitePromotionsConfig } from './promoPresets';
 export const PromotionsContext = createContext({
   promotionsConfig: createDefaultSitePromotionsConfig(),
   promotions: [],
+  visitorCountry: null,
   promotionsSaving: false,
   dismissedIds: {},
   dismissPromotion: () => {},

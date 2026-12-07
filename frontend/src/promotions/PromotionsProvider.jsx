@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchSitePromotions, saveSitePromotions } from './promoApi';
+import { fetchSitePromotions, fetchVisitorCountry, saveSitePromotions } from './promoApi';
 import { PromotionsContext } from './promoContext';
 import {
   createDefaultSitePromotionsConfig,
+  inferClientCountryCode,
   normalizePromotionsConfig,
 } from './promoPresets';
 
@@ -50,6 +51,7 @@ function loadInitialDismissals() {
  */
 export default function PromotionsProvider({ children }) {
   const [promotionsConfig, setPromotionsConfig] = useState(readCachedPromotions);
+  const [visitorCountry, setVisitorCountry] = useState(() => inferClientCountryCode());
   const [promotionsSaving, setPromotionsSaving] = useState(false);
   const [dismissedIds, setDismissedIds] = useState(loadInitialDismissals);
   const lastFetchedAtRef = useRef(0);
@@ -78,6 +80,12 @@ export default function PromotionsProvider({ children }) {
         writeCachedPromotions(serverConfig);
       })
       .catch(() => {});
+
+    fetchVisitorCountry({ signal: controller.signal }).then((edgeCountry) => {
+      if (!controller.signal.aborted && edgeCountry) {
+        setVisitorCountry(edgeCountry);
+      }
+    });
 
     const onVisible = () => {
       if (!document.visibilityState || document.visibilityState === 'visible') {
@@ -142,6 +150,7 @@ export default function PromotionsProvider({ children }) {
     () => ({
       promotionsConfig,
       promotions: promotionsConfig.promotions || [],
+      visitorCountry,
       promotionsSaving,
       dismissedIds,
       dismissPromotion,
@@ -150,6 +159,7 @@ export default function PromotionsProvider({ children }) {
     }),
     [
       promotionsConfig,
+      visitorCountry,
       promotionsSaving,
       dismissedIds,
       dismissPromotion,

@@ -10,14 +10,20 @@ export {
   PopupPromoModal,
   RightRailPromoCard,
 } from './PromoRenderer';
-export { fetchSitePromotions, saveSitePromotions } from './promoApi';
+export { fetchSitePromotions, fetchVisitorCountry, saveSitePromotions } from './promoApi';
 export {
   COMMON_PROMO_ROUTES,
   createDefaultSitePromotionsConfig,
   createPromoObject,
+  inferClientCountryCode,
   matchesPromoAudience,
+  matchesPromoCountry,
   matchesPromoRoute,
+  matchesPromoSchedule,
   normalizePromotionsConfig,
+  PROMO_CATEGORIES,
+  PROMO_COUNTRIES,
   PROMO_GRADIENT_PRESETS,
   PROMO_STARTER_TEMPLATES,
+  PROMO_WEEKDAYS,
 } from './promoPresets';
