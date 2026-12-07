@@ -13,6 +13,10 @@ export function isListeningMultipleChoice(skill, taskSlug) {
   return skill === 'listening' && taskSlug === 'multiple-choice-multiple';
 }
 
+export function isHighlightCorrectSummary(skill, taskSlug) {
+  return skill === 'listening' && taskSlug === 'highlight-correct-summary';
+}
+
 export function getListeningChoiceStem(modelAnswer, legacyPrompt) {
   return (typeof modelAnswer?.stem === 'string' && modelAnswer.stem.trim()) ||
     (typeof legacyPrompt === 'string' && legacyPrompt.trim()) || '';

@@ -82,7 +82,7 @@ export default function MultipleChoiceOptions({ options, stem, singleChoice, two
                 <span className={`flex w-11 shrink-0 items-center justify-center text-sm font-semibold ${badgeTone}`}>
                   {option.id}
                 </span>
-                <span className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3.5 py-2 text-sm text-slate-800 sm:text-[15px] dark:text-zinc-100">
+                <span className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 sm:text-[15px] dark:text-zinc-100">
                   <span className="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
                   {correct && (
                     <>

@@ -7,7 +7,14 @@ import {
   readTypedBlanksQuestion,
   typedBlanksQuestionError,
 } from '../../backend/modules/question-bank/typedBlanks.js';
-import { getListeningChoiceStem, isListeningMultipleChoice, isReadingChoice, MCQ_OPTION_IDS, mcqOptionsError } from '../../backend/modules/question-bank/mcqOptions.js';
+import {
+  getListeningChoiceStem,
+  isHighlightCorrectSummary,
+  isListeningMultipleChoice,
+  isReadingChoice,
+  MCQ_OPTION_IDS,
+  mcqOptionsError,
+} from '../../backend/modules/question-bank/mcqOptions.js';
 import {
   MIN_REORDER_PARAGRAPHS,
   REORDER_PARAGRAPH_IDS,
@@ -264,9 +271,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const isChoiceTask = singleChoice || taskMeta.editorMode === 'mcq-multi';
   const readingChoice = isReadingChoice(skill, taskSlug);
   const listeningMultipleChoice = isListeningMultipleChoice(skill, taskSlug);
+  const isHighlightSummary = isHighlightCorrectSummary(skill, taskSlug);
+  const hasRichAudioTranscript = listeningMultipleChoice || isHighlightSummary;
   const hasChoiceStem = readingChoice || listeningMultipleChoice;
   const usesVoiceAgentAudio = taskMeta.supportsAudio && !listeningMultipleChoice && form.audioMode === 'ai-agent';
-  const ChoiceInput = hasChoiceStem ? 'textarea' : 'input';
+  const ChoiceInput = hasChoiceStem || isHighlightSummary ? 'textarea' : 'input';
   const filledOptions = form.mcqOptions.filter(option => option.label.trim());
   const addParagraph = () => setForm((prev) => {
     const paragraphs = prev.reorderParagraphs;
@@ -437,10 +446,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         ...voiceMeta,
         mcqOptions: filledOptions,
         ...(hasChoiceStem && { stem: form.mcqStem.trim() }),
-        ...(listeningMultipleChoice && form.transcriptText.trim() && form.transcriptDocument && {
+        ...(hasRichAudioTranscript && form.transcriptText.trim() && form.transcriptDocument && {
           transcriptDocument: form.transcriptDocument,
         }),
-        ...(!listeningMultipleChoice && { sampleAnswer: form.sampleAnswer || undefined }),
+        ...(!listeningMultipleChoice && !isHighlightSummary && { sampleAnswer: form.sampleAnswer || undefined }),
       };
     }
     if (isReorder) return { reorderParagraphs: form.reorderParagraphs };
@@ -537,7 +546,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         setErrorMessage('Enter the question shown above the answer options.');
         return;
       }
-      const issue = mcqOptionsError(filledOptions, singleChoice, { requireLetterIds: listeningMultipleChoice });
+      const issue = mcqOptionsError(filledOptions, singleChoice, {
+        requireLetterIds: listeningMultipleChoice || isHighlightSummary,
+      });
       if (issue) {
         setErrorMessage(issue);
         return;
@@ -605,8 +616,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         skill,
         taskSlug,
         title: form.title.trim() || getEssayTitleFromQuestion(promptText),
-        promptText: promptText ? (isWriteEssay ? promptText : form.promptText) : null,
-        promptDocument: promptText ? form.promptDocument : null,
+        promptText: isHighlightSummary ? null : promptText ? (isWriteEssay ? promptText : form.promptText) : null,
+        promptDocument: isHighlightSummary ? null : promptText ? form.promptDocument : null,
         transcriptText: isSituation
           ? form.promptText
           : (form.transcriptText.trim() || (isTypedBlanks ? buildTypedBlanksTranscript(form.promptText, typedBlankAnswers) : '') || null),
@@ -662,12 +673,18 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       difficulty: item.difficulty ?? '',
       isPrediction: Boolean(item.isPrediction),
       predictionMonth: item.predictionMonth || 'Dec 2026',
-      promptText: isWriteEssay ? essayQuestion : markedPassage ?? (item.promptText || (isSituation ? item.transcriptText : '') || ''),
-      promptDocument: markedPassage != null && markedPassage !== item.promptText ? null : item.promptDocument || null,
+      promptText: isWriteEssay
+        ? essayQuestion
+        : isHighlightSummary
+          ? ''
+          : markedPassage ?? (item.promptText || (isSituation ? item.transcriptText : '') || ''),
+      promptDocument: isHighlightSummary || (markedPassage != null && markedPassage !== item.promptText)
+        ? null
+        : item.promptDocument || null,
       dropdownDrafts: Object.fromEntries((dropdown?.blanks || []).map(({ id, options, answer }) => [id, { choices: options.join('\n'), answer }])),
       dragDropAnswers: Object.fromEntries(blankMarkerIds.map((id, index) => [id, answersList[index] || ''])),
-      transcriptText: item.transcriptText || '',
-      transcriptDocument: ma.transcriptDocument || null,
+      transcriptText: item.transcriptText || (isHighlightSummary ? item.promptText || '' : ''),
+      transcriptDocument: ma.transcriptDocument || (isHighlightSummary && !item.transcriptText ? item.promptDocument || null : null),
       audioUrl: item.audioUrl || '',
       audioMode: !listeningMultipleChoice && ma.voiceAgent ? 'ai-agent' : 'upload',
       voiceAgent: ma.voiceAgent || 'female-uk',
@@ -907,7 +924,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         </div>
 
         {!isReorder && <div className="space-y-4">
-          {!isWriteEssay && !listeningMultipleChoice && <div>
+          {!isWriteEssay && !hasRichAudioTranscript && <div>
             <label id="qb-question-passage-label" className={labelClass}>
               {readingChoice || isDragDrop ? 'Reading Passage *' : isTypedBlanks ? 'Passage with Blanks *' : isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
             </label>
@@ -952,7 +969,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 onChange={event => setForm(prev => ({ ...prev, mcqStem: event.target.value }))} />
             </label>
           )}
-          {listeningMultipleChoice && (
+          {hasRichAudioTranscript && (
             <div>
               <label id="qb-audio-transcript-label" className={labelClass}>
                 Audio Transcript / Script (shown in T Dictionary &amp; Script)
@@ -971,7 +988,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               </Suspense>
             </div>
           )}
-          {!hasChoiceStem && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && <div>
+          {!hasChoiceStem && !isHighlightSummary && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && <div>
             <label className={labelClass}>
               {isShortAnswer
                 ? 'Spoken Question / Audio Script (used by AI Voice Agent & Question line under Answer)'
@@ -1237,9 +1254,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         {isChoiceTask && (
           <fieldset className="min-w-0 space-y-2">
             <legend className={labelClass}>
-              Answer Options ({singleChoice ? 'Select one correct answer' : 'Check all correct answers'})
+              Answer Options ({isHighlightSummary ? 'Select 1 correct summary paragraph' : singleChoice ? 'Select one correct answer' : 'Check all correct answers'})
             </legend>
-            <div className={`grid grid-cols-1 gap-2.5 ${hasChoiceStem ? '' : 'sm:grid-cols-2'}`}>
+            <div className={`grid grid-cols-1 gap-2.5 ${hasChoiceStem || isHighlightSummary ? '' : 'sm:grid-cols-2'}`}>
               {form.mcqOptions.map(opt => (
                 <div key={opt.id} className="flex items-center gap-2">
                   <input
@@ -1259,7 +1276,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   />
                   <span className="w-5 shrink-0 text-xs font-black">{opt.id}.</span>
                   <ChoiceInput
-                    {...(hasChoiceStem ? { rows: 2 } : { type: 'text' })}
+                    {...(isHighlightSummary ? { rows: 3 } : hasChoiceStem ? { rows: 2 } : { type: 'text' })}
                     aria-label={`Option ${opt.id} text`}
                     value={opt.label}
                     onChange={(e) =>

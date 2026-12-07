@@ -10,7 +10,13 @@ import {
   readTypedBlanksQuestion,
   typedBlanksQuestionError,
 } from '../question-bank/typedBlanks.js';
-import { getListeningChoiceStem, isListeningMultipleChoice, isMcqTask, mcqOptionsError } from '../question-bank/mcqOptions.js';
+import {
+  getListeningChoiceStem,
+  isHighlightCorrectSummary,
+  isListeningMultipleChoice,
+  isMcqTask,
+  mcqOptionsError,
+} from '../question-bank/mcqOptions.js';
 import { getReorderParagraphs, REORDER_TASK } from '../question-bank/reorderParagraphs.js';
 import { findActivePracticeQuestion } from '../question-bank/questionBank.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
@@ -173,6 +179,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const isPracticeTypedBlanks = sourceType === 'practice' && isListeningTypedBlanks(skill, taskSlug);
   const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
   const listeningMultipleChoice = isPracticeMcq && isListeningMultipleChoice(skill, taskSlug);
+  const highlightCorrectSummary = isPracticeMcq && isHighlightCorrectSummary(skill, taskSlug);
   const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
   const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeEssay ||
     isPracticeDropdown || isPracticeDragDrop || isPracticeTypedBlanks || isPracticeMcq || isPracticeReorder;
@@ -240,10 +247,10 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     error.statusCode = 422;
     throw error;
   }
-  if (listeningMultipleChoice) {
+  if (listeningMultipleChoice || highlightCorrectSummary) {
     const issue = !question.audioUrl?.trim()
       ? 'This question needs saved audio before it can be scored.'
-      : mcqOptionsError(modelAnswer.mcqOptions, false);
+      : mcqOptionsError(modelAnswer.mcqOptions, highlightCorrectSummary, { requireLetterIds: true });
     if (issue) throw Object.assign(new Error(issue), { statusCode: 422 });
   }
   if (isPracticeReorder && getReorderParagraphs(modelAnswer).length < 2) {
@@ -278,9 +285,13 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   if (!requiresAiModel(skill, taskSlug)) {
     evaluated = evaluateObjectiveAttempt({
       taskSlug,
-      promptText: listeningMultipleChoice ? '' : promptText,
+      promptText: listeningMultipleChoice || highlightCorrectSummary ? '' : promptText,
       transcriptText,
-      modelAnswer: listeningMultipleChoice ? { ...modelAnswer, stem: getListeningChoiceStem(modelAnswer, promptText) } : modelAnswer,
+      modelAnswer: listeningMultipleChoice
+        ? { ...modelAnswer, stem: getListeningChoiceStem(modelAnswer, promptText) }
+        : highlightCorrectSummary
+          ? { ...modelAnswer, stem: undefined }
+          : modelAnswer,
       dropdown,
       dragDrop,
       typedBlanks,

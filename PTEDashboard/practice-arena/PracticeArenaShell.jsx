@@ -11,7 +11,7 @@ import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQ
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
-import { isListeningMultipleChoice, isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
+import { isHighlightCorrectSummary, isListeningMultipleChoice, isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
@@ -107,6 +107,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isSpokenSummary = taskMeta.hasSpokenSummaryEditor;
   const isMcq = isMcqTask(taskMeta.slug);
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
+  const isHighlightSummary = isHighlightCorrectSummary(taskMeta.skill, taskMeta.slug);
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
   const isTypedBlanks = isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
@@ -874,7 +875,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           }
           canShowAnswer={canShowAnswer && !isSpokenSummary && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt)) && (!isDragDrop || questionReadiness.ready)}
           answerOrder={reorderAnswerOrder}
-          script={listeningMultipleChoice && activeQuestion.transcriptText?.trim()
+          script={(listeningMultipleChoice || isHighlightSummary) && activeQuestion.transcriptText?.trim()
             ? resolveQuestionScript(activeQuestion, activeQuestion.transcriptText, activeQuestion.transcriptText.trim())
             : isSpokenSummary
             ? resolveQuestionScript(activeQuestion, undefined, activeQuestion.transcriptText?.trim() || undefined)

@@ -2,7 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { isListeningTypedBlanks, readTypedBlanksQuestion } from '../../backend/modules/question-bank/typedBlanks.js';
-import { getListeningChoiceStem, isListeningMultipleChoice, isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
+import {
+  getListeningChoiceStem,
+  isHighlightCorrectSummary,
+  isListeningMultipleChoice,
+  isReadingChoice,
+} from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionPassage from '../shared/QuestionPassage';
 import PracticeStatusRow from './PracticeStatusRow';
@@ -99,6 +104,7 @@ export default function TaskResponseInputs({
   const isTypedBlanks = isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
   const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
+  const isHighlightSummary = isHighlightCorrectSummary(taskMeta.skill, taskMeta.slug);
   const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingChoice || isDragDrop;
   const showPracticeStatus = taskMeta.skill !== 'speaking';
   const promptId = useId();
@@ -145,9 +151,11 @@ export default function TaskResponseInputs({
     ? customAnswer.mcqOptions
     : listeningMultipleChoice ? undefined : taskMeta.mcqOptions;
   const choiceInstruction = taskMeta.singleChoice ? 'Select the correct answer' : 'Select all correct answers';
-  const choiceStem = listeningMultipleChoice
-    ? getListeningChoiceStem(customAnswer, activeQuestion.contentSnippet) || choiceInstruction
-    : customAnswer.stem || (readingChoice ? choiceInstruction : '');
+  const choiceStem = isHighlightSummary
+    ? ''
+    : listeningMultipleChoice
+      ? getListeningChoiceStem(customAnswer, activeQuestion.contentSnippet) || choiceInstruction
+      : customAnswer.stem || (readingChoice ? choiceInstruction : '');
   const dragDrop = isDragDrop && isQuestionReady ? readDragDropQuestion(activeQuestion.contentSnippet || '', customAnswer) : null;
   const typedBlanks = isTypedBlanks && isQuestionReady
     ? readTypedBlanksQuestion(activeQuestion.contentSnippet || taskMeta.promptText || '', customAnswer)
@@ -253,7 +261,7 @@ export default function TaskResponseInputs({
           onVolumeChange={handleVolumeChange}
         />
       )}
-      {!listeningMultipleChoice && !isReorder && !isDragDrop && !isTypedBlanks && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
+      {!listeningMultipleChoice && !isHighlightSummary && !isReorder && !isDragDrop && !isTypedBlanks && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
