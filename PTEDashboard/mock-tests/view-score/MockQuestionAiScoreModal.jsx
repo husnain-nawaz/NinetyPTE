@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import {
-  ChevronDown,
-  ChevronUp,
   Info,
   Monitor,
   RotateCcw,
@@ -9,7 +7,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import AudioWaveformPlayer from '../../shared/history/AudioWaveformPlayer';
-import ScoreAnalysisModal from '../../shared/history/ScoreAnalysisModal';
+import ScoreAnalysisModal, { CollapsibleTealSection } from '../../shared/history/ScoreAnalysisModal';
 import { resolveQuestionPromptAudioUrl } from '../../practice-arena/services/pronunciation';
 import { formatMMSS } from '../exam-runner/mockTestSessionStore';
 
@@ -152,10 +150,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
   const isChoiceReview = isScoreAnalysisHeader && ['mcq', 'hcs'].includes(analysis?.kind);
   const isSpeaking = questionResult.skillGroup === 'Speaking';
 
-  const [questionOpen, setQuestionOpen] = useState(
-    questionResult.code !== 'RA' && questionResult.code !== 'SWT'
-  );
-  const [secondaryOpen, setSecondaryOpen] = useState(true);
+  const defaultQuestionOpen = questionResult.code !== 'RA' && questionResult.code !== 'SWT';
   const [wfdTab, setWfdTab] = useState('your');
   const [redoConfirmOpen, setRedoConfirmOpen] = useState(false);
   const [selectedWordInfo, setSelectedWordInfo] = useState(null);
@@ -261,65 +256,55 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
         {/* 1. Reading & Listening Score Analysis Modal */}
         {isScoreAnalysisHeader && questionResult.analysisData ? (
           <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 text-slate-700">
-            <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
-              <button
-                type="button"
-                onClick={() => setQuestionOpen((prev) => !prev)}
-                className="w-full bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer"
-              >
-                <span className="flex-1 text-center">Question</span>
-                {questionOpen ? (
-                  <ChevronUp className="w-4 h-4 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 shrink-0" />
-                )}
-              </button>
+            <CollapsibleTealSection
+              key={`${questionResult.id}-analysis-question`}
+              title="Question"
+              defaultOpen={defaultQuestionOpen}
+              className="rounded-lg border border-slate-200 overflow-hidden bg-white"
+              headerClassName="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold"
+              bodyClassName="p-4 sm:p-5 text-xs sm:text-[13px] text-slate-700 leading-relaxed space-y-4"
+            >
+              {isListeningAnalysisModal && (
+                <AudioWaveformPlayer
+                  audioLabel="question audio"
+                  audioUrl={promptAudioUrl}
+                  speechText={questionResult.promptText}
+                  durationLabel={questionResult.analysisData.audioDuration || '01:02'}
+                />
+              )}
 
-              {questionOpen && (
-                <div className="p-4 sm:p-5 text-xs sm:text-[13px] text-slate-700 leading-relaxed space-y-4">
-                  {isListeningAnalysisModal && (
-                    <AudioWaveformPlayer
-                      audioLabel="question audio"
-                      audioUrl={promptAudioUrl}
-                      speechText={questionResult.promptText}
-                      durationLabel={questionResult.analysisData.audioDuration || '01:02'}
-                    />
-                  )}
+              {questionResult.analysisData.kind === 'blanks' && (
+                <p>{questionResult.analysisData.questionText}</p>
+              )}
 
-                  {questionResult.analysisData.kind === 'blanks' && (
-                    <p>{questionResult.analysisData.questionText}</p>
-                  )}
-
-                  {questionResult.analysisData.kind === 'reorder' && (
-                    <div className="space-y-1.5">
-                      {questionResult.analysisData.cards.map((c) => (
-                        <p key={c.id}>
-                          <strong>{c.letter}.</strong> {c.text}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-
-                  {questionResult.analysisData.kind === 'hiw' && (
-                    <div className="space-y-3">
-                      {questionResult.analysisData.paragraphWordGroups.map((group, pIdx) => (
-                        <p key={pIdx}>
-                          {group.tokens.map((tok, wIdx) => (
-                            <span key={wIdx}>
-                              {wIdx > 0 && ' '}
-                              {tok.word}
-                              {tok.replacement && (
-                                <strong className="text-slate-900"> ({tok.replacement})</strong>
-                              )}
-                            </span>
-                          ))}
-                        </p>
-                      ))}
-                    </div>
-                  )}
+              {questionResult.analysisData.kind === 'reorder' && (
+                <div className="space-y-1.5">
+                  {questionResult.analysisData.cards.map((c) => (
+                    <p key={c.id}>
+                      <strong>{c.letter}.</strong> {c.text}
+                    </p>
+                  ))}
                 </div>
               )}
-            </div>
+
+              {questionResult.analysisData.kind === 'hiw' && (
+                <div className="space-y-3">
+                  {questionResult.analysisData.paragraphWordGroups.map((group, pIdx) => (
+                    <p key={pIdx}>
+                      {group.tokens.map((tok, wIdx) => (
+                        <span key={wIdx}>
+                          {wIdx > 0 && ' '}
+                          {tok.word}
+                          {tok.replacement && (
+                            <strong className="text-slate-900"> ({tok.replacement})</strong>
+                          )}
+                        </span>
+                      ))}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </CollapsibleTealSection>
 
             <div className="rounded-lg border border-slate-200 bg-white py-2 px-4 text-center text-xs sm:text-[13px] font-medium text-slate-700">
               Time: {questionResult.analysisData.timeSpent || '00:32'}
@@ -522,30 +507,21 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
-              <button
-                type="button"
-                onClick={() => setQuestionOpen((prev) => !prev)}
-                className="w-full bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer"
-              >
-                <span className="flex-1 text-center">Question</span>
-                {questionOpen ? (
-                  <ChevronUp className="w-4 h-4 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 shrink-0" />
-                )}
-              </button>
-              {questionOpen && (
-                <div className="p-4">
-                  <AudioWaveformPlayer
-                      audioLabel="question audio"
-                      audioUrl={promptAudioUrl}
-                      speechText={questionResult.promptText}
-                      durationLabel={questionResult.wfdData.audioDuration || '00:04'}
-                  />
-                </div>
-              )}
-            </div>
+            <CollapsibleTealSection
+              key={`${questionResult.id}-wfd-question`}
+              title="Question"
+              defaultOpen={defaultQuestionOpen}
+              className="rounded-lg border border-slate-200 overflow-hidden bg-white"
+              headerClassName="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold"
+              bodyClassName="p-4"
+            >
+              <AudioWaveformPlayer
+                audioLabel="question audio"
+                audioUrl={promptAudioUrl}
+                speechText={questionResult.promptText}
+                durationLabel={questionResult.wfdData.audioDuration || '00:04'}
+              />
+            </CollapsibleTealSection>
 
             <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
               <div className="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold text-center">
@@ -621,52 +597,43 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
-              <button
-                type="button"
-                onClick={() => setSecondaryOpen((prev) => !prev)}
-                className="w-full bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer"
-              >
-                <span className="flex-1 text-center">Suggestions</span>
-                {secondaryOpen ? (
-                  <ChevronUp className="w-4 h-4 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 shrink-0" />
-                )}
-              </button>
-              {secondaryOpen && (
-                <div className="p-4 text-xs text-slate-600 space-y-1.5">
-                  {questionResult.wfdData.missingCap && (
-                    <p>
-                      <strong>Capitalization:</strong> You missed capitalizing the first letter of
-                      the sentence.
-                    </p>
-                  )}
-                  {questionResult.wfdData.missingPeriod && (
-                    <p>
-                      <strong>Punctuation:</strong> You missed adding a full stop at the end of
-                      the sentence.
-                    </p>
-                  )}
-                  {questionResult.wfdData.missedWords.length > 0 && (
-                    <p>
-                      <strong>Missing Words:</strong>{' '}
-                      {questionResult.wfdData.missedWords.map((w) => w.toLowerCase()).join(', ')}
-                    </p>
-                  )}
-                  {questionResult.wfdData.extraWords.length > 0 && (
-                    <p>
-                      <strong>Extra Words:</strong> {questionResult.wfdData.extraWords.join(', ')}
-                    </p>
-                  )}
-                  {!questionResult.wfdData.missingCap &&
-                    !questionResult.wfdData.missingPeriod &&
-                    questionResult.wfdData.missedWords.length === 0 && (
-                      <p>Excellent accuracy matching target capitalization, punctuation, and words.</p>
-                    )}
-                </div>
+            <CollapsibleTealSection
+              key={`${questionResult.id}-wfd-suggestions`}
+              title="Suggestions"
+              defaultOpen
+              className="rounded-lg border border-slate-200 overflow-hidden bg-white"
+              headerClassName="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold"
+              bodyClassName="p-4 text-xs text-slate-600 space-y-1.5"
+            >
+              {questionResult.wfdData.missingCap && (
+                <p>
+                  <strong>Capitalization:</strong> You missed capitalizing the first letter of
+                  the sentence.
+                </p>
               )}
-            </div>
+              {questionResult.wfdData.missingPeriod && (
+                <p>
+                  <strong>Punctuation:</strong> You missed adding a full stop at the end of
+                  the sentence.
+                </p>
+              )}
+              {questionResult.wfdData.missedWords.length > 0 && (
+                <p>
+                  <strong>Missing Words:</strong>{' '}
+                  {questionResult.wfdData.missedWords.map((w) => w.toLowerCase()).join(', ')}
+                </p>
+              )}
+              {questionResult.wfdData.extraWords.length > 0 && (
+                <p>
+                  <strong>Extra Words:</strong> {questionResult.wfdData.extraWords.join(', ')}
+                </p>
+              )}
+              {!questionResult.wfdData.missingCap &&
+                !questionResult.wfdData.missingPeriod &&
+                questionResult.wfdData.missedWords.length === 0 && (
+                  <p>Excellent accuracy matching target capitalization, punctuation, and words.</p>
+                )}
+            </CollapsibleTealSection>
           </div>
         ) : (isWritingModal || isSstModal) && questionResult.writingMeta ? (
           /* 3. Writing (SWT, WE, WEM) & Listening SST AI Score Modal */
@@ -712,41 +679,32 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
-              <button
-                type="button"
-                onClick={() => setQuestionOpen((prev) => !prev)}
-                className="w-full bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer"
-              >
-                <span className="flex-1 text-center">Question</span>
-                {questionOpen ? (
-                  <ChevronUp className="w-4 h-4 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 shrink-0" />
-                )}
-              </button>
-              {questionOpen && (
-                <div className="p-4 text-xs sm:text-[13px] text-slate-600 leading-relaxed space-y-3">
-                  {isSstModal ? (
-                    <AudioWaveformPlayer
-                      audioLabel="question audio"
-                      audioUrl={promptAudioUrl}
-                      speechText={questionResult.promptText}
-                      durationLabel={questionResult.writingMeta.audioDuration || '01:06'}
-                    />
-                  ) : (
-                    <>
-                      <p>{questionResult.promptText}</p>
-                      {questionResult.code === 'SWT' && (
-                        <p className="text-right text-[11px] font-semibold text-emerald-600">
-                          &bull; Keywords
-                        </p>
-                      )}
-                    </>
+            <CollapsibleTealSection
+              key={`${questionResult.id}-writing-question`}
+              title="Question"
+              defaultOpen={defaultQuestionOpen}
+              className="rounded-lg border border-slate-200 overflow-hidden bg-white"
+              headerClassName="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold"
+              bodyClassName="p-4 text-xs sm:text-[13px] text-slate-600 leading-relaxed space-y-3"
+            >
+              {isSstModal ? (
+                <AudioWaveformPlayer
+                  audioLabel="question audio"
+                  audioUrl={promptAudioUrl}
+                  speechText={questionResult.promptText}
+                  durationLabel={questionResult.writingMeta.audioDuration || '01:06'}
+                />
+              ) : (
+                <>
+                  <p>{questionResult.promptText}</p>
+                  {questionResult.code === 'SWT' && (
+                    <p className="text-right text-[11px] font-semibold text-emerald-600">
+                      &bull; Keywords
+                    </p>
                   )}
-                </div>
+                </>
               )}
-            </div>
+            </CollapsibleTealSection>
 
             <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
               <div className="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold text-center">
@@ -766,25 +724,16 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
 
             <RedoPromptRow onRequestRedo={() => setRedoConfirmOpen(true)} />
 
-            <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
-              <button
-                type="button"
-                onClick={() => setSecondaryOpen((prev) => !prev)}
-                className="w-full bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer"
-              >
-                <span className="flex-1 text-center">Suggestions</span>
-                {secondaryOpen ? (
-                  <ChevronUp className="w-4 h-4 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 shrink-0" />
-                )}
-              </button>
-              {secondaryOpen && (
-                <div className="p-4 text-xs text-slate-600 leading-relaxed">
-                  {questionResult.writingMeta.suggestionsText}
-                </div>
-              )}
-            </div>
+            <CollapsibleTealSection
+              key={`${questionResult.id}-writing-suggestions`}
+              title="Suggestions"
+              defaultOpen
+              className="rounded-lg border border-slate-200 overflow-hidden bg-white"
+              headerClassName="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold"
+              bodyClassName="p-4 text-xs text-slate-600 leading-relaxed"
+            >
+              {questionResult.writingMeta.suggestionsText}
+            </CollapsibleTealSection>
           </div>
         ) : (
           /* 4. Speaking AI Score Modal */
@@ -841,49 +790,39 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
             )}
 
             {showQuestionAccordion && (
-              <div className="rounded-lg border border-slate-200 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setQuestionOpen((prev) => !prev)}
-                  className="w-full bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer"
-                >
-                  <span className="flex-1 text-center">Question</span>
-                  {questionOpen ? (
-                    <ChevronUp className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 shrink-0" />
-                  )}
-                </button>
-
-                {questionOpen && (
-                  <div className="p-4 bg-white space-y-3">
-                    {questionResult.imageUrl && (
-                      <div className="flex justify-center">
-                        <img
-                          src={questionResult.imageUrl}
-                          alt={questionResult.title}
-                          className="max-h-48 rounded-md object-contain border border-slate-100"
-                        />
-                      </div>
-                    )}
-
-                    {questionResult.showPromptTextInModal && questionResult.promptText && (
-                      <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">
-                        {questionResult.promptText}
-                      </p>
-                    )}
-
-                    {questionResult.hasPromptAudio && (
-                      <AudioWaveformPlayer
-                      audioLabel="question audio"
-                      audioUrl={promptAudioUrl}
-                      speechText={questionResult.promptText}
-                      durationLabel={formatMMSS(promptAudioDuration)}
-                      />
-                    )}
+              <CollapsibleTealSection
+                key={`${questionResult.id}-speaking-question`}
+                title="Question"
+                defaultOpen={defaultQuestionOpen}
+                className="rounded-lg border border-slate-200 overflow-hidden bg-white"
+                headerClassName="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold"
+                bodyClassName="p-4 bg-white space-y-3"
+              >
+                {questionResult.imageUrl && (
+                  <div className="flex justify-center">
+                    <img
+                      src={questionResult.imageUrl}
+                      alt={questionResult.title}
+                      className="max-h-48 rounded-md object-contain border border-slate-100"
+                    />
                   </div>
                 )}
-              </div>
+
+                {questionResult.showPromptTextInModal && questionResult.promptText && (
+                  <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">
+                    {questionResult.promptText}
+                  </p>
+                )}
+
+                {questionResult.hasPromptAudio && (
+                  <AudioWaveformPlayer
+                    audioLabel="question audio"
+                    audioUrl={promptAudioUrl}
+                    speechText={questionResult.promptText}
+                    durationLabel={formatMMSS(promptAudioDuration)}
+                  />
+                )}
+              </CollapsibleTealSection>
             )}
 
             {isSpeaking && (
@@ -987,36 +926,27 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
             <RedoPromptRow onRequestRedo={() => setRedoConfirmOpen(true)} />
 
             {showAnnotationCard ? (
-              <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
-                <button
-                  type="button"
-                  onClick={() => setSecondaryOpen((prev) => !prev)}
-                  className="w-full bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer"
-                >
-                  <span className="flex-1 text-center">Annotation</span>
-                  {secondaryOpen ? (
-                    <ChevronUp className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 shrink-0" />
-                  )}
-                </button>
-                {secondaryOpen && (
-                  <div className="p-4 text-[11px] sm:text-xs text-slate-600 space-y-1.5 leading-relaxed">
-                    <p>The Overall Score Prediction is based only on your current response.</p>
-                    <p className="font-bold text-slate-700">
-                      A low score could be due to below reasons:
-                    </p>
-                    <p>
-                      <strong>Microphone:</strong> A good microphone &amp; how it is positioned
-                      plays an important role.
-                    </p>
-                    <p>
-                      <strong>Browser:</strong> Any browser other than Google Chrome may affect
-                      your score.
-                    </p>
-                  </div>
-                )}
-              </div>
+              <CollapsibleTealSection
+                key={`${questionResult.id}-annotation`}
+                title="Annotation"
+                defaultOpen
+                className="rounded-lg border border-slate-200 overflow-hidden bg-white"
+                headerClassName="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold"
+                bodyClassName="p-4 text-[11px] sm:text-xs text-slate-600 space-y-1.5 leading-relaxed"
+              >
+                <p>The Overall Score Prediction is based only on your current response.</p>
+                <p className="font-bold text-slate-700">
+                  A low score could be due to below reasons:
+                </p>
+                <p>
+                  <strong>Microphone:</strong> A good microphone &amp; how it is positioned
+                  plays an important role.
+                </p>
+                <p>
+                  <strong>Browser:</strong> Any browser other than Google Chrome may affect
+                  your score.
+                </p>
+              </CollapsibleTealSection>
             ) : (
               <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
                 <div className="bg-[#2ac0cb] text-white px-4 py-2 text-xs sm:text-sm font-bold text-center">

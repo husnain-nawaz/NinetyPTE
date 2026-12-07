@@ -97,39 +97,118 @@ function TimeTakenCard({ timeTaken }) {
   );
 }
 
-const SECTION_TRANSITION_MS = 240;
+const SECTION_TRANSITION_MS = 320;
+const SECTION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
-function CollapsibleTealSection({ title, defaultOpen = false, children }) {
+/**
+ * Collapsible teal-header card with smooth height, opacity, and chevron animations.
+ */
+export function CollapsibleTealSection({
+  title,
+  defaultOpen = false,
+  className = 'rounded-xl border border-slate-200/90 bg-white overflow-hidden',
+  headerClassName = 'bg-[#45d0c7] px-4 py-2 text-xs sm:text-[13px] font-bold text-white',
+  bodyClassName = 'p-4 text-xs leading-relaxed text-slate-600',
+  children,
+}) {
   const [state, setState] = useState(defaultOpen ? 'open' : 'closed');
   const open = state === 'open';
   const panelId = useId();
+  const contentRef = useRef(null);
 
   useEffect(() => {
-    if (state !== 'closing') return;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (state === 'opening') {
+      if (reducedMotion) {
+        const timer = window.setTimeout(() => {
+          setState((current) => (current === 'opening' ? 'open' : current));
+        }, 0);
+        return () => window.clearTimeout(timer);
+      }
+
+      let outerRaf = 0;
+      let innerRaf = 0;
+      outerRaf = window.requestAnimationFrame(() => {
+        innerRaf = window.requestAnimationFrame(() => {
+          setState((current) => (current === 'opening' ? 'open' : current));
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(outerRaf);
+        window.cancelAnimationFrame(innerRaf);
+      };
+    }
+
+    if (state !== 'closing') return undefined;
     const timer = window.setTimeout(() => {
-      setState((current) => current === 'closing' ? 'closed' : current);
-    }, reducedMotion ? 0 : SECTION_TRANSITION_MS);
+      setState((current) => (current === 'closing' ? 'closed' : current));
+    }, reducedMotion ? 0 : SECTION_TRANSITION_MS + 80);
     return () => window.clearTimeout(timer);
   }, [state]);
 
+  const handleToggle = () => {
+    if (state === 'closed') {
+      setState('opening');
+      return;
+    }
+    if (state === 'closing') {
+      setState('open');
+      return;
+    }
+    contentRef.current?.querySelectorAll('audio, video').forEach((media) => {
+      try {
+        media.pause();
+      } catch {
+        // Ignore media elements not yet ready to pause
+      }
+    });
+    setState('closing');
+  };
+
+  const handleTransitionEnd = (event) => {
+    if (event.target !== event.currentTarget || event.propertyName !== 'grid-template-rows') return;
+    setState((current) => (current === 'closing' ? 'closed' : current));
+  };
+
   return (
-    <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
+    <div className={className}>
       <button
         type="button"
-        aria-expanded={open}
+        aria-expanded={open || state === 'opening'}
         aria-controls={panelId}
-        onClick={() => setState((current) => current === 'open' ? 'closing' : 'open')}
-        className="w-full bg-[#45d0c7] px-4 py-2 text-xs sm:text-[13px] font-bold text-white flex items-center justify-between cursor-pointer"
+        onClick={handleToggle}
+        className={`w-full flex items-center justify-between cursor-pointer ${headerClassName}`}
       >
-        <span className="w-4" />
-        <span>{title}</span>
-        <ChevronDown aria-hidden="true" className={`size-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+        <span className="w-4 shrink-0" />
+        <span className="flex-1 text-center">{title}</span>
+        <ChevronDown
+          aria-hidden="true"
+          style={{ transitionDuration: `${SECTION_TRANSITION_MS}ms`, transitionTimingFunction: SECTION_EASING }}
+          className={`size-4 shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+        />
       </button>
-      <div id={panelId} inert={!open} style={{ transitionDuration: `${SECTION_TRANSITION_MS}ms` }}
-        className={`grid transition-[grid-template-rows] ease-out motion-reduce:transition-none ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+      <div
+        id={panelId}
+        inert={!open}
+        onTransitionEnd={handleTransitionEnd}
+        style={{ transitionDuration: `${SECTION_TRANSITION_MS}ms`, transitionTimingFunction: SECTION_EASING }}
+        className={`grid transition-[grid-template-rows] motion-reduce:transition-none ${
+          open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+        }`}
+      >
         <div className="min-h-0 overflow-hidden">
-          {state !== 'closed' && <div className="p-4 text-xs leading-relaxed text-slate-600">{children}</div>}
+          {state !== 'closed' && (
+            <div
+              ref={contentRef}
+              style={{ transitionDuration: `${SECTION_TRANSITION_MS}ms`, transitionTimingFunction: SECTION_EASING }}
+              className={`transition-[opacity,transform] motion-reduce:transition-none motion-reduce:transform-none ${
+                open ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1.5'
+              } ${bodyClassName}`}
+            >
+              {children}
+            </div>
+          )}
         </div>
       </div>
     </div>
