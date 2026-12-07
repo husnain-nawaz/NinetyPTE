@@ -13,6 +13,8 @@ import {
   isListeningChoiceWithStem,
   isListeningMultipleChoice,
   isReadingChoice,
+  isSelectMissingWord,
+  isStemlessListeningChoice,
   MCQ_OPTION_IDS,
   mcqOptionsError,
 } from '../../backend/modules/question-bank/mcqOptions.js';
@@ -274,7 +276,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const listeningMultipleChoice = isListeningMultipleChoice(skill, taskSlug);
   const listeningChoiceWithStem = isListeningChoiceWithStem(skill, taskSlug);
   const isHighlightSummary = isHighlightCorrectSummary(skill, taskSlug);
-  const hasRichAudioTranscript = listeningChoiceWithStem || isHighlightSummary;
+  const isMissingWord = isSelectMissingWord(skill, taskSlug);
+  const isStemlessChoice = isStemlessListeningChoice(skill, taskSlug);
+  const hasRichAudioTranscript = listeningChoiceWithStem || isStemlessChoice;
   const hasChoiceStem = readingChoice || listeningChoiceWithStem;
   const usesVoiceAgentAudio = taskMeta.supportsAudio && !listeningMultipleChoice && form.audioMode === 'ai-agent';
   const ChoiceInput = hasChoiceStem || isHighlightSummary ? 'textarea' : 'input';
@@ -451,7 +455,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         ...(hasRichAudioTranscript && form.transcriptText.trim() && form.transcriptDocument && {
           transcriptDocument: form.transcriptDocument,
         }),
-        ...(!listeningMultipleChoice && !isHighlightSummary && { sampleAnswer: form.sampleAnswer || undefined }),
+        ...(!listeningMultipleChoice && !isStemlessChoice && { sampleAnswer: form.sampleAnswer || undefined }),
       };
     }
     if (isReorder) return { reorderParagraphs: form.reorderParagraphs };
@@ -990,7 +994,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               </Suspense>
             </div>
           )}
-          {!hasChoiceStem && !isHighlightSummary && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && <div>
+          {!hasChoiceStem && !isStemlessChoice && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && <div>
             <label className={labelClass}>
               {isShortAnswer
                 ? 'Spoken Question / Audio Script (used by AI Voice Agent & Question line under Answer)'
@@ -1256,7 +1260,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         {isChoiceTask && (
           <fieldset className="min-w-0 space-y-2">
             <legend className={labelClass}>
-              Answer Options ({isHighlightSummary ? 'Select 1 correct summary paragraph' : singleChoice ? 'Select one correct answer' : 'Check all correct answers'})
+              Answer Options ({isHighlightSummary ? 'Select 1 correct summary paragraph' : isMissingWord ? 'Select 1 correct missing word or phrase' : singleChoice ? 'Select one correct answer' : 'Check all correct answers'})
             </legend>
             <div className={`grid grid-cols-1 gap-2.5 ${hasChoiceStem || isHighlightSummary ? '' : 'sm:grid-cols-2'}`}>
               {form.mcqOptions.map(opt => (

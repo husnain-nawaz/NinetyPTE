@@ -3,8 +3,8 @@ import { dropdownQuestionError, readDropdownQuestion } from '../../backend/modul
 import { dragDropQuestionError, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { isListeningTypedBlanks, readTypedBlanksQuestion, typedBlanksQuestionError } from '../../backend/modules/question-bank/typedBlanks.js';
 import {
-  isHighlightCorrectSummary,
   isListeningChoiceWithStem,
+  isStemlessListeningChoice,
   mcqOptionsError,
 } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
@@ -1090,7 +1090,7 @@ export function evaluateQuestionReadiness(taskMeta, question) {
       : 'This question needs an audio recording in the question bank.';
     return { ready: !reason, reason };
   }
-  if (isHighlightCorrectSummary(taskMeta?.skill, taskMeta?.slug)) {
+  if (isStemlessListeningChoice(taskMeta?.skill, taskMeta?.slug)) {
     const reason = hasAudioFile
       ? mcqOptionsError(question.modelAnswer?.mcqOptions, true, { requireLetterIds: true })
       : 'This question needs an audio recording in the question bank.';

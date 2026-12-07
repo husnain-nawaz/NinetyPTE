@@ -12,9 +12,9 @@ import {
 } from '../question-bank/typedBlanks.js';
 import {
   getListeningChoiceStem,
-  isHighlightCorrectSummary,
   isListeningChoiceWithStem,
   isMcqTask,
+  isStemlessListeningChoice,
   mcqOptionsError,
 } from '../question-bank/mcqOptions.js';
 import { getReorderParagraphs, REORDER_TASK } from '../question-bank/reorderParagraphs.js';
@@ -179,7 +179,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const isPracticeTypedBlanks = sourceType === 'practice' && isListeningTypedBlanks(skill, taskSlug);
   const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
   const listeningChoiceWithStem = isPracticeMcq && isListeningChoiceWithStem(skill, taskSlug);
-  const highlightCorrectSummary = isPracticeMcq && isHighlightCorrectSummary(skill, taskSlug);
+  const stemlessListeningChoice = isPracticeMcq && isStemlessListeningChoice(skill, taskSlug);
   const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
   const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeEssay ||
     isPracticeDropdown || isPracticeDragDrop || isPracticeTypedBlanks || isPracticeMcq || isPracticeReorder;
@@ -247,7 +247,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     error.statusCode = 422;
     throw error;
   }
-  if (listeningChoiceWithStem || highlightCorrectSummary) {
+  if (listeningChoiceWithStem || stemlessListeningChoice) {
     const issue = !question.audioUrl?.trim()
       ? 'This question needs saved audio before it can be scored.'
       : mcqOptionsError(modelAnswer.mcqOptions, taskSlug !== 'multiple-choice-multiple', { requireLetterIds: true });
@@ -285,11 +285,11 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   if (!requiresAiModel(skill, taskSlug)) {
     evaluated = evaluateObjectiveAttempt({
       taskSlug,
-      promptText: listeningChoiceWithStem || highlightCorrectSummary ? '' : promptText,
+      promptText: listeningChoiceWithStem || stemlessListeningChoice ? '' : promptText,
       transcriptText,
       modelAnswer: listeningChoiceWithStem
         ? { ...modelAnswer, stem: getListeningChoiceStem(modelAnswer, promptText) }
-        : highlightCorrectSummary
+        : stemlessListeningChoice
           ? { ...modelAnswer, stem: undefined }
           : modelAnswer,
       dropdown,

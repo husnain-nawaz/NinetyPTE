@@ -4,10 +4,11 @@ import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDr
 import { isListeningTypedBlanks, readTypedBlanksQuestion } from '../../backend/modules/question-bank/typedBlanks.js';
 import {
   getListeningChoiceStem,
-  isHighlightCorrectSummary,
   isListeningChoiceWithStem,
   isListeningMultipleChoice,
   isReadingChoice,
+  isSelectMissingWord,
+  isStemlessListeningChoice,
 } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionPassage from '../shared/QuestionPassage';
@@ -106,7 +107,8 @@ export default function TaskResponseInputs({
   const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
   const listeningChoiceWithStem = isListeningChoiceWithStem(taskMeta.skill, taskMeta.slug);
-  const isHighlightSummary = isHighlightCorrectSummary(taskMeta.skill, taskMeta.slug);
+  const isMissingWord = isSelectMissingWord(taskMeta.skill, taskMeta.slug);
+  const isStemlessChoice = isStemlessListeningChoice(taskMeta.skill, taskMeta.slug);
   const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingChoice || isDragDrop;
   const showPracticeStatus = taskMeta.skill !== 'speaking';
   const promptId = useId();
@@ -153,7 +155,7 @@ export default function TaskResponseInputs({
     ? customAnswer.mcqOptions
     : listeningChoiceWithStem ? undefined : taskMeta.mcqOptions;
   const choiceInstruction = taskMeta.singleChoice ? 'Select the correct answer' : 'Select all correct answers';
-  const choiceStem = isHighlightSummary
+  const choiceStem = isStemlessChoice
     ? ''
     : listeningChoiceWithStem
       ? getListeningChoiceStem(customAnswer, activeQuestion.contentSnippet) || choiceInstruction
@@ -211,7 +213,7 @@ export default function TaskResponseInputs({
   );
 
   return (
-    <div className={resizePassage || isReorder || isSpokenSummary || listeningChoiceWithStem || isHighlightSummary ? 'space-y-3.5' : cardShellClass}>
+    <div className={resizePassage || isReorder || isSpokenSummary || listeningChoiceWithStem || isStemlessChoice ? 'space-y-3.5' : cardShellClass}>
       {!isQuestionReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
           <Lock className="size-4 shrink-0" />
@@ -219,7 +221,7 @@ export default function TaskResponseInputs({
         </div>
       )}
 
-      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${usesResponseEditor || readingChoice || listeningChoiceWithStem || isHighlightSummary ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${usesResponseEditor || readingChoice || listeningChoiceWithStem || isStemlessChoice ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
       {(taskMeta.responseTimeLimitSeconds || showPracticeStatus) && (
         <PracticeStatusRow
           question={activeQuestion}
@@ -263,7 +265,7 @@ export default function TaskResponseInputs({
           onVolumeChange={handleVolumeChange}
         />
       )}
-      {!listeningChoiceWithStem && !isHighlightSummary && !isReorder && !isDragDrop && !isTypedBlanks && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
+      {!listeningChoiceWithStem && !isStemlessChoice && !isReorder && !isDragDrop && !isTypedBlanks && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
@@ -298,7 +300,7 @@ export default function TaskResponseInputs({
           stem={choiceStem}
           options={effectiveMcqOptions}
           singleChoice={taskMeta.singleChoice}
-          twoColumns={listeningMultipleChoice}
+          twoColumns={listeningMultipleChoice || isMissingWord}
           selected={selectedChoices}
           onChange={onChangeSelectedChoices}
           showAnswer={showAnswer}

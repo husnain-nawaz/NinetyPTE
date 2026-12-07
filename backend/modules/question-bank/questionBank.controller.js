@@ -20,10 +20,10 @@ import {
 } from './typedBlanks.js';
 import {
   getListeningChoiceStem,
-  isHighlightCorrectSummary,
   isListeningChoiceWithStem,
   isMcqTask,
   isReadingChoice,
+  isStemlessListeningChoice,
   mcqOptionsError,
 } from './mcqOptions.js';
 import { REORDER_TASK, reorderQuestionError } from './reorderParagraphs.js';
@@ -156,12 +156,12 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   }
   if (['reading', 'listening'].includes(skill) && isMcqTask(taskSlug)) {
     const listeningChoiceWithStem = isListeningChoiceWithStem(skill, taskSlug);
-    const highlightSummary = isHighlightCorrectSummary(skill, taskSlug);
+    const stemlessListeningChoice = isStemlessListeningChoice(skill, taskSlug);
     const issue = mcqOptionsError(req.body.modelAnswer?.mcqOptions, taskSlug !== 'multiple-choice-multiple', {
-      requireLetterIds: listeningChoiceWithStem || highlightSummary,
+      requireLetterIds: listeningChoiceWithStem || stemlessListeningChoice,
     });
     if (issue) return sendError(res, issue, 400);
-    if (listeningChoiceWithStem || highlightSummary) {
+    if (listeningChoiceWithStem || stemlessListeningChoice) {
       const { audioUrl, modelAnswer, promptText, transcriptText } = req.body;
       const stem = listeningChoiceWithStem ? getListeningChoiceStem(modelAnswer, promptText) : '';
       if (listeningChoiceWithStem && !stem) return sendError(res, 'Enter the question shown above the answer options.', 400);

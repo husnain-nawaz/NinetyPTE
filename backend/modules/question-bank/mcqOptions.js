@@ -25,6 +25,14 @@ export function isHighlightCorrectSummary(skill, taskSlug) {
   return skill === 'listening' && taskSlug === 'highlight-correct-summary';
 }
 
+export function isSelectMissingWord(skill, taskSlug) {
+  return skill === 'listening' && taskSlug === 'select-missing-word';
+}
+
+export function isStemlessListeningChoice(skill, taskSlug) {
+  return isHighlightCorrectSummary(skill, taskSlug) || isSelectMissingWord(skill, taskSlug);
+}
+
 export function getListeningChoiceStem(modelAnswer, legacyPrompt) {
   return (typeof modelAnswer?.stem === 'string' && modelAnswer.stem.trim()) ||
     (typeof legacyPrompt === 'string' && legacyPrompt.trim()) || '';
