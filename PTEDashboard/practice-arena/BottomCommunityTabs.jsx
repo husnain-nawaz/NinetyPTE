@@ -20,6 +20,7 @@ import { getStoredUser } from '../../frontend/src/utils/auth';
 import { isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import { isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
+import { isHighlightIncorrectTask } from '../../backend/modules/question-bank/highlightIncorrect.js';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
@@ -136,16 +137,26 @@ function formatPracticeScore(item, taskMeta) {
 
 function ScoreButtons({ item, taskMeta, onOpen }) {
   const { skill, slug, hasDropdownBlanks, hasDragDropBlanks } = taskMeta;
+  const hiwCards = item.hiwReview?.scoreCards;
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <span className="flex min-w-28 items-center gap-2 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-3 font-semibold tabular-nums text-teal-700">
-        <span className="grid size-8 place-items-center rounded-full bg-[#58cacc] text-white">{skill[0].toUpperCase()}</span>
-        <span className="flex-1 text-center">{formatPracticeScore(item, taskMeta)}</span>
-      </span>
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      {Array.isArray(hiwCards) && hiwCards.length ? (
+        hiwCards.map((sc) => (
+          <span key={sc.label} className="flex min-w-24 items-center gap-2 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-3 font-semibold tabular-nums text-teal-700">
+            <span className="grid size-8 place-items-center rounded-full bg-[#58cacc] text-white">{sc.label[0]}</span>
+            <span className="flex-1 text-center">{`${sc.score}/${sc.max}`}</span>
+          </span>
+        ))
+      ) : (
+        <span className="flex min-w-28 items-center gap-2 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-3 font-semibold tabular-nums text-teal-700">
+          <span className="grid size-8 place-items-center rounded-full bg-[#58cacc] text-white">{skill[0].toUpperCase()}</span>
+          <span className="flex-1 text-center">{formatPracticeScore(item, taskMeta)}</span>
+        </span>
+      )}
       <button type="button" onClick={onOpen}
         className="flex items-center gap-2 rounded-full bg-[#ed945d] py-1 pl-1 pr-3 text-sm font-semibold text-white hover:bg-[#d88149]">
         <span className="grid size-7 place-items-center rounded-full bg-white text-[#ed945d]"><Sparkles className="size-4" /></span>
-        {isMcqTask(slug) || hasDropdownBlanks || hasDragDropBlanks || isListeningTypedBlanks(skill, slug) || slug === REORDER_TASK || item.dropdownReview ? 'Score' : 'AI Score'}
+        {isMcqTask(slug) || hasDropdownBlanks || hasDragDropBlanks || isListeningTypedBlanks(skill, slug) || isHighlightIncorrectTask(skill, slug) || slug === REORDER_TASK || item.dropdownReview ? 'Score' : 'AI Score'}
       </button>
     </div>
   );
@@ -160,6 +171,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const isMcq = isMcqTask(taskMeta.slug);
   const blankReview = scoreItem.dragDropReview || scoreItem.dropdownReview || scoreItem.typedBlanksReview;
   const blankResponses = blankReview?.responses || [];
+  const hiwReview = scoreItem.hiwReview;
   const reorderReview = scoreItem.reorderReview;
   const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : isSpokenSummary ? 'Listening' : 'Score';
   const isGroupDiscussion = taskMeta.slug === 'summarize-group-discussion';
@@ -221,6 +233,17 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
         timeTaken: {
           min: String(Math.floor(scoreItem.durationSeconds / 60)).padStart(2, '0'),
           sec: String(scoreItem.durationSeconds % 60).padStart(2, '0'),
+        },
+      }),
+      ...(hiwReview && {
+        questionSegments: hiwReview.questionSegments,
+        ...(hiwReview.audioUrl && { questionAudioUrl: hiwReview.audioUrl }),
+        scoreCards: hiwReview.scoreCards,
+        correctList: hiwReview.correctList,
+        userList: hiwReview.userList,
+        timeTaken: {
+          min: String(Math.floor((scoreItem.durationSeconds || 0) / 60)).padStart(2, '0'),
+          sec: String((scoreItem.durationSeconds || 0) % 60).padStart(2, '0'),
         },
       }),
       ...(reorderReview && {
@@ -366,7 +389,7 @@ export default function BottomCommunityTabs({
 }) {
   const [forumPosts, setForumPosts] = useState(INITIAL_FORUM_POSTS);
   const isSpeaking = taskMeta.skill === 'speaking';
-  const sharesAnswerScores = taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks || isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
+  const sharesAnswerScores = taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks || isListeningTypedBlanks(taskMeta.skill, taskMeta.slug) || isHighlightIncorrectTask(taskMeta.skill, taskMeta.slug);
   const hasSharedScores = isSpeaking || sharesAnswerScores;
   const [communityRows, setCommunityRows] = useState(hasSharedScores ? [] : COMMUNITY_SCORE_SEEDS);
   const [fetchingScores, setFetchingScores] = useState(hasSharedScores && activeTab === 'community-score');

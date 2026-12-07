@@ -686,11 +686,12 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 )}
 
                 {row.questionSegments && (
-                  <p>
+                  <p className="leading-relaxed text-sm text-slate-700">
                     {row.questionSegments.map((seg, i) =>
                       seg.wrong ? (
                         <span key={i}>
-                          {seg.wrong} <strong className="text-slate-800">({seg.right})</strong>
+                          <span className={seg.right ? '' : 'font-semibold text-rose-600'}>{seg.wrong}</span>
+                          {seg.right && <strong className="text-slate-900"> ({seg.right})</strong>}
                         </span>
                       ) : (
                         <span key={i}>{seg.text}</span>

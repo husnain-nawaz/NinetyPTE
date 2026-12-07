@@ -3,6 +3,12 @@ import { Lock } from 'lucide-react';
 import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { isListeningTypedBlanks, readTypedBlanksQuestion } from '../../backend/modules/question-bank/typedBlanks.js';
 import {
+  isHighlightIncorrectTask,
+  normalizeHiwWord,
+  readHighlightIncorrectQuestion,
+  splitHiwToken,
+} from '../../backend/modules/question-bank/highlightIncorrect.js';
+import {
   getListeningChoiceStem,
   isListeningChoiceWithStem,
   isListeningMultipleChoice,
@@ -104,6 +110,7 @@ export default function TaskResponseInputs({
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
   const isTypedBlanks = isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
+  const isHighlightIncorrect = isHighlightIncorrectTask(taskMeta.skill, taskMeta.slug);
   const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
   const listeningChoiceWithStem = isListeningChoiceWithStem(taskMeta.skill, taskMeta.slug);
@@ -170,7 +177,12 @@ export default function TaskResponseInputs({
       : null) ||
     customAnswer.typedBlanksAnswers ||
     taskMeta.typedBlanksAnswers;
-  const effectiveHIW = customAnswer.highlightIncorrectWords || taskMeta.highlightIncorrectWords;
+  const effectiveHIW = isHighlightIncorrect
+    ? readHighlightIncorrectQuestion(
+        activeQuestion.contentSnippet || customAnswer.highlightIncorrectWords?.text || taskMeta.highlightIncorrectWords?.text || '',
+        customAnswer.highlightIncorrectWords ? customAnswer : taskMeta
+      )
+    : customAnswer.highlightIncorrectWords || taskMeta.highlightIncorrectWords;
 
   const cardShellClass = darkMode
     ? 'rounded-2xl border border-zinc-600 bg-[#2a2a2a] p-5 sm:p-6 shadow-2xs space-y-5'
@@ -213,7 +225,7 @@ export default function TaskResponseInputs({
   );
 
   return (
-    <div className={resizePassage || isReorder || isSpokenSummary || listeningChoiceWithStem || isStemlessChoice ? 'space-y-3.5' : cardShellClass}>
+    <div className={resizePassage || isReorder || isSpokenSummary || listeningChoiceWithStem || isStemlessChoice || isHighlightIncorrect ? 'space-y-3.5' : cardShellClass}>
       {!isQuestionReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
           <Lock className="size-4 shrink-0" />
@@ -265,7 +277,7 @@ export default function TaskResponseInputs({
           onVolumeChange={handleVolumeChange}
         />
       )}
-      {!listeningChoiceWithStem && !isStemlessChoice && !isReorder && !isDragDrop && !isTypedBlanks && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
+      {!listeningChoiceWithStem && !isStemlessChoice && !isReorder && !isDragDrop && !isTypedBlanks && !isHighlightIncorrect && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
@@ -355,35 +367,75 @@ export default function TaskResponseInputs({
           })}
         </div>
       ) : effectiveHIW ? (
-        <div className={`${wellBoxClass} flex flex-wrap items-center gap-x-1.5 gap-y-2 text-xs sm:text-sm leading-relaxed ${darkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
-          {(effectiveHIW.text || activeQuestion.contentSnippet || '').split(/\s+/).map((token, idx) => {
-            const cleanWord = token.replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, '');
-            const isAnswerWord = (effectiveHIW.incorrect || []).includes(cleanWord);
-            const isSelected = highlightedWords.includes(idx);
-            return (
-              <button
-                key={`${idx}-${token}`}
-                type="button"
-                onClick={() =>
-                  onChangeHighlightedWords((prev) =>
-                    prev.includes(idx) ? prev.filter((item) => item !== idx) : [...prev, idx]
-                  )
-                }
-                className={`rounded px-1.5 py-0.5 transition cursor-pointer ${
-                  showAnswer && isAnswerWord
-                    ? 'bg-emerald-100 text-emerald-800 font-bold border border-emerald-300'
-                    : isSelected
-                    ? 'bg-amber-200/80 text-amber-950 font-semibold border border-amber-300'
-                    : darkMode
-                    ? 'hover:bg-zinc-700 hover:text-white'
-                    : 'hover:bg-cyan-50 hover:text-[#0c4a7e]'
-                }`}
-              >
-                {token}
-              </button>
-            );
-          })}
-        </div>
+        <ResizableWritingBox
+          className={`${writingFieldClass} dark:border-teal-800 dark:bg-zinc-900 dark:text-zinc-100`}
+          fieldId={promptId}
+          label="highlight incorrect words passage"
+          minHeight={140}
+          initialMaxHeight={420}
+        >
+          <div id={promptId} role="region" aria-label="Transcription passage" className="min-h-0 flex-auto overflow-auto space-y-3 px-5 py-4 focus:outline-hidden">
+            {(() => {
+              const targetByIndex = new Map((effectiveHIW.targets || []).map((t) => [t.index, t]));
+              const fallbackIncorrect = effectiveHIW.incorrect || [];
+              const paragraphs = String(effectiveHIW.text || activeQuestion.contentSnippet || '').trim().split(/\r?\n+/);
+              const { rows } = paragraphs.reduce((acc, paragraph) => {
+                const words = paragraph.trim().split(/\s+/).filter(Boolean);
+                acc.rows.push({ words, startIndex: acc.offset });
+                acc.offset += words.length;
+                return acc;
+              }, { rows: [], offset: 0 });
+
+              return rows.map(({ words, startIndex }, pIdx) => (
+                <p key={pIdx} className="text-base leading-[2.15] text-slate-800 dark:text-zinc-100">
+                  {words.map((token, wIdx) => {
+                    const idx = startIndex + wIdx;
+                    const { word: cleanWord } = splitHiwToken(token);
+                    const target = targetByIndex.get(idx);
+                    const isAnswerWord = targetByIndex.size
+                      ? Boolean(target)
+                      : fallbackIncorrect.includes(normalizeHiwWord(cleanWord));
+                    const isSelected = highlightedWords.includes(idx);
+                    const isWrongHighlight = showAnswer && isSelected && !isAnswerWord;
+
+                    return (
+                      <span key={`${idx}-${token}`}>
+                        {wIdx > 0 && ' '}
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() =>
+                            onChangeHighlightedWords((prev) =>
+                              prev.includes(idx) ? prev.filter((item) => item !== idx) : [...prev, idx]
+                            )
+                          }
+                          className={`inline rounded px-1 py-0.5 transition cursor-pointer ${
+                            showAnswer && isAnswerWord
+                              ? 'bg-emerald-500 text-white font-semibold'
+                              : isWrongHighlight
+                                ? 'bg-rose-500 text-white font-semibold line-through'
+                                : isSelected
+                                  ? 'bg-[#1db3a8] text-white font-medium'
+                                  : darkMode
+                                    ? 'hover:bg-zinc-700 hover:text-white'
+                                    : 'hover:bg-cyan-50 hover:text-[#0c4a7e]'
+                          }`}
+                        >
+                          {token}
+                        </button>
+                        {showAnswer && target?.right && (
+                          <strong className="ml-1 text-sm font-bold text-slate-800 dark:text-zinc-200">
+                            ({target.right})
+                          </strong>
+                        )}
+                      </span>
+                    );
+                  })}
+                </p>
+              ));
+            })()}
+          </div>
+        </ResizableWritingBox>
       ) : (
         <div className="space-y-3">
           {usesResponseEditor ? (

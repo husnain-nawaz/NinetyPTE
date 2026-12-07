@@ -11,6 +11,7 @@ import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQ
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
+import { getHiwReview, isHighlightIncorrectTask } from '../../backend/modules/question-bank/highlightIncorrect.js';
 import {
   isListeningChoiceWithStem,
   isMcqTask,
@@ -115,6 +116,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
   const isTypedBlanks = isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
+  const isHiw = isHighlightIncorrectTask(taskMeta.skill, taskMeta.slug);
   const hasAttemptTimer = taskMeta.skill !== 'speaking' || Boolean(taskMeta.responseTimeLimitSeconds);
   const hasPassageStatus = taskMeta.skill !== 'speaking';
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
@@ -643,6 +645,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         dropdownReview: scored.breakdown?.dropdownReview,
         dragDropReview: isDragDrop ? getDragDropReview(scored.breakdown) : undefined,
         typedBlanksReview: isTypedBlanks ? getTypedBlanksReview(scored.breakdown) : undefined,
+        hiwReview: isHiw ? getHiwReview(scored.breakdown) : undefined,
         reorderReview: scored.breakdown?.reorderReview,
         mcqReview: scored.breakdown?.mcqReview,
         mcqDurationSeconds: scored.breakdown?.durationSeconds,
@@ -951,9 +954,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         <TranslateModal
           questionId={activeQuestion.id}
           promptText={isReorder ? currentReorderAttempt?.source.map(({ text }) => text).join('\n\n') || ''
-            : isTypedBlanks
-              ? (activeQuestion.transcriptText || (activeQuestion.contentSnippet || '').replace(/\[\[[1-9]\d*\]\]/g, '____') || taskMeta.promptText)
-              : activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText}
+            : isHiw
+              ? (activeQuestion.contentSnippet || activeQuestion.modelAnswer?.highlightIncorrectWords?.text || activeQuestion.transcriptText || taskMeta.promptText)
+              : isTypedBlanks
+                ? (activeQuestion.transcriptText || (activeQuestion.contentSnippet || '').replace(/\[\[[1-9]\d*\]\]/g, '____') || taskMeta.promptText)
+                : activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText}
           onClose={() => setTranslateOpen(false)}
         />
       )}
@@ -972,7 +977,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           initialWord={dictionaryWord}
           passage={resolveQuestionScript(
             activeQuestion,
-            ((taskMeta.skill === 'speaking' || taskMeta.hasAudioPrompt) && activeQuestion.transcriptText?.trim()
+            ((taskMeta.skill === 'speaking' || (taskMeta.hasAudioPrompt && !isHiw)) && activeQuestion.transcriptText?.trim()
               ? activeQuestion.transcriptText
               : '') ||
               (isTypedBlanks ? (activeQuestion.contentSnippet || '').replace(/\[\[[1-9]\d*\]\]/g, '____') : activeQuestion.contentSnippet) ||

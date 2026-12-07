@@ -1,7 +1,16 @@
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { dropdownQuestionError, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import { dragDropQuestionError, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
-import { isListeningTypedBlanks, readTypedBlanksQuestion, typedBlanksQuestionError } from '../../backend/modules/question-bank/typedBlanks.js';
+import {
+  isListeningTypedBlanks,
+  readTypedBlanksQuestion,
+  typedBlanksQuestionError,
+} from '../../backend/modules/question-bank/typedBlanks.js';
+import {
+  highlightIncorrectQuestionError,
+  isHighlightIncorrectTask,
+  readHighlightIncorrectQuestion,
+} from '../../backend/modules/question-bank/highlightIncorrect.js';
 import {
   isListeningChoiceWithStem,
   isStemlessListeningChoice,
@@ -1105,6 +1114,17 @@ export function evaluateQuestionReadiness(taskMeta, question) {
         : typed.answers.length
           ? ''
           : 'This passage needs saved blanks and correct answers in the question bank.';
+    return { ready: !reason, reason };
+  }
+  if (isHighlightIncorrectTask(taskMeta?.skill, taskMeta?.slug)) {
+    const hiw = readHighlightIncorrectQuestion(rawSnippet || '', question.modelAnswer);
+    const reason = !hasAudioFile
+      ? 'This question needs an audio recording in the question bank.'
+      : hasRealSnippet
+        ? highlightIncorrectQuestionError(hiw)
+        : hiw.incorrect.length
+          ? ''
+          : 'This question needs incorrect words marked in the question bank.';
     return { ready: !reason, reason };
   }
   const hasImageFile = Boolean(String(question.imageUrl || '').trim());

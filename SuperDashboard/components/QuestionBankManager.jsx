@@ -8,6 +8,15 @@ import {
   typedBlanksQuestionError,
 } from '../../backend/modules/question-bank/typedBlanks.js';
 import {
+  buildHiwSpokenTranscript,
+  highlightIncorrectQuestionError,
+  isHighlightIncorrectTask,
+  normalizeHiwWord,
+  readHighlightIncorrectQuestion,
+  splitHiwToken,
+  tokenizeHiwPassage,
+} from '../../backend/modules/question-bank/highlightIncorrect.js';
+import {
   getListeningChoiceStem,
   isHighlightCorrectSummary,
   isListeningChoiceWithStem,
@@ -139,6 +148,7 @@ function createEmptyFormState() {
     blanksChoicesCsv: '',
     dropdownDrafts: {},
     dragDropAnswers: {},
+    hiwTargets: [],
     incorrectWordsCsv: '',
     shortAnswersText: '',
     sampleAnswer: '',
@@ -320,11 +330,18 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   }));
   const dragDropAnswers = isDragDrop ? blankIds.map((id) => form.dragDropAnswers[id]?.trim() || '') : [];
   const typedBlankAnswers = isTypedBlanks ? blankIds.map((id) => form.dragDropAnswers[id]?.trim() || '') : [];
+  const isHighlightIncorrect = isHighlightIncorrectTask(skill, taskSlug) || taskMeta.editorMode === 'highlight-incorrect';
+  const hiwTokens = isHighlightIncorrect ? tokenizeHiwPassage(form.promptText) : [];
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
   const audioScript = isSituation
     ? form.promptText
-    : form.transcriptText || (isTypedBlanks ? buildTypedBlanksTranscript(form.promptText, typedBlankAnswers) : form.promptText);
+    : form.transcriptText ||
+      (isTypedBlanks
+        ? buildTypedBlanksTranscript(form.promptText, typedBlankAnswers)
+        : isHighlightIncorrect
+          ? buildHiwSpokenTranscript(hiwTokens, form.hiwTargets)
+          : form.promptText);
   const parsedShortAnswers = useMemo(() => parseShortAnswersList(form.shortAnswersText), [form.shortAnswersText]);
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
@@ -471,13 +488,18 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       const distractors = [...new Set(extras)].filter((word) => !dragDropAnswers.includes(word));
       return { dragDropWordBank: { answers: dragDropAnswers, choices: [...dragDropAnswers, ...distractors] } };
     }
-    if (mode === 'highlight-incorrect') {
-      const incorrect = form.incorrectWordsCsv
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      return incorrect.length
-        ? { ...voiceMeta, highlightIncorrectWords: { text: form.promptText, incorrect } }
+    if (isHighlightIncorrect) {
+      const targets = [...form.hiwTargets].sort((a, b) => a.index - b.index);
+      const incorrect = targets.map((t) => normalizeHiwWord(t.wrong)).filter(Boolean);
+      return targets.length
+        ? {
+            ...voiceMeta,
+            highlightIncorrectWords: {
+              text: form.promptText,
+              incorrect,
+              targets,
+            },
+          }
         : Object.keys(voiceMeta).length
           ? voiceMeta
           : null;
@@ -591,9 +613,16 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       }
     }
 
-    if (taskMeta.editorMode === 'highlight-incorrect' && !form.incorrectWordsCsv.trim()) {
-      setErrorMessage('Please enter the incorrect words list for Highlight Incorrect Words.');
-      return;
+    if (isHighlightIncorrect) {
+      const issue = highlightIncorrectQuestionError({
+        text: promptText,
+        targets: form.hiwTargets,
+        incorrect: form.hiwTargets.map((t) => t.wrong),
+      });
+      if (issue) {
+        setErrorMessage(issue);
+        return;
+      }
     }
 
     setSaving(true);
@@ -626,7 +655,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         promptDocument: hasRichAudioTranscript ? null : promptText ? form.promptDocument : null,
         transcriptText: isSituation
           ? form.promptText
-          : (form.transcriptText.trim() || (isTypedBlanks ? buildTypedBlanksTranscript(form.promptText, typedBlankAnswers) : '') || null),
+          : (form.transcriptText.trim() ||
+              (isTypedBlanks
+                ? buildTypedBlanksTranscript(form.promptText, typedBlankAnswers)
+                : isHighlightIncorrect
+                  ? buildHiwSpokenTranscript(hiwTokens, form.hiwTargets)
+                  : '') ||
+              null),
         mediaAssetId: resolvedMediaAssetId,
         audioUrl: resolvedAudioUrl || null,
         imageUrl: isSituation || isShortAnswer ? null : form.imageUrl.trim() || null,
@@ -669,6 +704,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     const answersList =
       dragDrop?.answers ?? typedBlanks?.answers ?? ma.answers ?? ma.typedBlanksAnswers ?? [];
     const extrasList = dragDrop ? dragDrop.choices.filter((word) => !dragDrop.answers.includes(word)) : [];
+    const hiwParsed = isHighlightIncorrect ? readHighlightIncorrectQuestion(item.promptText || '', ma) : null;
     setForm({
       ...createEmptyFormState(),
       questionCode: item.questionCode || '',
@@ -705,6 +741,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       reorderParagraphs: createReorderDraft(ma),
       blanksAnswersCsv: (dragDrop || typedBlanks) && blankMarkerIds.length === answersList.length ? '' : answersList.join(', '),
       blanksChoicesCsv: extrasList.join(', '),
+      hiwTargets: hiwParsed ? hiwParsed.targets : [],
       incorrectWordsCsv: Array.isArray(ma.highlightIncorrectWords?.incorrect)
         ? ma.highlightIncorrectWords.incorrect.join(', ')
         : '',
@@ -932,7 +969,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         {!isReorder && <div className="space-y-4">
           {!isWriteEssay && !hasRichAudioTranscript && <div>
             <label id="qb-question-passage-label" className={labelClass}>
-              {readingChoice || isDragDrop ? 'Reading Passage *' : isTypedBlanks ? 'Passage with Blanks *' : isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
+              {readingChoice || isDragDrop ? 'Reading Passage *' : isTypedBlanks ? 'Passage with Blanks *' : isHighlightIncorrect ? 'Transcription Passage Shown to Student *' : isSituation ? 'Situation Text *' : taskMeta.supportsAudio ? 'Question Passage / Prompt Text' : 'Prompt / Passage Text'}
             </label>
             {(isDropdown || isDragDrop || isTypedBlanks) && <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">
               Drag Blank between words or onto selected text to replace it. Drag a blank to move it, or select it and press Delete to remove it. Click Blank to insert it at the cursor.
@@ -944,7 +981,14 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 text={form.promptText}
                 document={form.promptDocument}
                 nextBlankId={isDropdown || isDragDrop || isTypedBlanks ? String(nextBlankId) : undefined}
-                onChange={(promptText, promptDocument) => setForm((prev) => ({ ...prev, promptText, promptDocument }))}
+                onChange={(promptText, promptDocument) => setForm((prev) => {
+                  if (!isHighlightIncorrect) return { ...prev, promptText, promptDocument };
+                  const nextTokens = tokenizeHiwPassage(promptText);
+                  const syncedTargets = prev.hiwTargets
+                    .filter((t) => t.index < nextTokens.length && normalizeHiwWord(nextTokens[t.index]) === normalizeHiwWord(t.wrong))
+                    .map((t) => ({ ...t, wrong: splitHiwToken(nextTokens[t.index]).word || t.wrong }));
+                  return { ...prev, promptText, promptDocument, hiwTargets: syncedTargets };
+                })}
               />
             </Suspense>
           </div>}
@@ -1017,9 +1061,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   ? 'e.g. What do people usually use to hold food while eating that has prongs?'
                   : isTypedBlanks
                     ? 'Optional: exact spoken transcript (auto-filled from passage + blank answers if left blank)'
-                    : taskMeta.supportsAudio
-                      ? 'Exact spoken transcript of the recording...'
-                      : 'Key ideas or sample high-scoring answer...'
+                    : isHighlightIncorrect
+                      ? 'Optional: spoken audio transcript (auto-built from passage + spoken replacements below if left blank)'
+                      : taskMeta.supportsAudio
+                        ? 'Exact spoken transcript of the recording...'
+                        : 'Key ideas or sample high-scoring answer...'
               }
               className={inputClass}
             />
@@ -1433,16 +1479,94 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </div>
         )}
 
-        {taskMeta.editorMode === 'highlight-incorrect' && (
-          <div>
-            <label className={labelClass}>Incorrect Words in Transcript (comma separated)</label>
-            <input
-              type="text"
-              value={form.incorrectWordsCsv}
-              onChange={(e) => setForm((prev) => ({ ...prev, incorrectWordsCsv: e.target.value }))}
-              placeholder="e.g. chemistry, letters"
-              className={inputClass}
-            />
+        {isHighlightIncorrect && (
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <label className={labelClass}>
+                Incorrect Words * (click the words in the passage that differ from the recording)
+              </label>
+              {hiwTokens.length > 0 ? (
+                <div className={`rounded-xl border p-3.5 leading-relaxed ${darkMode ? 'border-zinc-700 bg-[#0d0f12] text-zinc-200' : 'border-slate-200 bg-slate-50 text-slate-800'}`}>
+                  <div className="flex flex-wrap gap-x-1 gap-y-1.5 text-xs sm:text-sm">
+                    {hiwTokens.map((tok, idx) => {
+                      const selected = form.hiwTargets.some((t) => t.index === idx);
+                      const { word } = splitHiwToken(tok);
+                      return (
+                        <button
+                          key={`${idx}-${tok}`}
+                          type="button"
+                          onClick={() => setForm((prev) => {
+                            const exists = prev.hiwTargets.some((t) => t.index === idx);
+                            const nextTargets = exists
+                              ? prev.hiwTargets.filter((t) => t.index !== idx)
+                              : [...prev.hiwTargets, { index: idx, wrong: word || tok, right: '' }].sort((a, b) => a.index - b.index);
+                            return { ...prev, hiwTargets: nextTargets };
+                          })}
+                          className={`rounded px-1.5 py-0.5 transition cursor-pointer ${
+                            selected
+                              ? 'bg-[#1db3a8] text-white font-semibold'
+                              : darkMode
+                                ? 'hover:bg-zinc-800 hover:text-cyan-300'
+                                : 'hover:bg-cyan-50 hover:text-cyan-800'
+                          }`}
+                        >
+                          {tok}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  Enter the transcription passage above first to click and mark incorrect words.
+                </p>
+              )}
+            </div>
+
+            {form.hiwTargets.length > 0 && (
+              <div className="space-y-2">
+                <span className={labelClass}>Marked Incorrect Words &amp; Spoken Audio Word (optional)</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {form.hiwTargets.map((target, tIdx) => (
+                    <div
+                      key={target.index}
+                      className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${darkMode ? 'border-zinc-700 bg-[#14171c]' : 'border-slate-200 bg-white'}`}
+                    >
+                      <span className="shrink-0 rounded bg-[#1db3a8]/15 px-2 py-0.5 text-xs font-bold text-[#1db3a8]">
+                        {tIdx + 1}. {target.wrong}
+                      </span>
+                      <input
+                        type="text"
+                        value={target.right}
+                        onChange={(e) => {
+                          const right = e.target.value;
+                          setForm((prev) => ({
+                            ...prev,
+                            hiwTargets: prev.hiwTargets.map((item) =>
+                              item.index === target.index ? { ...item, right } : item
+                            ),
+                          }));
+                        }}
+                        placeholder="Spoken word (e.g. universe)"
+                        aria-label={`Spoken word replacing ${target.wrong}`}
+                        className={`${inputClass} py-1`}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove ${target.wrong}`}
+                        onClick={() => setForm((prev) => ({
+                          ...prev,
+                          hiwTargets: prev.hiwTargets.filter((item) => item.index !== target.index),
+                        }))}
+                        className="text-rose-500 hover:text-rose-600 p-1 cursor-pointer"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

@@ -3,6 +3,7 @@ import { isMcqTask } from '../../../backend/modules/question-bank/mcqOptions.js'
 import { getReorderReview, REORDER_TASK } from '../../../backend/modules/question-bank/reorderParagraphs.js';
 import { DRAG_DROP_TASK, getDragDropReview } from '../../../backend/modules/question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, isListeningTypedBlanks } from '../../../backend/modules/question-bank/typedBlanks.js';
+import { getHiwReview, isHighlightIncorrectTask } from '../../../backend/modules/question-bank/highlightIncorrect.js';
 import { formatMMSS } from '../../shared/formatMMSS';
 import { toFriendlyUserError } from './userFacingError';
 
@@ -97,7 +98,8 @@ export function mapStoredEvaluations(rawRows = []) {
     const reorderReview = ev.taskSlug === REORDER_TASK ? getReorderReview(breakdown) : undefined;
     const dragDropReview = ev.skill === 'reading' && ev.taskSlug === DRAG_DROP_TASK ? getDragDropReview(breakdown) : undefined;
     const typedBlanksReview = isListeningTypedBlanks(ev.skill, ev.taskSlug) ? getTypedBlanksReview(breakdown) : undefined;
-    const durLabel = durSec > 0 || reorderReview || dragDropReview || typedBlanksReview || breakdown?.dropdownReview || breakdown?.durationSeconds === 0
+    const hiwReview = isHighlightIncorrectTask(ev.skill, ev.taskSlug) ? getHiwReview(breakdown) : undefined;
+    const durLabel = durSec > 0 || reorderReview || dragDropReview || typedBlanksReview || hiwReview || breakdown?.dropdownReview || breakdown?.durationSeconds === 0
       ? formatMMSS(Math.round(durSec)) : '00:10';
     const legacyMcq = isMcqTask(ev.taskSlug) && Array.isArray(breakdown?.expected) && breakdown.expected.length
       ? { correctIds: breakdown.expected, score: Math.max(0, (breakdown.hits || 0) - (breakdown.wrong || 0)), max: breakdown.expected.length }
@@ -125,6 +127,7 @@ export function mapStoredEvaluations(rawRows = []) {
       reorderReview,
       dragDropReview,
       typedBlanksReview,
+      hiwReview,
       mcqReview: breakdown?.mcqReview || legacyMcq,
       mcqDurationSeconds: breakdown?.durationSeconds,
       feedbackSummary: ev.feedbackSummary || '',

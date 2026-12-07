@@ -1,4 +1,10 @@
 import { isMcqTask } from '../../question-bank/mcqOptions.js';
+import {
+  buildHiwQuestionSegments,
+  normalizeHiwWord,
+  readHighlightIncorrectQuestion,
+  splitHiwToken,
+} from '../../question-bank/highlightIncorrect.js';
 import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../question-bank/reorderParagraphs.js';
 
 function normalizeWord(word = '') {
@@ -178,24 +184,56 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
   }
 
   if (taskSlug === 'highlight-incorrect-words') {
-    const hiw = modelAnswer?.highlightIncorrectWords || {};
-    const targetIncorrect = Array.isArray(hiw.incorrect) ? hiw.incorrect.map(normalizeWord) : [];
-    const tokens = String(hiw.text || promptText || '').split(/\s+/);
-    const chosenIndices = Array.isArray(response.highlightedWords) ? response.highlightedWords : [];
-    const chosenWords = chosenIndices.map((idx) => normalizeWord(tokens[idx] || '')).filter(Boolean);
+    const parsedHiw = readHighlightIncorrectQuestion(promptText, modelAnswer);
+    const { tokens, targets, incorrect: targetIncorrect } = parsedHiw;
+    const targetIndexSet = new Set(targets.map((t) => t.index));
+    const chosenIndices = [...new Set(
+      (Array.isArray(response.highlightedWords) ? response.highlightedWords : [])
+        .map(Number)
+        .filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < tokens.length)
+    )].sort((a, b) => a - b);
 
     let hits = 0;
     let falsePositives = 0;
-    for (const word of chosenWords) {
-      if (targetIncorrect.includes(word)) hits += 1;
+    const userList = chosenIndices.map((idx) => {
+      const { word } = splitHiwToken(tokens[idx] || '');
+      const displayWord = word || tokens[idx] || '';
+      const isCorrect = targetIndexSet.size
+        ? targetIndexSet.has(idx)
+        : targetIncorrect.includes(normalizeHiwWord(displayWord));
+      if (isCorrect) hits += 1;
       else falsePositives += 1;
-    }
+      return { word: displayWord, correct: isCorrect };
+    });
+
+    const totalIncorrect = targets.length || targetIncorrect.length;
     const net = Math.max(0, hits - falsePositives);
-    const score = targetIncorrect.length ? ratioToPteScore(net, targetIncorrect.length) : 0;
+    const listeningMax = totalIncorrect;
+    const listeningScore = net;
+    const readingMax = Math.max(1, Math.ceil(totalIncorrect / 2));
+    const readingScore = totalIncorrect ? Math.round((net / totalIncorrect) * readingMax) : 0;
+    const score = totalIncorrect ? ratioToPteScore(net, totalIncorrect) : 0;
+    const questionSegments = buildHiwQuestionSegments(tokens, targets);
+    const correctList = targets.length ? targets.map((t) => t.wrong) : targetIncorrect;
+
     return buildResult({
       overallScore: score,
-      feedbackSummary: `${hits}/${targetIncorrect.length} incorrect words spotted${falsePositives ? `, ${falsePositives} false highlight(s)` : ''}.`,
-      breakdown: { hits, falsePositives, totalIncorrect: targetIncorrect.length },
+      feedbackSummary: `${hits}/${totalIncorrect} incorrect words spotted${falsePositives ? `, ${falsePositives} false highlight(s)` : ''}.`,
+      breakdown: {
+        hits,
+        falsePositives,
+        totalIncorrect,
+        durationSeconds: Number.isFinite(response.durationSeconds) ? Math.max(0, Math.round(response.durationSeconds)) : 0,
+        hiwReview: {
+          scoreCards: [
+            { label: 'Listening', score: listeningScore, max: listeningMax },
+            { label: 'Reading', score: readingScore, max: readingMax },
+          ],
+          questionSegments,
+          correctList,
+          userList,
+        },
+      },
     });
   }
 
