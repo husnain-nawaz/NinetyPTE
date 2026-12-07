@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Lock, X } from 'lucide-react';
+import { Check, Lock, X } from 'lucide-react';
 import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { isListeningTypedBlanks, readTypedBlanksQuestion } from '../../backend/modules/question-bank/typedBlanks.js';
 import {
@@ -376,7 +376,7 @@ export default function TaskResponseInputs({
           minHeight={140}
           initialMaxHeight={420}
         >
-          <div id={promptId} role="region" aria-label="Transcription passage" className="min-h-0 flex-auto overflow-auto space-y-3 px-5 py-4 focus:outline-hidden">
+          <div id={promptId} role="region" aria-label="Transcription passage" className="min-h-0 flex-auto overflow-auto space-y-3 px-6 py-5 focus:outline-hidden">
             {(() => {
               const targetByIndex = new Map((effectiveHIW.targets || []).map((t) => [t.index, t]));
               const fallbackIncorrect = effectiveHIW.incorrect || [];
@@ -388,8 +388,14 @@ export default function TaskResponseInputs({
                 return acc;
               }, { rows: [], offset: 0 });
 
+              const toggleWord = (idx) => {
+                onChangeHighlightedWords((prev) =>
+                  prev.includes(idx) ? prev.filter((item) => item !== idx) : [...prev, idx]
+                );
+              };
+
               return rows.map(({ words, startIndex }, pIdx) => (
-                <p key={pIdx} className="text-base leading-[2.15] text-slate-800 dark:text-zinc-100">
+                <p key={pIdx} className="text-base leading-[2.35] text-slate-800 dark:text-zinc-100">
                   {words.map((token, wIdx) => {
                     const idx = startIndex + wIdx;
                     const { prefix, word: cleanWord, suffix } = splitHiwToken(token);
@@ -398,25 +404,39 @@ export default function TaskResponseInputs({
                       ? Boolean(target)
                       : fallbackIncorrect.includes(normalizeHiwWord(cleanWord));
                     const isSelected = highlightedWords.includes(idx);
-                    const isWrongHighlight = showAnswer && isSelected && !isAnswerWord;
 
                     if (showAnswer && isAnswerWord) {
                       return (
                         <span key={`${idx}-${token}`}>
                           {wIdx > 0 && ' '}
                           {prefix}
-                          <span
-                            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 align-baseline font-medium ${
+                          <button
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => toggleWord(idx)}
+                            className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 align-baseline transition ${
                               darkMode
-                                ? 'border-zinc-600 bg-zinc-800/90 text-rose-400'
-                                : 'border-slate-300 bg-white text-rose-500'
+                                ? 'border-zinc-600 bg-zinc-800/90 hover:border-zinc-500'
+                                : 'border-slate-300 bg-white hover:border-slate-400'
                             }`}
                           >
-                            <X aria-hidden="true" className="size-3.5 shrink-0 stroke-[2.25]" />
-                            <span>{cleanWord || token}</span>
-                          </span>
+                            {isSelected ? (
+                              <Check aria-hidden="true" className="size-3.5 shrink-0 stroke-[2.5] text-emerald-500" />
+                            ) : (
+                              <X aria-hidden="true" className="size-3.5 shrink-0 stroke-[2.25] text-rose-500 dark:text-rose-400" />
+                            )}
+                            <span
+                              className={
+                                isSelected
+                                  ? 'rounded bg-[#1db3a8] px-1 py-0.5 leading-none text-white font-medium'
+                                  : 'leading-none text-rose-500 dark:text-rose-400 font-normal'
+                              }
+                            >
+                              {cleanWord || token}
+                            </span>
+                          </button>
                           {target?.right && (
-                            <span className="ml-1.5 font-medium text-[#1db3a8] dark:text-teal-300">
+                            <span className="ml-1.5 font-normal text-[#1db3a8] dark:text-teal-300">
                               {target.right}
                             </span>
                           )}
@@ -431,19 +451,13 @@ export default function TaskResponseInputs({
                         <button
                           type="button"
                           aria-pressed={isSelected}
-                          onClick={() =>
-                            onChangeHighlightedWords((prev) =>
-                              prev.includes(idx) ? prev.filter((item) => item !== idx) : [...prev, idx]
-                            )
-                          }
+                          onClick={() => toggleWord(idx)}
                           className={`inline rounded px-1 py-0.5 transition cursor-pointer ${
-                            isWrongHighlight
-                              ? 'bg-rose-100 text-rose-700 font-semibold line-through dark:bg-rose-950/60 dark:text-rose-300'
-                              : isSelected
-                                ? 'bg-[#1db3a8] text-white font-medium'
-                                : darkMode
-                                  ? 'hover:bg-zinc-700 hover:text-white'
-                                  : 'hover:bg-cyan-50 hover:text-[#0c4a7e]'
+                            isSelected
+                              ? 'bg-[#1db3a8] text-white'
+                              : darkMode
+                                ? 'hover:bg-zinc-700 hover:text-white'
+                                : 'hover:bg-cyan-50 hover:text-[#0c4a7e]'
                           }`}
                         >
                           {token}
