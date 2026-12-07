@@ -18,6 +18,14 @@ import {
   saveProfileVolumePct,
 } from './services/pronunciation';
 
+function formatRemainingHMS(totalSeconds) {
+  const safe = Math.max(0, Math.floor(totalSeconds || 0));
+  const hrs = String(Math.floor(safe / 3600)).padStart(2, '0');
+  const mins = String(Math.floor((safe % 3600) / 60)).padStart(2, '0');
+  const secs = String(safe % 60).padStart(2, '0');
+  return `${hrs} : ${mins} : ${secs} sec`;
+}
+
 function PracticeTimer({ startedAtRef, countdownSeconds }) {
   const [seconds, setSeconds] = useState(countdownSeconds || 0);
   useEffect(() => {
@@ -31,7 +39,14 @@ function PracticeTimer({ startedAtRef, countdownSeconds }) {
     }, 250);
     return () => clearInterval(timer);
   }, [startedAtRef, countdownSeconds]);
-  return <span>{countdownSeconds ? 'Remaining Time' : 'Time'} <span className="tabular-nums text-teal-700">{formatMMSS(seconds)}</span></span>;
+  return (
+    <span>
+      {countdownSeconds ? 'Remaining Time' : 'Time'}{' '}
+      <span className="tabular-nums text-[#1db3a8]">
+        {countdownSeconds ? formatRemainingHMS(seconds) : formatMMSS(seconds)}
+      </span>
+    </span>
+  );
 }
 
 /**
@@ -76,7 +91,7 @@ export default function TaskResponseInputs({
   const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
   const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingChoice || isDragDrop;
-  const showPracticeStatus = taskMeta.hasDropdownBlanks || readingChoice || listeningMultipleChoice || isReorder || isDragDrop;
+  const showPracticeStatus = isWriting || isSpokenSummary || taskMeta.hasDropdownBlanks || readingChoice || listeningMultipleChoice || isReorder || isDragDrop;
   const promptId = useId();
   const responseId = useId();
   const editorRef = useRef(null);
@@ -146,7 +161,7 @@ export default function TaskResponseInputs({
     : 'text-sm sm:text-[15px] leading-relaxed text-slate-700';
   const writingFieldClass = `w-full rounded-xl border text-base leading-7 ${darkMode
     ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-100 focus-within:border-teal-400'
-    : 'border-teal-400/70 bg-white text-slate-800 focus-within:border-teal-700'}`;
+    : 'border-[#8ce2dc] bg-white text-slate-800 focus-within:border-[#1db3a8]'}`;
   const questionPassage = (
     <QuestionPassage
       text={activeQuestion.contentSnippet || activeQuestion.transcriptText || taskMeta.promptText}
@@ -195,7 +210,11 @@ export default function TaskResponseInputs({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
-            {isSpokenSummary && activeQuestion.isNew && <span className="rounded bg-sky-100 px-2.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-200">New</span>}
+            {(isSpokenSummary || isWriting) && activeQuestion.isNew && practicedCount === 0 && (
+              <span className="rounded border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-500 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300">
+                New
+              </span>
+            )}
             {showPracticeStatus && activeQuestion.prediction && <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-xs text-teal-700">Prediction</span>}
             {showPracticeStatus && practicedCount > 0 && <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-xs text-green-700">Practiced ({practicedCount})</span>}
           </div>
@@ -336,7 +355,7 @@ export default function TaskResponseInputs({
                     key={action}
                     type="button"
                     onClick={() => handleClipboard(action)}
-                    className="rounded-full bg-teal-700 hover:bg-teal-800 px-4 py-1 text-sm font-bold text-white transition cursor-pointer"
+                    className="rounded-full bg-[#1db3a8] hover:bg-[#179b91] px-4 py-1 text-sm font-bold text-white transition cursor-pointer"
                   >
                     {action}
                   </button>

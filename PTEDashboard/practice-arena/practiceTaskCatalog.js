@@ -652,8 +652,10 @@ export const PRACTICE_TASKS_BY_KEY = {
     coreTotalQuestions: 434,
     startId: 6000486,
     continueItem: { id: '6000226', title: 'Paleolithic People' },
+    responseTimeLimitSeconds: 600,
     hideDownloadButton: true,
-    instruction: 'Read the passage below and summarize it using one sentence. Type your response in the box at the bottom of the screen.',
+    instruction:
+      'Read the passage below and summarize it using one sentence. Type your response in the box at the bottom of the screen. You have 10 minutes to finish this task. Your response will be judged on the quality of your writing and on how well your response presents the key points in the passage.',
     promptText:
       'Meaningful personal and professional growth often develops through constructive interpersonal relationships that combine empathy, clear feedback, and shared accountability over time.',
     seedRows: SUMMARIZE_WRITTEN_TEXT_SEED_ROWS,
@@ -692,6 +694,7 @@ export const PRACTICE_TASKS_BY_KEY = {
     coreTotalQuestions: 177,
     startId: 22000181,
     continueItem: null,
+    responseTimeLimitSeconds: 540,
     hideDownloadButton: true,
     instruction: 'Read a description of a situation. Then write an email responding to the situation in 9 minutes using complete sentences.',
     promptText:
