@@ -857,7 +857,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         )}
 
         <QuestionFooterControls
-          key={isSpokenSummary || listeningMultipleChoice ? `footer:${attemptKey}` : isWriteEssay ? `${taskKey}:${activeQuestion.id}` : speakingSampleKey}
+          key={isSpokenSummary || listeningChoiceWithStem || isHighlightSummary ? `footer:${attemptKey}` : isWriteEssay ? `${taskKey}:${activeQuestion.id}` : speakingSampleKey}
           essaySamples={isWriteEssay ? getEssaySamples(activeQuestion.modelAnswer?.sampleResponses) : undefined}
           onOpenPracticeHistory={(isSpokenSummary || isWriteEssay) && currentMyScores.length > 0 ? () => {
             setActiveBottomTab('my-score');
