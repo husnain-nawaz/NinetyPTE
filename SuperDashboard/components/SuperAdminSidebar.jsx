@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Library,
   Mic,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
@@ -40,6 +41,7 @@ export default function SuperAdminSidebar({
   onSelectUsers,
   onSelectAiScoring,
   onSelectLibrary,
+  onSelectTheme,
   onSelectTask,
 }) {
   const navId = useId();
@@ -70,6 +72,7 @@ export default function SuperAdminSidebar({
     { view: 'users', label: 'Users', Icon: Users, select: onSelectUsers },
     { view: 'library', label: 'Library', Icon: Library, select: onSelectLibrary },
     { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu, select: onSelectAiScoring },
+    { view: 'theme', label: 'Theme', Icon: Palette, select: onSelectTheme },
   ];
 
   const countMap = {};

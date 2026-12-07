@@ -3,6 +3,31 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
+const DEFAULT_SITE_THEME_CONFIG = {
+  activeThemeId: 'ocean-cyan',
+  appearanceMode: 'user-light',
+  modeRevision: 1,
+  activeTokens: {
+    primary: '#00c2cb',
+    primaryHover: '#00a8b5',
+    secondary: '#0b4a7b',
+    accentSoft: '#e6f9f8',
+    navbarFrom: '#1e40af',
+    navbarVia: '#0284c7',
+    navbarTo: '#06b6d4',
+    lightBg: '#f8fafc',
+    lightSurface: '#ffffff',
+    darkCanvas: '#090b0f',
+    darkSurface: '#14171c',
+    darkElevated: '#181c23',
+    darkBorder: '#252b37',
+    darkText: '#f1f5f9',
+    darkMutedText: '#94a3b8',
+    darkAccent: '#38bdf8',
+  },
+  customThemes: [],
+};
+
 /**
  * Ensures `ui_controls` and `admin_announcements` exist in the Admin DB and seeds baseline toggles.
  */
@@ -17,6 +42,13 @@ export async function ensureUiControlsTable() {
       'NinetyPTE Brand & Track Defaults',
       1,
       serializeJsonParam({ brandName: 'NinetyPTE', defaultTrack: 'academic', supportEmail: 'support@ninetypte.com' }),
+    ],
+    [
+      'site_theme',
+      'theme',
+      'Website Theme & Dark Mode Configuration',
+      1,
+      serializeJsonParam(DEFAULT_SITE_THEME_CONFIG),
     ],
     [
       'mock_tests_module',
@@ -97,6 +129,16 @@ export async function findUiControlByKey(controlKey) {
     .where('control_key = :controlKey', scalarFields({ controlKey }))
     .limit(1)
     .getRawMany();
+  if (!rows[0] && controlKey === 'site_theme') {
+    await upsertUiControl({
+      controlKey: 'site_theme',
+      featureGroup: 'theme',
+      label: 'Website Theme & Dark Mode Configuration',
+      isEnabled: true,
+      config: DEFAULT_SITE_THEME_CONFIG,
+    });
+    return findUiControlByKey('site_theme');
+  }
   return normalizeControlRow(rows[0]);
 }
 

@@ -25,17 +25,62 @@ export const getUiControlByKey = asyncHandler(async (req, res) => {
   return sendSuccess(res, control, 'Loaded UI control record');
 });
 
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+const VALID_APPEARANCE_MODES = new Set(['user-light', 'user-dark', 'force-dark', 'force-light']);
+
+function sanitizeThemeTokens(tokens = {}) {
+  const clean = {};
+  for (const [key, value] of Object.entries(tokens || {})) {
+    if (typeof value === 'string' && HEX_RE.test(value.trim())) {
+      clean[key] = value.trim().toLowerCase();
+    }
+  }
+  return clean;
+}
+
+function sanitizeSiteThemePayload(config = {}) {
+  const customThemes = Array.isArray(config.customThemes)
+    ? config.customThemes
+        .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && typeof item.name === 'string')
+        .slice(0, 24)
+        .map((item) => ({
+          id: String(item.id).trim().slice(0, 64),
+          name: String(item.name).trim().slice(0, 60) || 'Custom Theme',
+          description: String(item.description || '').trim().slice(0, 140),
+          tokens: sanitizeThemeTokens(item.tokens),
+          updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
+        }))
+    : [];
+
+  return {
+    activeThemeId: typeof config.activeThemeId === 'string' && config.activeThemeId.trim()
+      ? config.activeThemeId.trim().slice(0, 64)
+      : 'ocean-cyan',
+    appearanceMode: VALID_APPEARANCE_MODES.has(config.appearanceMode) ? config.appearanceMode : 'user-light',
+    modeRevision: Number.isFinite(Number(config.modeRevision)) && Number(config.modeRevision) > 0
+      ? Math.floor(Number(config.modeRevision))
+      : 1,
+    activeTokens: sanitizeThemeTokens(config.activeTokens),
+    customThemes,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 /**
  * PUT /api/ui-control/:controlKey — creates or updates a real-time UI control row.
  */
 export const saveUiControlByKey = asyncHandler(async (req, res) => {
   const { featureGroup, label, isEnabled, config } = req.body || {};
+  const rawConfig = config && typeof config === 'object' ? config : {};
+  const sanitizedConfig = req.params.controlKey === 'site_theme'
+    ? sanitizeSiteThemePayload(rawConfig)
+    : rawConfig;
   const updated = await upsertUiControl({
     controlKey: req.params.controlKey,
-    featureGroup: featureGroup || 'general',
+    featureGroup: featureGroup || (req.params.controlKey === 'site_theme' ? 'theme' : 'general'),
     label: label || req.params.controlKey,
     isEnabled: isEnabled !== undefined ? Boolean(isEnabled) : true,
-    config: config && typeof config === 'object' ? config : {},
+    config: sanitizedConfig,
   });
   writeAdminAuditLog({
     adminUserId: req.user?.id || null,

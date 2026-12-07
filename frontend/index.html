@@ -6,9 +6,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
       try {
+        var cachedRaw = localStorage.getItem('ninetypte_site_theme_v1');
+        var cachedTheme = cachedRaw ? JSON.parse(cachedRaw) : null;
+        var mode = cachedTheme && cachedTheme.appearanceMode;
+        var rev = cachedTheme && Number(cachedTheme.modeRevision) || 1;
+        var userRev = Number(localStorage.getItem('ninetypte_portal_dark_revision') || '0');
         var useDarkTheme = localStorage.getItem('ninetypte_portal_dark') === 'true';
+        if (mode === 'force-dark') useDarkTheme = true;
+        else if (mode === 'force-light') useDarkTheme = false;
+        else if (rev > userRev && (mode === 'user-dark' || mode === 'user-light')) {
+          useDarkTheme = mode === 'user-dark';
+        }
         document.documentElement.classList.toggle('dark', useDarkTheme);
         document.documentElement.style.colorScheme = useDarkTheme ? 'dark' : 'light';
+        if (cachedTheme && cachedTheme.activeTokens) {
+          var rootStyle = document.documentElement.style;
+          var tk = cachedTheme.activeTokens;
+          if (cachedTheme.activeThemeId && cachedTheme.activeThemeId !== 'ocean-cyan') {
+            document.documentElement.dataset.customTheme = 'true';
+            document.documentElement.dataset.customDark = 'true';
+          }
+          if (tk.darkCanvas) rootStyle.setProperty('--theme-dark-canvas', tk.darkCanvas);
+          if (tk.darkSurface) rootStyle.setProperty('--theme-dark-surface', tk.darkSurface);
+          if (tk.darkElevated) rootStyle.setProperty('--theme-dark-elevated', tk.darkElevated);
+          if (tk.darkBorder) rootStyle.setProperty('--theme-dark-border', tk.darkBorder);
+          if (tk.darkText) rootStyle.setProperty('--theme-dark-text', tk.darkText);
+          if (tk.darkAccent) rootStyle.setProperty('--theme-dark-accent', tk.darkAccent);
+          if (tk.primary) rootStyle.setProperty('--theme-primary', tk.primary);
+          if (tk.primaryHover) rootStyle.setProperty('--theme-primary-hover', tk.primaryHover);
+          if (tk.secondary) rootStyle.setProperty('--theme-secondary', tk.secondary);
+        }
       } catch (e) {}
       try {
         if (/^\/(?:login|signin|signup|register)\/?$/i.test(window.location.pathname)) {

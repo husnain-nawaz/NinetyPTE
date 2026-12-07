@@ -46,6 +46,7 @@ import OnTestDayPage from './pages/OnTestDayPage';
 import ContactPage from './pages/ContactPage';
 import AuthPage from './pages/AuthPage';
 import DisclaimerPage from './pages/DisclaimerPage';
+import { ThemeProvider } from './theme';
 import {
   PTEDashboard,
   PortalProvider,
@@ -1015,11 +1016,13 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <PortalProvider>
-        {/* Scroll smoothly to top on every route navigation */}
-        <ScrollToTop />
-        <AppContent />
-      </PortalProvider>
+      <ThemeProvider>
+        <PortalProvider>
+          {/* Scroll smoothly to top on every route navigation */}
+          <ScrollToTop />
+          <AppContent />
+        </PortalProvider>
+      </ThemeProvider>
     </BrowserRouter>
   );
 }

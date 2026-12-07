@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Globe, LogOut, Menu, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Globe, LogOut, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
 import AiScoringPanel from './components/AiScoringPanel';
@@ -8,6 +8,7 @@ import MediaLibrary from './components/MediaLibrary';
 import QuestionBankManager from './components/QuestionBankManager';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
 import SuperOverviewPanel from './components/SuperOverviewPanel';
+import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import { PRACTICE_SKILL_GROUPS } from './data/practiceTasksMeta';
 import { fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
@@ -28,6 +29,7 @@ export default function SuperDashboard() {
   const validTask = PRACTICE_SKILL_GROUPS.some((group) => group.skill === selectedSkill &&
     group.tasks.some((task) => task.slug === selectedTaskSlug));
   const activeView = requestedView === 'users' || requestedView === 'library' || requestedView === 'ai-scoring' ||
+    requestedView === 'theme' ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [summaryCounts, setSummaryCounts] = useState({ academic: [], core: [] });
@@ -94,6 +96,23 @@ export default function SuperDashboard() {
         <div className="flex items-center gap-3 sm:gap-4">
           <button
             type="button"
+            onClick={() => setActiveView('theme')}
+            aria-label="Website Theme"
+            aria-pressed={activeView === 'theme'}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+              activeView === 'theme'
+                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
+                : darkMode
+                  ? 'border-zinc-700 bg-[#1a1f28] text-cyan-300 hover:border-cyan-400'
+                  : 'border-slate-200 text-slate-600 hover:text-cyan-700 hover:border-cyan-200 hover:bg-cyan-50'
+            }`}
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Theme</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setPortalDarkMode((prev) => !prev)}
             aria-label="Toggle dark mode"
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
@@ -154,6 +173,7 @@ export default function SuperDashboard() {
           onSelectUsers={() => setActiveView('users')}
           onSelectAiScoring={() => setActiveView('ai-scoring')}
           onSelectLibrary={() => setActiveView('library')}
+          onSelectTheme={() => setActiveView('theme')}
           onSelectTask={handleSelectTask}
         />
 
@@ -172,6 +192,8 @@ export default function SuperDashboard() {
             {activeView === 'users' && <UsersDirectoryPanel darkMode={darkMode} />}
 
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}
+
+            {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 
             {activeView === 'library' && (
               <section aria-labelledby="library-heading" className="space-y-5">

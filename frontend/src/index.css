@@ -28,8 +28,8 @@
   html.dark,
   html.dark body,
   html.dark #root {
-    background-color: #090b0f;
-    color: #e2e8f0;
+    background-color: var(--theme-dark-canvas, #090b0f);
+    color: var(--theme-dark-text, #e2e8f0);
   }
 
   /* Hide Windows/Chromium scrollbar up/down arrow buttons across every page, table, and modal */
@@ -109,7 +109,7 @@
   appearance: none;
   height: 5px;
   border-radius: 4px;
-  background: linear-gradient(to right, #49cbcb var(--volume), #e1e7e8 var(--volume));
+  background: linear-gradient(to right, var(--theme-primary, #49cbcb) var(--volume), #e1e7e8 var(--volume));
   cursor: pointer;
 }
 
@@ -139,14 +139,14 @@
   background: #f8fafc;
 }
 html.dark .cyan-scrollbar::-webkit-scrollbar-track {
-  background: #14171c;
+  background: var(--theme-dark-surface, #14171c);
 }
 .cyan-scrollbar::-webkit-scrollbar-thumb {
-  background: #00c2cb;
+  background: var(--theme-primary, #00c2cb);
   border-radius: 9999px;
 }
 .cyan-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #00a8b5;
+  background: var(--theme-primary-hover, #00a8b5);
 }
 
 @keyframes ninetypte-cyan-bar-wave {
@@ -165,7 +165,7 @@ html.dark .cyan-scrollbar::-webkit-scrollbar-track {
   width: 3px;
   height: 18px;
   border-radius: 1.5px;
-  background-color: #00e5ff;
+  background-color: var(--theme-primary, #00e5ff);
   animation: ninetypte-cyan-bar-wave 0.9s infinite ease-in-out;
   will-change: transform, opacity;
 }
@@ -201,7 +201,7 @@ html.dark .bg-\[\#f8fafc\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#f8fbfd\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#f8fbff\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#fafbfd\]:not([class*="dark:bg-"]) {
-  background-color: #0b0e14;
+  background-color: var(--theme-dark-canvas, #0b0e14);
 }
 
 /* 2. Cards, Containers, Popovers, Off-White Boxes -> Elevated Dark Card */
@@ -215,7 +215,7 @@ html.dark .bg-white\/60:not([class*="dark:bg-"]),
 html.dark .bg-\[\#fbfdfe\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#fcfbfa\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#fcfdfd\]:not([class*="dark:bg-"]) {
-  background-color: #14171c;
+  background-color: var(--theme-dark-surface, #14171c);
 }
 
 /* 3. Neutral Wells, Tracks, Disabled Buttons -> Muted Slate Dark */
@@ -235,7 +235,7 @@ html.dark .bg-\[\#d9d9d9\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#dedede\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#e5e5e5\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#e9e9e9\]:not([class*="dark:bg-"]) {
-  background-color: #1c222d;
+  background-color: var(--theme-dark-muted, #1c222d);
 }
 
 /* 4. Pastel Blue / Sky Surfaces */
@@ -337,7 +337,7 @@ html.dark .bg-\[\#f1fcfb\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#f3fbfb\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#f4fbfc\]:not([class*="dark:bg-"]),
 html.dark .bg-\[\#f4fdfc\]:not([class*="dark:bg-"]) {
-  background-color: rgba(0, 194, 203, 0.14);
+  background-color: rgba(var(--theme-primary-rgb, 0, 194, 203), 0.14);
 }
 
 /* 6. Pastel Peach / Orange / Amber Surfaces */
@@ -424,7 +424,7 @@ html.dark [class*="bg-gradient-"][class*="from-slate-100"]:not([class*="dark:bg-
 html.dark [class*="bg-gradient-"][class*="from-cyan-50/40"]:not([class*="dark:bg-"]),
 html.dark [class*="bg-gradient-"][class*="from-cyan-50/50"]:not([class*="dark:bg-"]) {
   background-image: none;
-  background-color: #0b0e14;
+  background-color: var(--theme-dark-canvas, #0b0e14);
 }
 
 html.dark [class*="bg-gradient-"][class*="from-cyan-"]:not([class*="from-cyan-50/40"]):not([class*="from-cyan-50/50"]):not([class*="dark:bg-"]),
@@ -438,8 +438,8 @@ html.dark [class*="bg-gradient-"][class*="from-[#f"]:not([class*="dark:bg-"]),
 html.dark [class*="bg-linear-"][class*="from-[#d"]:not([class*="dark:bg-"]),
 html.dark [class*="bg-linear-"][class*="from-[#e"]:not([class*="dark:bg-"]),
 html.dark [class*="bg-linear-"][class*="from-[#f"]:not([class*="dark:bg-"]) {
-  background-image: linear-gradient(135deg, #16202c 0%, #14171c 100%);
-  background-color: #151c26;
+  background-image: linear-gradient(135deg, var(--theme-dark-elevated, #16202c) 0%, var(--theme-dark-surface, #14171c) 100%);
+  background-color: var(--theme-dark-surface, #151c26);
 }
 
 /* 10. Hover Backgrounds */
@@ -451,7 +451,7 @@ html.dark .hover\:bg-cyan-50:not([class*="dark:hover:bg-"]):hover,
 html.dark .hover\:bg-cyan-50\/20:not([class*="dark:hover:bg-"]):hover,
 html.dark .hover\:bg-indigo-50:not([class*="dark:hover:bg-"]):hover,
 html.dark .hover\:bg-\[\#effbfa\]:not([class*="dark:hover:bg-"]):hover {
-  background-color: #1f2530;
+  background-color: var(--theme-dark-hover, #1f2530);
 }
 
 /* 11. Borders & Dividers */
@@ -473,7 +473,7 @@ html.dark .border-indigo-100:not([class*="dark:border-"]),
 html.dark .border-indigo-200:not([class*="dark:border-"]),
 html.dark .border-white:not([class*="dark:border-"]),
 html.dark .border-white\/60:not([class*="dark:border-"]) {
-  border-color: #252b37;
+  border-color: var(--theme-dark-border, #252b37);
 }
 
 html.dark .border-cyan-100:not([class*="dark:border-"]),
@@ -484,7 +484,7 @@ html.dark .border-\[\#bde8f2\]:not([class*="dark:border-"]),
 html.dark .border-\[\#8ce2dc\]:not([class*="dark:border-"]),
 html.dark .border-\[\#ccf0ed\]:not([class*="dark:border-"]),
 html.dark .border-\[\#b4ece6\]:not([class*="dark:border-"]) {
-  border-color: rgba(0, 194, 203, 0.28);
+  border-color: rgba(var(--theme-primary-rgb, 0, 194, 203), 0.28);
 }
 
 html.dark .border-\[\#f3dac8\]:not([class*="dark:border-"]),
@@ -500,7 +500,7 @@ html.dark .border-\[\#ebd7ed\]:not([class*="dark:border-"]) {
 
 html.dark .divide-slate-100:not([class*="dark:divide-"]) > :not(:last-child),
 html.dark .divide-slate-200:not([class*="dark:divide-"]) > :not(:last-child) {
-  border-color: #252b37;
+  border-color: var(--theme-dark-border, #252b37);
 }
 
 /* 12. Typography Contrast on Dark Surfaces */
@@ -563,7 +563,7 @@ html.dark .text-\[\#1b4f82\]:not([class*="dark:text-"]),
 html.dark .text-\[\#203a7a\]:not([class*="dark:text-"]),
 html.dark .text-\[\#2563eb\]:not([class*="dark:text-"]),
 html.dark .text-\[\#395591\]:not([class*="dark:text-"]) {
-  color: #38bdf8;
+  color: var(--theme-dark-accent, #38bdf8);
 }
 
 html.dark .hover\:text-slate-900:not([class*="dark:hover:text-"]):hover,
@@ -572,16 +572,16 @@ html.dark .hover\:text-slate-800:not([class*="dark:hover:text-"]):hover {
 }
 
 html.dark .hover\:text-\[\#0c4a7e\]:not([class*="dark:hover:text-"]):hover {
-  color: #38bdf8;
+  color: var(--theme-dark-accent, #38bdf8);
 }
 
 /* 13. Form Inputs, Selects & Textareas */
 html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([class*="dark:bg-"]),
 html.dark select:not([class*="dark:bg-"]),
 html.dark textarea:not([class*="dark:bg-"]) {
-  background-color: #181c23;
-  border-color: #2c3342;
-  color: #f1f5f9;
+  background-color: var(--theme-dark-elevated, #181c23);
+  border-color: var(--theme-dark-border, #2c3342);
+  color: var(--theme-dark-text, #f1f5f9);
 }
 
 html.dark input::placeholder,

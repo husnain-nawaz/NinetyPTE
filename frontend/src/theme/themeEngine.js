@@ -1,0 +1,178 @@
+import { DEFAULT_THEME, DEFAULT_THEME_TOKENS, normalizeHexColor } from './themePresets';
+
+export const SITE_THEME_CACHE_KEY = 'ninetypte_site_theme_v1';
+
+const TAILWIND_SCALE_KEYS = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
+
+function hexToRgb(hex) {
+  const clean = normalizeHexColor(hex, '#00c2cb').slice(1);
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
+
+function rgbToHex({ r, g, b }) {
+  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+  const toHex = (n) => clamp(n).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+export function mixHex(hexA, hexB, weightA = 0.5) {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  const w = Math.max(0, Math.min(1, weightA));
+  return rgbToHex({
+    r: a.r * w + b.r * (1 - w),
+    g: a.g * w + b.g * (1 - w),
+    b: a.b * w + b.b * (1 - w),
+  });
+}
+
+function buildShadeScale(baseHex, hoverHex, darkAccentHex) {
+  return {
+    50: mixHex(baseHex, '#ffffff', 0.08),
+    100: mixHex(baseHex, '#ffffff', 0.16),
+    200: mixHex(baseHex, '#ffffff', 0.32),
+    300: darkAccentHex ? mixHex(darkAccentHex, '#ffffff', 0.72) : mixHex(baseHex, '#ffffff', 0.52),
+    400: darkAccentHex || mixHex(baseHex, '#ffffff', 0.78),
+    500: baseHex,
+    600: hoverHex || mixHex(baseHex, '#000000', 0.85),
+    700: mixHex(baseHex, '#000000', 0.72),
+    800: mixHex(baseHex, '#000000', 0.56),
+    900: mixHex(baseHex, '#000000', 0.4),
+    950: mixHex(baseHex, '#000000', 0.25),
+  };
+}
+
+function tokensDifferFromDefault(tokens, keys) {
+  return keys.some(
+    (key) => normalizeHexColor(tokens?.[key], DEFAULT_THEME_TOKENS[key]) !== DEFAULT_THEME_TOKENS[key]
+  );
+}
+
+/**
+ * Applies all theme CSS variables and dataset flags to `document.documentElement`
+ * so changes reflect instantaneously across public pages, student portal, and Super Admin.
+ */
+export function applyThemeToDocument(themeLike) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const themeId = themeLike?.id || DEFAULT_THEME.id;
+  const tokens = { ...DEFAULT_THEME_TOKENS, ...(themeLike?.tokens || {}) };
+
+  const primaryRgb = hexToRgb(tokens.primary);
+  const secondaryRgb = hexToRgb(tokens.secondary);
+  const darkAccentRgb = hexToRgb(tokens.darkAccent);
+  const scale = buildShadeScale(tokens.primary, tokens.primaryHover, tokens.darkAccent);
+  const deepScale = buildShadeScale(tokens.secondary, mixHex(tokens.secondary, '#000000', 0.86));
+
+  const lightBrandKeys = [
+    'primary',
+    'primaryHover',
+    'secondary',
+    'accentSoft',
+    'navbarFrom',
+    'navbarVia',
+    'navbarTo',
+    'lightBg',
+    'lightSurface',
+  ];
+  const darkKeys = [
+    'darkCanvas',
+    'darkSurface',
+    'darkElevated',
+    'darkBorder',
+    'darkText',
+    'darkMutedText',
+    'darkAccent',
+  ];
+
+  const isCustomBrand = themeId !== DEFAULT_THEME.id || tokensDifferFromDefault(tokens, lightBrandKeys);
+  const isCustomDark = themeId !== DEFAULT_THEME.id || tokensDifferFromDefault(tokens, darkKeys);
+
+  root.dataset.themeId = themeId;
+  if (isCustomBrand) {
+    root.dataset.customTheme = 'true';
+  } else {
+    delete root.dataset.customTheme;
+  }
+
+  if (isCustomDark) {
+    root.dataset.customDark = 'true';
+  } else {
+    delete root.dataset.customDark;
+  }
+
+  const vars = {
+    '--theme-primary': tokens.primary,
+    '--theme-primary-hover': tokens.primaryHover,
+    '--theme-primary-soft': scale[50],
+    '--theme-primary-mid': scale[300],
+    '--theme-primary-light': scale[400],
+    '--theme-primary-rgb': `${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}`,
+    '--theme-secondary': tokens.secondary,
+    '--theme-secondary-hover': deepScale[600],
+    '--theme-secondary-rgb': `${secondaryRgb.r}, ${secondaryRgb.g}, ${secondaryRgb.b}`,
+    '--theme-accent-soft': tokens.accentSoft,
+    '--theme-navbar-from': tokens.navbarFrom,
+    '--theme-navbar-via': tokens.navbarVia,
+    '--theme-navbar-to': tokens.navbarTo,
+    '--theme-light-bg': tokens.lightBg,
+    '--theme-light-surface': tokens.lightSurface,
+    '--theme-dark-canvas': tokens.darkCanvas,
+    '--theme-dark-surface': tokens.darkSurface,
+    '--theme-dark-elevated': tokens.darkElevated,
+    '--theme-dark-muted': mixHex(tokens.darkElevated, tokens.darkBorder, 0.55),
+    '--theme-dark-hover': mixHex(tokens.darkElevated, '#ffffff', 0.92),
+    '--theme-dark-border': tokens.darkBorder,
+    '--theme-dark-text': tokens.darkText,
+    '--theme-dark-text-strong': '#ffffff',
+    '--theme-dark-muted-text': tokens.darkMutedText,
+    '--theme-dark-accent': tokens.darkAccent,
+    '--theme-dark-accent-rgb': `${darkAccentRgb.r}, ${darkAccentRgb.g}, ${darkAccentRgb.b}`,
+  };
+
+  for (const [prop, value] of Object.entries(vars)) {
+    root.style.setProperty(prop, value);
+  }
+
+  if (isCustomBrand) {
+    root.style.setProperty('--color-practice-accent', tokens.primary);
+    for (const step of TAILWIND_SCALE_KEYS) {
+      root.style.setProperty(`--color-cyan-${step}`, scale[step]);
+      root.style.setProperty(`--color-teal-${step}`, scale[step]);
+    }
+    root.style.setProperty('--color-sky-500', tokens.navbarTo);
+    root.style.setProperty('--color-sky-600', tokens.navbarVia);
+    root.style.setProperty('--color-sky-700', tokens.secondary);
+  } else {
+    root.style.removeProperty('--color-practice-accent');
+    for (const step of TAILWIND_SCALE_KEYS) {
+      root.style.removeProperty(`--color-cyan-${step}`);
+      root.style.removeProperty(`--color-teal-${step}`);
+    }
+    root.style.removeProperty('--color-sky-500');
+    root.style.removeProperty('--color-sky-600');
+    root.style.removeProperty('--color-sky-700');
+  }
+}
+
+export function readCachedSiteTheme() {
+  try {
+    const raw = localStorage.getItem(SITE_THEME_CACHE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedSiteTheme(config) {
+  try {
+    localStorage.setItem(SITE_THEME_CACHE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage failures in restricted browsing modes.
+  }
+}

@@ -1,7 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useTheme } from '../../frontend/src/theme/themeContext';
 import {
   PORTAL_DARK_MODE_KEY,
+  PORTAL_DARK_REVISION_KEY,
   PORTAL_MODE_KEY,
   PortalContext,
 } from './portalContext';
@@ -15,8 +17,14 @@ function readInitialMode() {
   }
 }
 
-function readInitialDark() {
+function readInitialDark(appearanceMode, modeRevision) {
+  if (appearanceMode === 'force-dark') return true;
+  if (appearanceMode === 'force-light') return false;
   try {
+    const userRev = Number(localStorage.getItem(PORTAL_DARK_REVISION_KEY) || '0');
+    if (modeRevision > userRev && (appearanceMode === 'user-dark' || appearanceMode === 'user-light')) {
+      return appearanceMode === 'user-dark';
+    }
     return localStorage.getItem(PORTAL_DARK_MODE_KEY) === 'true';
   } catch {
     return false;
@@ -35,11 +43,45 @@ function syncDocumentDarkClass(isDark) {
  * and dark theme across the entire website cleanly.
  */
 export default function PortalProvider({ children }) {
+  const { siteThemeConfig } = useTheme();
+  const appearanceMode = siteThemeConfig?.appearanceMode || 'user-light';
+  const modeRevision = Number(siteThemeConfig?.modeRevision) || 1;
+  const appearanceLocked = appearanceMode === 'force-dark' || appearanceMode === 'force-light'
+    ? appearanceMode
+    : null;
+
   const [portalMode, setModeState] = useState(readInitialMode);
-  const [portalDarkMode, setDarkState] = useState(readInitialDark);
+  const [userDarkMode, setDarkState] = useState(() => readInitialDark(appearanceMode, modeRevision));
+  const portalDarkMode = appearanceMode === 'force-dark'
+    ? true
+    : appearanceMode === 'force-light'
+      ? false
+      : userDarkMode;
   const requestedDarkMode = useRef(portalDarkMode);
+  const lastAppliedRevisionRef = useRef(0);
   const themeTransition = useRef(null);
   const themeTimer = useRef(null);
+
+  useEffect(() => {
+    requestedDarkMode.current = portalDarkMode;
+  }, [portalDarkMode]);
+
+  useEffect(() => {
+    if (appearanceMode !== 'user-dark' && appearanceMode !== 'user-light') return;
+    if (lastAppliedRevisionRef.current === modeRevision) return;
+    lastAppliedRevisionRef.current = modeRevision;
+    try {
+      const userRev = Number(localStorage.getItem(PORTAL_DARK_REVISION_KEY) || '0');
+      if (modeRevision > userRev) {
+        const nextDefaultDark = appearanceMode === 'user-dark';
+        localStorage.setItem(PORTAL_DARK_MODE_KEY, String(nextDefaultDark));
+        localStorage.setItem(PORTAL_DARK_REVISION_KEY, String(modeRevision));
+        setDarkState(nextDefaultDark);
+      }
+    } catch {
+      // Ignore storage access failures
+    }
+  }, [appearanceMode, modeRevision]);
 
   useLayoutEffect(() => {
     syncDocumentDarkClass(portalDarkMode);
@@ -56,6 +98,7 @@ export default function PortalProvider({ children }) {
   }, []);
 
   const setPortalDarkMode = useCallback((nextVal) => {
+    if (appearanceLocked) return;
     const previous = requestedDarkMode.current;
     const next = Boolean(typeof nextVal === 'function' ? nextVal(previous) : nextVal);
     if (next === previous) return;
@@ -63,6 +106,7 @@ export default function PortalProvider({ children }) {
 
     try {
       localStorage.setItem(PORTAL_DARK_MODE_KEY, String(next));
+      localStorage.setItem(PORTAL_DARK_REVISION_KEY, String(modeRevision));
     } catch {
       // The current tab still switches theme if storage is unavailable.
     }
@@ -94,11 +138,11 @@ export default function PortalProvider({ children }) {
       themeTimer.current = setTimeout(() => root.classList.remove('theme-color-transition'), 220);
     }
     applyTheme();
-  }, []);
+  }, [appearanceLocked, modeRevision]);
 
   return (
     <PortalContext.Provider
-      value={{ portalMode, setPortalMode, portalDarkMode, setPortalDarkMode }}
+      value={{ portalMode, setPortalMode, portalDarkMode, setPortalDarkMode, appearanceLocked }}
     >
       {children}
     </PortalContext.Provider>

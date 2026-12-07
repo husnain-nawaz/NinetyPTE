@@ -1,0 +1,754 @@
+import { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  Moon,
+  Palette,
+  Plus,
+  RotateCcw,
+  Save,
+  Sun,
+  Wand2,
+} from 'lucide-react';
+import { usePortal } from '../../../PTEDashboard/shared/portalContext';
+import {
+  DEFAULT_THEME,
+  DEFAULT_THEME_TOKENS,
+  mixHex,
+  normalizeHexColor,
+  PREBUILT_THEME_TEMPLATES,
+  useTheme,
+} from '../../../frontend/src/theme';
+import ThemeTemplateCard from './ThemeTemplateCard';
+
+const LIGHT_TOKEN_FIELDS = [
+  { key: 'primary', label: 'Primary Brand Color', hint: 'Main buttons, tabs, active pills' },
+  { key: 'primaryHover', label: 'Primary Hover Color', hint: 'Hover state for primary buttons' },
+  { key: 'secondary', label: 'Secondary Deep Ink', hint: 'Headings, top bars, dark ink links' },
+  { key: 'navbarFrom', label: 'Navbar / Hero Start', hint: 'Left gradient start stop' },
+  { key: 'navbarVia', label: 'Navbar / Hero Mid', hint: 'Middle gradient blend stop' },
+  { key: 'navbarTo', label: 'Navbar / Hero End', hint: 'Right gradient accent stop' },
+  { key: 'lightBg', label: 'Light Page Canvas', hint: 'Page background in Light Mode' },
+  { key: 'lightSurface', label: 'Light Card Surface', hint: 'Cards and panels in Light Mode' },
+];
+
+const DARK_TOKEN_FIELDS = [
+  { key: 'darkCanvas', label: 'Dark Canvas Background', hint: 'Root page background across site' },
+  { key: 'darkSurface', label: 'Dark Card & Header', hint: 'Panels, navbars, sidebars in Dark Mode' },
+  { key: 'darkElevated', label: 'Dark Input & Elevated', hint: 'Inputs, dropdowns, raised containers' },
+  { key: 'darkBorder', label: 'Dark Border Color', hint: 'Dividers and card outlines in Dark Mode' },
+  { key: 'darkAccent', label: 'Dark Highlight Accent', hint: 'Active links, icons, glow in Dark Mode' },
+  { key: 'darkText', label: 'Dark Primary Text', hint: 'Main readable text on dark cards' },
+];
+
+const APPEARANCE_OPTIONS = [
+  {
+    id: 'user-light',
+    title: 'Default Light',
+    subtitle: 'Site starts Light; visitors can toggle Dark Mode',
+    Icon: Sun,
+  },
+  {
+    id: 'user-dark',
+    title: 'Default Dark',
+    subtitle: 'Whole site defaults to Dark Mode; visitors can toggle',
+    Icon: Moon,
+  },
+  {
+    id: 'force-dark',
+    title: 'Always Dark (Locked)',
+    subtitle: 'Enforces Dark Mode across the entire website',
+    Icon: Lock,
+  },
+  {
+    id: 'force-light',
+    title: 'Always Light (Locked)',
+    subtitle: 'Enforces Light Mode across the entire website',
+    Icon: Lock,
+  },
+];
+
+function createSlugId(name) {
+  const base = String(name || 'custom-theme')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 32) || 'custom-theme';
+  return `custom-${base}-${Date.now().toString(36).slice(-4)}`;
+}
+
+/**
+ * Super Admin Theme Studio: switch between 3 pre-built templates, create/edit custom themes,
+ * configure site-wide Dark Mode behavior & palette, and persist everything in MySQL.
+ */
+export default function ThemeManagerPanel({ darkMode }) {
+  const { setPortalDarkMode, appearanceLocked } = usePortal();
+  const {
+    siteThemeConfig,
+    activeTheme,
+    previewTheme,
+    themeSaving,
+    setPreviewTheme,
+    saveWebsiteTheme,
+  } = useTheme();
+
+  const [editingCustomId, setEditingCustomId] = useState(null);
+  const [draftName, setDraftName] = useState('My Custom Theme');
+  const [draftDescription, setDraftDescription] = useState('Custom brand light & dark theme');
+  const [draftTokens, setDraftTokens] = useState(() => ({ ...activeTheme.tokens }));
+  const [statusMessage, setStatusMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+
+  useEffect(() => () => setPreviewTheme(null), [setPreviewTheme]);
+
+  const cardClass = darkMode
+    ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'
+    : 'rounded-2xl border border-slate-200 bg-white p-5';
+
+  const clearAlerts = () => {
+    setStatusMessage('');
+    setErrorMessage('');
+  };
+
+  const handleApplyTheme = async (theme) => {
+    clearAlerts();
+    try {
+      await saveWebsiteTheme({
+        ...siteThemeConfig,
+        activeThemeId: theme.id,
+        activeTokens: { ...DEFAULT_THEME_TOKENS, ...theme.tokens },
+      });
+      setDraftTokens({ ...DEFAULT_THEME_TOKENS, ...theme.tokens });
+      setStatusMessage(`Applied "${theme.name}" and saved permanently to the database.`);
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to save theme.');
+    }
+  };
+
+  const handleAppearanceModeChange = async (modeId) => {
+    clearAlerts();
+    try {
+      await saveWebsiteTheme({
+        ...siteThemeConfig,
+        appearanceMode: modeId,
+        modeRevision: (Number(siteThemeConfig.modeRevision) || 1) + 1,
+      });
+      const label = APPEARANCE_OPTIONS.find((opt) => opt.id === modeId)?.title || modeId;
+      setStatusMessage(`Website Dark Mode setting updated to "${label}" and saved in database.`);
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to update appearance mode.');
+    }
+  };
+
+  const handleLoadIntoBuilder = (theme) => {
+    clearAlerts();
+    const isCustom = Boolean(theme.isCustom);
+    setEditingCustomId(isCustom ? theme.id : null);
+    setDraftName(isCustom ? theme.name : `${theme.name.replace(/\s*\(Default\)\s*/i, '')} Custom`);
+    setDraftDescription(theme.description || 'Custom website palette');
+    setDraftTokens({ ...DEFAULT_THEME_TOKENS, ...theme.tokens });
+    document.getElementById('custom-theme-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleStartNewCustom = () => {
+    clearAlerts();
+    setEditingCustomId(null);
+    setDraftName(`Custom Theme ${(siteThemeConfig.customThemes?.length || 0) + 1}`);
+    setDraftDescription('Custom light & dark theme');
+    setDraftTokens({ ...activeTheme.tokens });
+    document.getElementById('custom-theme-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const updateDraftToken = (key, rawValue) => {
+    setDraftTokens((prev) => {
+      const next = { ...prev, [key]: rawValue };
+      if (key === 'primary' && /^#[0-9a-f]{6}$/i.test(rawValue)) {
+        if (prev.primaryHover === mixHex(prev.primary, '#000000', 0.85) || prev.primaryHover === DEFAULT_THEME_TOKENS.primaryHover) {
+          next.primaryHover = mixHex(rawValue, '#000000', 0.85);
+        }
+        next.accentSoft = mixHex(rawValue, '#ffffff', 0.1);
+      }
+      if (previewTheme) {
+        setPreviewTheme({
+          id: editingCustomId || 'preview-custom',
+          name: draftName || 'Preview Theme',
+          tokens: sanitizeDraftTokens(next),
+        });
+      }
+      return next;
+    });
+  };
+
+  const sanitizeDraftTokens = (tokensObj = draftTokens) => {
+    const clean = {};
+    for (const [k, def] of Object.entries(DEFAULT_THEME_TOKENS)) {
+      clean[k] = normalizeHexColor(tokensObj[k], def);
+    }
+    return clean;
+  };
+
+  const handleToggleLivePreview = () => {
+    clearAlerts();
+    if (previewTheme) {
+      setPreviewTheme(null);
+      return;
+    }
+    setPreviewTheme({
+      id: editingCustomId || 'preview-custom',
+      name: draftName || 'Live Preview',
+      tokens: sanitizeDraftTokens(),
+    });
+  };
+
+  const handleSaveCustomTheme = async ({ applyImmediately = true } = {}) => {
+    clearAlerts();
+    const cleanName = draftName.trim() || 'Custom Theme';
+    const cleanTokens = sanitizeDraftTokens();
+    const targetId = editingCustomId || createSlugId(cleanName);
+    const existingList = Array.isArray(siteThemeConfig.customThemes) ? siteThemeConfig.customThemes : [];
+
+    const nextEntry = {
+      id: targetId,
+      name: cleanName,
+      description: draftDescription.trim() || 'Custom Light & Dark website theme',
+      isCustom: true,
+      tokens: cleanTokens,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const nextCustomThemes = existingList.some((item) => item.id === targetId)
+      ? existingList.map((item) => (item.id === targetId ? nextEntry : item))
+      : [nextEntry, ...existingList];
+
+    try {
+      await saveWebsiteTheme({
+        ...siteThemeConfig,
+        customThemes: nextCustomThemes,
+        ...(applyImmediately ? { activeThemeId: targetId, activeTokens: cleanTokens } : {}),
+      });
+      setEditingCustomId(targetId);
+      setDraftTokens(cleanTokens);
+      setStatusMessage(
+        applyImmediately
+          ? `Saved "${cleanName}" and applied it across the entire website.`
+          : `Saved "${cleanName}" to your custom themes library.`
+      );
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to save custom theme.');
+    }
+  };
+
+  const handleDeleteCustomTheme = async (theme) => {
+    clearAlerts();
+    const nextCustomThemes = (siteThemeConfig.customThemes || []).filter((item) => item.id !== theme.id);
+    const deletingActive = siteThemeConfig.activeThemeId === theme.id;
+
+    try {
+      await saveWebsiteTheme({
+        ...siteThemeConfig,
+        customThemes: nextCustomThemes,
+        ...(deletingActive
+          ? { activeThemeId: DEFAULT_THEME.id, activeTokens: { ...DEFAULT_THEME_TOKENS } }
+          : {}),
+      });
+      if (editingCustomId === theme.id) setEditingCustomId(null);
+      setStatusMessage(`Deleted custom theme "${theme.name}".`);
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to delete custom theme.');
+    }
+  };
+
+  const renderColorInput = ({ key, label, hint }) => {
+    const validColor = normalizeHexColor(draftTokens[key], DEFAULT_THEME_TOKENS[key]);
+    return (
+      <div
+        key={key}
+        className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${
+          darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/60'
+        }`}
+      >
+        <div className="min-w-0">
+          <p className={`text-xs font-bold truncate ${darkMode ? 'text-zinc-100' : 'text-slate-800'}`}>{label}</p>
+          <p className={`text-[10px] truncate ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>{hint}</p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <input
+            type="text"
+            value={draftTokens[key] || ''}
+            onChange={(e) => updateDraftToken(key, e.target.value)}
+            aria-label={`${label} hex code`}
+            className={`w-[78px] rounded-lg border px-2 py-1 text-[11px] font-mono uppercase ${
+              darkMode
+                ? 'border-zinc-700 bg-[#14171c] text-zinc-200'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          />
+          <input
+            type="color"
+            value={validColor}
+            onChange={(e) => updateDraftToken(key, e.target.value)}
+            aria-label={`${label} color picker`}
+            className="h-8 w-8 cursor-pointer rounded-lg border border-slate-300/60 bg-transparent p-0"
+          />
+        </div>
+      </div>
+    );
+  };
+
+  const previewTokens = sanitizeDraftTokens();
+
+  return (
+    <section aria-labelledby="theme-heading" className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <Palette className="w-5 h-5 text-cyan-500" />
+            <h1 id="theme-heading" className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              Website Theme &amp; Dark Mode Studio
+            </h1>
+          </div>
+          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            Customize light &amp; dark colors across the entire website — Landing Page, Student Portal, Practice Arena, Mock Tests, and Super Admin. Stored permanently in MySQL.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={Boolean(appearanceLocked)}
+            onClick={() => setPortalDarkMode((prev) => !prev)}
+            title={appearanceLocked ? 'Mode is currently locked below' : 'Toggle Dark Mode preview'}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+              darkMode
+                ? 'border-zinc-700 bg-[#1a1f28] text-cyan-300 hover:border-cyan-400'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400 hover:text-cyan-700'
+            }`}
+          >
+            {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            <span>{darkMode ? 'Preview Light' : 'Preview Dark'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={themeSaving || (activeTheme.id === DEFAULT_THEME.id && siteThemeConfig.appearanceMode === 'user-light')}
+            onClick={() =>
+              saveWebsiteTheme({
+                ...siteThemeConfig,
+                activeThemeId: DEFAULT_THEME.id,
+                appearanceMode: 'user-light',
+                modeRevision: (Number(siteThemeConfig.modeRevision) || 1) + 1,
+                activeTokens: { ...DEFAULT_THEME_TOKENS },
+              }).then(() => {
+                setDraftTokens({ ...DEFAULT_THEME_TOKENS });
+                setStatusMessage('Restored original NinetyPTE Ocean Cyan theme cleanly.');
+              }).catch((err) => setErrorMessage(err.message))
+            }
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-45 ${
+              darkMode
+                ? 'border-zinc-700 text-zinc-300 hover:border-cyan-400'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Default</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
+      {(statusMessage || errorMessage || previewTheme) && (
+        <div
+          role="status"
+          className={`rounded-xl border px-4 py-3 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 ${
+            errorMessage
+              ? 'border-rose-500/40 bg-rose-500/10 text-rose-500'
+              : previewTheme
+                ? 'border-amber-500/40 bg-amber-500/10 text-amber-500'
+                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {errorMessage ||
+              (previewTheme
+                ? `Live previewing "${previewTheme.name}" right now — click "Save & Apply Permanently" below to store in database.`
+                : statusMessage)}
+          </span>
+          {previewTheme && (
+            <button
+              type="button"
+              onClick={() => setPreviewTheme(null)}
+              className="underline font-bold cursor-pointer"
+            >
+              Exit Preview
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Website Dark Mode Behavior Control */}
+      <div className={cardClass}>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+          <div>
+            <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              Site-Wide Dark Mode Behavior
+            </h2>
+            <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Choose whether Dark Mode applies automatically across the entire website or remains visitor-selectable. Saved in MySQL.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-[11px] font-bold text-cyan-500">
+            Active Theme: {activeTheme.name}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {APPEARANCE_OPTIONS.map(({ id, title, subtitle, Icon }) => {
+            const selected = siteThemeConfig.appearanceMode === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                disabled={themeSaving}
+                onClick={() => handleAppearanceModeChange(id)}
+                className={`rounded-xl border p-3.5 text-left transition cursor-pointer ${
+                  selected
+                    ? 'border-cyan-500 bg-cyan-500/10 ring-2 ring-cyan-500/15'
+                    : darkMode
+                      ? 'border-zinc-800 bg-[#181c23] hover:border-zinc-700'
+                      : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-xs font-extrabold ${selected ? 'text-cyan-500' : darkMode ? 'text-white' : 'text-slate-800'}`}>
+                    {title}
+                  </span>
+                  <Icon className={`w-4 h-4 shrink-0 ${selected ? 'text-cyan-500' : darkMode ? 'text-zinc-400' : 'text-slate-400'}`} />
+                </div>
+                <p className={`text-[11px] mt-1 leading-snug ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  {subtitle}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Default + 3 Pre-Built Template Themes */}
+      <div className={cardClass}>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+          <div>
+            <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              Pre-Built Theme Templates (3 Templates + Default)
+            </h2>
+            <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              One click applies both Light Mode and Dark Mode palettes permanently across the website.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleStartNewCustom}
+            className="inline-flex items-center gap-1.5 self-start px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-bold cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Create Own Theme</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <ThemeTemplateCard
+            theme={DEFAULT_THEME}
+            badgeLabel="Original"
+            isActive={activeTheme.id === DEFAULT_THEME.id}
+            darkMode={darkMode}
+            busy={themeSaving}
+            onApply={handleApplyTheme}
+            onCustomize={handleLoadIntoBuilder}
+          />
+          {PREBUILT_THEME_TEMPLATES.map((template, idx) => (
+            <ThemeTemplateCard
+              key={template.id}
+              theme={template}
+              badgeLabel={`Template ${idx + 1}`}
+              isActive={activeTheme.id === template.id}
+              darkMode={darkMode}
+              busy={themeSaving}
+              onApply={handleApplyTheme}
+              onCustomize={handleLoadIntoBuilder}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Saved Custom Themes Library */}
+      {(siteThemeConfig.customThemes || []).length > 0 && (
+        <div className={cardClass}>
+          <h2 className={`text-sm font-black mb-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            Your Saved Custom Themes ({siteThemeConfig.customThemes.length})
+          </h2>
+          <p className={`text-xs mb-4 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            Custom themes stored in your database — apply, edit, or delete anytime.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {siteThemeConfig.customThemes.map((customTheme) => (
+              <ThemeTemplateCard
+                key={customTheme.id}
+                theme={customTheme}
+                badgeLabel="Custom"
+                isActive={activeTheme.id === customTheme.id}
+                darkMode={darkMode}
+                busy={themeSaving}
+                onApply={handleApplyTheme}
+                onCustomize={handleLoadIntoBuilder}
+                onDelete={handleDeleteCustomTheme}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Custom Theme Creator */}
+      <div id="custom-theme-builder" className={cardClass}>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+          <div>
+            <div className="flex items-center gap-2">
+              <Wand2 className="w-4 h-4 text-cyan-500" />
+              <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                {editingCustomId ? 'Edit Custom Theme' : 'Create Your Own Theme'}
+              </h2>
+            </div>
+            <p className={`text-xs mt-0.5 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Design custom colors for both Light Mode and Dark Mode, preview live, and save permanently to MySQL.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {editingCustomId && (
+              <button
+                type="button"
+                onClick={handleStartNewCustom}
+                className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                  darkMode ? 'border-zinc-700 text-zinc-300' : 'border-slate-200 text-slate-600'
+                }`}
+              >
+                New Blank Theme
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleToggleLivePreview}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                previewTheme
+                  ? 'border-amber-500 bg-amber-500/15 text-amber-500'
+                  : darkMode
+                    ? 'border-zinc-700 bg-[#181c23] text-zinc-200 hover:border-cyan-400'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'
+              }`}
+            >
+              {previewTheme ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{previewTheme ? 'Stop Live Preview' : 'Preview Live on Site'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Name & Description */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+          <label className="space-y-1">
+            <span className={`block text-[11px] font-bold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+              Theme Name
+            </span>
+            <input
+              type="text"
+              value={draftName}
+              maxLength={60}
+              onChange={(e) => setDraftName(e.target.value)}
+              placeholder="e.g. Midnight Indigo Pro"
+              className={`w-full rounded-xl border px-3 py-2 text-xs font-semibold ${
+                darkMode
+                  ? 'border-zinc-700 bg-[#181c23] text-white'
+                  : 'border-slate-200 bg-slate-50 text-slate-900'
+              }`}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className={`block text-[11px] font-bold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+              Description (Optional)
+            </span>
+            <input
+              type="text"
+              value={draftDescription}
+              maxLength={140}
+              onChange={(e) => setDraftDescription(e.target.value)}
+              placeholder="Brand colors for institute / student portal"
+              className={`w-full rounded-xl border px-3 py-2 text-xs ${
+                darkMode
+                  ? 'border-zinc-700 bg-[#181c23] text-white'
+                  : 'border-slate-200 bg-slate-50 text-slate-900'
+              }`}
+            />
+          </label>
+        </div>
+
+        {/* Color Pickers Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-5">
+          <div className="space-y-2.5">
+            <h3 className={`text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
+              darkMode ? 'text-cyan-400' : 'text-cyan-700'
+            }`}>
+              <Sun className="w-3.5 h-3.5" />
+              <span>Light Mode &amp; Brand Colors</span>
+            </h3>
+            <div className="space-y-2">
+              {LIGHT_TOKEN_FIELDS.map(renderColorInput)}
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <h3 className={`text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
+              darkMode ? 'text-cyan-400' : 'text-cyan-700'
+            }`}>
+              <Moon className="w-3.5 h-3.5" />
+              <span>Dark Mode Colors (Site-Wide)</span>
+            </h3>
+            <div className="space-y-2">
+              {DARK_TOKEN_FIELDS.map(renderColorInput)}
+            </div>
+          </div>
+        </div>
+
+        {/* Live Light + Dark Mockup Comparison */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+          {/* Light Mockup */}
+          <div
+            className="rounded-2xl border border-slate-200 p-4 space-y-3"
+            style={{ backgroundColor: previewTokens.lightBg }}
+          >
+            <div
+              className="rounded-xl px-3.5 py-2.5 text-white flex items-center justify-between text-xs font-extrabold"
+              style={{
+                background: `linear-gradient(90deg, ${previewTokens.navbarFrom}, ${previewTokens.navbarVia}, ${previewTokens.navbarTo})`,
+              }}
+            >
+              <span>ninetypte</span>
+              <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full">Light Mode Preview</span>
+            </div>
+            <div
+              className="rounded-xl border border-slate-200/80 p-3.5 space-y-2.5"
+              style={{ backgroundColor: previewTokens.lightSurface }}
+            >
+              <p className="text-xs font-extrabold" style={{ color: previewTokens.secondary }}>
+                PTE Academic &amp; Core Dashboard
+              </p>
+              <div className="flex items-center gap-2">
+                <span
+                  className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+                  style={{ backgroundColor: previewTokens.primary }}
+                >
+                  Primary Button
+                </span>
+                <span
+                  className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+                  style={{ backgroundColor: previewTokens.primaryHover }}
+                >
+                  Hover State
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Dark Mockup */}
+          <div
+            className="rounded-2xl border p-4 space-y-3"
+            style={{
+              backgroundColor: previewTokens.darkCanvas,
+              borderColor: previewTokens.darkBorder,
+            }}
+          >
+            <div
+              className="rounded-xl px-3.5 py-2 text-xs font-extrabold flex items-center justify-between border"
+              style={{
+                backgroundColor: previewTokens.darkSurface,
+                borderColor: previewTokens.darkBorder,
+                color: previewTokens.darkText,
+              }}
+            >
+              <span>
+                ninety<span style={{ color: previewTokens.primary }}>pte</span>
+              </span>
+              <span
+                className="text-[10px] px-2 py-0.5 rounded-full border"
+                style={{
+                  borderColor: previewTokens.darkBorder,
+                  color: previewTokens.darkAccent,
+                  backgroundColor: previewTokens.darkElevated,
+                }}
+              >
+                Dark Mode Preview
+              </span>
+            </div>
+            <div
+              className="rounded-xl border p-3.5 space-y-2.5"
+              style={{
+                backgroundColor: previewTokens.darkSurface,
+                borderColor: previewTokens.darkBorder,
+              }}
+            >
+              <p className="text-xs font-extrabold" style={{ color: previewTokens.darkText }}>
+                Dark Surface Card &amp;{' '}
+                <span style={{ color: previewTokens.darkAccent }}>Highlighted Link</span>
+              </p>
+              <div className="flex items-center gap-2">
+                <span
+                  className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+                  style={{ backgroundColor: previewTokens.primary }}
+                >
+                  Primary Action
+                </span>
+                <span
+                  className="px-3 py-1.5 rounded-lg text-[11px] font-semibold border"
+                  style={{
+                    backgroundColor: previewTokens.darkElevated,
+                    borderColor: previewTokens.darkBorder,
+                    color: previewTokens.darkText,
+                  }}
+                >
+                  Input Field
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Save Actions */}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <button
+            type="button"
+            disabled={themeSaving}
+            onClick={() => handleSaveCustomTheme({ applyImmediately: false })}
+            className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+              darkMode
+                ? 'border-zinc-700 text-zinc-200 hover:border-cyan-400'
+                : 'border-slate-200 text-slate-700 hover:border-cyan-400'
+            }`}
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Save to Library Only</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={themeSaving}
+            onClick={() => handleSaveCustomTheme({ applyImmediately: true })}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>{themeSaving ? 'Saving...' : 'Save & Apply Permanently'}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
