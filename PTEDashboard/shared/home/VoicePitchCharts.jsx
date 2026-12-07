@@ -1,5 +1,5 @@
 ﻿import { useEffect, useRef } from 'react';
-import { MAX_VOICE_PITCH_HZ, MIN_VOICE_PITCH_HZ, VOICE_PITCH_SESSION_MS } from '../../../shared/voicePitch';
+import { MAX_VOICE_PITCH_HZ, MIN_VOICE_PITCH_HZ, VOICE_PITCH_SESSION_MS } from '../../../backend/shared/voicePitch.js';
 
 const AXES = {
   pitch: { min: MIN_VOICE_PITCH_HZ, max: MAX_VOICE_PITCH_HZ, ticks: [100, 175, 250, 325, 400], color: '#0d5488', label: 'Pitch over time in hertz' },

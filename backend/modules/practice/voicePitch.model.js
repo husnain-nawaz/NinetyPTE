@@ -3,7 +3,7 @@ import {
   MIN_VOICE_PITCH_HZ,
   VOICE_PITCH_SESSION_MS,
   summarizeVoicePitch,
-} from '../../../shared/voicePitch.js';
+} from '../../shared/voicePitch.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 

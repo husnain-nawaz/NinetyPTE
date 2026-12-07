@@ -1,5 +1,5 @@
 import { PitchDetector } from 'pitchy';
-import { MAX_VOICE_PITCH_HZ, MIN_VOICE_PITCH_HZ } from '../../../shared/voicePitch';
+import { MAX_VOICE_PITCH_HZ, MIN_VOICE_PITCH_HZ } from '../../../backend/shared/voicePitch.js';
 
 const MIN_CLARITY = 0.85;
 const SAMPLE_INTERVAL_MS = 1000 / 30;

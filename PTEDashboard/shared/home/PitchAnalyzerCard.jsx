@@ -5,7 +5,7 @@ import {
   MIN_VOICE_PITCH_HZ,
   VOICE_PITCH_SESSION_MS,
   summarizeVoicePitch,
-} from '../../../shared/voicePitch';
+} from '../../../backend/shared/voicePitch.js';
 import { fetchLatestVoicePitchResult, saveVoicePitchResult } from '../../practice-arena/services/voicePitchApi';
 import { subscribeDashboardMic } from './dashboardMicrophone';
 import { VoicePitchChart, VoiceWaveform } from './VoicePitchCharts';
