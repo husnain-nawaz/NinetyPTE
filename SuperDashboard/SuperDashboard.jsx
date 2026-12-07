@@ -109,7 +109,7 @@ export default function SuperDashboard() {
             }`}
           >
             <Megaphone className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Promotions</span>
+            <span>Promotions</span>
           </button>
 
           <button
@@ -126,7 +126,7 @@ export default function SuperDashboard() {
             }`}
           >
             <Palette className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Theme</span>
+            <span>Theme</span>
           </button>
 
           <button
@@ -205,6 +205,8 @@ export default function SuperDashboard() {
                 aiStatus={aiStatus}
                 onSelectTask={handleSelectTask}
                 onSelectAiScoring={() => setActiveView('ai-scoring')}
+                onSelectPromotions={() => setActiveView('promotions')}
+                onSelectTheme={() => setActiveView('theme')}
               />
             )}
 

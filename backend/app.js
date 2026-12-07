@@ -83,7 +83,13 @@ function getStaticMiddleware() {
   if (!dir) return null;
   if (dir !== cachedStaticDir || !cachedStaticMiddleware) {
     cachedStaticDir = dir;
-    cachedStaticMiddleware = express.static(dir);
+    cachedStaticMiddleware = express.static(dir, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith(`${path.sep}index.html`) || filePath.endsWith('/index.html')) {
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        }
+      },
+    });
   }
   return { dir, middleware: cachedStaticMiddleware };
 }
@@ -124,6 +130,7 @@ app.get(AUTH_PAGE_PATH_RE, async (req, res, next) => {
 app.get('*', (req, res, next) => {
   const resolved = getStaticMiddleware();
   if (resolved) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     return res.sendFile(path.join(resolved.dir, 'index.html'));
   }
   if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || /^\/(?:dashboard|super-dashboard)(?:\/|$)/i.test(req.path)) {

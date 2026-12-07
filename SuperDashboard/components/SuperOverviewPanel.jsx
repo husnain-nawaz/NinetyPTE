@@ -1,4 +1,6 @@
-import { BookOpen, Cpu, Headphones, Mic, PenTool, PlusCircle } from 'lucide-react';
+import { BookOpen, Cpu, Headphones, Megaphone, Mic, Palette, PenTool, PlusCircle } from 'lucide-react';
+import { usePromotions } from '../../frontend/src/promotions';
+import { useTheme } from '../../frontend/src/theme';
 import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
 
 const ICONS = {
@@ -17,7 +19,12 @@ export default function SuperOverviewPanel({
   aiStatus,
   onSelectTask,
   onSelectAiScoring,
+  onSelectPromotions,
+  onSelectTheme,
 }) {
+  const { promotions } = usePromotions();
+  const { activeTheme } = useTheme();
+  const activePromoCount = (promotions || []).filter((item) => item.enabled).length;
   const sumRows = (rows = []) => rows.reduce((acc, r) => acc + Number(r.total || 0), 0);
   const totalAcad = sumRows(summaryCounts.academic);
   const totalCore = sumRows(summaryCounts.core);
@@ -70,6 +77,48 @@ export default function SuperOverviewPanel({
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             {aiStatus?.configured ? 'Active · Free Tier Ready' : 'Configure GEMINI_API_KEY'}
           </p>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <button
+          type="button"
+          onClick={onSelectPromotions}
+          className={`${cardClass} text-left hover:border-cyan-500/60 transition cursor-pointer flex items-center justify-between gap-4`}
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase text-cyan-500">Promotional Modals &amp; Banners</p>
+            <p className={`text-base font-black mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {activePromoCount} Active · {(promotions || []).length} Saved
+            </p>
+            <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Create offer banners, popups for any/specific page, countdown timers &amp; image embeds.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 shrink-0 px-3 py-2 rounded-xl bg-cyan-500 text-white text-xs font-extrabold">
+            <Megaphone className="w-4 h-4" />
+            <span>Promotions</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onSelectTheme}
+          className={`${cardClass} text-left hover:border-cyan-500/60 transition cursor-pointer flex items-center justify-between gap-4`}
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase text-cyan-500">Website Theme &amp; Dark Mode</p>
+            <p className={`text-base font-black mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {activeTheme?.name || 'Ocean Cyan (Default)'}
+            </p>
+            <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              3 pre-built templates, custom color studio &amp; site-wide Dark Mode palette.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 shrink-0 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">
+            <Palette className="w-4 h-4" />
+            <span>Theme</span>
+          </span>
         </button>
       </div>
 
