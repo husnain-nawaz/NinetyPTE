@@ -10,7 +10,7 @@ import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
-import { isListeningMultipleChoice, isMcqTask, isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
+import { isListeningMultipleChoice, isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
