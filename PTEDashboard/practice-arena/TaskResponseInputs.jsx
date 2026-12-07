@@ -4,8 +4,7 @@ import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDr
 import { getListeningChoiceStem, isListeningMultipleChoice, isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionPassage from '../shared/QuestionPassage';
-import { formatMMSS } from '../shared/formatMMSS';
-import QuestionDifficultyBadge from './QuestionDifficultyBadge';
+import PracticeStatusRow from './PracticeStatusRow';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import ResizableWritingBox from './ResizableWritingBox';
 import DropdownBlankPassage from './DropdownBlankPassage';
@@ -26,6 +25,13 @@ function formatRemainingHMS(totalSeconds) {
   return `${hrs} : ${mins} : ${secs} sec`;
 }
 
+function formatElapsedMS(totalSeconds) {
+  const safe = Math.max(0, Math.floor(totalSeconds || 0));
+  const mins = String(Math.floor(safe / 60)).padStart(2, '0');
+  const secs = String(safe % 60).padStart(2, '0');
+  return `${mins} : ${secs} sec`;
+}
+
 function PracticeTimer({ startedAtRef, countdownSeconds }) {
   const [seconds, setSeconds] = useState(countdownSeconds || 0);
   useEffect(() => {
@@ -43,7 +49,7 @@ function PracticeTimer({ startedAtRef, countdownSeconds }) {
     <span>
       {countdownSeconds ? 'Remaining Time' : 'Time'}{' '}
       <span className="tabular-nums text-[#1db3a8]">
-        {countdownSeconds ? formatRemainingHMS(seconds) : formatMMSS(seconds)}
+        {countdownSeconds ? formatRemainingHMS(seconds) : formatElapsedMS(seconds)}
       </span>
     </span>
   );
@@ -91,7 +97,7 @@ export default function TaskResponseInputs({
   const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
   const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingChoice || isDragDrop;
-  const showPracticeStatus = isWriting || isSpokenSummary || taskMeta.hasDropdownBlanks || readingChoice || listeningMultipleChoice || isReorder || isDragDrop;
+  const showPracticeStatus = taskMeta.skill !== 'speaking';
   const promptId = useId();
   const responseId = useId();
   const editorRef = useRef(null);
@@ -199,26 +205,20 @@ export default function TaskResponseInputs({
 
       <fieldset disabled={!isQuestionReady} className={`min-w-0 ${usesResponseEditor || readingChoice || listeningMultipleChoice ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
       {(taskMeta.responseTimeLimitSeconds || showPracticeStatus) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={taskMeta.responseTimeLimitSeconds} />
-            {isSpokenSummary && questionActive && !hasStartedPrompt && (
-              audioPrepSecondsLeft > 0
-                ? <span className="text-xs text-teal-700">Audio starts in <span className="tabular-nums">{audioPrepSecondsLeft}s</span></span>
-                : needsManualPlay && <span role="status" className="text-xs text-teal-700">Press Play to start</span>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
-            {(isSpokenSummary || isWriting) && activeQuestion.isNew && practicedCount === 0 && (
-              <span className="rounded border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-500 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300">
-                New
-              </span>
-            )}
-            {showPracticeStatus && activeQuestion.prediction && <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-xs text-teal-700">Prediction</span>}
-            {showPracticeStatus && practicedCount > 0 && <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-xs text-green-700">Practiced ({practicedCount})</span>}
-          </div>
-        </div>
+        <PracticeStatusRow
+          question={activeQuestion}
+          practicedCount={practicedCount}
+          status={
+            <>
+              <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={taskMeta.responseTimeLimitSeconds} />
+              {isSpokenSummary && questionActive && !hasStartedPrompt && (
+                audioPrepSecondsLeft > 0
+                  ? <span className="text-xs text-[#1db3a8]">Beginning in <span className="tabular-nums">{String(audioPrepSecondsLeft).padStart(2, '0')} sec</span></span>
+                  : needsManualPlay && <span role="status" className="text-xs text-[#1db3a8]">Press Play to start</span>
+              )}
+            </>
+          }
+        />
       )}
       {taskMeta.hasAudioPrompt && isQuestionReady && (
         <AudioPromptPlayer

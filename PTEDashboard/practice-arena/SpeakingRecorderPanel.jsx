@@ -7,7 +7,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import AudioPromptPlayer from './AudioPromptPlayer';
-import QuestionDifficultyBadge from './QuestionDifficultyBadge';
+import PracticeStatusRow from './PracticeStatusRow';
 import SpeakingMicRecorderBox from './SpeakingMicRecorderBox';
 import QuestionPassage from '../shared/QuestionPassage';
 
@@ -223,50 +223,35 @@ export default function SpeakingRecorderPanel({
 
   return (
     <div className="space-y-3.5">
-      {/* Meta Status Row: Playing / Pre-Audio Countdown / Recording Status + Difficulty & Practiced Badges */}
-      <div className="flex flex-col items-start gap-2 text-xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="font-semibold text-slate-600">
-          {!isQuestionReady ? (
-            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-600">
-              <Lock className="size-3.5" />
-              <span>Recording locked until question content is uploaded</span>
-            </span>
-          ) : taskMeta.hasAudioPrompt && audioPlaying ? (
-            <span className="font-bold text-slate-800">Playing</span>
-          ) : taskMeta.hasAudioPrompt && !questionHasOnlyVideo && promptCountdownLeft > 0 && recorderState === 'idle' ? (
-            <span className="font-semibold text-slate-700">
-              {isRepeatSentence ? 'Beginning in' : 'Audio starts in'}{' '}
-              <span className="font-bold text-[#1db3a8] tabular-nums">{isRepeatSentence ? String(promptCountdownLeft).padStart(2, '0') : promptCountdownLeft} sec</span>
-            </span>
-          ) : taskMeta.hasAudioPrompt && !questionHasOnlyVideo && recorderState === 'idle' && promptAudioWaiting ? (
-            <span>Play the question audio to continue</span>
-          ) : isRepeatSentence && !promptAudioWaiting ? (
-            <span className="font-bold text-slate-800 dark:text-zinc-100">Completed</span>
-          ) : questionHasOnlyVideo && waitingForQuestionVideo && recorderState === 'idle' ? (
-            <span>Play the question video to continue</span>
-          ) : recorderState === 'idle' ? (
-            <span className="font-semibold text-slate-700">
-              Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
-            </span>
-          ) : !isRepeatSentence ? (
-            <span className="font-semibold text-slate-700">{statusLabel}</span>
-          ) : null}
-        </div>
-
-        <div className="flex items-center gap-2 relative">
-          <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
-
-          {(activeQuestion.prediction || activeQuestion.newPrediction) && (
-            <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-[11px] font-semibold text-[#1ea7a1]">
-              Prediction
-            </span>
-          )}
-
-          <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-[11px] font-semibold text-[#289c46]">
-            Practiced ({activeQuestion.practicedCount || 0})
+      {/* Shared Parent Meta Status Row: Playing / Beginning in / Recording Status + Difficulty, New, Prediction & Practiced */}
+      <PracticeStatusRow
+        question={activeQuestion}
+        status={!isQuestionReady ? (
+          <span className="inline-flex items-center gap-1.5 font-semibold text-amber-600">
+            <Lock className="size-3.5" />
+            <span>Recording locked until question content is uploaded</span>
           </span>
-        </div>
-      </div>
+        ) : taskMeta.hasAudioPrompt && audioPlaying ? (
+          <span className="font-bold text-slate-800 dark:text-zinc-100">Playing</span>
+        ) : taskMeta.hasAudioPrompt && !questionHasOnlyVideo && promptCountdownLeft > 0 && recorderState === 'idle' ? (
+          <span className="font-semibold text-slate-700 dark:text-zinc-200">
+            Beginning in{' '}
+            <span className="font-bold text-[#1db3a8] tabular-nums">{String(promptCountdownLeft).padStart(2, '0')} sec</span>
+          </span>
+        ) : taskMeta.hasAudioPrompt && !questionHasOnlyVideo && recorderState === 'idle' && promptAudioWaiting ? (
+          <span>Play the question audio to continue</span>
+        ) : isRepeatSentence && !promptAudioWaiting ? (
+          <span className="font-bold text-slate-800 dark:text-zinc-100">Completed</span>
+        ) : questionHasOnlyVideo && waitingForQuestionVideo && recorderState === 'idle' ? (
+          <span>Play the question video to continue</span>
+        ) : recorderState === 'idle' ? (
+          <span className="font-semibold text-slate-700 dark:text-zinc-200">
+            Recording in <span className="font-bold text-[#1db3a8] tabular-nums">{prepSecondsLeft} sec</span>
+          </span>
+        ) : !isRepeatSentence ? (
+          <span className="font-semibold text-slate-700 dark:text-zinc-200">{statusLabel}</span>
+        ) : null}
+      />
 
       {taskMeta.slug === 'respond-to-a-situation' && (
         <QuestionPassage

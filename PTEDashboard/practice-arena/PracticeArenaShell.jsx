@@ -108,9 +108,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
-  const hasAttemptTimer = taskMeta.skill === 'writing' || Boolean(taskMeta.responseTimeLimitSeconds) || taskMeta.hasDropdownBlanks || isMcq || isReorder || isDragDrop;
-  const hasPassageStatus = Boolean(taskMeta.responseTimeLimitSeconds) || isReorder || isDragDrop ||
-    taskMeta.hasDropdownBlanks || listeningMultipleChoice || isReadingChoice(taskMeta.skill, taskMeta.slug);
+  const hasAttemptTimer = taskMeta.skill !== 'speaking' || Boolean(taskMeta.responseTimeLimitSeconds);
+  const hasPassageStatus = taskMeta.skill !== 'speaking';
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
@@ -764,20 +763,20 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           </div>
         ) : (
         <div className="space-y-5 opacity-100 transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none">
-        <QuestionToolbarHeader
-          taskMeta={taskMeta}
-          activeQuestion={activeQuestion}
-          questionTitle={isWriteEssay ? getEssayDisplayTitle(activeQuestion.title, activeQuestion.contentSnippet) : activeQuestion.title}
-          showDifficulty={hasPassageStatus ? false : undefined}
-          isCoreMode={isCoreMode}
-          noiseEnabled={noiseConfig.enabled}
-          onOpenMicModal={hasPassageStatus ? undefined : () => setMicModalOpen(true)}
-          onOpenNoiseModal={hasPassageStatus ? undefined : () => setNoiseModalOpen(true)}
-          onOpenDictionary={() => setDictionaryWord('')}
-          onOpenNoteModal={() => setNoteModalOpen(true)}
-          onSelectBookmarkColor={handleToggleBookmark}
-          onOpenAppearedModal={() => setAppearedModalOpen(true)}
-        />
+          <QuestionToolbarHeader
+            taskMeta={taskMeta}
+            activeQuestion={activeQuestion}
+            questionTitle={isWriteEssay ? getEssayDisplayTitle(activeQuestion.title, activeQuestion.contentSnippet) : activeQuestion.title}
+            showDifficulty={false}
+            isCoreMode={isCoreMode}
+            noiseEnabled={noiseConfig.enabled}
+            onOpenMicModal={hasPassageStatus ? undefined : () => setMicModalOpen(true)}
+            onOpenNoiseModal={hasPassageStatus ? undefined : () => setNoiseModalOpen(true)}
+            onOpenDictionary={() => setDictionaryWord('')}
+            onOpenNoteModal={() => setNoteModalOpen(true)}
+            onSelectBookmarkColor={handleToggleBookmark}
+            onOpenAppearedModal={() => setAppearedModalOpen(true)}
+          />
 
         {taskMeta.skill === 'speaking' ? (
           <SpeakingRecorderPanel
