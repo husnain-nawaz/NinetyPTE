@@ -559,6 +559,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       return;
     }
     setIsSubmitting(true);
+    stopPronunciation();
+    pauseAllPageAudioPlayers();
     setActiveBottomTab('my-score');
 
     const start = startedAtRef.current?.time;
