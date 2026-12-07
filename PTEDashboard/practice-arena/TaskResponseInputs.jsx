@@ -209,29 +209,40 @@ export default function TaskResponseInputs({
           question={activeQuestion}
           practicedCount={practicedCount}
           status={
-            <>
+            taskMeta.hasAudioPrompt && isQuestionReady && resolvedListeningAudio && questionActive && !hasStartedPrompt ? (
+              audioPrepSecondsLeft > 0 ? (
+                <span>
+                  Beginning in{' '}
+                  <span className="tabular-nums text-[#1db3a8]">
+                    {String(audioPrepSecondsLeft).padStart(2, '0')} sec
+                  </span>
+                </span>
+              ) : needsManualPlay ? (
+                <span role="status" className="text-[#1db3a8]">Press Play to start</span>
+              ) : (
+                <span>
+                  Beginning in <span className="tabular-nums text-[#1db3a8]">00 sec</span>
+                </span>
+              )
+            ) : (
               <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={taskMeta.responseTimeLimitSeconds} />
-              {isSpokenSummary && questionActive && !hasStartedPrompt && (
-                audioPrepSecondsLeft > 0
-                  ? <span className="text-xs text-[#1db3a8]">Beginning in <span className="tabular-nums">{String(audioPrepSecondsLeft).padStart(2, '0')} sec</span></span>
-                  : needsManualPlay && <span role="status" className="text-xs text-[#1db3a8]">Press Play to start</span>
-              )}
-            </>
+            )
           }
         />
       )}
       {taskMeta.hasAudioPrompt && isQuestionReady && (
         <AudioPromptPlayer
           key={`${activeQuestion.id}:${attemptNumber}`}
-          autoPlay={isSpokenSummary ? questionActive && !hasStartedPrompt : attemptNumber > 0}
+          autoPlay={questionActive && !hasStartedPrompt}
           autoPlayDelaySeconds={taskMeta.promptAudioPrepSeconds ?? 5}
           audioSrc={resolvedListeningAudio}
-          onCountdownChange={isSpokenSummary ? setAudioPrepSecondsLeft : undefined}
-          onAutoPlayBlocked={isSpokenSummary ? () => setNeedsManualPlay(true) : undefined}
-          onPlaybackStarted={isSpokenSummary ? () => {
+          onCountdownChange={setAudioPrepSecondsLeft}
+          onAutoPlayBlocked={() => setNeedsManualPlay(true)}
+          onPlaybackStarted={() => {
+            setNeedsManualPlay(false);
             setHasStartedPrompt(true);
             onStartAttempt?.();
-          } : undefined}
+          }}
           volumePct={promptVolumePct}
           onVolumeChange={handleVolumeChange}
         />

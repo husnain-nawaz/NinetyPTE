@@ -222,10 +222,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   }, [reorderKey, reorderParagraphs]);
 
   useEffect(() => {
-    if (hasAttemptTimer && !isSpokenSummary && !drawerOpen && !isInitialHydrating && questionReadiness.ready) {
+    if (hasAttemptTimer && !taskMeta.hasAudioPrompt && !drawerOpen && !isInitialHydrating && questionReadiness.ready) {
       startAttemptTimer();
     }
-  }, [hasAttemptTimer, isSpokenSummary, drawerOpen, isInitialHydrating, questionReadiness.ready, startAttemptTimer]);
+  }, [hasAttemptTimer, taskMeta.hasAudioPrompt, drawerOpen, isInitialHydrating, questionReadiness.ready, startAttemptTimer]);
 
   const hasStudentResponse = useMemo(() => {
     if (!questionReadiness.ready) return false;
