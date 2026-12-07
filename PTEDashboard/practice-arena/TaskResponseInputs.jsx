@@ -5,6 +5,7 @@ import { isListeningTypedBlanks, readTypedBlanksQuestion } from '../../backend/m
 import {
   getListeningChoiceStem,
   isHighlightCorrectSummary,
+  isListeningChoiceWithStem,
   isListeningMultipleChoice,
   isReadingChoice,
 } from '../../backend/modules/question-bank/mcqOptions.js';
@@ -104,6 +105,7 @@ export default function TaskResponseInputs({
   const isTypedBlanks = isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
   const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
+  const listeningChoiceWithStem = isListeningChoiceWithStem(taskMeta.skill, taskMeta.slug);
   const isHighlightSummary = isHighlightCorrectSummary(taskMeta.skill, taskMeta.slug);
   const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingChoice || isDragDrop;
   const showPracticeStatus = taskMeta.skill !== 'speaking';
@@ -149,11 +151,11 @@ export default function TaskResponseInputs({
     : '';
   const effectiveMcqOptions = Array.isArray(customAnswer.mcqOptions)
     ? customAnswer.mcqOptions
-    : listeningMultipleChoice ? undefined : taskMeta.mcqOptions;
+    : listeningChoiceWithStem ? undefined : taskMeta.mcqOptions;
   const choiceInstruction = taskMeta.singleChoice ? 'Select the correct answer' : 'Select all correct answers';
   const choiceStem = isHighlightSummary
     ? ''
-    : listeningMultipleChoice
+    : listeningChoiceWithStem
       ? getListeningChoiceStem(customAnswer, activeQuestion.contentSnippet) || choiceInstruction
       : customAnswer.stem || (readingChoice ? choiceInstruction : '');
   const dragDrop = isDragDrop && isQuestionReady ? readDragDropQuestion(activeQuestion.contentSnippet || '', customAnswer) : null;
@@ -261,7 +263,7 @@ export default function TaskResponseInputs({
           onVolumeChange={handleVolumeChange}
         />
       )}
-      {!listeningMultipleChoice && !isHighlightSummary && !isReorder && !isDragDrop && !isTypedBlanks && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
+      {!listeningChoiceWithStem && !isHighlightSummary && !isReorder && !isDragDrop && !isTypedBlanks && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}

@@ -21,7 +21,7 @@ import {
 import {
   getListeningChoiceStem,
   isHighlightCorrectSummary,
-  isListeningMultipleChoice,
+  isListeningChoiceWithStem,
   isMcqTask,
   isReadingChoice,
   mcqOptionsError,
@@ -155,16 +155,16 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     };
   }
   if (['reading', 'listening'].includes(skill) && isMcqTask(taskSlug)) {
-    const listeningMultipleChoice = isListeningMultipleChoice(skill, taskSlug);
+    const listeningChoiceWithStem = isListeningChoiceWithStem(skill, taskSlug);
     const highlightSummary = isHighlightCorrectSummary(skill, taskSlug);
     const issue = mcqOptionsError(req.body.modelAnswer?.mcqOptions, taskSlug !== 'multiple-choice-multiple', {
-      requireLetterIds: listeningMultipleChoice || highlightSummary,
+      requireLetterIds: listeningChoiceWithStem || highlightSummary,
     });
     if (issue) return sendError(res, issue, 400);
-    if (listeningMultipleChoice || highlightSummary) {
+    if (listeningChoiceWithStem || highlightSummary) {
       const { audioUrl, modelAnswer, promptText, transcriptText } = req.body;
-      const stem = listeningMultipleChoice ? getListeningChoiceStem(modelAnswer, promptText) : '';
-      if (listeningMultipleChoice && !stem) return sendError(res, 'Enter the question shown above the answer options.', 400);
+      const stem = listeningChoiceWithStem ? getListeningChoiceStem(modelAnswer, promptText) : '';
+      if (listeningChoiceWithStem && !stem) return sendError(res, 'Enter the question shown above the answer options.', 400);
       if (typeof audioUrl !== 'string' || !audioUrl.trim()) return sendError(res, 'Attach the question audio.', 400);
       const transcriptDoc = normalizePassageDocument(modelAnswer?.transcriptDocument);
       if (modelAnswer?.transcriptDocument != null && !transcriptDoc) {
@@ -172,13 +172,11 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
       }
       const resolvedTranscript = transcriptDoc ? passagePlainText(transcriptDoc).trim() : String(transcriptText || '').trim();
       req.body.audioUrl = audioUrl.trim();
-      if (highlightSummary) {
-        req.body.promptText = null;
-        req.body.promptDocument = null;
-      }
+      req.body.promptText = null;
+      req.body.promptDocument = null;
       req.body.transcriptText = resolvedTranscript || null;
       req.body.modelAnswer = {
-        ...(highlightSummary && modelAnswer?.voiceAgent ? { voiceAgent: modelAnswer.voiceAgent } : {}),
+        ...(modelAnswer?.voiceAgent ? { voiceAgent: modelAnswer.voiceAgent } : {}),
         ...(stem && { stem }),
         mcqOptions: modelAnswer.mcqOptions,
         ...(resolvedTranscript && transcriptDoc && { transcriptDocument: transcriptDoc }),

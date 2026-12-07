@@ -13,6 +13,14 @@ export function isListeningMultipleChoice(skill, taskSlug) {
   return skill === 'listening' && taskSlug === 'multiple-choice-multiple';
 }
 
+export function isListeningSingleChoice(skill, taskSlug) {
+  return skill === 'listening' && taskSlug === 'multiple-choice-single';
+}
+
+export function isListeningChoiceWithStem(skill, taskSlug) {
+  return isListeningMultipleChoice(skill, taskSlug) || isListeningSingleChoice(skill, taskSlug);
+}
+
 export function isHighlightCorrectSummary(skill, taskSlug) {
   return skill === 'listening' && taskSlug === 'highlight-correct-summary';
 }

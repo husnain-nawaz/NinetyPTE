@@ -10,6 +10,7 @@ import {
 import {
   getListeningChoiceStem,
   isHighlightCorrectSummary,
+  isListeningChoiceWithStem,
   isListeningMultipleChoice,
   isReadingChoice,
   MCQ_OPTION_IDS,
@@ -271,9 +272,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const isChoiceTask = singleChoice || taskMeta.editorMode === 'mcq-multi';
   const readingChoice = isReadingChoice(skill, taskSlug);
   const listeningMultipleChoice = isListeningMultipleChoice(skill, taskSlug);
+  const listeningChoiceWithStem = isListeningChoiceWithStem(skill, taskSlug);
   const isHighlightSummary = isHighlightCorrectSummary(skill, taskSlug);
-  const hasRichAudioTranscript = listeningMultipleChoice || isHighlightSummary;
-  const hasChoiceStem = readingChoice || listeningMultipleChoice;
+  const hasRichAudioTranscript = listeningChoiceWithStem || isHighlightSummary;
+  const hasChoiceStem = readingChoice || listeningChoiceWithStem;
   const usesVoiceAgentAudio = taskMeta.supportsAudio && !listeningMultipleChoice && form.audioMode === 'ai-agent';
   const ChoiceInput = hasChoiceStem || isHighlightSummary ? 'textarea' : 'input';
   const filledOptions = form.mcqOptions.filter(option => option.label.trim());
@@ -547,7 +549,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         return;
       }
       const issue = mcqOptionsError(filledOptions, singleChoice, {
-        requireLetterIds: listeningMultipleChoice || isHighlightSummary,
+        requireLetterIds: hasRichAudioTranscript,
       });
       if (issue) {
         setErrorMessage(issue);
@@ -616,8 +618,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         skill,
         taskSlug,
         title: form.title.trim() || getEssayTitleFromQuestion(promptText),
-        promptText: isHighlightSummary ? null : promptText ? (isWriteEssay ? promptText : form.promptText) : null,
-        promptDocument: isHighlightSummary ? null : promptText ? form.promptDocument : null,
+        promptText: hasRichAudioTranscript ? null : promptText ? (isWriteEssay ? promptText : form.promptText) : null,
+        promptDocument: hasRichAudioTranscript ? null : promptText ? form.promptDocument : null,
         transcriptText: isSituation
           ? form.promptText
           : (form.transcriptText.trim() || (isTypedBlanks ? buildTypedBlanksTranscript(form.promptText, typedBlankAnswers) : '') || null),
@@ -675,16 +677,16 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       predictionMonth: item.predictionMonth || 'Dec 2026',
       promptText: isWriteEssay
         ? essayQuestion
-        : isHighlightSummary
+        : hasRichAudioTranscript
           ? ''
           : markedPassage ?? (item.promptText || (isSituation ? item.transcriptText : '') || ''),
-      promptDocument: isHighlightSummary || (markedPassage != null && markedPassage !== item.promptText)
+      promptDocument: hasRichAudioTranscript || (markedPassage != null && markedPassage !== item.promptText)
         ? null
         : item.promptDocument || null,
       dropdownDrafts: Object.fromEntries((dropdown?.blanks || []).map(({ id, options, answer }) => [id, { choices: options.join('\n'), answer }])),
       dragDropAnswers: Object.fromEntries(blankMarkerIds.map((id, index) => [id, answersList[index] || ''])),
-      transcriptText: item.transcriptText || (isHighlightSummary ? item.promptText || '' : ''),
-      transcriptDocument: ma.transcriptDocument || (isHighlightSummary && !item.transcriptText ? item.promptDocument || null : null),
+      transcriptText: item.transcriptText || (hasRichAudioTranscript && (!listeningChoiceWithStem || (ma.stem && item.promptText !== ma.stem)) ? item.promptText || '' : ''),
+      transcriptDocument: ma.transcriptDocument || (hasRichAudioTranscript && !item.transcriptText && (!listeningChoiceWithStem || (ma.stem && item.promptText !== ma.stem)) ? item.promptDocument || null : null),
       audioUrl: item.audioUrl || '',
       audioMode: !listeningMultipleChoice && ma.voiceAgent ? 'ai-agent' : 'upload',
       voiceAgent: ma.voiceAgent || 'female-uk',
@@ -695,7 +697,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       mcqOptions: Array.isArray(ma.mcqOptions) && ma.mcqOptions.length
         ? ma.mcqOptions.map((o) => ({ ...o }))
         : DEFAULT_MCQ.map((o) => ({ ...o })),
-      mcqStem: listeningMultipleChoice ? getListeningChoiceStem(ma, item.promptText) : typeof ma.stem === 'string' ? ma.stem : '',
+      mcqStem: listeningChoiceWithStem ? getListeningChoiceStem(ma, item.promptText) : typeof ma.stem === 'string' ? ma.stem : '',
       reorderParagraphs: createReorderDraft(ma),
       blanksAnswersCsv: (dragDrop || typedBlanks) && blankMarkerIds.length === answersList.length ? '' : answersList.join(', '),
       blanksChoicesCsv: extrasList.join(', '),

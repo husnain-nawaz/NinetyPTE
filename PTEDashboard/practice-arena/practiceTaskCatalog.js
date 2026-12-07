@@ -2,7 +2,11 @@ import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../
 import { dropdownQuestionError, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import { dragDropQuestionError, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { isListeningTypedBlanks, readTypedBlanksQuestion, typedBlanksQuestionError } from '../../backend/modules/question-bank/typedBlanks.js';
-import { isHighlightCorrectSummary, isListeningMultipleChoice, mcqOptionsError } from '../../backend/modules/question-bank/mcqOptions.js';
+import {
+  isHighlightCorrectSummary,
+  isListeningChoiceWithStem,
+  mcqOptionsError,
+} from '../../backend/modules/question-bank/mcqOptions.js';
 import { getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 
 const READ_ALOUD_RETURNING_BOOK_TEXT =
@@ -1079,9 +1083,10 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   }
   const hasTranscript = Boolean(String(question.transcriptText || '').trim());
   const hasAudioFile = Boolean(String(question.audioUrl || '').trim());
-  if (isListeningMultipleChoice(taskMeta?.skill, taskMeta?.slug)) {
+  if (isListeningChoiceWithStem(taskMeta?.skill, taskMeta?.slug)) {
+    const singleChoice = taskMeta?.slug !== 'multiple-choice-multiple';
     const reason = hasAudioFile
-      ? mcqOptionsError(question.modelAnswer?.mcqOptions, false)
+      ? mcqOptionsError(question.modelAnswer?.mcqOptions, singleChoice, { requireLetterIds: true })
       : 'This question needs an audio recording in the question bank.';
     return { ready: !reason, reason };
   }

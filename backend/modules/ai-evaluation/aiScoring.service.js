@@ -13,7 +13,7 @@ import {
 import {
   getListeningChoiceStem,
   isHighlightCorrectSummary,
-  isListeningMultipleChoice,
+  isListeningChoiceWithStem,
   isMcqTask,
   mcqOptionsError,
 } from '../question-bank/mcqOptions.js';
@@ -178,7 +178,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const isPracticeDragDrop = sourceType === 'practice' && skill === 'reading' && taskSlug === DRAG_DROP_TASK;
   const isPracticeTypedBlanks = sourceType === 'practice' && isListeningTypedBlanks(skill, taskSlug);
   const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
-  const listeningMultipleChoice = isPracticeMcq && isListeningMultipleChoice(skill, taskSlug);
+  const listeningChoiceWithStem = isPracticeMcq && isListeningChoiceWithStem(skill, taskSlug);
   const highlightCorrectSummary = isPracticeMcq && isHighlightCorrectSummary(skill, taskSlug);
   const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
   const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeEssay ||
@@ -247,10 +247,10 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     error.statusCode = 422;
     throw error;
   }
-  if (listeningMultipleChoice || highlightCorrectSummary) {
+  if (listeningChoiceWithStem || highlightCorrectSummary) {
     const issue = !question.audioUrl?.trim()
       ? 'This question needs saved audio before it can be scored.'
-      : mcqOptionsError(modelAnswer.mcqOptions, highlightCorrectSummary, { requireLetterIds: true });
+      : mcqOptionsError(modelAnswer.mcqOptions, taskSlug !== 'multiple-choice-multiple', { requireLetterIds: true });
     if (issue) throw Object.assign(new Error(issue), { statusCode: 422 });
   }
   if (isPracticeReorder && getReorderParagraphs(modelAnswer).length < 2) {
@@ -285,9 +285,9 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   if (!requiresAiModel(skill, taskSlug)) {
     evaluated = evaluateObjectiveAttempt({
       taskSlug,
-      promptText: listeningMultipleChoice || highlightCorrectSummary ? '' : promptText,
+      promptText: listeningChoiceWithStem || highlightCorrectSummary ? '' : promptText,
       transcriptText,
-      modelAnswer: listeningMultipleChoice
+      modelAnswer: listeningChoiceWithStem
         ? { ...modelAnswer, stem: getListeningChoiceStem(modelAnswer, promptText) }
         : highlightCorrectSummary
           ? { ...modelAnswer, stem: undefined }
