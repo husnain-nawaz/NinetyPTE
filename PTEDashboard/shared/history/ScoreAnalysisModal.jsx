@@ -337,8 +337,8 @@ function WritingScoreReview({ scoreLabels, row }) {
 
       <CollapsibleTealSection title="Question">
         <div className="space-y-3">
-          {row.questionAudioUrl && <AudioWaveformPlayer compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />}
-          <QuestionPassage {...row.writingPassage} className="text-sm" />
+          {row.questionAudioUrl && <AudioWaveformPlayer smoothReviewProgress compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />}
+          {row.writingPassage && <QuestionPassage {...row.writingPassage} className="text-sm" />}
         </div>
       </CollapsibleTealSection>
 

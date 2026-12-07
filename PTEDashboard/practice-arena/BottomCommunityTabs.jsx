@@ -225,7 +225,9 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       }),
       ...(hasWrittenResponse && {
         writing: scoreItem.writing,
-        writingPassage: resolveQuestionScript(activeQuestion, questionText, questionText),
+        ...(!isSpokenSummary && {
+          writingPassage: resolveQuestionScript(activeQuestion, questionText, questionText),
+        }),
       }),
       ...(taskMeta.hasAudioPrompt && !showQuestionMedia && {
         questionAudioUrl: resolveQuestionPromptAudioUrl(activeQuestion, taskMeta),
