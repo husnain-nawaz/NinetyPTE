@@ -753,6 +753,14 @@ export function normalizePromotionsConfig(raw = {}) {
   };
 }
 
+export function toDatetimeLocalValue(isoString) {
+  if (!isoString) return '';
+  const dt = new Date(isoString);
+  if (Number.isNaN(dt.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
 function normalizePath(p) {
   const clean = String(p || '/').trim().toLowerCase();
   if (clean.length > 1 && clean.endsWith('/')) return clean.slice(0, -1);
@@ -814,7 +822,7 @@ export function matchesPromoCountry(promo, visitorCountry) {
   const targets = Array.isArray(promo.targetCountries)
     ? promo.targetCountries.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean)
     : [];
-  if (!targets.length) return true;
+  if (!targets.length) return promo.placement !== 'top-bar';
   if (!visitorCountry) return false;
   return targets.includes(String(visitorCountry).trim().toUpperCase());
 }
@@ -867,7 +875,7 @@ const TIMEZONE_TO_COUNTRY = {
   'africa/johannesburg': 'ZA',
 };
 
-export function inferClientCountryCode() {
+export function inferClientCountryCode({ allowLanguageFallback = true } = {}) {
   if (typeof window === 'undefined') return null;
   try {
     const tz = String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
@@ -879,6 +887,7 @@ export function inferClientCountryCode() {
     if (tz.startsWith('america/new_york') || tz.startsWith('america/chicago') || tz.startsWith('america/denver') || tz.startsWith('america/los_angeles') || tz.startsWith('america/phoenix')) {
       return 'US';
     }
+    if (!allowLanguageFallback) return null;
     const lang = String(navigator.language || '');
     const regionMatch = lang.match(/[-_]([A-Za-z]{2})$/);
     if (regionMatch) return regionMatch[1].toUpperCase();

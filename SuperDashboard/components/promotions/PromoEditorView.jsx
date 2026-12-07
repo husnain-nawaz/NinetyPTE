@@ -8,7 +8,6 @@ import {
   Globe,
   Image as ImageIcon,
   Layers,
-  MapPin,
   Palette,
   Save,
   Sparkles,
@@ -22,7 +21,6 @@ import {
   FloatingPromoCard,
   PopupPromoModal,
   PROMO_CATEGORIES,
-  PROMO_COUNTRIES,
   PROMO_GRADIENT_PRESETS,
   PROMO_STARTER_TEMPLATES,
   PROMO_WEEKDAYS,
@@ -30,9 +28,11 @@ import {
   RightRailPromoCard,
   WORLD_FESTIVAL_TEMPLATES,
 } from '../../../frontend/src/promotions';
+import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
 import { uploadLibraryFile } from '../../services/superAdminApi';
 import { notify } from '../../../frontend/src/notifications';
 import PromoImageModal from './PromoImageModal';
+import PromoCountryPicker from './PromoCountryPicker';
 
 const PLACEMENT_OPTIONS = [
   { id: 'dashboard-banner', label: 'Dashboard Offer Banner', desc: 'Wide banner card inside Dashboard' },
@@ -66,14 +66,6 @@ const COLOR_FIELDS = [
   { key: 'ctaBgColor', label: 'Button Color', fallback: '#d946ef', optional: true },
 ];
 
-function toDatetimeLocalValue(isoString) {
-  if (!isoString) return '';
-  const dt = new Date(isoString);
-  if (Number.isNaN(dt.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
-}
-
 /**
  * Clean guided studio for creating/editing promotions with world festival presets,
  * manual banner colors, per-country targeting, image embeds, live preview, and Cancel.
@@ -83,6 +75,7 @@ export default function PromoEditorView({
   isNew,
   darkMode,
   saving,
+  saveError,
   onSave,
   onCancel,
 }) {
@@ -90,7 +83,6 @@ export default function PromoEditorView({
   const [starterTab, setStarterTab] = useState('festivals'); // 'festivals' | 'general'
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customPathInput, setCustomPathInput] = useState('');
-  const [customCountryInput, setCustomCountryInput] = useState('');
   const [modalPreviewOpen, setModalPreviewOpen] = useState(false);
   const [floatingPreviewOpen, setFloatingPreviewOpen] = useState(false);
   const [mediaModalOpen, setMediaModalOpen] = useState(false);
@@ -137,25 +129,6 @@ export default function PromoEditorView({
 
   const applyStarterPreset = (tpl) => {
     setDraft(createPromoObject({ ...tpl.promo, id: draft.id }));
-  };
-
-  const toggleCountryCode = (code) => {
-    const clean = String(code || '').trim().toUpperCase();
-    const list = draft.targetCountries || [];
-    updateDraft({
-      targetCountries: list.includes(clean)
-        ? list.filter((c) => c !== clean)
-        : [...list, clean],
-    });
-  };
-
-  const addCustomCountryCode = () => {
-    const clean = customCountryInput.trim().toUpperCase();
-    if (!/^[A-Z]{2}$/.test(clean)) return;
-    if (!(draft.targetCountries || []).includes(clean)) {
-      updateDraft({ targetCountries: [...(draft.targetCountries || []), clean] });
-    }
-    setCustomCountryInput('');
   };
 
   const toggleWeekday = (day) => {
@@ -257,9 +230,9 @@ export default function PromoEditorView({
         </div>
       </div>
 
-      {errorMsg && (
+      {(errorMsg || saveError) && (
         <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-500">
-          {errorMsg}
+          {errorMsg || saveError}
         </div>
       )}
 
@@ -462,14 +435,13 @@ export default function PromoEditorView({
 
         {/* Country Picker */}
         {draft.countryScope === 'specific' && (
-          <div className={`rounded-xl border p-3.5 mb-4 space-y-2.5 ${
-            darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/70'
-          }`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-cyan-500" />
-                <span>Select Target Countries</span>
-              </span>
+          <div className="mb-4">
+            <PromoCountryPicker
+              countries={draft.targetCountries || []}
+              onChange={(targetCountries) => updateDraft({ targetCountries })}
+              darkMode={darkMode}
+              inputClass={inputClass}
+            >
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
@@ -493,45 +465,7 @@ export default function PromoEditorView({
                   Christmas / Western
                 </button>
               </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {PROMO_COUNTRIES.map((country) => {
-                const selected = (draft.targetCountries || []).includes(country.code);
-                return (
-                  <button
-                    key={country.code}
-                    type="button"
-                    onClick={() => toggleCountryCode(country.code)}
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                      selected
-                        ? 'border-cyan-500 bg-cyan-500 text-white'
-                        : darkMode ? 'border-zinc-700 text-zinc-300' : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    {country.code} · {country.name}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex gap-2 max-w-xs">
-              <input
-                type="text"
-                maxLength={2}
-                value={customCountryInput}
-                onChange={(e) => setCustomCountryInput(e.target.value.toUpperCase())}
-                placeholder="Any 2-letter code (e.g. BR)"
-                className={inputClass}
-              />
-              <button
-                type="button"
-                onClick={addCustomCountryCode}
-                className="px-3 py-1.5 rounded-xl bg-cyan-500 text-white text-xs font-bold shrink-0 cursor-pointer"
-              >
-                Add
-              </button>
-            </div>
+            </PromoCountryPicker>
           </div>
         )}
 

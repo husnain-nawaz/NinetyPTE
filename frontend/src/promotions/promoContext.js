@@ -5,6 +5,7 @@ export const PromotionsContext = createContext({
   promotionsConfig: createDefaultSitePromotionsConfig(),
   promotions: [],
   visitorCountry: null,
+  announcementCountry: null,
   promotionsSaving: false,
   dismissedIds: {},
   dismissPromotion: () => {},

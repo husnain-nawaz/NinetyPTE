@@ -10,6 +10,7 @@ import {
  * GET /api/ui-control/visitor-geo — resolves visitor country code from trusted edge/CDN headers when available.
  */
 export const getVisitorGeoInfo = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   const headerCandidates = [
     req.get('cf-ipcountry'),
     req.get('x-vercel-ip-country'),
@@ -89,7 +90,7 @@ function sanitizeSiteThemePayload(config = {}) {
   };
 }
 
-const VALID_PROMO_PLACEMENTS = new Set(['dashboard-banner', 'right-rail-card', 'popup-modal', 'floating-card']);
+const VALID_PROMO_PLACEMENTS = new Set(['dashboard-banner', 'right-rail-card', 'popup-modal', 'floating-card', 'top-bar']);
 const VALID_TARGET_SCOPES = new Set(['all', 'dashboard', 'landing', 'practice', 'custom']);
 const VALID_COUNTRY_SCOPES = new Set(['all', 'specific']);
 const VALID_PROMO_CATEGORIES = new Set(['limited-offer', 'festival', 'friday-sale', 'new-joining', 'announcement', 'custom']);
@@ -186,6 +187,22 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
     : req.params.controlKey === 'site_promotions'
       ? sanitizePromotionsPayload(rawConfig)
       : rawConfig;
+  if (req.params.controlKey === 'site_promotions') {
+    const announcements = sanitizedConfig.promotions.filter((promo) => promo.placement === 'top-bar');
+    if (announcements.some((promo) => !promo.description)) {
+      return sendError(res, 'Enter a message for each announcement bar.', 400);
+    }
+    if (announcements.some((promo) => promo.countryScope === 'specific' && !promo.targetCountries.length)) {
+      return sendError(res, 'Select at least one country for each country-specific announcement bar.', 400);
+    }
+    if (announcements.some(({ startsAt, endsAt }) =>
+      (startsAt && !Number.isFinite(Date.parse(startsAt))) ||
+      (endsAt && !Number.isFinite(Date.parse(endsAt))) ||
+      (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt))
+    )) {
+      return sendError(res, 'Enter a valid announcement schedule with the end time after the start time.', 400);
+    }
+  }
   const resolvedGroup = featureGroup || (
     req.params.controlKey === 'site_theme'
       ? 'theme'

@@ -9,7 +9,6 @@ import {
   Crown,
   Gift,
   Headphones,
-  Info,
   Languages,
   LogOut,
   Menu,
@@ -21,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
+import DashboardPromoSlot from '../../frontend/src/promotions/DashboardPromoSlot';
 import { clearUserSession, isSuperAdmin, verifySuperAdminSession } from '../../frontend/src/utils/auth';
 import AcademicPracticeMegaMenu from '../PTEAcademic/navigation/AcademicPracticeMegaMenu';
 import CorePracticeMegaMenu from '../PTECore/navigation/CorePracticeMegaMenu';
@@ -159,13 +159,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
   return (
     <>
       <div className="sticky top-0 z-40">
-        {/* Top Announcement Bar */}
-        <div className="bg-[#0d5488] text-white px-4 py-2.5 text-xs sm:text-[13px] font-medium flex items-center justify-center gap-2 text-center">
-          <Info className="w-4 h-4 shrink-0 text-cyan-200" />
-          <span>
-            <span className="text-[#3ee4f0] font-bold">Local Payments</span> Now Available ! Pay easily with no extra charges, transaction fees, or hidden costs!
-          </span>
-        </div>
+        <DashboardPromoSlot placement="top-bar" />
 
         {/* Main Portal Header */}
         <header

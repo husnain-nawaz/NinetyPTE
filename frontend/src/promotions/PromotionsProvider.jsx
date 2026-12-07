@@ -52,6 +52,7 @@ function loadInitialDismissals() {
 export default function PromotionsProvider({ children }) {
   const [promotionsConfig, setPromotionsConfig] = useState(readCachedPromotions);
   const [visitorCountry, setVisitorCountry] = useState(() => inferClientCountryCode());
+  const [announcementCountry, setAnnouncementCountry] = useState(null);
   const [promotionsSaving, setPromotionsSaving] = useState(false);
   const [dismissedIds, setDismissedIds] = useState(loadInitialDismissals);
   const lastFetchedAtRef = useRef(0);
@@ -82,9 +83,9 @@ export default function PromotionsProvider({ children }) {
       .catch(() => {});
 
     fetchVisitorCountry({ signal: controller.signal }).then((edgeCountry) => {
-      if (!controller.signal.aborted && edgeCountry) {
-        setVisitorCountry(edgeCountry);
-      }
+      if (controller.signal.aborted) return;
+      if (edgeCountry) setVisitorCountry(edgeCountry);
+      setAnnouncementCountry(edgeCountry || inferClientCountryCode({ allowLanguageFallback: false }));
     });
 
     const onVisible = () => {
@@ -151,6 +152,7 @@ export default function PromotionsProvider({ children }) {
       promotionsConfig,
       promotions: promotionsConfig.promotions || [],
       visitorCountry,
+      announcementCountry,
       promotionsSaving,
       dismissedIds,
       dismissPromotion,
@@ -160,6 +162,7 @@ export default function PromotionsProvider({ children }) {
     [
       promotionsConfig,
       visitorCountry,
+      announcementCountry,
       promotionsSaving,
       dismissedIds,
       dismissPromotion,

@@ -9,6 +9,7 @@ import {
   matchesPromoSchedule,
 } from './promoPresets';
 import { DashboardPromoBanner, RightRailPromoCard } from './PromoRenderer';
+import TopAnnouncementBar from './TopAnnouncementBar';
 
 /**
  * Renders active Super Admin promotional banners or right-rail cards inside the Student Dashboard.
@@ -16,7 +17,8 @@ import { DashboardPromoBanner, RightRailPromoCard } from './PromoRenderer';
 export default function DashboardPromoSlot({ placement = 'dashboard-banner' }) {
   const { pathname } = useLocation();
   const currentUser = useStoredAuthUser();
-  const { promotions, visitorCountry, dismissedIds, dismissPromotion } = usePromotions();
+  const { promotions, visitorCountry, announcementCountry, dismissedIds, dismissPromotion } = usePromotions();
+  const country = placement === 'top-bar' ? announcementCountry : visitorCountry;
   const [hiddenMap, setHiddenMap] = useState({});
   const [clockDate, setClockDate] = useState(() => new Date());
 
@@ -29,7 +31,7 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner' }) {
     return [...(promotions || [])]
       .filter((promo) => promo.enabled && promo.placement === placement)
       .filter((promo) => matchesPromoAudience(promo, currentUser))
-      .filter((promo) => matchesPromoCountry(promo, visitorCountry))
+      .filter((promo) => matchesPromoCountry(promo, country))
       .filter((promo) => matchesPromoSchedule(promo, clockDate))
       .filter((promo) => matchesPromoRoute(promo, pathname))
       .filter((promo) => {
@@ -38,9 +40,14 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner' }) {
         return promo.frequency === 'always-per-load' || !dismissedIds[key];
       })
       .sort((a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99));
-  }, [promotions, visitorCountry, placement, currentUser, pathname, hiddenMap, dismissedIds, clockDate]);
+  }, [promotions, country, placement, currentUser, pathname, hiddenMap, dismissedIds, clockDate]);
 
   if (!matchingPromos.length) return null;
+
+  if (placement === 'top-bar') {
+    const promo = matchingPromos.find((item) => item.countryScope === 'specific') || matchingPromos[0];
+    return <TopAnnouncementBar promo={promo} />;
+  }
 
   const handleDismiss = (promo) => {
     setHiddenMap((prev) => ({ ...prev, [promo.id]: true }));
