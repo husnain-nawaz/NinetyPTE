@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Lock } from 'lucide-react';
+import { Lock, X } from 'lucide-react';
 import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { isListeningTypedBlanks, readTypedBlanksQuestion } from '../../backend/modules/question-bank/typedBlanks.js';
 import {
@@ -390,13 +390,38 @@ export default function TaskResponseInputs({
                 <p key={pIdx} className="text-base leading-[2.15] text-slate-800 dark:text-zinc-100">
                   {words.map((token, wIdx) => {
                     const idx = startIndex + wIdx;
-                    const { word: cleanWord } = splitHiwToken(token);
+                    const { prefix, word: cleanWord, suffix } = splitHiwToken(token);
                     const target = targetByIndex.get(idx);
                     const isAnswerWord = targetByIndex.size
                       ? Boolean(target)
                       : fallbackIncorrect.includes(normalizeHiwWord(cleanWord));
                     const isSelected = highlightedWords.includes(idx);
                     const isWrongHighlight = showAnswer && isSelected && !isAnswerWord;
+
+                    if (showAnswer && isAnswerWord) {
+                      return (
+                        <span key={`${idx}-${token}`}>
+                          {wIdx > 0 && ' '}
+                          {prefix}
+                          <span
+                            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 align-baseline font-medium ${
+                              darkMode
+                                ? 'border-zinc-600 bg-zinc-800/90 text-rose-400'
+                                : 'border-slate-300 bg-white text-rose-500'
+                            }`}
+                          >
+                            <X aria-hidden="true" className="size-3.5 shrink-0 stroke-[2.25]" />
+                            <span>{cleanWord || token}</span>
+                          </span>
+                          {target?.right && (
+                            <span className="ml-1.5 font-medium text-[#1db3a8] dark:text-teal-300">
+                              {target.right}
+                            </span>
+                          )}
+                          {suffix}
+                        </span>
+                      );
+                    }
 
                     return (
                       <span key={`${idx}-${token}`}>
@@ -410,24 +435,17 @@ export default function TaskResponseInputs({
                             )
                           }
                           className={`inline rounded px-1 py-0.5 transition cursor-pointer ${
-                            showAnswer && isAnswerWord
-                              ? 'bg-emerald-500 text-white font-semibold'
-                              : isWrongHighlight
-                                ? 'bg-rose-500 text-white font-semibold line-through'
-                                : isSelected
-                                  ? 'bg-[#1db3a8] text-white font-medium'
-                                  : darkMode
-                                    ? 'hover:bg-zinc-700 hover:text-white'
-                                    : 'hover:bg-cyan-50 hover:text-[#0c4a7e]'
+                            isWrongHighlight
+                              ? 'bg-rose-100 text-rose-700 font-semibold line-through dark:bg-rose-950/60 dark:text-rose-300'
+                              : isSelected
+                                ? 'bg-[#1db3a8] text-white font-medium'
+                                : darkMode
+                                  ? 'hover:bg-zinc-700 hover:text-white'
+                                  : 'hover:bg-cyan-50 hover:text-[#0c4a7e]'
                           }`}
                         >
                           {token}
                         </button>
-                        {showAnswer && target?.right && (
-                          <strong className="ml-1 text-sm font-bold text-slate-800 dark:text-zinc-200">
-                            ({target.right})
-                          </strong>
-                        )}
                       </span>
                     );
                   })}
