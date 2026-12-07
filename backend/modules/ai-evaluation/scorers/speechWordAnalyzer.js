@@ -5,6 +5,63 @@ function normalizeToken(word = '') {
     .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
 }
 
+const FILLER_NOISE_TOKENS = new Set([
+  'uh', 'uhh', 'um', 'umm', 'ummm', 'erm', 'er', 'ah', 'ahh', 'eh',
+  'hm', 'hmm', 'hmmm', 'mm', 'mmm', 'mhm', 'huh', 'blah', 'blabla',
+  'blablabla', 'la', 'lalala', 'ha', 'haha', 'hahaha',
+]);
+
+/**
+ * Strips non-English scripts/characters, vocalized filler noises, and unintelligible
+ * gibberish tokens so only genuine English words remain in PTE speaking transcripts.
+ */
+export function sanitizeStrictEnglishTranscript(rawTranscript = '') {
+  const normalized = String(rawTranscript || '')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[—–]/g, '-')
+    .trim();
+
+  if (!normalized) {
+    return { transcript: '', removedNonEnglish: false };
+  }
+
+  const rawTokens = normalized.split(/\s+/).filter(Boolean);
+  const kept = [];
+  let removedNonEnglish = false;
+
+  for (const token of rawTokens) {
+    if (/[^\x20-\x7E]/.test(token)) {
+      removedNonEnglish = true;
+      continue;
+    }
+
+    const core = token.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, '');
+    if (!core) {
+      continue;
+    }
+
+    const lettersOnly = core.replace(/[^a-zA-Z]/g, '');
+    const lowerLetters = lettersOnly.toLowerCase();
+    const isTripleRepeated = /(.)\1\1/i.test(lowerLetters);
+    const isFiller = Boolean(lowerLetters) && FILLER_NOISE_TOKENS.has(lowerLetters);
+    const isVowellessGibberish =
+      lowerLetters.length >= 3 &&
+      !/[aeiouy]/.test(lowerLetters) &&
+      lettersOnly !== lettersOnly.toUpperCase();
+
+    if (isFiller || isTripleRepeated || isVowellessGibberish) {
+      removedNonEnglish = true;
+      continue;
+    }
+
+    kept.push(token);
+  }
+
+  const transcript = kept.join(' ').replace(/\s+([.,!?;:])/g, '$1').trim();
+  return { transcript, removedNonEnglish };
+}
+
 export function isScriptedSpeakingTask(taskSlug) {
   return taskSlug === 'read-aloud' || taskSlug === 'repeat-sentence';
 }
@@ -295,8 +352,8 @@ export function calibrateSpeakingScoresWithCoverage({
   acceptedAnswers = [],
 }) {
   if (skill !== 'speaking') return evaluated;
-  const wordsSpoken = String(detectedTranscript || '')
-    .trim()
+  const { transcript: strictEnglishText } = sanitizeStrictEnglishTranscript(detectedTranscript);
+  const wordsSpoken = strictEnglishText
     .split(/\s+/)
     .filter(normalizeToken).length;
 

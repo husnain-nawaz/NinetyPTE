@@ -1,10 +1,19 @@
 import { env } from '../../../config/env.js';
 import { isWriteEssayTask } from '../../question-bank/essayQuestion.js';
-import { isScriptedSpeakingTask } from '../scorers/speechWordAnalyzer.js';
+import { isScriptedSpeakingTask, sanitizeStrictEnglishTranscript } from '../scorers/speechWordAnalyzer.js';
 import { buildSpokenSummaryScore, SPOKEN_SUMMARY_ORIGINALITY } from '../scorers/spokenSummaryScorer.js';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const LOCKED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
+const STRICT_ENGLISH_ONLY_SPEECH_RULE = [
+  'STRICT PTE ENGLISH-ONLY SPEECH POLICY (CRITICAL):',
+  '- Accept and transcribe ONLY genuine spoken English words using standard ASCII English letters and punctuation.',
+  '- STRICTLY SKIP and omit ANY words spoken in another language (e.g., Urdu, Hindi, Arabic, Punjabi, Spanish, French, Mandarin, etc.). NEVER output non-Latin scripts AND NEVER Romanize/transliterate foreign words into English spellings.',
+  '- STRICTLY SKIP unintelligible gibberish, nonsense syllables, filler sounds ("uh", "um", "hmm", "blah"), humming, or ambient noise.',
+  '- If a recording mixes English and non-English/gibberish segments, keep ONLY the genuine English words in order and skip every non-English word or gibberish segment.',
+  '- If NO genuine English speech is present, return an empty string "" for transcript/detectedTranscript and set englishSpeechDetected=false.',
+].join('\n');
 
 const RETRYABLE_UPSTREAM_STATUSES = new Set([500, 502, 503, 504]);
 
@@ -162,10 +171,11 @@ function buildScoringPrompt({
     `You are an official ${trackLabel} examiner strictly scoring a "${taskTitle || taskSlug}" (${skill}) attempt on the 0-90 PTE scale.`,
     'Return a compact score object with a feedback summary of at most two short sentences.',
     isSpeaking
-      ? 'Set the overall score to 0 for silent or noise-only recordings. Transcribe the words actually spoken without correcting them or filling in omissions. Use an empty transcript for silence.'
+      ? 'Set all scores to 0 for silent, noise-only, gibberish, or non-English recordings. Transcribe ONLY genuine English words actually spoken without inventing omissions. Use an empty transcript when no intelligible English speech is heard.'
       : summaryTraits
         ? 'Estimate Writing (overallScore) and Reading (readingScore) independently from 0 to 90. Base Reading on how accurately the response captures the source. Base Writing on the quality of the summary and its language.'
         : 'Use an overall score from 10 to 90 and score grammar, spelling, vocabulary, and content separately.',
+    isSpeaking ? STRICT_ENGLISH_ONLY_SPEECH_RULE : '',
     summaryTraits && [
       'Score the four traits using the point limits in the schema. Give one specific sentence of feedback per trait.',
       track === 'core'
@@ -245,16 +255,19 @@ function scoringSchema(isSpeaking, includeWordScores, summaryTraits, isEssay, sp
     feedbackSummary: { type: 'string' },
     ...(isEssay && { templateDominated: { type: 'boolean' } }),
     ...(isSpeaking
-      ? { pronunciationScore: score, fluencyScore: score, detectedTranscript: { type: 'string' } }
+      ? {
+          pronunciationScore: score,
+          fluencyScore: score,
+          detectedTranscript: { type: 'string' },
+        }
       : { grammarScore: score, spellingScore: score, vocabularyScore: score }),
   };
   if (includeWordScores) {
     properties.wordScores = {
       type: 'array',
-      maxItems: 160,
       items: {
         type: 'object',
-        properties: { w: { type: 'string' }, a: { type: 'integer', minimum: 0, maximum: 100 } },
+        properties: { w: { type: 'string' }, a: { type: 'integer' } },
         required: ['w', 'a'],
       },
     };
@@ -483,24 +496,61 @@ export async function evaluateWithGemini({
     if (!isEssay) return score;
     return Math.round(score * contentScore / 90);
   };
+
+  if (isSpeaking) {
+    const rawTranscript = String(parsed.detectedTranscript || '').trim();
+    const { transcript: sanitizedTranscript, removedNonEnglish } = sanitizeStrictEnglishTranscript(rawTranscript);
+    const hasValidEnglish = Boolean(sanitizedTranscript);
+
+    if (!hasValidEnglish) {
+      return {
+        overallScore: 0,
+        contentScore: 0,
+        pronunciationScore: 0,
+        fluencyScore: 0,
+        grammarScore: null,
+        spellingScore: null,
+        vocabularyScore: null,
+        feedbackSummary:
+          'No intelligible English speech was detected. PTE Speaking requires English only — non-English words and gibberish are skipped.',
+        breakdown: {
+          provider: 'gemini',
+          detectedTranscript: '',
+          wordScores: [],
+          reason: 'non_english_or_silent',
+          skippedNonEnglish: true,
+        },
+        modelVersion: LOCKED_GEMINI_MODEL,
+      };
+    }
+
+    return {
+      overallScore: clampPteScore(parsed.overallScore, 0, 90),
+      contentScore,
+      pronunciationScore: clampPteScore(parsed.pronunciationScore ?? parsed.overallScore, 0, 90),
+      fluencyScore: clampPteScore(parsed.fluencyScore ?? parsed.overallScore, 0, 90),
+      grammarScore: null,
+      spellingScore: null,
+      vocabularyScore: null,
+      feedbackSummary: String(parsed.feedbackSummary || 'AI evaluation complete.').slice(0, 500),
+      breakdown: {
+        provider: 'gemini',
+        detectedTranscript: sanitizedTranscript,
+        wordScores: Array.isArray(parsed.wordScores) ? parsed.wordScores.slice(0, 160) : [],
+        skippedNonEnglish: Boolean(removedNonEnglish),
+      },
+      modelVersion: LOCKED_GEMINI_MODEL,
+    };
+  }
+
   return {
     overallScore: adjustForEssayContent(clampPteScore(parsed.overallScore, minScore, 90)),
     contentScore,
-    pronunciationScore: isSpeaking
-      ? clampPteScore(parsed.pronunciationScore ?? parsed.overallScore, 0, 90)
-      : null,
-    fluencyScore: isSpeaking
-      ? clampPteScore(parsed.fluencyScore ?? parsed.overallScore, 0, 90)
-      : null,
-    grammarScore: !isSpeaking
-      ? adjustForEssayContent(clampPteScore(parsed.grammarScore ?? parsed.overallScore))
-      : null,
-    spellingScore: !isSpeaking
-      ? adjustForEssayContent(clampPteScore(parsed.spellingScore ?? parsed.overallScore))
-      : null,
-    vocabularyScore: !isSpeaking
-      ? adjustForEssayContent(clampPteScore(parsed.vocabularyScore ?? parsed.overallScore))
-      : null,
+    pronunciationScore: null,
+    fluencyScore: null,
+    grammarScore: adjustForEssayContent(clampPteScore(parsed.grammarScore ?? parsed.overallScore)),
+    spellingScore: adjustForEssayContent(clampPteScore(parsed.spellingScore ?? parsed.overallScore)),
+    vocabularyScore: adjustForEssayContent(clampPteScore(parsed.vocabularyScore ?? parsed.overallScore)),
     feedbackSummary: String(parsed.feedbackSummary || 'AI evaluation complete.').slice(0, 500),
     breakdown: {
       provider: 'gemini',
@@ -647,8 +697,10 @@ function buildQuickDiagnosticSpec({
       prompt: [
         'Analyze this short microphone calibration recording for a PTE student using the Pitch Analyzer.',
         `Recording duration: ${Math.max(1, Math.round(Number(durationSeconds) || 0))}s. ${pitchSummary}`,
-        'Listen carefully to the attached audio. Set voiceDetected=true only if genuine human speech/voice is audible (false for silence, clicks, or room fan noise).',
-        'Classify pitch register ("Low", "Balanced", "Bright", or "Silent"), mic clarityStatus ("Clear", "Noisy", "Clipped", or "Silent"), clarityScore (0-100 integer), estimatedPitchHz (integer Hz if voiced, else 0), and give one short helpful sentence of feedback on vocal stability and mic readiness.',
+        'Listen carefully to the attached audio. PTE calibration requires genuine spoken English.',
+        'Set voiceDetected=true only if genuine spoken English voice is audible. Set voiceDetected=false, clarityStatus="Silent", estimatedPitchHz=0, register="Silent", clarityScore=0 for silence, room noise, or clicks.',
+        'If the speaker uses a non-English language or unintelligible gibberish/humming instead of English speech, set voiceDetected=false, estimatedPitchHz=0, register="Silent", clarityStatus="Non-English", clarityScore=0, and tell them in feedback to speak English for PTE calibration.',
+        'Otherwise classify pitch register ("Low", "Balanced", "Bright", or "Silent"), mic clarityStatus ("Clear", "Noisy", "Clipped", "Non-English", or "Silent"), clarityScore (0-100 integer), estimatedPitchHz (integer Hz if voiced English, else 0), and give one short helpful sentence of feedback on vocal stability and mic readiness.',
       ].join('\n'),
       schema: {
         type: 'object',
@@ -656,7 +708,7 @@ function buildQuickDiagnosticSpec({
           voiceDetected: { type: 'boolean' },
           estimatedPitchHz: { type: 'integer', minimum: 0, maximum: 450 },
           register: { type: 'string', enum: ['Low', 'Balanced', 'Bright', 'Silent'] },
-          clarityStatus: { type: 'string', enum: ['Clear', 'Noisy', 'Clipped', 'Silent'] },
+          clarityStatus: { type: 'string', enum: ['Clear', 'Noisy', 'Clipped', 'Non-English', 'Silent'] },
           clarityScore: { type: 'integer', minimum: 0, maximum: 100 },
           feedback: { type: 'string' },
         },
@@ -667,29 +719,44 @@ function buildQuickDiagnosticSpec({
 
   if (mode === 'speech') {
     return {
-      temperature: 0.15,
-      maxOutputTokens: 450,
+      temperature: 0.1,
+      maxOutputTokens: 480,
       prompt: [
-        'Listen closely to the student microphone recording for a quick PTE Speech Test.',
+        'Listen closely to the student microphone recording for a quick PTE English Speech Test.',
         `Recording duration: ${Math.max(1, Math.round(Number(durationSeconds) || 0))}s.`,
-        targetPrompt ? `Suggested practice phrase (optional — the student may speak freely): "${String(targetPrompt).slice(0, 300)}"` : '',
-        'Rules:',
-        '1. Transcribe strictly what the student actually spoke in `transcript`. Return empty string "" if silent, unintelligible static, or breathing only — NEVER invent words.',
-        '2. Set voiceDetected=true only when intelligible English speech is present.',
-        '3. Rate signal clarityStatus ("Clear", "Muffled", "Noisy", or "Silent"), clarityScore (0-100), pronunciationScore (0-90 PTE scale), fluencyScore (0-90 PTE scale), and give 1 concise sentence of practical microphone/delivery feedback.',
+        targetPrompt ? `Suggested practice phrase (optional — the student may speak any English words): "${String(targetPrompt).slice(0, 300)}"` : '',
+        STRICT_ENGLISH_ONLY_SPEECH_RULE,
+        'Diagnostic classification rules:',
+        '1. Set englishSpeechDetected=true and voiceDetected=true ONLY if at least one genuine English word is clearly spoken.',
+        '2. Put ONLY genuine spoken English words in `transcript`. Completely skip and omit every foreign/non-English word (even if mixed inside an English sentence — do not translate or Romanize foreign words) and skip gibberish.',
+        '3. Set skippedNonEnglishOrGibberish=true whenever any foreign-language word or gibberish was spoken and skipped.',
+        '4. If ONLY non-English language or gibberish was spoken, set englishSpeechDetected=false, voiceDetected=false, transcript="", clarityStatus="Non-English", clarityScore=0, pronunciationScore=0, fluencyScore=0, and explain briefly in `feedback` that only English speech is accepted.',
+        '5. For valid English speech, rate clarityStatus ("Clear", "Muffled", "Noisy", "Non-English", or "Silent"), clarityScore (0-100), pronunciationScore (0-90), fluencyScore (0-90), and give 1 concise coaching sentence.',
       ].filter(Boolean).join('\n'),
       schema: {
         type: 'object',
         properties: {
           voiceDetected: { type: 'boolean' },
+          englishSpeechDetected: { type: 'boolean' },
+          skippedNonEnglishOrGibberish: { type: 'boolean' },
           transcript: { type: 'string' },
-          clarityStatus: { type: 'string', enum: ['Clear', 'Muffled', 'Noisy', 'Silent'] },
+          clarityStatus: { type: 'string', enum: ['Clear', 'Muffled', 'Noisy', 'Non-English', 'Silent'] },
           clarityScore: { type: 'integer', minimum: 0, maximum: 100 },
           pronunciationScore: { type: 'integer', minimum: 0, maximum: 90 },
           fluencyScore: { type: 'integer', minimum: 0, maximum: 90 },
           feedback: { type: 'string' },
         },
-        required: ['voiceDetected', 'transcript', 'clarityStatus', 'clarityScore', 'pronunciationScore', 'fluencyScore', 'feedback'],
+        required: [
+          'voiceDetected',
+          'englishSpeechDetected',
+          'skippedNonEnglishOrGibberish',
+          'transcript',
+          'clarityStatus',
+          'clarityScore',
+          'pronunciationScore',
+          'fluencyScore',
+          'feedback',
+        ],
       },
     };
   }
@@ -698,11 +765,12 @@ function buildQuickDiagnosticSpec({
     temperature: 0.15,
     maxOutputTokens: 420,
     prompt: [
-      'Evaluate a student\'s quick PTE Listening Test response.',
+      'Evaluate a student\'s quick PTE English Listening Test response.',
       `Target spoken sentence: "${String(targetPrompt || '').slice(0, 400)}"`,
-      userResponse ? `Student typed response: "${String(userResponse).slice(0, 500)}"` : 'No typed response provided; transcribe the attached spoken repeat audio verbatim.',
-      'Compare the student response (or spoken repeat transcript) accurately against the target sentence.',
-      'Return verbatim transcript, accuracyPct (0-100 integer reflecting word and meaning accuracy), matched (true when accuracyPct >= 75), missedWords (up to 6 key omitted or wrong words), and 1 concise helpful sentence of feedback.',
+      userResponse ? `Student typed response: "${String(userResponse).slice(0, 500)}"` : 'No typed response provided; transcribe ONLY genuine English words from the attached spoken repeat audio.',
+      STRICT_ENGLISH_ONLY_SPEECH_RULE,
+      'Compare the student\'s English response against the target sentence. Non-English text or gibberish scores 0% accuracy.',
+      'Return clean English transcript, accuracyPct (0-100 integer), matched (true when accuracyPct >= 75), missedWords (up to 6 key omitted or wrong words), and 1 concise helpful sentence of feedback.',
     ].join('\n'),
     schema: {
       type: 'object',
@@ -824,14 +892,15 @@ export async function analyzeQuickDiagnosticWithGemini({
   }
 
   if (safeMode === 'pitch') {
-    const voiceDetected = Boolean(parsed.voiceDetected);
+    const isNonEnglish = parsed.clarityStatus === 'Non-English';
+    const voiceDetected = Boolean(parsed.voiceDetected) && !isNonEnglish;
     return {
       mode: 'pitch',
       voiceDetected,
       estimatedPitchHz: voiceDetected ? Math.round(Math.max(0, Math.min(450, Number(parsed.estimatedPitchHz) || 0))) : 0,
       register: voiceDetected ? String(parsed.register || 'Balanced') : 'Silent',
-      clarityStatus: voiceDetected ? String(parsed.clarityStatus || 'Good') : 'Silent',
-      clarityScore: Math.round(Math.max(0, Math.min(100, Number(parsed.clarityScore) || 0))),
+      clarityStatus: voiceDetected ? String(parsed.clarityStatus || 'Good') : (isNonEnglish ? 'Non-English' : 'Silent'),
+      clarityScore: voiceDetected ? Math.round(Math.max(0, Math.min(100, Number(parsed.clarityScore) || 0))) : 0,
       feedback: String(parsed.feedback || '').slice(0, 220),
       source: 'gemini',
       modelVersion: LOCKED_GEMINI_MODEL,
@@ -839,28 +908,49 @@ export async function analyzeQuickDiagnosticWithGemini({
   }
 
   if (safeMode === 'speech') {
-    const voiceDetected = Boolean(parsed.voiceDetected) && Boolean(String(parsed.transcript || '').trim());
+    const rawTranscript = String(parsed.transcript || '').trim();
+    const { transcript: sanitizedTranscript, removedNonEnglish } = sanitizeStrictEnglishTranscript(rawTranscript);
+    const englishDetected =
+      Boolean(parsed.englishSpeechDetected ?? parsed.voiceDetected) &&
+      Boolean(sanitizedTranscript);
+    const skippedNonEnglishOrGibberish = Boolean(parsed.skippedNonEnglishOrGibberish || removedNonEnglish);
+    const resolvedStatus = englishDetected
+      ? (parsed.clarityStatus === 'Non-English' ? 'Clear' : String(parsed.clarityStatus || 'Clear'))
+      : (parsed.clarityStatus === 'Non-English' || skippedNonEnglishOrGibberish ? 'Non-English' : 'Silent');
+
     return {
       mode: 'speech',
-      voiceDetected,
-      transcript: voiceDetected ? String(parsed.transcript || '').trim().slice(0, 600) : '',
-      clarityStatus: voiceDetected ? String(parsed.clarityStatus || 'Clear') : 'Silent',
-      clarityScore: Math.round(Math.max(0, Math.min(100, Number(parsed.clarityScore) || 0))),
-      pronunciationScore: voiceDetected ? clampPteScore(parsed.pronunciationScore, 0, 90) : 0,
-      fluencyScore: voiceDetected ? clampPteScore(parsed.fluencyScore, 0, 90) : 0,
-      feedback: String(parsed.feedback || '').slice(0, 220),
+      voiceDetected: englishDetected,
+      englishSpeechDetected: englishDetected,
+      skippedNonEnglishOrGibberish,
+      transcript: englishDetected ? sanitizedTranscript.slice(0, 600) : '',
+      clarityStatus: resolvedStatus,
+      clarityScore: englishDetected ? Math.round(Math.max(0, Math.min(100, Number(parsed.clarityScore) || 0))) : 0,
+      pronunciationScore: englishDetected ? clampPteScore(parsed.pronunciationScore, 0, 90) : 0,
+      fluencyScore: englishDetected ? clampPteScore(parsed.fluencyScore, 0, 90) : 0,
+      feedback: (
+        parsed.feedback ||
+        (!englishDetected
+          ? 'Only English speech is accepted in PTE Speaking. Non-English words and gibberish were skipped.'
+          : '')
+      ).slice(0, 220),
       source: 'gemini',
       modelVersion: LOCKED_GEMINI_MODEL,
     };
   }
 
-  const accuracyPct = Math.round(Math.max(0, Math.min(100, Number(parsed.accuracyPct) || 0)));
+  const { transcript: cleanedListeningTranscript } = sanitizeStrictEnglishTranscript(
+    String(parsed.transcript || userResponse || '').trim()
+  );
+  const accuracyPct = cleanedListeningTranscript
+    ? Math.round(Math.max(0, Math.min(100, Number(parsed.accuracyPct) || 0)))
+    : 0;
   return {
     mode: 'listening',
     action: 'evaluate',
-    transcript: String(parsed.transcript || userResponse || '').trim().slice(0, 600),
+    transcript: cleanedListeningTranscript.slice(0, 600),
     accuracyPct,
-    matched: Boolean(parsed.matched ?? accuracyPct >= 75),
+    matched: Boolean(cleanedListeningTranscript && (parsed.matched ?? accuracyPct >= 75)),
     missedWords: Array.isArray(parsed.missedWords)
       ? parsed.missedWords.map((w) => String(w || '').trim()).filter(Boolean).slice(0, 6)
       : [],

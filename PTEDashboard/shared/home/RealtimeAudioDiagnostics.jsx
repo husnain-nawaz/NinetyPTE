@@ -107,8 +107,11 @@ export function PitchAnalyzerCard() {
       });
       if (!mountedRef.current) return;
       setAiResult(result);
-      const displayHz = computedStats.avg || result.estimatedPitchHz || 0;
+      const displayHz = result.voiceDetected ? (computedStats.avg || result.estimatedPitchHz || 0) : 0;
       setPitchHz(displayHz);
+      if (!result.voiceDetected) {
+        setStats({ min: 0, max: 0, avg: 0 });
+      }
     } catch (err) {
       if (!mountedRef.current) return;
       setErrorMsg(err?.message || 'Unable to verify pitch with Gemini right now.');
@@ -391,11 +394,13 @@ export function SpeechListeningTestCard() {
       });
       if (!mountedRef.current) return;
       setSpeechFeedback(result);
-      if (result.voiceDetected && result.transcript) {
+      if (result.englishSpeechDetected && result.transcript) {
         setResponseText(result.transcript);
       } else {
         setResponseText('');
-        setErrorMsg(result.feedback || 'Speech could not be recognized clearly. Try speaking closer to the mic.');
+        setErrorMsg(
+          result.feedback || 'Only English speech is accepted — non-English words or gibberish were skipped.'
+        );
       }
     } catch (err) {
       if (!mountedRef.current) return;
@@ -647,7 +652,7 @@ export function SpeechListeningTestCard() {
                   ? 'Gemini is transcribing & checking clarity...'
                   : recording
                     ? `Speaking (${recordSeconds}s) — click mic to stop.`
-                    : 'Click mic and speak naturally for Gemini check.'
+                    : 'Click mic and speak English — other languages skipped.'
                 : loadingPrompt
                   ? 'Gemini is preparing a listening sentence...'
                   : playingAudio
@@ -708,6 +713,11 @@ export function SpeechListeningTestCard() {
             >
               {speechFeedback.clarityStatus} · {speechFeedback.clarityScore}%
             </span>
+            {speechFeedback.skippedNonEnglishOrGibberish && (
+              <span className="rounded-full px-2 py-0.5 text-[10px] bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                Non-English skipped
+              </span>
+            )}
             <span className="text-slate-600 dark:text-slate-300">
               Pron: {speechFeedback.pronunciationScore}/90 · Fluency: {speechFeedback.fluencyScore}/90
             </span>
