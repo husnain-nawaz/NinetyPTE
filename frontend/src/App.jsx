@@ -68,6 +68,7 @@ import {
   PTEQuestionSearchPage,
   PortalProfilePage,
   PortalBuySubscriptionPage,
+  PortalCompatibilityPage,
   PortalHelpDeskPage,
   PortalMockAiFeedbackPage,
   PortalMockAnalyticsPage,
@@ -132,6 +133,7 @@ function AppContent() {
     location.pathname.includes('buy/subscription') ||
     location.pathname.startsWith('/v1/contact') ||
     location.pathname.startsWith('/v1/help-desk') ||
+    location.pathname.startsWith('/v1/compatibility') ||
     location.pathname.startsWith('/v1/score-feedback') ||
     location.pathname.startsWith('/v1/mock-test') ||
     location.pathname.startsWith('/v1/practice') ||
@@ -671,6 +673,22 @@ function AppContent() {
             element={
               <ProtectedRoute>
                 <PortalHelpDeskPage syncCoreMode />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/v1/compatibility"
+            element={
+              <ProtectedRoute>
+                <PortalCompatibilityPage track="academic" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/v1/core/compatibility"
+            element={
+              <ProtectedRoute>
+                <PortalCompatibilityPage track="core" />
               </ProtectedRoute>
             }
           />

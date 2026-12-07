@@ -259,9 +259,9 @@ export function createVoiceRecorderController({ maxSeconds = Infinity, onDeadlin
           mimeType: recorder.mimeType || mimeType || 'audio/webm',
           audioTrack: mediaStream.getAudioTracks()[0],
         };
-      } catch {
+      } catch (error) {
         cleanupStream();
-        return { active: false };
+        return { active: false, errorName: error?.name };
       }
     },
 
