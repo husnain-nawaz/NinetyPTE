@@ -609,8 +609,11 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
             )}
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 text-rose-600 pt-1"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setLogoutModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 text-rose-600 pt-1 cursor-pointer"
             >
               <User className="w-3.5 h-3.5" />
               Logout ({user.email})

@@ -4,6 +4,7 @@ import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun }
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
+import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
 import AiScoringPanel from './components/AiScoringPanel';
 import MediaLibrary from './components/MediaLibrary';
 import QuestionBankManager from './components/QuestionBankManager';
@@ -57,6 +58,7 @@ export default function SuperDashboard() {
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const { adminEvents } = useNotify();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
   const [lastReadAt, setLastReadAt] = useState(readNotifReadAt);
@@ -260,7 +262,7 @@ export default function SuperDashboard() {
 
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => setLogoutModalOpen(true)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
               darkMode
                 ? 'border-zinc-700 bg-[#1a1f28] text-zinc-200 hover:text-rose-400 hover:border-rose-500/60'
@@ -345,6 +347,12 @@ export default function SuperDashboard() {
         onClearAllNotifications={() =>
           hideNotificationIds(combinedNotifications.map((item) => item.id))
         }
+      />
+
+      <LogoutConfirmModal
+        isOpen={logoutModalOpen}
+        onClose={() => setLogoutModalOpen(false)}
+        onConfirm={handleLogout}
       />
     </div>
   );
