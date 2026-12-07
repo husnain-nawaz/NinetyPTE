@@ -23,7 +23,7 @@ export default defineConfig({
       'react-router-dom': resolveFrontendModule('react-router-dom'),
       'lucide-react': resolveFrontendModule('lucide-react'),
     },
-    dedupe: ['react', 'react-dom', 'react-router-dom'],
+    dedupe: ['react', 'react-dom', 'react-router-dom', 'pitchy'],
   },
   server: {
     fs: {

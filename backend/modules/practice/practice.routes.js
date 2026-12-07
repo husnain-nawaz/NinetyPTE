@@ -4,6 +4,7 @@ import { requireAuth } from '../auth/auth.middleware.js';
 import { lookupDictionaryEntry } from './dictionary.service.js';
 import { getPrivateAiConfig } from '../ai-evaluation/aiEvaluation.model.js';
 import { translateSentences } from '../ai-evaluation/providers/gemini.provider.js';
+import { getLatestVoicePitchResult, saveVoicePitchResult } from './voicePitch.model.js';
 import {
   listAvailableNeuralVoiceIds,
   NEURAL_VOICE_MAP,
@@ -19,6 +20,16 @@ import {
 } from './practice.model.js';
 
 const practiceRouter = Router();
+
+practiceRouter.get('/voice-pitch/results/latest', requireAuth, asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await getLatestVoicePitchResult(req.user.id));
+}));
+
+practiceRouter.post('/voice-pitch/results', requireAuth, asyncHandler(async (req, res) => {
+  const result = await saveVoicePitchResult(req.user.id, req.body);
+  return sendSuccess(res, result, 'Voice pitch result saved.', 201);
+}));
 
 const translationLanguages = new Set('Arabic Bangla Dutch Filipino French German Gujarati Hindi Indonesian Italian Japanese Korean Malay Malayalam Mandarin Marathi Nepali Persian Portuguese Punjabi Sinhalese Spanish Tamil Telugu Thai Turkish Urdu Vietnamese'.split(' '));
 practiceRouter.post('/translate', requireAuth, asyncHandler(async (req, res) => {

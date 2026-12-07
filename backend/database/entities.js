@@ -8,7 +8,7 @@ import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/log
 import { MediaAssets } from '../modules/media/media.entities.js';
 import { MockBlueprints, MockSessions, MockScoreReports, MockIssueReports } from '../modules/mock-tests/mockTests.entities.js';
 import { UserNotifications, ContactMessages, SupportTickets } from '../modules/notifications/notifications.entities.js';
-import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports } from '../modules/practice/practice.entities.js';
+import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults } from '../modules/practice/practice.entities.js';
 import { ReferralProfiles, ReferralEvents, PromoCoupons, InstituteSalesLeads } from '../modules/promo/promo.entities.js';
 import { Questions, QuestionBankTags } from '../modules/question-bank/questionBank.entities.js';
 import { UiControls, AdminAnnouncements } from '../modules/ui-control/uiControl.entities.js';
@@ -25,7 +25,7 @@ export const entitiesByDatabase = {
   mockCatalog: [MockBlueprints],
   mocks: [MockSessions, MockScoreReports, MockIssueReports],
   notify: [UserNotifications, ContactMessages, SupportTickets],
-  practice: [PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports],
+  practice: [PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults],
   promo: [ReferralProfiles, ReferralEvents, PromoCoupons, InstituteSalesLeads],
   qAcad: [Questions, QuestionBankTags],
   qCore: [Questions, QuestionBankTags],

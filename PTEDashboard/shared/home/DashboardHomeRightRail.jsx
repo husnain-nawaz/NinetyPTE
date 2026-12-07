@@ -14,7 +14,8 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
-import { PitchAnalyzerCard, SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
+import { PitchAnalyzerCard } from './PitchAnalyzerCard';
+import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
 
 const pad2 = (num) => String(num).padStart(2, '0');
 
@@ -439,10 +440,10 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
         </div>
       </div>
 
-      {/* 5. Real-Time Pitch Analyzer (Web Audio + Gemini AI) */}
+      {/* 5. Real-Time Pitch Analyzer */}
       <PitchAnalyzerCard />
 
-      {/* 6. Real-Time Speech Test / Listening Test Widget (Gemini AI) */}
+      {/* 6. Real-Time Speech Test / Listening Test Widget */}
       <SpeechListeningTestCard />
 
       {/* 7. Stay Connected */}

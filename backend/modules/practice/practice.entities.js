@@ -22,6 +22,29 @@ export const PracticeAttempts = new EntitySchema({
   ],
 });
 
+export const VoicePitchResults = new EntitySchema({
+  name: 'voice_pitch_results',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    user_id: { type: 'int', unsigned: true },
+    session_id: { type: 'char', length: 36 },
+    duration_ms: { type: 'int', unsigned: true },
+    score: { type: 'tinyint', unsigned: true },
+    average_hz: { type: 'smallint', unsigned: true },
+    min_hz: { type: 'smallint', unsigned: true },
+    max_hz: { type: 'smallint', unsigned: true },
+    average_dbfs: { type: 'smallint' },
+    voiced_samples: { type: 'smallint', unsigned: true },
+    clipped_samples: { type: 'smallint', unsigned: true },
+    samples_json: { type: 'longtext' },
+    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+  },
+  indices: [
+    { name: 'uq_voice_pitch_user_session', columns: ['user_id', 'session_id'], unique: true },
+    { name: 'idx_voice_pitch_user_latest', columns: ['user_id', 'id'] },
+  ],
+});
+
 export const PracticeNotes = new EntitySchema({
   name: 'practice_notes',
   columns: {

@@ -1,12 +1,14 @@
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
+import { ensureVoicePitchResultsTable } from './voicePitch.model.js';
 
 /**
  * Ensures Practice Arena attempts, notes, community answers, and issue reports exist in `u340392193_npte_practice`.
  */
 export async function ensurePracticeTables() {
   await ensureTables('practice', ['practice_attempts', 'practice_notes', 'community_answers', 'question_issue_reports']);
+  await ensureVoicePitchResultsTable();
 }
 
 export async function listPracticeAttempts(userId, skill) {
