@@ -26,6 +26,7 @@ import {
   PROMO_GRADIENT_PRESETS,
   PROMO_STARTER_TEMPLATES,
   PROMO_WEEKDAYS,
+  PromoRemainingClockBadge,
   RightRailPromoCard,
   WORLD_FESTIVAL_TEMPLATES,
 } from '../../../frontend/src/promotions';
@@ -94,6 +95,32 @@ export default function PromoEditorView({
   const [mediaModalOpen, setMediaModalOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [durationParts, setDurationParts] = useState(() => {
+    if (initialPromo?.countdownEndsAt) {
+      const diff = Math.max(0, Math.floor((new Date(initialPromo.countdownEndsAt).getTime() - Date.now()) / 1000));
+      return {
+        d: Math.floor(diff / 86400),
+        h: Math.floor((diff % 86400) / 3600),
+        m: Math.floor((diff % 3600) / 60),
+        s: diff % 60,
+      };
+    }
+    return { d: 0, h: Number(initialPromo?.rollingHours ?? 6), m: 0, s: 0 };
+  });
+
+  const applyDurationTimer = (nextParts) => {
+    setDurationParts(nextParts);
+    const totalMs =
+      ((Number(nextParts.d) || 0) * 86400 +
+        (Number(nextParts.h) || 0) * 3600 +
+        (Number(nextParts.m) || 0) * 60 +
+        (Number(nextParts.s) || 0)) *
+      1000;
+    updateDraft({
+      showCountdown: true,
+      countdownEndsAt: totalMs > 0 ? new Date(Date.now() + totalMs).toISOString() : '',
+    });
+  };
 
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'
@@ -545,18 +572,22 @@ export default function PromoEditorView({
           </label>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        <div className={`grid grid-cols-1 ${draft.placement === 'dashboard-banner' && draft.imageMode !== 'full-banner-image' ? '' : 'sm:grid-cols-2'} gap-3 mb-4`}>
+          {(draft.placement !== 'dashboard-banner' || draft.imageMode === 'full-banner-image') && (
+            <label className="space-y-1">
+              <span className="text-[11px] font-bold">Button Label</span>
+              <input
+                type="text"
+                value={draft.ctaLabel}
+                onChange={(e) => updateDraft({ ctaLabel: e.target.value })}
+                className={inputClass}
+              />
+            </label>
+          )}
           <label className="space-y-1">
-            <span className="text-[11px] font-bold">Button Label</span>
-            <input
-              type="text"
-              value={draft.ctaLabel}
-              onChange={(e) => updateDraft({ ctaLabel: e.target.value })}
-              className={inputClass}
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">Link URL</span>
+            <span className="text-[11px] font-bold">
+              {draft.placement === 'dashboard-banner' ? 'Banner Click Link URL (whole banner clicks to this page)' : 'Link URL'}
+            </span>
             <input
               type="text"
               value={draft.ctaUrl}
@@ -564,6 +595,121 @@ export default function PromoEditorView({
               className={inputClass}
             />
           </label>
+        </div>
+
+        {/* Direct Promotional Timer & Live Remaining Clock */}
+        <div className={`rounded-xl border p-3.5 mb-4 space-y-3 ${
+          darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/70'
+        }`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
+                <Timer className="w-4 h-4 text-cyan-500" />
+                <span>Promotional Timer (Set Per Promotion)</span>
+              </span>
+              <PromoRemainingClockBadge promo={draft} darkMode={darkMode} />
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-bold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.showCountdown)}
+                onChange={(e) => updateDraft({ showCountdown: e.target.checked })}
+                className="h-3.5 w-3.5 accent-cyan-500"
+              />
+              <span>Show Countdown Clock</span>
+            </label>
+          </div>
+
+          {draft.showCountdown && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 mr-1">Quick Duration:</span>
+                {[
+                  { label: '6 Hours', d: 0, h: 6, m: 0, s: 0 },
+                  { label: '12 Hours', d: 0, h: 12, m: 0, s: 0 },
+                  { label: '24 Hours', d: 1, h: 0, m: 0, s: 0 },
+                  { label: '3 Days', d: 3, h: 0, m: 0, s: 0 },
+                  { label: '7 Days', d: 7, h: 0, m: 0, s: 0 },
+                ].map((q) => (
+                  <button
+                    key={q.label}
+                    type="button"
+                    onClick={() => applyDurationTimer({ d: q.d, h: q.h, m: q.m, s: q.s })}
+                    className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                      darkMode ? 'border-zinc-700 text-zinc-200 hover:border-cyan-400' : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'
+                    }`}
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                {[
+                  { key: 'd', label: 'Days', max: 365 },
+                  { key: 'h', label: 'Hours', max: 23 },
+                  { key: 'm', label: 'Min', max: 59 },
+                  { key: 's', label: 'Sec', max: 59 },
+                ].map(({ key, label, max }) => (
+                  <label key={key} className="space-y-1">
+                    <span className="text-[10px] font-bold">{label}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={max}
+                      value={durationParts[key]}
+                      onChange={(e) => {
+                        const val = Math.max(0, Math.min(max, Number(e.target.value) || 0));
+                        applyDurationTimer({ ...durationParts, [key]: val });
+                      }}
+                      className={inputClass}
+                    />
+                  </label>
+                ))}
+                <label className="space-y-1 col-span-2">
+                  <span className="text-[10px] font-bold">Or Exact End Date / Time</span>
+                  <input
+                    type="datetime-local"
+                    value={toDatetimeLocalValue(draft.countdownEndsAt)}
+                    onChange={(e) => {
+                      const iso = e.target.value ? new Date(e.target.value).toISOString() : '';
+                      updateDraft({ countdownEndsAt: iso });
+                    }}
+                    className={inputClass}
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label className="space-y-1">
+                  <span className="text-[10px] font-bold">Clock Heading</span>
+                  <input
+                    type="text"
+                    value={draft.countdownLabel}
+                    onChange={(e) => updateDraft({ countdownLabel: e.target.value })}
+                    placeholder="OFFER ENDS IN"
+                    className={inputClass}
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] font-bold">Evergreen Rolling Hours (used only if End Date is cleared)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={720}
+                    value={draft.rollingHours}
+                    onChange={(e) =>
+                      updateDraft({
+                        rollingHours: Number(e.target.value) || 0,
+                        countdownEndsAt: '',
+                      })
+                    }
+                    className={inputClass}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Manual Banner & Modal Color Pickers (Directly Accessible!) */}
@@ -714,10 +860,10 @@ export default function PromoEditorView({
         >
           <div>
             <p className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              Advanced Features (Website Pages, Friday/Timed Schedule &amp; Countdown Clock)
+              Advanced Features (Website Pages, Friday/Timed Schedule &amp; Description)
             </p>
             <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-              Configure specific website pages, Friday/weekday schedules, active dates, countdown clock, and popup timing.
+              Configure specific website pages, Friday/weekday schedules, active dates, feature pills, and popup timing.
             </p>
           </div>
           {showAdvanced ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
@@ -905,55 +1051,6 @@ export default function PromoEditorView({
                       Add Path
                     </button>
                   </div>
-                </div>
-              )}
-            </div>
-
-            {/* Countdown Timer */}
-            <div className={`rounded-xl border p-3.5 space-y-2.5 ${
-              darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/70'
-            }`}>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
-                  <Timer className="w-4 h-4 text-cyan-500" />
-                  <span>Countdown Clock</span>
-                </span>
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-bold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(draft.showCountdown)}
-                    onChange={(e) => updateDraft({ showCountdown: e.target.checked })}
-                    className="h-3.5 w-3.5 accent-cyan-500"
-                  />
-                  <span>Show</span>
-                </label>
-              </div>
-              {draft.showCountdown && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    value={draft.countdownLabel}
-                    onChange={(e) => updateDraft({ countdownLabel: e.target.value })}
-                    placeholder="OFFER ENDS IN"
-                    className={inputClass}
-                  />
-                  <input
-                    type="datetime-local"
-                    value={toDatetimeLocalValue(draft.countdownEndsAt)}
-                    onChange={(e) =>
-                      updateDraft({ countdownEndsAt: e.target.value ? new Date(e.target.value).toISOString() : '' })
-                    }
-                    className={inputClass}
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    max={720}
-                    value={draft.rollingHours}
-                    onChange={(e) => updateDraft({ rollingHours: Number(e.target.value) || 0 })}
-                    placeholder="Rolling hours"
-                    className={inputClass}
-                  />
                 </div>
               )}
             </div>

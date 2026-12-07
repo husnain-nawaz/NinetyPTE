@@ -1,24 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Clock } from 'lucide-react';
+import { computeRemainingParts } from './promoPresets';
 
 const pad2 = (value) => String(Math.max(0, Math.min(99, value))).padStart(2, '0');
-
-function computeRemainingParts(countdownEndsAt, rollingHours, mountedAtMs) {
-  let targetMs = 0;
-  if (countdownEndsAt) {
-    const parsed = new Date(countdownEndsAt).getTime();
-    if (Number.isFinite(parsed) && parsed > 0) targetMs = parsed;
-  }
-  if (!targetMs && rollingHours > 0) {
-    targetMs = mountedAtMs + rollingHours * 3600 * 1000;
-  }
-  const diffSec = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
-  return {
-    d: Math.floor(diffSec / 86400),
-    h: Math.floor((diffSec % 86400) / 3600),
-    m: Math.floor((diffSec % 3600) / 60),
-    s: diffSec % 60,
-  };
-}
 
 function DigitPair({ value, label, compact = false }) {
   const digits = pad2(value).split('');
@@ -85,5 +69,78 @@ export default function PromoCountdownClock({
         <DigitPair value={parts.s} label="Sec" compact={compact} />
       </div>
     </div>
+  );
+}
+
+/**
+ * Live ticking Super Admin badge showing exact remaining time left until a promotion ends.
+ */
+export function PromoRemainingClockBadge({ promo, darkMode = false }) {
+  const [mountedAt] = useState(() => Date.now());
+  const endRef = promo?.countdownEndsAt || promo?.endsAt || '';
+  const rollingHours = Number(promo?.rollingHours) || 0;
+  const [parts, setParts] = useState(() =>
+    computeRemainingParts(endRef, rollingHours, mountedAt)
+  );
+
+  useEffect(() => {
+    const update = () => {
+      setParts(computeRemainingParts(endRef, rollingHours, mountedAt));
+    };
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, [endRef, rollingHours, mountedAt]);
+
+  if (!promo?.showCountdown && !endRef) {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+          darkMode ? 'border-zinc-700 text-zinc-400' : 'border-slate-200 text-slate-500'
+        }`}
+      >
+        <Clock className="w-3 h-3" />
+        <span>No expiry timer</span>
+      </span>
+    );
+  }
+
+  if (parts.expired) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-500 tabular-nums">
+        <Clock className="w-3 h-3" />
+        <span>Timer Ended (00d : 00h : 00m : 00s)</span>
+      </span>
+    );
+  }
+
+  if (!parts.hasFixedEnd && rollingHours > 0) {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+          darkMode
+            ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300'
+            : 'border-cyan-200 bg-cyan-50 text-cyan-700'
+        }`}
+      >
+        <Clock className="w-3 h-3" />
+        <span>Rolling {rollingHours}h ({pad2(parts.h)}:{pad2(parts.m)}:{pad2(parts.s)})</span>
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+        darkMode
+          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+          : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+      }`}
+    >
+      <Clock className="w-3 h-3" />
+      <span>
+        Ends in: {pad2(parts.d)}d : {pad2(parts.h)}h : {pad2(parts.m)}m : {pad2(parts.s)}s
+      </span>
+    </span>
   );
 }

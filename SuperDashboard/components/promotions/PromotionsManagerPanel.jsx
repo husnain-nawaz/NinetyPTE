@@ -16,6 +16,7 @@ import {
   FloatingPromoCard,
   PopupPromoModal,
   PROMO_CATEGORIES,
+  PromoRemainingClockBadge,
   RightRailPromoCard,
   usePromotions,
 } from '../../../frontend/src/promotions';
@@ -261,7 +262,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
                           {formatCountryLabel(promo)}
                         </span>
                         <span>Schedule: {formatScheduleLabel(promo)}</span>
-                        <span>Headline: {promo.headlinePrefix} {promo.headlineHighlight} {promo.headlineSuffix}</span>
+                        <PromoRemainingClockBadge promo={promo} darkMode={darkMode} />
                       </div>
                     </div>
                   </div>

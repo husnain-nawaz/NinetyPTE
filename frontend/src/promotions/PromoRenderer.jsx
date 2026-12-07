@@ -200,29 +200,15 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-4 lg:pr-4">
-          {promo.showCountdown && (
+        {promo.showCountdown && (
+          <div className="flex items-center lg:pr-4 shrink-0">
             <PromoCountdownClock
               label={promo.countdownLabel}
               countdownEndsAt={promo.countdownEndsAt}
               rollingHours={promo.rollingHours}
             />
-          )}
-          {promo.ctaLabel && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!isPreview) openTarget(promo.ctaUrl);
-              }}
-              style={promo.ctaBgColor ? { backgroundColor: promo.ctaBgColor, borderColor: 'transparent' } : undefined}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold text-white bg-white/15 hover:bg-white/25 border border-white/25 backdrop-blur-xs transition cursor-pointer shrink-0"
-            >
-              <span>{promo.ctaLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

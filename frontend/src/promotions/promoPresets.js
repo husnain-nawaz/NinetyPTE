@@ -887,3 +887,29 @@ export function inferClientCountryCode() {
   }
   return null;
 }
+
+export function computeRemainingParts(countdownEndsAt, rollingHours, mountedAtMs) {
+  let targetMs = 0;
+  let hasFixedEnd = false;
+  if (countdownEndsAt) {
+    const parsed = new Date(countdownEndsAt).getTime();
+    if (Number.isFinite(parsed) && parsed > 0) {
+      targetMs = parsed;
+      hasFixedEnd = true;
+    }
+  }
+  if (!hasFixedEnd && rollingHours > 0) {
+    targetMs = (mountedAtMs || 0) + rollingHours * 3600 * 1000;
+  }
+  const rawDiffMs = targetMs - Date.now();
+  const diffSec = Math.max(0, Math.floor(rawDiffMs / 1000));
+  return {
+    d: Math.floor(diffSec / 86400),
+    h: Math.floor((diffSec % 86400) / 3600),
+    m: Math.floor((diffSec % 3600) / 60),
+    s: diffSec % 60,
+    hasFixedEnd,
+    expired: hasFixedEnd && rawDiffMs <= 0,
+    hasTimer: hasFixedEnd || rollingHours > 0,
+  };
+}
