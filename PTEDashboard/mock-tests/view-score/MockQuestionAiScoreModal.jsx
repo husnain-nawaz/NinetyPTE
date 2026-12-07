@@ -230,15 +230,15 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="bg-[#2ac0cb] text-white px-5 py-3 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold">
+        <div className="bg-[#2ac0cb] text-white px-5 py-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3 shrink-0">
+          <div className="flex min-w-0 items-center gap-2 text-xs sm:text-sm font-bold">
             <Monitor className="w-4 h-4 shrink-0" />
-            <span>#{questionResult.id}</span>
+            <span className="truncate">#{questionResult.id}</span>
           </div>
 
           <div className="text-center leading-tight">
             <p id="ai-score-modal-title" className="text-sm sm:text-base font-extrabold">
-              {isScoreAnalysisHeader ? 'Score Analysis' : 'AI Score'}
+              AI Score
             </p>
             <p className="text-[10px] opacity-90">ninetypte.com</p>
           </div>
@@ -247,7 +247,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="w-6 h-6 rounded-full bg-white text-[#2ac0cb] hover:bg-slate-100 flex items-center justify-center transition cursor-pointer shrink-0"
+            className="justify-self-end w-6 h-6 rounded-full bg-white text-[#2ac0cb] hover:bg-slate-100 flex items-center justify-center transition cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5 stroke-[2.5]" />
           </button>

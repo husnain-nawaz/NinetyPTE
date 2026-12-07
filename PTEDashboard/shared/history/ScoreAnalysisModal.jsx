@@ -461,7 +461,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
   const titleId = useId();
   const [dictationTab, setDictationTab] = useState('your');
   const [showFeedbackPanel, setShowFeedbackPanel] = useState(Boolean(row.aiFeedbackComment));
-  const modalTitle = taskMeta.buttonLabel === 'Score' ? 'Score Analysis' : 'AI Score';
+  const modalTitle = 'AI Score';
   const questionMedia = row.questionMedia;
   const hasQuestion = row.questionText || row.questionAudioUrl || questionMedia?.script?.text ||
     questionMedia?.audioUrl || questionMedia?.imageUrl || questionMedia?.videoUrl;
@@ -479,10 +479,10 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex shrink-0 items-center justify-between gap-3 bg-[#38c6bd] px-5 py-3 text-white">
-          <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold">
-            <Monitor className="w-4 h-4" />
-            <span>{row.qid}</span>
+        <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 bg-[#38c6bd] px-5 py-3 text-white">
+          <div className="inline-flex min-w-0 items-center gap-2 text-xs sm:text-sm font-bold">
+            <Monitor className="w-4 h-4 shrink-0" />
+            <span className="truncate">{row.qid}</span>
           </div>
 
           <div className="text-center leading-tight">
@@ -494,7 +494,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="w-6 h-6 rounded-full bg-white text-[#38c6bd] hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+            className="justify-self-end w-6 h-6 rounded-full bg-white text-[#38c6bd] hover:bg-slate-100 flex items-center justify-center cursor-pointer"
           >
             <X className="w-3.5 h-3.5 stroke-[2.5]" />
           </button>
