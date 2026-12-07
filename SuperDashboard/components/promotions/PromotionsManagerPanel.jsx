@@ -22,6 +22,10 @@ import {
   usePromotions,
 } from '../../../frontend/src/promotions';
 import TopAnnouncementBar from '../../../frontend/src/promotions/TopAnnouncementBar';
+import {
+  ANNOUNCEMENT_BAR_STYLES,
+  normalizeAnnouncementBarStyle,
+} from '../../../backend/shared/announcementBarStyles.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
 import PromoEditorView from './PromoEditorView';
@@ -288,13 +292,13 @@ export default function PromotionsManagerPanel({ darkMode }) {
                         }`}>
                           {PLACEMENT_LABELS[promo.placement] || promo.placement}
                         </span>
-                        {!isAnnouncement && (
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            darkMode ? 'bg-indigo-500/15 text-indigo-300' : 'bg-indigo-50 text-indigo-700'
-                          }`}>
-                            {promo.festivalName || categoryLabel}
-                          </span>
-                        )}
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          darkMode ? 'bg-indigo-500/15 text-indigo-300' : 'bg-indigo-50 text-indigo-700'
+                        }`}>
+                          {isAnnouncement
+                            ? ANNOUNCEMENT_BAR_STYLES[normalizeAnnouncementBarStyle(promo.announcementStyle)]
+                            : promo.festivalName || categoryLabel}
+                        </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-zinc-400">

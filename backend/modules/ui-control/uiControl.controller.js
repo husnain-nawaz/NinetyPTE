@@ -1,4 +1,5 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { normalizeAnnouncementBarStyle } from '../../shared/announcementBarStyles.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
   findUiControlByKey,
@@ -125,6 +126,9 @@ function sanitizePromotionsPayload(config = {}) {
       festivalName: String(item.festivalName || '').trim().slice(0, 50),
       enabled: Boolean(item.enabled),
       placement: VALID_PROMO_PLACEMENTS.has(item.placement) ? item.placement : 'dashboard-banner',
+      ...(item.placement === 'top-bar' && {
+        announcementStyle: normalizeAnnouncementBarStyle(item.announcementStyle),
+      }),
       countryScope: VALID_COUNTRY_SCOPES.has(item.countryScope) ? item.countryScope : 'all',
       targetCountries: Array.isArray(item.targetCountries)
         ? [...new Set(item.targetCountries.map((c) => String(c || '').trim().toUpperCase()).filter((c) => COUNTRY_CODE_RE.test(c)))].slice(0, 40)

@@ -1,8 +1,17 @@
 import { useState } from 'react';
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft, Monitor, Save, Smartphone } from 'lucide-react';
+import {
+  ANNOUNCEMENT_BAR_STYLES,
+  normalizeAnnouncementBarStyle,
+} from '../../../backend/shared/announcementBarStyles.js';
 import { createPromoObject, toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
 import TopAnnouncementBar from '../../../frontend/src/promotions/TopAnnouncementBar';
 import PromoCountryPicker from './PromoCountryPicker';
+
+const PREVIEW_SIZES = [
+  { id: 'desktop', label: 'Desktop', Icon: Monitor },
+  { id: 'mobile', label: 'Mobile', Icon: Smartphone },
+];
 
 export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, saveError, onSave, onCancel }) {
   const [draft, setDraft] = useState(() => initialPromo || createPromoObject({
@@ -22,6 +31,8 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
     dismissible: false,
   }));
   const [validationError, setValidationError] = useState('');
+  const [previewSize, setPreviewSize] = useState('desktop');
+  const announcementStyle = normalizeAnnouncementBarStyle(draft.announcementStyle);
   const inputClass = `block w-full rounded-xl border px-3 py-2 text-sm ${
     darkMode ? 'border-zinc-700 bg-[#181c23]' : 'border-slate-200 bg-slate-50'
   }`;
@@ -55,6 +66,7 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
       ...draft,
       name,
       description,
+      announcementStyle,
       targetCountries: draft.countryScope === 'specific' ? draft.targetCountries : [],
       updatedAt: new Date().toISOString(),
     });
@@ -115,12 +127,66 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
           <span>Message</span>
           <textarea required maxLength={260} rows={2} value={draft.description} onChange={(event) => updateDraft({ description: event.target.value })} className={inputClass} />
         </label>
-        {draft.description.trim() && (
-          <div className="space-y-1">
-            <p className="text-xs font-bold">Dashboard Preview</p>
-            <div className="overflow-hidden rounded-lg"><TopAnnouncementBar promo={draft} /></div>
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-xs font-bold">Bar Style</legend>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            {Object.entries(ANNOUNCEMENT_BAR_STYLES).map(([id, label]) => (
+              <label
+                key={id}
+                className="flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-slate-200 hover:border-cyan-500 focus-within:ring-2 focus-within:ring-cyan-500 has-checked:border-cyan-500 dark:border-zinc-700 dark:has-checked:border-cyan-500"
+              >
+                <div aria-hidden="true" className="grid flex-1">
+                  <TopAnnouncementBar promo={{ announcementStyle: id, headlineHighlight: 'Notice', description: 'Sample message' }} />
+                </div>
+                <span className="flex items-center gap-2 px-3 py-2 text-xs font-bold">
+                  <input
+                    type="radio"
+                    name="announcementStyle"
+                    value={id}
+                    checked={announcementStyle === id}
+                    onChange={() => updateDraft({ announcementStyle: id })}
+                    className="accent-cyan-600"
+                  />
+                  {label}
+                </span>
+              </label>
+            ))}
           </div>
-        )}
+        </fieldset>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold">Dashboard Preview</p>
+            <div
+              role="group"
+              aria-label="Preview size"
+              className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+            >
+              {PREVIEW_SIZES.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={previewSize === id}
+                  onClick={() => setPreviewSize(id)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold aria-pressed:bg-white aria-pressed:shadow-sm dark:aria-pressed:bg-zinc-700"
+                >
+                  <Icon aria-hidden="true" className="size-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-zinc-700 dark:bg-zinc-900">
+            <div className={`mx-auto overflow-hidden rounded-lg ${previewSize === 'mobile' ? 'max-w-[375px]' : ''}`}>
+              <TopAnnouncementBar
+                promo={{
+                  announcementStyle,
+                  headlineHighlight: draft.headlineHighlight.trim(),
+                  description: draft.description.trim() || 'Your announcement message appears here.',
+                }}
+              />
+            </div>
+          </div>
+        </div>
         <label className="block max-w-xs space-y-1 text-xs font-bold">
           <span>Visibility</span>
           <select value={draft.countryScope} onChange={(event) => updateDraft({ countryScope: event.target.value })} className={inputClass}>

@@ -1,12 +1,43 @@
-import { Info } from 'lucide-react';
+import { Info, Megaphone, Tag, TriangleAlert } from 'lucide-react';
+import { normalizeAnnouncementBarStyle } from '../../../backend/shared/announcementBarStyles.js';
+
+const DESIGNS = {
+  classic: {
+    Icon: Info,
+    bar: 'bg-[#0d5488] text-white',
+    icon: 'size-4 text-cyan-200',
+    highlight: 'text-[#3ee4f0]',
+  },
+  soft: {
+    Icon: Megaphone,
+    bar: 'border-b border-sky-200 bg-sky-50 text-sky-950',
+    icon: 'size-6 rounded-full bg-sky-100 p-1 text-sky-700',
+    highlight: 'text-sky-800',
+  },
+  promotion: {
+    Icon: Tag,
+    bar: 'bg-linear-to-r from-indigo-900 via-violet-800 to-fuchsia-900 text-white',
+    icon: 'size-4 text-violet-200',
+    highlight: 'rounded-full bg-white/15 px-2 py-0.5 text-white box-decoration-clone',
+  },
+  important: {
+    Icon: TriangleAlert,
+    bar: 'border-t-2 border-amber-500 bg-amber-100 text-amber-950',
+    icon: 'size-4 text-amber-800',
+    highlight: 'text-amber-950 underline decoration-amber-500 underline-offset-2',
+  },
+};
 
 export default function TopAnnouncementBar({ promo }) {
+  const style = normalizeAnnouncementBarStyle(promo.announcementStyle);
+  const { Icon, bar, icon, highlight } = DESIGNS[style];
+
   return (
-    <div className="flex items-center justify-center gap-2 bg-[#0d5488] px-4 py-2.5 text-center text-xs font-medium text-white sm:text-[13px]">
-      <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-cyan-200" />
-      <span className="min-w-0 break-words">
+    <div className={`@container flex items-center justify-center gap-2 px-4 py-2.5 text-center text-xs font-medium ${bar}`}>
+      <Icon aria-hidden="true" className={`shrink-0 ${icon}`} />
+      <span className="min-w-0 [overflow-wrap:anywhere] @min-[640px]:text-[13px]">
         {promo.headlineHighlight && (
-          <><strong className="font-bold text-[#3ee4f0]">{promo.headlineHighlight}</strong>{' '}</>
+          <><strong className={`font-bold ${highlight}`}>{promo.headlineHighlight}</strong>{' '}</>
         )}
         {promo.description}
       </span>
