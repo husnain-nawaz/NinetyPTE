@@ -10,7 +10,7 @@ import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
-import { isMcqTask, isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
+import { isListeningMultipleChoice, isMcqTask, isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
 import SpeakingRecorderPanel from './SpeakingRecorderPanel';
@@ -105,10 +105,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const isWriteEssay = taskMeta.slug === 'write-essay';
   const isSpokenSummary = taskMeta.hasSpokenSummaryEditor;
   const isMcq = isMcqTask(taskMeta.slug);
+  const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
   const hasAttemptTimer = taskMeta.skill === 'writing' || Boolean(taskMeta.responseTimeLimitSeconds) || taskMeta.hasDropdownBlanks || isMcq || isReorder || isDragDrop;
-  const hasPassageStatus = Boolean(taskMeta.responseTimeLimitSeconds) || isReorder || isDragDrop || taskMeta.hasDropdownBlanks || isReadingChoice(taskMeta.skill, taskMeta.slug);
+  const hasPassageStatus = Boolean(taskMeta.responseTimeLimitSeconds) || isReorder || isDragDrop ||
+    taskMeta.hasDropdownBlanks || listeningMultipleChoice || isReadingChoice(taskMeta.skill, taskMeta.slug);
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
   const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
@@ -167,12 +169,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const stopRecordingRef = useRef(null);
 
   const questions = useMemo(
-    () =>
-      dbQuestions.map((q) => {
-        const override = questionsById[q.id];
-        return override ? { ...q, ...override } : q;
-      }),
-    [dbQuestions, questionsById]
+    () => dbQuestions.map(q => ({
+      ...q,
+      ...questionsById[q.id],
+      practicedCount: myScoresByQuestion[q.id]?.length || 0,
+    })),
+    [dbQuestions, questionsById, myScoresByQuestion]
   );
 
   const activeQuestion =
@@ -462,7 +464,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const handleResetPractice = () => {
     const resetMap = {};
     for (const q of dbQuestions) {
-      resetMap[q.id] = { practicedCount: 0, bookmarked: false };
+      resetMap[q.id] = { bookmarked: false };
     }
     setQuestionsById(resetMap);
     historyResetRef.current = true;
@@ -656,14 +658,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         liked: false,
       };
 
-      setQuestionsById((prev) => ({
-        ...prev,
-        [activeQuestion.id]: {
-          ...prev[activeQuestion.id],
-          practicedCount: (activeQuestion.practicedCount || 0) + 1,
-        },
-      }));
-
       setMyScoresByQuestion((prev) => ({
         ...prev,
         [activeQuestion.id]: [newAttempt, ...(prev[activeQuestion.id] || [])],
@@ -854,7 +848,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         )}
 
         <QuestionFooterControls
-          key={isSpokenSummary ? `footer:${taskKey}:${activeQuestion.id}:${attemptNumber}` : isWriteEssay ? `${taskKey}:${activeQuestion.id}` : speakingSampleKey}
+          key={isSpokenSummary || listeningMultipleChoice ? `footer:${attemptKey}` : isWriteEssay ? `${taskKey}:${activeQuestion.id}` : speakingSampleKey}
           essaySamples={isWriteEssay ? getEssaySamples(activeQuestion.modelAnswer?.sampleResponses) : undefined}
           onOpenPracticeHistory={(isSpokenSummary || isWriteEssay) && currentMyScores.length > 0 ? () => {
             setActiveBottomTab('my-score');
@@ -876,7 +870,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           }
           canShowAnswer={canShowAnswer && !isSpokenSummary && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt)) && (!isDragDrop || questionReadiness.ready)}
           answerOrder={reorderAnswerOrder}
-          script={isSpokenSummary
+          script={listeningMultipleChoice && activeQuestion.transcriptText?.trim()
+            ? { text: activeQuestion.transcriptText }
+            : isSpokenSummary
             ? resolveQuestionScript(activeQuestion, undefined, activeQuestion.transcriptText?.trim() || undefined)
             : hasSpeakingSample && !isSituation && !isDescribeImage ? resolveQuestionScript(activeQuestion) : undefined}
           answerQuestionText={isShortAnswer

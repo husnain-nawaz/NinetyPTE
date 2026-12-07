@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
-import { isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
+import { getListeningChoiceStem, isListeningMultipleChoice, isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionPassage from '../shared/QuestionPassage';
 import { formatMMSS } from '../shared/formatMMSS';
@@ -74,8 +74,9 @@ export default function TaskResponseInputs({
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
   const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
+  const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
   const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingChoice || isDragDrop;
-  const showReadingStatus = taskMeta.hasDropdownBlanks || readingChoice || isReorder || isDragDrop;
+  const showPracticeStatus = taskMeta.hasDropdownBlanks || readingChoice || listeningMultipleChoice || isReorder || isDragDrop;
   const promptId = useId();
   const responseId = useId();
   const editorRef = useRef(null);
@@ -118,8 +119,11 @@ export default function TaskResponseInputs({
     : '';
   const effectiveMcqOptions = Array.isArray(customAnswer.mcqOptions)
     ? customAnswer.mcqOptions
-    : taskMeta.mcqOptions;
+    : listeningMultipleChoice ? undefined : taskMeta.mcqOptions;
   const choiceInstruction = taskMeta.singleChoice ? 'Select the correct answer' : 'Select all correct answers';
+  const choiceStem = listeningMultipleChoice
+    ? getListeningChoiceStem(customAnswer, activeQuestion.contentSnippet) || choiceInstruction
+    : customAnswer.stem || (readingChoice ? choiceInstruction : '');
   const dragDrop = isDragDrop && isQuestionReady ? readDragDropQuestion(activeQuestion.contentSnippet || '', customAnswer) : null;
   const effectiveTypedBlanks =
     (Array.isArray(customAnswer.answers) && Array.isArray(taskMeta.typedBlanksAnswers)
@@ -170,7 +174,7 @@ export default function TaskResponseInputs({
   );
 
   return (
-    <div className={resizePassage || isReorder || isSpokenSummary ? 'space-y-3.5' : cardShellClass}>
+    <div className={resizePassage || isReorder || isSpokenSummary || listeningMultipleChoice ? 'space-y-3.5' : cardShellClass}>
       {!isQuestionReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-700/60 dark:bg-amber-950/30 px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
           <Lock className="size-4 shrink-0" />
@@ -178,8 +182,8 @@ export default function TaskResponseInputs({
         </div>
       )}
 
-      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${usesResponseEditor || readingChoice ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-      {(taskMeta.responseTimeLimitSeconds || showReadingStatus) && (
+      <fieldset disabled={!isQuestionReady} className={`min-w-0 ${usesResponseEditor || readingChoice || listeningMultipleChoice ? 'space-y-3.5' : 'space-y-5'} ${!isQuestionReady ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+      {(taskMeta.responseTimeLimitSeconds || showPracticeStatus) && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <PracticeTimer startedAtRef={startedAtRef} countdownSeconds={taskMeta.responseTimeLimitSeconds} />
@@ -192,8 +196,8 @@ export default function TaskResponseInputs({
           <div className="flex flex-wrap items-center gap-2">
             <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />
             {isSpokenSummary && activeQuestion.isNew && <span className="rounded bg-sky-100 px-2.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-200">New</span>}
-            {showReadingStatus && activeQuestion.prediction && <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-xs text-teal-700">Prediction</span>}
-            {showReadingStatus && practicedCount > 0 && <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-xs text-green-700">Practiced ({practicedCount})</span>}
+            {showPracticeStatus && activeQuestion.prediction && <span className="rounded bg-[#e3f4f6] px-2.5 py-0.5 text-xs text-teal-700">Prediction</span>}
+            {showPracticeStatus && practicedCount > 0 && <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-xs text-green-700">Practiced ({practicedCount})</span>}
           </div>
         </div>
       )}
@@ -213,7 +217,7 @@ export default function TaskResponseInputs({
           onVolumeChange={handleVolumeChange}
         />
       )}
-      {!isReorder && !isDragDrop && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
+      {!listeningMultipleChoice && !isReorder && !isDragDrop && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
@@ -245,9 +249,10 @@ export default function TaskResponseInputs({
         )
       ) : taskMeta.hasDropdownBlanks ? null : Array.isArray(effectiveMcqOptions) ? (
         <MultipleChoiceOptions
-          stem={customAnswer.stem || (readingChoice ? choiceInstruction : '')}
+          stem={choiceStem}
           options={effectiveMcqOptions}
           singleChoice={taskMeta.singleChoice}
+          twoColumns={listeningMultipleChoice}
           selected={selectedChoices}
           onChange={onChangeSelectedChoices}
           showAnswer={showAnswer}

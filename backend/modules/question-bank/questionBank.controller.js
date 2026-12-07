@@ -12,7 +12,7 @@ import {
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from './dragDropBlanks.js';
-import { isMcqTask, isReadingChoice, mcqOptionsError } from './mcqOptions.js';
+import { getListeningChoiceStem, isListeningMultipleChoice, isMcqTask, isReadingChoice, mcqOptionsError } from './mcqOptions.js';
 import { REORDER_TASK, reorderQuestionError } from './reorderParagraphs.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from './essaySamples.js';
@@ -142,9 +142,17 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     };
   }
   if (['reading', 'listening'].includes(skill) && isMcqTask(taskSlug)) {
-    const issue = mcqOptionsError(req.body.modelAnswer?.mcqOptions, taskSlug !== 'multiple-choice-multiple');
+    const listeningMultipleChoice = isListeningMultipleChoice(skill, taskSlug);
+    const issue = mcqOptionsError(req.body.modelAnswer?.mcqOptions, taskSlug !== 'multiple-choice-multiple', { requireLetterIds: listeningMultipleChoice });
     if (issue) return sendError(res, issue, 400);
-    if (isReadingChoice(skill, taskSlug) && Object.hasOwn(req.body.modelAnswer, 'stem')) {
+    if (listeningMultipleChoice) {
+      const { audioUrl, modelAnswer, promptText } = req.body;
+      const stem = getListeningChoiceStem(modelAnswer, promptText);
+      if (!stem) return sendError(res, 'Enter the question shown above the answer options.', 400);
+      if (typeof audioUrl !== 'string' || !audioUrl.trim()) return sendError(res, 'Attach the question audio.', 400);
+      req.body.audioUrl = audioUrl.trim();
+      req.body.modelAnswer = { stem, mcqOptions: modelAnswer.mcqOptions };
+    } else if (isReadingChoice(skill, taskSlug) && Object.hasOwn(req.body.modelAnswer, 'stem')) {
       const { stem } = req.body.modelAnswer;
       if (typeof stem !== 'string' || !stem.trim()) {
         return sendError(res, 'Enter the question students will answer below the passage.', 400);

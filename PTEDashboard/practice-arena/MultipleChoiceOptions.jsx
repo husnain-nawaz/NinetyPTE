@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { Check, X } from 'lucide-react';
 
-export default function MultipleChoiceOptions({ options, stem, singleChoice, selected, onChange, showAnswer }) {
+export default function MultipleChoiceOptions({ options, stem, singleChoice, twoColumns, selected, onChange, showAnswer }) {
   const groupId = useId();
   return (
     <div role="group" aria-labelledby={stem ? groupId : undefined} aria-label={stem ? undefined : 'Answer options'}
@@ -11,7 +11,7 @@ export default function MultipleChoiceOptions({ options, stem, singleChoice, sel
           {stem}
         </h2>
       )}
-      <div className="space-y-2.5 p-3 sm:p-4">
+      <div className={`grid grid-cols-1 gap-2.5 p-3 sm:p-4 ${twoColumns ? 'md:grid-cols-2' : ''}`}>
         {options.map(option => {
           const checked = selected.includes(option.id);
           const correct = showAnswer && option.correct;
@@ -35,7 +35,7 @@ export default function MultipleChoiceOptions({ options, stem, singleChoice, sel
                 }}
                 className="size-4 shrink-0 accent-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
               />
-              <span className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg border px-2.5 py-2 text-sm text-slate-800 transition group-hover:border-teal-500 sm:text-[15px] dark:text-zinc-100 ${tone}`}>
+              <span className={`flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-lg border px-2.5 py-2 text-sm text-slate-800 transition group-hover:border-teal-500 sm:text-[15px] dark:text-zinc-100 ${tone}`}>
                 <span className={`grid size-8 shrink-0 place-items-center rounded-md font-bold ${correct
                   ? 'bg-emerald-700 text-white'
                   : incorrect

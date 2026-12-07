@@ -5,7 +5,7 @@ import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voice
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from '../question-bank/dragDropBlanks.js';
-import { isMcqTask } from '../question-bank/mcqOptions.js';
+import { getListeningChoiceStem, isListeningMultipleChoice, isMcqTask, mcqOptionsError } from '../question-bank/mcqOptions.js';
 import { getReorderParagraphs, REORDER_TASK } from '../question-bank/reorderParagraphs.js';
 import { findActivePracticeQuestion } from '../question-bank/questionBank.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
@@ -166,6 +166,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const isPracticeDropdown = sourceType === 'practice' && skill === 'reading' && taskSlug === DROPDOWN_TASK;
   const isPracticeDragDrop = sourceType === 'practice' && skill === 'reading' && taskSlug === DRAG_DROP_TASK;
   const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
+  const listeningMultipleChoice = isPracticeMcq && isListeningMultipleChoice(skill, taskSlug);
   const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
   const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeEssay ||
     isPracticeDropdown || isPracticeDragDrop || isPracticeMcq || isPracticeReorder;
@@ -225,6 +226,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     error.statusCode = 422;
     throw error;
   }
+  if (listeningMultipleChoice) {
+    const issue = !question.audioUrl?.trim()
+      ? 'This question needs saved audio before it can be scored.'
+      : mcqOptionsError(modelAnswer.mcqOptions, false);
+    if (issue) throw Object.assign(new Error(issue), { statusCode: 422 });
+  }
   if (isPracticeReorder && getReorderParagraphs(modelAnswer).length < 2) {
     const error = new Error('This question needs saved paragraphs and their correct order before it can be scored.');
     error.statusCode = 422;
@@ -257,9 +264,9 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   if (!requiresAiModel(skill, taskSlug)) {
     evaluated = evaluateObjectiveAttempt({
       taskSlug,
-      promptText,
+      promptText: listeningMultipleChoice ? '' : promptText,
       transcriptText,
-      modelAnswer,
+      modelAnswer: listeningMultipleChoice ? { ...modelAnswer, stem: getListeningChoiceStem(modelAnswer, promptText) } : modelAnswer,
       dropdown,
       dragDrop,
       response,

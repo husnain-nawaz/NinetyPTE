@@ -1,6 +1,7 @@
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { dropdownQuestionError, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import { dragDropQuestionError, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
+import { isListeningMultipleChoice, mcqOptionsError } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 
 const READ_ALOUD_RETURNING_BOOK_TEXT =
@@ -1074,6 +1075,12 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   }
   const hasTranscript = Boolean(String(question.transcriptText || '').trim());
   const hasAudioFile = Boolean(String(question.audioUrl || '').trim());
+  if (isListeningMultipleChoice(taskMeta?.skill, taskMeta?.slug)) {
+    const reason = hasAudioFile
+      ? mcqOptionsError(question.modelAnswer?.mcqOptions, false)
+      : 'This question needs an audio recording in the question bank.';
+    return { ready: !reason, reason };
+  }
   const hasImageFile = Boolean(String(question.imageUrl || '').trim());
   const hasQuestionVideo = Boolean(taskMeta?.hasOptionalQuestionVisuals && String(question.videoUrl || '').trim());
   const hasStructuredModel = Boolean(

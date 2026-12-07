@@ -1,4 +1,5 @@
 import { getAuthToken, getStoredUser } from '../../../frontend/src/utils/auth';
+import { isListeningMultipleChoice } from '../../../backend/modules/question-bank/mcqOptions.js';
 
 const DEFAULT_PROFILE_VOLUME_PCT = 80;
 
@@ -166,6 +167,7 @@ const ROTATING_PROMPT_AGENT_IDS = [
  * prefers Super Admin uploaded/generated `.audioUrl`, otherwise streams via a distinct human Voice Agent.
  */
 export function resolveQuestionPromptAudioUrl(question, taskMeta) {
+  if (isListeningMultipleChoice(taskMeta?.skill, taskMeta?.slug)) return question?.audioUrl?.trim() || '';
   if (question?.audioUrl) return question.audioUrl;
   const text = String(
     question?.transcriptText || question?.contentSnippet || taskMeta?.promptText || ''
