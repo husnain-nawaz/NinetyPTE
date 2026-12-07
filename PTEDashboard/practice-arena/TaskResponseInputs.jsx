@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
+import { isListeningTypedBlanks, readTypedBlanksQuestion } from '../../backend/modules/question-bank/typedBlanks.js';
 import { getListeningChoiceStem, isListeningMultipleChoice, isReadingChoice } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionPassage from '../shared/QuestionPassage';
@@ -9,6 +10,7 @@ import AudioPromptPlayer from './AudioPromptPlayer';
 import ResizableWritingBox from './ResizableWritingBox';
 import DropdownBlankPassage from './DropdownBlankPassage';
 import DragDropBlankPassage from './DragDropBlankPassage';
+import TypedBlankPassage from './TypedBlankPassage';
 import MultipleChoiceOptions from './MultipleChoiceOptions';
 import ReorderParagraphBoards from './ReorderParagraphBoards';
 import {
@@ -94,6 +96,7 @@ export default function TaskResponseInputs({
   const usesResponseEditor = isWriting || isSpokenSummary;
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
+  const isTypedBlanks = isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
   const readingChoice = isReadingChoice(taskMeta.skill, taskMeta.slug);
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
   const resizePassage = isWriting || taskMeta.hasDropdownBlanks || readingChoice || isDragDrop;
@@ -146,6 +149,9 @@ export default function TaskResponseInputs({
     ? getListeningChoiceStem(customAnswer, activeQuestion.contentSnippet) || choiceInstruction
     : customAnswer.stem || (readingChoice ? choiceInstruction : '');
   const dragDrop = isDragDrop && isQuestionReady ? readDragDropQuestion(activeQuestion.contentSnippet || '', customAnswer) : null;
+  const typedBlanks = isTypedBlanks && isQuestionReady
+    ? readTypedBlanksQuestion(activeQuestion.contentSnippet || taskMeta.promptText || '', customAnswer)
+    : null;
   const effectiveTypedBlanks =
     (Array.isArray(customAnswer.answers) && Array.isArray(taskMeta.typedBlanksAnswers)
       ? customAnswer.answers
@@ -247,7 +253,7 @@ export default function TaskResponseInputs({
           onVolumeChange={handleVolumeChange}
         />
       )}
-      {!listeningMultipleChoice && !isReorder && !isDragDrop && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
+      {!listeningMultipleChoice && !isReorder && !isDragDrop && !isTypedBlanks && (!taskMeta.hasAudioPrompt || showAnswer) && (resizePassage ? (
         <ResizableWritingBox
           className={writingFieldClass}
           fieldId={promptId}
@@ -287,6 +293,28 @@ export default function TaskResponseInputs({
           onChange={onChangeSelectedChoices}
           showAnswer={showAnswer}
         />
+      ) : isTypedBlanks ? (
+        typedBlanks && (
+          <ResizableWritingBox
+            className={`${writingFieldClass} dark:border-teal-800 dark:bg-zinc-900 dark:text-zinc-100`}
+            fieldId={promptId}
+            label="fill in the blanks passage"
+            minHeight={120}
+            initialMaxHeight={384}
+          >
+            <div id={promptId} role="region" aria-label="Question passage" className="min-h-0 flex-auto overflow-auto px-5 py-4 focus:outline-hidden">
+              <TypedBlankPassage
+                key={JSON.stringify([typedBlanks.text, typedBlanks.answers])}
+                question={typedBlanks}
+                promptDocument={typedBlanks.text === activeQuestion.contentSnippet ? activeQuestion.promptDocument : null}
+                selections={blankSelections}
+                onChange={onChangeBlankSelections}
+                showAnswer={showAnswer}
+                darkMode={darkMode}
+              />
+            </div>
+          </ResizableWritingBox>
+        )
       ) : Array.isArray(effectiveTypedBlanks) ? (
         <div className={`${wellBoxClass} flex flex-wrap items-center gap-3 text-xs sm:text-sm`}>
           <span className={headingAccentClass}>Missing words:</span>

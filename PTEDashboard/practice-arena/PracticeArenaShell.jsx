@@ -10,6 +10,7 @@ import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
+import { getTypedBlanksReview, isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
 import { isListeningMultipleChoice, isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getCorrectParagraphIds, getParagraphLabel, getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import QuestionToolbarHeader from './QuestionToolbarHeader';
@@ -108,6 +109,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const listeningMultipleChoice = isListeningMultipleChoice(taskMeta.skill, taskMeta.slug);
   const isReorder = taskMeta.slug === REORDER_TASK;
   const isDragDrop = taskMeta.hasDragDropBlanks;
+  const isTypedBlanks = isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
   const hasAttemptTimer = taskMeta.skill !== 'speaking' || Boolean(taskMeta.responseTimeLimitSeconds);
   const hasPassageStatus = taskMeta.skill !== 'speaking';
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
@@ -635,6 +637,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         spokenSummary: scored.breakdown?.spokenSummary,
         dropdownReview: scored.breakdown?.dropdownReview,
         dragDropReview: isDragDrop ? getDragDropReview(scored.breakdown) : undefined,
+        typedBlanksReview: isTypedBlanks ? getTypedBlanksReview(scored.breakdown) : undefined,
         reorderReview: scored.breakdown?.reorderReview,
         mcqReview: scored.breakdown?.mcqReview,
         mcqDurationSeconds: scored.breakdown?.durationSeconds,
@@ -943,7 +946,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         <TranslateModal
           questionId={activeQuestion.id}
           promptText={isReorder ? currentReorderAttempt?.source.map(({ text }) => text).join('\n\n') || ''
-            : activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText}
+            : isTypedBlanks
+              ? (activeQuestion.transcriptText || (activeQuestion.contentSnippet || '').replace(/\[\[[1-9]\d*\]\]/g, '____') || taskMeta.promptText)
+              : activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText}
           onClose={() => setTranslateOpen(false)}
         />
       )}
@@ -964,7 +969,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             activeQuestion,
             ((taskMeta.skill === 'speaking' || taskMeta.hasAudioPrompt) && activeQuestion.transcriptText?.trim()
               ? activeQuestion.transcriptText
-              : '') || activeQuestion.contentSnippet || taskMeta.promptText
+              : '') ||
+              (isTypedBlanks ? (activeQuestion.contentSnippet || '').replace(/\[\[[1-9]\d*\]\]/g, '____') : activeQuestion.contentSnippet) ||
+              taskMeta.promptText
           )}
           onClose={() => setDictionaryWord(null)}
           onAddToVocabBank={(word) => {

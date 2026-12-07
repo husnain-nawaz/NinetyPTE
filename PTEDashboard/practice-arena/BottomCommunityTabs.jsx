@@ -19,6 +19,7 @@ import {
 import { getStoredUser } from '../../frontend/src/utils/auth';
 import { isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
+import { isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
@@ -124,11 +125,13 @@ function ScoreIdentity({ name, timestamp, avatar }) {
 }
 
 function formatPracticeScore(item, taskMeta) {
-  const marks = item.reorderReview || item.mcqReview || item.dragDropReview;
+  const marks = item.reorderReview || item.mcqReview || item.dragDropReview || item.typedBlanksReview;
   if (marks) return `${marks.score}/${marks.max}`;
   const blanks = item.dropdownReview?.responses;
   if (Array.isArray(blanks)) return `${blanks.filter(({ selected, answer }) => selected === answer).length}/${blanks.length}`;
-  return taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks ? 'Unavailable' : `${item.score}/90`;
+  return taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks || isListeningTypedBlanks(taskMeta.skill, taskMeta.slug)
+    ? 'Unavailable'
+    : `${item.score}/90`;
 }
 
 function ScoreButtons({ item, taskMeta, onOpen }) {
@@ -142,7 +145,7 @@ function ScoreButtons({ item, taskMeta, onOpen }) {
       <button type="button" onClick={onOpen}
         className="flex items-center gap-2 rounded-full bg-[#ed945d] py-1 pl-1 pr-3 text-sm font-semibold text-white hover:bg-[#d88149]">
         <span className="grid size-7 place-items-center rounded-full bg-white text-[#ed945d]"><Sparkles className="size-4" /></span>
-        {isMcqTask(slug) || hasDropdownBlanks || hasDragDropBlanks || slug === REORDER_TASK || item.dropdownReview ? 'Score' : 'AI Score'}
+        {isMcqTask(slug) || hasDropdownBlanks || hasDragDropBlanks || isListeningTypedBlanks(skill, slug) || slug === REORDER_TASK || item.dropdownReview ? 'Score' : 'AI Score'}
       </button>
     </div>
   );
@@ -155,7 +158,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const hasWrittenResponse = isWriting || isSpokenSummary;
   const isWrittenSummary = isWriting && taskMeta.slug === 'summarize-written-text';
   const isMcq = isMcqTask(taskMeta.slug);
-  const blankReview = scoreItem.dragDropReview || scoreItem.dropdownReview;
+  const blankReview = scoreItem.dragDropReview || scoreItem.dropdownReview || scoreItem.typedBlanksReview;
   const blankResponses = blankReview?.responses || [];
   const reorderReview = scoreItem.reorderReview;
   const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : isSpokenSummary ? 'Listening' : 'Score';
@@ -204,9 +207,17 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       }),
       ...(blankReview && {
         questionPassage: blankReview.passage,
-        scoreCards: [{ label: 'Reading', score: blankReview.score ?? blankResponses.filter(r => r.selected === r.answer).length, max: blankReview.max ?? blankResponses.length }],
+        ...(blankReview.audioUrl && { questionAudioUrl: blankReview.audioUrl }),
+        scoreCards: [{
+          label: taskMeta.skill === 'listening' ? 'Listening' : 'Reading',
+          score: blankReview.score ?? blankResponses.filter(r => r.correct ?? (r.selected === r.answer)).length,
+          max: blankReview.max ?? blankResponses.length,
+        }],
         correctList: blankResponses.map(r => r.answer),
-        userList: blankResponses.map(r => ({ word: r.selected || 'Unanswered', correct: r.selected === r.answer })),
+        userList: blankResponses.map(r => ({
+          word: r.selected || 'Unanswered',
+          correct: r.correct ?? (r.selected === r.answer),
+        })),
         timeTaken: {
           min: String(Math.floor(scoreItem.durationSeconds / 60)).padStart(2, '0'),
           sec: String(scoreItem.durationSeconds % 60).padStart(2, '0'),
@@ -355,7 +366,7 @@ export default function BottomCommunityTabs({
 }) {
   const [forumPosts, setForumPosts] = useState(INITIAL_FORUM_POSTS);
   const isSpeaking = taskMeta.skill === 'speaking';
-  const sharesAnswerScores = taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks;
+  const sharesAnswerScores = taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks || isListeningTypedBlanks(taskMeta.skill, taskMeta.slug);
   const hasSharedScores = isSpeaking || sharesAnswerScores;
   const [communityRows, setCommunityRows] = useState(hasSharedScores ? [] : COMMUNITY_SCORE_SEEDS);
   const [fetchingScores, setFetchingScores] = useState(hasSharedScores && activeTab === 'community-score');
@@ -396,7 +407,7 @@ export default function BottomCommunityTabs({
     const request = new AbortController();
     setFetchingScores(true);
     setCommunityError('');
-    fetchCommunityScores({ track, taskSlug: taskMeta.slug, questionId: activeQuestion.id }, request.signal)
+    fetchCommunityScores({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug, questionId: activeQuestion.id }, request.signal)
       .then(rows => {
         if (!request.signal.aborted) setCommunityRows(prev => {
           const replies = new Map(prev.map(row => [row.id, row.replies]));

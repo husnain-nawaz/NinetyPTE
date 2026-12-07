@@ -12,6 +12,12 @@ import {
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from './dragDropBlanks.js';
+import {
+  buildTypedBlanksTranscript,
+  isListeningTypedBlanks,
+  readTypedBlanksQuestion,
+  typedBlanksQuestionError,
+} from './typedBlanks.js';
 import { getListeningChoiceStem, isListeningMultipleChoice, isMcqTask, isReadingChoice, mcqOptionsError } from './mcqOptions.js';
 import { REORDER_TASK, reorderQuestionError } from './reorderParagraphs.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
@@ -190,6 +196,29 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
       req.body.promptDocument = text === passage ? doc : null;
       req.body.modelAnswer = { dropdownBlanks: blanks, answers: blanks.map(blank => blank.answer) };
     }
+  }
+  if (isListeningTypedBlanks(skill, taskSlug)) {
+    const doc = normalizePassageDocument(req.body.promptDocument);
+    if (req.body.promptDocument != null && !doc) return sendError(res, 'Invalid passage formatting.', 400);
+    const passage = doc ? passagePlainText(doc) : String(req.body.promptText || '');
+    if (!passage.trim()) return sendError(res, 'Enter the passage with blanks.', 400);
+    const typed = readTypedBlanksQuestion(passage, req.body.modelAnswer);
+    const issue = typedBlanksQuestionError(typed);
+    if (issue) return sendError(res, issue, 400);
+    if (typeof req.body.audioUrl !== 'string' || !req.body.audioUrl.trim()) {
+      return sendError(res, 'Attach the question audio.', 400);
+    }
+    const voiceAgent = req.body.modelAnswer?.voiceAgent;
+    req.body.audioUrl = req.body.audioUrl.trim();
+    req.body.promptText = typed.text;
+    req.body.promptDocument = typed.text === passage ? doc : null;
+    req.body.transcriptText = String(req.body.transcriptText || '').trim() ||
+      buildTypedBlanksTranscript(typed.text, typed.answers);
+    req.body.modelAnswer = {
+      ...(voiceAgent ? { voiceAgent } : {}),
+      answers: typed.answers,
+      typedBlanksAnswers: typed.answers,
+    };
   }
   const samples = req.body.modelAnswer?.sampleResponses;
   if (skill === 'writing' && taskSlug === 'write-essay' && samples !== undefined) {

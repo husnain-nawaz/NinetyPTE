@@ -21,13 +21,13 @@ export const getUserEvaluations = asyncHandler(async (req, res) => {
 });
 
 export const getCommunityScores = asyncHandler(async (req, res) => {
-  const { track, taskSlug, questionId } = req.query;
+  const { track, taskSlug, questionId, skill } = req.query;
   if (!['academic', 'core'].includes(track) || typeof taskSlug !== 'string' || !taskSlug ||
       typeof questionId !== 'string' || !questionId) {
     return sendError(res, 'A track, task and question are required.', 400);
   }
   await ensureAiEvaluationTables();
-  return sendSuccess(res, await listCommunityScores(track, taskSlug, questionId));
+  return sendSuccess(res, await listCommunityScores(track, taskSlug, questionId, skill));
 });
 
 export const updateCommunityScoreSharing = asyncHandler(async (req, res) => {

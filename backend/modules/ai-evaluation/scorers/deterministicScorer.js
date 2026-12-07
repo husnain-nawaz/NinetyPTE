@@ -104,7 +104,7 @@ export function precheckWritingAttempt({ responseText = '', taskSlug }) {
 /**
  * Evaluates objective Reading & Listening tasks locally at zero API cost.
  */
-export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcriptText = '', modelAnswer = {}, dropdown, dragDrop, response = {} }) {
+export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcriptText = '', modelAnswer = {}, dropdown, dragDrop, typedBlanks, response = {} }) {
   if (taskSlug === 'write-from-dictation') {
     const referenceRaw = transcriptText || modelAnswer?.referenceSentence || promptText || '';
     const refWords = referenceRaw.split(/\s+/).map(normalizeWord).filter(Boolean);
@@ -235,6 +235,35 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
         correct, total,
         durationSeconds: Number.isFinite(response.durationSeconds) ? Math.max(0, Math.round(response.durationSeconds)) : 0,
         dropdownReview: { passage: dropdown.text.replace(/\[\[[1-9]\d*\]\]/g, '____'), responses },
+      },
+    });
+  }
+
+  if (typedBlanks) {
+    const chosen = response.blankSelections || {};
+    const responses = typedBlanks.answers.map((answer, index) => {
+      const selected = typeof chosen[index] === 'string' ? chosen[index].trim() : '';
+      return {
+        answer,
+        selected,
+        correct: normalizeWord(selected) === normalizeWord(answer),
+      };
+    });
+    const correct = responses.filter((entry) => entry.correct).length;
+    const total = responses.length;
+    return buildResult({
+      overallScore: ratioToPteScore(correct, total),
+      feedbackSummary: `Matched ${correct} of ${total} blank(s).`,
+      breakdown: {
+        correct,
+        total,
+        durationSeconds: Number.isFinite(response.durationSeconds) ? Math.max(0, Math.round(response.durationSeconds)) : 0,
+        typedBlanksReview: {
+          passage: typedBlanks.text.replace(/\[\[[1-9]\d*\]\]/g, '____'),
+          responses,
+          score: correct,
+          max: total,
+        },
       },
     });
   }

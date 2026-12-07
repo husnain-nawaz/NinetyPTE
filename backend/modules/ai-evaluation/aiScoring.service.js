@@ -5,6 +5,11 @@ import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voice
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from '../question-bank/dragDropBlanks.js';
+import {
+  isListeningTypedBlanks,
+  readTypedBlanksQuestion,
+  typedBlanksQuestionError,
+} from '../question-bank/typedBlanks.js';
 import { getListeningChoiceStem, isListeningMultipleChoice, isMcqTask, mcqOptionsError } from '../question-bank/mcqOptions.js';
 import { getReorderParagraphs, REORDER_TASK } from '../question-bank/reorderParagraphs.js';
 import { findActivePracticeQuestion } from '../question-bank/questionBank.model.js';
@@ -165,11 +170,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const isPracticeSpeaking = sourceType === 'practice' && skill === 'speaking';
   const isPracticeDropdown = sourceType === 'practice' && skill === 'reading' && taskSlug === DROPDOWN_TASK;
   const isPracticeDragDrop = sourceType === 'practice' && skill === 'reading' && taskSlug === DRAG_DROP_TASK;
+  const isPracticeTypedBlanks = sourceType === 'practice' && isListeningTypedBlanks(skill, taskSlug);
   const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
   const listeningMultipleChoice = isPracticeMcq && isListeningMultipleChoice(skill, taskSlug);
   const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
   const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeEssay ||
-    isPracticeDropdown || isPracticeDragDrop || isPracticeMcq || isPracticeReorder;
+    isPracticeDropdown || isPracticeDragDrop || isPracticeTypedBlanks || isPracticeMcq || isPracticeReorder;
   const question = usesQuestionBank
     ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
     : null;
@@ -211,6 +217,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     error.statusCode = 422;
     throw error;
   }
+  const typedBlanks = isPracticeTypedBlanks ? readTypedBlanksQuestion(question.promptText || '', question.modelAnswer) : null;
+  if (typedBlanks && (!question.audioUrl?.trim() || typedBlanksQuestionError(typedBlanks))) {
+    const error = new Error('This question needs saved audio, passage blanks, and correct answers before it can be scored.');
+    error.statusCode = 422;
+    throw error;
+  }
   const promptText = dropdown?.text ?? (isPracticeEssay ? getEssayQuestionText(question)
     : isPracticeMcq ? question.promptText || '' : isPracticeSpeaking || isPracticeSpokenSummary ? '' : String(body.promptText || ''));
   if (isPracticeEssay && !promptText) {
@@ -220,7 +232,9 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   }
   const supplementalTranscript = isDiscussionSummary && savedTranscript !== referencePassage ? savedTranscript : '';
   const transcriptText = question ? spokenSummaryTranscript || supplementalTranscript : String(body.transcriptText || '');
-  const modelAnswer = isPracticeMcq || isPracticeReorder ? question.modelAnswer || {} : question?.modelAnswer || body.modelAnswer || {};
+  const modelAnswer = isPracticeMcq || isPracticeReorder || isPracticeTypedBlanks
+    ? question.modelAnswer || {}
+    : question?.modelAnswer || body.modelAnswer || {};
   if (isPracticeMcq && (!Array.isArray(modelAnswer.mcqOptions) || !modelAnswer.mcqOptions.some(option => option?.correct))) {
     const error = new Error('This question needs a saved correct option before it can be scored.');
     error.statusCode = 422;
@@ -269,10 +283,14 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       modelAnswer: listeningMultipleChoice ? { ...modelAnswer, stem: getListeningChoiceStem(modelAnswer, promptText) } : modelAnswer,
       dropdown,
       dragDrop,
+      typedBlanks,
       response,
     });
     if (isPracticeMcq && skill === 'listening') {
       evaluated.breakdown.mcqReview.audioUrl = question.audioUrl || '';
+    }
+    if (evaluated?.breakdown?.typedBlanksReview) {
+      evaluated.breakdown.typedBlanksReview.audioUrl = question.audioUrl || '';
     }
   } else {
     // 1. Pre-check empty/silent/too-short attempts for $0 before spending API quota
