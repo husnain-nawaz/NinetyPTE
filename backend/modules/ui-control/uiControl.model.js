@@ -3,6 +3,11 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
+const DEFAULT_SITE_PROMOTIONS_CONFIG = {
+  promotions: [],
+  updatedAt: null,
+};
+
 const DEFAULT_SITE_THEME_CONFIG = {
   activeThemeId: 'ocean-cyan',
   appearanceMode: 'user-light',
@@ -49,6 +54,13 @@ export async function ensureUiControlsTable() {
       'Website Theme & Dark Mode Configuration',
       1,
       serializeJsonParam(DEFAULT_SITE_THEME_CONFIG),
+    ],
+    [
+      'site_promotions',
+      'promotions',
+      'Website Promotional Banners & Popup Modals',
+      1,
+      serializeJsonParam(DEFAULT_SITE_PROMOTIONS_CONFIG),
     ],
     [
       'mock_tests_module',
@@ -129,15 +141,18 @@ export async function findUiControlByKey(controlKey) {
     .where('control_key = :controlKey', scalarFields({ controlKey }))
     .limit(1)
     .getRawMany();
-  if (!rows[0] && controlKey === 'site_theme') {
+  if (!rows[0] && (controlKey === 'site_theme' || controlKey === 'site_promotions')) {
+    const isTheme = controlKey === 'site_theme';
     await upsertUiControl({
-      controlKey: 'site_theme',
-      featureGroup: 'theme',
-      label: 'Website Theme & Dark Mode Configuration',
+      controlKey,
+      featureGroup: isTheme ? 'theme' : 'promotions',
+      label: isTheme
+        ? 'Website Theme & Dark Mode Configuration'
+        : 'Website Promotional Banners & Popup Modals',
       isEnabled: true,
-      config: DEFAULT_SITE_THEME_CONFIG,
+      config: isTheme ? DEFAULT_SITE_THEME_CONFIG : DEFAULT_SITE_PROMOTIONS_CONFIG,
     });
-    return findUiControlByKey('site_theme');
+    return findUiControlByKey(controlKey);
   }
   return normalizeControlRow(rows[0]);
 }

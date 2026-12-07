@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fetchSitePromotions, saveSitePromotions } from './promoApi';
+import { PromotionsContext } from './promoContext';
+import {
+  createDefaultSitePromotionsConfig,
+  normalizePromotionsConfig,
+} from './promoPresets';
+
+const PROMO_CACHE_KEY = 'ninetypte_site_promotions_v1';
+const DISMISS_SESSION_KEY = 'ninetypte_promo_dismissed_session_v1';
+const DISMISS_LOCAL_KEY = 'ninetypte_promo_dismissed_local_v1';
+
+function readCachedPromotions() {
+  try {
+    const raw = localStorage.getItem(PROMO_CACHE_KEY);
+    return raw ? normalizePromotionsConfig(JSON.parse(raw)) : createDefaultSitePromotionsConfig();
+  } catch {
+    return createDefaultSitePromotionsConfig();
+  }
+}
+
+function writeCachedPromotions(config) {
+  try {
+    localStorage.setItem(PROMO_CACHE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage quota failures
+  }
+}
+
+function readDismissMap(storage) {
+  try {
+    const raw = storage.getItem(storage === window.localStorage ? DISMISS_LOCAL_KEY : DISMISS_SESSION_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function loadInitialDismissals() {
+  if (typeof window === 'undefined') return {};
+  return {
+    ...readDismissMap(window.localStorage),
+    ...readDismissMap(window.sessionStorage),
+  };
+}
+
+/**
+ * Loads, caches, synchronizes, and saves promotional banners & popup modals stored in MySQL.
+ */
+export default function PromotionsProvider({ children }) {
+  const [promotionsConfig, setPromotionsConfig] = useState(readCachedPromotions);
+  const [promotionsSaving, setPromotionsSaving] = useState(false);
+  const [dismissedIds, setDismissedIds] = useState(loadInitialDismissals);
+  const lastFetchedAtRef = useRef(0);
+
+  const refreshWebsitePromotions = useCallback(async ({ signal, force = false } = {}) => {
+    const now = Date.now();
+    if (!force && now - lastFetchedAtRef.current < 10000) return;
+    lastFetchedAtRef.current = now;
+    try {
+      const serverConfig = await fetchSitePromotions({ signal });
+      if (signal?.aborted) return;
+      setPromotionsConfig(serverConfig);
+      writeCachedPromotions(serverConfig);
+    } catch {
+      // Keep cached promotions cleanly
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchSitePromotions({ signal: controller.signal })
+      .then((serverConfig) => {
+        if (controller.signal.aborted) return;
+        lastFetchedAtRef.current = Date.now();
+        setPromotionsConfig(serverConfig);
+        writeCachedPromotions(serverConfig);
+      })
+      .catch(() => {});
+
+    const onVisible = () => {
+      if (!document.visibilityState || document.visibilityState === 'visible') {
+        refreshWebsitePromotions();
+      }
+    };
+    const onStorage = (event) => {
+      if (event.key === PROMO_CACHE_KEY && event.newValue) {
+        try {
+          setPromotionsConfig(normalizePromotionsConfig(JSON.parse(event.newValue)));
+        } catch {
+          // Ignore malformed storage payload
+        }
+      }
+    };
+
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [refreshWebsitePromotions]);
+
+  const dismissPromotion = useCallback((promo) => {
+    if (!promo?.id) return;
+    const stamp = promo.updatedAt || 'v1';
+    const key = `${promo.id}:${stamp}`;
+
+    setDismissedIds((prev) => ({ ...prev, [key]: true }));
+    try {
+      if (promo.frequency === 'once-until-updated') {
+        const nextLocal = { ...readDismissMap(window.localStorage), [key]: true };
+        window.localStorage.setItem(DISMISS_LOCAL_KEY, JSON.stringify(nextLocal));
+      } else {
+        const nextSession = { ...readDismissMap(window.sessionStorage), [key]: true };
+        window.sessionStorage.setItem(DISMISS_SESSION_KEY, JSON.stringify(nextSession));
+      }
+    } catch {
+      // Memory dismissal still hides during active visit
+    }
+  }, []);
+
+  const saveWebsitePromotions = useCallback(async (nextConfig) => {
+    setPromotionsSaving(true);
+    try {
+      const saved = await saveSitePromotions(nextConfig);
+      lastFetchedAtRef.current = Date.now();
+      setPromotionsConfig(saved);
+      writeCachedPromotions(saved);
+      return saved;
+    } finally {
+      setPromotionsSaving(false);
+    }
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      promotionsConfig,
+      promotions: promotionsConfig.promotions || [],
+      promotionsSaving,
+      dismissedIds,
+      dismissPromotion,
+      saveWebsitePromotions,
+      refreshWebsitePromotions,
+    }),
+    [
+      promotionsConfig,
+      promotionsSaving,
+      dismissedIds,
+      dismissPromotion,
+      saveWebsitePromotions,
+      refreshWebsitePromotions,
+    ]
+  );
+
+  return (
+    <PromotionsContext.Provider value={value}>
+      {children}
+    </PromotionsContext.Provider>
+  );
+}

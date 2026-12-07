@@ -66,6 +66,77 @@ function sanitizeSiteThemePayload(config = {}) {
   };
 }
 
+const VALID_PROMO_PLACEMENTS = new Set(['dashboard-banner', 'right-rail-card', 'popup-modal', 'floating-card']);
+const VALID_TARGET_SCOPES = new Set(['all', 'dashboard', 'landing', 'practice', 'custom']);
+const VALID_AUDIENCES = new Set(['all', 'logged-in', 'guests']);
+const VALID_IMAGE_MODES = new Set(['none', 'gift-art', 'side-image', 'top-cover', 'full-banner-image']);
+const VALID_FREQUENCIES = new Set(['always-per-load', 'once-per-session', 'once-until-updated']);
+
+function sanitizePromoUrl(value, allowEmpty = true) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim().slice(0, 500);
+  if (!trimmed) return allowEmpty ? '' : '/';
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.href;
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function sanitizePromotionsPayload(config = {}) {
+  const list = Array.isArray(config.promotions) ? config.promotions : [];
+  const promotions = list
+    .filter((item) => item && typeof item === 'object')
+    .slice(0, 40)
+    .map((item, idx) => ({
+      id: typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 64) : `promo-${idx + 1}`,
+      name: String(item.name || 'Promotional Offer').trim().slice(0, 80),
+      enabled: Boolean(item.enabled),
+      placement: VALID_PROMO_PLACEMENTS.has(item.placement) ? item.placement : 'dashboard-banner',
+      targetScope: VALID_TARGET_SCOPES.has(item.targetScope) ? item.targetScope : 'dashboard',
+      targetPaths: Array.isArray(item.targetPaths)
+        ? item.targetPaths.map((p) => String(p || '').trim().slice(0, 120)).filter((p) => p.startsWith('/')).slice(0, 20)
+        : [],
+      audience: VALID_AUDIENCES.has(item.audience) ? item.audience : 'all',
+      eyebrow: String(item.eyebrow || '').trim().slice(0, 90),
+      headlinePrefix: String(item.headlinePrefix || '').trim().slice(0, 50),
+      headlineHighlight: String(item.headlineHighlight || '').trim().slice(0, 60),
+      headlineSuffix: String(item.headlineSuffix || '').trim().slice(0, 60),
+      description: String(item.description || '').trim().slice(0, 260),
+      features: Array.isArray(item.features)
+        ? item.features.map((f) => String(f || '').trim().slice(0, 40)).filter(Boolean).slice(0, 6)
+        : [],
+      ctaLabel: String(item.ctaLabel || '').trim().slice(0, 40),
+      ctaUrl: sanitizePromoUrl(item.ctaUrl, true),
+      showCountdown: Boolean(item.showCountdown),
+      countdownLabel: String(item.countdownLabel || 'OFFER ENDS IN').trim().slice(0, 40),
+      countdownEndsAt: typeof item.countdownEndsAt === 'string' ? item.countdownEndsAt.trim().slice(0, 40) : '',
+      rollingHours: Math.max(0, Math.min(8760, Number(item.rollingHours) || 0)),
+      imageMode: VALID_IMAGE_MODES.has(item.imageMode) ? item.imageMode : 'gift-art',
+      imageUrl: sanitizePromoUrl(item.imageUrl, true),
+      imageAlt: String(item.imageAlt || '').trim().slice(0, 100),
+      gradientPreset: typeof item.gradientPreset === 'string' ? item.gradientPreset.trim().slice(0, 40) : 'ocean-offer',
+      bgFrom: HEX_RE.test(String(item.bgFrom || '').trim()) ? item.bgFrom.trim().toLowerCase() : '#04234d',
+      bgVia: HEX_RE.test(String(item.bgVia || '').trim()) ? item.bgVia.trim().toLowerCase() : '#063d6e',
+      bgTo: HEX_RE.test(String(item.bgTo || '').trim()) ? item.bgTo.trim().toLowerCase() : '#0b6880',
+      highlightColor: HEX_RE.test(String(item.highlightColor || '').trim()) ? item.highlightColor.trim().toLowerCase() : '#d946ef',
+      eyebrowColor: HEX_RE.test(String(item.eyebrowColor || '').trim()) ? item.eyebrowColor.trim().toLowerCase() : '#22d3ee',
+      delaySeconds: Math.max(0, Math.min(60, Number(item.delaySeconds) || 0)),
+      frequency: VALID_FREQUENCIES.has(item.frequency) ? item.frequency : 'always-per-load',
+      dismissible: item.dismissible !== undefined ? Boolean(item.dismissible) : true,
+      priority: Number.isFinite(Number(item.priority)) ? Number(item.priority) : idx + 1,
+      updatedAt: typeof item.updatedAt === 'string' && item.updatedAt.trim() ? item.updatedAt : new Date().toISOString(),
+    }));
+
+  return {
+    promotions,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 /**
  * PUT /api/ui-control/:controlKey — creates or updates a real-time UI control row.
  */
@@ -74,10 +145,19 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
   const rawConfig = config && typeof config === 'object' ? config : {};
   const sanitizedConfig = req.params.controlKey === 'site_theme'
     ? sanitizeSiteThemePayload(rawConfig)
-    : rawConfig;
+    : req.params.controlKey === 'site_promotions'
+      ? sanitizePromotionsPayload(rawConfig)
+      : rawConfig;
+  const resolvedGroup = featureGroup || (
+    req.params.controlKey === 'site_theme'
+      ? 'theme'
+      : req.params.controlKey === 'site_promotions'
+        ? 'promotions'
+        : 'general'
+  );
   const updated = await upsertUiControl({
     controlKey: req.params.controlKey,
-    featureGroup: featureGroup || (req.params.controlKey === 'site_theme' ? 'theme' : 'general'),
+    featureGroup: resolvedGroup,
     label: label || req.params.controlKey,
     isEnabled: isEnabled !== undefined ? Boolean(isEnabled) : true,
     config: sanitizedConfig,

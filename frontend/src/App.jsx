@@ -47,6 +47,7 @@ import ContactPage from './pages/ContactPage';
 import AuthPage from './pages/AuthPage';
 import DisclaimerPage from './pages/DisclaimerPage';
 import { ThemeProvider } from './theme';
+import { DashboardPromoSlot, PromoOverlayRenderer, PromotionsProvider } from './promotions';
 import {
   PTEDashboard,
   PortalProvider,
@@ -142,6 +143,12 @@ function AppContent() {
       
       {/* Top Navbar (hidden on dedicated auth and minimal legal pages) */}
       {!hideChrome && <Navbar />}
+
+      {!hideChrome && (
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-8 pt-4 empty:hidden">
+          <DashboardPromoSlot placement="dashboard-banner" />
+        </div>
+      )}
 
       {/* Dynamic Route View */}
       <main className="flex-1">
@@ -1005,6 +1012,9 @@ function AppContent() {
       {/* Floating WhatsApp and Scroll-to-Top Widgets (hidden on dedicated auth and minimal legal pages) */}
       {!hideChrome && <FloatingWidgets />}
 
+      {/* Targeted Promotional Popup Modals & Floating Cards */}
+      <PromoOverlayRenderer />
+
     </div>
   );
 }
@@ -1017,11 +1027,13 @@ export default function App() {
   return (
     <BrowserRouter>
       <ThemeProvider>
-        <PortalProvider>
-          {/* Scroll smoothly to top on every route navigation */}
-          <ScrollToTop />
-          <AppContent />
-        </PortalProvider>
+        <PromotionsProvider>
+          <PortalProvider>
+            {/* Scroll smoothly to top on every route navigation */}
+            <ScrollToTop />
+            <AppContent />
+          </PortalProvider>
+        </PromotionsProvider>
       </ThemeProvider>
     </BrowserRouter>
   );

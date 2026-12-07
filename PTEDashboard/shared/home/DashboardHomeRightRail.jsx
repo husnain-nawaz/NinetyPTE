@@ -15,6 +15,7 @@ import {
   Trophy,
   UserPlus,
 } from 'lucide-react';
+import { DashboardPromoSlot } from '../../../frontend/src/promotions';
 
 const pad2 = (num) => String(num).padStart(2, '0');
 
@@ -147,6 +148,9 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
 
   return (
     <aside className="space-y-5">
+      {/* Admin-managed Right Rail Promo Cards */}
+      <DashboardPromoSlot placement="right-rail-card" />
+
       {/* 1. Featured Strategy Video Card */}
       <button
         type="button"

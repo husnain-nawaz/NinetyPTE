@@ -22,6 +22,7 @@ import {
   Video,
 } from 'lucide-react';
 import { usePortal } from '../portalContext';
+import { DashboardPromoSlot } from '../../../frontend/src/promotions';
 
 const SKILL_ICON = {
   Speaking: Mic,
@@ -160,6 +161,9 @@ export default function DashboardHomeMain({
 
   return (
     <div className="space-y-5">
+      {/* Admin-managed Promotional Offer Banners */}
+      <DashboardPromoSlot placement="dashboard-banner" />
+
       {/* 1. Pill Switcher + Search Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="inline-flex rounded-full border border-slate-200 bg-white p-1 shadow-2xs self-start">

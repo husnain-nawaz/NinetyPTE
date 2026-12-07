@@ -7,6 +7,7 @@ import {
   Headphones,
   LayoutDashboard,
   Library,
+  Megaphone,
   Mic,
   Palette,
   PanelLeftClose,
@@ -41,6 +42,7 @@ export default function SuperAdminSidebar({
   onSelectUsers,
   onSelectAiScoring,
   onSelectLibrary,
+  onSelectPromotions,
   onSelectTheme,
   onSelectTask,
 }) {
@@ -72,6 +74,7 @@ export default function SuperAdminSidebar({
     { view: 'users', label: 'Users', Icon: Users, select: onSelectUsers },
     { view: 'library', label: 'Library', Icon: Library, select: onSelectLibrary },
     { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu, select: onSelectAiScoring },
+    { view: 'promotions', label: 'Promotions', Icon: Megaphone, select: onSelectPromotions },
     { view: 'theme', label: 'Theme', Icon: Palette, select: onSelectTheme },
   ];
 
