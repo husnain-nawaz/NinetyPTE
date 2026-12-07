@@ -448,11 +448,12 @@ export default function TaskResponseInputs({
                     return (
                       <span key={`${idx}-${token}`}>
                         {wIdx > 0 && ' '}
+                        {prefix}
                         <button
                           type="button"
                           aria-pressed={isSelected}
                           onClick={() => toggleWord(idx)}
-                          className={`inline rounded px-1 py-0.5 transition cursor-pointer ${
+                          className={`inline-block rounded px-1 py-0.5 leading-tight transition cursor-pointer ${
                             isSelected
                               ? 'bg-[#1db3a8] text-white'
                               : darkMode
@@ -460,8 +461,9 @@ export default function TaskResponseInputs({
                                 : 'hover:bg-cyan-50 hover:text-[#0c4a7e]'
                           }`}
                         >
-                          {token}
+                          {cleanWord || token}
                         </button>
+                        {suffix}
                       </span>
                     );
                   })}
