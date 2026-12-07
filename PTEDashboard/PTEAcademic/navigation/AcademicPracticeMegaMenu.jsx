@@ -8,6 +8,7 @@ const ACADEMIC_STUDY_TOOLS = [
   { label: 'Vocab Bank', to: '/v1/vocab-bank' },
   { label: 'Strategy Videos', to: '/v1/youtube-videos/1' },
   { label: 'Practice History', to: '/v1/practice-history' },
+  { label: 'Score Feedback', to: '/v1/score-feedback' },
   { label: 'Question Weightage', to: '/v1/question-weightage' },
 ];
 

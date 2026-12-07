@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowUp, ClipboardCheck } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ClipboardCheck, Target } from 'lucide-react';
 import { getStoredUser } from '../../../frontend/src/utils/auth';
 import PTEDashboardHeader from '../../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../../shared/PTEDashboardTealFooter';
@@ -176,17 +176,34 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
             </h1>
           </div>
 
-          <Link
-            to={dataset.routes.scores}
-            className={`inline-flex items-center gap-1.5 text-xs font-semibold transition ${
-              darkMode
-                ? 'text-zinc-300 hover:text-[#3dc8c1]'
-                : 'text-[#0b4a7b] hover:text-[#1ea7a1]'
-            }`}
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Scores</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-4">
+            {!isSingleModuleReport && (
+              <Link
+                to={isCoreMode ? '/v1/core/score-feedback' : '/v1/score-feedback'}
+                state={{ scoreFeedbackMock: {
+                  completedAt: attempt.completedAt,
+                  listening: attempt.listening,
+                  reading: attempt.reading,
+                  speaking: attempt.speaking,
+                  writing: attempt.writing,
+                } }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b4a7b] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#14345c]"
+              >
+                <Target className="size-4" aria-hidden="true" /> Score Feedback
+              </Link>
+            )}
+            <Link
+              to={dataset.routes.scores}
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold transition ${
+                darkMode
+                  ? 'text-zinc-300 hover:text-[#3dc8c1]'
+                  : 'text-[#0b4a7b] hover:text-[#1ea7a1]'
+              }`}
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Scores</span>
+            </Link>
+          </div>
         </div>
 
         <ScoreReportSummaryCard

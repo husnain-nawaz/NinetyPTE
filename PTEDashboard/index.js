@@ -9,6 +9,7 @@ export { PracticeArenaShell } from './practice-arena';
 export { default as PortalProfilePage } from './shared/profile/PortalProfilePage';
 export { default as PortalBuySubscriptionPage } from './shared/subscription/PortalBuySubscriptionPage';
 export { default as PortalHelpDeskPage } from './shared/contact/PortalHelpDeskPage';
+export { default as PortalScoreFeedbackPage } from './shared/score-feedback/PortalScoreFeedbackPage';
 export { SectionPracticeHistoryPage as PortalSectionPracticeHistoryPage } from './shared/history';
 export {
   PortalMockAiFeedbackPage,

@@ -73,6 +73,7 @@ import {
   PortalMockAnalyticsPage,
   PortalMockResultPage,
   PortalMockTestsPage,
+  PortalScoreFeedbackPage,
   PortalScoreHistoryPage,
   PortalSectionPracticeHistoryPage,
   CyanBarsLoader,
@@ -131,6 +132,7 @@ function AppContent() {
     location.pathname.includes('buy/subscription') ||
     location.pathname.startsWith('/v1/contact') ||
     location.pathname.startsWith('/v1/help-desk') ||
+    location.pathname.startsWith('/v1/score-feedback') ||
     location.pathname.startsWith('/v1/mock-test') ||
     location.pathname.startsWith('/v1/practice') ||
     location.pathname.startsWith('/v1/search') ||
@@ -669,6 +671,22 @@ function AppContent() {
             element={
               <ProtectedRoute>
                 <PortalHelpDeskPage syncCoreMode />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/v1/score-feedback"
+            element={
+              <ProtectedRoute>
+                <PortalScoreFeedbackPage track="academic" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/v1/core/score-feedback"
+            element={
+              <ProtectedRoute>
+                <PortalScoreFeedbackPage track="core" />
               </ProtectedRoute>
             }
           />

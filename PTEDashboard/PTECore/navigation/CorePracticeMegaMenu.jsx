@@ -8,6 +8,7 @@ const CORE_STUDY_TOOLS = [
   { label: 'Vocab Bank', to: '/v1/core/vocab-bank' },
   { label: 'Strategy Videos', to: '/v1/core/youtube-videos' },
   { label: 'Practice History', to: '/v1/core/practice-history' },
+  { label: 'Score Feedback', to: '/v1/core/score-feedback' },
   { label: 'Exam Pattern', to: '/v1/core/exam-pattern' },
 ];
 
