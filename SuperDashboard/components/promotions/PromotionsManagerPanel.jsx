@@ -251,7 +251,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                           darkMode ? 'bg-indigo-500/15 text-indigo-300' : 'bg-indigo-50 text-indigo-700'
                         }`}>
-                          {categoryLabel}
+                          {promo.festivalName || categoryLabel}
                         </span>
                       </div>
 

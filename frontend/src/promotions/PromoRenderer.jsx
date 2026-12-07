@@ -140,7 +140,7 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
                     if (!isPreview) openTarget(promo.ctaUrl);
                   }}
                   className="px-4 py-2 rounded-xl text-xs font-extrabold text-white shadow cursor-pointer"
-                  style={{ backgroundColor: promo.highlightColor || '#d946ef' }}
+                  style={{ backgroundColor: promo.ctaBgColor || promo.highlightColor || '#d946ef' }}
                 >
                   {promo.ctaLabel}
                 </button>
@@ -215,6 +215,7 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
                 e.stopPropagation();
                 if (!isPreview) openTarget(promo.ctaUrl);
               }}
+              style={promo.ctaBgColor ? { backgroundColor: promo.ctaBgColor, borderColor: 'transparent' } : undefined}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold text-white bg-white/15 hover:bg-white/25 border border-white/25 backdrop-blur-xs transition cursor-pointer shrink-0"
             >
               <span>{promo.ctaLabel}</span>
@@ -278,7 +279,10 @@ export function RightRailPromoCard({ promo, onDismiss, isPreview = false }) {
         {promo.description && <p className="text-xs text-white/80">{promo.description}</p>}
         {promo.ctaLabel && (
           <div className="pt-1">
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 hover:bg-rose-500 px-4 py-1.5 text-xs font-extrabold text-white shadow">
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-rose-600 hover:bg-rose-500 px-4 py-1.5 text-xs font-extrabold text-white shadow"
+              style={promo.ctaBgColor ? { backgroundColor: promo.ctaBgColor } : undefined}
+            >
               {promo.ctaLabel}
             </span>
           </div>
@@ -344,7 +348,7 @@ export function PopupPromoModal({ promo, onClose, isPreview = false }) {
                     type="button"
                     onClick={() => (isPreview ? onClose?.() : openTarget(promo.ctaUrl))}
                     className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-black text-white shadow-lg cursor-pointer"
-                    style={{ backgroundColor: promo.highlightColor || '#d946ef' }}
+                    style={{ backgroundColor: promo.ctaBgColor || promo.highlightColor || '#d946ef' }}
                   >
                     <span>{promo.ctaLabel}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -388,7 +392,7 @@ export function PopupPromoModal({ promo, onClose, isPreview = false }) {
                   type="button"
                   onClick={() => (isPreview ? onClose?.() : openTarget(promo.ctaUrl))}
                   className="w-full inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-black text-white shadow-lg transition hover:brightness-110 cursor-pointer"
-                  style={{ backgroundColor: promo.highlightColor || '#d946ef' }}
+                  style={{ backgroundColor: promo.ctaBgColor || promo.highlightColor || '#d946ef' }}
                 >
                   <span>{promo.ctaLabel}</span>
                   <ArrowRight className="w-4 h-4" />
@@ -456,7 +460,7 @@ export function FloatingPromoCard({ promo, onDismiss, isPreview = false }) {
           type="button"
           onClick={() => !isPreview && openTarget(promo.ctaUrl)}
           className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
-          style={{ backgroundColor: promo.highlightColor || '#d946ef' }}
+          style={{ backgroundColor: promo.ctaBgColor || promo.highlightColor || '#d946ef' }}
         >
           <span>{promo.ctaLabel}</span>
           <ArrowRight className="w-3.5 h-3.5" />
