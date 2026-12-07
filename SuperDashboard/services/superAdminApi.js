@@ -116,6 +116,10 @@ export function runAiScoringSampleTest(payload) {
   });
 }
 
+export function fetchAdminAuditLogs({ signal } = {}) {
+  return apiRequest('/api/logs/admin', { signal });
+}
+
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

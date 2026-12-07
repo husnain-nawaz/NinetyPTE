@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { MessageSquare, ThumbsUp, Trash2, X } from 'lucide-react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import { notify } from '../../frontend/src/notifications';
 
 /**
  * Right-side slide-over Notifications drawer with All/Unread tabs,
@@ -198,8 +199,13 @@ export default function NotificationsDrawer({
         confirmLabel={confirmTarget?.mode === 'all' ? 'Yes, Delete All' : 'Yes, Delete'}
         onCancel={() => setConfirmTarget(null)}
         onConfirm={() => {
-          if (confirmTarget?.mode === 'all') onDeleteAll?.();
-          else if (confirmTarget?.item?.id) onDeleteOne?.(confirmTarget.item.id);
+          if (confirmTarget?.mode === 'all') {
+            onDeleteAll?.();
+            notify.deleted('Deleted all notifications.');
+          } else if (confirmTarget?.item?.id) {
+            onDeleteOne?.(confirmTarget.item.id);
+            notify.deleted(`Deleted notification "${confirmTarget.item.title}".`);
+          }
           setConfirmTarget(null);
         }}
       />

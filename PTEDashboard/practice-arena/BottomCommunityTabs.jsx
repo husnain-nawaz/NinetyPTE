@@ -29,6 +29,7 @@ import { fetchCommunityScores, scoreTier, setCommunityScoreShared } from './serv
 import { toFriendlyUserError } from './services/userFacingError';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import { notify } from '../../frontend/src/notifications';
 import { resolveQuestionPromptAudioUrl } from './services/pronunciation';
 import { emitPortalNotification } from '../shared/notificationsData';
 import { COMMUNITY_SCORE_SEEDS, INITIAL_FORUM_POSTS } from './practiceTaskCatalog';
@@ -1281,6 +1282,7 @@ export default function BottomCommunityTabs({
                   if (item?.communityShared && !await changeSharing(item, false)) return;
                   onDeleteMyScore(deleteTargetId);
                   setDeleteTargetId(null);
+                  notify.deleted('Deleted practice attempt from My Score.');
                 }}
                 className="rounded-full bg-[#4bd5cc] hover:bg-[#38c6bd] py-2 text-xs font-bold text-white cursor-pointer"
               >
@@ -1364,6 +1366,7 @@ export default function BottomCommunityTabs({
         onCancel={() => setPendingCommunityDelete(null)}
         onConfirm={() => {
           pendingCommunityDelete?.onConfirm?.();
+          notify.deleted('Deleted item cleanly.');
           setPendingCommunityDelete(null);
         }}
       />

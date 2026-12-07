@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ArrowDownUp, CalendarDays, ChevronLeft, ChevronRight, FileType, Image, LoaderCircle, Music, Search, Upload, Video, X } from 'lucide-react';
 import { fetchMediaLibrary, uploadLibraryFile } from '../services/superAdminApi';
+import { notify } from '../../frontend/src/notifications';
 
 const TYPES = { image: 'Image', question_audio: 'Audio', video: 'Video' };
 const FILE_TYPES = { image: 'image/*', question_audio: 'audio/*,.webm,.m4a,.opus', video: 'video/mp4,video/webm,.mp4,.webm' };
@@ -31,6 +32,9 @@ function LibraryUpload({ onComplete }) {
         }
       }
       setSummary({ added, reused, failures });
+      if (added > 0) {
+        notify.created(`Uploaded ${added} file(s) to Media Library.`, { recordAdmin: true, section: 'Media Library' });
+      }
       if (added || reused) onComplete();
     } finally {
       uploadingRef.current = false;

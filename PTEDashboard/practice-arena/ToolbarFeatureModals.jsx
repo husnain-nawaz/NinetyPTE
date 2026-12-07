@@ -17,6 +17,7 @@ import {
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import QuestionPassage from '../shared/QuestionPassage';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import { notify } from '../../frontend/src/notifications';
 
 const NOISE_SCOPES = [
   {
@@ -864,6 +865,7 @@ export function AppearedInExamModal({
       memory: memory.trim(),
       loggedAt: '27-11-2026',
     });
+    notify.created('Saved exam appearance record.');
     onClose();
   };
 
@@ -1013,7 +1015,10 @@ export function AppearedInExamModal({
         itemLabel={pendingDeleteEntry ? `${pendingDeleteEntry.examDate} — ${pendingDeleteEntry.venue}` : ''}
         onCancel={() => setPendingDeleteEntry(null)}
         onConfirm={() => {
-          if (pendingDeleteEntry) onDeleteAppeared?.(pendingDeleteEntry.id);
+          if (pendingDeleteEntry) {
+            onDeleteAppeared?.(pendingDeleteEntry.id);
+            notify.deleted('Removed exam appearance record.');
+          }
           setPendingDeleteEntry(null);
         }}
       />

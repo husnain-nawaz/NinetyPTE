@@ -21,6 +21,7 @@ import {
   usePromotions,
 } from '../../../frontend/src/promotions';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
+import { notify } from '../../../frontend/src/notifications';
 import PromoEditorView from './PromoEditorView';
 
 const PLACEMENT_LABELS = {
@@ -82,14 +83,17 @@ export default function PromotionsManagerPanel({ darkMode }) {
     );
   }, [promotions, filterCountry]);
 
-  const persistPromotionsList = async (nextList, message) => {
+  const persistPromotionsList = async (nextList, message, { type = 'updated', label = '' } = {}) => {
     setStatusMessage('');
     setErrorMessage('');
     try {
       await saveWebsitePromotions({ promotions: nextList });
       setStatusMessage(message);
+      const toastFn = notify[type] || notify.updated;
+      toastFn(label || message, { recordAdmin: true, section: 'Promotions' });
     } catch (err) {
       setErrorMessage(err.message || 'Failed to save promotional settings.');
+      notify.error(err.message || 'Failed to save promotional settings.');
     }
   };
 
@@ -109,7 +113,11 @@ export default function PromotionsManagerPanel({ darkMode }) {
             : [savedPromo, ...(promotions || [])];
           await persistPromotionsList(
             nextList,
-            `${exists ? 'Updated' : 'Created'} "${savedPromo.name}" and saved permanently to MySQL.`
+            `${exists ? 'Updated' : 'Created'} "${savedPromo.name}" and saved permanently to MySQL.`,
+            {
+              type: exists ? 'updated' : 'created',
+              label: `${exists ? 'Updated' : 'Created'} promotion "${savedPromo.name}".`,
+            }
           );
           setEditorState(null);
         }}
@@ -291,7 +299,8 @@ export default function PromotionsManagerPanel({ darkMode }) {
                               ? { ...item, enabled: !item.enabled, updatedAt: new Date().toISOString() }
                               : item
                           ),
-                          `"${promo.name}" is now ${!promo.enabled ? 'Active' : 'Paused'}.`
+                          `"${promo.name}" is now ${!promo.enabled ? 'Active' : 'Paused'}.`,
+                          { type: 'updated', label: `"${promo.name}" set to ${!promo.enabled ? 'Active' : 'Paused'}.` }
                         )
                       }
                       className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
@@ -366,7 +375,8 @@ export default function PromotionsManagerPanel({ darkMode }) {
           const target = pendingDeletePromo;
           await persistPromotionsList(
             promotions.filter((item) => item.id !== target.id),
-            `Deleted "${target.name}".`
+            `Deleted "${target.name}".`,
+            { type: 'deleted', label: `Deleted promotion "${target.name}".` }
           );
           setPendingDeletePromo(null);
         }}

@@ -1,18 +1,41 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
+import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
+import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
 import AiScoringPanel from './components/AiScoringPanel';
 import MediaLibrary from './components/MediaLibrary';
 import QuestionBankManager from './components/QuestionBankManager';
+import SuperAdminNotificationsSidebar from './components/SuperAdminNotificationsSidebar';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
 import SuperOverviewPanel from './components/SuperOverviewPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import { PRACTICE_SKILL_GROUPS } from './data/practiceTasksMeta';
-import { fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
+import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
+
+const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
+const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
+
+function readNotifReadAt() {
+  try {
+    return Number(localStorage.getItem(NOTIF_READ_AT_KEY) || '0');
+  } catch {
+    return 0;
+  }
+}
+
+function readHiddenNotifIds() {
+  try {
+    const raw = localStorage.getItem(NOTIF_HIDDEN_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * SuperDashboard — Super Admin workspace with sidebar navigation for managing
@@ -32,18 +55,27 @@ export default function SuperDashboard() {
   const activeView = requestedView === 'users' || requestedView === 'library' || requestedView === 'ai-scoring' ||
     requestedView === 'promotions' || requestedView === 'theme' ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
+  const { adminEvents } = useNotify();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [lastReadAt, setLastReadAt] = useState(readNotifReadAt);
+  const [hiddenNotifIds, setHiddenNotifIds] = useState(readHiddenNotifIds);
   const [summaryCounts, setSummaryCounts] = useState({ academic: [], core: [] });
   const [aiStatus, setAiStatus] = useState(null);
 
   const refreshMetadata = useCallback(async () => {
     try {
-      const [summary, status] = await Promise.all([
+      const [summary, status, audit] = await Promise.all([
         fetchQuestionSummary().catch(() => ({ academic: [], core: [] })),
         fetchAiScoringStatus().catch(() => null),
+        fetchAdminAuditLogs().catch(() => []),
       ]);
       setSummaryCounts(summary || { academic: [], core: [] });
       if (status) setAiStatus(status);
+      if (Array.isArray(audit)) {
+        setAuditLogs(audit.map(normalizeAuditLogEntry).filter(Boolean));
+      }
     } catch {
       // Ignore background metadata fetch errors
     }
@@ -52,6 +84,49 @@ export default function SuperDashboard() {
   useEffect(() => {
     refreshMetadata();
   }, [refreshMetadata]);
+
+  const hiddenSet = useMemo(() => new Set(hiddenNotifIds), [hiddenNotifIds]);
+  const combinedNotifications = useMemo(() => {
+    const merged = [...(adminEvents || []), ...(auditLogs || [])]
+      .filter((item) => item && !hiddenSet.has(item.id));
+    return merged.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [adminEvents, auditLogs, hiddenSet]);
+
+  const unreadNotificationsCount = useMemo(
+    () => combinedNotifications.filter((item) => new Date(item.createdAt).getTime() > lastReadAt).length,
+    [combinedNotifications, lastReadAt]
+  );
+
+  const markNotificationsRead = () => {
+    const now = Date.now();
+    setLastReadAt(now);
+    try {
+      localStorage.setItem(NOTIF_READ_AT_KEY, String(now));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleOpenNotifications = () => {
+    setNotificationsOpen(true);
+    fetchAdminAuditLogs()
+      .then((audit) => {
+        if (Array.isArray(audit)) setAuditLogs(audit.map(normalizeAuditLogEntry).filter(Boolean));
+      })
+      .catch(() => {});
+  };
+
+  const hideNotificationIds = (ids) => {
+    setHiddenNotifIds((prev) => {
+      const next = [...new Set([...prev, ...ids])].slice(-300);
+      try {
+        localStorage.setItem(NOTIF_HIDDEN_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const setActiveView = (view) => setSearchParams(view === 'overview' ? {} : { view });
   const handleSelectTask = (skill, task) => setSearchParams({ view: 'questions', skill, task });
@@ -127,6 +202,27 @@ export default function SuperDashboard() {
           >
             <Palette className="w-3.5 h-3.5" />
             <span>Theme</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenNotifications}
+            aria-label="Open notifications"
+            className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+              notificationsOpen
+                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
+                : darkMode
+                  ? 'border-zinc-700 bg-[#1a1f28] text-cyan-300 hover:border-cyan-400'
+                  : 'border-slate-200 text-slate-600 hover:text-cyan-700 hover:border-cyan-200 hover:bg-cyan-50'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Notifications</span>
+            {unreadNotificationsCount > 0 && (
+              <span className="inline-flex min-w-4 h-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white">
+                {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -237,6 +333,19 @@ export default function SuperDashboard() {
           </div>
         </main>
       </div>
+
+      <SuperAdminNotificationsSidebar
+        isOpen={notificationsOpen}
+        darkMode={darkMode}
+        notifications={combinedNotifications}
+        lastReadAt={lastReadAt}
+        onClose={() => setNotificationsOpen(false)}
+        onMarkAllRead={markNotificationsRead}
+        onDeleteNotification={(id) => hideNotificationIds([id])}
+        onClearAllNotifications={() =>
+          hideNotificationIds(combinedNotifications.map((item) => item.id))
+        }
+      />
     </div>
   );
 }

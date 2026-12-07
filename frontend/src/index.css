@@ -178,6 +178,15 @@ html.dark .cyan-scrollbar::-webkit-scrollbar-track {
   animation-delay: 0.3s;
 }
 
+@keyframes ninetypte-toast-shrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 /* ============================================================================
  * Global Website Dark Mode Theme (`html.dark`) matching AlphaPTE dark palette
  * Covers canvases, cards, pastel wells, light gradients, borders, inputs,

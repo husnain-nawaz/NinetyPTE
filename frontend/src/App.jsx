@@ -48,6 +48,7 @@ import AuthPage from './pages/AuthPage';
 import DisclaimerPage from './pages/DisclaimerPage';
 import { ThemeProvider } from './theme';
 import { DashboardPromoSlot, PromoOverlayRenderer, PromotionsProvider } from './promotions';
+import { NotificationProvider } from './notifications';
 import {
   PTEDashboard,
   PortalProvider,
@@ -1027,13 +1028,15 @@ export default function App() {
   return (
     <BrowserRouter>
       <ThemeProvider>
-        <PromotionsProvider>
-          <PortalProvider>
-            {/* Scroll smoothly to top on every route navigation */}
-            <ScrollToTop />
-            <AppContent />
-          </PortalProvider>
-        </PromotionsProvider>
+        <NotificationProvider>
+          <PromotionsProvider>
+            <PortalProvider>
+              {/* Scroll smoothly to top on every route navigation */}
+              <ScrollToTop />
+              <AppContent />
+            </PortalProvider>
+          </PromotionsProvider>
+        </NotificationProvider>
       </ThemeProvider>
     </BrowserRouter>
   );

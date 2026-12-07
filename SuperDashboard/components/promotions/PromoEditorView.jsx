@@ -31,6 +31,7 @@ import {
   WORLD_FESTIVAL_TEMPLATES,
 } from '../../../frontend/src/promotions';
 import { uploadLibraryFile } from '../../services/superAdminApi';
+import { notify } from '../../../frontend/src/notifications';
 import PromoImageModal from './PromoImageModal';
 
 const PLACEMENT_OPTIONS = [
@@ -196,9 +197,11 @@ export default function PromoEditorView({
           imageUrl: uploaded.fileUrl,
           imageMode: draft.imageMode === 'none' || draft.imageMode === 'gift-art' ? 'side-image' : draft.imageMode,
         });
+        notify.created('Uploaded promotional image to Media Library.', { recordAdmin: true, section: 'Promotions' });
       }
     } catch (err) {
       setErrorMsg(err.message || 'Image upload failed.');
+      notify.error(err.message || 'Image upload failed.');
     } finally {
       setUploadingImage(false);
     }

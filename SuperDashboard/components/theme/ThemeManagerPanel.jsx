@@ -22,6 +22,7 @@ import {
   useTheme,
 } from '../../../frontend/src/theme';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
+import { notify } from '../../../frontend/src/notifications';
 import ThemeTemplateCard from './ThemeTemplateCard';
 
 const LIGHT_TOKEN_FIELDS = [
@@ -124,8 +125,10 @@ export default function ThemeManagerPanel({ darkMode }) {
       });
       setDraftTokens({ ...DEFAULT_THEME_TOKENS, ...theme.tokens });
       setStatusMessage(`Applied "${theme.name}" and saved permanently to the database.`);
+      notify.updated(`Applied "${theme.name}" theme website-wide.`, { recordAdmin: true, section: 'Theme' });
     } catch (err) {
       setErrorMessage(err.message || 'Failed to save theme.');
+      notify.error(err.message || 'Failed to save theme.');
     }
   };
 
@@ -139,8 +142,10 @@ export default function ThemeManagerPanel({ darkMode }) {
       });
       const label = APPEARANCE_OPTIONS.find((opt) => opt.id === modeId)?.title || modeId;
       setStatusMessage(`Website Dark Mode setting updated to "${label}" and saved in database.`);
+      notify.updated(`Site-wide dark mode set to "${label}".`, { recordAdmin: true, section: 'Theme' });
     } catch (err) {
       setErrorMessage(err.message || 'Failed to update appearance mode.');
+      notify.error(err.message || 'Failed to update appearance mode.');
     }
   };
 
@@ -237,8 +242,14 @@ export default function ThemeManagerPanel({ darkMode }) {
           ? `Saved "${cleanName}" and applied it across the entire website.`
           : `Saved "${cleanName}" to your custom themes library.`
       );
+      if (existingList.some((item) => item.id === targetId)) {
+        notify.updated(`Updated custom theme "${cleanName}".`, { recordAdmin: true, section: 'Theme' });
+      } else {
+        notify.created(`Created custom theme "${cleanName}".`, { recordAdmin: true, section: 'Theme' });
+      }
     } catch (err) {
       setErrorMessage(err.message || 'Failed to save custom theme.');
+      notify.error(err.message || 'Failed to save custom theme.');
     }
   };
 
@@ -257,8 +268,10 @@ export default function ThemeManagerPanel({ darkMode }) {
       });
       if (editingCustomId === theme.id) setEditingCustomId(null);
       setStatusMessage(`Deleted custom theme "${theme.name}".`);
+      notify.deleted(`Deleted custom theme "${theme.name}".`, { recordAdmin: true, section: 'Theme' });
     } catch (err) {
       setErrorMessage(err.message || 'Failed to delete custom theme.');
+      notify.error(err.message || 'Failed to delete custom theme.');
     }
   };
 

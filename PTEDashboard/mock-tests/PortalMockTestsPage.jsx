@@ -26,6 +26,7 @@ import PTEDashboardHeader from '../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
 import { usePortal } from '../shared/portalContext';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import { notify } from '../../frontend/src/notifications';
 import { MockActionToast } from './MockReportIssueModal';
 import {
   CreateCustomMockModal,
@@ -1085,6 +1086,7 @@ export default function PortalMockTestsPage({
           const remaining = deleteMockAttempt(activeTrack, pendingDeleteAttempt.id);
           setAttemptsStore((prev) => ({ ...prev, [activeTrack]: remaining }));
           setPendingDeleteAttempt(null);
+          notify.deleted('Deleted mock test score record.');
           triggerToast('Record removed successfully!');
         }}
       />

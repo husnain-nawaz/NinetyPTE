@@ -64,6 +64,7 @@ import {
 } from 'lucide-react';
 import { findPracticeTaskMeta } from '../data/practiceTasksMeta';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import { notify } from '../../frontend/src/notifications';
 import { MediaLibraryDialog } from './MediaLibrary';
 import {
   deleteTrackQuestion,
@@ -701,12 +702,18 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       setStatusMessage(
         `Saved "${saved.title}" (${saved.questionCode}) to ${publishToBoth ? 'PTE Academic and PTE Core' : TRACK_LABELS[saveTrack]}.`
       );
+      if (form.id || form.questionCode) {
+        notify.updated(`Updated question "${saved.title}" (${saved.questionCode}).`, { recordAdmin: true, section: 'Question Bank' });
+      } else {
+        notify.created(`Created question "${saved.title}" (${saved.questionCode}).`, { recordAdmin: true, section: 'Question Bank' });
+      }
       resetForm();
       await loadItems();
       onDataChanged?.();
     } catch (err) {
       const message = err.message || 'Unable to save question.';
       setErrorMessage(publishToBoth ? `${message} Retry this draft to finish saving it to both tracks.` : message);
+      notify.error(message);
     } finally {
       setSaving(false);
     }
@@ -806,10 +813,12 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       }
       setDeleteConfirmTarget(null);
       setStatusMessage(`Removed "${deletedTitle}" from ${TRACK_LABELS[targetTrack]}.`);
+      notify.deleted(`Deleted question "${deletedTitle}".`, { recordAdmin: true, section: 'Question Bank' });
       await loadItems();
       onDataChanged?.();
     } catch (err) {
       setErrorMessage(err.message || 'Failed to delete question.');
+      notify.error(err.message || 'Failed to delete question.');
     } finally {
       setDeletingItem(false);
     }

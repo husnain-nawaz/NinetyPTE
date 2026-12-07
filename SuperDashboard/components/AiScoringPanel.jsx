@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Cpu, Play, Save, ShieldAlert } from 'lucide-react';
+import { notify } from '../../frontend/src/notifications';
 import {
   fetchAiScoringStatus,
   runAiScoringSampleTest,
@@ -55,8 +56,10 @@ export default function AiScoringPanel({ darkMode }) {
       setStatus(updated);
       setApiKeyInput('');
       setNotice('Saved Gemini configuration & free daily limit securely in u340392193_npte_admin.');
+      notify.updated('Saved Gemini AI scoring configuration.', { recordAdmin: true, section: 'AI Scoring' });
     } catch (err) {
       setError(err.message || 'Failed to save AI configuration.');
+      notify.error(err.message || 'Failed to save AI configuration.');
     } finally {
       setBusy(false);
     }
