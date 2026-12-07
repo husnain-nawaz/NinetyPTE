@@ -67,7 +67,7 @@ export const ACADEMIC_HOME_DATA = {
     { key: 'predictions', label: 'Predictions', to: '/v1/prediction' },
     { key: 'strategy', label: 'Strategy Videos', to: '/v1/youtube-videos/1' },
     { key: 'vocab', label: 'Vocab Bank', to: '/v1/vocab-bank' },
-    { key: 'feedback', label: 'Score Feedback', to: '/pte-score-calculator' },
+    { key: 'feedback', label: 'Score Feedback', to: '/v1/score-feedback' },
     { key: 'compatibility', label: 'Compatibility', to: '/on-test-day' },
     { key: 'full-mock', label: 'Full Mock Test', to: '/v1/mock-test/mock-test-list' },
     { key: 'sectional-mock', label: 'Sectional Mock Test', to: '/v1/mock-test/mock-test-list/sectional-mock-test' },
