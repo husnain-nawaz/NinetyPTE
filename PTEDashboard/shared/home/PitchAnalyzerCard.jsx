@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Check, Loader2, Mic, Square, X } from 'lucide-react';
+import { AudioLines, BookOpen, Check, Loader2, Mic, Square, X } from 'lucide-react';
 import {
   MAX_VOICE_PITCH_HZ,
   MIN_VOICE_PITCH_HZ,
@@ -8,7 +8,8 @@ import {
 } from '../../../backend/shared/voicePitch.js';
 import { fetchLatestVoicePitchResult, saveVoicePitchResult } from '../../practice-arena/services/voicePitchApi';
 import { subscribeDashboardMic } from './dashboardMicrophone';
-import { VoicePitchChart, VoiceWaveform } from './VoicePitchCharts';
+import { PITCH_BANDS, VoicePitchChart, VoiceWaveform } from './VoicePitchCharts';
+import './voicePitch.css';
 
 const EMPTY_FRAME = { displayHz: 0, db: -120 };
 const READING_PASSAGE = 'On a clear morning, the walking path is already busy. Some people are heading to work, while others have come out for fresh air. A cyclist slows down at the bridge. Across the water, a small group stops to watch the birds.';
@@ -35,104 +36,147 @@ function usePitchCapture(enabled, callbacks) {
   }, [enabled, visible]);
 }
 
+const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const VOLUME_GUIDE = [
+  { label: 'Quiet', range: 'Below −45 dBFS' },
+  { label: 'Usable', range: '−45 to −12 dBFS' },
+  { label: 'Loud', range: 'Above −12 dBFS' },
+];
+const LEVEL_TICKS = [0, -12, -24, -36, -48, -60];
+const DIAL_TICKS = 33;
+
 function PitchDial({ hz, compact = false }) {
-  const ratio = hz ? (Math.max(MIN_VOICE_PITCH_HZ, Math.min(MAX_VOICE_PITCH_HZ, hz)) - MIN_VOICE_PITCH_HZ) / (MAX_VOICE_PITCH_HZ - MIN_VOICE_PITCH_HZ) : 0;
-  const angle = ratio * Math.PI;
-  const cx = compact ? 60 : 64;
-  const cy = compact ? 60 : 59;
-  const radius = compact ? 46 : 51;
-  const needleRadius = compact ? 34 : 46;
-  const color = compact ? '#0d5488' : '#4338ca';
-  const arc = `M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1`;
+  const ratio = Math.max(0, Math.min(1, (hz - MIN_VOICE_PITCH_HZ) / (MAX_VOICE_PITCH_HZ - MIN_VOICE_PITCH_HZ)));
   return (
-    <svg viewBox={compact ? '0 0 120 70' : '0 0 128 67'} className={compact ? 'h-20 w-24 shrink-0 sm:w-36' : 'w-full max-w-44'} aria-hidden="true">
-      <path d={`${arc} ${cx + radius} ${cy}`} fill="none" stroke="#e2e8f0" strokeWidth={compact ? 12 : 7} strokeDasharray={compact ? '3 3' : '2 3'} />
-      {ratio > 0 && (
-        <path
-          d={`${arc} ${cx - radius * Math.cos(angle)} ${cy - radius * Math.sin(angle)}`}
-          fill="none" stroke={compact ? color : '#634ce6'} strokeWidth={compact ? 12 : 7} strokeDasharray={compact ? '3 3' : '2 3'}
-        />
-      )}
-      {(!compact || hz > 0) && (
-        <line x1={cx} y1={cy} x2={cx - needleRadius * Math.cos(angle)} y2={cy - needleRadius * Math.sin(angle)} stroke={hz ? color : '#94a3b8'} strokeWidth="2.5" strokeLinecap="round" />
-      )}
-      <circle cx={cx} cy={cy} r={compact ? 4 : 3.5} fill={color} />
-    </svg>
+    <div className={compact ? 'vp-dial vp-dial-compact' : 'vp-dial'} aria-hidden="true">
+      {Array.from({ length: DIAL_TICKS }, (_, index) => {
+        const position = index / (DIAL_TICKS - 1);
+        const tickHz = MIN_VOICE_PITCH_HZ + position * (MAX_VOICE_PITCH_HZ - MIN_VOICE_PITCH_HZ);
+        const band = PITCH_BANDS.find(({ max }) => tickHz < max) ?? PITCH_BANDS.at(-1);
+        return <span key={index} className="vp-dial-tick" style={{ '--vp-angle': (position * 180 - 90) + 'deg', '--vp-tick-color': band.color }} />;
+      })}
+      <span className="vp-dial-needle" style={{ '--vp-angle': (ratio * 180 - 90) + 'deg' }} />
+      <span className="vp-dial-hub" />
+    </div>
   );
 }
 
-
-const PRIMARY_BUTTON = 'inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0d5488] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#093e66] disabled:cursor-default disabled:opacity-50';
-const SECONDARY_BUTTON = 'inline-flex min-h-10 cursor-pointer items-center justify-center rounded-full border border-sky-800 px-5 py-2 text-sm font-semibold text-[#0d5488] transition hover:bg-sky-50 disabled:cursor-default disabled:opacity-45';
+function pitchNote(hz) {
+  const midi = Math.round(69 + 12 * Math.log2(hz / 440));
+  return NOTE_NAMES[midi % NOTE_NAMES.length] + (Math.floor(midi / 12) - 1);
+}
 
 function formatElapsed(timeMs) {
   return '00:' + String(Math.floor(timeMs / 1000)).padStart(2, '0');
 }
 
-function MicLevel({ db }) {
-  const segments = 18;
-  const filled = Math.round(segments * Math.max(0, (db + 60) / 60));
+function PitchRangeKey() {
   return (
-    <div className="mt-3 flex items-center gap-4">
-      <div className="flex h-32 w-7 shrink-0 flex-col-reverse gap-0.5" aria-hidden="true">
-        {Array.from({ length: segments }, (_, index) => (
-          <span
-            key={index}
-            className={'flex-1 rounded-sm ' + (index < filled ? (index >= segments - 2 ? 'bg-amber-400' : 'bg-teal-500') : 'bg-slate-200')}
-          />
-        ))}
+    <ul className="vp-key" aria-label="Pitch bands in hertz">
+      {PITCH_BANDS.map(({ label, min, max, color }) => (
+        <li key={label} style={{ '--vp-key-color': color }}>
+          <span>{label}</span>
+          <strong>{min}–{max} Hz</strong>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MicLevel({ db }) {
+  const segments = 25;
+  const filled = Math.round(segments * Math.max(0, Math.min(1, (db + 60) / 60)));
+  return (
+    <div className="vp-level">
+      <div className="vp-level-scale" aria-hidden="true">
+        <div className="vp-level-segments">
+          {Array.from({ length: segments }, (_, index) => (
+            <span key={index} data-lit={index < filled} data-top={index >= segments - 5} />
+          ))}
+        </div>
+        <div className="vp-level-ticks">
+          {LEVEL_TICKS.map(value => <span key={value}>{value}</span>)}
+        </div>
       </div>
-      <div>
-        <p className="text-2xl font-bold tabular-nums text-[#0d5488]">{db <= -120 ? '—' : Math.round(db)} <span className="text-xs text-slate-500">dBFS</span></p>
-        <p className="mt-1 text-xs text-slate-500">Digital mic level</p>
+      <div className="vp-level-reading">
+        <p className="vp-reading">{db <= -120 ? '—' : Math.round(db)} <span>dBFS</span></p>
+        <dl className="vp-level-guide">
+          {VOLUME_GUIDE.map(({ label, range }) => (
+            <div key={label}><dt>{label}</dt><dd>{range}</dd></div>
+          ))}
+        </dl>
       </div>
     </div>
+  );
+}
+
+function ChartPanel({ samples, metric, live = false }) {
+  const isPitch = metric === 'pitch';
+  return (
+    <section className={'vp-panel vp-chart-panel' + (live ? ' vp-chart-live' : '')}>
+      <div className="vp-chart-heading">
+        <div>
+          <h3>{isPitch ? 'Pitch graph' : 'Volume graph'}</h3>
+          <p>{isPitch ? 'Fundamental frequency over time' : 'Digital microphone level over time'}</p>
+        </div>
+        <span className={'vp-series' + (isPitch ? '' : ' vp-series-volume')}>Your voice</span>
+      </div>
+      <VoicePitchChart samples={samples} metric={metric} />
+      {isPitch && <PitchRangeKey />}
+    </section>
   );
 }
 
 function ResultSummary({ result }) {
   const { summary, samples, durationMs } = result;
+  const enoughSpeech = summary.score !== null;
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-sky-100 bg-sky-50/70 p-4">
-          <h3 className="text-sm font-semibold text-slate-600">Average pitch</h3>
-          <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#0d5488]">{summary.averageHz ?? '—'} <span className="text-sm font-semibold">Hz</span></p>
-          {summary.minHz !== null && <p className="mt-2 text-xs text-slate-600">Measured range {summary.minHz}–{summary.maxHz} Hz</p>}
+    <>
+      <div className="vp-result-overview">
+        <div className="vp-result-metrics">
+          <section className="vp-result-metric vp-result-pitch">
+            <h3>Average pitch</h3>
+            <p className="vp-reading">{summary.averageHz ?? '—'} <span>Hz</span></p>
+            <p>{summary.minHz !== null ? 'Measured range ' + summary.minHz + '–' + summary.maxHz + ' Hz' : 'Pitch unavailable'}</p>
+          </section>
+          <section className="vp-result-metric vp-result-volume">
+            <h3>Average volume</h3>
+            <p className="vp-reading">{summary.averageDbfs ?? '—'} <span>dBFS</span></p>
+            <p>Session length {formatElapsed(durationMs)}</p>
+          </section>
+          <section className="vp-result-guide">
+            <h3>Pitch ranges</h3>
+            <PitchRangeKey />
+          </section>
+          <section className="vp-result-guide">
+            <h3>Volume ranges</h3>
+            <dl className="vp-volume-ranges">
+              {VOLUME_GUIDE.map(({ label, range }) => (
+                <div key={label}><dt>{label}</dt><dd>{range}</dd></div>
+              ))}
+            </dl>
+          </section>
         </div>
-        <div className="rounded-2xl border border-teal-100 bg-teal-50/70 p-4">
-          <h3 className="text-sm font-semibold text-slate-600">Average mic level</h3>
-          <p className="mt-1 text-3xl font-extrabold tabular-nums text-teal-800">{summary.averageDbfs ?? '—'} <span className="text-sm font-semibold">dBFS</span></p>
-          <p className="mt-2 text-xs text-slate-600">Session length {formatElapsed(durationMs)}</p>
-        </div>
-        <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4">
-          <h3 className="text-sm font-semibold text-slate-600">Mic signal score</h3>
-          <p className="mt-1 text-3xl font-extrabold tabular-nums text-indigo-800">{summary.score ?? '—'} <span className="text-sm font-semibold">/ 100</span></p>
-          <p className="mt-2 text-xs text-slate-600">Pitch confidence on voiced audio, adjusted for clipping.</p>
-        </div>
-      </div>
-      {summary.score === null && (
-        <p role="status" className="rounded-xl bg-slate-50 px-4 py-2.5 text-sm text-slate-700">Record a little more speech to get a score you can save.</p>
-      )}
-      {summary.clippedSamples > 0 && (
-        <p role="status" className="rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900">The mic signal clipped. Try speaking a little farther from the mic or lowering its input level.</p>
-      )}
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className="min-w-0 rounded-2xl border border-slate-200 p-4">
-          <h3 className="text-sm font-bold text-teal-800">Mic level over time</h3>
-          <VoicePitchChart samples={samples} metric="volume" />
+        <section className="vp-result-signal">
+          <div className="vp-result-signal-icon"><AudioLines aria-hidden="true" /></div>
+          <h3>Mic signal score</h3>
+          <p className="vp-reading">{summary.score ?? '—'} <span>/ 100</span></p>
+          <p>{enoughSpeech ? 'Based on pitch confidence and clipping during voiced audio.' : 'Record a little more speech to get a score you can save.'}</p>
+          {summary.clippedSamples > 0 && <p className="vp-clipping">Your audio clipped. Try lowering the input level or moving farther from the mic.</p>}
         </section>
-        <section className="min-w-0 rounded-2xl border border-slate-200 p-4">
-          <h3 className="text-sm font-bold text-[#0d5488]">Pitch over time</h3>
-          <VoicePitchChart samples={samples} metric="pitch" />
-        </section>
       </div>
-    </div>
+      <div className="vp-result-graphs">
+        <ChartPanel samples={samples} metric="volume" />
+        <ChartPanel samples={samples} metric="pitch" />
+      </div>
+    </>
   );
 }
 
 function PitchSessionDialog({ initialResult, onClose, onSaved }) {
   const dialog = useRef(null);
+  const scrollBody = useRef(null);
+  const title = useRef(null);
   const startedAt = useRef(null);
   const timer = useRef(null);
   const lastSampleTime = useRef(-Infinity);
@@ -247,93 +291,115 @@ function PitchSessionDialog({ initialResult, onClose, onSaved }) {
   const recording = status === 'recording';
   const elapsedMs = status === 'captured' ? durationMs : samples.at(-1)?.timeMs || 0;
   const micLabel = recording ? 'Stop Recording' : status === 'starting' ? 'Cancel microphone setup' : status === 'captured' ? 'Record Again' : 'Start Recording';
+  const micStatus = {
+    idle: 'Ready to record',
+    starting: 'Opening microphone',
+    recording: 'Recording',
+    captured: samples.length ? 'Ready to analyze' : 'No audio captured',
+  }[status];
+
+  const showingResult = result !== null;
+  useEffect(() => {
+    scrollBody.current?.scrollTo(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, [showingResult]);
 
   return (
     <dialog
       ref={dialog}
+      className="vp-dialog"
       aria-labelledby="pitch-session-title"
       onCancel={event => {
         event.preventDefault();
         if (!saving) onClose();
       }}
-      className="m-auto max-h-[92dvh] w-[calc(100%_-_1.25rem)] max-w-[72rem] overflow-y-auto rounded-3xl border border-sky-100 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-950/55"
     >
-      <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-sky-100 bg-white px-5 py-4 sm:px-7">
-        <div className="border-l-4 border-teal-500 pl-3">
-          <h2 id="pitch-session-title" className="text-xl font-extrabold tracking-tight text-[#0d5488] sm:text-2xl">
-            {result ? 'Voice Pitch Analysis Result' : 'Voice Pitch Analysis'}
-          </h2>
-          <p className="mt-0.5 text-sm text-slate-500">{result ? 'Your microphone measurements from this session.' : 'Read the passage aloud in your normal speaking voice.'}</p>
-        </div>
-        <button type="button" disabled={saving} onClick={onClose} aria-label="Close pitch session" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-sky-100 text-[#0d5488] hover:bg-sky-50 disabled:opacity-50">
-          <X className="size-5" aria-hidden="true" />
-        </button>
-      </header>
+      <div className="vp-dialog-frame">
+        <header className="vp-dialog-header">
+          <div className="vp-header-icon"><AudioLines aria-hidden="true" /></div>
+          <div className="vp-header-text">
+            <h2 id="pitch-session-title" tabIndex={-1} ref={title}>
+              {result ? 'Voice Pitch Analysis Result' : 'Voice Pitch Analysis'}
+            </h2>
+            <p>{result ? 'Review your pitch, volume and microphone signal.' : 'Read the passage aloud in your normal speaking voice.'}</p>
+          </div>
+          <button type="button" disabled={saving} onClick={onClose} aria-label="Close pitch session" className="vp-close">
+            <X aria-hidden="true" />
+          </button>
+        </header>
 
-      <div className="space-y-4 p-5 sm:p-7">
-        {result ? <ResultSummary result={result} /> : (
-          <>
-            <p className="rounded-r-2xl border-l-4 border-sky-200 bg-slate-50 px-4 py-3 text-sm leading-relaxed text-slate-700 sm:text-base">{READING_PASSAGE}</p>
-            <section className="grid overflow-hidden rounded-2xl border border-sky-100 sm:grid-cols-[minmax(0,1fr)_11rem]">
-              <div className="space-y-1.5 p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-bold text-[#0d5488]">Acoustic waveform</h3>
-                  <span className="shrink-0 rounded-md bg-sky-50 px-2 py-1 text-xs font-bold tabular-nums text-[#0d5488]">{formatElapsed(elapsedMs)} / 00:30</span>
+        <div className="vp-dialog-body" ref={scrollBody}>
+          {result ? <ResultSummary result={result} /> : (
+            <>
+              <div className="vp-passage">
+                <BookOpen aria-hidden="true" />
+                <p>{READING_PASSAGE}</p>
+              </div>
+              <section className="vp-panel vp-capture">
+                <div className="vp-waveform-panel">
+                  <div className="vp-waveform-heading">
+                    <h3>Acoustic waveform</h3>
+                    <span className="vp-timer" aria-label={'Elapsed ' + formatElapsed(elapsedMs) + ' of 30 seconds'}>
+                      <strong>{formatElapsed(elapsedMs)}</strong><span aria-hidden="true"> / 00:30</span>
+                    </span>
+                  </div>
+                  <VoiceWaveform samples={samples} />
+                  <progress className="vp-progress" aria-label="Recording progress" value={elapsedMs} max={VOICE_PITCH_SESSION_MS} />
                 </div>
-                <VoiceWaveform samples={samples} />
+                <div className="vp-record-controls">
+                  <span className="vp-mic-status" data-recording={recording} role="status">{micStatus}</span>
+                  <button type="button" onClick={toggleRecording} className="vp-record-button" data-recording={recording}>
+                    <span className="vp-record-icon">
+                      {status === 'starting' ? <Loader2 className="animate-spin" aria-hidden="true" /> : recording ? <Square fill="currentColor" aria-hidden="true" /> : <Mic aria-hidden="true" />}
+                    </span>
+                    <span>{micLabel}</span>
+                  </button>
+                </div>
+              </section>
+              <div className="vp-monitor">
+                <section className="vp-panel vp-pitch-panel">
+                  <h3>Pitch meter</h3>
+                  <p>Live voice frequency</p>
+                  <div className="vp-pitch-reading">
+                    <PitchDial hz={display.displayHz} />
+                    <p className="vp-reading">{display.displayHz || '—'} <span>Hz</span></p>
+                    {display.displayHz > 0 && <span className="vp-note">Note {pitchNote(display.displayHz)}</span>}
+                  </div>
+                  <PitchRangeKey />
+                </section>
+                <ChartPanel samples={samples} metric="pitch" live />
+                <section className="vp-panel vp-volume-panel">
+                  <h3>Volume meter</h3>
+                  <p>Digital microphone level</p>
+                  <MicLevel db={display.db} />
+                </section>
               </div>
-              <div className="flex items-center justify-between gap-3 border-t border-sky-100 bg-sky-50/50 px-4 py-3 sm:flex-col sm:justify-center sm:border-l sm:border-t-0">
-                <span role="status" className="text-xs font-semibold text-slate-600">
-                  {recording ? 'Recording' : status === 'starting' ? 'Opening microphone…' : status === 'captured' ? (samples.length ? 'Ready to analyze' : 'No audio captured') : 'Mic is off'}
-                </span>
-                <button type="button" onClick={toggleRecording} className="group inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#0d5488] sm:flex-col">
-                  <span className="grid size-10 place-items-center rounded-full bg-[#0d5488] text-white shadow-[0_0_0_5px_#e0f2fe] transition group-hover:bg-[#093e66]">
-                    {status === 'starting' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : recording ? <Square className="size-4 fill-current" aria-hidden="true" /> : <Mic className="size-5" aria-hidden="true" />}
-                  </span>
-                  {micLabel}
-                </button>
-              </div>
-            </section>
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,.9fr)]">
-              <section className="min-w-0 rounded-2xl border border-slate-200 p-4">
-                <h3 className="text-sm font-bold text-[#0d5488]">Pitch meter</h3>
-                <div className="mx-auto mt-3 w-fit"><PitchDial hz={display.displayHz} /></div>
-                <p className="mt-2 text-center text-2xl font-bold tabular-nums text-[#0d5488]">{display.displayHz || '—'} <span className="text-sm font-semibold text-slate-500">Hz</span></p>
-              </section>
-              <section className="min-w-0 rounded-2xl border border-slate-200 p-4">
-                <h3 className="text-sm font-bold text-[#0d5488]">Pitch over time</h3>
-                <VoicePitchChart samples={samples} metric="pitch" />
-              </section>
-              <section className="min-w-0 rounded-2xl border border-slate-200 p-4">
-                <h3 className="text-sm font-bold text-[#0d5488]">Volume meter</h3>
-                <MicLevel db={display.db} />
-              </section>
-            </div>
-          </>
-        )}
-        {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-      </div>
+            </>
+          )}
+          {error && <p role="alert" className="vp-error">{error}</p>}
+        </div>
 
-      <footer className="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 border-t border-sky-100 bg-white px-5 py-3 sm:px-7">
-        {result ? (
-          <>
-            <button type="button" onClick={reset} disabled={saving} className={SECONDARY_BUTTON}>Retry</button>
-            {result.savedAt ? (
-              <span role="status" className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-teal-50 px-4 text-sm font-semibold text-teal-800"><Check className="size-4" aria-hidden="true" /> Saved</span>
-            ) : (
-              <button type="button" onClick={save} disabled={saving || result.summary.score === null} className={PRIMARY_BUTTON}>
-                {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-                {saving ? 'Saving…' : 'Save result'}
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>Cancel</button>
-            <button type="button" onClick={analyze} disabled={status !== 'captured' || !samples.length} className={PRIMARY_BUTTON}>Analyze</button>
-          </>
-        )}
-      </footer>
+        <footer className="vp-dialog-footer">
+          {result ? (
+            <>
+              <button type="button" onClick={reset} disabled={saving} className="vp-button vp-button-secondary">Retry</button>
+              {result.savedAt ? (
+                <span role="status" className="vp-saved"><Check aria-hidden="true" /> Saved</span>
+              ) : (
+                <button type="button" onClick={save} disabled={saving || result.summary.score === null} className="vp-button vp-button-primary">
+                  {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
+                  {saving ? 'Saving…' : 'Save'}
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={onClose} className="vp-button vp-button-secondary">Cancel</button>
+              <button type="button" onClick={analyze} disabled={status !== 'captured' || !samples.length} className="vp-button vp-button-primary">Analyze</button>
+            </>
+          )}
+        </footer>
+      </div>
     </dialog>
   );
 }
@@ -370,36 +436,31 @@ export function PitchAnalyzerCard() {
   const hz = latest?.summary.averageHz ?? 0;
 
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
-      <h3 className="mb-3.5 text-sm font-bold text-slate-800">Pitch Analyzer</h3>
-      <div className="flex items-center gap-3 sm:gap-5">
-        <PitchDial hz={hz} compact />
-        <div className="min-w-0 flex-1">
-          <p className="text-2xl font-extrabold tabular-nums text-[#0d5488]">
-            {String(hz).padStart(2, '0')} <span className="text-xs font-bold text-slate-400">HZ</span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500">{latest ? 'Average pitch from your latest saved result.' : 'Measure your live mic pitch.'}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setDialog('record')} className="inline-flex min-h-8 cursor-pointer rounded-full bg-[#0d5488] px-4 py-2 text-xs font-bold text-white hover:bg-[#093e66]">
+    <section className="vp-card">
+      <h3>Pitch Analyzer</h3>
+      <div className="vp-card-body">
+        <div className="vp-card-dial">
+          <PitchDial hz={hz} compact />
+        </div>
+        <div className="vp-card-summary">
+          <p className="vp-reading">{hz || '—'} <span>Hz</span></p>
+          <p>{latest ? 'Latest saved average' : 'Measure your pitch live.'}</p>
+          <div className="vp-card-actions">
+            <button type="button" onClick={() => setDialog('record')} className="vp-button vp-button-primary">
               Start Analysis
             </button>
-            <button
-              type="button"
-              onClick={() => setDialog('view')}
-              disabled={!latest}
-              className="inline-flex min-h-8 cursor-pointer rounded-full border border-sky-800 px-4 py-2 text-xs font-bold text-[#0d5488] hover:bg-sky-50 disabled:cursor-default disabled:border-slate-200 disabled:text-slate-400"
-            >
+            <button type="button" onClick={() => setDialog('view')} disabled={!latest} className="vp-button vp-button-secondary">
               View
             </button>
           </div>
         </div>
       </div>
       {lookup === 'error' && (
-        <p role="status" className="mt-3 text-xs text-slate-600">
+        <p role="status" className="vp-error">
           Saved results could not be loaded. <button type="button" onClick={() => {
             setLookup('loading');
             void loadLatest();
-          }} className="cursor-pointer font-semibold text-sky-800 underline">Try again</button>
+          }}>Try again</button>
         </p>
       )}
       {dialog && (
