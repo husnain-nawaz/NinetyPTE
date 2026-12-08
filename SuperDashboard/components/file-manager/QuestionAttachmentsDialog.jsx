@@ -22,7 +22,7 @@ function questionPath(question, track) {
   })}`;
 }
 
-export default function QuestionAttachmentsDialog({ file, onClose }) {
+export default function QuestionAttachmentsDialog({ file, onClose, onOpenQuestion = onClose, deletionBlocked = false }) {
   const [filter, setFilter] = useState('all');
   const questions = file.questionAttachments;
   const counts = { all: questions.length, academic: 0, core: 0, both: 0 };
@@ -37,11 +37,16 @@ export default function QuestionAttachmentsDialog({ file, onClose }) {
   });
 
   return (
-    <FileManagerDialog title="Question attachments" onClose={onClose}>
+    <FileManagerDialog title={deletionBlocked ? 'File is attached to questions' : 'Question attachments'} onClose={onClose}>
       <div className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-950/50">
         <Paperclip aria-hidden="true" className="size-4 shrink-0 text-teal-700 dark:text-teal-300" />
         <span className="break-all text-sm font-semibold">{file.name}</span>
       </div>
+      {deletionBlocked && (
+        <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+          Detach this file from every linked question or delete those questions, then try deleting the file again.
+        </p>
+      )}
       {!questions.length ? (
         <div className="rounded-xl border border-dashed border-amber-400/70 bg-amber-50 px-4 py-6 text-center text-amber-950 dark:bg-amber-950/35 dark:text-amber-200">
           <Link2Off aria-hidden="true" className="mx-auto mb-2 size-5" />
@@ -83,6 +88,7 @@ export default function QuestionAttachmentsDialog({ file, onClose }) {
                         <Link
                           key={id}
                           to={questionPath(question, id)}
+                          onClick={onOpenQuestion}
                           className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
                             id === 'core'
                               ? 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-200'

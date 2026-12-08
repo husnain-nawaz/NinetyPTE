@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
+import { libraryAssetKey } from './managedMediaReference.js';
 
 /**
  * Ensures media asset metadata table exists in `u340392193_npte_media`.
@@ -28,6 +29,68 @@ function libraryQuery(source, userId, purpose) {
     .andWhere("media.file_url LIKE '/api/media/file/%'");
   if (purpose) query.andWhere('media.purpose = :purpose', scalarFields({ purpose }));
   return query;
+}
+
+export async function deleteOwnedLibraryMedia(userId, id, prepare) {
+  await ensureMediaLibrarySchema();
+  const source = await getDataSource('media');
+  return source.transaction(async (manager) => {
+    const asset = await libraryQuery(manager, userId)
+      .andWhere('media.id = :id', { id }).setLock('pessimistic_write')
+      .select([
+        'media.id AS id', 'media.asset_key AS assetKey', 'media.file_url AS fileUrl', 'media.purpose AS purpose',
+        'media.storage_provider AS storageProvider', 'media.storage_path AS storagePath',
+      ]).getRawOne();
+    if (!asset || !libraryAssetKey(asset.fileUrl) || asset.fileUrl !== `/api/media/file/${asset.assetKey}`) return null;
+
+    const questionAttachments = await prepare(asset);
+    if (questionAttachments.length) return { questionAttachments };
+
+    await manager.delete('media_assets', { id });
+    try {
+      await manager.query('DELETE FROM media_blobs WHERE asset_key = ?', [asset.assetKey]);
+    } catch (error) {
+      if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+    }
+    return { id };
+  });
+}
+
+export async function withQuestionMediaAssets({ audioUrl, imageUrl, videoUrl, mediaAssetId }, save) {
+  const urls = [audioUrl, imageUrl, videoUrl];
+  const keys = [...new Set(urls.map(libraryAssetKey).filter(Boolean))];
+  const id = Number(mediaAssetId);
+  const hasId = Number.isSafeInteger(id) && id > 0;
+  if (!keys.length && !hasId) return save();
+
+  await ensureMediaLibrarySchema();
+  const source = await getDataSource('media');
+  return source.transaction(async (manager) => {
+    // Save the question while holding the same media rows that deletion locks.
+    const query = manager.getRepository('media_assets').createQueryBuilder('media')
+      .select(['media.id AS id', 'media.asset_key AS assetKey']).setLock('pessimistic_write');
+    if (keys.length) query.where('media.asset_key IN (:...keys)', { keys });
+    if (hasId) query.orWhere('media.id = :id', { id });
+    const assets = await query.getRawMany();
+    const found = new Set(assets.map(({ assetKey }) => assetKey.toLowerCase()));
+    const missing = keys.filter((key) => !found.has(key));
+    if (missing.length) {
+      // Older public URLs may still resolve to a blob without an asset row.
+      try {
+        const blobs = await manager.createQueryBuilder().select('asset_key', 'assetKey').from('media_blobs', 'blob')
+          .where('asset_key IN (:...missing)', { missing }).andWhere('OCTET_LENGTH(blob_data) > 0').getRawMany();
+        for (const { assetKey } of blobs) found.add(assetKey.toLowerCase());
+      } catch (error) {
+        if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+      }
+    }
+    const missingLegacyId = hasId && !urls.some((url) => typeof url === 'string' && url.trim()) &&
+      !assets.some((asset) => Number(asset.id) === id);
+    if (missing.some((key) => !found.has(key)) || missingLegacyId) {
+      throw Object.assign(new Error('An attached media file is unavailable. Choose a file from File Manager again.'), { statusCode: 409 });
+    }
+    return save();
+  });
 }
 
 const LIBRARY_SORTS = new Map([

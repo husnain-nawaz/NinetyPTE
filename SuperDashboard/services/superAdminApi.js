@@ -19,7 +19,9 @@ async function apiRequest(url, options = {}) {
 
   const payload = await res.json().catch(() => null);
   if (!res.ok || payload?.success === false) {
-    throw new Error(payload?.message || `Request failed with status ${res.status}`);
+    throw Object.assign(new Error(payload?.message || `Request failed with status ${res.status}`), {
+      status: res.status, details: payload?.details,
+    });
   }
   return payload?.data;
 }
@@ -58,6 +60,10 @@ export function fetchManagedMedia({ signal, ...filters }) {
     if (value) params.set(key, value);
   }
   return apiRequest(`/api/media/library?${params}`, { signal });
+}
+
+export function deleteManagedMedia(id) {
+  return apiRequest(`/api/media/library/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export function fetchAdminUsers({ signal, ...filters } = {}) {

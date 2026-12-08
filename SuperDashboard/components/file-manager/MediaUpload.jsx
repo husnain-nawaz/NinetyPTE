@@ -6,7 +6,7 @@ import { MEDIA_TYPES } from './fileManagerMedia';
 
 const ACCEPTED_MEDIA = Object.values(MEDIA_TYPES).map(({ accept }) => accept).join(',');
 
-export default function MediaUpload({ onComplete }) {
+export function useMediaUpload(onComplete) {
   const [progress, setProgress] = useState(null);
   const [summary, setSummary] = useState(null);
   const uploadingRef = useRef(false);
@@ -40,14 +40,13 @@ export default function MediaUpload({ onComplete }) {
     }
   };
 
+  return { progress, summary, uploadFiles, clearSummary: () => setSummary(null) };
+}
+
+export default function MediaUpload({ progress, summary, uploadFiles }) {
   return (
     <div className="space-y-2">
       <label
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault();
-          uploadFiles(Array.from(event.dataTransfer.files));
-        }}
         className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed border-cyan-400/60 bg-cyan-50/60 px-4 py-4 text-sm focus-within:ring-2 focus-within:ring-cyan-500 dark:bg-cyan-950/20"
       >
         <span className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-3.5 py-2 text-xs font-semibold text-white">

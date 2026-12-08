@@ -243,7 +243,15 @@ function registeredMediaPath(storagePath, assetKey) {
   return relative;
 }
 
-async function resolveLocalMediaFile(relative, assetKey, roots) {
+const managedStorageRoots = new Set([MEDIA_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR]);
+const privateStorageFolders = new Set(['voice-attempts', 'question-bank-updates']);
+
+function isManagedPath(relative) {
+  return relative && relative.split('/').every((segment) => segment && segment !== '.') &&
+    !privateStorageFolders.has(relative.split('/')[0].toLowerCase());
+}
+
+async function resolveLocalMediaFile(relative, assetKey, roots, { strict = false } = {}) {
   if (!relative) return null;
   for (const root of roots) {
     try {
@@ -254,7 +262,8 @@ async function resolveLocalMediaFile(relative, assetKey, roots) {
           path.parse(filePath).name !== assetKey) continue;
       const stat = await fs.promises.stat(filePath);
       if (stat.isFile()) return { fullPath: filePath, relativePath: fromRoot.split(path.sep).join('/'), root, stat };
-    } catch {
+    } catch (error) {
+      if (strict && error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
       // Try the next configured or legacy media directory.
     }
   }
@@ -262,14 +271,10 @@ async function resolveLocalMediaFile(relative, assetKey, roots) {
 }
 
 export async function inspectManagedMediaStorage(assets) {
-  const roots = new Set([MEDIA_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR]);
-  const privateFolders = new Set(['voice-attempts', 'question-bank-updates']);
-  const isManagedPath = (relative) => relative && relative.split('/').every((segment) => segment && segment !== '.') &&
-    !privateFolders.has(relative.split('/')[0].toLowerCase());
   const inspected = await Promise.all(assets.map(async ({ storageProvider, storagePath, assetKey, ...asset }) => {
     const registeredPath = registeredMediaPath(storagePath, assetKey);
     const mediaPath = isManagedPath(registeredPath) ? registeredPath : null;
-    const localFile = storageProvider === 'local' ? await resolveLocalMediaFile(mediaPath, assetKey, roots) : null;
+    const localFile = storageProvider === 'local' ? await resolveLocalMediaFile(mediaPath, assetKey, managedStorageRoots) : null;
     const localStorage = localFile && isManagedPath(localFile.relativePath) ? {
       source: localFile.root === MEDIA_STORAGE_ROOT ? 'media-storage' : 'legacy-filesystem',
       status: 'available',
@@ -295,6 +300,19 @@ export async function inspectManagedMediaStorage(assets) {
       registeredProvider: storageProvider,
     }),
   }));
+}
+
+export async function stageManagedMediaRemoval({ storageProvider, storagePath, assetKey }, staged) {
+  const relative = registeredMediaPath(storagePath, assetKey);
+  if (storageProvider !== 'local' || !isManagedPath(relative)) return;
+  // Keep the original bytes recoverable until the database commits the deletion.
+  for (const root of managedStorageRoots) {
+    const file = await resolveLocalMediaFile(relative, assetKey, [root], { strict: true });
+    if (!file || !isManagedPath(file.relativePath)) continue;
+    const backup = `${file.fullPath}.${crypto.randomUUID()}.deleted`;
+    await fs.promises.rename(file.fullPath, backup);
+    staged.push({ original: file.fullPath, backup });
+  }
 }
 
 /**

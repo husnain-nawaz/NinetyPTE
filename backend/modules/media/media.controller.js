@@ -3,6 +3,7 @@ import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.
 import { listQuestionAttachments } from '../question-bank/questionBank.model.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
+  deleteOwnedLibraryMedia,
   ensureMediaLibrarySchema,
   ensureMediaTables,
   listLibraryMedia,
@@ -13,6 +14,7 @@ import {
   inspectManagedMediaStorage,
   resolveStoredMediaFile,
   saveMediaFileToSsdStorage,
+  stageManagedMediaRemoval,
 } from './voiceStorage.service.js';
 
 function sendBufferWithRange(req, res, buffer, mimeType, cacheControl) {
@@ -128,6 +130,43 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     }));
   }
   return sendSuccess(res, result, 'Loaded media library');
+});
+
+export const deleteMediaLibraryFile = asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1 || id > 0xffffffff) {
+    return sendError(res, 'Invalid media file ID.', 400);
+  }
+
+  const staged = [];
+  let result;
+  try {
+    result = await deleteOwnedLibraryMedia(req.user.id, id, async (asset) => {
+      const usage = await listQuestionAttachments([asset]);
+      const questionAttachments = usage.get(id) || [];
+      if (!questionAttachments.length) await stageManagedMediaRemoval(asset, staged);
+      return questionAttachments;
+    });
+  } catch (error) {
+    for (const { original, backup } of staged) {
+      await fs.promises.rename(backup, original).catch((failure) => {
+        console.error(`Could not restore media file ${id}:`, failure.message);
+      });
+    }
+    throw error;
+  }
+
+  if (!result) return sendError(res, 'File Manager could not find this media file.', 404);
+  if (result.questionAttachments) {
+    return sendError(res, 'Detach the file from its questions before deleting it.', 409, result);
+  }
+
+  for (const { backup } of staged) {
+    await fs.promises.unlink(backup).catch((error) => {
+      if (error.code !== 'ENOENT') console.error(`Could not purge deleted media file ${id}:`, error.message);
+    });
+  }
+  return sendSuccess(res, result, 'Deleted media file');
 });
 
 export const createMediaMetadata = asyncHandler(async (req, res) => {

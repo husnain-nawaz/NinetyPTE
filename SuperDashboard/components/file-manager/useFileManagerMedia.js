@@ -43,5 +43,10 @@ export default function useFileManagerMedia(purpose, { advanced = false } = {}) 
     setRevision((previous) => previous + 1);
   };
 
-  return { files, loading, error, refresh, refreshedAt };
+  const removeFile = (id) => {
+    setFiles((previous) => previous?.filter((file) => file.assetId !== id) ?? null);
+    refresh();
+  };
+
+  return { files, loading, error, refresh, refreshedAt, removeFile };
 }

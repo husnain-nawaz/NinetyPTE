@@ -1,5 +1,6 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { saveMediaFileToSsdStorage } from '../media/voiceStorage.service.js';
+import { withQuestionMediaAssets } from '../media/media.model.js';
 import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
 import {
   deleteQuestionInTrack,
@@ -351,9 +352,9 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     return sendError(res, 'Choose a library video or a direct HTTPS video URL for a supported question type.', 400);
   }
   await ensureQuestionBankTables();
-  const { changes, ...saved } = publishToBoth === true
-    ? await upsertQuestionInBothTracks(track, req.body)
-    : await upsertQuestionInTrack(track, req.body);
+  const { changes, ...saved } = await withQuestionMediaAssets(req.body, () => publishToBoth === true
+    ? upsertQuestionInBothTracks(track, req.body)
+    : upsertQuestionInTrack(track, req.body));
   await publishQuestionBankUpdates(changes);
   return sendSuccess(res, saved, publishToBoth === true ? 'Saved question to both tracks' : 'Saved question to dedicated track database', 201);
 });

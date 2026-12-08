@@ -2,6 +2,7 @@ import { json, Router } from 'express';
 import { optionalAuth, requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
   createMediaMetadata,
+  deleteMediaLibraryFile,
   getMediaLibrary,
   getUserMediaList,
   streamMediaBlob,
@@ -12,6 +13,7 @@ import {
 const mediaRouter = Router();
 
 mediaRouter.get('/library', requireSuperAdmin, getMediaLibrary);
+mediaRouter.delete('/library/:id', requireSuperAdmin, deleteMediaLibraryFile);
 mediaRouter.get('/', requireAuth, getUserMediaList);
 mediaRouter.get('/file/:assetKey', streamMediaBlob);
 mediaRouter.get('/voice/:assetKey', optionalAuth, streamVoiceStorageFile);

@@ -436,9 +436,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setMediaPicker(purpose);
   };
 
-  const handleFileUpload = async (event, purpose) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
+  const handleFileUpload = async (file, purpose) => {
     if (!file) return;
     setUploadingMedia(true);
     setErrorMessage('');
@@ -454,8 +452,14 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       setErrorMessage(err.message || 'Media upload failed.');
     } finally {
       setUploadingMedia(false);
-      input.value = '';
     }
+  };
+
+  const handleMediaInput = (event, purpose) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    handleFileUpload(file, purpose);
   };
 
   const handleGenerateAgentAudio = async () => {
@@ -1358,7 +1362,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                         accept="audio/*,.webm,.m4a,.opus"
                         className="hidden"
                         disabled={mediaBusy || saving}
-                        onChange={(e) => handleFileUpload(e, 'question_audio')}
+                        onChange={(e) => handleMediaInput(e, 'question_audio')}
                       />
                     </label>
                   </div>
@@ -1426,7 +1430,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               uploading={uploadingMedia}
               lockedReason={lockedReason}
               onOpenFileManager={() => openMediaPicker(purpose)}
-              onUpload={(event) => handleFileUpload(event, purpose)}
+              onUpload={(event) => handleMediaInput(event, purpose)}
               onChange={(value) => setVisualUrl(purpose, value)}
               onRequestRemove={() =>
                 setPendingFieldRemove({
@@ -1756,7 +1760,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           uploading={uploadingMedia}
           uploadError={errorMessage}
           onClose={() => setMediaPicker(null)}
-          onUpload={(event) => handleFileUpload(event, mediaPicker)}
+          onUpload={(file) => handleFileUpload(file, mediaPicker)}
           onSelect={(item) => {
             attachMedia(item, mediaPicker);
             setStatusMessage('Attached file from File Manager.');

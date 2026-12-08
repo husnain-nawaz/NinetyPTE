@@ -32,7 +32,7 @@ function imagePreview(file) {
   return file.purpose === 'image' ? file.url : null;
 }
 
-export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage, selection, folderEmptyMessage }) {
+export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage, onDelete, selection, folderEmptyMessage }) {
   const apiRef = useRef(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('newest');
@@ -56,7 +56,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
     });
     return { counts, filtered };
   }, [collectionMatches, usageFilter]);
-  const selected = matching.find((file) => file.id === selectedId);
+  const selected = matching.find((file) => file.assetId === selectedId);
   const hasFiles = matching.length > 0;
 
   const connectPreview = useCallback((api) => {
@@ -80,8 +80,10 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
   };
 
   const selectFile = () => {
-    const current = apiRef.current?.getState();
-    setSelectedId(current?.panels[current.activePanel]?.selected.at(-1) || null);
+    const api = apiRef.current;
+    const current = api?.getState();
+    const path = current?.panels[current.activePanel]?.selected.at(-1);
+    setSelectedId(path ? api.getFile(path)?.assetId ?? null : null);
   };
 
   const handleFileAction = ({ id }, action) => {
@@ -211,7 +213,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
             </div>
           )}
         </div>
-        <FileDetails key={selected?.id || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} selection={selection} />
+        <FileDetails key={selected?.assetId || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} onDelete={onDelete} selection={selection} />
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { libraryAssetKey } from '../media/managedMediaReference.js';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
@@ -112,17 +113,6 @@ export async function listQuestionsByTrack({
     ...question,
     tracks: otherQuestionKeys.has(questionIdentity(question)) ? ['academic', 'core'] : [safeTrack],
   }));
-}
-
-function libraryAssetKey(url) {
-  if (typeof url !== 'string' || !url.trim()) return null;
-  try {
-    const { pathname, protocol } = new URL(url, 'http://localhost');
-    if (protocol !== 'http:' && protocol !== 'https:') return null;
-    return /^\/api\/media\/file\/([a-z0-9_-]{6,96})$/i.exec(pathname)?.[1].toLowerCase() ?? null;
-  } catch {
-    return null;
-  }
 }
 
 export async function listQuestionAttachments(assets) {

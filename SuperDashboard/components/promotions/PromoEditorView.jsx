@@ -1045,10 +1045,7 @@ export default function PromoEditorView({
           uploading={uploadingImage}
           uploadError={errorMsg}
           onClose={() => setMediaModalOpen(false)}
-          onUpload={async (event) => {
-            const input = event.currentTarget;
-            const file = input.files?.[0];
-            input.value = '';
+          onUpload={async (file) => {
             if (await handleUploadImage(file)) setMediaModalOpen(false);
           }}
           onSelect={({ fileUrl }) => {
