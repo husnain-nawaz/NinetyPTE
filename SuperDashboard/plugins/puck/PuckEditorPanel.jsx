@@ -3,13 +3,14 @@ import { Puck, usePuck } from '@puckeditor/core';
 import { ArrowUpRight, Eye, History, Layers, Menu, Pencil, SearchCheck, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
-import { getLandingPagePath, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
+import { getLandingPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
 import { puckConfig } from './puckConfig';
+import { clearLocalDraft, readLocalDraft, writeLocalDraft } from './puckDraftStorage';
 import { puckEditorSearch } from './puckEditorRoute';
 import { headingAnalyzerPlugin, jsonToolsPlugin, templatesPlugin } from './puckPlugins';
 import usePublishedPuckPages from './usePublishedPuckPages';
@@ -21,37 +22,8 @@ import {
 
 const EMPTY_PAGE = { root: { props: {} }, content: [] };
 const PuckSeoPanel = lazy(() => import('../power-seo/PuckSeoPanel'));
-const DRAFT_KEY_PREFIX = 'ninetypte_puck_draft_v1:';
 const PUCK_PLUGINS = [templatesPlugin, headingAnalyzerPlugin, jsonToolsPlugin];
 const PUCK_PERMISSIONS = { drag: true, duplicate: true, delete: true, edit: true, insert: true };
-
-function readLocalDraft(path) {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(`${DRAFT_KEY_PREFIX}${path}`);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeLocalDraft(path, data) {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(`${DRAFT_KEY_PREFIX}${path}`, JSON.stringify(data));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-function clearLocalDraft(path) {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.removeItem(`${DRAFT_KEY_PREFIX}${path}`);
-  } catch {
-    // Ignore storage errors
-  }
-}
 
 function findPageTitle(path, groups) {
   for (const group of groups) {
@@ -106,6 +78,7 @@ function PageEditor({
   publishedCounts,
   onRefreshPublishedList,
   onSelectPage,
+  onRemoveLandingPage,
   onOpenNavigation,
   navigationOpen,
 }) {
@@ -121,6 +94,7 @@ function PageEditor({
   const publishing = useRef(false);
   const loadedSnapshotRef = useRef('');
   const latestDataRef = useRef(EMPTY_PAGE);
+  const landingRevision = useRef(null);
   const standalone = Boolean(getLandingPagePath(path));
   const plugins = useMemo(() => [...PUCK_PLUGINS, {
     name: 'seo',
@@ -132,18 +106,15 @@ function PageEditor({
       </Suspense>
     ),
   }], [path, standalone]);
-  const selectedTitle = findPageTitle(path, groups);
+  const selectedTitle = (standalone && page.data?.root?.props?.pageTitle) || findPageTitle(path, groups);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchPuckPage(path, { signal: controller.signal, editor: true })
-      .catch((error) => {
-        if (standalone && error.status === 404) return null;
-        throw error;
-      })
       .then((data) => {
         if (controller.signal.aborted) return;
-        const resolved = data ?? EMPTY_PAGE;
+        const { revision, ...resolved } = data ?? EMPTY_PAGE;
+        landingRevision.current = standalone ? revision || LEGACY_PUCK_REVISION : null;
         const snapshot = JSON.stringify(resolved);
         loadedSnapshotRef.current = snapshot;
         latestDataRef.current = resolved;
@@ -159,7 +130,7 @@ function PageEditor({
         }
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setPage({ error: error.message });
+        if (!controller.signal.aborted) setPage({ error: error.message, missing: standalone && error.status === 404 });
       });
     return () => controller.abort();
   }, [attempt, path, standalone]);
@@ -201,7 +172,8 @@ function PageEditor({
     publishing.current = true;
     setStatus({ pending: true, message: 'Publishing page…' });
     try {
-      await publishPuckPage(path, data);
+      const published = await publishPuckPage(path, data, landingRevision.current);
+      if (standalone) landingRevision.current = published.revision;
       loadedSnapshotRef.current = JSON.stringify(data);
       const newerDraft = latestDataRef.current !== startDraft && JSON.stringify(latestDataRef.current) !== loadedSnapshotRef.current;
       if (!newerDraft) clearLocalDraft(path);
@@ -224,7 +196,7 @@ function PageEditor({
   async function handleConfirmClearPage() {
     setClearing(true);
     try {
-      await deletePuckPageSections(path);
+      await deletePuckPageSections(path, landingRevision.current);
       clearLocalDraft(path);
       loadedSnapshotRef.current = JSON.stringify(EMPTY_PAGE);
       latestDataRef.current = EMPTY_PAGE;
@@ -240,6 +212,7 @@ function PageEditor({
         recordAdmin: true,
         section: 'Puck Editor',
       });
+      if (standalone) onRemoveLandingPage();
     } catch (error) {
       setStatus({ error: true, message: error.message });
       notify.error(error.message || 'Could not clear page sections.');
@@ -356,16 +329,20 @@ function PageEditor({
       {page.error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 p-3 text-sm">
           {page.error}
-          <button
-            type="button"
-            className="cursor-pointer font-semibold underline"
-            onClick={() => {
-              setPage({});
-              setAttempt((previous) => previous + 1);
-            }}
-          >
-            Retry
-          </button>
+          {page.missing ? (
+            <Link to="?view=pages&scope=landing" className="font-semibold underline">Open public pages</Link>
+          ) : (
+            <button
+              type="button"
+              className="cursor-pointer font-semibold underline"
+              onClick={() => {
+                setPage({});
+                setAttempt((previous) => previous + 1);
+              }}
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
       {!page.error && !page.data && <p role="status" className="p-3 text-sm">Loading page sections…</p>}
@@ -390,10 +367,10 @@ function PageEditor({
 
       <ConfirmDeleteModal
         open={clearModalOpen}
-        title={standalone ? 'Unpublish Landing Page?' : 'Clear Published Page?'}
-        message={standalone ? 'The published landing page, its SEO settings, and its local draft will be removed.' : 'All custom Puck blocks, SEO settings, and the local draft for this page will be removed.'}
+        title={standalone ? 'Delete Public Page?' : 'Clear Published Page?'}
+        message={standalone ? 'This will remove the page, its URL, and its saved or draft content.' : 'All custom Puck blocks, SEO settings, and the local draft for this page will be removed.'}
         itemLabel={`${selectedTitle} (${path})`}
-        confirmLabel="Yes, Clear Page"
+        confirmLabel={standalone ? 'Delete page' : 'Yes, Clear Page'}
         busy={clearing}
         onConfirm={handleConfirmClearPage}
         onCancel={() => !clearing && setClearModalOpen(false)}
@@ -405,11 +382,12 @@ function PageEditor({
 export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const path = getPublicCmsPagePath(searchParams.get('page') ?? '/');
-  const { pages, refresh } = usePublishedPuckPages();
-  const publishedCounts = Object.fromEntries(pages.map(({ path: pagePath, blockCount }) => [pagePath, blockCount]));
+  const { pages, refresh } = usePublishedPuckPages({ includeDrafts: true });
+  const publishedCounts = Object.fromEntries(pages.filter(({ status }) => status !== 'draft')
+    .map(({ path: pagePath, blockCount }) => [pagePath, blockCount]));
   const landingPages = pages.filter(({ path: pagePath }) => getLandingPagePath(pagePath))
     .map(({ path: pagePath, pageTitle }) => [pageTitle || pagePath, pagePath]);
-  if (getLandingPagePath(path) && !publishedCounts[path]) landingPages.push([path, path]);
+  if (getLandingPagePath(path) && !landingPages.some(([, pagePath]) => pagePath === path)) landingPages.push([path, path]);
   const groups = landingPages.length ? [...PUBLIC_PAGE_GROUPS, { label: 'Landing pages', pages: landingPages }] : PUBLIC_PAGE_GROUPS;
 
   return (
@@ -423,6 +401,7 @@ export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
           publishedCounts={publishedCounts}
           onRefreshPublishedList={refresh}
           onSelectPage={(pagePath) => setSearchParams(puckEditorSearch(pagePath))}
+          onRemoveLandingPage={() => setSearchParams({ view: 'pages', scope: 'landing' })}
           onOpenNavigation={onOpenNavigation}
           navigationOpen={navigationOpen}
         />

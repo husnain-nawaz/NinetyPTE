@@ -27,9 +27,9 @@ export function fetchPuckPage(path, { signal, editor = false } = {}) {
   return requestCmsJson(`/api/cms/puck-page?${query}`, options, 'Could not load page sections.');
 }
 
-export function fetchPublishedPuckPages(signal) {
+export function fetchPublishedPuckPages(signal, includeDrafts = false) {
   return requestCmsJson(
-    '/api/cms/puck-pages',
+    includeDrafts ? '/api/cms/puck-pages?drafts=1' : '/api/cms/puck-pages',
     {
       signal,
       credentials: 'include',
@@ -39,7 +39,26 @@ export function fetchPublishedPuckPages(signal) {
   );
 }
 
-export function publishPuckPage(path, data) {
+export function createLandingPage(details) {
+  return requestCmsJson('/api/cms/puck-pages', {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(details),
+  }, 'Could not create a public page.');
+}
+
+export function updateLandingPage(path, details, revision) {
+  const query = new URLSearchParams({ path });
+  return requestCmsJson(`/api/cms/puck-page?${query}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ ...details, revision }),
+  }, 'Could not save page settings.');
+}
+
+export function publishPuckPage(path, data, revision) {
   const query = new URLSearchParams({ path });
   return requestCmsJson(
     `/api/cms/puck-page?${query}`,
@@ -47,14 +66,15 @@ export function publishPuckPage(path, data) {
       method: 'PUT',
       credentials: 'include',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(data),
+      body: JSON.stringify(revision ? { ...data, revision } : data),
     },
     'Could not publish page sections.'
   );
 }
 
-export function deletePuckPageSections(path) {
+export function deletePuckPageSections(path, revision) {
   const query = new URLSearchParams({ path });
+  if (revision) query.set('revision', revision);
   return requestCmsJson(
     `/api/cms/puck-page?${query}`,
     {

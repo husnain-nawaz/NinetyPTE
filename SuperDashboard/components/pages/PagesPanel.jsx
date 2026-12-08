@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Files, Globe, LayoutDashboard, Search, SquarePen } from 'lucide-react';
+import { ArrowUpRight, Files, Globe, LayoutDashboard, Plus, Search, SquarePen } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DASHBOARD_PAGE_GROUPS } from '../../../backend/shared/dashboardPages.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
@@ -43,7 +43,15 @@ export default function PagesPanel() {
 
   return (
     <section aria-labelledby="site-pages-heading" className="min-w-0 space-y-5">
-      <h1 id="site-pages-heading" className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">Pages</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 id="site-pages-heading" className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">Pages</h1>
+        {scope !== 'dashboard' && (
+          <Link to="?view=pages&scope=landing&new=1" className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-3.5 py-2 text-sm font-bold text-white hover:bg-cyan-800">
+            <Plus aria-hidden="true" className="size-4" />
+            New page
+          </Link>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Page categories" className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
@@ -74,7 +82,7 @@ export default function PagesPanel() {
 
       {scope === 'dashboard' && <p className="text-sm text-slate-600 dark:text-zinc-400">Dashboard pages are view-only here.</p>}
 
-      {isLanding ? <LandingPagesPanel /> : groups.length ? groups.map(({ label, pages }) => (
+      {isLanding ? <LandingPagesPanel creating={searchParams.has('new')} /> : groups.length ? groups.map(({ label, pages }) => (
         <section key={label} aria-label={label} className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="border-b border-slate-100 px-4 py-3 text-sm font-bold dark:border-zinc-800 sm:px-5">{label}</h2>
           <ul className="grid gap-2 p-3 sm:grid-cols-2 sm:p-4">

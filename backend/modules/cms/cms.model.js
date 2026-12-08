@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
-import { getPublicCmsPagePath } from '../../shared/cmsPages.js';
+import { applyLandingPageDetails, getLandingPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../shared/cmsPages.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { countPuckBlocks } from '../../shared/puckContent.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
@@ -15,6 +16,44 @@ function requirePublicPagePath(path) {
   const canonicalPath = getPublicCmsPagePath(path);
   if (!canonicalPath) throw Object.assign(new Error('Puck is available for public website pages only.'), { statusCode: 404 });
   return canonicalPath;
+}
+
+function landingRevision(page) {
+  return page.revision || LEGACY_PUCK_REVISION;
+}
+
+function landingSummary(path, page) {
+  const props = page.root?.props || {};
+  return {
+    path,
+    pageTitle: props.pageTitle || '',
+    seoTitle: props.seo?.title || '',
+    metaDescription: props.seo?.description || '',
+    status: page.content?.length ? 'published' : 'draft',
+    revision: landingRevision(page),
+  };
+}
+
+async function withCurrentLandingPage(path, expectedRevision, update) {
+  await ensurePuckPagesTable();
+  const source = await getDataSource('cms');
+  return source.transaction(async (manager) => {
+    const pages = manager.getRepository('puck_pages');
+    const row = await pages.findOne({ where: { path }, lock: { mode: 'pessimistic_write' } });
+    if (!row) throw Object.assign(new Error('This page is unavailable. Open Pages to find or create it.'), { statusCode: 404 });
+    const page = parseJsonColumn(row.data_json, {});
+    if (expectedRevision !== landingRevision(page)) {
+      throw Object.assign(new Error('This page changed. Reopen it from Pages and try again.'), { statusCode: 409 });
+    }
+    return update(pages, page);
+  });
+}
+
+function handleLandingPathCollision(error) {
+  if (error.code === 'ER_DUP_ENTRY' || error.driverError?.code === 'ER_DUP_ENTRY') {
+    throw Object.assign(new Error('A page already uses this URL.'), { statusCode: 409 });
+  }
+  throw error;
 }
 
 function ensurePuckPagesTable() {
@@ -45,10 +84,11 @@ export function getPublicPageHead(requestedPath) {
 
   publicPageHeads.delete(path);
   if (publicPageHeads.size >= MAX_CACHED_PAGE_HEADS) publicPageHeads.delete(publicPageHeads.keys().next().value);
-  const value = getPuckPage(path).then((data) => ({
-    hasBlocks: Boolean(data?.content?.length),
-    seo: normalizePageSeo(data?.root?.props?.seo) || {},
-  })).catch((error) => {
+  const value = getPuckPage(path).then((data) => {
+    const hasBlocks = Boolean(data?.content?.length);
+    const unpublished = getLandingPagePath(path) && !hasBlocks;
+    return { hasBlocks, seo: unpublished ? {} : normalizePageSeo(data?.root?.props?.seo) || {} };
+  }).catch((error) => {
     if (publicPageHeads.get(path)?.value === value) publicPageHeads.delete(path);
     throw error;
   });
@@ -56,7 +96,7 @@ export function getPublicPageHead(requestedPath) {
   return value;
 }
 
-export async function listPuckPages() {
+export async function listPuckPages({ includeDrafts = false } = {}) {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const rows = await source.getRepository('puck_pages').find();
@@ -69,14 +109,60 @@ export async function listPuckPages() {
         blockCount: countPuckBlocks(parsed),
         pageTitle: String(parsed?.root?.props?.pageTitle || '').trim(),
         hasSeo: Object.keys(normalizePageSeo(parsed?.root?.props?.seo) || {}).length > 0,
+        ...(parsed && getLandingPagePath(row.path) ? landingSummary(row.path, parsed) : {}),
       };
     })
-    .filter((entry) => entry.blockCount > 0 || entry.hasSeo)
+    .filter((entry) => entry.status === 'draft' ? includeDrafts : entry.blockCount > 0 || entry.hasSeo)
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
-export async function publishPuckPage(requestedPath, data) {
+export async function createLandingPage(details) {
+  const path = getLandingPagePath(details.path);
+  if (!path) throw Object.assign(new Error('Choose a public landing page URL.'), { statusCode: 400 });
+  await ensurePuckPagesTable();
+  const source = await getDataSource('cms');
+  const data = applyLandingPageDetails({ content: [], revision: randomUUID() }, {
+    ...details,
+    seoTitle: details.seoTitle || details.pageTitle,
+  });
+  try {
+    await source.getRepository('puck_pages').insert({ path, data_json: serializeJsonParam(data) });
+  } catch (error) {
+    handleLandingPathCollision(error);
+  }
+  publicPageHeads.delete(path);
+  return landingSummary(path, data);
+}
+
+export async function updateLandingPage(requestedPath, details, revision) {
+  const path = getLandingPagePath(requestedPath);
+  const nextPath = getLandingPagePath(details.path);
+  if (!path || !nextPath) throw Object.assign(new Error('Choose a public landing page URL.'), { statusCode: 400 });
+  try {
+    const saved = await withCurrentLandingPage(path, revision, async (pages, current) => {
+      const data = { ...applyLandingPageDetails(current, details), revision: randomUUID() };
+      await pages.update({ path }, { path: nextPath, data_json: serializeJsonParam(data) });
+      return landingSummary(nextPath, data);
+    });
+    publicPageHeads.delete(path);
+    publicPageHeads.delete(nextPath);
+    return saved;
+  } catch (error) {
+    handleLandingPathCollision(error);
+  }
+}
+
+export async function publishPuckPage(requestedPath, data, revision) {
   const path = requirePublicPagePath(requestedPath);
+  if (getLandingPagePath(path)) {
+    const saved = await withCurrentLandingPage(path, revision, async (pages) => {
+      const page = { ...data, revision: randomUUID() };
+      await pages.update({ path }, { data_json: serializeJsonParam(page) });
+      return page;
+    });
+    publicPageHeads.delete(path);
+    return saved;
+  }
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   await source.createQueryBuilder().insert().into('puck_pages')
@@ -84,10 +170,16 @@ export async function publishPuckPage(requestedPath, data) {
     .orUpdate(['data_json'])
     .updateEntity(false).execute();
   publicPageHeads.delete(path);
+  return data;
 }
 
-export async function deletePuckPage(requestedPath) {
+export async function deletePuckPage(requestedPath, revision) {
   const path = requirePublicPagePath(requestedPath);
+  if (getLandingPagePath(path)) {
+    await withCurrentLandingPage(path, revision, (pages) => pages.delete({ path }));
+    publicPageHeads.delete(path);
+    return true;
+  }
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const result = await source.getRepository('puck_pages').delete({ path });
