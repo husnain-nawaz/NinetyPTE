@@ -1,4 +1,4 @@
-import { PUBLIC_PAGE_GROUPS } from '../../../shared/publicPages.js';
+import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 
 const MOCK_TESTS = '/v1/mock-test';
 const CORE_MOCK_TESTS = '/v1/core/mock-test';

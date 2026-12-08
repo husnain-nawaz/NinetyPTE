@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { getPublicPagePath } from '../../../shared/publicPages.js';
-import { normalizePuckContent } from '../../../shared/puckContent.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { getPublicPagePath } from '../../shared/publicPages.js';
+import { normalizePuckContent } from '../../shared/puckContent.js';
 import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
   ensureCmsTables,

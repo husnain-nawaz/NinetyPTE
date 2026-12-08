@@ -81,7 +81,7 @@ import {
   ProtectedRoute,
 } from '../../PTEDashboard';
 import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
-import { getPublicPagePath } from '../../shared/publicPages.js';
+import { getPublicPagePath } from '../../backend/shared/publicPages.js';
 import PublishedPageSections from './puck/PublishedPageSections';
 
 function AppContent() {

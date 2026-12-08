@@ -1,4 +1,4 @@
-export const PUCK_BLOCK_FIELDS = {
+const PUCK_BLOCK_FIELDS = {
   Heading: { text: 200 },
   Paragraph: { text: 5000 },
   Image: { url: 2048, alt: 300 },

@@ -1,4 +1,4 @@
-import { normalizePuckUrl } from '../../../shared/puckContent.js';
+import { normalizePuckUrl } from '../../../backend/shared/puckContent.js';
 
 const buttonClass = 'inline-flex rounded-xl bg-cyan-700 px-5 py-3 font-bold text-white hover:bg-cyan-800';
 

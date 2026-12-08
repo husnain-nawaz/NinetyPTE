@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
 import { Puck } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
-import { PUBLIC_PAGE_GROUPS } from '../../../shared/publicPages.js';
+import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { puckConfig } from './puckConfig';
 import { fetchPuckPage, publishPuckPage } from './puckPageApi';
 
