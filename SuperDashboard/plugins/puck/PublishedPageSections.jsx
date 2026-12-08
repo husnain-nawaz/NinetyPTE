@@ -1,0 +1,41 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { fetchPuckPage } from './puckPageApi';
+
+const PuckPageContent = lazy(() => import('./PuckPageContent'));
+
+export default function PublishedPageSections({ path, authenticated = false, standalone = false }) {
+  const [result, setResult] = useState(null);
+  const current = result?.path === path ? result : null;
+
+  useEffect(() => {
+    if (!path) return;
+    const controller = new AbortController();
+    fetchPuckPage(path, { signal: controller.signal, authenticated }).then((data) => {
+      if (!controller.signal.aborted) setResult({ path, data });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setResult({ path, status: error.status || 500 });
+    });
+    return () => controller.abort();
+  }, [authenticated, path]);
+
+  const loading = <p role="status" className="mx-auto max-w-5xl px-5 py-8 text-sm">Loading page…</p>;
+  if (standalone && path && !current) return loading;
+  if (standalone && !current?.data?.content?.length) {
+    const unavailable = current?.status && current.status !== 404;
+    return (
+      <div className="mx-auto max-w-5xl px-5 py-12">
+        <h1 className="text-2xl font-bold">{unavailable ? 'Page temporarily unavailable' : 'Page not found'}</h1>
+        <Link to="/" className="mt-3 inline-block font-semibold underline">Go to the home page</Link>
+      </div>
+    );
+  }
+
+  if (!current?.data?.content?.length) return null;
+
+  return (
+    <Suspense fallback={standalone ? loading : null}>
+      <PuckPageContent data={current.data} />
+    </Suspense>
+  );
+}

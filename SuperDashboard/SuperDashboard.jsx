@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
@@ -15,11 +15,10 @@ import PromotionsManagerPanel from './components/promotions/PromotionsManagerPan
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import { PRACTICE_SKILL_GROUPS } from './data/practiceTasksMeta';
+import { DASHBOARD_PLUGINS } from './plugins/dashboardPlugins';
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
 
-const FileManagerPanel = lazy(() => import('./components/file-manager/FileManagerPanel'));
-const PuckEditorPanel = lazy(() => import('../frontend/src/puck/PuckEditorPanel'));
-
+const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
 
@@ -55,14 +54,15 @@ export default function SuperDashboard() {
   const selectedTaskSlug = searchParams.get('task');
   const routeView = searchParams.get('view');
   const requestedView = routeView === 'library' ? 'file-manager' : routeView;
+  const plugin = Object.hasOwn(DASHBOARD_PLUGINS, requestedView) ? DASHBOARD_PLUGINS[requestedView] : null;
+  const PluginPanel = plugin?.Panel;
   const advancedFiles = searchParams.get('mode') === 'advanced';
   const validTask = PRACTICE_SKILL_GROUPS.some((group) => group.skill === selectedSkill &&
     group.tasks.some((task) => task.slug === selectedTaskSlug));
   const activeView = requestedView === 'users' || requestedView === 'ai-scoring' ||
-    requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'file-manager' ||
-    requestedView === 'pages' || requestedView === 'puck-editor' ||
+    requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'pages' || plugin ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
-  const editorActive = activeView === 'puck-editor';
+  const editorActive = plugin?.fullscreen === true;
   const { adminEvents } = useNotify();
   const [navigationDrawerOpen, setNavigationDrawerOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
@@ -70,28 +70,35 @@ export default function SuperDashboard() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [lastReadAt, setLastReadAt] = useState(readNotifReadAt);
   const [hiddenNotifIds, setHiddenNotifIds] = useState(readHiddenNotifIds);
-  const [summaryCounts, setSummaryCounts] = useState({ academic: [], core: [] });
+  const [questionSummary, setQuestionSummary] = useState({ pending: true });
   const [aiStatus, setAiStatus] = useState(null);
+  const metadataRequest = useRef(null);
+  const summaryCounts = questionSummary.data || EMPTY_SUMMARY;
 
   const refreshMetadata = useCallback(async () => {
-    try {
-      const [summary, status, audit] = await Promise.all([
-        fetchQuestionSummary().catch(() => ({ academic: [], core: [] })),
-        fetchAiScoringStatus().catch(() => null),
-        fetchAdminAuditLogs().catch(() => []),
-      ]);
-      setSummaryCounts(summary || { academic: [], core: [] });
-      if (status) setAiStatus(status);
-      if (Array.isArray(audit)) {
-        setAuditLogs(audit.map(normalizeAuditLogEntry).filter(Boolean));
-      }
-    } catch {
-      // Ignore background metadata fetch errors
-    }
+    metadataRequest.current?.abort();
+    const request = new AbortController();
+    metadataRequest.current = request;
+    const { signal } = request;
+
+    await Promise.all([
+      fetchQuestionSummary({ signal }).then((data) => {
+        if (!signal.aborted) setQuestionSummary({ data: data || EMPTY_SUMMARY });
+      }, () => {
+        if (!signal.aborted) setQuestionSummary((previous) => ({ data: previous.data, error: true }));
+      }),
+      fetchAiScoringStatus().then((status) => {
+        if (!signal.aborted && status) setAiStatus(status);
+      }).catch(() => {}),
+      fetchAdminAuditLogs({ signal }).then((audit) => {
+        if (!signal.aborted && Array.isArray(audit)) setAuditLogs(audit.map(normalizeAuditLogEntry).filter(Boolean));
+      }).catch(() => {}),
+    ]);
   }, []);
 
   useEffect(() => {
     refreshMetadata();
+    return () => metadataRequest.current?.abort();
   }, [refreshMetadata]);
 
   useEffect(() => {
@@ -151,6 +158,18 @@ export default function SuperDashboard() {
 
   const openNavigationDrawer = useCallback(() => setNavigationDrawerOpen(true), []);
   const closeNavigationDrawer = useCallback(() => setNavigationDrawerOpen(false), []);
+  const retryMetadata = () => {
+    setQuestionSummary((previous) => ({ data: previous.data, pending: true }));
+    refreshMetadata();
+  };
+
+  const pluginProps = {
+    'puck-editor': { onOpenNavigation: openNavigationDrawer, navigationOpen: navigationDrawerOpen },
+    'file-manager': { darkMode, advanced: advancedFiles },
+    charts: {
+      darkMode, summary: questionSummary.data, pending: questionSummary.pending, error: questionSummary.error, onRetry: retryMetadata,
+    },
+  };
 
   return (
     <div
@@ -300,19 +319,12 @@ export default function SuperDashboard() {
           drawerOpen={navigationDrawerOpen}
           onOpenDrawer={openNavigationDrawer}
           onCloseDrawer={closeNavigationDrawer}
-          onSelectOverview={() => setActiveView('overview')}
-          onSelectUsers={() => setActiveView('users')}
-          onSelectAiScoring={() => setActiveView('ai-scoring')}
-          onSelectPages={() => setActiveView('pages')}
-          onSelectPuckEditor={() => setActiveView('puck-editor')}
-          onSelectFileManager={() => setActiveView('file-manager')}
-          onSelectPromotions={() => setActiveView('promotions')}
-          onSelectTheme={() => setActiveView('theme')}
+          onSelectView={setActiveView}
           onSelectTask={handleSelectTask}
         />
 
         <main className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'}`}>
-          <div className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `mx-auto ${activeView === 'file-manager' ? 'max-w-[1440px]' : 'max-w-5xl'}`}>
+          <div className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'}`}>
             {activeView === 'overview' && (
               <SuperOverviewPanel
                 darkMode={darkMode}
@@ -320,6 +332,7 @@ export default function SuperDashboard() {
                 aiStatus={aiStatus}
                 onSelectTask={handleSelectTask}
                 onSelectAiScoring={() => setActiveView('ai-scoring')}
+                onSelectCharts={() => setActiveView('charts')}
                 onSelectPromotions={() => setActiveView('promotions')}
                 onSelectTheme={() => setActiveView('theme')}
               />
@@ -331,19 +344,13 @@ export default function SuperDashboard() {
 
             {activeView === 'pages' && <PagesPanel />}
 
-            {editorActive && (
-              <Suspense fallback={<p role="status" className="p-3 text-sm">Loading Puck Editor…</p>}>
-                <PuckEditorPanel onOpenNavigation={openNavigationDrawer} navigationOpen={navigationDrawerOpen} />
-              </Suspense>
-            )}
-
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} />}
 
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 
-            {activeView === 'file-manager' && (
-              <Suspense fallback={<p role="status" className="text-sm">Loading File Manager…</p>}>
-                <FileManagerPanel key={advancedFiles ? 'advanced' : 'standard'} darkMode={darkMode} advanced={advancedFiles} />
+            {PluginPanel && (
+              <Suspense fallback={<p role="status" className="p-3 text-sm">Loading {plugin.label}…</p>}>
+                <PluginPanel key={activeView === 'file-manager' && advancedFiles ? 'advanced-files' : activeView} {...pluginProps[activeView]} />
               </Suspense>
             )}
 

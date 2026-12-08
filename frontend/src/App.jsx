@@ -82,11 +82,13 @@ import {
 } from '../../PTEDashboard';
 import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
 import { getPublicPagePath } from '../../backend/shared/publicPages.js';
-import PublishedPageSections from './puck/PublishedPageSections';
+import { getLandingPagePath } from '../../backend/shared/cmsPages.js';
+import PublishedPageSections from '../../SuperDashboard/plugins/puck/PublishedPageSections';
 
 function AppContent() {
   const location = useLocation();
   const publicPagePath = getPublicPagePath(location.pathname);
+  const landingPagePath = getLandingPagePath(location.pathname);
   const isAuthPage = isAuthRoutePath(location.pathname);
   const isLegalPage = [
     '/disclaimer', 
@@ -144,7 +146,7 @@ function AppContent() {
     location.pathname.startsWith('/pte-dashboard') ||
     location.pathname.startsWith('/super-dashboard') ||
     location.pathname.startsWith('/superadmin');
-  const hideChrome = isAuthPage || isLegalPage || isDashboard;
+  const hideChrome = isAuthPage || isLegalPage || (isDashboard && !landingPagePath);
 
   return (
     <div className="min-h-screen bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between">
@@ -163,6 +165,7 @@ function AppContent() {
         <Suspense fallback={<CyanBarsLoader fullScreen />}>
           <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/landing/:slug" element={<PublishedPageSections key={location.pathname} path={landingPagePath} standalone />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/book-exam" element={<BookExamPage />} />
           <Route path="/pte-voucher" element={<BookExamPage />} />

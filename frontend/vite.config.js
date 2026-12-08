@@ -23,7 +23,10 @@ export default defineConfig({
       'react-router-dom': resolveFrontendModule('react-router-dom'),
       'lucide-react': resolveFrontendModule('lucide-react'),
     },
-    dedupe: ['react', 'react-dom', 'react-router-dom', 'pitchy', '@svar-ui/react-filemanager'],
+    dedupe: [
+      'react', 'react-dom', 'react-router-dom', 'pitchy',
+      '@puckeditor/core', '@svar-ui/react-filemanager', '@tiptap/pm', '@tiptap/react', '@tiptap/starter-kit', 'chart.js',
+    ],
   },
   server: {
     fs: {

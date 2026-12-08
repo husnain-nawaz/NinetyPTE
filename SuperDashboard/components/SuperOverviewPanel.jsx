@@ -2,6 +2,7 @@ import { BookOpen, Cpu, Headphones, Megaphone, Mic, Palette, PenTool, PlusCircle
 import { usePromotions } from '../../frontend/src/promotions';
 import { useTheme } from '../../frontend/src/theme';
 import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
+import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
 const ICONS = {
   speaking: Mic,
@@ -9,6 +10,7 @@ const ICONS = {
   reading: BookOpen,
   listening: Headphones,
 };
+const ChartsIcon = DASHBOARD_PLUGINS.charts.Icon;
 
 /**
  * Super Admin overview showing question bank totals per skill & track and shortcuts into tasks.
@@ -19,6 +21,7 @@ export default function SuperOverviewPanel({
   aiStatus,
   onSelectTask,
   onSelectAiScoring,
+  onSelectCharts,
   onSelectPromotions,
   onSelectTheme,
 }) {
@@ -38,13 +41,23 @@ export default function SuperOverviewPanel({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-          Super Admin Control Center
-        </h1>
-        <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-          Manage Academic & Core sample practice questions, audio files, and Gemini AI scoring from dedicated databases.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            Super Admin Control Center
+          </h1>
+          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            Manage Academic & Core sample practice questions, audio files, and Gemini AI scoring from dedicated databases.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onSelectCharts}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition hover:border-cyan-500 hover:text-cyan-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-cyan-400 dark:hover:text-cyan-300"
+        >
+          <ChartsIcon aria-hidden="true" className="size-4" />
+          Charts
+        </button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

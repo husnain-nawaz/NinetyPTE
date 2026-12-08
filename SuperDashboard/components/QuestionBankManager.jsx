@@ -63,7 +63,7 @@ import {
 import { findPracticeTaskMeta, QUESTION_TRACK_LABELS as TRACK_LABELS } from '../data/practiceTasksMeta';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../frontend/src/notifications';
-import FileManagerPicker from './file-manager/FileManagerPicker';
+import FileManagerPicker from '../plugins/file-manager/FileManagerPicker';
 import SavedQuestionsTable from './question-bank/SavedQuestionsTable';
 import useSavedQuestions from './question-bank/useSavedQuestions';
 import {
@@ -74,7 +74,7 @@ import {
   uploadMediaFile,
 } from '../services/superAdminApi';
 
-const QuestionPassageEditor = lazy(() => import('../../frontend/src/components/QuestionPassageEditor'));
+const QuestionPassageEditor = lazy(() => import('../plugins/tiptap/QuestionPassageEditor'));
 
 const AI_VOICE_AGENTS = [
   { id: 'female-uk', label: 'Female (UK) — Sonia' },

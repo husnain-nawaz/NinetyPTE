@@ -1,19 +1,38 @@
 import { useState } from 'react';
-import { ArrowUpRight, Globe, LayoutDashboard, Search } from 'lucide-react';
+import { ArrowUpRight, Files, Globe, LayoutDashboard, Search, SquarePen } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { PAGE_CATALOG } from './pageCatalog';
+import { DASHBOARD_PAGE_GROUPS } from '../../../backend/shared/dashboardPages.js';
+import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
+import { puckEditorSearch } from '../../plugins/puck/puckEditorRoute';
+import LandingPagesPanel from './LandingPagesPanel';
 
 const SCOPES = [
   { id: 'public', label: 'Public Website', href: '?view=pages', Icon: Globe },
   { id: 'dashboard', label: 'Dashboard Pages', href: '?view=pages&scope=dashboard', Icon: LayoutDashboard },
+  { id: 'landing', label: 'Landing Pages', href: '?view=pages&scope=landing', Icon: Files },
 ];
+
+function EditPageLink({ title, path, children }) {
+  return (
+    <Link
+      to={puckEditorSearch(path)}
+      aria-label={`Edit ${title} in Puck`}
+      className="m-1 inline-flex shrink-0 items-center gap-1 rounded-lg bg-cyan-50 px-2 py-1.5 text-xs font-bold text-cyan-800 hover:bg-cyan-100 dark:bg-cyan-950/60 dark:text-cyan-200"
+    >
+      <SquarePen aria-hidden="true" className="size-3.5" />
+      {children}
+    </Link>
+  );
+}
 
 export default function PagesPanel() {
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState('');
-  const scope = searchParams.get('scope') === 'dashboard' ? 'dashboard' : 'public';
+  const scope = SCOPES.find(({ id }) => id === searchParams.get('scope'))?.id ?? 'public';
+  const isLanding = scope === 'landing';
+  const catalog = scope === 'dashboard' ? DASHBOARD_PAGE_GROUPS : PUBLIC_PAGE_GROUPS;
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const groups = PAGE_CATALOG[scope].map(({ label, pages }) => ({
+  const groups = catalog.map(({ label, pages }) => ({
     label,
     pages: pages.filter((page) => {
       const searchable = [label, ...page, page[2] && 'PTE Core'].join(' ').toLowerCase();
@@ -39,7 +58,7 @@ export default function PagesPanel() {
             </Link>
           ))}
         </nav>
-        <label className="relative w-full sm:max-w-xs">
+        {!isLanding && <label className="relative w-full sm:max-w-xs">
           <span className="sr-only">Search pages</span>
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500 dark:text-zinc-400" />
           <input
@@ -49,10 +68,10 @@ export default function PagesPanel() {
             onChange={(event) => setQuery(event.target.value)}
             className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-3 pl-9 text-sm focus:border-cyan-500 focus:outline-hidden focus:ring-2 focus:ring-cyan-500/25 dark:border-zinc-800 dark:bg-zinc-900 dark:focus:border-cyan-500"
           />
-        </label>
+        </label>}
       </div>
 
-      {groups.length ? groups.map(({ label, pages }) => (
+      {isLanding ? <LandingPagesPanel /> : groups.length ? groups.map(({ label, pages }) => (
         <section key={label} aria-label={label} className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="border-b border-slate-100 px-4 py-3 text-sm font-bold dark:border-zinc-800 sm:px-5">{label}</h2>
           <ul className="grid gap-2 p-3 sm:grid-cols-2 sm:p-4">
@@ -71,6 +90,7 @@ export default function PagesPanel() {
                   </span>
                   <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-slate-500 group-hover:text-cyan-700 dark:text-zinc-400 dark:group-hover:text-cyan-300" />
                 </Link>
+                <EditPageLink title={title} path={path}>Edit</EditPageLink>
                 {corePath && (
                   <Link
                     to={corePath}
@@ -83,6 +103,7 @@ export default function PagesPanel() {
                     PTE Core <ArrowUpRight aria-hidden="true" className="size-3" />
                   </Link>
                 )}
+                {corePath && <EditPageLink title={`PTE Core ${title}`} path={corePath}>Edit Core</EditPageLink>}
               </li>
             ))}
           </ul>

@@ -1,16 +1,20 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Puck, usePuck } from '@puckeditor/core';
 import { ArrowUpRight, Eye, History, Layers, Menu, Pencil, Trash2 } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
+import { getCmsPagePath, getLandingPagePath } from '../../../backend/shared/cmsPages.js';
+import { DASHBOARD_PAGE_GROUPS } from '../../../backend/shared/dashboardPages.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
-import ConfirmDeleteModal from '../components/common/ConfirmDeleteModal';
-import { notify } from '../notifications';
+import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
+import { notify } from '../../../frontend/src/notifications';
 import { puckConfig } from './puckConfig';
+import { puckEditorSearch } from './puckEditorRoute';
 import { headingAnalyzerPlugin, jsonToolsPlugin, templatesPlugin } from './puckPlugins';
+import usePublishedPuckPages from './usePublishedPuckPages';
 import {
   deletePuckPageSections,
-  fetchPublishedPuckPages,
   fetchPuckPage,
   publishPuckPage,
 } from './puckPageApi';
@@ -19,6 +23,7 @@ const EMPTY_PAGE = { root: { props: {} }, content: [] };
 const DRAFT_KEY_PREFIX = 'ninetypte_puck_draft_v1:';
 const PUCK_PLUGINS = [templatesPlugin, headingAnalyzerPlugin, jsonToolsPlugin];
 const PUCK_PERMISSIONS = { drag: true, duplicate: true, delete: true, edit: true, insert: true };
+const EDITABLE_GROUPS = [...PUBLIC_PAGE_GROUPS, ...DASHBOARD_PAGE_GROUPS];
 
 function readLocalDraft(path) {
   if (typeof window === 'undefined') return null;
@@ -48,8 +53,8 @@ function clearLocalDraft(path) {
   }
 }
 
-function findPageTitle(path) {
-  for (const group of PUBLIC_PAGE_GROUPS) {
+function findPageTitle(path, groups) {
+  for (const group of groups) {
     for (const [title, url, coreUrl] of group.pages) {
       if (url === path) return title;
       if (coreUrl === path) return `PTE Core ${title}`;
@@ -95,6 +100,7 @@ function EditorHeaderActions({ children, onRequestClear, hasContent }) {
 
 function PageEditor({
   path,
+  groups,
   publishedCounts,
   onRefreshPublishedList,
   onSelectPage,
@@ -112,10 +118,16 @@ function PageEditor({
   const [clearing, setClearing] = useState(false);
   const publishing = useRef(false);
   const loadedSnapshotRef = useRef('');
+  const standalone = Boolean(getLandingPagePath(path));
+  const selectedTitle = findPageTitle(path, groups);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchPuckPage(path, controller.signal)
+    fetchPuckPage(path, { signal: controller.signal, authenticated: true })
+      .catch((error) => {
+        if (standalone && error.status === 404) return null;
+        throw error;
+      })
       .then((data) => {
         if (controller.signal.aborted) return;
         const resolved = data ?? EMPTY_PAGE;
@@ -136,7 +148,7 @@ function PageEditor({
         if (!controller.signal.aborted) setPage({ error: error.message });
       });
     return () => controller.abort();
-  }, [attempt, path]);
+  }, [attempt, path, standalone]);
 
   const handleEditorChange = useCallback(
     (nextData) => {
@@ -160,7 +172,7 @@ function PageEditor({
     setDirty(true);
     setPendingDraft(null);
     setEditorRevision((prev) => prev + 1);
-    notify.info(`Restored unsaved local draft for ${findPageTitle(path)}`);
+    notify.info(`Restored unsaved local draft for ${selectedTitle}`);
   };
 
   async function handlePublish(data) {
@@ -176,7 +188,7 @@ function PageEditor({
       setBlockCount(countPuckBlocks(saved || data));
       setStatus({ message: 'Published.' });
       onRefreshPublishedList();
-      notify.updated(`Published ${findPageTitle(path)} sections`, {
+      notify.updated(`Published ${selectedTitle}`, {
         recordAdmin: true,
         section: 'Puck Editor',
       });
@@ -202,7 +214,7 @@ function PageEditor({
       setClearModalOpen(false);
       setStatus({ message: 'Page cleared.' });
       onRefreshPublishedList();
-      notify.deleted(`Cleared Puck sections for ${findPageTitle(path)}`, {
+      notify.deleted(`Cleared Puck sections for ${selectedTitle}`, {
         recordAdmin: true,
         section: 'Puck Editor',
       });
@@ -228,7 +240,6 @@ function PageEditor({
     [blockCount, path, publishedCounts]
   );
 
-  const selectedTitle = useMemo(() => findPageTitle(path), [path]);
   const totalPublishedPages = Object.keys(publishedCounts).length;
 
   return (
@@ -245,14 +256,14 @@ function PageEditor({
         </button>
 
         <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold sm:max-w-md">
-          <span className="sr-only shrink-0 sm:not-sr-only">Public page</span>
+          <span className="sr-only shrink-0 sm:not-sr-only">Page</span>
           <select
             value={path}
             onChange={(event) => onSelectPage(event.target.value)}
             disabled={status.pending || clearing}
             className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900"
           >
-            {PUBLIC_PAGE_GROUPS.map(({ label, pages }) => (
+            {groups.map(({ label, pages }) => (
               <optgroup key={label} label={label}>
                 {pages.flatMap(([title, url, coreUrl]) => {
                   const mainCount = publishedCounts[url];
@@ -302,7 +313,7 @@ function PageEditor({
           href={path}
           target="_blank"
           rel="noopener noreferrer"
-          title="Open public page"
+          title="Open live page"
           className="ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-zinc-800"
         >
           <ArrowUpRight aria-hidden="true" className="size-4" />
@@ -356,8 +367,8 @@ function PageEditor({
 
       <ConfirmDeleteModal
         open={clearModalOpen}
-        title="Clear Published Page Sections?"
-        message="This will remove all custom Puck blocks from this public route and clear its published layout in the database."
+        title={standalone ? 'Unpublish Landing Page?' : 'Clear Published Page Sections?'}
+        message={standalone ? 'The published landing page and its local draft will be removed.' : 'All custom Puck blocks for this page and its local draft will be removed.'}
         itemLabel={`${selectedTitle} (${path})`}
         confirmLabel="Yes, Clear Page"
         busy={clearing}
@@ -369,39 +380,34 @@ function PageEditor({
 }
 
 export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
-  const [path, setPath] = useState('/');
-  const [publishedCounts, setPublishedCounts] = useState({});
-  const [listTick, setListTick] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchPublishedPuckPages(controller.signal)
-      .then((rows) => {
-        if (controller.signal.aborted || !Array.isArray(rows)) return;
-        const map = {};
-        for (const row of rows) {
-          if (row?.path && row.blockCount > 0) map[row.path] = row.blockCount;
-        }
-        setPublishedCounts(map);
-      })
-      .catch(() => {
-        // Optional published indicators degrade silently
-      });
-    return () => controller.abort();
-  }, [listTick]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const path = getCmsPagePath(searchParams.get('page') ?? '/');
+  const { pages, refresh } = usePublishedPuckPages();
+  const publishedCounts = Object.fromEntries(pages.map(({ path: pagePath, blockCount }) => [pagePath, blockCount]));
+  const landingPages = pages.filter(({ path: pagePath }) => getLandingPagePath(pagePath))
+    .map(({ path: pagePath, pageTitle }) => [pageTitle || pagePath, pagePath]);
+  if (getLandingPagePath(path) && !publishedCounts[path]) landingPages.push([path, path]);
+  const groups = landingPages.length ? [...EDITABLE_GROUPS, { label: 'Landing pages', pages: landingPages }] : EDITABLE_GROUPS;
 
   return (
     <section aria-labelledby="puck-editor-heading" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <h1 id="puck-editor-heading" className="sr-only">Puck Editor</h1>
-      <PageEditor
-        key={path}
-        path={path}
-        publishedCounts={publishedCounts}
-        onRefreshPublishedList={() => setListTick((t) => t + 1)}
-        onSelectPage={setPath}
-        onOpenNavigation={onOpenNavigation}
-        navigationOpen={navigationOpen}
-      />
+      {path ? (
+        <PageEditor
+          key={path}
+          path={path}
+          groups={groups}
+          publishedCounts={publishedCounts}
+          onRefreshPublishedList={refresh}
+          onSelectPage={(pagePath) => setSearchParams(puckEditorSearch(pagePath))}
+          onOpenNavigation={onOpenNavigation}
+          navigationOpen={navigationOpen}
+        />
+      ) : (
+        <div className="p-4 text-sm" role="alert">
+          This page is unavailable in the editor. <Link to="?view=pages" className="font-semibold underline">Choose a page</Link>
+        </div>
+      )}
     </section>
   );
 }

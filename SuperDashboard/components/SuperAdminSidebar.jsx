@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Cpu,
   Files,
-  FolderOpen,
   Headphones,
   LayoutDashboard,
   Megaphone,
@@ -15,11 +14,11 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
-  SquarePen,
   Users,
   X,
 } from 'lucide-react';
 import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
+import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
 const SKILL_ICONS = {
   speaking: Mic,
@@ -28,6 +27,15 @@ const SKILL_ICONS = {
   listening: Headphones,
 };
 const SIDEBAR_PREFERENCE = 'ninetypte:superadmin-sidebar-collapsed';
+const MAIN_LINKS = [
+  { view: 'overview', label: 'Overview', Icon: LayoutDashboard },
+  { view: 'users', label: 'Users', Icon: Users },
+  { view: 'pages', label: 'Pages', Icon: Files },
+  { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu },
+  { view: 'promotions', label: 'Promotions', Icon: Megaphone },
+  { view: 'theme', label: 'Theme', Icon: Palette },
+];
+const PLUGIN_LINKS = Object.entries(DASHBOARD_PLUGINS).map(([view, { label, Icon }]) => ({ view, label, Icon }));
 
 /**
  * Super Admin sidebar navigation organizing Overview, Gemini AI Scoring,
@@ -42,14 +50,7 @@ export default function SuperAdminSidebar({
   drawerOpen = false,
   onOpenDrawer,
   onCloseDrawer,
-  onSelectOverview,
-  onSelectUsers,
-  onSelectAiScoring,
-  onSelectPages,
-  onSelectPuckEditor,
-  onSelectFileManager,
-  onSelectPromotions,
-  onSelectTheme,
+  onSelectView,
   onSelectTask,
 }) {
   const navId = useId();
@@ -94,21 +95,43 @@ export default function SuperAdminSidebar({
     };
   }, [drawerOpen, onCloseDrawer]);
 
-  const mainLinks = [
-    { view: 'overview', label: 'Overview', Icon: LayoutDashboard, select: onSelectOverview },
-    { view: 'users', label: 'Users', Icon: Users, select: onSelectUsers },
-    { view: 'pages', label: 'Pages', Icon: Files, select: onSelectPages },
-    { view: 'puck-editor', label: 'Puck Editor', Icon: SquarePen, select: onSelectPuckEditor },
-    { view: 'file-manager', label: 'File Manager', Icon: FolderOpen, select: onSelectFileManager },
-    { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu, select: onSelectAiScoring },
-    { view: 'promotions', label: 'Promotions', Icon: Megaphone, select: onSelectPromotions },
-    { view: 'theme', label: 'Theme', Icon: Palette, select: onSelectTheme },
-  ];
-
   const countMap = {};
   for (const row of summaryCounts.combined || []) {
     countMap[`${row.skill}/${row.taskSlug}`] = Number(row.total || 0);
   }
+
+  const renderSectionLabel = (label, compact) => (
+    <div className={compact ? `my-3 border-t ${darkMode ? 'border-zinc-800' : 'border-slate-200'}` : 'px-2 pt-3 pb-1'}>
+      <p className={`${compact ? 'sr-only' : 'truncate'} text-[10px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+        {label}
+      </p>
+    </div>
+  );
+
+  const renderLink = ({ view, label, Icon }, compact) => (
+    <button
+      key={view}
+      type="button"
+      aria-current={activeView === view ? 'page' : undefined}
+      title={compact ? label : undefined}
+      onClick={() => {
+        onSelectView(view);
+        onCloseDrawer?.();
+      }}
+      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
+        compact ? 'justify-center px-2' : 'px-3'
+      } ${
+        activeView === view
+          ? 'border border-cyan-500/30 bg-cyan-500/15 text-cyan-500'
+          : darkMode
+            ? 'text-zinc-300 hover:bg-zinc-800/70'
+            : 'text-slate-700 hover:bg-slate-100'
+      }`}
+    >
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span className={compact ? 'sr-only' : 'truncate'}>{label}</span>
+    </button>
+  );
 
   const renderNavigation = (compact, drawer) => (
     <div className="flex h-full min-w-0 flex-col">
@@ -168,42 +191,10 @@ export default function SuperAdminSidebar({
       </div>
 
       <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`min-h-0 flex-1 space-y-1.5 overflow-y-auto ${compact ? 'p-2' : 'p-3'}`}>
-        {mainLinks.map(({ view, label, Icon, select }) => (
-          <button
-            key={view}
-            type="button"
-            aria-current={activeView === view ? 'page' : undefined}
-            title={compact ? label : undefined}
-            onClick={() => {
-              select();
-              onCloseDrawer?.();
-            }}
-            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
-              compact ? 'justify-center px-2' : 'px-3'
-            } ${
-              activeView === view
-                ? 'border border-cyan-500/30 bg-cyan-500/15 text-cyan-500'
-                : darkMode
-                  ? 'text-zinc-300 hover:bg-zinc-800/70'
-                  : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <Icon aria-hidden="true" className="size-4 shrink-0" />
-            <span className={compact ? 'sr-only' : 'truncate'}>{label}</span>
-          </button>
-        ))}
-
-        <div className={compact
-          ? `my-3 border-t ${darkMode ? 'border-zinc-800' : 'border-slate-200'}`
-          : 'px-2 pt-3 pb-1'}>
-          <p
-            className={`${compact ? 'sr-only' : 'truncate'} text-[10px] font-extrabold uppercase tracking-wider ${
-              darkMode ? 'text-zinc-500' : 'text-slate-400'
-            }`}
-          >
-            Practice Question Bank
-          </p>
-        </div>
+        {MAIN_LINKS.map((link) => renderLink(link, compact))}
+        {renderSectionLabel('Plugins', compact)}
+        {PLUGIN_LINKS.map((link) => renderLink(link, compact))}
+        {renderSectionLabel('Practice Question Bank', compact)}
 
         {PRACTICE_SKILL_GROUPS.map((group) => {
           const Icon = SKILL_ICONS[group.skill] || BookOpen;

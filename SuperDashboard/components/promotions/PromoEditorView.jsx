@@ -31,7 +31,7 @@ import {
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
 import { uploadMediaFile } from '../../services/superAdminApi';
 import { notify } from '../../../frontend/src/notifications';
-import FileManagerPicker from '../file-manager/FileManagerPicker';
+import FileManagerPicker from '../../plugins/file-manager/FileManagerPicker';
 import PromoCountryPicker from './PromoCountryPicker';
 
 const PLACEMENT_OPTIONS = [

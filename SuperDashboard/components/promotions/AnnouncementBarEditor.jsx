@@ -10,7 +10,7 @@ import { createPromoObject, toDatetimeLocalValue } from '../../../frontend/src/p
 import TopAnnouncementBar from '../../../frontend/src/promotions/TopAnnouncementBar';
 import PromoCountryPicker from './PromoCountryPicker';
 
-const QuestionPassageEditor = lazy(() => import('../../../frontend/src/components/QuestionPassageEditor'));
+const QuestionPassageEditor = lazy(() => import('../../plugins/tiptap/QuestionPassageEditor'));
 
 const PREVIEW_SIZES = [
   { id: 'desktop', label: 'Desktop', Icon: Monitor },

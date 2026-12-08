@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FieldLabel } from '@puckeditor/core';
 import { Film, FolderOpen, Image as ImageIcon, Palette, Search, X } from 'lucide-react';
-import { fetchManagedMedia } from '../../../SuperDashboard/services/superAdminApi';
+import { fetchManagedMedia } from '../../services/superAdminApi';
 import { normalizePuckUrl } from '../../../backend/shared/puckContent.js';
 
 const PRESET_SWATCHES = [

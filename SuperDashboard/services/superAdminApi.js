@@ -26,8 +26,8 @@ async function apiRequest(url, options = {}) {
   return payload?.data;
 }
 
-export function fetchQuestionSummary() {
-  return apiRequest('/api/questions/summary');
+export function fetchQuestionSummary({ signal } = {}) {
+  return apiRequest('/api/questions/summary', { signal });
 }
 
 export function fetchTrackQuestions({

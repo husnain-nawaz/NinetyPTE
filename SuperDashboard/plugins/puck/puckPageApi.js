@@ -1,4 +1,4 @@
-import { getAuthToken } from '../utils/auth';
+import { getAuthToken } from '../../../frontend/src/utils/auth';
 
 function authHeaders(extra = {}) {
   const token = getAuthToken();
@@ -15,14 +15,15 @@ async function requestCmsJson(url, options = {}, fallbackMsg = 'CMS request fail
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.success !== true) {
-    throw new Error(payload?.message || fallbackMsg);
+    throw Object.assign(new Error(payload?.message || fallbackMsg), { status: response.status });
   }
   return payload.data;
 }
 
-export function fetchPuckPage(path, signal) {
+export function fetchPuckPage(path, { signal, authenticated = false } = {}) {
   const query = new URLSearchParams({ path });
-  return requestCmsJson(`/api/cms/puck-page?${query}`, { signal }, 'Could not load page sections.');
+  const options = authenticated ? { signal, credentials: 'include', headers: authHeaders() } : { signal };
+  return requestCmsJson(`/api/cms/puck-page?${query}`, options, 'Could not load page sections.');
 }
 
 export function fetchPublishedPuckPages(signal) {
