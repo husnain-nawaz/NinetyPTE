@@ -1,5 +1,6 @@
 import { Info, Megaphone, Tag, TriangleAlert } from 'lucide-react';
 import { normalizeAnnouncementBarStyle } from '../../../backend/shared/announcementBarStyles.js';
+import { PassageContent } from '../../../PTEDashboard/shared/QuestionPassage.jsx';
 
 const DESIGNS = {
   classic: {
@@ -28,19 +29,28 @@ const DESIGNS = {
   },
 };
 
-export default function TopAnnouncementBar({ promo }) {
+export default function TopAnnouncementBar({ promo, isPreview = false }) {
   const style = normalizeAnnouncementBarStyle(promo.announcementStyle);
   const { Icon, bar, icon, highlight } = DESIGNS[style];
 
   return (
     <div className={`@container flex items-center justify-center gap-2 px-4 py-2.5 text-center text-xs font-medium ${bar}`}>
       <Icon aria-hidden="true" className={`shrink-0 ${icon}`} />
-      <span className="min-w-0 [overflow-wrap:anywhere] @min-[640px]:text-[13px]">
-        {promo.headlineHighlight && (
-          <><strong className={`font-bold ${highlight}`}>{promo.headlineHighlight}</strong>{' '}</>
+      <div
+        className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] @min-[640px]:text-[13px]"
+        onClick={isPreview ? (event) => {
+          if (event.target.closest('a')) event.preventDefault();
+        } : undefined}
+      >
+        {promo.messageDocument ? <PassageContent document={promo.messageDocument} /> : (
+          <>
+            {promo.headlineHighlight && (
+              <><strong className={`font-bold ${highlight}`}>{promo.headlineHighlight}</strong>{' '}</>
+            )}
+            {promo.description}
+          </>
         )}
-        {promo.description}
-      </span>
+      </div>
     </div>
   );
 }

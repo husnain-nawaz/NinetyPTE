@@ -1,5 +1,6 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { normalizeAnnouncementBarStyle } from '../../shared/announcementBarStyles.js';
+import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../shared/announcementMessage.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
   findUiControlByKey,
@@ -172,6 +173,7 @@ function sanitizePromotionsPayload(config = {}) {
       dismissible: item.dismissible !== undefined ? Boolean(item.dismissible) : true,
       priority: Number.isFinite(Number(item.priority)) ? Number(item.priority) : idx + 1,
       updatedAt: typeof item.updatedAt === 'string' && item.updatedAt.trim() ? item.updatedAt : new Date().toISOString(),
+      ...(item.placement === 'top-bar' && announcementMessageFields(item.messageDocument)),
     }));
 
   return {
@@ -195,6 +197,9 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
     const announcements = sanitizedConfig.promotions.filter((promo) => promo.placement === 'top-bar');
     if (announcements.some((promo) => !promo.description)) {
       return sendError(res, 'Enter a message for each announcement bar.', 400);
+    }
+    if (announcements.some((promo) => promo.description.length > ANNOUNCEMENT_MESSAGE_LIMIT)) {
+      return sendError(res, `Announcement messages can be up to ${ANNOUNCEMENT_MESSAGE_LIMIT} characters.`, 400);
     }
     if (announcements.some((promo) => promo.countryScope === 'specific' && !promo.targetCountries.length)) {
       return sendError(res, 'Select at least one country for each country-specific announcement bar.', 400);

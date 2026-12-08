@@ -10,13 +10,33 @@ const childrenByType = new Map([
 ]);
 const textMarks = new Set(['bold', 'italic', 'underline', 'strike']);
 
+export function normalizeRichTextLink(value) {
+  if (typeof value !== 'string') return '';
+  const href = value.trim();
+  if (!href || href.length > 2048 || /[\s\\\p{Cc}]/u.test(href)) return '';
+  if (href.startsWith('/') && !href.startsWith('//')) return href;
+  if (!/^https?:\/\//i.test(href)) return '';
+  try {
+    const url = new URL(href);
+    return url.username || url.password ? '' : href;
+  } catch {
+    return '';
+  }
+}
+
+function normalizeMark(mark) {
+  if (textMarks.has(mark?.type)) return { type: mark.type };
+  const href = mark?.type === 'link' && normalizeRichTextLink(mark.attrs?.href);
+  return href ? { type: 'link', attrs: { href } } : null;
+}
+
 function normalizeNode(node, depth = 0) {
   if (!node || depth > 20) return null;
   const { type } = node;
   if (type === 'text') {
     if (typeof node.text !== 'string' || !node.text) return null;
     const marks = Array.isArray(node.marks)
-      ? node.marks.filter((mark) => textMarks.has(mark?.type)).map(({ type }) => ({ type }))
+      ? node.marks.map(normalizeMark).filter(Boolean)
       : [];
     return { type, text: node.text, ...(marks.length && { marks }) };
   }

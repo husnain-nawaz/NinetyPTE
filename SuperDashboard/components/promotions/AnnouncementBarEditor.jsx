@@ -1,38 +1,56 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ArrowLeft, Monitor, Save, Smartphone } from 'lucide-react';
 import {
   ANNOUNCEMENT_BAR_STYLES,
   normalizeAnnouncementBarStyle,
 } from '../../../backend/shared/announcementBarStyles.js';
+import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../../backend/shared/announcementMessage.js';
+import { plainPassageDocument } from '../../../backend/modules/question-bank/questionPassage.js';
 import { createPromoObject, toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
 import TopAnnouncementBar from '../../../frontend/src/promotions/TopAnnouncementBar';
 import PromoCountryPicker from './PromoCountryPicker';
+
+const QuestionPassageEditor = lazy(() => import('../../../frontend/src/components/QuestionPassageEditor'));
 
 const PREVIEW_SIZES = [
   { id: 'desktop', label: 'Desktop', Icon: Monitor },
   { id: 'mobile', label: 'Mobile', Icon: Smartphone },
 ];
 
+function legacyMessageDocument({ description = '', headlineHighlight = '' }) {
+  const document = plainPassageDocument(description);
+  if (headlineHighlight) {
+    const paragraph = document.content[0];
+    const text = description ? `${headlineHighlight} ` : headlineHighlight;
+    paragraph.content = [{ type: 'text', text, marks: [{ type: 'bold' }] }, ...(paragraph.content || [])];
+  }
+  return document;
+}
+
 export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, saveError, onSave, onCancel }) {
-  const [draft, setDraft] = useState(() => initialPromo || createPromoObject({
-    name: '',
-    campaignCategory: 'announcement',
-    placement: 'top-bar',
-    targetScope: 'all',
-    targetPaths: [],
-    headlinePrefix: '',
-    headlineHighlight: '',
-    headlineSuffix: '',
-    features: [],
-    ctaLabel: '',
-    ctaUrl: '',
-    showCountdown: false,
-    imageMode: 'none',
-    dismissible: false,
-  }));
+  const [draft, setDraft] = useState(() => {
+    const promo = initialPromo || createPromoObject({
+      campaignCategory: 'announcement',
+      placement: 'top-bar',
+      targetScope: 'all',
+      targetPaths: [],
+      headlinePrefix: '',
+      headlineHighlight: '',
+      headlineSuffix: '',
+      features: [],
+      ctaLabel: '',
+      ctaUrl: '',
+      showCountdown: false,
+      imageMode: 'none',
+      dismissible: false,
+    });
+    return { ...promo, messageDocument: promo.messageDocument || legacyMessageDocument(promo) };
+  });
+  const [editorRevision, setEditorRevision] = useState(0);
   const [validationError, setValidationError] = useState('');
   const [previewSize, setPreviewSize] = useState('desktop');
   const announcementStyle = normalizeAnnouncementBarStyle(draft.announcementStyle);
+  const message = announcementMessageFields(draft.messageDocument);
   const inputClass = `block w-full rounded-xl border px-3 py-2 text-sm ${
     darkMode ? 'border-zinc-700 bg-[#181c23]' : 'border-slate-200 bg-slate-50'
   }`;
@@ -48,10 +66,12 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
   const handleSubmit = (event) => {
     event.preventDefault();
     if (saving) return;
-    const name = draft.name.trim();
-    const description = draft.description.trim();
-    if (!name || !description) {
-      setValidationError('Enter a name and announcement message.');
+    if (!message?.description) {
+      setValidationError('Enter an announcement message.');
+      return;
+    }
+    if (message.description.length > ANNOUNCEMENT_MESSAGE_LIMIT) {
+      setValidationError(`Announcement messages can be up to ${ANNOUNCEMENT_MESSAGE_LIMIT} characters.`);
       return;
     }
     if (draft.countryScope === 'specific' && !draft.targetCountries.length) {
@@ -64,8 +84,7 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
     }
     onSave({
       ...draft,
-      name,
-      description,
+      ...message,
       announcementStyle,
       targetCountries: draft.countryScope === 'specific' ? draft.targetCountries : [],
       updatedAt: new Date().toISOString(),
@@ -102,31 +121,36 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
         {!initialPromo && (
           <button
             type="button"
-            onClick={() => updateDraft({
-              name: 'Local Payments',
-              countryScope: 'specific',
-              headlineHighlight: 'Local Payments',
-              description: 'Now available! Pay easily with no extra charges, transaction fees, or hidden costs!',
-            })}
+            onClick={() => {
+              updateDraft({
+                countryScope: 'specific',
+                messageDocument: legacyMessageDocument({
+                  headlineHighlight: 'Local Payments',
+                  description: 'Now available! Pay easily with no extra charges, transaction fees, or hidden costs!',
+                }),
+              });
+              setEditorRevision((revision) => revision + 1);
+            }}
             className={secondaryButton}
           >
             Use Local Payments Template
           </button>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1 text-xs font-bold">
-            <span>Internal Name</span>
-            <input required maxLength={80} value={draft.name} onChange={(event) => updateDraft({ name: event.target.value })} className={inputClass} />
-          </label>
-          <label className="space-y-1 text-xs font-bold">
-            <span>Highlighted Text (Optional)</span>
-            <input maxLength={60} value={draft.headlineHighlight} onChange={(event) => updateDraft({ headlineHighlight: event.target.value })} className={inputClass} />
-          </label>
+        <div className="space-y-1">
+          <p id="announcement-message-label" className="text-xs font-bold">Message</p>
+          <Suspense fallback={<div role="status" className="rounded-xl border border-slate-200 p-3 text-sm dark:border-zinc-700">Loading message editor…</div>}>
+            <QuestionPassageEditor
+              key={editorRevision}
+              id="announcement-message"
+              text={message?.description || ''}
+              document={draft.messageDocument}
+              onChange={(_, messageDocument) => updateDraft({ messageDocument })}
+              placeholder="Write your announcement"
+              disabled={saving}
+              compact
+            />
+          </Suspense>
         </div>
-        <label className="block space-y-1 text-xs font-bold">
-          <span>Message</span>
-          <textarea required maxLength={260} rows={2} value={draft.description} onChange={(event) => updateDraft({ description: event.target.value })} className={inputClass} />
-        </label>
         <fieldset className="min-w-0">
           <legend className="mb-2 text-xs font-bold">Bar Style</legend>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -178,10 +202,11 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-zinc-700 dark:bg-zinc-900">
             <div className={`mx-auto overflow-hidden rounded-lg ${previewSize === 'mobile' ? 'max-w-[375px]' : ''}`}>
               <TopAnnouncementBar
+                isPreview
                 promo={{
                   announcementStyle,
-                  headlineHighlight: draft.headlineHighlight.trim(),
-                  description: draft.description.trim() || 'Your announcement message appears here.',
+                  messageDocument: message?.description ? message.messageDocument : null,
+                  description: 'Your announcement message appears here.',
                 }}
               />
             </div>

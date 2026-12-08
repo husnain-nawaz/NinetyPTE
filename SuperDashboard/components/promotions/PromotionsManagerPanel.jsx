@@ -376,7 +376,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
                 {previewingPromo?.id === promo.id && !['popup-modal', 'floating-card'].includes(previewingPromo.placement) && (
                   <div className="mt-4 pt-4 border-t border-slate-200 dark:border-zinc-800">
                     {isAnnouncement ? (
-                      <div className="overflow-hidden rounded-lg"><TopAnnouncementBar promo={promo} /></div>
+                      <div className="overflow-hidden rounded-lg"><TopAnnouncementBar promo={promo} isPreview /></div>
                     ) : previewingPromo.placement === 'right-rail-card' ? (
                       <div className="max-w-sm">
                         <RightRailPromoCard promo={previewingPromo} isPreview />
