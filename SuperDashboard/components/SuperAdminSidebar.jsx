@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -9,6 +9,7 @@ import {
   Headphones,
   LayoutDashboard,
   Megaphone,
+  Menu,
   Mic,
   Palette,
   PanelLeftClose,
@@ -38,8 +39,9 @@ export default function SuperAdminSidebar({
   selectedSkill,
   selectedTaskSlug,
   summaryCounts = {},
-  mobileOpen = false,
-  onCloseMobile,
+  drawerOpen = false,
+  onOpenDrawer,
+  onCloseDrawer,
   onSelectOverview,
   onSelectUsers,
   onSelectAiScoring,
@@ -51,6 +53,9 @@ export default function SuperAdminSidebar({
   onSelectTask,
 }) {
   const navId = useId();
+  const drawerId = `${navId}-drawer`;
+  const editorActive = activeView === 'puck-editor';
+  const closeDrawerButton = useRef(null);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(SIDEBAR_PREFERENCE) === 'true';
@@ -64,6 +69,7 @@ export default function SuperAdminSidebar({
     reading: activeView === 'questions' && selectedSkill === 'reading',
     listening: activeView === 'questions' && selectedSkill === 'listening',
   });
+  const compactRail = editorActive || collapsed;
 
   useEffect(() => {
     try {
@@ -72,6 +78,21 @@ export default function SuperAdminSidebar({
       // The sidebar can still be toggled when storage is unavailable.
     }
   }, [collapsed]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+
+    const opener = document.activeElement;
+    closeDrawerButton.current?.focus();
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') onCloseDrawer();
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [drawerOpen, onCloseDrawer]);
 
   const mainLinks = [
     { view: 'overview', label: 'Overview', Icon: LayoutDashboard, select: onSelectOverview },
@@ -89,7 +110,7 @@ export default function SuperAdminSidebar({
     countMap[`${row.skill}/${row.taskSlug}`] = Number(row.total || 0);
   }
 
-  const renderNavigation = (compact, mobile) => (
+  const renderNavigation = (compact, drawer) => (
     <div className="flex h-full min-w-0 flex-col">
       <div
         className={`flex min-h-12 items-center gap-2 border-b px-3 ${
@@ -105,14 +126,27 @@ export default function SuperAdminSidebar({
         >
           Admin Navigation
         </span>
-        {mobile ? (
+        {drawer ? (
           <button
+            ref={closeDrawerButton}
             type="button"
-            onClick={onCloseMobile}
+            onClick={onCloseDrawer}
             aria-label="Close sidebar"
-            className="lg:hidden p-1 rounded hover:bg-slate-200/50 cursor-pointer"
+            className="p-1 rounded hover:bg-slate-200/50 cursor-pointer"
           >
             <X aria-hidden="true" className="size-4" />
+          </button>
+        ) : editorActive ? (
+          <button
+            type="button"
+            onClick={onOpenDrawer}
+            aria-label="Open admin sidebar"
+            aria-expanded={drawerOpen}
+            aria-controls={drawerOpen ? drawerId : undefined}
+            title="Open admin sidebar"
+            className="grid size-8 cursor-pointer place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800"
+          >
+            <Menu aria-hidden="true" className="size-4" />
           </button>
         ) : (
           <button
@@ -133,7 +167,7 @@ export default function SuperAdminSidebar({
         )}
       </div>
 
-      <nav id={mobile ? undefined : navId} aria-label="Admin navigation" className={`flex-1 space-y-1.5 overflow-y-auto ${compact ? 'p-2' : 'p-3'}`}>
+      <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`min-h-0 flex-1 space-y-1.5 overflow-y-auto ${compact ? 'p-2' : 'p-3'}`}>
         {mainLinks.map(({ view, label, Icon, select }) => (
           <button
             key={view}
@@ -142,7 +176,7 @@ export default function SuperAdminSidebar({
             title={compact ? label : undefined}
             onClick={() => {
               select();
-              onCloseMobile?.();
+              onCloseDrawer?.();
             }}
             className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
               compact ? 'justify-center px-2' : 'px-3'
@@ -182,7 +216,10 @@ export default function SuperAdminSidebar({
                 aria-expanded={isOpen}
                 title={compact ? group.label : undefined}
                 onClick={() => {
-                  if (compact) setCollapsed(false);
+                  if (compact) {
+                    if (editorActive) onOpenDrawer();
+                    else setCollapsed(false);
+                  }
                   setExpandedSkills((previous) => ({ ...previous, [group.skill]: compact || !previous[group.skill] }));
                 }}
                 className={`flex w-full cursor-pointer items-center rounded-xl text-xs font-bold transition ${
@@ -221,7 +258,7 @@ export default function SuperAdminSidebar({
                         aria-current={isSelected ? 'page' : undefined}
                         onClick={() => {
                           onSelectTask(group.skill, task.slug);
-                          onCloseMobile?.();
+                          onCloseDrawer?.();
                         }}
                         className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer text-left ${
                           isSelected
@@ -261,17 +298,17 @@ export default function SuperAdminSidebar({
     <>
       <aside
         className={`hidden shrink-0 overflow-hidden border-r transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex lg:flex-col ${
-          collapsed ? 'w-16' : 'w-72'
+          compactRail ? 'w-16' : 'w-72'
         } ${
           darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
         }`}
       >
-        {renderNavigation(collapsed, false)}
+        {renderNavigation(compactRail, false)}
       </aside>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/50" onClick={onCloseMobile} />
+      {drawerOpen && (
+        <div className={`fixed inset-0 z-50 flex ${editorActive ? '' : 'lg:hidden'}`}>
+          <div className="fixed inset-0 bg-black/50" onClick={onCloseDrawer} />
           <aside
             className={`relative z-10 w-72 max-w-[85vw] h-full border-r shadow-2xl ${
               darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'

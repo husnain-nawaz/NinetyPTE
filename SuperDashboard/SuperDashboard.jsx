@@ -62,8 +62,9 @@ export default function SuperDashboard() {
     requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'file-manager' ||
     requestedView === 'pages' || requestedView === 'puck-editor' ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
+  const editorActive = activeView === 'puck-editor';
   const { adminEvents } = useNotify();
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [navigationDrawerOpen, setNavigationDrawerOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -148,22 +149,25 @@ export default function SuperDashboard() {
     navigate('/login');
   };
 
+  const openNavigationDrawer = useCallback(() => setNavigationDrawerOpen(true), []);
+  const closeNavigationDrawer = useCallback(() => setNavigationDrawerOpen(false), []);
+
   return (
     <div
-      className={`min-h-screen flex flex-col transition-colors ${
+      className={`flex flex-col transition-colors ${editorActive ? 'fixed inset-0 overflow-hidden' : 'min-h-screen'} ${
         darkMode ? 'bg-[#090b0f] text-zinc-100' : 'bg-slate-50 text-slate-800'
       }`}
     >
       {/* Super Admin Topbar */}
       <header
-        className={`h-16 border-b px-4 sm:px-6 flex items-center justify-between shadow-xs transition-colors ${
+        className={`${editorActive ? 'hidden' : 'flex'} h-16 border-b px-4 sm:px-6 items-center justify-between shadow-xs transition-colors ${
           darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
         }`}
       >
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setMobileSidebarOpen(true)}
+            onClick={openNavigationDrawer}
             aria-label="Open admin sidebar"
             className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-zinc-700 cursor-pointer"
           >
@@ -293,8 +297,9 @@ export default function SuperDashboard() {
           selectedSkill={selectedSkill}
           selectedTaskSlug={selectedTaskSlug}
           summaryCounts={summaryCounts}
-          mobileOpen={mobileSidebarOpen}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
+          drawerOpen={navigationDrawerOpen}
+          onOpenDrawer={openNavigationDrawer}
+          onCloseDrawer={closeNavigationDrawer}
           onSelectOverview={() => setActiveView('overview')}
           onSelectUsers={() => setActiveView('users')}
           onSelectAiScoring={() => setActiveView('ai-scoring')}
@@ -306,8 +311,8 @@ export default function SuperDashboard() {
           onSelectTask={handleSelectTask}
         />
 
-        <main className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-8">
-          <div className={`mx-auto ${activeView === 'file-manager' || activeView === 'puck-editor' ? 'max-w-[1440px]' : 'max-w-5xl'}`}>
+        <main className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'}`}>
+          <div className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `mx-auto ${activeView === 'file-manager' ? 'max-w-[1440px]' : 'max-w-5xl'}`}>
             {activeView === 'overview' && (
               <SuperOverviewPanel
                 darkMode={darkMode}
@@ -326,9 +331,9 @@ export default function SuperDashboard() {
 
             {activeView === 'pages' && <PagesPanel />}
 
-            {activeView === 'puck-editor' && (
-              <Suspense fallback={<p role="status" className="text-sm">Loading Puck Editor…</p>}>
-                <PuckEditorPanel />
+            {editorActive && (
+              <Suspense fallback={<p role="status" className="p-3 text-sm">Loading Puck Editor…</p>}>
+                <PuckEditorPanel onOpenNavigation={openNavigationDrawer} navigationOpen={navigationDrawerOpen} />
               </Suspense>
             )}
 
