@@ -81,9 +81,12 @@ import {
   ProtectedRoute,
 } from '../../PTEDashboard';
 import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
+import { getPublicPagePath } from '../../shared/publicPages.js';
+import PublishedPageSections from './puck/PublishedPageSections';
 
 function AppContent() {
   const location = useLocation();
+  const publicPagePath = getPublicPagePath(location.pathname);
   const isAuthPage = isAuthRoutePath(location.pathname);
   const isLegalPage = [
     '/disclaimer', 
@@ -1041,6 +1044,7 @@ function AppContent() {
           <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        {publicPagePath && <PublishedPageSections key={publicPagePath} path={publicPagePath} />}
       </main>
 
       {/* Comprehensive Site Footer (hidden on dedicated auth and minimal legal pages) */}

@@ -3,11 +3,34 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 
-/**
- * Ensures CMS tables (`blog_posts`, `study_tools_items`, `strategy_videos`) exist in `u340392193_npte_cms`.
- */
+let puckPagesTableReady;
+
+function ensurePuckPagesTable() {
+  puckPagesTableReady ??= ensureTables('cms', ['puck_pages']).catch((error) => {
+    puckPagesTableReady = undefined;
+    throw error;
+  });
+  return puckPagesTableReady;
+}
+
 export async function ensureCmsTables() {
   await ensureTables('cms', ['blog_posts', 'study_tools_items', 'strategy_videos']);
+}
+
+export async function getPuckPage(path) {
+  await ensurePuckPagesTable();
+  const source = await getDataSource('cms');
+  const row = await source.getRepository('puck_pages').findOneBy({ path });
+  return parseJsonColumn(row?.data_json);
+}
+
+export async function publishPuckPage(path, data) {
+  await ensurePuckPagesTable();
+  const source = await getDataSource('cms');
+  await source.createQueryBuilder().insert().into('puck_pages')
+    .values({ path, data_json: serializeJsonParam(data) })
+    .orUpdate(['data_json'])
+    .updateEntity(false).execute();
 }
 
 export async function listBlogPosts() {

@@ -1,5 +1,13 @@
 import { EntitySchema } from 'typeorm';
 
+export const PuckPages = new EntitySchema({
+  name: 'puck_pages',
+  columns: {
+    path: { type: 'varchar', length: 191, primary: true },
+    data_json: { type: 'longtext' },
+  },
+});
+
 export const BlogPosts = new EntitySchema({
   name: 'blog_posts',
   columns: {

@@ -3,7 +3,7 @@ import { DailyProgressStats, SkillAnalyticsSnapshots } from '../modules/analytic
 import { User } from '../modules/auth/user.entity.js';
 import { UserProfiles, PasswordResets } from '../modules/auth/auth.entities.js';
 import { SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders } from '../modules/billing/billing.entities.js';
-import { BlogPosts, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
+import { BlogPosts, PuckPages, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
 import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/logs/logs.entities.js';
 import { MediaAssets } from '../modules/media/media.entities.js';
 import { MockBlueprints, MockSessions, MockScoreReports, MockIssueReports } from '../modules/mock-tests/mockTests.entities.js';
@@ -19,7 +19,7 @@ export const entitiesByDatabase = {
   stats: [DailyProgressStats, SkillAnalyticsSnapshots],
   auth: [User, UserProfiles, PasswordResets],
   billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders],
-  cms: [BlogPosts, StudyToolsItems, StrategyVideos],
+  cms: [BlogPosts, PuckPages, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],
   media: [MediaAssets],
   mockCatalog: [MockBlueprints],

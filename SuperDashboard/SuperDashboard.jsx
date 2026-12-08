@@ -18,6 +18,7 @@ import { PRACTICE_SKILL_GROUPS } from './data/practiceTasksMeta';
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
 
 const FileManagerPanel = lazy(() => import('./components/file-manager/FileManagerPanel'));
+const PuckEditorPanel = lazy(() => import('../frontend/src/puck/PuckEditorPanel'));
 
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
@@ -59,7 +60,7 @@ export default function SuperDashboard() {
     group.tasks.some((task) => task.slug === selectedTaskSlug));
   const activeView = requestedView === 'users' || requestedView === 'ai-scoring' ||
     requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'file-manager' ||
-    requestedView === 'pages' ||
+    requestedView === 'pages' || requestedView === 'puck-editor' ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const { adminEvents } = useNotify();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -298,6 +299,7 @@ export default function SuperDashboard() {
           onSelectUsers={() => setActiveView('users')}
           onSelectAiScoring={() => setActiveView('ai-scoring')}
           onSelectPages={() => setActiveView('pages')}
+          onSelectPuckEditor={() => setActiveView('puck-editor')}
           onSelectFileManager={() => setActiveView('file-manager')}
           onSelectPromotions={() => setActiveView('promotions')}
           onSelectTheme={() => setActiveView('theme')}
@@ -305,7 +307,7 @@ export default function SuperDashboard() {
         />
 
         <main className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-8">
-          <div className={`mx-auto ${activeView === 'file-manager' ? 'max-w-[1440px]' : 'max-w-5xl'}`}>
+          <div className={`mx-auto ${activeView === 'file-manager' || activeView === 'puck-editor' ? 'max-w-[1440px]' : 'max-w-5xl'}`}>
             {activeView === 'overview' && (
               <SuperOverviewPanel
                 darkMode={darkMode}
@@ -323,6 +325,12 @@ export default function SuperDashboard() {
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}
 
             {activeView === 'pages' && <PagesPanel />}
+
+            {activeView === 'puck-editor' && (
+              <Suspense fallback={<p role="status" className="text-sm">Loading Puck Editor…</p>}>
+                <PuckEditorPanel />
+              </Suspense>
+            )}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} />}
 

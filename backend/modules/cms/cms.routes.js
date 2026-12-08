@@ -1,15 +1,40 @@
 import { Router } from 'express';
+import { getPublicPagePath } from '../../../shared/publicPages.js';
+import { normalizePuckContent } from '../../../shared/puckContent.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
   ensureCmsTables,
+  getPuckPage,
   listBlogPosts,
   listStrategyVideos,
   listStudyTools,
+  publishPuckPage,
   upsertStudyToolItem,
 } from './cms.model.js';
 
 const cmsRouter = Router();
+
+cmsRouter.get('/puck-page', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const path = getPublicPagePath(req.query.path);
+  if (!path) return sendError(res, 'Page not found.', 404);
+
+  return sendSuccess(res, await getPuckPage(path));
+}));
+
+cmsRouter.put('/puck-page', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const path = getPublicPagePath(req.query.path);
+  if (!path) return sendError(res, 'Page not found.', 404);
+
+  const data = normalizePuckContent(req.body);
+  if (!data) {
+    return sendError(res, 'Check the block fields and use site paths or HTTPS links. Pages support up to 60 blocks.');
+  }
+
+  await publishPuckPage(path, data);
+  return sendSuccess(res, data, 'Page sections published.');
+}));
 
 cmsRouter.get(
   '/blogs',

@@ -1,66 +1,11 @@
+import { PUBLIC_PAGE_GROUPS } from '../../../shared/publicPages.js';
+
 const MOCK_TESTS = '/v1/mock-test';
 const CORE_MOCK_TESTS = '/v1/core/mock-test';
 
 // Use each page's primary URL and include the dedicated Core URL where available.
 export const PAGE_CATALOG = {
-  public: [
-    {
-      label: 'Main website',
-      pages: [
-        ['Home (Landing Page)', '/'],
-        ['Contact Us', '/contact-us'],
-        ['About Us', '/about-us'],
-        ['Pricing', '/pricing'],
-        ['Book Exam', '/book-exam'],
-        ['Mobile App', '/mobile-app'],
-        ['Institute Software', '/business'],
-        ['Events', '/events'],
-        ['PTE Jobs', '/pte-jobs'],
-        ['Train the Trainer', '/train-the-trainer'],
-        ['Blog', '/blog'],
-      ],
-    },
-    {
-      label: 'PTE exams and preparation',
-      pages: [
-        ['About PTE Academic', '/about-pte'],
-        ['PTE Academic UKVI', '/pte-academic-ukvi-exam'],
-        ['PTE Core Exam', '/pte-core'],
-        ['PTE Acceptance', '/pte-acceptance'],
-        ['On Test Day', '/on-test-day'],
-        ['PTE Online Course', '/pte-online-course'],
-        ['PTE Preparation Materials', '/pte-material'],
-        ['Mock Tests', '/mock-tests', '/pte-core-mock-tests'],
-        ['Score Calculator', '/pte-score-calculator', '/pte-core-score-calculator'],
-        ['Speaking Practice', '/pte-speaking-practice', '/pte-core-speaking-practice'],
-        ['Writing Practice', '/pte-writing-practice', '/pte-core-writing-practice'],
-        ['Reading Practice', '/pte-reading-practice', '/pte-core-reading-practice'],
-        ['Listening Practice', '/pte-listening-practice', '/pte-core-listening-practice'],
-      ],
-    },
-    {
-      label: 'PTE by country',
-      pages: [
-        ['Australia', '/pte-for-australia'],
-        ['Canada', '/pte-for-canada'],
-        ['Germany', '/pte-for-germany'],
-        ['Ireland', '/pte-for-ireland'],
-        ['New Zealand', '/pte-for-new-zealand'],
-        ['Singapore', '/pte-for-singapore'],
-        ['United Kingdom', '/pte-for-uk'],
-        ['United States', '/pte-for-usa'],
-      ],
-    },
-    {
-      label: 'Policies',
-      pages: [
-        ['Terms and Conditions', '/terms-conditions'],
-        ['Privacy Policy', '/privacy-policy'],
-        ['Refund Policy', '/refund-policy'],
-        ['Disclaimer', '/disclaimer'],
-      ],
-    },
-  ],
+  public: PUBLIC_PAGE_GROUPS,
   dashboard: [
     {
       label: 'Student portal',
