@@ -83,12 +83,15 @@ import {
 import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
 import { getPublicPagePath } from '../../backend/shared/publicPages.js';
 import { getLandingPagePath } from '../../backend/shared/cmsPages.js';
+import { SEO_PREVIEW_PARAM } from '../../SuperDashboard/plugins/power-seo/auditPreview';
 import PublishedPageSections from '../../SuperDashboard/plugins/puck/PublishedPageSections';
 
 function AppContent() {
   const location = useLocation();
   const publicPagePath = getPublicPagePath(location.pathname);
   const landingPagePath = getLandingPagePath(location.pathname);
+  const auditPreview = Boolean(publicPagePath || landingPagePath) && window.self !== window.top &&
+    new URLSearchParams(location.search).has(SEO_PREVIEW_PARAM);
   const isAuthPage = isAuthRoutePath(location.pathname);
   const isLegalPage = [
     '/disclaimer', 
@@ -154,7 +157,7 @@ function AppContent() {
       {/* Top Navbar (hidden on dedicated auth and minimal legal pages) */}
       {!hideChrome && <Navbar />}
 
-      {!hideChrome && (
+      {!hideChrome && !auditPreview && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-8 pt-4 empty:hidden">
           <DashboardPromoSlot placement="dashboard-banner" />
         </div>
@@ -165,7 +168,7 @@ function AppContent() {
         <Suspense fallback={<CyanBarsLoader fullScreen />}>
           <Routes>
           <Route path="/" element={<LandingPage />} />
-          <Route path="/landing/:slug" element={<PublishedPageSections key={location.pathname} path={landingPagePath} standalone />} />
+          <Route path="/landing/:slug" element={<PublishedPageSections key={location.pathname} path={landingPagePath} standalone auditPreview={auditPreview} />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/book-exam" element={<BookExamPage />} />
           <Route path="/pte-voucher" element={<BookExamPage />} />
@@ -1047,7 +1050,7 @@ function AppContent() {
           <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
-        {publicPagePath && <PublishedPageSections key={publicPagePath} path={publicPagePath} />}
+        {publicPagePath && <PublishedPageSections key={publicPagePath} path={publicPagePath} auditPreview={auditPreview} />}
       </main>
 
       {/* Comprehensive Site Footer (hidden on dedicated auth and minimal legal pages) */}
@@ -1057,7 +1060,7 @@ function AppContent() {
       {!hideChrome && <FloatingWidgets />}
 
       {/* Targeted Promotional Popup Modals & Floating Cards */}
-      <PromoOverlayRenderer />
+      {!auditPreview && <PromoOverlayRenderer />}
 
     </div>
   );

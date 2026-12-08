@@ -4,7 +4,7 @@ import { fetchPuckPage } from './puckPageApi';
 
 const PuckPageContent = lazy(() => import('./PuckPageContent'));
 
-export default function PublishedPageSections({ path, authenticated = false, standalone = false }) {
+export default function PublishedPageSections({ path, authenticated = false, standalone = false, auditPreview = false }) {
   const [result, setResult] = useState(null);
   const current = result?.path === path ? result : null;
 
@@ -27,15 +27,20 @@ export default function PublishedPageSections({ path, authenticated = false, sta
       <div className="mx-auto max-w-5xl px-5 py-12">
         <h1 className="text-2xl font-bold">{unavailable ? 'Page temporarily unavailable' : 'Page not found'}</h1>
         <Link to="/" className="mt-3 inline-block font-semibold underline">Go to the home page</Link>
+        {auditPreview && <span hidden data-power-seo-page="unavailable" />}
       </div>
     );
   }
 
-  if (!current?.data?.content?.length) return null;
+  const auditMarker = auditPreview && current && (
+    <span hidden data-power-seo-page={current.status ? 'unavailable' : 'ready'} />
+  );
+  if (!current?.data?.content?.length) return auditMarker || null;
 
   return (
     <Suspense fallback={standalone ? loading : null}>
       <PuckPageContent data={current.data} />
+      {auditMarker}
     </Suspense>
   );
 }

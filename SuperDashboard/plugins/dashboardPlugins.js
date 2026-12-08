@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { ChartNoAxesColumn, FolderOpen, SquarePen } from 'lucide-react';
+import { ChartNoAxesColumn, FolderOpen, SearchCheck, SquarePen } from 'lucide-react';
 
 export const DASHBOARD_PLUGINS = {
   'puck-editor': {
@@ -18,5 +18,10 @@ export const DASHBOARD_PLUGINS = {
     label: 'Charts',
     Icon: ChartNoAxesColumn,
     Panel: lazy(() => import('./chart-js/ChartsPanel')),
+  },
+  'power-seo': {
+    label: 'Power SEO',
+    Icon: SearchCheck,
+    Panel: lazy(() => import('./power-seo/PowerSeoPanel')),
   },
 };

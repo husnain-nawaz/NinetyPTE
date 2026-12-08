@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@power-seo/content-analysis": "^1.0.19",
     "@puckeditor/core": "^0.24.2",
     "@svar-ui/react-filemanager": "2.6.0",
     "@tailwindcss/vite": "^4.3.5",

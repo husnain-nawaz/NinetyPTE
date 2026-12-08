@@ -332,7 +332,7 @@ export default function SuperDashboard() {
                 aiStatus={aiStatus}
                 onSelectTask={handleSelectTask}
                 onSelectAiScoring={() => setActiveView('ai-scoring')}
-                onSelectCharts={() => setActiveView('charts')}
+                onSelectPlugin={setActiveView}
                 onSelectPromotions={() => setActiveView('promotions')}
                 onSelectTheme={() => setActiveView('theme')}
               />

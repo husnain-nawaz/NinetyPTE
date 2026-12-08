@@ -25,7 +25,8 @@ export default defineConfig({
     },
     dedupe: [
       'react', 'react-dom', 'react-router-dom', 'pitchy',
-      '@puckeditor/core', '@svar-ui/react-filemanager', '@tiptap/pm', '@tiptap/react', '@tiptap/starter-kit', 'chart.js',
+      '@power-seo/content-analysis', '@puckeditor/core', '@svar-ui/react-filemanager',
+      '@tiptap/pm', '@tiptap/react', '@tiptap/starter-kit', 'chart.js',
     ],
   },
   server: {

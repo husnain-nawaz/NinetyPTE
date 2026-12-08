@@ -10,7 +10,7 @@ const ICONS = {
   reading: BookOpen,
   listening: Headphones,
 };
-const ChartsIcon = DASHBOARD_PLUGINS.charts.Icon;
+const PLUGIN_SHORTCUTS = ['charts', 'power-seo'];
 
 /**
  * Super Admin overview showing question bank totals per skill & track and shortcuts into tasks.
@@ -21,7 +21,7 @@ export default function SuperOverviewPanel({
   aiStatus,
   onSelectTask,
   onSelectAiScoring,
-  onSelectCharts,
+  onSelectPlugin,
   onSelectPromotions,
   onSelectTheme,
 }) {
@@ -50,14 +50,22 @@ export default function SuperOverviewPanel({
             Manage Academic & Core sample practice questions, audio files, and Gemini AI scoring from dedicated databases.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onSelectCharts}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition hover:border-cyan-500 hover:text-cyan-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-cyan-400 dark:hover:text-cyan-300"
-        >
-          <ChartsIcon aria-hidden="true" className="size-4" />
-          Charts
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {PLUGIN_SHORTCUTS.map((id) => {
+            const { Icon, label } = DASHBOARD_PLUGINS[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectPlugin(id)}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition hover:border-cyan-500 hover:text-cyan-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-cyan-400 dark:hover:text-cyan-300"
+              >
+                <Icon aria-hidden="true" className="size-4" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
