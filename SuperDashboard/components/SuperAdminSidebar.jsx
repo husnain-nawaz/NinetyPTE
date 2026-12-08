@@ -7,7 +7,6 @@ import {
   FolderOpen,
   Headphones,
   LayoutDashboard,
-  Library,
   Megaphone,
   Mic,
   Palette,
@@ -42,7 +41,6 @@ export default function SuperAdminSidebar({
   onSelectOverview,
   onSelectUsers,
   onSelectAiScoring,
-  onSelectLibrary,
   onSelectFileManager,
   onSelectPromotions,
   onSelectTheme,
@@ -74,7 +72,6 @@ export default function SuperAdminSidebar({
   const mainLinks = [
     { view: 'overview', label: 'Overview', Icon: LayoutDashboard, select: onSelectOverview },
     { view: 'users', label: 'Users', Icon: Users, select: onSelectUsers },
-    { view: 'library', label: 'Library', Icon: Library, select: onSelectLibrary },
     { view: 'file-manager', label: 'File Manager', Icon: FolderOpen, select: onSelectFileManager },
     { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu, select: onSelectAiScoring },
     { view: 'promotions', label: 'Promotions', Icon: Megaphone, select: onSelectPromotions },

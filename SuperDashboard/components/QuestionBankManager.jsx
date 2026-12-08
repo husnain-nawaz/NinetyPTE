@@ -52,8 +52,8 @@ import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Edit3,
+  FolderOpen,
   Image as ImageIcon,
-  Library,
   Music,
   Plus,
   RefreshCw,
@@ -65,13 +65,13 @@ import {
 import { findPracticeTaskMeta } from '../data/practiceTasksMeta';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../frontend/src/notifications';
-import { MediaLibraryDialog } from './MediaLibrary';
+import FileManagerPicker from './file-manager/FileManagerPicker';
 import {
   deleteTrackQuestion,
   fetchTrackQuestions,
   generateQuestionVoiceAudio,
   saveTrackQuestion,
-  uploadLibraryFile,
+  uploadMediaFile,
 } from '../services/superAdminApi';
 
 const QuestionPassageEditor = lazy(() => import('../../frontend/src/components/QuestionPassageEditor'));
@@ -195,7 +195,7 @@ function VisualAttachment({
   busy,
   uploading,
   lockedReason = '',
-  onOpenLibrary,
+  onOpenFileManager,
   onUpload,
   onChange,
   onRequestRemove,
@@ -209,9 +209,9 @@ function VisualAttachment({
           <Icon className="size-3.5" /> {title}
         </label>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={disabled} onClick={onOpenLibrary}
+          <button type="button" disabled={disabled} onClick={onOpenFileManager}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/10 disabled:opacity-50 disabled:cursor-not-allowed dark:text-cyan-400">
-            <Library className="size-3.5" /> Choose from Library
+            <FolderOpen aria-hidden="true" className="size-3.5" /> Choose from File Manager
           </button>
           <label className={`inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-[11px] font-bold text-white ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-cyan-600'}`}>
             <Upload className="size-3.5" /> {uploading ? 'Uploading...' : `Upload ${type}`}
@@ -224,7 +224,7 @@ function VisualAttachment({
       )}
       <input id={`qb-${purpose}-url`} type="text" value={url} maxLength={512} disabled={Boolean(lockedReason)}
         onChange={(event) => onChange(event.target.value)}
-        placeholder={purpose === 'video' ? 'Library video URL or direct HTTPS video URL' : 'Uploaded image URL or direct image URL'}
+        placeholder={purpose === 'video' ? 'Stored video URL or direct HTTPS video URL' : 'Uploaded image URL or direct image URL'}
         className={`${inputClass} disabled:cursor-not-allowed`} />
       {url.trim() && (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-zinc-700 dark:bg-[#14171c]">
@@ -442,13 +442,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setUploadingMedia(true);
     setErrorMessage('');
     try {
-      const uploaded = await uploadLibraryFile(file, {
+      const uploaded = await uploadMediaFile(file, {
         purpose,
         transcriptText: audioScript,
       });
       attachMedia(uploaded, purpose);
       setMediaPicker(null);
-      setStatusMessage(uploaded.reused ? `Reused the existing library copy of ${file.name}.` : `Uploaded ${file.name} to the library.`);
+      setStatusMessage(uploaded.reused ? `Reused the saved copy of ${file.name}.` : `Uploaded and attached ${file.name}.`);
     } catch (err) {
       setErrorMessage(err.message || 'Media upload failed.');
     } finally {
@@ -477,7 +477,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         mediaAssetId: created.id,
       }));
       const agentLabel = AI_VOICE_AGENTS.find((a) => a.id === form.voiceAgent)?.label || form.voiceAgent;
-      setStatusMessage(created.reused ? 'Reused the existing generated audio from the library.' : `Generated and attached audio with ${agentLabel}.`);
+      setStatusMessage(created.reused ? 'Reused previously generated audio.' : `Generated and attached audio with ${agentLabel}.`);
       return created;
     } catch (err) {
       setErrorMessage(err.message || 'Failed to generate AI voice agent audio.');
@@ -1271,7 +1271,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                    Upload an audio file, choose from Library, or paste a direct URL.
+                    Upload audio, choose from File Manager, or paste a direct URL.
                   </span>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -1280,7 +1280,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                       onClick={() => openMediaPicker('question_audio')}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-[11px] font-bold text-cyan-600 hover:bg-cyan-500/10 disabled:opacity-50 dark:text-cyan-400"
                     >
-                      <Library className="size-3.5" /> Choose from Library
+                      <FolderOpen aria-hidden="true" className="size-3.5" /> Choose from File Manager
                     </button>
                     <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer transition">
                       <Upload className="w-3.5 h-3.5" />
@@ -1357,7 +1357,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               busy={mediaBusy || saving}
               uploading={uploadingMedia}
               lockedReason={lockedReason}
-              onOpenLibrary={() => openMediaPicker(purpose)}
+              onOpenFileManager={() => openMediaPicker(purpose)}
               onUpload={(event) => handleFileUpload(event, purpose)}
               onChange={(value) => setVisualUrl(purpose, value)}
               onRequestRemove={() =>
@@ -1682,15 +1682,16 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       </form>
 
       {mediaPicker && (
-        <MediaLibraryDialog
+        <FileManagerPicker
           purpose={mediaPicker}
+          darkMode={darkMode}
           uploading={uploadingMedia}
           uploadError={errorMessage}
           onClose={() => setMediaPicker(null)}
           onUpload={(event) => handleFileUpload(event, mediaPicker)}
           onSelect={(item) => {
             attachMedia(item, mediaPicker);
-            setStatusMessage('Attached file from the library.');
+            setStatusMessage('Attached file from File Manager.');
             setMediaPicker(null);
           }}
         />

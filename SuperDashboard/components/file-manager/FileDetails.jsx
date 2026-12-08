@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AudioLines, ChevronRight, Download, Eye, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip } from 'lucide-react';
+import { AudioLines, Check, ChevronRight, Download, Eye, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip } from 'lucide-react';
 import FileManagerDialog from './FileManagerDialog';
 import { downloadMedia, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
 
@@ -10,7 +10,7 @@ const MEDIA_INFO = {
 };
 const downloadClass = 'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold transition hover:border-teal-500 hover:text-teal-700 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:text-teal-300';
 
-export default function FileDetails({ file, onPreview, onQuestionUsage }) {
+export default function FileDetails({ file, onPreview, onQuestionUsage, selection }) {
   const [copyStatus, setCopyStatus] = useState('');
   const info = file && MEDIA_INFO[file.purpose];
 
@@ -20,7 +20,9 @@ export default function FileDetails({ file, onPreview, onQuestionUsage }) {
         <h3 className="text-sm font-bold">File details</h3>
         <div className="mt-4 flex items-center gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 dark:border-zinc-700 dark:bg-zinc-950/60">
           <MousePointer2 aria-hidden="true" className="size-4 shrink-0 text-teal-600 dark:text-teal-400" />
-          <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">Select a file to preview or download it.</p>
+          <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+            {selection ? 'Select a file to preview or use it.' : 'Select a file to preview or download it.'}
+          </p>
         </div>
       </aside>
     );
@@ -64,7 +66,18 @@ export default function FileDetails({ file, onPreview, onQuestionUsage }) {
         <dd className="text-right font-semibold">{formatMediaDate(file.date)}</dd>
       </dl>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => onPreview(file)} className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 xl:w-full">
+        {selection && (
+          <button
+            type="button"
+            disabled={selection.disabled}
+            onClick={() => selection.onChoose(file)}
+            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60 xl:w-full"
+          >
+            <Check aria-hidden="true" className="size-4" />
+            {selection.label}
+          </button>
+        )}
+        <button type="button" onClick={() => onPreview(file)} className={selection ? `${downloadClass} xl:w-full` : 'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 xl:w-full'}>
           <Eye aria-hidden="true" className="size-4" />
           Preview file
         </button>

@@ -6,7 +6,6 @@ import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
 import AiScoringPanel from './components/AiScoringPanel';
-import MediaLibrary from './components/MediaLibrary';
 import QuestionBankManager from './components/QuestionBankManager';
 import SuperAdminNotificationsSidebar from './components/SuperAdminNotificationsSidebar';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
@@ -52,10 +51,11 @@ export default function SuperDashboard() {
 
   const selectedSkill = searchParams.get('skill');
   const selectedTaskSlug = searchParams.get('task');
-  const requestedView = searchParams.get('view');
+  const routeView = searchParams.get('view');
+  const requestedView = routeView === 'library' ? 'file-manager' : routeView;
   const validTask = PRACTICE_SKILL_GROUPS.some((group) => group.skill === selectedSkill &&
     group.tasks.some((task) => task.slug === selectedTaskSlug));
-  const activeView = requestedView === 'users' || requestedView === 'library' || requestedView === 'ai-scoring' ||
+  const activeView = requestedView === 'users' || requestedView === 'ai-scoring' ||
     requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'file-manager' ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const { adminEvents } = useNotify();
@@ -88,6 +88,10 @@ export default function SuperDashboard() {
   useEffect(() => {
     refreshMetadata();
   }, [refreshMetadata]);
+
+  useEffect(() => {
+    if (routeView === 'library') setSearchParams({ view: 'file-manager' }, { replace: true });
+  }, [routeView, setSearchParams]);
 
   const hiddenSet = useMemo(() => new Set(hiddenNotifIds), [hiddenNotifIds]);
   const combinedNotifications = useMemo(() => {
@@ -290,7 +294,6 @@ export default function SuperDashboard() {
           onSelectOverview={() => setActiveView('overview')}
           onSelectUsers={() => setActiveView('users')}
           onSelectAiScoring={() => setActiveView('ai-scoring')}
-          onSelectLibrary={() => setActiveView('library')}
           onSelectFileManager={() => setActiveView('file-manager')}
           onSelectPromotions={() => setActiveView('promotions')}
           onSelectTheme={() => setActiveView('theme')}
@@ -318,13 +321,6 @@ export default function SuperDashboard() {
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} />}
 
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
-
-            {activeView === 'library' && (
-              <section aria-labelledby="library-heading" className="space-y-5">
-                <h1 id="library-heading" className="text-2xl font-extrabold">Library</h1>
-                <MediaLibrary />
-              </section>
-            )}
 
             {activeView === 'file-manager' && (
               <Suspense fallback={<p role="status" className="text-sm">Loading File Manager…</p>}>

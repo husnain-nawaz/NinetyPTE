@@ -32,7 +32,7 @@ function imagePreview(file) {
   return file.purpose === 'image' ? file.url : null;
 }
 
-export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage }) {
+export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage, selection }) {
   const apiRef = useRef(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('newest');
@@ -211,7 +211,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
             </div>
           )}
         </div>
-        <FileDetails key={selected?.id || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} />
+        <FileDetails key={selected?.id || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} selection={selection} />
       </div>
     </section>
   );

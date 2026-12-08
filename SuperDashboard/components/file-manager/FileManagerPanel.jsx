@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AudioLines, Film, FolderOpen, Image, LayoutGrid, Upload } from 'lucide-react';
-import { LibraryUpload } from '../MediaLibrary';
 import FileExplorer from './FileExplorer';
 import FileManagerDialog from './FileManagerDialog';
 import { FilePreview } from './FileDetails';
 import QuestionAttachmentsDialog from './QuestionAttachmentsDialog';
-import { fetchFileManagerMedia, formatMediaSize } from './fileManagerMedia';
+import { formatMediaSize } from './fileManagerMedia';
+import MediaUpload from './MediaUpload';
+import useFileManagerMedia from './useFileManagerMedia';
 
 const COLLECTIONS = [
   { id: 'all', label: 'All files', Icon: LayoutGrid, accent: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300' },
@@ -15,32 +16,11 @@ const COLLECTIONS = [
 ];
 
 export default function FileManagerPanel({ darkMode }) {
-  const [files, setFiles] = useState(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [revision, setRevision] = useState(0);
+  const { files, error, loading, refresh } = useFileManagerMedia();
   const [collection, setCollection] = useState('all');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
-
-  useEffect(() => {
-    const request = new AbortController();
-    fetchFileManagerMedia(request.signal).then((data) => {
-      if (!request.signal.aborted) setFiles(data);
-    }).catch((failure) => {
-      if (!request.signal.aborted) setError(failure.message || 'Could not load library files.');
-    }).finally(() => {
-      if (!request.signal.aborted) setLoading(false);
-    });
-    return () => request.abort();
-  }, [revision]);
-
-  const refresh = () => {
-    setError('');
-    setLoading(true);
-    setRevision((previous) => previous + 1);
-  };
 
   const counts = { image: 0, question_audio: 0, video: 0, all: files?.length || 0 };
   let totalSize = 0;
@@ -62,7 +42,7 @@ export default function FileManagerPanel({ darkMode }) {
             <div className="min-w-0">
               <h1 id="file-manager-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">File Manager</h1>
               <p className="mt-1 text-sm text-teal-50/85">
-                {files ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${formatMediaSize(totalSize)} in your Media Library` : 'Your images, audio, and video from the Media Library'}
+                {files ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${formatMediaSize(totalSize)}` : 'Your images, audio, and videos'}
               </p>
             </div>
           </div>
@@ -107,7 +87,7 @@ export default function FileManagerPanel({ darkMode }) {
 
       {uploadOpen && (
         <FileManagerDialog title="Upload files" onClose={() => setUploadOpen(false)}>
-          <LibraryUpload onComplete={refresh} />
+          <MediaUpload onComplete={refresh} />
         </FileManagerDialog>
       )}
       {previewFile && <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />}

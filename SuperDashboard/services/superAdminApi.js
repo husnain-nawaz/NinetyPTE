@@ -51,7 +51,7 @@ export function deleteTrackQuestion(track, id) {
   });
 }
 
-export function fetchMediaLibrary({ signal, ...filters }) {
+export function fetchManagedMedia({ signal, ...filters }) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value) params.set(key, value);
@@ -73,7 +73,7 @@ const MIME_BY_EXTENSION = new Map(Object.entries({
   mp4: 'video/mp4', webm: 'video/webm', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac',
 }));
 
-export async function uploadLibraryFile(file, { purpose, transcriptText = '' } = {}) {
+export async function uploadMediaFile(file, { purpose, transcriptText = '' } = {}) {
   const extension = file.name.toLowerCase().split('.').at(-1);
   const defaultMimeType = MIME_BY_EXTENSION.get(extension);
   const mimeType = purpose === 'question_audio' && extension === 'webm'

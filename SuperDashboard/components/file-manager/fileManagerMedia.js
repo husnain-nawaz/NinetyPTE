@@ -1,15 +1,19 @@
-import { fetchMediaLibrary } from '../../services/superAdminApi';
+import { fetchManagedMedia } from '../../services/superAdminApi';
 
 const MEDIA_FILE_URL = /^\/api\/media\/file\/[a-z0-9_-]{6,96}$/i;
-const MEDIA_TYPES = new Set(['image', 'question_audio', 'video']);
+export const MEDIA_TYPES = {
+  image: { label: 'Image', accept: 'image/*' },
+  question_audio: { label: 'Audio', accept: 'audio/*,.webm,.m4a,.opus' },
+  video: { label: 'Video', accept: 'video/mp4,video/webm,.mp4,.webm' },
+};
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const sizeFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
-export async function fetchFileManagerMedia(signal) {
+export async function fetchFileManagerMedia({ signal, purpose } = {}) {
   const assets = [];
   let beforeId;
   do {
-    const page = await fetchMediaLibrary({ pageSize: 48, beforeId, includeQuestionUsage: true, signal });
+    const page = await fetchManagedMedia({ pageSize: 48, beforeId, includeQuestionUsage: true, purpose, signal });
     assets.push(...page.items);
     beforeId = page.nextCursor;
   } while (beforeId);
@@ -19,7 +23,7 @@ export async function fetchFileManagerMedia(signal) {
   const files = [];
   // Assign duplicate names oldest first so a new upload keeps existing file IDs stable.
   for (const asset of assets.reverse()) {
-    if (!MEDIA_TYPES.has(asset.purpose) || !MEDIA_FILE_URL.test(asset.fileUrl)) continue;
+    if (!Object.hasOwn(MEDIA_TYPES, asset.purpose) || !MEDIA_FILE_URL.test(asset.fileUrl)) continue;
 
     const name = String(asset.originalName || '').replace(/[\\/]/g, '_').trim() || asset.assetKey;
     const dot = name.lastIndexOf('.');
@@ -36,6 +40,7 @@ export async function fetchFileManagerMedia(signal) {
     const date = asset.createdAt ? new Date(asset.createdAt) : null;
     files.push({
       id,
+      assetId: asset.id,
       name: id.slice(1),
       type: 'file',
       date: date && Number.isFinite(date.getTime()) ? date : new Date(0),

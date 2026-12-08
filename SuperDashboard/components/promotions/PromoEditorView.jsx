@@ -29,9 +29,9 @@ import {
   WORLD_FESTIVAL_TEMPLATES,
 } from '../../../frontend/src/promotions';
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
-import { uploadLibraryFile } from '../../services/superAdminApi';
+import { uploadMediaFile } from '../../services/superAdminApi';
 import { notify } from '../../../frontend/src/notifications';
-import PromoImageModal from './PromoImageModal';
+import FileManagerPicker from '../file-manager/FileManagerPicker';
 import PromoCountryPicker from './PromoCountryPicker';
 
 const PLACEMENT_OPTIONS = [
@@ -164,13 +164,14 @@ export default function PromoEditorView({
     setErrorMsg('');
     setUploadingImage(true);
     try {
-      const uploaded = await uploadLibraryFile(file, { purpose: 'image' });
+      const uploaded = await uploadMediaFile(file, { purpose: 'image' });
       if (uploaded?.fileUrl) {
         updateDraft({
           imageUrl: uploaded.fileUrl,
           imageMode: draft.imageMode === 'none' || draft.imageMode === 'gift-art' ? 'side-image' : draft.imageMode,
         });
-        notify.created('Uploaded promotional image to Media Library.', { recordAdmin: true, section: 'Promotions' });
+        notify.created('Uploaded promotional image to File Manager.', { recordAdmin: true, section: 'Promotions' });
+        return true;
       }
     } catch (err) {
       setErrorMsg(err.message || 'Image upload failed.');
@@ -178,6 +179,7 @@ export default function PromoEditorView({
     } finally {
       setUploadingImage(false);
     }
+    return false;
   };
 
   const templateChoices = starterTab === 'festivals' ? WORLD_FESTIVAL_TEMPLATES : PROMO_STARTER_TEMPLATES;
@@ -755,12 +757,16 @@ export default function PromoEditorView({
               </label>
               <button
                 type="button"
-                onClick={() => setMediaModalOpen(true)}
+                onClick={() => {
+                  setErrorMsg('');
+                  setMediaModalOpen(true);
+                }}
+                disabled={uploadingImage}
                 className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
                   darkMode ? 'border-zinc-700 text-zinc-200' : 'border-slate-200 bg-white text-slate-700'
                 }`}
               >
-                Media Library
+                Choose from File Manager
               </button>
             </div>
           </div>
@@ -1032,17 +1038,28 @@ export default function PromoEditorView({
       {modalPreviewOpen && <PopupPromoModal promo={draft} isPreview onClose={() => setModalPreviewOpen(false)} />}
       {floatingPreviewOpen && <FloatingPromoCard promo={draft} isPreview onDismiss={() => setFloatingPreviewOpen(false)} />}
 
-      <PromoImageModal
-        open={mediaModalOpen}
-        darkMode={darkMode}
-        onClose={() => setMediaModalOpen(false)}
-        onSelectImage={(fileUrl) =>
-          updateDraft({
-            imageUrl: fileUrl,
-            imageMode: draft.imageMode === 'none' || draft.imageMode === 'gift-art' ? 'side-image' : draft.imageMode,
-          })
-        }
-      />
+      {mediaModalOpen && (
+        <FileManagerPicker
+          purpose="image"
+          darkMode={darkMode}
+          uploading={uploadingImage}
+          uploadError={errorMsg}
+          onClose={() => setMediaModalOpen(false)}
+          onUpload={async (event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            input.value = '';
+            if (await handleUploadImage(file)) setMediaModalOpen(false);
+          }}
+          onSelect={({ fileUrl }) => {
+            updateDraft({
+              imageUrl: fileUrl,
+              imageMode: draft.imageMode === 'none' || draft.imageMode === 'gift-art' ? 'side-image' : draft.imageMode,
+            });
+            setMediaModalOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
