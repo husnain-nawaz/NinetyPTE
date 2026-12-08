@@ -4,11 +4,12 @@ import { ArrowUpRight, Eye, History, Layers, Menu, Pencil, SearchCheck, Trash2 }
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
 import { getLandingPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
-import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
+import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
+import BuiltInPagePreview from './BuiltInPagePreview';
 import { puckConfig } from './puckConfig';
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from './puckDraftStorage';
 import { puckEditorSearch } from './puckEditorRoute';
@@ -221,8 +222,21 @@ function PageEditor({
     }
   }
 
+  const renderCanvas = useMemo(() => {
+    if (!getPublicPagePath(path)) return undefined;
+    return function PagePreview({ children }) {
+      return (
+        <>
+          <BuiltInPagePreview path={path} />
+          {children}
+        </>
+      );
+    };
+  }, [path]);
+
   const overrides = useMemo(
     () => ({
+      iframe: renderCanvas,
       headerActions: ({ children }) => (
         <EditorHeaderActions
           onRequestClear={() => setClearModalOpen(true)}
@@ -233,7 +247,7 @@ function PageEditor({
         </EditorHeaderActions>
       ),
     }),
-    [blockCount, clearing, path, publishedCounts, status.pending]
+    [blockCount, clearing, path, publishedCounts, renderCanvas, status.pending]
   );
 
   const totalPublishedPages = Object.keys(publishedCounts).length;

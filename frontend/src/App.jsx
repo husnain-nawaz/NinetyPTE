@@ -86,6 +86,7 @@ import { getLandingPagePath, getPublicWebsitePath } from '../../backend/shared/c
 import { SEO_PREVIEW_PARAM } from '../../SuperDashboard/plugins/power-seo/auditPreview';
 import { applyPageHead } from '../../SuperDashboard/plugins/power-seo/applyPageHead';
 import PublishedPageSections from '../../SuperDashboard/plugins/puck/PublishedPageSections';
+import { PUCK_BASE_PREVIEW_PARAM } from '../../SuperDashboard/plugins/puck/puckEditorRoute';
 
 function AppContent() {
   const location = useLocation();
@@ -97,8 +98,10 @@ function AppContent() {
       applyPageHead(seoPath, undefined, Boolean(landingPagePath));
     }
   }, [landingPagePath, seoPath]);
-  const auditPreview = Boolean(publicPagePath || landingPagePath) && window.self !== window.top &&
-    new URLSearchParams(location.search).has(SEO_PREVIEW_PARAM);
+  const embedded = window.self !== window.top;
+  const previewParams = new URLSearchParams(location.search);
+  const auditPreview = Boolean(publicPagePath || landingPagePath) && embedded && previewParams.has(SEO_PREVIEW_PARAM);
+  const basePagePreview = Boolean(publicPagePath) && embedded && previewParams.has(PUCK_BASE_PREVIEW_PARAM);
   const isAuthPage = isAuthRoutePath(location.pathname);
   const isLegalPage = [
     '/disclaimer', 
@@ -156,7 +159,7 @@ function AppContent() {
     location.pathname.startsWith('/pte-dashboard') ||
     location.pathname.startsWith('/super-dashboard') ||
     location.pathname.startsWith('/superadmin');
-  const hideChrome = isAuthPage || isLegalPage || (isDashboard && !landingPagePath);
+  const hideChrome = basePagePreview || isAuthPage || isLegalPage || (isDashboard && !landingPagePath);
 
   return (
     <div className="min-h-screen bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between">
@@ -171,7 +174,7 @@ function AppContent() {
       )}
 
       {/* Dynamic Route View */}
-      <main className="flex-1">
+      <main className="flex-1" inert={basePagePreview || undefined}>
         <Suspense fallback={<CyanBarsLoader fullScreen />}>
           <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -1057,7 +1060,7 @@ function AppContent() {
           <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
-        {publicPagePath && <PublishedPageSections key={publicPagePath} path={publicPagePath} auditPreview={auditPreview} />}
+        {publicPagePath && !basePagePreview && <PublishedPageSections key={publicPagePath} path={publicPagePath} auditPreview={auditPreview} />}
       </main>
 
       {/* Comprehensive Site Footer (hidden on dedicated auth and minimal legal pages) */}
@@ -1067,7 +1070,7 @@ function AppContent() {
       {!hideChrome && <FloatingWidgets />}
 
       {/* Targeted Promotional Popup Modals & Floating Cards */}
-      {!auditPreview && <PromoOverlayRenderer />}
+      {!auditPreview && !basePagePreview && <PromoOverlayRenderer />}
 
     </div>
   );
