@@ -28,12 +28,13 @@ export function fetchQuestionSummary() {
   return apiRequest('/api/questions/summary');
 }
 
-export function fetchTrackQuestions({ track = 'academic', skill, taskSlug }) {
+export function fetchTrackQuestions({ track = 'academic', skill, taskSlug, questionCode }) {
   const params = new URLSearchParams({
     limit: '200',
   });
   if (skill) params.set('skill', skill);
   if (taskSlug) params.set('taskType', taskSlug);
+  if (questionCode) params.set('questionCode', questionCode);
   return apiRequest(`/api/questions/${encodeURIComponent(track)}/manage?${params.toString()}`);
 }
 

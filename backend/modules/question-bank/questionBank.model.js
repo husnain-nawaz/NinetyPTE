@@ -11,6 +11,11 @@ const VALID_TRACKS = new Set(['academic', 'core']);
 const { qAcad, qCore } = env.databases;
 const sharedQuestionTable = qAcad.host === qCore.host && qAcad.port === qCore.port && qAcad.database === qCore.database;
 const SHARED_TRACK_FILTER = "(published_tracks IS NULL OR published_tracks IN (:track, 'both'))";
+const QUESTION_MEDIA_COLUMNS = {
+  question_audio: 'audio_url',
+  image: 'image_url',
+  video: 'video_url',
+};
 
 let questionSchemaReady;
 
@@ -54,6 +59,7 @@ export async function listQuestionsByTrack({
   predictionOnly = false,
   includeInactive = false,
   includeTracks = false,
+  questionCode,
   limit = 100,
   beforeId,
 }) {
@@ -64,6 +70,7 @@ export async function listQuestionsByTrack({
   if (sharedQuestionTable) query.andWhere(SHARED_TRACK_FILTER, { track: safeTrack });
   if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
   if (taskSlug) query.andWhere('q.task_slug = :taskSlug', scalarFields({ taskSlug }));
+  if (questionCode) query.andWhere('q.question_code = :questionCode', { questionCode });
   if (predictionOnly) query.andWhere('q.is_prediction = 1');
   const cursor = Number(beforeId);
   if (Number.isSafeInteger(cursor) && cursor > 0) query.andWhere('q.id < :cursor', { cursor });
@@ -97,6 +104,80 @@ export async function listQuestionsByTrack({
     ...question,
     tracks: otherQuestionKeys.has(questionIdentity(question)) ? ['academic', 'core'] : [safeTrack],
   }));
+}
+
+function libraryAssetKey(url) {
+  if (typeof url !== 'string' || !url.trim()) return null;
+  try {
+    const { pathname, protocol } = new URL(url, 'http://localhost');
+    if (protocol !== 'http:' && protocol !== 'https:') return null;
+    return /^\/api\/media\/file\/([a-z0-9_-]{6,96})$/i.exec(pathname)?.[1].toLowerCase() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function listQuestionAttachments(assets) {
+  const byAssetId = new Map(assets.map((asset) => [Number(asset.id), asset]));
+  const byAssetKey = new Map(assets.map((asset) => [libraryAssetKey(asset.fileUrl), asset]).filter(([key]) => key));
+  const attachments = new Map();
+  if (!byAssetKey.size) return attachments;
+
+  await ensureQuestionBankTables();
+  const columns = Object.values(QUESTION_MEDIA_COLUMNS);
+  const assetIds = [...byAssetId.keys()];
+  const assetKeys = [...byAssetKey.keys()];
+  const banks = sharedQuestionTable ? ['academic'] : [...VALID_TRACKS];
+  const banksWithQuestions = await Promise.all(banks.map(async (track) => {
+    const source = await getDataSource(bankKey(track));
+    const urlMatches = columns.map((column) => (
+      `SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING_INDEX(LOWER(TRIM(q.${column})), '/api/media/file/', -1), '?', 1), '#', 1) IN (:...assetKeys)`
+    ));
+    const query = source.createQueryBuilder()
+      .select([
+        'q.question_code AS questionCode', 'q.skill AS skill', 'q.task_slug AS taskSlug',
+        'q.title AS title', 'q.is_active AS isActive', 'q.media_asset_id AS mediaAssetId',
+        ...columns.map((column) => `q.${column} AS ${column}`),
+      ])
+      .from('questions', 'q')
+      .where(`q.media_asset_id IN (:...assetIds) OR ${urlMatches.join(' OR ')}`, { assetIds, assetKeys })
+      .orderBy('q.id', 'DESC');
+    if (sharedQuestionTable) query.addSelect('q.published_tracks', 'publishedTracks');
+    return [track, await query.getRawMany()];
+  }));
+
+  for (const [track, rows] of banksWithQuestions) {
+    for (const row of rows) {
+      const linkedIds = new Set();
+      for (const column of columns) {
+        const asset = byAssetKey.get(libraryAssetKey(row[column]));
+        if (asset) linkedIds.add(Number(asset.id));
+      }
+      // Older rows can retain the asset ID alone. An explicit URL takes precedence for that media type.
+      const legacyAsset = byAssetId.get(Number(row.mediaAssetId));
+      if (legacyAsset && !row[QUESTION_MEDIA_COLUMNS[legacyAsset.purpose]]?.trim()) {
+        linkedIds.add(Number(legacyAsset.id));
+      }
+
+      const published = sharedQuestionTable ? row.publishedTracks : track;
+      const tracks = VALID_TRACKS.has(published) ? [published] : VALID_TRACKS;
+      const key = questionIdentity(row);
+      for (const id of linkedIds) {
+        if (!attachments.has(id)) attachments.set(id, new Map());
+        const questions = attachments.get(id);
+        if (!questions.has(key)) {
+          const { questionCode, skill, taskSlug, title } = row;
+          questions.set(key, { questionCode, skill, taskSlug, title, tracks: [] });
+        }
+        const question = questions.get(key);
+        for (const target of tracks) {
+          question.tracks.push({ id: target, isActive: Boolean(row.isActive) });
+        }
+      }
+    }
+  }
+
+  return new Map([...attachments].map(([id, questions]) => [id, [...questions.values()]]));
 }
 
 export async function findActivePracticeQuestion({ track, skill, taskSlug, questionId }) {

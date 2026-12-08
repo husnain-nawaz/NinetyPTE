@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { AudioLines, Download, Eye, FileImage, Film, Link2, MousePointer2 } from 'lucide-react';
+import { AudioLines, ChevronRight, Download, Eye, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip } from 'lucide-react';
 import FileManagerDialog from './FileManagerDialog';
-import { downloadMedia, formatMediaDate, formatMediaSize } from './fileManagerMedia';
+import { downloadMedia, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
 
 const MEDIA_INFO = {
   image: { label: 'Image', Icon: FileImage, look: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300' },
@@ -10,7 +10,7 @@ const MEDIA_INFO = {
 };
 const downloadClass = 'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold transition hover:border-teal-500 hover:text-teal-700 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:text-teal-300';
 
-export default function FileDetails({ file, onPreview }) {
+export default function FileDetails({ file, onPreview, onQuestionUsage }) {
   const [copyStatus, setCopyStatus] = useState('');
   const info = file && MEDIA_INFO[file.purpose];
 
@@ -27,6 +27,9 @@ export default function FileDetails({ file, onPreview }) {
   }
 
   const { Icon, label, look } = info;
+  const usage = questionUsageStatus(file);
+  const attachmentCount = file.questionAttachments?.length || 0;
+  const tracks = new Set(file.questionAttachments?.flatMap((question) => question.tracks.map(({ id }) => id)));
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(new URL(file.url, window.location.origin).href);
@@ -75,6 +78,30 @@ export default function FileDetails({ file, onPreview }) {
         </button>
       </div>
       {copyStatus && <p role="status" className="text-xs text-slate-600 dark:text-zinc-300">{copyStatus}</p>}
+      {usage === 'unknown' ? (
+        <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">Question usage unavailable</p>
+      ) : (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => onQuestionUsage(file)}
+          className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
+            usage === 'attached'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:border-emerald-500 dark:border-emerald-800 dark:bg-emerald-950/55 dark:text-emerald-200'
+              : 'border-amber-200 bg-amber-50 text-amber-900 hover:border-amber-500 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-200'
+          }`}
+        >
+          {usage === 'attached' ? <Paperclip aria-hidden="true" className="size-4 shrink-0" /> : <Link2Off aria-hidden="true" className="size-4 shrink-0" />}
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold">{usage === 'attached' ? 'Attached' : 'Not attached'}</span>
+            <span className="block text-[11px]">
+              {attachmentCount} {attachmentCount === 1 ? 'question' : 'questions'}
+              {tracks.size === 2 ? ' · Academic + Core' : tracks.size === 1 ? ` · ${tracks.has('academic') ? 'Academic' : 'Core'}` : ''}
+            </span>
+          </span>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+        </button>
+      )}
     </aside>
   );
 }

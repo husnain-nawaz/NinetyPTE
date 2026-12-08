@@ -9,7 +9,7 @@ export async function fetchFileManagerMedia(signal) {
   const assets = [];
   let beforeId;
   do {
-    const page = await fetchMediaLibrary({ pageSize: 48, beforeId, signal });
+    const page = await fetchMediaLibrary({ pageSize: 48, beforeId, includeQuestionUsage: true, signal });
     assets.push(...page.items);
     beforeId = page.nextCursor;
   } while (beforeId);
@@ -42,9 +42,15 @@ export async function fetchFileManagerMedia(signal) {
       size: Number(asset.byteSize) || 0,
       url: asset.fileUrl,
       purpose: asset.purpose,
+      questionAttachments: Array.isArray(asset.questionAttachments) ? asset.questionAttachments : null,
     });
   }
   return files.reverse();
+}
+
+export function questionUsageStatus(file) {
+  if (!Array.isArray(file.questionAttachments)) return 'unknown';
+  return file.questionAttachments.length ? 'attached' : 'unattached';
 }
 
 export function formatMediaSize(bytes) {

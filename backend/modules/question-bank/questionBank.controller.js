@@ -115,6 +115,10 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
   if (!validateTrack(track)) {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
+  const questionCode = includeTracks ? req.query.questionCode : undefined;
+  if (questionCode !== undefined && (typeof questionCode !== 'string' || !questionCode.trim() || questionCode.length > 64)) {
+    return sendError(res, 'Enter a valid question code.', 400);
+  }
   await ensureQuestionBankTables();
   const scope = !includeTracks && getQuestionUpdateScope(req);
   if (scope) res.setHeader('X-Question-Bank-Revision', await getQuestionBankRevision(scope).catch(() => '0'));
@@ -125,6 +129,7 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
     predictionOnly: req.query.predictionOnly === 'true',
     includeInactive: includeTracks,
     includeTracks,
+    questionCode: questionCode?.trim(),
     limit: req.query.limit,
     beforeId: req.query.beforeId,
   });

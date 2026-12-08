@@ -47,7 +47,7 @@ import {
 } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from '../../backend/modules/question-bank/essaySamples.js';
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -257,6 +257,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const taskMeta = useMemo(() => findPracticeTaskMeta(skill, taskSlug), [skill, taskSlug]);
   const [searchParams, setSearchParams] = useSearchParams();
   const track = searchParams.get('track') === 'core' ? 'core' : 'academic';
+  const questionCodeFilter = searchParams.get('questionCode') || '';
+  const savedQuestionsRef = useRef(null);
+  const lastFocusedQuestion = useRef(null);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -365,18 +368,18 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setLoading(true);
     setErrorMessage('');
     try {
-      const list = await fetchTrackQuestions({ track, skill, taskSlug });
+      const list = await fetchTrackQuestions({ track, skill, taskSlug, questionCode: questionCodeFilter });
       setItems(Array.isArray(list) ? list : []);
     } catch (err) {
       setErrorMessage(err.message || 'Failed to load questions from database.');
     } finally {
       setLoading(false);
     }
-  }, [track, skill, taskSlug]);
+  }, [track, skill, taskSlug, questionCodeFilter]);
 
   useEffect(() => {
     let active = true;
-    fetchTrackQuestions({ track, skill, taskSlug })
+    fetchTrackQuestions({ track, skill, taskSlug, questionCode: questionCodeFilter })
       .then((list) => {
         if (active) setItems(Array.isArray(list) ? list : []);
       })
@@ -386,7 +389,18 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     return () => {
       active = false;
     };
-  }, [track, skill, taskSlug]);
+  }, [track, skill, taskSlug, questionCodeFilter]);
+
+  useEffect(() => {
+    if (!questionCodeFilter) {
+      lastFocusedQuestion.current = null;
+      return;
+    }
+    const target = `${track}:${questionCodeFilter}`;
+    if (lastFocusedQuestion.current === target || !items.some((item) => item.track === track && item.questionCode === questionCodeFilter)) return;
+    lastFocusedQuestion.current = target;
+    savedQuestionsRef.current?.scrollIntoView({ block: 'start' });
+  }, [items, questionCodeFilter, track]);
 
   const setVisualUrl = (purpose, url, mediaAssetId = null) => {
     const { field } = VISUAL_ATTACHMENTS[purpose];
@@ -1683,7 +1697,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       )}
 
       {/* Live Saved DB Questions List */}
-      <div className={`${cardClass} space-y-3`}>
+      <div ref={savedQuestionsRef} className={`${cardClass} space-y-3`}>
         <div className="flex items-center justify-between">
           <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             Saved {track === 'core' ? 'PTE Core' : 'PTE Academic'} Questions ({items.length})
@@ -1702,10 +1716,28 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             <span>Refresh</span>
           </button>
         </div>
+        {questionCodeFilter && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+            <span className="break-all">Question filter <strong>#{questionCodeFilter}</strong></span>
+            <button
+              type="button"
+              onClick={() => setSearchParams((previous) => {
+                const next = new URLSearchParams(previous);
+                next.delete('questionCode');
+                return next;
+              })}
+              className="cursor-pointer font-bold underline underline-offset-2"
+            >
+              Show all questions
+            </button>
+          </div>
+        )}
 
         {items.length === 0 ? (
           <p className={`text-xs py-6 text-center ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            No custom questions added yet for this task. Add one above and it will immediately appear at the top of PTEDashboard!
+            {questionCodeFilter
+              ? 'This question is unavailable for the selected track.'
+              : 'No custom questions added yet for this task. Add one above and it will immediately appear at the top of PTEDashboard!'}
           </p>
         ) : (
           <div className="space-y-2.5">

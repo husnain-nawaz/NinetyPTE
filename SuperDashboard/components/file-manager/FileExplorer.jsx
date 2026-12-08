@@ -3,7 +3,7 @@ import { FolderOpen, Grid2X2, List, LoaderCircle, RefreshCw, Search, X } from 'l
 import { Filemanager, Willow, WillowDark, getMenuOptions } from '@svar-ui/react-filemanager';
 import '@svar-ui/react-filemanager/all.css';
 import FileDetails from './FileDetails';
-import { downloadMedia } from './fileManagerMedia';
+import { downloadMedia, questionUsageStatus } from './fileManagerMedia';
 import './fileExplorer.css';
 
 const VIEWS = [
@@ -18,6 +18,11 @@ const SORTS = {
   largest: { label: 'Largest first', key: 'size', order: 'desc' },
   smallest: { label: 'Smallest first', key: 'size', order: 'asc' },
 };
+const USAGE_FILTERS = [
+  { id: 'all', label: 'All files', dot: 'bg-slate-400' },
+  { id: 'attached', label: 'Attached', dot: 'bg-emerald-500' },
+  { id: 'unattached', label: 'Not attached', dot: 'bg-amber-500' },
+];
 
 function fileMenuOptions(mode) {
   return getMenuOptions(mode || 'file').filter((option) => option.id === 'download');
@@ -27,20 +32,30 @@ function imagePreview(file) {
   return file.purpose === 'image' ? file.url : null;
 }
 
-export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview }) {
+export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage }) {
   const apiRef = useRef(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('newest');
   const [mode, setMode] = useState('cards');
+  const [usageFilter, setUsageFilter] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
   const Theme = darkMode ? WillowDark : Willow;
   const search = query.trim().toLowerCase();
-  const matching = useMemo(() => (
+  const collectionMatches = useMemo(() => (
     (files || []).filter((file) =>
       (collection.id === 'all' || file.purpose === collection.id) &&
       (!search || file.name.toLowerCase().includes(search))
     )
   ), [files, collection.id, search]);
+  const { filtered: matching, counts } = useMemo(() => {
+    const counts = { all: collectionMatches.length, attached: 0, unattached: 0, unknown: 0 };
+    const filtered = collectionMatches.filter((file) => {
+      const status = questionUsageStatus(file);
+      counts[status] += 1;
+      return usageFilter === 'all' || usageFilter === status;
+    });
+    return { counts, filtered };
+  }, [collectionMatches, usageFilter]);
   const selected = matching.find((file) => file.id === selectedId);
   const hasFiles = matching.length > 0;
 
@@ -115,6 +130,28 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-800 sm:px-5">
+        <span className="text-xs font-semibold text-slate-600 dark:text-zinc-300">Question usage</span>
+        <div role="group" aria-label="Filter files by question attachment" className="flex flex-wrap items-center gap-1.5">
+          {USAGE_FILTERS.map(({ id, label, dot }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={usageFilter === id}
+              onClick={() => setUsageFilter(id)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 aria-pressed:border-slate-200 aria-pressed:bg-slate-100 aria-pressed:text-slate-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:aria-pressed:border-zinc-700 dark:aria-pressed:bg-zinc-800 dark:aria-pressed:text-white"
+            >
+              <span aria-hidden="true" className={`size-1.5 rounded-full ${dot}`} />
+              {label}
+              {files && <span className="tabular-nums opacity-75">{counts[id]}</span>}
+            </button>
+          ))}
+        </div>
+        {usageFilter !== 'all' && counts.unknown > 0 && (
+          <p className="text-xs text-slate-500 dark:text-zinc-400">Usage unavailable for {counts.unknown} {counts.unknown === 1 ? 'file' : 'files'}</p>
+        )}
+      </div>
+
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-rose-500/25 bg-rose-50 px-5 py-3 text-sm text-rose-800 dark:bg-rose-950/45 dark:text-rose-200">
           {error}
@@ -157,10 +194,16 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
                   <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
                     <FolderOpen aria-hidden="true" className="size-6" />
                   </div>
-                  <p className="font-bold">{search ? 'No matching files' : error ? 'Files unavailable' : 'No files here yet'}</p>
+                  <p className="font-bold">
+                    {error ? 'Files unavailable' : search || usageFilter !== 'all' ? 'No matching files' : 'No files here yet'}
+                  </p>
                   {!error && (
-                    <button type="button" onClick={search ? () => setQuery('') : onUpload} className="mt-2 cursor-pointer text-sm font-semibold text-teal-700 underline-offset-4 hover:underline dark:text-teal-300">
-                      {search ? 'Clear search' : 'Upload files'}
+                    <button
+                      type="button"
+                      onClick={search || usageFilter !== 'all' ? () => { setQuery(''); setUsageFilter('all'); } : onUpload}
+                      className="mt-2 cursor-pointer text-sm font-semibold text-teal-700 underline-offset-4 hover:underline dark:text-teal-300"
+                    >
+                      {search || usageFilter !== 'all' ? 'Clear filters' : 'Upload files'}
                     </button>
                   )}
                 </div>
@@ -168,7 +211,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
             </div>
           )}
         </div>
-        <FileDetails key={selected?.id || 'empty'} file={selected} onPreview={onPreview} />
+        <FileDetails key={selected?.id || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} />
       </div>
     </section>
   );

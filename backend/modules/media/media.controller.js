@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.js';
+import { listQuestionAttachments } from '../question-bank/questionBank.model.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
   ensureMediaLibrarySchema,
@@ -115,6 +116,13 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     sort: String(req.query.sort || ''),
     search: String(req.query.search || '').trim().slice(0, 150),
   });
+  if (req.query.includeQuestionUsage === 'true') {
+    const usage = await listQuestionAttachments(result.items).catch(() => null);
+    result.items = result.items.map((item) => ({
+      ...item,
+      questionAttachments: usage ? usage.get(Number(item.id)) || [] : null,
+    }));
+  }
   return sendSuccess(res, result, 'Loaded media library');
 });
 

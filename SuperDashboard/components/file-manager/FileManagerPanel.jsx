@@ -4,6 +4,7 @@ import { LibraryUpload } from '../MediaLibrary';
 import FileExplorer from './FileExplorer';
 import FileManagerDialog from './FileManagerDialog';
 import { FilePreview } from './FileDetails';
+import QuestionAttachmentsDialog from './QuestionAttachmentsDialog';
 import { fetchFileManagerMedia, formatMediaSize } from './fileManagerMedia';
 
 const COLLECTIONS = [
@@ -21,6 +22,7 @@ export default function FileManagerPanel({ darkMode }) {
   const [collection, setCollection] = useState('all');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState(null);
+  const [attachmentFile, setAttachmentFile] = useState(null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -100,6 +102,7 @@ export default function FileManagerPanel({ darkMode }) {
         onRefresh={refresh}
         onUpload={() => setUploadOpen(true)}
         onPreview={setPreviewFile}
+        onQuestionUsage={setAttachmentFile}
       />
 
       {uploadOpen && (
@@ -108,6 +111,7 @@ export default function FileManagerPanel({ darkMode }) {
         </FileManagerDialog>
       )}
       {previewFile && <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />}
+      {attachmentFile && <QuestionAttachmentsDialog file={attachmentFile} onClose={() => setAttachmentFile(null)} />}
     </section>
   );
 }
