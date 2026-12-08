@@ -1,31 +1,65 @@
 import { getAuthToken } from '../utils/auth';
 
-async function requestPuckPage(path, options = {}) {
-  const query = new URLSearchParams({ path });
-  const response = await fetch(`/api/cms/puck-page?${query}`, {
+function authHeaders(extra = {}) {
+  const token = getAuthToken();
+  return {
+    ...extra,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function requestCmsJson(url, options = {}, fallbackMsg = 'CMS request failed.') {
+  const response = await fetch(url, {
     cache: 'no-store',
     ...options,
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.success !== true) {
-    throw new Error(payload?.message || `Could not ${options.method === 'PUT' ? 'publish' : 'load'} page sections.`);
+    throw new Error(payload?.message || fallbackMsg);
   }
   return payload.data;
 }
 
 export function fetchPuckPage(path, signal) {
-  return requestPuckPage(path, { signal });
+  const query = new URLSearchParams({ path });
+  return requestCmsJson(`/api/cms/puck-page?${query}`, { signal }, 'Could not load page sections.');
+}
+
+export function fetchPublishedPuckPages(signal) {
+  return requestCmsJson(
+    '/api/cms/puck-pages',
+    {
+      signal,
+      credentials: 'include',
+      headers: authHeaders(),
+    },
+    'Could not load published pages list.'
+  );
 }
 
 export function publishPuckPage(path, data) {
-  const token = getAuthToken();
-  const headers = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const query = new URLSearchParams({ path });
+  return requestCmsJson(
+    `/api/cms/puck-page?${query}`,
+    {
+      method: 'PUT',
+      credentials: 'include',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(data),
+    },
+    'Could not publish page sections.'
+  );
+}
 
-  return requestPuckPage(path, {
-    method: 'PUT',
-    credentials: 'include',
-    headers,
-    body: JSON.stringify(data),
-  });
+export function deletePuckPageSections(path) {
+  const query = new URLSearchParams({ path });
+  return requestCmsJson(
+    `/api/cms/puck-page?${query}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: authHeaders(),
+    },
+    'Could not clear published page sections.'
+  );
 }

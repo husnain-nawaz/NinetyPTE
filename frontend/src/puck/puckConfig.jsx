@@ -1,51 +1,87 @@
-import { normalizePuckUrl } from '../../../backend/shared/puckContent.js';
-
-const buttonClass = 'inline-flex rounded-xl bg-cyan-700 px-5 py-3 font-bold text-white hover:bg-cyan-800';
+import { puckComponents } from './puckBlocks';
 
 export const puckConfig = {
+  categories: {
+    layout: {
+      title: 'Layout & Containers',
+      defaultExpanded: true,
+      components: ['Section', 'Columns', 'Card', 'Spacer'],
+    },
+    typography: {
+      title: 'Typography & Content',
+      defaultExpanded: true,
+      components: ['Heading', 'RichText', 'Paragraph', 'Callout'],
+    },
+    media: {
+      title: 'Media & Buttons',
+      defaultExpanded: true,
+      components: ['Image', 'Video', 'ButtonGroup', 'Button'],
+    },
+    marketing: {
+      title: 'Marketing & PTE Sections',
+      defaultExpanded: true,
+      components: ['Hero', 'FeatureGrid', 'StatsBar', 'FAQAccordion', 'Testimonials', 'PricingCards', 'CTABanner'],
+    },
+  },
   root: {
-    render: ({ children }) => (
-      <div className="mx-auto max-w-5xl space-y-5 px-5 py-8 text-slate-900 sm:px-8">
-        {children}
-      </div>
-    ),
+    fields: {
+      pageTitle: { type: 'text', label: 'Page Label (internal note)' },
+      maxWidth: {
+        type: 'select',
+        label: 'Container Max Width',
+        options: [
+          { label: 'Standard (max-w-5xl)', value: 'max-w-5xl' },
+          { label: 'Wide (max-w-6xl)', value: 'max-w-6xl' },
+          { label: 'Extra Wide (max-w-7xl)', value: 'max-w-7xl' },
+          { label: 'Full Width', value: 'full' },
+        ],
+      },
+      surface: {
+        type: 'select',
+        label: 'Canvas Surface',
+        options: [
+          { label: 'Default Clean', value: 'default' },
+          { label: 'Soft Gray Tint', value: 'soft' },
+          { label: 'Brand Azure Tint', value: 'brand' },
+          { label: 'Dark Contrast', value: 'dark' },
+        ],
+      },
+      paddingY: {
+        type: 'radio',
+        label: 'Vertical Spacing',
+        options: [
+          { label: 'Compact', value: 'compact' },
+          { label: 'Normal', value: 'normal' },
+          { label: 'Spacious', value: 'spacious' },
+        ],
+      },
+    },
+    defaultProps: {
+      pageTitle: '',
+      maxWidth: 'max-w-6xl',
+      surface: 'default',
+      paddingY: 'normal',
+    },
+    render: ({ children, maxWidth = 'max-w-6xl', surface = 'default', paddingY = 'normal' }) => {
+      const widthClass = maxWidth === 'full' ? 'w-full' : `mx-auto ${maxWidth}`;
+      const surfaceClass =
+        surface === 'dark'
+          ? 'bg-slate-950 text-white'
+          : surface === 'brand'
+            ? 'bg-cyan-50/40 text-slate-900 dark:bg-cyan-950/20 dark:text-zinc-100'
+            : surface === 'soft'
+              ? 'bg-slate-50/70 text-slate-900 dark:bg-zinc-950/60 dark:text-zinc-100'
+              : 'text-slate-900 dark:text-zinc-100';
+      const padClass = paddingY === 'compact' ? 'py-4' : paddingY === 'spacious' ? 'py-12' : 'py-8';
+
+      return (
+        <div className={surfaceClass}>
+          <div className={`${widthClass} space-y-6 px-5 sm:px-8 ${padClass}`}>
+            {children}
+          </div>
+        </div>
+      );
+    },
   },
-  components: {
-    Heading: {
-      fields: { text: { type: 'text', label: 'Heading' } },
-      defaultProps: { text: 'Section heading' },
-      render: ({ text }) => <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{text}</h2>,
-    },
-    Paragraph: {
-      fields: { text: { type: 'textarea', label: 'Text' } },
-      defaultProps: { text: 'Add your text here.' },
-      render: ({ text }) => <p className="whitespace-pre-wrap text-base leading-relaxed">{text}</p>,
-    },
-    Image: {
-      fields: {
-        url: { type: 'text', label: 'Image URL' },
-        alt: { type: 'text', label: 'Alternative text' },
-      },
-      defaultProps: { url: '', alt: '' },
-      render: ({ url, alt, puck }) => {
-        const src = normalizePuckUrl(url);
-        if (src) return <img src={src} alt={alt} loading="lazy" className="h-auto max-w-full rounded-xl" />;
-        return puck.isEditing ? (
-          <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm">Enter an image URL</div>
-        ) : null;
-      },
-    },
-    Button: {
-      fields: {
-        label: { type: 'text', label: 'Button text' },
-        url: { type: 'text', label: 'Destination URL' },
-      },
-      defaultProps: { label: 'Learn more', url: '/about-us' },
-      render: ({ label, url, puck }) => {
-        const href = normalizePuckUrl(url);
-        if (puck.isEditing) return <span className={buttonClass}>{label}</span>;
-        return href && label ? <a href={href} className={buttonClass}>{label}</a> : null;
-      },
-    },
-  },
+  components: puckComponents,
 };

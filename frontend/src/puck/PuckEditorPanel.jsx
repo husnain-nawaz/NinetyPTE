@@ -1,47 +1,235 @@
-import { cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
-import { Puck } from '@puckeditor/core';
-import { ArrowUpRight, Menu } from 'lucide-react';
+import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Puck, usePuck } from '@puckeditor/core';
+import { ArrowUpRight, Eye, History, Layers, Menu, Pencil, Trash2 } from 'lucide-react';
 import '@puckeditor/core/no-external.css';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
+import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
+import ConfirmDeleteModal from '../components/common/ConfirmDeleteModal';
+import { notify } from '../notifications';
 import { puckConfig } from './puckConfig';
-import { fetchPuckPage, publishPuckPage } from './puckPageApi';
+import { headingAnalyzerPlugin, jsonToolsPlugin, templatesPlugin } from './puckPlugins';
+import {
+  deletePuckPageSections,
+  fetchPublishedPuckPages,
+  fetchPuckPage,
+  publishPuckPage,
+} from './puckPageApi';
 
 const EMPTY_PAGE = { root: { props: {} }, content: [] };
-const editorOverrides = {
-  headerActions: ({ children }) => isValidElement(children)
-    ? cloneElement(children, { type: 'button' })
-    : children,
-};
+const DRAFT_KEY_PREFIX = 'ninetypte_puck_draft_v1:';
+const PUCK_PLUGINS = [templatesPlugin, headingAnalyzerPlugin, jsonToolsPlugin];
+const PUCK_PERMISSIONS = { drag: true, duplicate: true, delete: true, edit: true, insert: true };
 
-function PageEditor({ path, onSelectPage, onOpenNavigation, navigationOpen }) {
+function readLocalDraft(path) {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`${DRAFT_KEY_PREFIX}${path}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalDraft(path, data) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${DRAFT_KEY_PREFIX}${path}`, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearLocalDraft(path) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(`${DRAFT_KEY_PREFIX}${path}`);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function findPageTitle(path) {
+  for (const group of PUBLIC_PAGE_GROUPS) {
+    for (const [title, url, coreUrl] of group.pages) {
+      if (url === path) return title;
+      if (coreUrl === path) return `PTE Core ${title}`;
+    }
+  }
+  return path;
+}
+
+function EditorHeaderActions({ children, onRequestClear, hasContent }) {
+  const { appState, dispatch } = usePuck();
+  const isPreview = appState.ui.previewMode === 'interactive';
+
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => dispatch({ type: 'setUi', ui: { previewMode: isPreview ? 'edit' : 'interactive' } })}
+        title={isPreview ? 'Switch back to editor controls' : 'Preview interactive layout'}
+        className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition ${
+          isPreview
+            ? 'border-cyan-700 bg-cyan-700 text-white'
+            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+        }`}
+      >
+        {isPreview ? <Pencil className="size-3.5" /> : <Eye className="size-3.5" />}
+        <span>{isPreview ? 'Edit' : 'Preview'}</span>
+      </button>
+      {hasContent && (
+        <button
+          type="button"
+          onClick={onRequestClear}
+          title="Clear and unpublish page sections"
+          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+        >
+          <Trash2 className="size-3.5" />
+          <span>Clear</span>
+        </button>
+      )}
+      {isValidElement(children) ? cloneElement(children, { type: 'button' }) : children}
+    </div>
+  );
+}
+
+function PageEditor({
+  path,
+  publishedCounts,
+  onRefreshPublishedList,
+  onSelectPage,
+  onOpenNavigation,
+  navigationOpen,
+}) {
   const [page, setPage] = useState({});
   const [attempt, setAttempt] = useState(0);
+  const [editorRevision, setEditorRevision] = useState(0);
   const [status, setStatus] = useState({});
+  const [dirty, setDirty] = useState(false);
+  const [blockCount, setBlockCount] = useState(0);
+  const [pendingDraft, setPendingDraft] = useState(null);
+  const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const publishing = useRef(false);
+  const loadedSnapshotRef = useRef('');
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchPuckPage(path, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setPage({ data: data ?? EMPTY_PAGE });
-    }).catch((error) => {
-      if (!controller.signal.aborted) setPage({ error: error.message });
-    });
+    fetchPuckPage(path, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const resolved = data ?? EMPTY_PAGE;
+        const snapshot = JSON.stringify(resolved);
+        loadedSnapshotRef.current = snapshot;
+        setPage({ data: resolved });
+        setDirty(false);
+        setBlockCount(countPuckBlocks(resolved));
+
+        const localDraft = readLocalDraft(path);
+        if (localDraft && JSON.stringify(localDraft) !== snapshot && countPuckBlocks(localDraft) > 0) {
+          setPendingDraft(localDraft);
+        } else {
+          setPendingDraft(null);
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setPage({ error: error.message });
+      });
     return () => controller.abort();
   }, [attempt, path]);
+
+  const handleEditorChange = useCallback(
+    (nextData) => {
+      const nextCount = countPuckBlocks(nextData);
+      setBlockCount(nextCount);
+      const changed = JSON.stringify(nextData) !== loadedSnapshotRef.current;
+      setDirty(changed);
+      if (changed) {
+        writeLocalDraft(path, nextData);
+      } else {
+        clearLocalDraft(path);
+      }
+    },
+    [path]
+  );
+
+  const handleRestoreDraft = () => {
+    if (!pendingDraft) return;
+    setPage({ data: pendingDraft });
+    setBlockCount(countPuckBlocks(pendingDraft));
+    setDirty(true);
+    setPendingDraft(null);
+    setEditorRevision((prev) => prev + 1);
+    notify.info(`Restored unsaved local draft for ${findPageTitle(path)}`);
+  };
 
   async function handlePublish(data) {
     if (publishing.current) return;
     publishing.current = true;
     setStatus({ pending: true, message: 'Publishing sections…' });
     try {
-      await publishPuckPage(path, data);
-      setStatus({ message: 'Page sections published.' });
+      const saved = await publishPuckPage(path, data);
+      loadedSnapshotRef.current = JSON.stringify(saved || data);
+      clearLocalDraft(path);
+      setPendingDraft(null);
+      setDirty(false);
+      setBlockCount(countPuckBlocks(saved || data));
+      setStatus({ message: 'Published.' });
+      onRefreshPublishedList();
+      notify.updated(`Published ${findPageTitle(path)} sections`, {
+        recordAdmin: true,
+        section: 'Puck Editor',
+      });
     } catch (error) {
       setStatus({ error: true, message: error.message });
+      notify.error(error.message || 'Could not publish page sections.');
     } finally {
       publishing.current = false;
     }
   }
+
+  async function handleConfirmClearPage() {
+    setClearing(true);
+    try {
+      await deletePuckPageSections(path);
+      clearLocalDraft(path);
+      loadedSnapshotRef.current = JSON.stringify(EMPTY_PAGE);
+      setPendingDraft(null);
+      setDirty(false);
+      setBlockCount(0);
+      setPage({ data: EMPTY_PAGE });
+      setEditorRevision((prev) => prev + 1);
+      setClearModalOpen(false);
+      setStatus({ message: 'Page cleared.' });
+      onRefreshPublishedList();
+      notify.deleted(`Cleared Puck sections for ${findPageTitle(path)}`, {
+        recordAdmin: true,
+        section: 'Puck Editor',
+      });
+    } catch (error) {
+      setStatus({ error: true, message: error.message });
+      notify.error(error.message || 'Could not clear page sections.');
+    } finally {
+      setClearing(false);
+    }
+  }
+
+  const overrides = useMemo(
+    () => ({
+      headerActions: ({ children }) => (
+        <EditorHeaderActions
+          onRequestClear={() => setClearModalOpen(true)}
+          hasContent={blockCount > 0 || (publishedCounts[path] || 0) > 0}
+        >
+          {children}
+        </EditorHeaderActions>
+      ),
+    }),
+    [blockCount, path, publishedCounts]
+  );
+
+  const selectedTitle = useMemo(() => findPageTitle(path), [path]);
+  const totalPublishedPages = Object.keys(publishedCounts).length;
 
   return (
     <>
@@ -55,30 +243,77 @@ function PageEditor({ path, onSelectPage, onOpenNavigation, navigationOpen }) {
         >
           <Menu aria-hidden="true" className="size-4" />
         </button>
-        <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold sm:max-w-sm">
+
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold sm:max-w-md">
           <span className="sr-only shrink-0 sm:not-sr-only">Public page</span>
           <select
             value={path}
             onChange={(event) => onSelectPage(event.target.value)}
-            disabled={status.pending}
+            disabled={status.pending || clearing}
             className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900"
           >
             {PUBLIC_PAGE_GROUPS.map(({ label, pages }) => (
               <optgroup key={label} label={label}>
-                {pages.flatMap(([title, url, coreUrl]) => [
-                  <option key={url} value={url}>{title}</option>,
-                  coreUrl && <option key={coreUrl} value={coreUrl}>PTE Core {title}</option>,
-                ])}
+                {pages.flatMap(([title, url, coreUrl]) => {
+                  const mainCount = publishedCounts[url];
+                  const coreCount = coreUrl ? publishedCounts[coreUrl] : 0;
+                  return [
+                    <option key={url} value={url}>
+                      {title}{mainCount ? ` (${mainCount} blocks)` : ''}
+                    </option>,
+                    coreUrl && (
+                      <option key={coreUrl} value={coreUrl}>
+                        PTE Core {title}{coreCount ? ` (${coreCount} blocks)` : ''}
+                      </option>
+                    ),
+                  ];
+                })}
               </optgroup>
             ))}
           </select>
         </label>
-        <a href={path} target="_blank" rel="noopener noreferrer" title="Open public page" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-zinc-800">
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+            <Layers className="size-3.5 text-cyan-700 dark:text-cyan-400" />
+            <span>{blockCount} {blockCount === 1 ? 'block' : 'blocks'}</span>
+            {totalPublishedPages > 0 && <span className="opacity-65">· {totalPublishedPages} live pages</span>}
+          </span>
+
+          {dirty && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+              Unsaved changes
+            </span>
+          )}
+
+          {pendingDraft && (
+            <button
+              type="button"
+              onClick={handleRestoreDraft}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 font-bold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
+            >
+              <History className="size-3.5" />
+              <span>Restore unsaved draft</span>
+            </button>
+          )}
+        </div>
+
+        <a
+          href={path}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open public page"
+          className="ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-zinc-800"
+        >
           <ArrowUpRight aria-hidden="true" className="size-4" />
-          <span className="sr-only sm:not-sr-only">Open public page</span>
+          <span className="sr-only sm:not-sr-only">View live</span>
         </a>
+
         {status.message && (
-          <p role={status.error ? 'alert' : 'status'} className={`basis-full text-sm sm:basis-auto ${status.error ? 'text-red-600 dark:text-red-400' : ''}`}>
+          <p
+            role={status.error ? 'alert' : 'status'}
+            className={`basis-full text-xs font-semibold sm:basis-auto ${status.error ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}
+          >
             {status.message}
           </p>
         )}
@@ -87,35 +322,86 @@ function PageEditor({ path, onSelectPage, onOpenNavigation, navigationOpen }) {
       {page.error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 p-3 text-sm">
           {page.error}
-          <button type="button" className="cursor-pointer font-semibold underline" onClick={() => {
-            setPage({});
-            setAttempt((previous) => previous + 1);
-          }}>Retry</button>
+          <button
+            type="button"
+            className="cursor-pointer font-semibold underline"
+            onClick={() => {
+              setPage({});
+              setAttempt((previous) => previous + 1);
+            }}
+          >
+            Retry
+          </button>
         </div>
       )}
       {!page.error && !page.data && <p role="status" className="p-3 text-sm">Loading page sections…</p>}
       {page.data && (
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-white text-slate-900">
           <Puck
+            key={`${path}:${editorRevision}`}
             config={puckConfig}
             data={page.data}
+            plugins={PUCK_PLUGINS}
+            permissions={PUCK_PERMISSIONS}
+            dnd={{ behavior: 'auto' }}
+            headerTitle={selectedTitle}
+            headerPath={path}
+            onChange={handleEditorChange}
             onPublish={handlePublish}
-            overrides={editorOverrides}
+            overrides={overrides}
             height="100%"
           />
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={clearModalOpen}
+        title="Clear Published Page Sections?"
+        message="This will remove all custom Puck blocks from this public route and clear its published layout in the database."
+        itemLabel={`${selectedTitle} (${path})`}
+        confirmLabel="Yes, Clear Page"
+        busy={clearing}
+        onConfirm={handleConfirmClearPage}
+        onCancel={() => !clearing && setClearModalOpen(false)}
+      />
     </>
   );
 }
 
 export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
   const [path, setPath] = useState('/');
+  const [publishedCounts, setPublishedCounts] = useState({});
+  const [listTick, setListTick] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPublishedPuckPages(controller.signal)
+      .then((rows) => {
+        if (controller.signal.aborted || !Array.isArray(rows)) return;
+        const map = {};
+        for (const row of rows) {
+          if (row?.path && row.blockCount > 0) map[row.path] = row.blockCount;
+        }
+        setPublishedCounts(map);
+      })
+      .catch(() => {
+        // Optional published indicators degrade silently
+      });
+    return () => controller.abort();
+  }, [listTick]);
 
   return (
     <section aria-labelledby="puck-editor-heading" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <h1 id="puck-editor-heading" className="sr-only">Puck Editor</h1>
-      <PageEditor key={path} path={path} onSelectPage={setPath} onOpenNavigation={onOpenNavigation} navigationOpen={navigationOpen} />
+      <PageEditor
+        key={path}
+        path={path}
+        publishedCounts={publishedCounts}
+        onRefreshPublishedList={() => setListTick((t) => t + 1)}
+        onSelectPage={setPath}
+        onOpenNavigation={onOpenNavigation}
+        navigationOpen={navigationOpen}
+      />
     </section>
   );
 }

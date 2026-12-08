@@ -2,6 +2,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { countPuckBlocks } from '../../shared/puckContent.js';
 
 let puckPagesTableReady;
 
@@ -24,6 +25,23 @@ export async function getPuckPage(path) {
   return parseJsonColumn(row?.data_json);
 }
 
+export async function listPuckPages() {
+  await ensurePuckPagesTable();
+  const source = await getDataSource('cms');
+  const rows = await source.getRepository('puck_pages').find();
+  return rows
+    .map((row) => {
+      const parsed = parseJsonColumn(row?.data_json);
+      return {
+        path: row.path,
+        blockCount: countPuckBlocks(parsed),
+        pageTitle: String(parsed?.root?.props?.pageTitle || '').trim(),
+      };
+    })
+    .filter((entry) => entry.blockCount > 0)
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
 export async function publishPuckPage(path, data) {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
@@ -31,6 +49,13 @@ export async function publishPuckPage(path, data) {
     .values({ path, data_json: serializeJsonParam(data) })
     .orUpdate(['data_json'])
     .updateEntity(false).execute();
+}
+
+export async function deletePuckPage(path) {
+  await ensurePuckPagesTable();
+  const source = await getDataSource('cms');
+  const result = await source.getRepository('puck_pages').delete({ path });
+  return Number(result?.affected || 0) > 0;
 }
 
 export async function listBlogPosts() {

@@ -4,9 +4,11 @@ import { getPublicPagePath } from '../../shared/publicPages.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
 import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
+  deletePuckPage,
   ensureCmsTables,
   getPuckPage,
   listBlogPosts,
+  listPuckPages,
   listStrategyVideos,
   listStudyTools,
   publishPuckPage,
@@ -23,17 +25,30 @@ cmsRouter.get('/puck-page', asyncHandler(async (req, res) => {
   return sendSuccess(res, await getPuckPage(path));
 }));
 
+cmsRouter.get('/puck-pages', requireSuperAdmin, asyncHandler(async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return sendSuccess(res, await listPuckPages());
+}));
+
 cmsRouter.put('/puck-page', requireSuperAdmin, asyncHandler(async (req, res) => {
   const path = getPublicPagePath(req.query.path);
   if (!path) return sendError(res, 'Page not found.', 404);
 
   const data = normalizePuckContent(req.body);
   if (!data) {
-    return sendError(res, 'Check the block fields and use site paths or HTTPS links. Pages support up to 60 blocks.');
+    return sendError(res, 'Check the block fields and use site paths or HTTPS links. Pages support up to 120 blocks.');
   }
 
   await publishPuckPage(path, data);
   return sendSuccess(res, data, 'Page sections published.');
+}));
+
+cmsRouter.delete('/puck-page', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const path = getPublicPagePath(req.query.path);
+  if (!path) return sendError(res, 'Page not found.', 404);
+
+  const deleted = await deletePuckPage(path);
+  return sendSuccess(res, { path, deleted }, deleted ? 'Published page sections cleared.' : 'No custom sections found.');
 }));
 
 cmsRouter.get(
