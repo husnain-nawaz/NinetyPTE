@@ -60,18 +60,26 @@ export async function listQuestionsByTrack({
   includeInactive = false,
   includeTracks = false,
   questionCode,
+  search,
+  difficulty,
+  status,
+  prediction,
   limit = 100,
   beforeId,
 }) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   const bank = await getDataSource(bankKey(safeTrack));
   const query = questionQuery(bank.manager, includeTracks);
-  if (!includeInactive) query.andWhere('q.is_active = 1');
+  if (!includeInactive || status === 'active') query.andWhere('q.is_active = 1');
+  else if (status === 'inactive') query.andWhere('q.is_active = 0');
   if (sharedQuestionTable) query.andWhere(SHARED_TRACK_FILTER, { track: safeTrack });
   if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
   if (taskSlug) query.andWhere('q.task_slug = :taskSlug', scalarFields({ taskSlug }));
   if (questionCode) query.andWhere('q.question_code = :questionCode', { questionCode });
-  if (predictionOnly) query.andWhere('q.is_prediction = 1');
+  if (search) query.andWhere("LOCATE(:search, CONCAT_WS(' ', q.question_code, q.title, q.prompt_text)) > 0", { search });
+  if (difficulty) query.andWhere('q.difficulty = :difficulty', { difficulty });
+  if (predictionOnly || prediction === 'prediction') query.andWhere('q.is_prediction = 1');
+  else if (prediction === 'standard') query.andWhere('q.is_prediction = 0');
   const cursor = Number(beforeId);
   if (Number.isSafeInteger(cursor) && cursor > 0) query.andWhere('q.id < :cursor', { cursor });
   const rows = await query.orderBy('q.id', 'DESC')

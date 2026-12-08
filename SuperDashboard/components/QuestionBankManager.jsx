@@ -47,25 +47,25 @@ import {
 } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from '../../backend/modules/question-bank/essaySamples.js';
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
-  Edit3,
   FolderOpen,
   Image as ImageIcon,
   Music,
   Plus,
-  RefreshCw,
   Sparkles,
   Trash2,
   Upload,
   Video,
 } from 'lucide-react';
-import { findPracticeTaskMeta } from '../data/practiceTasksMeta';
+import { findPracticeTaskMeta, QUESTION_TRACK_LABELS as TRACK_LABELS } from '../data/practiceTasksMeta';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../frontend/src/notifications';
 import FileManagerPicker from './file-manager/FileManagerPicker';
+import SavedQuestionsTable from './question-bank/SavedQuestionsTable';
+import useSavedQuestions from './question-bank/useSavedQuestions';
 import {
   deleteTrackQuestion,
   fetchTrackQuestions,
@@ -122,7 +122,7 @@ function updateReorderAnswer(form, value) {
   };
 }
 
-const TRACK_LABELS = { academic: 'PTE Academic', core: 'PTE Core' };
+const EMPTY_FILTERS = { search: '', difficulty: '', status: '', prediction: '' };
 
 function createEmptyFormState() {
   return {
@@ -243,25 +243,26 @@ function VisualAttachment({
   );
 }
 
-function QuestionAudioPreview({ audioUrl }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="max-w-md" onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-sm">Audio preview</summary>
-      {open && <AudioWaveformPlayer audioUrl={audioUrl} audioLabel="question audio" />}
-    </details>
-  );
-}
-
 export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataChanged }) {
   const taskMeta = useMemo(() => findPracticeTaskMeta(skill, taskSlug), [skill, taskSlug]);
   const [searchParams, setSearchParams] = useSearchParams();
   const track = searchParams.get('track') === 'core' ? 'core' : 'academic';
   const questionCodeFilter = searchParams.get('questionCode') || '';
+  const requestedEdit = searchParams.get('editQuestion');
+  const allTasks = searchParams.get('questionScope') === 'all';
   const savedQuestionsRef = useRef(null);
   const lastFocusedQuestion = useRef(null);
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const editorRef = useRef(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const savedQuestions = useSavedQuestions({
+    track,
+    skill: allTasks ? undefined : skill,
+    taskSlug: allTasks ? undefined : taskSlug,
+    questionCode: questionCodeFilter,
+    ...filters,
+    search: filters.search.trim(),
+  });
   const [saving, setSaving] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [mediaPicker, setMediaPicker] = useState(null);
@@ -277,6 +278,29 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setForm(createEmptyFormState());
     setPassageEditorRevision((revision) => revision + 1);
   };
+  const closeEditor = () => {
+    resetForm();
+    setEditorOpen(false);
+  };
+  const clearQuestionCode = () => setSearchParams((previous) => {
+    const next = new URLSearchParams(previous);
+    next.delete('questionCode');
+    return next;
+  });
+  const changeTaskScope = (scope) => setSearchParams((previous) => {
+    const next = new URLSearchParams(previous);
+    next.delete('questionCode');
+    next.delete('editQuestion');
+    if (scope === 'all') {
+      next.set('questionScope', 'all');
+    } else {
+      const [nextSkill, nextTask] = scope.split('/');
+      next.set('skill', nextSkill);
+      next.set('task', nextTask);
+      next.delete('questionScope');
+    }
+    return next;
+  });
   const mediaBusy = uploadingMedia || generatingVoice;
   const saveTrack = form.track || track;
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
@@ -364,43 +388,20 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
   const visualPurposes = supportsOptionalVisuals ? ['image', 'video'] : taskMeta.supportsImage ? ['image'] : [];
 
-  const loadItems = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage('');
-    try {
-      const list = await fetchTrackQuestions({ track, skill, taskSlug, questionCode: questionCodeFilter });
-      setItems(Array.isArray(list) ? list : []);
-    } catch (err) {
-      setErrorMessage(err.message || 'Failed to load questions from database.');
-    } finally {
-      setLoading(false);
-    }
-  }, [track, skill, taskSlug, questionCodeFilter]);
-
-  useEffect(() => {
-    let active = true;
-    fetchTrackQuestions({ track, skill, taskSlug, questionCode: questionCodeFilter })
-      .then((list) => {
-        if (active) setItems(Array.isArray(list) ? list : []);
-      })
-      .catch((err) => {
-        if (active) setErrorMessage(err.message || 'Failed to load questions from database.');
-      });
-    return () => {
-      active = false;
-    };
-  }, [track, skill, taskSlug, questionCodeFilter]);
-
   useEffect(() => {
     if (!questionCodeFilter) {
       lastFocusedQuestion.current = null;
       return;
     }
     const target = `${track}:${questionCodeFilter}`;
-    if (lastFocusedQuestion.current === target || !items.some((item) => item.track === track && item.questionCode === questionCodeFilter)) return;
+    if (lastFocusedQuestion.current === target || !savedQuestions.items?.some((item) => item.track === track && item.questionCode === questionCodeFilter)) return;
     lastFocusedQuestion.current = target;
     savedQuestionsRef.current?.scrollIntoView({ block: 'start' });
-  }, [items, questionCodeFilter, track]);
+  }, [savedQuestions.items, questionCodeFilter, track]);
+
+  useEffect(() => {
+    if (editorOpen) editorRef.current?.focus();
+  }, [editorOpen, passageEditorRevision]);
 
   const setVisualUrl = (purpose, url, mediaAssetId = null) => {
     const { field } = VISUAL_ATTACHMENTS[purpose];
@@ -721,8 +722,19 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       } else {
         notify.created(`Created question "${saved.title}" (${saved.questionCode}).`, { recordAdmin: true, section: 'Question Bank' });
       }
-      resetForm();
-      await loadItems();
+      closeEditor();
+      if (!form.questionCode) {
+        setFilters(EMPTY_FILTERS);
+        if (questionCodeFilter || saveTrack !== track) {
+          setSearchParams((previous) => {
+            const next = new URLSearchParams(previous);
+            next.delete('questionCode');
+            next.set('track', saveTrack);
+            return next;
+          });
+        }
+      }
+      savedQuestions.refresh();
       onDataChanged?.();
     } catch (err) {
       const message = err.message || 'Unable to save question.';
@@ -734,6 +746,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   };
 
   const handleEditItem = (item) => {
+    setEditorOpen(true);
+    setErrorMessage('');
+    setStatusMessage('');
     setPassageEditorRevision((revision) => revision + 1);
     const ma = item.modelAnswer || {};
     const dropdown = isDropdown ? readDropdownQuestion(item.promptText || '', ma) : null;
@@ -799,7 +814,44 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       sampleAnswer: ma.sampleAnswer || '',
       sampleResponses: getEssaySamples(ma.sampleResponses),
     });
-    setStatusMessage(`Editing "${item.title}" (${item.questionCode}).`);
+  };
+
+  const openRequestedEditor = useEffectEvent(handleEditItem);
+  useEffect(() => {
+    if (!requestedEdit) return;
+    const request = new AbortController();
+    fetchTrackQuestions({ track, skill, taskSlug, questionCode: requestedEdit, signal: request.signal })
+      .then((questions) => {
+        if (request.signal.aborted) return;
+        if (questions[0]) openRequestedEditor(questions[0]);
+        else setErrorMessage('The selected question could not be found.');
+      })
+      .catch((error) => {
+        if (!request.signal.aborted) setErrorMessage(error.message || 'Could not open the question.');
+      })
+      .finally(() => {
+        if (!request.signal.aborted) setSearchParams((previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete('editQuestion');
+          return next;
+        }, { replace: true });
+      });
+    return () => request.abort();
+  }, [requestedEdit, track, skill, taskSlug, setSearchParams]);
+
+  const editTableQuestion = (item) => {
+    if (item.skill === skill && item.taskSlug === taskSlug) {
+      handleEditItem(item);
+      return;
+    }
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set('skill', item.skill);
+      next.set('task', item.taskSlug);
+      next.set('editQuestion', item.questionCode);
+      next.delete('questionCode');
+      return next;
+    });
   };
 
   useEffect(() => {
@@ -821,14 +873,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     const deletedCode = deleteConfirmTarget.questionCode;
     try {
       await deleteTrackQuestion(targetTrack, targetId);
-      setItems((prev) => prev.filter((q) => q.track !== targetTrack || q.id !== deleteConfirmTarget.id));
       if (form.questionCode === deletedCode && form.track === targetTrack) {
-        resetForm();
+        closeEditor();
       }
       setDeleteConfirmTarget(null);
       setStatusMessage(`Removed "${deletedTitle}" from ${TRACK_LABELS[targetTrack]}.`);
       notify.deleted(`Deleted question "${deletedTitle}".`, { recordAdmin: true, section: 'Question Bank' });
-      await loadItems();
+      savedQuestions.refresh();
       onDataChanged?.();
     } catch (err) {
       setErrorMessage(err.message || 'Failed to delete question.');
@@ -863,7 +914,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {['academic', 'core'].map((t) => (
             <button
               key={t}
@@ -872,7 +923,6 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               aria-pressed={track === t}
               onClick={() => {
                 if (t === track) return;
-                setItems([]);
                 const next = new URLSearchParams(searchParams);
                 next.set('track', t);
                 setSearchParams(next);
@@ -888,6 +938,23 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               {TRACK_LABELS[t]}
             </button>
           ))}
+          {!editorOpen && (
+            <button
+              type="button"
+              aria-controls="question-editor"
+              aria-expanded={false}
+              disabled={Boolean(requestedEdit) || deletingItem}
+              onClick={() => {
+                setForm({ ...createEmptyFormState(), track });
+                setErrorMessage('');
+                setStatusMessage('');
+                setEditorOpen(true);
+              }}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-cyan-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-cyan-700 disabled:opacity-50"
+            >
+              <Plus aria-hidden="true" className="size-4" /> Add Question
+            </button>
+          )}
         </div>
       </div>
 
@@ -903,21 +970,22 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       )}
 
       {/* Add / Edit Question Form */}
-      <form onSubmit={handleSave} className={`${cardClass} space-y-4`}>
+      {editorOpen && <form id="question-editor" ref={editorRef} tabIndex={-1} aria-labelledby="question-editor-heading" onSubmit={handleSave} className={`${cardClass} space-y-4`}>
         <div className="flex items-center justify-between">
-          <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+          <h2 id="question-editor-heading" className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             {form.questionCode ? `Edit Question (${form.questionCode})` : 'Add New Sample Question'}
           </h2>
-          {form.questionCode && (
-            <button
-              type="button"
-              disabled={mediaBusy}
-              onClick={resetForm}
-              className="text-xs font-bold text-cyan-500 hover:underline cursor-pointer"
-            >
-              Cancel Edit
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={mediaBusy || saving}
+            onClick={() => {
+              setErrorMessage('');
+              closeEditor();
+            }}
+            className="cursor-pointer text-xs font-bold text-cyan-700 hover:underline dark:text-cyan-300"
+          >
+            Cancel
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#0d0f12]">
@@ -1679,7 +1747,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             <span>{saving ? 'Saving...' : publishToBoth ? 'Save to Both Tracks' : form.questionCode ? 'Update Question' : 'Save Sample Question'}</span>
           </button>
         </div>
-      </form>
+      </form>}
 
       {mediaPicker && (
         <FileManagerPicker
@@ -1697,158 +1765,23 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         />
       )}
 
-      {/* Live Saved DB Questions List */}
-      <div ref={savedQuestionsRef} className={`${cardClass} space-y-3`}>
-        <div className="flex items-center justify-between">
-          <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            Saved {track === 'core' ? 'PTE Core' : 'PTE Academic'} Questions ({items.length})
-          </h2>
-          <button
-            type="button"
-            onClick={loadItems}
-            disabled={loading}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
-              darkMode
-                ? 'border-zinc-700 text-zinc-300 hover:border-cyan-500'
-                : 'border-slate-300 text-slate-600 hover:border-cyan-500'
-            }`}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
-        </div>
-        {questionCodeFilter && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
-            <span className="break-all">Question filter <strong>#{questionCodeFilter}</strong></span>
-            <button
-              type="button"
-              onClick={() => setSearchParams((previous) => {
-                const next = new URLSearchParams(previous);
-                next.delete('questionCode');
-                return next;
-              })}
-              className="cursor-pointer font-bold underline underline-offset-2"
-            >
-              Show all questions
-            </button>
-          </div>
-        )}
-
-        {items.length === 0 ? (
-          <p className={`text-xs py-6 text-center ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            {questionCodeFilter
-              ? 'This question is unavailable for the selected track.'
-              : 'No custom questions added yet for this task. Add one above and it will immediately appear at the top of PTEDashboard!'}
-          </p>
-        ) : (
-          <div className="space-y-2.5">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className={`rounded-xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                  darkMode ? 'border-zinc-800 bg-[#0d0f12]' : 'border-slate-200 bg-slate-50/60'
-                }`}
-              >
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-mono font-bold text-cyan-500">
-                      #{item.questionCode}
-                    </span>
-                    <span className={`text-xs font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
-                      {item.title}
-                    </span>
-                    <span className="rounded bg-violet-500/10 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
-                      {(item.tracks || [item.track || track]).map((target) => TRACK_LABELS[target]).join(' + ')}
-                    </span>
-                    {isDescribeImage && (
-                      <span className="rounded bg-slate-500/10 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-300">
-                        {item.imageType ?? 'Uncategorized'}
-                      </span>
-                    )}
-                    {item.difficulty && (
-                      <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold uppercase">
-                        {item.difficulty === 'hard' ? 'Difficult' : item.difficulty}
-                      </span>
-                    )}
-                    {item.isPrediction && (
-                      <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-500 text-[10px] font-bold">
-                        Prediction
-                      </span>
-                    )}
-                    {item.modelAnswer?.voiceAgent && (
-                      <span className="px-2 py-0.5 rounded bg-orange-500/15 text-orange-500 text-[10px] font-bold">
-                        Agent: {AI_VOICE_AGENTS.find((a) => a.id === item.modelAnswer.voiceAgent)?.label || item.modelAnswer.voiceAgent}
-                      </span>
-                    )}
-                  </div>
-                  {item.promptText && (
-                    <p className={`text-xs line-clamp-2 ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
-                      {isDropdown || isDragDrop ? item.promptText.replace(/\[\[([1-9]\d*)\]\]/g, '(Blank $1)') : item.promptText}
-                    </p>
-                  )}
-                  {Array.isArray(item.modelAnswer?.acceptedAnswers) && item.modelAnswer.acceptedAnswers.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <span className={`text-[11px] font-bold ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>Answer:</span>
-                      {item.modelAnswer.acceptedAnswers.map((ans) => (
-                        <span
-                          key={ans}
-                          className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
-                        >
-                          {ans}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {item.imageUrl && (
-                    <div className="pt-1">
-                      <img
-                        src={item.imageUrl}
-                        alt={item.title}
-                        className="h-20 w-auto rounded-lg border border-slate-200 dark:border-zinc-700 object-contain bg-white"
-                      />
-                    </div>
-                  )}
-                  {item.audioUrl && (
-                    <QuestionAudioPreview audioUrl={item.audioUrl} />
-                  )}
-                  {item.videoUrl && (
-                    <video src={item.videoUrl} aria-label={`${item.title} video`} controls playsInline preload="none" className="max-h-40 max-w-full rounded-lg bg-black" />
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={mediaBusy || saving}
-                    onClick={() => handleEditItem(item)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
-                      darkMode
-                        ? 'border-zinc-700 text-zinc-200 hover:border-cyan-400'
-                        : 'border-slate-300 text-slate-700 hover:border-cyan-500'
-                    }`}
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Edit</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={mediaBusy || saving}
-                    onClick={() => setDeleteConfirmTarget(item)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
-                      darkMode
-                        ? 'border-zinc-700 text-rose-400 hover:border-rose-500'
-                        : 'border-slate-300 text-rose-600 hover:border-rose-500'
-                    }`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <SavedQuestionsTable
+        key={track}
+        tableRef={savedQuestionsRef}
+        track={track}
+        taskScope={allTasks ? 'all' : `${skill}/${taskSlug}`}
+        onTaskChange={changeTaskScope}
+        filters={filters}
+        onFilterChange={(key, value) => setFilters((previous) => ({ ...previous, [key]: value }))}
+        onClearFilters={() => setFilters(EMPTY_FILTERS)}
+        questionCode={questionCodeFilter}
+        onClearQuestionCode={clearQuestionCode}
+        page={savedQuestions}
+        busy={mediaBusy || saving || deletingItem || Boolean(requestedEdit)}
+        onEdit={editTableQuestion}
+        onDelete={setDeleteConfirmTarget}
+        voiceAgents={AI_VOICE_AGENTS}
+      />
 
       {/* Delete Warning Confirmation Modal (Yes / No) */}
       {deleteConfirmTarget && (

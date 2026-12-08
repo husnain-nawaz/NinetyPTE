@@ -28,14 +28,15 @@ export function fetchQuestionSummary() {
   return apiRequest('/api/questions/summary');
 }
 
-export function fetchTrackQuestions({ track = 'academic', skill, taskSlug, questionCode }) {
-  const params = new URLSearchParams({
-    limit: '200',
-  });
-  if (skill) params.set('skill', skill);
-  if (taskSlug) params.set('taskType', taskSlug);
-  if (questionCode) params.set('questionCode', questionCode);
-  return apiRequest(`/api/questions/${encodeURIComponent(track)}/manage?${params.toString()}`);
+export function fetchTrackQuestions({
+  track = 'academic', skill, taskSlug, questionCode, search, difficulty, status, prediction, beforeId, limit = 200, signal,
+}) {
+  const params = new URLSearchParams({ limit });
+  const filters = { skill, taskType: taskSlug, questionCode, search, difficulty, status, prediction, beforeId };
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
+  return apiRequest(`/api/questions/${encodeURIComponent(track)}/manage?${params.toString()}`, { signal });
 }
 
 export function saveTrackQuestion(track, payload) {

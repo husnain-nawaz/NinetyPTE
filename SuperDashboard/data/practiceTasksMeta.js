@@ -1,3 +1,5 @@
+export const QUESTION_TRACK_LABELS = { academic: 'PTE Academic', core: 'PTE Core' };
+
 export const PRACTICE_SKILL_GROUPS = [
   {
     skill: 'speaking',

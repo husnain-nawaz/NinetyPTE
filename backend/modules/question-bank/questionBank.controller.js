@@ -119,6 +119,15 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
   if (questionCode !== undefined && (typeof questionCode !== 'string' || !questionCode.trim() || questionCode.length > 64)) {
     return sendError(res, 'Enter a valid question code.', 400);
   }
+  const { search, difficulty, status, prediction } = includeTracks ? req.query : {};
+  if (
+    (search !== undefined && typeof search !== 'string') ||
+    (difficulty !== undefined && !['easy', 'medium', 'hard'].includes(difficulty)) ||
+    (status !== undefined && !['active', 'inactive'].includes(status)) ||
+    (prediction !== undefined && !['prediction', 'standard'].includes(prediction))
+  ) {
+    return sendError(res, 'Choose valid question filters.', 400);
+  }
   await ensureQuestionBankTables();
   const scope = !includeTracks && getQuestionUpdateScope(req);
   if (scope) res.setHeader('X-Question-Bank-Revision', await getQuestionBankRevision(scope).catch(() => '0'));
@@ -130,6 +139,10 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
     includeInactive: includeTracks,
     includeTracks,
     questionCode: questionCode?.trim(),
+    search: search?.trim().slice(0, 150),
+    difficulty,
+    status,
+    prediction,
     limit: req.query.limit,
     beforeId: req.query.beforeId,
   });
