@@ -8,7 +8,7 @@ const FILE_TYPES = { image: 'image/*', question_audio: 'audio/*,.webm,.m4a,.opus
 const controlClass = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-[#14171c]';
 const DEFAULT_FILTERS = { purpose: '', search: '', mimeType: '', days: '', sort: 'newest', pageSize: 12 };
 
-function LibraryUpload({ onComplete }) {
+export function LibraryUpload({ onComplete }) {
   const [progress, setProgress] = useState(null);
   const [summary, setSummary] = useState(null);
   const uploadingRef = useRef(false);

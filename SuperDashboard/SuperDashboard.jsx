@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
@@ -16,6 +16,8 @@ import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import { PRACTICE_SKILL_GROUPS } from './data/practiceTasksMeta';
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
+
+const FileManagerPanel = lazy(() => import('./components/FileManagerPanel'));
 
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
@@ -54,7 +56,7 @@ export default function SuperDashboard() {
   const validTask = PRACTICE_SKILL_GROUPS.some((group) => group.skill === selectedSkill &&
     group.tasks.some((task) => task.slug === selectedTaskSlug));
   const activeView = requestedView === 'users' || requestedView === 'library' || requestedView === 'ai-scoring' ||
-    requestedView === 'promotions' || requestedView === 'theme' ||
+    requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'file-manager' ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const { adminEvents } = useNotify();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -289,13 +291,14 @@ export default function SuperDashboard() {
           onSelectUsers={() => setActiveView('users')}
           onSelectAiScoring={() => setActiveView('ai-scoring')}
           onSelectLibrary={() => setActiveView('library')}
+          onSelectFileManager={() => setActiveView('file-manager')}
           onSelectPromotions={() => setActiveView('promotions')}
           onSelectTheme={() => setActiveView('theme')}
           onSelectTask={handleSelectTask}
         />
 
         <main className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-8">
-          <div className="max-w-5xl mx-auto">
+          <div className={`mx-auto ${activeView === 'file-manager' ? 'max-w-[1440px]' : 'max-w-5xl'}`}>
             {activeView === 'overview' && (
               <SuperOverviewPanel
                 darkMode={darkMode}
@@ -321,6 +324,12 @@ export default function SuperDashboard() {
                 <h1 id="library-heading" className="text-2xl font-extrabold">Library</h1>
                 <MediaLibrary />
               </section>
+            )}
+
+            {activeView === 'file-manager' && (
+              <Suspense fallback={<p role="status" className="text-sm">Loading File Manager…</p>}>
+                <FileManagerPanel darkMode={darkMode} />
+              </Suspense>
             )}
 
             {activeView === 'questions' && (

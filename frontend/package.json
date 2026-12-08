@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@svar-ui/react-filemanager": "2.6.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tiptap/pm": "^3.35.1",
     "@tiptap/react": "^3.35.1",

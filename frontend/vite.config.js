@@ -23,7 +23,7 @@ export default defineConfig({
       'react-router-dom': resolveFrontendModule('react-router-dom'),
       'lucide-react': resolveFrontendModule('lucide-react'),
     },
-    dedupe: ['react', 'react-dom', 'react-router-dom', 'pitchy'],
+    dedupe: ['react', 'react-dom', 'react-router-dom', 'pitchy', '@svar-ui/react-filemanager'],
   },
   server: {
     fs: {
