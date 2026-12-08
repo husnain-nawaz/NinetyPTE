@@ -21,15 +21,17 @@ export default function FileManagerDialog({ title, onClose, children, wide = fal
         event.preventDefault();
         if (!busy) onClose();
       }}
-      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/65 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white ${wide ? 'max-w-4xl' : 'max-w-xl'}`}
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl open:flex backdrop:bg-slate-950/65 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white ${wide ? 'max-w-4xl' : 'max-w-xl'}`}
     >
-      <header className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-3.5 dark:border-zinc-700">
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 py-3.5 dark:border-zinc-700">
         <h2 id={titleId} className="min-w-0 truncate text-base font-bold" title={title}>{title}</h2>
         <button type="button" onClick={onClose} disabled={busy} aria-label="Close dialog" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:cursor-wait disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800">
           <X aria-hidden="true" className="size-5" />
         </button>
       </header>
-      <div className="space-y-4 p-4 sm:p-5">{children}</div>
+      <div className="mx-1 mb-1 min-h-0 space-y-4 overflow-auto overscroll-contain px-3 pt-4 pb-3 sm:px-4 sm:pt-5 sm:pb-4">
+        {children}
+      </div>
       {dragging && <FileDropOverlay label={dropLabel} />}
     </dialog>
   );

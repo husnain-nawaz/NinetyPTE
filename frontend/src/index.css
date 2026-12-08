@@ -32,10 +32,14 @@
     color: var(--theme-dark-text, #e2e8f0);
   }
 
-  /* Hide Windows/Chromium scrollbar up/down arrow buttons across every page, table, and modal */
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+
+  /* Give scrollbar thumbs clearance from the edges and rounded corners of scroll containers. */
   *::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
+    width: 9px;
+    height: 9px;
   }
 
   *::-webkit-scrollbar-button,
@@ -51,8 +55,18 @@
     background: transparent;
   }
 
+  *::-webkit-scrollbar-track:vertical {
+    margin-block: 5px;
+  }
+
+  *::-webkit-scrollbar-track:horizontal {
+    margin-inline: 5px;
+  }
+
   *::-webkit-scrollbar-thumb {
     background-color: #cbd5e1;
+    background-clip: padding-box;
+    border: 2px solid transparent;
     border-radius: 9999px;
   }
 
@@ -132,9 +146,6 @@
 }
 
 /* Custom Cyan Scrollbar for Language Dropdown matching reference */
-.cyan-scrollbar::-webkit-scrollbar {
-  width: 5px;
-}
 .cyan-scrollbar::-webkit-scrollbar-track {
   background: #f8fafc;
 }
@@ -142,11 +153,10 @@ html.dark .cyan-scrollbar::-webkit-scrollbar-track {
   background: var(--theme-dark-surface, #14171c);
 }
 .cyan-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--theme-primary, #00c2cb);
-  border-radius: 9999px;
+  background-color: var(--theme-primary, #00c2cb);
 }
 .cyan-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--theme-primary-hover, #00a8b5);
+  background-color: var(--theme-primary-hover, #00a8b5);
 }
 
 @keyframes ninetypte-cyan-bar-wave {
