@@ -175,7 +175,7 @@ function AppContent() {
         <Suspense fallback={<CyanBarsLoader fullScreen />}>
           <Routes>
           <Route path="/" element={<LandingPage />} />
-          <Route path="/landing/:slug" element={<PublishedPageSections key={location.pathname} path={landingPagePath} standalone publicHead auditPreview={auditPreview} />} />
+          <Route path="/landing/:slug" element={<PublishedPageSections key={location.pathname} path={landingPagePath} standalone auditPreview={auditPreview} />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/book-exam" element={<BookExamPage />} />
           <Route path="/pte-voucher" element={<BookExamPage />} />
@@ -1057,7 +1057,7 @@ function AppContent() {
           <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
-        {publicPagePath && <PublishedPageSections key={publicPagePath} path={publicPagePath} publicHead auditPreview={auditPreview} />}
+        {publicPagePath && <PublishedPageSections key={publicPagePath} path={publicPagePath} auditPreview={auditPreview} />}
       </main>
 
       {/* Comprehensive Site Footer (hidden on dedicated auth and minimal legal pages) */}

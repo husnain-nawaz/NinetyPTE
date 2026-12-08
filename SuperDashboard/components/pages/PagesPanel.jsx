@@ -30,6 +30,7 @@ export default function PagesPanel() {
   const [query, setQuery] = useState('');
   const scope = SCOPES.find(({ id }) => id === searchParams.get('scope'))?.id ?? 'public';
   const isLanding = scope === 'landing';
+  const canEdit = scope === 'public';
   const catalog = scope === 'dashboard' ? DASHBOARD_PAGE_GROUPS : PUBLIC_PAGE_GROUPS;
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const groups = catalog.map(({ label, pages }) => ({
@@ -71,6 +72,8 @@ export default function PagesPanel() {
         </label>}
       </div>
 
+      {scope === 'dashboard' && <p className="text-sm text-slate-600 dark:text-zinc-400">Dashboard pages are view-only here.</p>}
+
       {isLanding ? <LandingPagesPanel /> : groups.length ? groups.map(({ label, pages }) => (
         <section key={label} aria-label={label} className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="border-b border-slate-100 px-4 py-3 text-sm font-bold dark:border-zinc-800 sm:px-5">{label}</h2>
@@ -90,7 +93,7 @@ export default function PagesPanel() {
                   </span>
                   <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-slate-500 group-hover:text-cyan-700 dark:text-zinc-400 dark:group-hover:text-cyan-300" />
                 </Link>
-                <EditPageLink title={title} path={path}>Edit</EditPageLink>
+                {canEdit && <EditPageLink title={title} path={path}>Edit</EditPageLink>}
                 {corePath && (
                   <Link
                     to={corePath}
@@ -103,7 +106,7 @@ export default function PagesPanel() {
                     PTE Core <ArrowUpRight aria-hidden="true" className="size-3" />
                   </Link>
                 )}
-                {corePath && <EditPageLink title={`PTE Core ${title}`} path={corePath}>Edit Core</EditPageLink>}
+                {canEdit && corePath && <EditPageLink title={`PTE Core ${title}`} path={corePath}>Edit Core</EditPageLink>}
               </li>
             ))}
           </ul>

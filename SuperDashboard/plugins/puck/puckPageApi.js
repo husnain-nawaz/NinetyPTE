@@ -20,10 +20,10 @@ async function requestCmsJson(url, options = {}, fallbackMsg = 'CMS request fail
   return payload.data;
 }
 
-export function fetchPuckPage(path, { signal, authenticated = false, editor = false } = {}) {
+export function fetchPuckPage(path, { signal, editor = false } = {}) {
   const query = new URLSearchParams({ path });
   if (editor) query.set('editor', '1');
-  const options = authenticated || editor ? { signal, credentials: 'include', headers: authHeaders() } : { signal };
+  const options = editor ? { signal, credentials: 'include', headers: authHeaders() } : { signal };
   return requestCmsJson(`/api/cms/puck-page?${query}`, options, 'Could not load page sections.');
 }
 

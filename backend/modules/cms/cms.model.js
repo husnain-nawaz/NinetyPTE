@@ -11,6 +11,12 @@ const PAGE_HEAD_TTL_MS = 30_000;
 const MAX_CACHED_PAGE_HEADS = 128;
 const publicPageHeads = new Map();
 
+function requirePublicPagePath(path) {
+  const canonicalPath = getPublicCmsPagePath(path);
+  if (!canonicalPath) throw Object.assign(new Error('Puck is available for public website pages only.'), { statusCode: 404 });
+  return canonicalPath;
+}
+
 function ensurePuckPagesTable() {
   puckPagesTableReady ??= ensureTables('cms', ['puck_pages']).catch((error) => {
     puckPagesTableReady = undefined;
@@ -23,14 +29,16 @@ export async function ensureCmsTables() {
   await ensureTables('cms', ['blog_posts', 'study_tools_items', 'strategy_videos']);
 }
 
-export async function getPuckPage(path) {
+export async function getPuckPage(requestedPath) {
+  const path = requirePublicPagePath(requestedPath);
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const row = await source.getRepository('puck_pages').findOneBy({ path });
   return parseJsonColumn(row?.data_json);
 }
 
-export function getPublicPageHead(path) {
+export function getPublicPageHead(requestedPath) {
+  const path = requirePublicPagePath(requestedPath);
   const now = Date.now();
   const cached = publicPageHeads.get(path);
   if (cached && cached.expiresAt > now) return cached.value;
@@ -53,20 +61,22 @@ export async function listPuckPages() {
   const source = await getDataSource('cms');
   const rows = await source.getRepository('puck_pages').find();
   return rows
+    .filter(({ path }) => getPublicCmsPagePath(path) === path)
     .map((row) => {
       const parsed = parseJsonColumn(row?.data_json);
       return {
         path: row.path,
         blockCount: countPuckBlocks(parsed),
         pageTitle: String(parsed?.root?.props?.pageTitle || '').trim(),
-        hasSeo: Boolean(getPublicCmsPagePath(row.path)) && Object.keys(normalizePageSeo(parsed?.root?.props?.seo) || {}).length > 0,
+        hasSeo: Object.keys(normalizePageSeo(parsed?.root?.props?.seo) || {}).length > 0,
       };
     })
     .filter((entry) => entry.blockCount > 0 || entry.hasSeo)
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
-export async function publishPuckPage(path, data) {
+export async function publishPuckPage(requestedPath, data) {
+  const path = requirePublicPagePath(requestedPath);
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   await source.createQueryBuilder().insert().into('puck_pages')
@@ -76,7 +86,8 @@ export async function publishPuckPage(path, data) {
   publicPageHeads.delete(path);
 }
 
-export async function deletePuckPage(path) {
+export async function deletePuckPage(requestedPath) {
+  const path = requirePublicPagePath(requestedPath);
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const result = await source.getRepository('puck_pages').delete({ path });

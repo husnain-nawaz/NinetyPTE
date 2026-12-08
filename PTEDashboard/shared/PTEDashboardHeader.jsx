@@ -22,8 +22,6 @@ import {
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
 import DashboardPromoSlot from '../../frontend/src/promotions/DashboardPromoSlot';
 import { clearUserSession, isSuperAdmin, verifySuperAdminSession } from '../../frontend/src/utils/auth';
-import { getDashboardPagePath } from '../../backend/shared/dashboardPages.js';
-import PublishedPageSections from '../../SuperDashboard/plugins/puck/PublishedPageSections';
 import AcademicPracticeMegaMenu from '../PTEAcademic/navigation/AcademicPracticeMegaMenu';
 import CorePracticeMegaMenu from '../PTECore/navigation/CorePracticeMegaMenu';
 import LogoutConfirmModal from './profile/LogoutConfirmModal';
@@ -45,7 +43,6 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
   const location = useLocation();
   const { portalMode, setPortalMode, portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const currentUser = useStoredAuthUser();
-  const contentPath = getDashboardPagePath(location.pathname);
   const user = currentUser || {};
   const [verifiedAdminUser, setVerifiedAdminUser] = useState(null);
   const superAdmin = Boolean(currentUser && currentUser === verifiedAdminUser);
@@ -618,8 +615,6 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
           </div>
         )}
       </div>
-
-      {currentUser && contentPath && <PublishedPageSections key={contentPath} path={contentPath} authenticated />}
 
       <NotificationsDrawer
         isOpen={notifOpen}

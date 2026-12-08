@@ -1,4 +1,3 @@
-import { getDashboardPagePath } from './dashboardPages.js';
 import { getPublicBlogPostPath, getPublicPagePath } from './publicPages.js';
 
 export const LANDING_PAGE_PREFIX = '/landing/';
@@ -20,8 +19,4 @@ export function getPublicCmsPagePath(path) {
 
 export function getPublicWebsitePath(path) {
   return getPublicCmsPagePath(path) ?? getPublicBlogPostPath(path);
-}
-
-export function getCmsPagePath(path) {
-  return getPublicCmsPagePath(path) ?? getDashboardPagePath(path);
 }

@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { getCmsPagePath, getLandingPagePath, getPublicCmsPagePath } from '../../shared/cmsPages.js';
-import { getDashboardPagePath } from '../../shared/dashboardPages.js';
+import { getLandingPagePath, getPublicCmsPagePath } from '../../shared/cmsPages.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
-import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
   deletePuckPage,
   ensureCmsTables,
@@ -18,23 +17,21 @@ import {
 
 const cmsRouter = Router();
 
-cmsRouter.get('/puck-page', (req, res, next) => {
+function requirePublicPuckPage(req, res, next) {
   res.set('Cache-Control', 'no-store');
-  const path = getCmsPagePath(req.query.path);
-  if (!path) return sendError(res, 'Page not found.', 404);
+  const path = getPublicCmsPagePath(req.query.path);
+  if (!path) return sendError(res, 'Puck is available for public website pages only.', 404);
   res.locals.cmsPagePath = path;
-  if (req.query.editor === '1') return requireSuperAdmin(req, res, next);
-  return getDashboardPagePath(path) ? requireAuth(req, res, next) : next();
-}, asyncHandler(async (req, res) => {
+  return next();
+}
+
+cmsRouter.get('/puck-page', requirePublicPuckPage, (req, res, next) => (
+  req.query.editor === '1' ? requireSuperAdmin(req, res, next) : next()
+), asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
   const data = await getPuckPage(path);
   if (getLandingPagePath(path) && !data?.content?.length) return sendError(res, 'Page not found.', 404);
   const props = data?.root?.props;
-  if (props?.seo && !getPublicCmsPagePath(path)) {
-    const pageProps = { ...props };
-    delete pageProps.seo;
-    return sendSuccess(res, { ...data, root: { ...data.root, props: pageProps } });
-  }
   if (req.query.editor !== '1' && props?.seo && Object.hasOwn(props.seo, 'focusKeyphrase')) {
     const seo = { ...props.seo };
     delete seo.focusKeyphrase;
@@ -48,16 +45,11 @@ cmsRouter.get('/puck-pages', requireSuperAdmin, asyncHandler(async (_req, res) =
   return sendSuccess(res, await listPuckPages());
 }));
 
-cmsRouter.put('/puck-page', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const path = getCmsPagePath(req.query.path);
-  if (!path) return sendError(res, 'Page not found.', 404);
-
+cmsRouter.put('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandler(async (req, res) => {
+  const path = res.locals.cmsPagePath;
   const data = normalizePuckContent(req.body);
   if (!data) {
     return sendError(res, 'Check the block fields and use site paths or HTTPS links. Pages support up to 120 blocks.');
-  }
-  if (data.root.props.seo && !getPublicCmsPagePath(path)) {
-    return sendError(res, 'SEO settings are available for public website pages only.');
   }
   if (getLandingPagePath(path) && !data.content.length) {
     return sendError(res, 'Add at least one block before publishing a landing page.');
@@ -67,10 +59,8 @@ cmsRouter.put('/puck-page', requireSuperAdmin, asyncHandler(async (req, res) => 
   return sendSuccess(res, data, 'Page sections published.');
 }));
 
-cmsRouter.delete('/puck-page', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const path = getCmsPagePath(req.query.path);
-  if (!path) return sendError(res, 'Page not found.', 404);
-
+cmsRouter.delete('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandler(async (_req, res) => {
+  const path = res.locals.cmsPagePath;
   const deleted = await deletePuckPage(path);
   return sendSuccess(res, { path, deleted }, deleted ? 'Published page sections cleared.' : 'No custom sections found.');
 }));

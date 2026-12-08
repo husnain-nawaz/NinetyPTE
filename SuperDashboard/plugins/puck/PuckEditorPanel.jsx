@@ -3,8 +3,7 @@ import { Puck, usePuck } from '@puckeditor/core';
 import { ArrowUpRight, Eye, History, Layers, Menu, Pencil, SearchCheck, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
-import { getCmsPagePath, getLandingPagePath, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
-import { DASHBOARD_PAGE_GROUPS } from '../../../backend/shared/dashboardPages.js';
+import { getLandingPagePath, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
@@ -25,7 +24,6 @@ const PuckSeoPanel = lazy(() => import('../power-seo/PuckSeoPanel'));
 const DRAFT_KEY_PREFIX = 'ninetypte_puck_draft_v1:';
 const PUCK_PLUGINS = [templatesPlugin, headingAnalyzerPlugin, jsonToolsPlugin];
 const PUCK_PERMISSIONS = { drag: true, duplicate: true, delete: true, edit: true, insert: true };
-const EDITABLE_GROUPS = [...PUBLIC_PAGE_GROUPS, ...DASHBOARD_PAGE_GROUPS];
 
 function readLocalDraft(path) {
   if (typeof window === 'undefined') return null;
@@ -124,19 +122,16 @@ function PageEditor({
   const loadedSnapshotRef = useRef('');
   const latestDataRef = useRef(EMPTY_PAGE);
   const standalone = Boolean(getLandingPagePath(path));
-  const plugins = useMemo(() => {
-    if (!getPublicCmsPagePath(path)) return PUCK_PLUGINS;
-    return [...PUCK_PLUGINS, {
-      name: 'seo',
-      label: 'SEO',
-      icon: <SearchCheck className="size-4" />,
-      render: () => (
-        <Suspense fallback={<p role="status" className="p-3 text-sm">Loading SEO…</p>}>
-          <PuckSeoPanel path={path} standalone={standalone} />
-        </Suspense>
-      ),
-    }];
-  }, [path, standalone]);
+  const plugins = useMemo(() => [...PUCK_PLUGINS, {
+    name: 'seo',
+    label: 'SEO',
+    icon: <SearchCheck className="size-4" />,
+    render: () => (
+      <Suspense fallback={<p role="status" className="p-3 text-sm">Loading SEO…</p>}>
+        <PuckSeoPanel path={path} standalone={standalone} />
+      </Suspense>
+    ),
+  }], [path, standalone]);
   const selectedTitle = findPageTitle(path, groups);
 
   useEffect(() => {
@@ -284,7 +279,7 @@ function PageEditor({
         </button>
 
         <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold sm:max-w-md">
-          <span className="sr-only shrink-0 sm:not-sr-only">Page</span>
+          <span className="sr-only shrink-0 sm:not-sr-only">Public page</span>
           <select
             value={path}
             onChange={(event) => onSelectPage(event.target.value)}
@@ -409,13 +404,13 @@ function PageEditor({
 
 export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const path = getCmsPagePath(searchParams.get('page') ?? '/');
+  const path = getPublicCmsPagePath(searchParams.get('page') ?? '/');
   const { pages, refresh } = usePublishedPuckPages();
   const publishedCounts = Object.fromEntries(pages.map(({ path: pagePath, blockCount }) => [pagePath, blockCount]));
   const landingPages = pages.filter(({ path: pagePath }) => getLandingPagePath(pagePath))
     .map(({ path: pagePath, pageTitle }) => [pageTitle || pagePath, pagePath]);
   if (getLandingPagePath(path) && !publishedCounts[path]) landingPages.push([path, path]);
-  const groups = landingPages.length ? [...EDITABLE_GROUPS, { label: 'Landing pages', pages: landingPages }] : EDITABLE_GROUPS;
+  const groups = landingPages.length ? [...PUBLIC_PAGE_GROUPS, { label: 'Landing pages', pages: landingPages }] : PUBLIC_PAGE_GROUPS;
 
   return (
     <section aria-labelledby="puck-editor-heading" className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -433,7 +428,7 @@ export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
         />
       ) : (
         <div className="p-4 text-sm" role="alert">
-          This page is unavailable in the editor. <Link to="?view=pages" className="font-semibold underline">Choose a page</Link>
+          Puck is available for public website pages only. <Link to="?view=pages" className="font-semibold underline">Choose a public page</Link>
         </div>
       )}
     </section>

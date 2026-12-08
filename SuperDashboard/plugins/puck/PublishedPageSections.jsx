@@ -1,31 +1,33 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
 import { applyPageHead } from '../power-seo/applyPageHead';
 import { fetchPuckPage } from './puckPageApi';
 
 const PuckPageContent = lazy(() => import('./PuckPageContent'));
 
-export default function PublishedPageSections({ path, authenticated = false, standalone = false, publicHead = false, auditPreview = false }) {
+export default function PublishedPageSections({ path: requestedPath, standalone = false, auditPreview = false }) {
+  const path = getPublicCmsPagePath(requestedPath);
   const [result, setResult] = useState(null);
   const current = result?.path === path ? result : null;
 
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    fetchPuckPage(path, { signal: controller.signal, authenticated }).then((data) => {
+    fetchPuckPage(path, { signal: controller.signal }).then((data) => {
       if (!controller.signal.aborted) setResult({ path, data });
     }).catch((error) => {
       if (!controller.signal.aborted) setResult({ path, status: error.status || 500 });
     });
     return () => controller.abort();
-  }, [authenticated, path]);
+  }, [path]);
 
   useEffect(() => {
-    if (!publicHead || !path || !current) return;
+    if (!path || !current) return;
     if (current.status && current.status !== 404) return;
     applyPageHead(path, normalizePageSeo(current.data?.root?.props?.seo) || {}, standalone && current.status === 404);
-  }, [current, path, publicHead, standalone]);
+  }, [current, path, standalone]);
 
   const loading = <p role="status" className="mx-auto max-w-5xl px-5 py-8 text-sm">Loading page…</p>;
   if (standalone && path && !current) return loading;
