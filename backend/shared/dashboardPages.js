@@ -23,7 +23,7 @@ export const DASHBOARD_PAGE_GROUPS = [
       ['Question Search', '/v1/search', '/v1/core/search'],
       ['Practice History', '/v1/practice-history', '/v1/core/practice-history'],
       ['Section Practice History', '/v1/section-practice-history', '/v1/core/section-practice-history'],
-      ['Strategy Videos', '/v1/youtube-videos', '/v1/core/youtube-videos'],
+      ['Strategy Videos', '/v1/youtube-videos/1', '/v1/core/youtube-videos'],
       ['Vocabulary Bank', '/v1/vocab-bank', '/v1/core/vocab-bank'],
       ['Grammar', '/v1/grammar', '/v1/core/grammar'],
       ['Predictions', '/v1/prediction', '/v1/core/prediction'],

@@ -3,6 +3,7 @@ import { ArrowUpRight, Files, Globe, LayoutDashboard, Plus, Search, SquarePen } 
 import { Link, useSearchParams } from 'react-router-dom';
 import { DASHBOARD_PAGE_GROUPS } from '../../../backend/shared/dashboardPages.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
+import { PORTAL_TRACK_PARAM } from '../../../PTEDashboard/shared/portalContext';
 import { puckEditorSearch } from '../../plugins/puck/puckEditorRoute';
 import LandingPagesPanel from './LandingPagesPanel';
 
@@ -11,6 +12,10 @@ const SCOPES = [
   { id: 'dashboard', label: 'Dashboard Pages', href: '?view=pages&scope=dashboard', Icon: LayoutDashboard },
   { id: 'landing', label: 'Landing Pages', href: '?view=pages&scope=landing', Icon: Files },
 ];
+
+function portalPageLink(path, track) {
+  return { pathname: path, search: new URLSearchParams({ [PORTAL_TRACK_PARAM]: track }).toString() };
+}
 
 function EditPageLink({ title, path, children }) {
   return (
@@ -30,13 +35,15 @@ export default function PagesPanel() {
   const [query, setQuery] = useState('');
   const scope = SCOPES.find(({ id }) => id === searchParams.get('scope'))?.id ?? 'public';
   const isLanding = scope === 'landing';
+  const isDashboard = scope === 'dashboard';
   const canEdit = scope === 'public';
-  const catalog = scope === 'dashboard' ? DASHBOARD_PAGE_GROUPS : PUBLIC_PAGE_GROUPS;
+  const catalog = isDashboard ? DASHBOARD_PAGE_GROUPS : PUBLIC_PAGE_GROUPS;
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const groups = catalog.map(({ label, pages }) => ({
     label,
     pages: pages.filter((page) => {
-      const searchable = [label, ...page, page[2] && 'PTE Core'].join(' ').toLowerCase();
+      const trackLabels = page[2] ? (isDashboard ? 'PTE Academic PTE Core' : 'PTE Core') : '';
+      const searchable = [label, ...page, trackLabels].join(' ').toLowerCase();
       return terms.every((term) => searchable.includes(term));
     }),
   })).filter(({ pages }) => pages.length);
@@ -45,7 +52,7 @@ export default function PagesPanel() {
     <section aria-labelledby="site-pages-heading" className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 id="site-pages-heading" className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">Pages</h1>
-        {scope !== 'dashboard' && (
+        {!isDashboard && (
           <Link to="?view=pages&scope=landing&new=1" className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-3.5 py-2 text-sm font-bold text-white hover:bg-cyan-800">
             <Plus aria-hidden="true" className="size-4" />
             New page
@@ -80,7 +87,7 @@ export default function PagesPanel() {
         </label>}
       </div>
 
-      {scope === 'dashboard' && <p className="text-sm text-slate-600 dark:text-zinc-400">Dashboard pages are view-only here.</p>}
+      {isDashboard && <p className="text-sm text-slate-600 dark:text-zinc-400">Dashboard pages are view-only here.</p>}
 
       {isLanding ? <LandingPagesPanel creating={searchParams.has('new')} /> : groups.length ? groups.map(({ label, pages }) => (
         <section key={label} aria-label={label} className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
@@ -89,22 +96,25 @@ export default function PagesPanel() {
             {pages.map(([title, path, corePath]) => (
               <li key={path} className="flex min-w-0 flex-wrap items-center rounded-xl border border-slate-200 dark:border-zinc-800">
                 <Link
-                  to={path}
+                  to={isDashboard ? portalPageLink(path, path.startsWith('/v1/core/') ? 'core' : 'academic') : path}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`Open ${title} in a new tab`}
+                  aria-label={`Open ${isDashboard && corePath ? 'PTE Academic ' : ''}${title} in a new tab`}
                   className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-3 py-2.5 hover:bg-slate-50 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-600 dark:hover:bg-zinc-800"
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-bold group-hover:text-cyan-800 dark:group-hover:text-cyan-300">{title}</span>
                     <span className="mt-0.5 block break-all font-mono text-xs text-slate-500 dark:text-zinc-400">{path}</span>
                   </span>
-                  <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-slate-500 group-hover:text-cyan-700 dark:text-zinc-400 dark:group-hover:text-cyan-300" />
+                  <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-bold text-slate-500 group-hover:text-cyan-700 dark:text-zinc-400 dark:group-hover:text-cyan-300">
+                    {isDashboard && corePath && 'PTE Academic'}
+                    <ArrowUpRight aria-hidden="true" className="size-4" />
+                  </span>
                 </Link>
                 {canEdit && <EditPageLink title={title} path={path}>Edit</EditPageLink>}
                 {corePath && (
                   <Link
-                    to={corePath}
+                    to={isDashboard ? portalPageLink(corePath, 'core') : corePath}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Open PTE Core ${title} in a new tab`}

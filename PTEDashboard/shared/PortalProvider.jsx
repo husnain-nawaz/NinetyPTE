@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../frontend/src/theme/themeContext';
 import {
   PORTAL_DARK_MODE_KEY,
   PORTAL_DARK_REVISION_KEY,
   PORTAL_MODE_KEY,
+  PORTAL_TRACK_PARAM,
   PortalContext,
 } from './portalContext';
 
@@ -44,13 +46,19 @@ function syncDocumentDarkClass(isDark) {
  */
 export default function PortalProvider({ children }) {
   const { siteThemeConfig } = useTheme();
+  const { pathname, search } = useLocation();
   const appearanceMode = siteThemeConfig?.appearanceMode || 'user-light';
   const modeRevision = Number(siteThemeConfig?.modeRevision) || 1;
   const appearanceLocked = appearanceMode === 'force-dark' || appearanceMode === 'force-light'
     ? appearanceMode
     : null;
 
-  const [portalMode, setModeState] = useState(readInitialMode);
+  const trackParam = pathname === '/dashboard' || pathname.startsWith('/v1/')
+    ? new URLSearchParams(search).get(PORTAL_TRACK_PARAM)
+    : null;
+  const linkedMode = trackParam === 'academic' || trackParam === 'core' ? trackParam : null;
+  const [savedMode, setModeState] = useState(() => linkedMode ?? readInitialMode());
+  const portalMode = linkedMode ?? savedMode;
   const [userDarkMode, setDarkState] = useState(() => readInitialDark(appearanceMode, modeRevision));
   const portalDarkMode = appearanceMode === 'force-dark'
     ? true
@@ -96,6 +104,11 @@ export default function PortalProvider({ children }) {
       // Ignore storage quota / privacy mode failures gracefully
     }
   }, []);
+
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Keep the selected track after leaving the linked URL.
+    if (linkedMode) setPortalMode(linkedMode);
+  }, [linkedMode, setPortalMode]);
 
   const setPortalDarkMode = useCallback((nextVal) => {
     if (appearanceLocked) return;
