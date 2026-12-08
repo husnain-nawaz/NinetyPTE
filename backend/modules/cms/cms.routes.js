@@ -23,11 +23,18 @@ cmsRouter.get('/puck-page', (req, res, next) => {
   const path = getCmsPagePath(req.query.path);
   if (!path) return sendError(res, 'Page not found.', 404);
   res.locals.cmsPagePath = path;
+  if (req.query.editor === '1') return requireSuperAdmin(req, res, next);
   return getDashboardPagePath(path) ? requireAuth(req, res, next) : next();
-}, asyncHandler(async (_req, res) => {
+}, asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
   const data = await getPuckPage(path);
   if (getLandingPagePath(path) && !data?.content?.length) return sendError(res, 'Page not found.', 404);
+  const props = data?.root?.props;
+  if (req.query.editor !== '1' && props?.seo && Object.hasOwn(props.seo, 'focusKeyphrase')) {
+    const seo = { ...props.seo };
+    delete seo.focusKeyphrase;
+    return sendSuccess(res, { ...data, root: { ...data.root, props: { ...props, seo } } });
+  }
   return sendSuccess(res, data);
 }));
 

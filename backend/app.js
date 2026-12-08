@@ -8,7 +8,13 @@ import apiRouter from './modules/index.js';
 import { extractTokenFromRequest } from './modules/auth/auth.middleware.js';
 import { findUserById } from './modules/auth/auth.model.js';
 import { AUTH_COOKIE_NAME, verifyAuthToken } from './modules/auth/auth.service.js';
+import { getPublicPageHead } from './modules/cms/cms.model.js';
+import { renderPageHeadHtml } from './modules/cms/pageHeadHtml.js';
+import { asyncHandler } from './shared/apiResponse.js';
+import { getLandingPagePath } from './shared/cmsPages.js';
 import { errorHandler, notFoundHandler } from './shared/errorHandler.js';
+import { resolvePageHead } from './shared/pageSeo.js';
+import { getPublicPagePath } from './shared/publicPages.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -84,6 +90,7 @@ function getStaticMiddleware() {
   if (dir !== cachedStaticDir || !cachedStaticMiddleware) {
     cachedStaticDir = dir;
     cachedStaticMiddleware = express.static(dir, {
+      index: false,
       setHeaders: (res, filePath) => {
         if (filePath.endsWith(`${path.sep}index.html`) || filePath.endsWith('/index.html')) {
           res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -127,11 +134,49 @@ app.get(AUTH_PAGE_PATH_RE, async (req, res, next) => {
   return next();
 });
 
-app.get('*', (req, res, next) => {
+function requestOrigin(req) {
+  const host = req.get('host');
+  if (!host || !/^[\w.:[\]-]+$/.test(host)) return null;
+  const forwardedProtocol = req.get('x-forwarded-proto')?.split(',')[0].trim();
+  const scheme = req.secure || forwardedProtocol === 'https' || env.nodeEnv === 'production' ? 'https' : 'http';
+  try {
+    return new URL(`${scheme}://${host}`).origin;
+  } catch {
+    return null;
+  }
+}
+
+async function loadPublicPageHead(pagePath) {
+  let timer;
+  try {
+    return await Promise.race([
+      getPublicPageHead(pagePath),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(null), 1500); }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+app.get('*', asyncHandler(async (req, res, next) => {
   const resolved = getStaticMiddleware();
   if (resolved) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-    return res.sendFile(path.join(resolved.dir, 'index.html'));
+    const indexFile = path.join(resolved.dir, 'index.html');
+    const landingPath = getLandingPagePath(req.path);
+    const pagePath = getPublicPagePath(req.path) ?? landingPath;
+    const origin = pagePath && requestOrigin(req);
+    if (!origin) return res.sendFile(indexFile);
+
+    const [html, published] = await Promise.all([
+      fs.promises.readFile(indexFile, 'utf8'),
+      loadPublicPageHead(pagePath),
+    ]);
+    const missing = Boolean(landingPath && published && !published.hasBlocks);
+    const head = resolvePageHead({ path: pagePath, origin, seo: published?.seo, missing });
+    return res.status(missing ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head));
   }
   if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || /^\/(?:dashboard|super-dashboard)(?:\/|$)/i.test(req.path)) {
     console.error('[NinetyPTE] Frontend build (dist/index.html) not found. Run "npm run build" to generate the UI bundle.');
@@ -141,7 +186,7 @@ app.get('*', (req, res, next) => {
     });
   }
   return next();
-});
+}));
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -14,7 +14,7 @@ export default function analyzePublicPage(pageDocument, main, path, focusKeyphra
   const body = main.cloneNode(true);
   body.querySelectorAll('script, style, template, [data-power-seo-page]').forEach((element) => element.remove());
 
-  const input = {
+  return analyzePageContent({
     title: pageDocument.title.trim(),
     metaDescription: pageDocument.querySelector('meta[name="description"]')?.content.trim() || '',
     canonicalUrl: pageDocument.querySelector('link[rel="canonical"]')?.href,
@@ -22,8 +22,10 @@ export default function analyzePublicPage(pageDocument, main, path, focusKeyphra
     slug: path,
     content: body.innerHTML,
     focusKeyphrase,
-  };
+  });
+}
 
+export function analyzePageContent(input) {
   const checks = [checkTitle, checkMetaDescription, checkCanonicalUrl, checkImages, checkLinks,
     checkWordCount, checkKeyphraseUsage, checkKeyphraseSlug];
   const results = [

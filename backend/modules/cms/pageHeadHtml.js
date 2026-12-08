@@ -1,0 +1,18 @@
+const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/g, (character) => HTML_ENTITIES[character]);
+}
+
+export function renderPageHeadHtml(html, path, head) {
+  const tags = head.tags.map(([tag, attributes]) => {
+    const props = Object.entries(attributes).map(([name, value]) => `${name}="${escapeHtml(value)}"`).join(' ');
+    return `<${tag} data-page-seo ${props}>`;
+  }).join('\n    ');
+
+  return html
+    .replace('<head>', () => `<head data-page-seo-path="${escapeHtml(path)}">`)
+    .replace(/<title>[^<]*<\/title>/i, () => `<title>${escapeHtml(head.title)}</title>`)
+    .replace(/<meta\s+name="description"[^>]*>/i, () => `<meta name="description" content="${escapeHtml(head.description)}">`)
+    .replace('</head>', () => `    ${tags}\n  </head>`);
+}

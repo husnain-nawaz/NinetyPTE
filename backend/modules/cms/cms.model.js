@@ -3,8 +3,12 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { countPuckBlocks } from '../../shared/puckContent.js';
+import { normalizePageSeo } from '../../shared/pageSeo.js';
 
 let puckPagesTableReady;
+const PAGE_HEAD_TTL_MS = 30_000;
+const MAX_CACHED_PAGE_HEADS = 128;
+const publicPageHeads = new Map();
 
 function ensurePuckPagesTable() {
   puckPagesTableReady ??= ensureTables('cms', ['puck_pages']).catch((error) => {
@@ -25,6 +29,24 @@ export async function getPuckPage(path) {
   return parseJsonColumn(row?.data_json);
 }
 
+export function getPublicPageHead(path) {
+  const now = Date.now();
+  const cached = publicPageHeads.get(path);
+  if (cached && cached.expiresAt > now) return cached.value;
+
+  publicPageHeads.delete(path);
+  if (publicPageHeads.size >= MAX_CACHED_PAGE_HEADS) publicPageHeads.delete(publicPageHeads.keys().next().value);
+  const value = getPuckPage(path).then((data) => ({
+    hasBlocks: Boolean(data?.content?.length),
+    seo: normalizePageSeo(data?.root?.props?.seo) || {},
+  })).catch((error) => {
+    if (publicPageHeads.get(path)?.value === value) publicPageHeads.delete(path);
+    throw error;
+  });
+  publicPageHeads.set(path, { value, expiresAt: now + PAGE_HEAD_TTL_MS });
+  return value;
+}
+
 export async function listPuckPages() {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
@@ -36,9 +58,10 @@ export async function listPuckPages() {
         path: row.path,
         blockCount: countPuckBlocks(parsed),
         pageTitle: String(parsed?.root?.props?.pageTitle || '').trim(),
+        hasSeo: Object.keys(normalizePageSeo(parsed?.root?.props?.seo) || {}).length > 0,
       };
     })
-    .filter((entry) => entry.blockCount > 0)
+    .filter((entry) => entry.blockCount > 0 || entry.hasSeo)
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
@@ -49,12 +72,14 @@ export async function publishPuckPage(path, data) {
     .values({ path, data_json: serializeJsonParam(data) })
     .orUpdate(['data_json'])
     .updateEntity(false).execute();
+  publicPageHeads.delete(path);
 }
 
 export async function deletePuckPage(path) {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const result = await source.getRepository('puck_pages').delete({ path });
+  publicPageHeads.delete(path);
   return Number(result?.affected || 0) > 0;
 }
 

@@ -1,0 +1,18 @@
+import { resolvePageHead } from '../../../backend/shared/pageSeo.js';
+
+export function applyPageHead(path, seo, missing = false) {
+  const { title, description, tags } = resolvePageHead({ path, origin: window.location.origin, seo, missing });
+  const { head } = document;
+  document.title = title;
+  const descriptionTag = head.querySelector('meta[name="description"]');
+  if (descriptionTag) descriptionTag.content = description;
+
+  head.querySelectorAll('[data-page-seo]').forEach((tag) => tag.remove());
+  for (const [type, attributes] of tags) {
+    const tag = document.createElement(type);
+    tag.setAttribute('data-page-seo', '');
+    for (const [name, value] of Object.entries(attributes)) tag.setAttribute(name, value);
+    head.append(tag);
+  }
+  head.dataset.pageSeoPath = path || '';
+}

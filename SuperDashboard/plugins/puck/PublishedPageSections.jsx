@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
+import { applyPageHead } from '../power-seo/applyPageHead';
 import { fetchPuckPage } from './puckPageApi';
 
 const PuckPageContent = lazy(() => import('./PuckPageContent'));
 
-export default function PublishedPageSections({ path, authenticated = false, standalone = false, auditPreview = false }) {
+export default function PublishedPageSections({ path, authenticated = false, standalone = false, publicHead = false, auditPreview = false }) {
   const [result, setResult] = useState(null);
   const current = result?.path === path ? result : null;
 
@@ -18,6 +20,12 @@ export default function PublishedPageSections({ path, authenticated = false, sta
     });
     return () => controller.abort();
   }, [authenticated, path]);
+
+  useEffect(() => {
+    if (!publicHead || !path || !current) return;
+    if (current.status && current.status !== 404) return;
+    applyPageHead(path, normalizePageSeo(current.data?.root?.props?.seo) || {}, standalone && current.status === 404);
+  }, [current, path, publicHead, standalone]);
 
   const loading = <p role="status" className="mx-auto max-w-5xl px-5 py-8 text-sm">Loading page…</p>;
   if (standalone && path && !current) return loading;

@@ -1,3 +1,5 @@
+import { normalizePageSeo } from './pageSeo.js';
+
 const MAX_TOTAL_BLOCKS = 120;
 const MAX_SLOT_DEPTH = 5;
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
@@ -378,6 +380,9 @@ export function normalizePuckContent(data) {
     if (val === null) return null;
     rootProps[key] = val;
   }
+  const seo = normalizePageSeo(rawRootProps.seo);
+  if (!seo) return null;
+  if (Object.keys(seo).length) rootProps.seo = seo;
 
   const ctx = { ids: new Set(), blockCount: 0 };
   const content = normalizeBlockList(data.content, ctx, 0);

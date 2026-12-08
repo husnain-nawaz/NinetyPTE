@@ -58,6 +58,7 @@ export const puckConfig = {
     },
     defaultProps: {
       pageTitle: '',
+      seo: {},
       maxWidth: 'max-w-6xl',
       surface: 'default',
       paddingY: 'normal',
@@ -75,7 +76,7 @@ export const puckConfig = {
       const padClass = paddingY === 'compact' ? 'py-4' : paddingY === 'spacious' ? 'py-12' : 'py-8';
 
       return (
-        <div className={surfaceClass}>
+        <div data-puck-content className={surfaceClass}>
           <div className={`${widthClass} space-y-6 px-5 sm:px-8 ${padClass}`}>
             {children}
           </div>

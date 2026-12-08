@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ArrowUpRight, SearchCheck } from 'lucide-react';
 import { getLandingPagePath } from '../../../backend/shared/cmsPages.js';
 import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import usePublishedPuckPages from '../puck/usePublishedPuckPages';
 import analyzePublicPage from './analyzePublicPage';
-import { SEO_PREVIEW_PARAM } from './auditPreview';
+import PublicPagePreview from './PublicPagePreview';
 
 const FIELD_CLASS = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950';
 const CHECK_LABELS = { good: 'Passed', ok: 'Review', poor: 'Needs work' };
@@ -71,41 +71,17 @@ function AuditReport({ request, report }) {
 }
 
 function AuditRun({ request }) {
-  const preview = useRef(null);
   const [result, setResult] = useState(null);
   const { path, keyphrase } = request;
 
-  useEffect(() => {
-    const complete = (outcome) => {
-      clearInterval(poll);
-      clearTimeout(timeout);
-      setResult(outcome);
-    };
-
-    const poll = setInterval(() => {
-      const pageDocument = preview.current?.contentDocument;
-      const main = pageDocument?.querySelector('#root main');
-      const state = main?.querySelector('[data-power-seo-page]')?.dataset.powerSeoPage;
-      if (!state) return;
-
-      if (state === 'unavailable' || pageDocument.location.pathname !== path) {
-        complete({ error: 'The page preview could not be loaded completely. Run the audit again.' });
-        return;
-      }
-
-      try {
-        complete({ report: analyzePublicPage(pageDocument, main, path, keyphrase) });
-      } catch {
-        complete({ error: 'The page could not be analyzed. Run the audit again.' });
-      }
-    }, 150);
-
-    const timeout = setTimeout(() => complete({ error: 'The page preview timed out. Run the audit again.' }), 15000);
-    return () => {
-      clearInterval(poll);
-      clearTimeout(timeout);
-    };
+  const handleReady = useCallback((pageDocument, main) => {
+    try {
+      setResult({ report: analyzePublicPage(pageDocument, main, path, keyphrase) });
+    } catch {
+      setResult({ error: 'The page could not be analyzed. Run the audit again.' });
+    }
   }, [keyphrase, path]);
+  const handleError = useCallback((message) => setResult({ error: `${message} Run the audit again.` }), []);
 
   if (result?.error) return <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{result.error}</p>;
   if (result?.report) return <AuditReport request={request} report={result.report} />;
@@ -113,7 +89,7 @@ function AuditRun({ request }) {
   return (
     <>
       <p role="status" className="text-sm">Analyzing {path}…</p>
-      <iframe ref={preview} title="Public page for SEO audit" src={`${path}?${SEO_PREVIEW_PARAM}=1`} hidden />
+      <PublicPagePreview path={path} onReady={handleReady} onError={handleError} />
     </>
   );
 }

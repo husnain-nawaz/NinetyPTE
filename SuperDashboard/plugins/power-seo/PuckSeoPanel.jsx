@@ -1,0 +1,151 @@
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.browser';
+import { usePuck } from '@puckeditor/core';
+import { normalizePageSeo, resolvePageHead, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
+import PuckPageContent from '../puck/PuckPageContent';
+import { analyzePageContent } from './analyzePublicPage';
+import PublicPagePreview from './PublicPagePreview';
+
+const FIELD_CLASS = 'w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-cyan-600';
+const STATUS_COLORS = { good: 'text-emerald-700', ok: 'text-amber-700', poor: 'text-rose-700' };
+const STATUS_LABELS = { good: 'Passed', ok: 'Review', poor: 'Needs work' };
+
+function SeoField({ name, label, seo, onChange, multiline = false, invalid = false, placeholder }) {
+  const Input = multiline ? 'textarea' : 'input';
+  const value = seo[name] || '';
+  return (
+    <label className="block space-y-1 text-xs font-semibold">
+      <span className="flex justify-between gap-2">{label}
+        {(name === 'title' || name === 'description') && <span className="font-normal tabular-nums text-slate-600">{value.length}</span>}
+      </span>
+      <Input
+        className={FIELD_CLASS}
+        rows={multiline ? 3 : undefined}
+        value={value}
+        onChange={(event) => onChange(name, event.target.value)}
+        maxLength={SEO_LIMITS[name]}
+        placeholder={placeholder}
+        aria-invalid={invalid || undefined}
+      />
+      {invalid && <span className="block text-rose-700">Enter a site path or a full HTTPS URL.</span>}
+    </label>
+  );
+}
+
+function SeoChecks({ report, contentState }) {
+  const checks = [...report.results].sort((left, right) => (
+    ['poor', 'ok', 'good'].indexOf(left.status) - ['poor', 'ok', 'good'].indexOf(right.status)
+  ));
+  return (
+    <section aria-label="Draft SEO analysis" className="space-y-2 border-t border-slate-200 pt-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-bold">SEO checks</h2>
+        <p aria-label={`SEO score ${report.score} out of 100`} className="text-sm font-bold tabular-nums">{report.score}/100</p>
+      </div>
+      {contentState === 'loading' && <p role="status" className="text-xs text-slate-600">Loading built-in page content…</p>}
+      {contentState === 'failed' && <p role="status" className="text-xs text-slate-600">Built-in page content is unavailable. Content checks cover the Puck draft.</p>}
+      <ul className="divide-y divide-slate-100">
+        {checks.map(({ id, title, description, status }) => (
+          <li key={id} className="space-y-0.5 py-2 text-xs">
+            <div className="flex justify-between gap-2 font-semibold">
+              <span>{title}</span>
+              <span className={`shrink-0 ${STATUS_COLORS[status]}`}>{STATUS_LABELS[status]}</span>
+            </div>
+            <p className="text-slate-600">{description}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export default function PuckSeoPanel({ path, standalone }) {
+  const { appState, dispatch } = usePuck();
+  const data = appState.data;
+  const seo = data.root?.props?.seo || {};
+  const origin = window.location.origin;
+  const [baseContent, setBaseContent] = useState(standalone ? { html: '' } : null);
+  const handleBaseContent = useCallback((_document, main) => {
+    const page = main.cloneNode(true);
+    page.querySelectorAll('[data-puck-content], [data-power-seo-page], script, style, template').forEach((element) => element.remove());
+    setBaseContent({ html: page.innerHTML });
+  }, []);
+  const handleUnavailable = useCallback(() => setBaseContent({ html: '', failed: true }), []);
+
+  const { content, zones } = useDeferredValue(data);
+  const draftHtml = useMemo(() => {
+    if (!content.length) return '';
+    const page = <PuckPageContent data={{ root: { props: {} }, content, zones }} />;
+    try {
+      return renderToStaticMarkup(page);
+    } catch {
+      return null;
+    }
+  }, [content, zones]);
+
+  const invalidCanonical = normalizePageSeo({ canonicalUrl: seo.canonicalUrl }) === null;
+  const invalidImage = normalizePageSeo({ socialImage: seo.socialImage }) === null;
+  const previewSeo = normalizePageSeo({
+    ...seo,
+    canonicalUrl: invalidCanonical ? '' : seo.canonicalUrl,
+    socialImage: invalidImage ? '' : seo.socialImage,
+  }) || {};
+  const head = resolvePageHead({ path, origin, seo: previewSeo });
+  const report = useMemo(() => draftHtml === null ? null : analyzePageContent({
+    title: previewSeo.title || '',
+    metaDescription: previewSeo.description || '',
+    canonicalUrl: invalidCanonical ? undefined : head.canonicalUrl,
+    focusKeyphrase: previewSeo.focusKeyphrase,
+    content: (baseContent?.html || '') + draftHtml,
+    siteUrl: origin,
+    slug: path,
+  }), [previewSeo.title, previewSeo.description, previewSeo.focusKeyphrase, invalidCanonical, head.canonicalUrl, baseContent, draftHtml, origin, path]);
+
+  function updateSeo(field, value) {
+    dispatch({
+      type: 'setData',
+      data: (previous) => ({
+        root: {
+          ...previous.root,
+          props: { ...previous.root?.props, seo: { ...previous.root?.props?.seo, [field]: value } },
+        },
+      }),
+    });
+  }
+
+  return (
+    <div className="space-y-4 p-3 text-slate-900">
+      {!baseContent && <PublicPagePreview path={path} onReady={handleBaseContent} onError={handleUnavailable} />}
+
+      <section aria-label="Search preview" className="space-y-1 rounded-lg border border-slate-200 bg-white p-3">
+        <h2 className="text-xs font-bold text-slate-700">Search preview</h2>
+        <p className="truncate text-xs text-slate-600" title={head.canonicalUrl}>{head.canonicalUrl}</p>
+        <p className="line-clamp-2 break-words text-sm font-semibold text-blue-800">{head.title}</p>
+        <p className="line-clamp-3 break-words text-xs text-slate-700">{head.description}</p>
+        {seo.noIndex && <p className="text-xs font-semibold text-amber-800">Search indexing is disabled for this page.</p>}
+      </section>
+
+      <div className="space-y-3">
+        <SeoField name="title" label="SEO title" seo={seo} onChange={updateSeo} placeholder={head.title} />
+        <SeoField name="description" label="Meta description" seo={seo} onChange={updateSeo} placeholder={head.description} multiline />
+        <SeoField name="focusKeyphrase" label="Focus keyphrase" seo={seo} onChange={updateSeo} />
+      </div>
+
+      <details className="space-y-2 rounded-lg border border-slate-200 p-2.5">
+        <summary className="cursor-pointer text-xs font-bold">Indexing and social sharing</summary>
+        <SeoField name="canonicalUrl" label="Canonical URL" seo={seo} onChange={updateSeo} invalid={invalidCanonical} placeholder={`${origin}${path}`} />
+        <label className="flex items-start gap-2 text-xs font-semibold">
+          <input type="checkbox" checked={Boolean(seo.noIndex)} onChange={(event) => updateSeo('noIndex', event.target.checked)} className="mt-0.5" />
+          Prevent search indexing
+        </label>
+        <SeoField name="socialTitle" label="Social title" seo={seo} onChange={updateSeo} placeholder={head.title} />
+        <SeoField name="socialDescription" label="Social description" seo={seo} onChange={updateSeo} placeholder={head.description} multiline />
+        <SeoField name="socialImage" label="Social image URL" seo={seo} onChange={updateSeo} invalid={invalidImage} placeholder="/images/example.jpg" />
+      </details>
+
+      {report ? (
+        <SeoChecks report={report} contentState={!baseContent ? 'loading' : baseContent.failed ? 'failed' : 'ready'} />
+      ) : <p role="alert" className="text-xs text-rose-700">The draft could not be analyzed.</p>}
+    </div>
+  );
+}
