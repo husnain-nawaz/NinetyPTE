@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
 import { Puck } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
 import { PUBLIC_PAGE_GROUPS } from '../../../shared/publicPages.js';
@@ -6,6 +6,11 @@ import { puckConfig } from './puckConfig';
 import { fetchPuckPage, publishPuckPage } from './puckPageApi';
 
 const EMPTY_PAGE = { root: { props: {} }, content: [] };
+const editorOverrides = {
+  headerActions: ({ children }) => isValidElement(children)
+    ? cloneElement(children, { type: 'button' })
+    : children,
+};
 
 function PageEditor({ path, onSelectPage }) {
   const [page, setPage] = useState({});
@@ -76,7 +81,13 @@ function PageEditor({ path, onSelectPage }) {
       {!page.error && !page.data && <p role="status" className="text-sm">Loading page sections…</p>}
       {page.data && (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 dark:border-zinc-700">
-          <Puck config={puckConfig} data={page.data} onPublish={handlePublish} height="max(560px, calc(100dvh - 15rem))" />
+          <Puck
+            config={puckConfig}
+            data={page.data}
+            onPublish={handlePublish}
+            overrides={editorOverrides}
+            height="max(560px, calc(100dvh - 15rem))"
+          />
         </div>
       )}
     </>
