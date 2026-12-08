@@ -169,6 +169,8 @@ export async function listAdminUsers({
 
   const safePageSize = Math.min(Math.max(Number(pageSize) || 10, 1), 50);
   const requestedPage = Math.max(Number(page) || 1, 1);
+  const requestedAt = Date.now();
+  const activityCutoff = (period) => new Date(requestedAt - ACTIVITY_WINDOW_HOURS.get(period) * 3_600_000);
 
   const qb = users.createQueryBuilder('user').select([
     'user.id',
@@ -203,8 +205,7 @@ export async function listAdminUsers({
   if (activity === 'logged_in') {
     qb.andWhere('user.lastLoginAt IS NOT NULL');
   } else if (ACTIVITY_WINDOW_HOURS.has(activity)) {
-    const cutoff = new Date(Date.now() - ACTIVITY_WINDOW_HOURS.get(activity) * 3600 * 1000);
-    qb.andWhere('user.lastLoginAt >= :cutoff', { cutoff });
+    qb.andWhere('user.lastLoginAt >= :cutoff', { cutoff: activityCutoff(activity) });
   }
 
   const orderPairs = USER_SORT_OPTIONS.get(sort) || USER_SORT_OPTIONS.get('recent_login');
@@ -227,10 +228,13 @@ export async function listAdminUsers({
     `SELECT
        COUNT(*) AS totalUsers,
        SUM(last_login_at IS NOT NULL) AS loggedInUsers,
-       SUM(last_login_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)) AS activeLast24h,
+       SUM(last_login_at >= ?) AS activeLast24h,
+       SUM(last_login_at >= ?) AS activeLast7d,
+       SUM(last_login_at >= ?) AS activeLast30d,
        SUM(role = 'student') AS students,
        SUM(role = 'superadmin') AS admins
-     FROM users`
+     FROM users`,
+    [activityCutoff('24h'), activityCutoff('7d'), activityCutoff('30d')],
   );
 
   return {
@@ -255,6 +259,8 @@ export async function listAdminUsers({
       totalUsers: Number(summaryRow?.totalUsers || 0),
       loggedInUsers: Number(summaryRow?.loggedInUsers || 0),
       activeLast24h: Number(summaryRow?.activeLast24h || 0),
+      activeLast7d: Number(summaryRow?.activeLast7d || 0),
+      activeLast30d: Number(summaryRow?.activeLast30d || 0),
       students: Number(summaryRow?.students || 0),
       admins: Number(summaryRow?.admins || 0),
     },

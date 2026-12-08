@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { PRACTICE_SKILL_GROUPS } from '../../data/practiceTasksMeta';
-import QuestionBankChart from './QuestionBankChart';
+import BarChart from './BarChart';
 
 const TRACKS = [
   { id: 'academic', label: 'PTE Academic' },
@@ -24,6 +24,11 @@ function getSkillCounts(summary) {
 
 export default function ChartsPanel({ darkMode, summary, pending, error, onRetry }) {
   const rows = useMemo(() => getSkillCounts(summary), [summary]);
+  const labels = useMemo(() => rows.map(({ label }) => label), [rows]);
+  const datasets = useMemo(() => TRACKS.map(({ id, label }) => ({
+    label,
+    data: rows.map((row) => row[id]),
+  })), [rows]);
 
   return (
     <section aria-labelledby="admin-charts-heading" className="space-y-5">
@@ -45,7 +50,12 @@ export default function ChartsPanel({ darkMode, summary, pending, error, onRetry
         {!pending && !error && summary && (
           <>
             {rows.some(({ academic, core }) => academic > 0 || core > 0) ? (
-              <QuestionBankChart rows={rows} tracks={TRACKS} darkMode={darkMode} />
+              <BarChart
+                labels={labels}
+                datasets={datasets}
+                darkMode={darkMode}
+                description="Bar chart of active practice questions by skill and track. Counts are available in the table below."
+              />
             ) : (
               <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">There are no active questions in either track yet.</p>
             )}

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -12,6 +12,8 @@ import {
   Users,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
+
+const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
 
 const DEFAULT_FILTERS = {
   search: '',
@@ -102,13 +104,17 @@ export default function UsersDirectoryPanel({ darkMode }) {
     setRefreshVersion((v) => v + 1);
   };
 
-  const changeFilters = (changes) => {
+  const changeFilters = useCallback((changes) => {
     requestRef.current?.abort();
     setLoading(true);
     setError('');
     setFilters((prev) => ({ ...prev, ...changes }));
     setPageNumber(1);
-  };
+  }, []);
+
+  const selectActivity = useCallback((activity) => {
+    if (activity !== filters.activity) changeFilters({ activity });
+  }, [changeFilters, filters.activity]);
 
   const clearFilters = () => {
     changeFilters({
@@ -206,6 +212,18 @@ export default function UsersDirectoryPanel({ darkMode }) {
         ))}
       </div>
 
+      {data?.summary && (
+        <Suspense fallback={<p role="status" className="text-sm">Loading user activity chart…</p>}>
+          <UserActivityChart
+            darkMode={darkMode}
+            summary={data.summary}
+            activity={filters.activity}
+            onSelectActivity={selectActivity}
+            stale={Boolean(error)}
+          />
+        </Suspense>
+      )}
+
       {/* Search & Filters */}
       <div className={`${cardClass} p-4 space-y-3 shadow-xs`}>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -241,7 +259,7 @@ export default function UsersDirectoryPanel({ darkMode }) {
           <select
             aria-label="Filter by login activity"
             value={filters.activity}
-            onChange={(event) => changeFilters({ activity: event.target.value })}
+            onChange={(event) => selectActivity(event.target.value)}
             className={controlClass}
           >
             <option value="logged_in">Logged-In Users</option>
