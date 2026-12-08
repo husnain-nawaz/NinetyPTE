@@ -162,7 +162,7 @@ function AppContent() {
   const hideChrome = basePagePreview || isAuthPage || isLegalPage || (isDashboard && !landingPagePath);
 
   return (
-    <div className="min-h-screen bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between">
+    <div className={`${basePagePreview ? '' : 'min-h-screen '}bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between`}>
       
       {/* Top Navbar (hidden on dedicated auth and minimal legal pages) */}
       {!hideChrome && <Navbar />}
@@ -174,7 +174,7 @@ function AppContent() {
       )}
 
       {/* Dynamic Route View */}
-      <main className="flex-1" inert={basePagePreview || undefined}>
+      <main className={basePagePreview ? 'flex-1 [&>.min-h-screen]:min-h-0' : 'flex-1'} inert={basePagePreview || undefined}>
         <Suspense fallback={<CyanBarsLoader fullScreen />}>
           <Routes>
           <Route path="/" element={<LandingPage />} />
