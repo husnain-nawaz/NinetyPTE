@@ -11,10 +11,9 @@ import { AUTH_COOKIE_NAME, verifyAuthToken } from './modules/auth/auth.service.j
 import { getPublicPageHead } from './modules/cms/cms.model.js';
 import { renderPageHeadHtml } from './modules/cms/pageHeadHtml.js';
 import { asyncHandler } from './shared/apiResponse.js';
-import { getLandingPagePath } from './shared/cmsPages.js';
+import { getLandingPagePath, getPublicCmsPagePath, getPublicWebsitePath } from './shared/cmsPages.js';
 import { errorHandler, notFoundHandler } from './shared/errorHandler.js';
-import { resolvePageHead } from './shared/pageSeo.js';
-import { getPublicPagePath } from './shared/publicPages.js';
+import { NON_PUBLIC_ROBOTS, resolvePageHead } from './shared/pageSeo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -63,6 +62,7 @@ app.use(cors((req, callback) => {
   callback(null, { origin: trusted || (allowedOrigins.includes('*') ? '*' : false), credentials: trusted });
 }));
 app.use('/api', (req, res, next) => {
+  res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
   const origin = req.get('Origin');
   if (origin && req.headers.cookie && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !isTrustedOrigin(req, origin)) {
     return res.status(403).json({ success: false, message: 'Request origin is not allowed.' });
@@ -92,6 +92,7 @@ function getStaticMiddleware() {
     cachedStaticMiddleware = express.static(dir, {
       index: false,
       setHeaders: (res, filePath) => {
+        if (path.extname(filePath).toLowerCase() === '.html') res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
         if (filePath.endsWith(`${path.sep}index.html`) || filePath.endsWith('/index.html')) {
           res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
         }
@@ -112,6 +113,7 @@ const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
 // Prevent already-authenticated users from reaching auth pages by any direct URL, link, or reload
 app.get(AUTH_PAGE_PATH_RE, async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Vary', 'Cookie');
 
@@ -161,22 +163,25 @@ async function loadPublicPageHead(pagePath) {
 }
 
 app.get('*', asyncHandler(async (req, res, next) => {
+  const pagePath = getPublicWebsitePath(req.path);
+  const origin = pagePath && requestOrigin(req);
+  if (!origin) res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
+
   const resolved = getStaticMiddleware();
   if (resolved) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     const indexFile = path.join(resolved.dir, 'index.html');
-    const landingPath = getLandingPagePath(req.path);
-    const pagePath = getPublicPagePath(req.path) ?? landingPath;
-    const origin = pagePath && requestOrigin(req);
     if (!origin) return res.sendFile(indexFile);
 
+    const cmsPath = getPublicCmsPagePath(req.path);
     const [html, published] = await Promise.all([
       fs.promises.readFile(indexFile, 'utf8'),
-      loadPublicPageHead(pagePath),
+      cmsPath ? loadPublicPageHead(cmsPath) : null,
     ]);
-    const missing = Boolean(landingPath && published && !published.hasBlocks);
+    const missing = Boolean(getLandingPagePath(req.path) && !published?.hasBlocks);
     const head = resolvePageHead({ path: pagePath, origin, seo: published?.seo, missing });
-    return res.status(missing ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head));
+    if (head.robots.startsWith('noindex')) res.setHeader('X-Robots-Tag', head.robots);
+    return res.status(missing && published ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head));
   }
   if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || /^\/(?:dashboard|super-dashboard)(?:\/|$)/i.test(req.path)) {
     console.error('[NinetyPTE] Frontend build (dist/index.html) not found. Run "npm run build" to generate the UI bundle.');

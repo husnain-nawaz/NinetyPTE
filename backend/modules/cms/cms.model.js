@@ -1,6 +1,7 @@
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
+import { getPublicCmsPagePath } from '../../shared/cmsPages.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { countPuckBlocks } from '../../shared/puckContent.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
@@ -58,7 +59,7 @@ export async function listPuckPages() {
         path: row.path,
         blockCount: countPuckBlocks(parsed),
         pageTitle: String(parsed?.root?.props?.pageTitle || '').trim(),
-        hasSeo: Object.keys(normalizePageSeo(parsed?.root?.props?.seo) || {}).length > 0,
+        hasSeo: Boolean(getPublicCmsPagePath(row.path)) && Object.keys(normalizePageSeo(parsed?.root?.props?.seo) || {}).length > 0,
       };
     })
     .filter((entry) => entry.blockCount > 0 || entry.hasSeo)

@@ -1,5 +1,6 @@
 export const DEFAULT_SEO_TITLE = 'NinetyPTE - AI Powered PTE Academic & Core Practice Platform';
 export const DEFAULT_SEO_DESCRIPTION = 'Master PTE Academic & Core with official exam simulation, real question bank, instant AI scoring, and full-length mock tests.';
+export const NON_PUBLIC_ROBOTS = 'noindex, nofollow';
 
 export const SEO_LIMITS = {
   title: 160,
@@ -48,7 +49,9 @@ export function normalizePageSeo(input) {
 export function resolvePageHead({ path, origin, seo = {}, missing = false }) {
   const title = seo.title || DEFAULT_SEO_TITLE;
   const description = seo.description || DEFAULT_SEO_DESCRIPTION;
-  if (!path) return { title, description, tags: [] };
+  const robots = !path ? NON_PUBLIC_ROBOTS : seo.noIndex || missing ? 'noindex,follow' : 'index,follow';
+  const robotsTag = ['meta', { name: 'robots', content: robots }];
+  if (!path) return { title, description, robots, tags: [robotsTag] };
 
   const canonical = new URL(seo.canonicalUrl || path, origin);
   canonical.hash = '';
@@ -57,7 +60,7 @@ export function resolvePageHead({ path, origin, seo = {}, missing = false }) {
   const socialDescription = seo.socialDescription || description;
   const tags = [
     ['link', { rel: 'canonical', href: canonical.href }],
-    ['meta', { name: 'robots', content: seo.noIndex || missing ? 'noindex,follow' : 'index,follow' }],
+    robotsTag,
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:url', content: canonical.href }],
     ['meta', { property: 'og:title', content: socialTitle }],
@@ -69,5 +72,5 @@ export function resolvePageHead({ path, origin, seo = {}, missing = false }) {
   if (image) {
     tags.push(['meta', { property: 'og:image', content: image }], ['meta', { name: 'twitter:image', content: image }]);
   }
-  return { title, description, canonicalUrl: canonical.href, tags };
+  return { title, description, canonicalUrl: canonical.href, robots, tags };
 }

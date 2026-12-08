@@ -14,5 +14,6 @@ export function renderPageHeadHtml(html, path, head) {
     .replace('<head>', () => `<head data-page-seo-path="${escapeHtml(path)}">`)
     .replace(/<title>[^<]*<\/title>/i, () => `<title>${escapeHtml(head.title)}</title>`)
     .replace(/<meta\s+name="description"[^>]*>/i, () => `<meta name="description" content="${escapeHtml(head.description)}">`)
+    .replace(/<meta\s+name="robots"[^>]*>/i, '')
     .replace('</head>', () => `    ${tags}\n  </head>`);
 }

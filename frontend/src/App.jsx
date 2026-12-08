@@ -82,7 +82,7 @@ import {
 } from '../../PTEDashboard';
 import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
 import { getPublicPagePath } from '../../backend/shared/publicPages.js';
-import { getLandingPagePath } from '../../backend/shared/cmsPages.js';
+import { getLandingPagePath, getPublicWebsitePath } from '../../backend/shared/cmsPages.js';
 import { SEO_PREVIEW_PARAM } from '../../SuperDashboard/plugins/power-seo/auditPreview';
 import { applyPageHead } from '../../SuperDashboard/plugins/power-seo/applyPageHead';
 import PublishedPageSections from '../../SuperDashboard/plugins/puck/PublishedPageSections';
@@ -91,10 +91,12 @@ function AppContent() {
   const location = useLocation();
   const publicPagePath = getPublicPagePath(location.pathname);
   const landingPagePath = getLandingPagePath(location.pathname);
-  const seoPath = publicPagePath ?? landingPagePath;
+  const seoPath = getPublicWebsitePath(location.pathname);
   useEffect(() => {
-    if (document.head.dataset.pageSeoPath !== (seoPath || '')) applyPageHead(seoPath);
-  }, [seoPath]);
+    if (document.head.dataset.pageSeoPath !== (seoPath || '')) {
+      applyPageHead(seoPath, undefined, Boolean(landingPagePath));
+    }
+  }, [landingPagePath, seoPath]);
   const auditPreview = Boolean(publicPagePath || landingPagePath) && window.self !== window.top &&
     new URLSearchParams(location.search).has(SEO_PREVIEW_PARAM);
   const isAuthPage = isAuthRoutePath(location.pathname);

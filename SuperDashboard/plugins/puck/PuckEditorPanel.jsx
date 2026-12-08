@@ -3,9 +3,9 @@ import { Puck, usePuck } from '@puckeditor/core';
 import { ArrowUpRight, Eye, History, Layers, Menu, Pencil, SearchCheck, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
-import { getCmsPagePath, getLandingPagePath } from '../../../backend/shared/cmsPages.js';
+import { getCmsPagePath, getLandingPagePath, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
 import { DASHBOARD_PAGE_GROUPS } from '../../../backend/shared/dashboardPages.js';
-import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
+import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
@@ -125,7 +125,7 @@ function PageEditor({
   const latestDataRef = useRef(EMPTY_PAGE);
   const standalone = Boolean(getLandingPagePath(path));
   const plugins = useMemo(() => {
-    if (!standalone && !getPublicPagePath(path)) return PUCK_PLUGINS;
+    if (!getPublicCmsPagePath(path)) return PUCK_PLUGINS;
     return [...PUCK_PLUGINS, {
       name: 'seo',
       label: 'SEO',

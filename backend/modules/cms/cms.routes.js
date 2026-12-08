@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { getCmsPagePath, getLandingPagePath } from '../../shared/cmsPages.js';
+import { getCmsPagePath, getLandingPagePath, getPublicCmsPagePath } from '../../shared/cmsPages.js';
 import { getDashboardPagePath } from '../../shared/dashboardPages.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
 import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
@@ -30,6 +30,11 @@ cmsRouter.get('/puck-page', (req, res, next) => {
   const data = await getPuckPage(path);
   if (getLandingPagePath(path) && !data?.content?.length) return sendError(res, 'Page not found.', 404);
   const props = data?.root?.props;
+  if (props?.seo && !getPublicCmsPagePath(path)) {
+    const pageProps = { ...props };
+    delete pageProps.seo;
+    return sendSuccess(res, { ...data, root: { ...data.root, props: pageProps } });
+  }
   if (req.query.editor !== '1' && props?.seo && Object.hasOwn(props.seo, 'focusKeyphrase')) {
     const seo = { ...props.seo };
     delete seo.focusKeyphrase;
@@ -50,6 +55,9 @@ cmsRouter.put('/puck-page', requireSuperAdmin, asyncHandler(async (req, res) => 
   const data = normalizePuckContent(req.body);
   if (!data) {
     return sendError(res, 'Check the block fields and use site paths or HTTPS links. Pages support up to 120 blocks.');
+  }
+  if (data.root.props.seo && !getPublicCmsPagePath(path)) {
+    return sendError(res, 'SEO settings are available for public website pages only.');
   }
   if (getLandingPagePath(path) && !data.content.length) {
     return sendError(res, 'Add at least one block before publishing a landing page.');

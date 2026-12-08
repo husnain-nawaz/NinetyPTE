@@ -1,5 +1,5 @@
 import { getDashboardPagePath } from './dashboardPages.js';
-import { getPublicPagePath } from './publicPages.js';
+import { getPublicBlogPostPath, getPublicPagePath } from './publicPages.js';
 
 export const LANDING_PAGE_PREFIX = '/landing/';
 export const LANDING_SLUG_PATTERN = '[a-z0-9]+(-[a-z0-9]+)*';
@@ -14,6 +14,14 @@ export function getLandingPagePath(path) {
   return slug.length <= LANDING_SLUG_MAX_LENGTH && landingSlugPattern.test(slug) ? normalized : null;
 }
 
+export function getPublicCmsPagePath(path) {
+  return getPublicPagePath(path) ?? getLandingPagePath(path);
+}
+
+export function getPublicWebsitePath(path) {
+  return getPublicCmsPagePath(path) ?? getPublicBlogPostPath(path);
+}
+
 export function getCmsPagePath(path) {
-  return getPublicPagePath(path) ?? getDashboardPagePath(path) ?? getLandingPagePath(path);
+  return getPublicCmsPagePath(path) ?? getDashboardPagePath(path);
 }

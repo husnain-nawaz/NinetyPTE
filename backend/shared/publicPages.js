@@ -1,3 +1,5 @@
+import { BLOG_POSTS } from '../../frontend/src/blog/blogData.js';
+
 export const PUBLIC_PAGE_GROUPS = [
   {
     label: 'Main website',
@@ -67,6 +69,7 @@ const PUBLIC_PAGE_ALIASES = {
   '/events': ['/webinars'],
   '/pte-jobs': ['/jobs'],
   '/train-the-trainer': ['/train-trainer'],
+  '/blog': ['/blogs'],
   '/about-pte': ['/pte-academic'],
   '/pte-academic-ukvi-exam': ['/pte-academic-ukvi', '/pte-ukvi-exam', '/pte-ukvi'],
   '/pte-core': ['/pte-core-exam'],
@@ -78,7 +81,8 @@ const PUBLIC_PAGE_ALIASES = {
   '/pte-core-mock-tests': ['/pte-core-mock-test'],
   '/pte-score-calculator': ['/pte-academic-ukvi-score-calculator', '/pte-academic-score-calculator', '/score-calculator'],
   '/pte-core-score-calculator': ['/clb-score-calculator'],
-  '/pte-speaking-practice': ['/pte-practice'],
+  '/pte-speaking-practice': ['/pte-practice', '/pte-academic-ukvi-exam-pattern', '/pte-academic-exam-pattern', '/pte-exam-pattern'],
+  '/pte-core-speaking-practice': ['/pte-core-exam-pattern'],
   '/pte-for-australia': ['/pte-australia'],
   '/pte-for-canada': ['/pte-canada'],
   '/pte-for-germany': ['/pte-germany'],
@@ -94,6 +98,7 @@ const PUBLIC_PAGE_ALIASES = {
 };
 
 const publicPagePaths = new Map();
+const publicBlogPostPaths = new Set(BLOG_POSTS.map(({ slug }) => `/blog/${slug}`));
 for (const { pages } of PUBLIC_PAGE_GROUPS) {
   for (const [, path, corePath] of pages) {
     for (const canonicalPath of corePath ? [path, corePath] : [path]) {
@@ -109,4 +114,10 @@ export function getPublicPagePath(path) {
   if (typeof path !== 'string') return null;
   const normalized = path === '/' ? path : path.toLowerCase().replace(/\/+$/, '');
   return publicPagePaths.get(normalized) ?? null;
+}
+
+export function getPublicBlogPostPath(path) {
+  if (typeof path !== 'string') return null;
+  const normalized = path.replace(/\/+$/, '');
+  return publicBlogPostPaths.has(normalized) ? normalized : null;
 }

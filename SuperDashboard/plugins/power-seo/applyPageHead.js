@@ -7,7 +7,7 @@ export function applyPageHead(path, seo, missing = false) {
   const descriptionTag = head.querySelector('meta[name="description"]');
   if (descriptionTag) descriptionTag.content = description;
 
-  head.querySelectorAll('[data-page-seo]').forEach((tag) => tag.remove());
+  head.querySelectorAll('[data-page-seo], meta[name="robots"]').forEach((tag) => tag.remove());
   for (const [type, attributes] of tags) {
     const tag = document.createElement(type);
     tag.setAttribute('data-page-seo', '');
