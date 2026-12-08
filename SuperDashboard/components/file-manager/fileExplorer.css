@@ -1,0 +1,206 @@
+.media-explorer {
+  --media-surface: #fff;
+  --media-border: #dfe8ed;
+  --media-ink: #183245;
+  --media-muted: #587181;
+  --media-thumbnail: #edf5f6;
+  --media-accent: #087f70;
+  --media-selected: #e7f8f2;
+}
+
+.media-explorer-dark {
+  --media-surface: #18181b;
+  --media-border: #32343a;
+  --media-ink: #edf3f4;
+  --media-muted: #a1adb6;
+  --media-thumbnail: #212c31;
+  --media-accent: #5eead4;
+  --media-selected: #153831;
+}
+
+.media-explorer > div {
+  height: 100%;
+  --wx-color-primary: var(--media-accent);
+  --wx-color-primary-selected: var(--media-selected);
+  --wx-fm-box-shadow: none;
+  --wx-fm-background: transparent;
+  --wx-background: var(--media-surface);
+  --wx-border: var(--media-border);
+  --wx-color-font: var(--media-ink);
+  --wx-fm-grid-border: 1px solid var(--media-border);
+}
+
+.media-explorer-table {
+  height: clamp(17rem, var(--media-table-height), min(65dvh, 40rem));
+}
+
+.media-explorer-grid > div,
+.media-explorer-grid .wx-filemanager,
+.media-explorer-grid .wx-filemanager > span[data-menu-ignore=true],
+.media-explorer-grid .wx-filemanager > span[data-menu-ignore=true] > span[data-menu-ignore=true] {
+  height: auto;
+}
+
+/* The workspace supplies its own accessible toolbar, collections, and inspector. */
+.media-explorer .wx-filemanager .wx-toolbar,
+.media-explorer .wx-filemanager .wx-sidebar,
+.media-explorer .wx-filemanager .wx-breadcrumbs {
+  display: none;
+}
+
+.media-explorer .wx-filemanager .wx-content-wrapper,
+.media-explorer .wx-filemanager .wx-content {
+  width: 100% !important;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+.media-explorer .wx-filemanager .wx-content-item-fit {
+  min-width: 0;
+  padding: 0;
+}
+
+.media-explorer .wx-filemanager .wx-content-item-fit > .wx-wrapper > .wx-upload-area {
+  height: 100%;
+  border: 0;
+}
+
+.media-explorer .wx-filemanager .wx-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr));
+  align-items: start;
+  gap: 14px;
+  height: auto;
+  min-height: 17rem;
+  max-height: min(58dvh, 42rem);
+  padding: 16px;
+}
+
+.media-explorer .wx-cards:focus-visible {
+  outline: 2px solid var(--media-accent);
+  outline-offset: -2px;
+}
+
+.media-explorer .wx-cards .wx-item {
+  position: relative;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--media-border);
+  border-radius: 12px;
+  background: var(--media-surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  transition: border-color 150ms, box-shadow 150ms;
+}
+
+.media-explorer .wx-cards .wx-item:hover,
+.media-explorer .wx-cards .wx-item.wx-selected {
+  border-color: var(--media-accent);
+  box-shadow: 0 3px 12px rgb(15 118 110 / 12%);
+}
+
+.media-explorer .wx-cards .wx-item.wx-selected {
+  background: var(--media-selected);
+  outline: 1px solid var(--media-accent);
+  outline-offset: -1px;
+}
+
+.media-explorer .wx-cards .wx-preview {
+  height: 112px;
+  min-height: 0;
+  flex: none;
+  overflow: hidden;
+  padding: 7px;
+  border-bottom: 1px solid var(--media-border);
+  background: var(--media-thumbnail);
+}
+
+.media-explorer .wx-cards .wx-card-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.media-explorer .wx-cards .wx-preview > i {
+  display: none;
+}
+
+.media-explorer .wx-cards .wx-preview:not(:has(img))::before {
+  display: grid;
+  width: 38px;
+  height: 46px;
+  place-content: center;
+  border: 1px solid currentColor;
+  border-radius: 9px;
+  color: var(--media-accent);
+  background: var(--media-surface);
+  content: 'FILE';
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.media-explorer .wx-cards :is([data-id$=".mp3" i], [data-id$=".wav" i], [data-id$=".m4a" i], [data-id$=".ogg" i], [data-id$=".opus" i], [data-id$=".flac" i]) .wx-preview:not(:has(img))::before {
+  content: '♪';
+  font-size: 22px;
+}
+
+.media-explorer .wx-cards :is([data-id$=".mp4" i], [data-id$=".webm" i]) .wx-preview:not(:has(img))::before {
+  content: '▶';
+  font-size: 16px;
+}
+
+.media-explorer .wx-cards .wx-info {
+  height: 42px;
+  min-width: 0;
+  padding: 0 7px 0 10px;
+}
+
+.media-explorer .wx-cards .wx-name {
+  color: var(--media-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.media-explorer .wx-cards .wx-more {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--media-muted);
+}
+
+.media-explorer .wx-cards .wx-more:hover {
+  background: var(--media-thumbnail);
+}
+
+.media-explorer .wx-cards .wx-more i {
+  display: none;
+}
+
+.media-explorer .wx-cards .wx-more::after {
+  content: '···';
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.media-explorer .wx-filemanager .wx-list {
+  height: 100%;
+}
+
+.media-explorer .wx-grid {
+  font-size: 13px;
+}
+
+@media (max-width: 520px) {
+  .media-explorer .wx-filemanager .wx-cards {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 124px), 1fr));
+    gap: 10px;
+    padding: 11px;
+  }
+}

@@ -17,7 +17,7 @@ import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import { PRACTICE_SKILL_GROUPS } from './data/practiceTasksMeta';
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
 
-const FileManagerPanel = lazy(() => import('./components/FileManagerPanel'));
+const FileManagerPanel = lazy(() => import('./components/file-manager/FileManagerPanel'));
 
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
