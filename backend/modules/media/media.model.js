@@ -39,7 +39,7 @@ const LIBRARY_SORTS = new Map([
 ]);
 
 export async function listLibraryMedia(userId, {
-  purpose, search, beforeId, mimeType, days, sort, page = 1, pageSize = 30,
+  purpose, search, beforeId, mimeType, days, sort, includeStorage = false, page = 1, pageSize = 30,
 }) {
   const source = await getDataSource('media');
   const query = libraryQuery(source, userId, purpose);
@@ -59,6 +59,7 @@ export async function listLibraryMedia(userId, {
     'media.id AS id', 'media.asset_key AS assetKey', 'media.purpose AS purpose', 'media.file_url AS fileUrl',
     'media.original_name AS originalName', 'media.mime_type AS mimeType', 'media.byte_size AS byteSize',
     'media.created_at AS createdAt', 'LEFT(media.transcript_text, 160) AS transcriptPreview',
+    ...(includeStorage ? ['media.storage_provider AS storageProvider', 'media.storage_path AS storagePath'] : []),
   ]).addOrderBy('media.id', sort === 'oldest' ? 'ASC' : 'DESC')
     .limit(pageSize).offset((currentPage - 1) * pageSize).getRawMany();
   return {
@@ -168,5 +169,22 @@ export async function getLegacyMediaBlobByKey(assetKey) {
     return rows?.[0] || null;
   } catch {
     return null;
+  }
+}
+
+export async function listLegacyMediaBlobKeys(assetKeys) {
+  if (!assetKeys.length) return new Set();
+  try {
+    const source = await getDataSource('media');
+    const rows = await source.createQueryBuilder()
+      .select('asset_key', 'assetKey')
+      .from('media_blobs', 'media_blobs')
+      .where('asset_key IN (:...assetKeys)', { assetKeys })
+      .andWhere('OCTET_LENGTH(blob_data) > 0')
+      .getRawMany();
+    return new Set(rows.map(({ assetKey }) => assetKey));
+  } catch (error) {
+    if (error.code === 'ER_NO_SUCH_TABLE') return new Set();
+    throw error;
   }
 }

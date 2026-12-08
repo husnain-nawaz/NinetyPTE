@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AudioLines, Check, ChevronRight, Download, Eye, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip } from 'lucide-react';
 import FileManagerDialog from './FileManagerDialog';
 import { downloadMedia, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
+import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
 
 const MEDIA_INFO = {
   image: { label: 'Image', Icon: FileImage, look: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300' },
@@ -9,6 +10,7 @@ const MEDIA_INFO = {
   video: { label: 'Video', Icon: Film, look: 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-300' },
 };
 const downloadClass = 'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold transition hover:border-teal-500 hover:text-teal-700 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:text-teal-300';
+const modifiedTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export default function FileDetails({ file, onPreview, onQuestionUsage, selection }) {
   const [copyStatus, setCopyStatus] = useState('');
@@ -65,6 +67,38 @@ export default function FileDetails({ file, onPreview, onQuestionUsage, selectio
         <dt className="text-slate-500 dark:text-zinc-400">Uploaded</dt>
         <dd className="text-right font-semibold">{formatMediaDate(file.date)}</dd>
       </dl>
+      {file.storage && (
+        <dl className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-950/50">
+          <div>
+            <dt className="text-slate-500 dark:text-zinc-400">Storage source</dt>
+            <dd className="mt-0.5 font-semibold">{STORAGE_SOURCES[file.storage.source] || 'Unverified location'}</dd>
+          </div>
+          {Object.hasOwn(STORAGE_PROVIDERS, file.storage.registeredProvider ?? '') && (
+            <div>
+              <dt className="text-slate-500 dark:text-zinc-400">Registered provider</dt>
+              <dd className="mt-0.5 font-semibold">{STORAGE_PROVIDERS[file.storage.registeredProvider]}</dd>
+            </div>
+          )}
+          {file.storage.relativePath && (
+            <div>
+              <dt className="text-slate-500 dark:text-zinc-400">{file.storage.status === 'available' ? 'Relative storage path' : 'Registered path'}</dt>
+              <dd className="mt-0.5 break-all font-mono">{file.storage.relativePath}</dd>
+            </div>
+          )}
+          <div>
+            <dt className="text-slate-500 dark:text-zinc-400">Availability</dt>
+            <dd className={`mt-0.5 font-semibold ${file.storage.status === 'available' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
+              {file.storage.status === 'available' ? 'Available' : file.storage.status === 'unavailable' ? 'File unavailable' : 'Unverified'}
+            </dd>
+          </div>
+          {file.storage.modifiedAt && (
+            <div>
+              <dt className="text-slate-500 dark:text-zinc-400">Last modified</dt>
+              <dd className="mt-0.5 font-semibold">{modifiedTimeFormat.format(new Date(file.storage.modifiedAt))} · {formatMediaSize(file.storage.byteSize)}</dd>
+            </div>
+          )}
+        </dl>
+      )}
       <div className="flex flex-wrap gap-2">
         {selection && (
           <button

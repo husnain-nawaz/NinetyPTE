@@ -32,7 +32,7 @@ function imagePreview(file) {
   return file.purpose === 'image' ? file.url : null;
 }
 
-export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage, selection }) {
+export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage, selection, folderEmptyMessage }) {
   const apiRef = useRef(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('newest');
@@ -195,9 +195,9 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
                     <FolderOpen aria-hidden="true" className="size-6" />
                   </div>
                   <p className="font-bold">
-                    {error ? 'Files unavailable' : search || usageFilter !== 'all' ? 'No matching files' : 'No files here yet'}
+                    {error ? 'Files unavailable' : search || usageFilter !== 'all' ? 'No matching files' : folderEmptyMessage || 'No files here yet'}
                   </p>
-                  {!error && (
+                  {!error && (search || usageFilter !== 'all' || !folderEmptyMessage) && (
                     <button
                       type="button"
                       onClick={search || usageFilter !== 'all' ? () => { setQuery(''); setUsageFilter('all'); } : onUpload}

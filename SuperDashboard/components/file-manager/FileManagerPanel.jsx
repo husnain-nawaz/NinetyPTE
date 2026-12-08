@@ -1,11 +1,14 @@
-import { useState } from 'react';
-import { AudioLines, Film, FolderOpen, Image, LayoutGrid, Upload } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { AudioLines, Film, FolderOpen, Image, LayoutGrid, SlidersHorizontal, Upload } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import FileExplorer from './FileExplorer';
 import FileManagerDialog from './FileManagerDialog';
 import { FilePreview } from './FileDetails';
 import QuestionAttachmentsDialog from './QuestionAttachmentsDialog';
 import { formatMediaSize } from './fileManagerMedia';
+import { buildStorageTree } from './fileManagerStorage';
 import MediaUpload from './MediaUpload';
+import StorageFolders from './StorageFolders';
 import useFileManagerMedia from './useFileManagerMedia';
 
 const COLLECTIONS = [
@@ -15,19 +18,27 @@ const COLLECTIONS = [
   { id: 'video', label: 'Videos', Icon: Film, accent: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' },
 ];
 
-export default function FileManagerPanel({ darkMode }) {
-  const { files, error, loading, refresh } = useFileManagerMedia();
+export default function FileManagerPanel({ darkMode, advanced }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { files, error, loading, refresh, refreshedAt } = useFileManagerMedia(undefined, { advanced });
   const [collection, setCollection] = useState('all');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
+  const storageTree = useMemo(() => advanced ? buildStorageTree(files) : null, [advanced, files]);
+  const folder = storageTree && (storageTree.get(searchParams.get('folder')) || storageTree.get('/'));
+  const visibleFiles = folder?.parent ? folder.files : files;
+  const openFolder = (id) => {
+    setCollection('all');
+    setSearchParams({ view: 'file-manager', mode: 'advanced', ...(id !== '/' && { folder: id }) });
+  };
 
-  const counts = { image: 0, question_audio: 0, video: 0, all: files?.length || 0 };
+  const counts = { image: 0, question_audio: 0, video: 0, all: visibleFiles?.length || 0 };
   let totalSize = 0;
   for (const file of files || []) {
-    counts[file.purpose] += 1;
     totalSize += file.size;
   }
+  for (const file of visibleFiles || []) counts[file.purpose] += 1;
   const currentCollection = COLLECTIONS.find(({ id }) => id === collection);
 
   return (
@@ -40,18 +51,29 @@ export default function FileManagerPanel({ darkMode }) {
               <FolderOpen aria-hidden="true" className="size-6" />
             </div>
             <div className="min-w-0">
-              <h1 id="file-manager-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">File Manager</h1>
+              <h1 id="file-manager-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">{advanced ? 'Advanced File Manager' : 'File Manager'}</h1>
               <p className="mt-1 text-sm text-teal-50/85">
                 {files ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${formatMediaSize(totalSize)}` : 'Your images, audio, and videos'}
               </p>
             </div>
           </div>
-          <button type="button" onClick={() => setUploadOpen(true)} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#b5f5df] px-4 py-2.5 text-sm font-bold text-[#113d32] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
-            <Upload aria-hidden="true" className="size-4" />
-            Upload files
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={advanced ? '?view=file-manager' : '?view=file-manager&mode=advanced'}
+              className="inline-flex items-center gap-2 rounded-xl border border-teal-200/40 bg-white/10 px-3.5 py-2.5 text-sm font-bold text-white hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200"
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+              {advanced ? 'Back to File Manager' : 'Advanced File Manager'}
+            </Link>
+            <button type="button" onClick={() => setUploadOpen(true)} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#b5f5df] px-4 py-2.5 text-sm font-bold text-[#113d32] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
+              <Upload aria-hidden="true" className="size-4" />
+              Upload files
+            </button>
+          </div>
         </div>
       </header>
+
+      {folder && <StorageFolders folder={folder} onOpen={openFolder} refreshedAt={refreshedAt} loading={loading} />}
 
       <div role="group" aria-label="File collections" className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
         {COLLECTIONS.map(({ id, label, Icon, accent }) => (
@@ -74,7 +96,7 @@ export default function FileManagerPanel({ darkMode }) {
       </div>
 
       <FileExplorer
-        files={files}
+        files={visibleFiles}
         collection={currentCollection}
         darkMode={darkMode}
         error={error}
@@ -83,6 +105,9 @@ export default function FileManagerPanel({ darkMode }) {
         onUpload={() => setUploadOpen(true)}
         onPreview={setPreviewFile}
         onQuestionUsage={setAttachmentFile}
+        folderEmptyMessage={folder?.parent && (folder.children.length && !folder.files.length
+          ? 'Open a subfolder to see its files.'
+          : 'No files in this folder.')}
       />
 
       {uploadOpen && (

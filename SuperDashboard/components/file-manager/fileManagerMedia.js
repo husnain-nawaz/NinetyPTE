@@ -9,11 +9,13 @@ export const MEDIA_TYPES = {
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const sizeFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
-export async function fetchFileManagerMedia({ signal, purpose } = {}) {
+export async function fetchFileManagerMedia({ signal, purpose, advanced } = {}) {
   const assets = [];
   let beforeId;
   do {
-    const page = await fetchManagedMedia({ pageSize: 48, beforeId, includeQuestionUsage: true, purpose, signal });
+    const page = await fetchManagedMedia({
+      pageSize: 48, beforeId, includeQuestionUsage: true, includeStorage: advanced, purpose, signal,
+    });
     assets.push(...page.items);
     beforeId = page.nextCursor;
   } while (beforeId);
@@ -47,6 +49,8 @@ export async function fetchFileManagerMedia({ signal, purpose } = {}) {
       size: Number(asset.byteSize) || 0,
       url: asset.fileUrl,
       purpose: asset.purpose,
+      mimeType: asset.mimeType,
+      ...(advanced && { storage: asset.storage || { source: 'unverified', status: 'unverified' } }),
       questionAttachments: Array.isArray(asset.questionAttachments) ? asset.questionAttachments : null,
     });
   }

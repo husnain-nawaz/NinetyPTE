@@ -9,6 +9,7 @@ import {
   getLegacyMediaBlobByKey,
   getMediaAssetByKey,
   listLegacyLibraryMedia,
+  listLegacyMediaBlobKeys,
   registerLibraryMedia,
   registerMediaAsset,
 } from './media.model.js';
@@ -234,23 +235,66 @@ function libraryUploadResult(asset, reused) {
   return { id, assetKey, fileUrl, storagePath, byteSize, mimeType, reused };
 }
 
-async function resolveLocalMediaPath(storagePath, assetKey) {
+function registeredMediaPath(storagePath, assetKey) {
+  if (typeof storagePath !== 'string' || !storagePath) return null;
   const relative = storagePath.replaceAll('\\', '/');
   if (path.isAbsolute(relative) || relative.includes(':') || relative.split('/').includes('..') ||
       path.parse(relative).name !== assetKey) return null;
-  const roots = new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);
+  return relative;
+}
+
+async function resolveLocalMediaFile(relative, assetKey, roots) {
+  if (!relative) return null;
   for (const root of roots) {
     try {
       const filePath = await fs.promises.realpath(path.resolve(root, relative));
       const canonicalRoot = await fs.promises.realpath(root);
       const fromRoot = path.relative(canonicalRoot, filePath);
-      if (fromRoot && !path.isAbsolute(fromRoot) && !fromRoot.startsWith(`..${path.sep}`) && fromRoot !== '..' &&
-          path.parse(filePath).name === assetKey && (await fs.promises.stat(filePath)).isFile()) return filePath;
+      if (!fromRoot || path.isAbsolute(fromRoot) || fromRoot.startsWith(`..${path.sep}`) || fromRoot === '..' ||
+          path.parse(filePath).name !== assetKey) continue;
+      const stat = await fs.promises.stat(filePath);
+      if (stat.isFile()) return { fullPath: filePath, relativePath: fromRoot.split(path.sep).join('/'), root, stat };
     } catch {
       // Try the next configured or legacy media directory.
     }
   }
   return null;
+}
+
+export async function inspectManagedMediaStorage(assets) {
+  const roots = new Set([MEDIA_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR]);
+  const privateFolders = new Set(['voice-attempts', 'question-bank-updates']);
+  const isManagedPath = (relative) => relative && relative.split('/').every((segment) => segment && segment !== '.') &&
+    !privateFolders.has(relative.split('/')[0].toLowerCase());
+  const inspected = await Promise.all(assets.map(async ({ storageProvider, storagePath, assetKey, ...asset }) => {
+    const registeredPath = registeredMediaPath(storagePath, assetKey);
+    const mediaPath = isManagedPath(registeredPath) ? registeredPath : null;
+    const localFile = storageProvider === 'local' ? await resolveLocalMediaFile(mediaPath, assetKey, roots) : null;
+    const localStorage = localFile && isManagedPath(localFile.relativePath) ? {
+      source: localFile.root === MEDIA_STORAGE_ROOT ? 'media-storage' : 'legacy-filesystem',
+      status: 'available',
+      relativePath: localFile.relativePath,
+      byteSize: localFile.stat.size,
+      modifiedAt: localFile.stat.mtime.toISOString(),
+    } : null;
+    return { asset: { ...asset, assetKey }, localStorage, mediaPath, storageProvider };
+  }));
+
+  const unresolved = inspected.filter(({ localStorage }) => !localStorage);
+  const legacyKeys = await listLegacyMediaBlobKeys(unresolved.map(({ asset }) => asset.assetKey)).catch(() => null);
+  return inspected.map(({ asset, localStorage, mediaPath, storageProvider }) => ({
+    ...asset,
+    storage: localStorage || (legacyKeys?.has(asset.assetKey) ? {
+      source: 'mysql-legacy',
+      status: 'available',
+      relativePath: null,
+    } : {
+      source: 'unverified',
+      status: legacyKeys && storageProvider === 'local' ? 'unavailable' : 'unverified',
+      relativePath: mediaPath,
+      registeredProvider: storageProvider,
+    }),
+  }));
 }
 
 /**
@@ -262,8 +306,9 @@ export async function resolveStoredMediaFile(assetKey) {
   const meta = await getMediaAssetByKey(assetKey);
 
   if (meta?.storageProvider === 'local' && meta.storagePath) {
-    const fullPath = await resolveLocalMediaPath(meta.storagePath, assetKey);
-    if (fullPath) return { meta, fullPath, legacyBuffer: null };
+    const roots = new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);
+    const localFile = await resolveLocalMediaFile(registeredMediaPath(meta.storagePath, assetKey), assetKey, roots);
+    if (localFile) return { meta, fullPath: localFile.fullPath, legacyBuffer: null };
   }
 
   // Legacy migration fallback ONLY for older question media rows created prior to SSD-only switch

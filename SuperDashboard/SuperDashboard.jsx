@@ -53,6 +53,7 @@ export default function SuperDashboard() {
   const selectedTaskSlug = searchParams.get('task');
   const routeView = searchParams.get('view');
   const requestedView = routeView === 'library' ? 'file-manager' : routeView;
+  const advancedFiles = searchParams.get('mode') === 'advanced';
   const validTask = PRACTICE_SKILL_GROUPS.some((group) => group.skill === selectedSkill &&
     group.tasks.some((task) => task.slug === selectedTaskSlug));
   const activeView = requestedView === 'users' || requestedView === 'ai-scoring' ||
@@ -324,7 +325,7 @@ export default function SuperDashboard() {
 
             {activeView === 'file-manager' && (
               <Suspense fallback={<p role="status" className="text-sm">Loading File Manager…</p>}>
-                <FileManagerPanel darkMode={darkMode} />
+                <FileManagerPanel key={advancedFiles ? 'advanced' : 'standard'} darkMode={darkMode} advanced={advancedFiles} />
               </Suspense>
             )}
 

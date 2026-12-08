@@ -10,6 +10,7 @@ import {
   registerMediaAsset,
 } from './media.model.js';
 import {
+  inspectManagedMediaStorage,
   resolveStoredMediaFile,
   saveMediaFileToSsdStorage,
 } from './voiceStorage.service.js';
@@ -105,6 +106,7 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid upload date or file format filter.', 400);
   }
   res.setHeader('Cache-Control', 'no-store');
+  const includeStorage = req.query.includeStorage === 'true';
   await ensureMediaLibrarySchema();
   const result = await listLibraryMedia(req.user.id, {
     purpose,
@@ -113,9 +115,11 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     pageSize,
     days,
     mimeType,
+    includeStorage,
     sort: String(req.query.sort || ''),
     search: String(req.query.search || '').trim().slice(0, 150),
   });
+  if (includeStorage) result.items = await inspectManagedMediaStorage(result.items);
   if (req.query.includeQuestionUsage === 'true') {
     const usage = await listQuestionAttachments(result.items).catch(() => null);
     result.items = result.items.map((item) => ({
