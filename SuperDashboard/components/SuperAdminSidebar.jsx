@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import {
+  ArrowUpRight,
   BookOpen,
   ChevronDown,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
+  SquarePen,
   Users,
   X,
 } from 'lucide-react';
@@ -75,6 +77,7 @@ export default function SuperAdminSidebar({
     { view: 'overview', label: 'Overview', Icon: LayoutDashboard, select: onSelectOverview },
     { view: 'users', label: 'Users', Icon: Users, select: onSelectUsers },
     { view: 'pages', label: 'Pages', Icon: Files, select: onSelectPages },
+    { view: 'puck-editor', label: 'Puck Editor', Icon: SquarePen, href: 'https://puckeditor.com/docs/editor/overview' },
     { view: 'file-manager', label: 'File Manager', Icon: FolderOpen, select: onSelectFileManager },
     { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu, select: onSelectAiScoring },
     { view: 'promotions', label: 'Promotions', Icon: Megaphone, select: onSelectPromotions },
@@ -131,30 +134,44 @@ export default function SuperAdminSidebar({
       </div>
 
       <nav id={mobile ? undefined : navId} aria-label="Admin navigation" className={`flex-1 space-y-1.5 overflow-y-auto ${compact ? 'p-2' : 'p-3'}`}>
-        {mainLinks.map(({ view, label, Icon, select }) => (
-          <button
-            key={view}
-            type="button"
-            aria-current={activeView === view ? 'page' : undefined}
-            title={compact ? label : undefined}
-            onClick={() => {
+        {mainLinks.map(({ view, label, Icon, select, href }) => {
+          const Item = href ? 'a' : 'button';
+          const itemProps = href ? {
+            href,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            'aria-label': `${label} documentation (opens in a new tab)`,
+            onClick: onCloseMobile,
+          } : {
+            type: 'button',
+            'aria-current': activeView === view ? 'page' : undefined,
+            onClick: () => {
               select();
               onCloseMobile?.();
-            }}
-            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
-              compact ? 'justify-center px-2' : 'px-3'
-            } ${
-              activeView === view
-                ? 'border border-cyan-500/30 bg-cyan-500/15 text-cyan-500'
-                : darkMode
-                  ? 'text-zinc-300 hover:bg-zinc-800/70'
-                  : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <Icon aria-hidden="true" className="size-4 shrink-0" />
-            <span className={compact ? 'sr-only' : 'truncate'}>{label}</span>
-          </button>
-        ))}
+            },
+          };
+
+          return (
+            <Item
+              key={view}
+              {...itemProps}
+              title={compact ? label : undefined}
+              className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
+                compact ? 'justify-center px-2' : 'px-3'
+              } ${
+                activeView === view
+                  ? 'border border-cyan-500/30 bg-cyan-500/15 text-cyan-500'
+                  : darkMode
+                    ? 'text-zinc-300 hover:bg-zinc-800/70'
+                    : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Icon aria-hidden="true" className="size-4 shrink-0" />
+              <span className={compact ? 'sr-only' : 'truncate'}>{label}</span>
+              {href && !compact && <ArrowUpRight aria-hidden="true" className="ml-auto size-3.5 shrink-0 opacity-60" />}
+            </Item>
+          );
+        })}
 
         <div className={compact
           ? `my-3 border-t ${darkMode ? 'border-zinc-800' : 'border-slate-200'}`
