@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Calendar, Clock, Tag } from 'lucide-react';
 import BlogCover from './BlogCover';
 import BlogSidebar from './BlogSidebar';
-import { BLOG_CATEGORIES, BLOG_POSTS } from './blogData';
+import { BLOG_CATEGORIES, BLOG_POSTS } from '../../../backend/shared/publicBlogData.js';
 
 export default function BlogDetailPage() {
   const { slug } = useParams();

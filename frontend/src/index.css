@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @source "../../PTEDashboard";
 @source "../../SuperDashboard";
+@source "../../backend/shared/publicBlogData.js";
 
 @theme {
   --color-practice-accent: #1db3a8;

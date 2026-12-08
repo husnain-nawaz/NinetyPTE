@@ -1,4 +1,4 @@
-import { BLOG_POSTS } from '../../frontend/src/blog/blogData.js';
+import { BLOG_POSTS } from './publicBlogData.js';
 
 export const PUBLIC_PAGE_GROUPS = [
   {

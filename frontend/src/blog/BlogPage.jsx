@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Calendar } from 'lucide-react';
 import BlogCover from './BlogCover';
 import BlogSidebar from './BlogSidebar';
-import { BLOG_CATEGORIES, BLOG_POSTS } from './blogData';
+import { BLOG_CATEGORIES, BLOG_POSTS } from '../../../backend/shared/publicBlogData.js';
 
 const POSTS_PER_PAGE = 10;
 

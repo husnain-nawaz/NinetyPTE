@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { BookOpen, Headphones, Mic, PenLine, Search, X } from 'lucide-react';
-import { BLOG_CATEGORIES } from './blogData';
+import { BLOG_CATEGORIES } from '../../../backend/shared/publicBlogData.js';
 
 const PRACTICE_SHORTCUTS = [
   {
