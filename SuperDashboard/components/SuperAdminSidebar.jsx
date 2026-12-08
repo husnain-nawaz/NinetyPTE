@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   Cpu,
+  Files,
   FolderOpen,
   Headphones,
   LayoutDashboard,
@@ -41,6 +42,7 @@ export default function SuperAdminSidebar({
   onSelectOverview,
   onSelectUsers,
   onSelectAiScoring,
+  onSelectPages,
   onSelectFileManager,
   onSelectPromotions,
   onSelectTheme,
@@ -72,6 +74,7 @@ export default function SuperAdminSidebar({
   const mainLinks = [
     { view: 'overview', label: 'Overview', Icon: LayoutDashboard, select: onSelectOverview },
     { view: 'users', label: 'Users', Icon: Users, select: onSelectUsers },
+    { view: 'pages', label: 'Pages', Icon: Files, select: onSelectPages },
     { view: 'file-manager', label: 'File Manager', Icon: FolderOpen, select: onSelectFileManager },
     { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu, select: onSelectAiScoring },
     { view: 'promotions', label: 'Promotions', Icon: Megaphone, select: onSelectPromotions },

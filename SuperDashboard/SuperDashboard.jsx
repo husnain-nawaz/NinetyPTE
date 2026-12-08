@@ -10,6 +10,7 @@ import QuestionBankManager from './components/QuestionBankManager';
 import SuperAdminNotificationsSidebar from './components/SuperAdminNotificationsSidebar';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
 import SuperOverviewPanel from './components/SuperOverviewPanel';
+import PagesPanel from './components/pages/PagesPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
@@ -58,6 +59,7 @@ export default function SuperDashboard() {
     group.tasks.some((task) => task.slug === selectedTaskSlug));
   const activeView = requestedView === 'users' || requestedView === 'ai-scoring' ||
     requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'file-manager' ||
+    requestedView === 'pages' ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const { adminEvents } = useNotify();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -295,6 +297,7 @@ export default function SuperDashboard() {
           onSelectOverview={() => setActiveView('overview')}
           onSelectUsers={() => setActiveView('users')}
           onSelectAiScoring={() => setActiveView('ai-scoring')}
+          onSelectPages={() => setActiveView('pages')}
           onSelectFileManager={() => setActiveView('file-manager')}
           onSelectPromotions={() => setActiveView('promotions')}
           onSelectTheme={() => setActiveView('theme')}
@@ -318,6 +321,8 @@ export default function SuperDashboard() {
             {activeView === 'users' && <UsersDirectoryPanel darkMode={darkMode} />}
 
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}
+
+            {activeView === 'pages' && <PagesPanel />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} />}
 
