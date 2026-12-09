@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FieldLabel } from '@puckeditor/core';
 import { Film, FolderOpen, Image as ImageIcon, Palette, Search, X } from 'lucide-react';
@@ -15,38 +15,30 @@ const PRESET_SWATCHES = [
   '#f1f5f9',
   '#ffffff',
 ];
+const PAGE_BUTTON_CLASS = 'rounded-md px-2 py-1 font-semibold enabled:cursor-pointer enabled:hover:bg-slate-100 disabled:opacity-50 dark:enabled:hover:bg-zinc-800';
 
 function MediaPickerContent({ purpose, onSelect, onClose }) {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState({ search: '', page: 1 });
+  const [result, setResult] = useState(null);
+  const current = result?.query === query && result.purpose === purpose ? result : null;
+  const { items = [], page = 1, totalPages = 1 } = current?.data ?? {};
+  const error = current?.error;
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchManagedMedia({ pageSize: 60, purpose, signal: controller.signal })
-      .then((res) => {
+    fetchManagedMedia({ purpose, search: query.search.trim(), page: query.page, signal: controller.signal })
+      .then((data) => {
         if (!controller.signal.aborted) {
-          setItems(Array.isArray(res?.items) ? res.items : []);
-          setError('');
+          setResult({ query, purpose, data });
         }
       })
-      .catch((err) => {
+      .catch((failure) => {
         if (!controller.signal.aborted) {
-          setError(err?.message || 'Unable to load File Manager media.');
+          setResult({ query, purpose, error: failure.message || 'Unable to load File Manager media.' });
         }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [purpose]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((item) => String(item.originalName || item.assetKey || '').toLowerCase().includes(q));
-  }, [items, search]);
+  }, [purpose, query]);
 
   return createPortal(
     <div
@@ -80,8 +72,10 @@ function MediaPickerContent({ purpose, onSelect, onClose }) {
             <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
             <input
               type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              value={query.search}
+              onChange={(event) => setQuery({ search: event.target.value, page: 1 })}
+              aria-label="Search uploaded files"
+              maxLength={150}
               placeholder="Search uploaded files by name…"
               className="w-full rounded-lg border border-slate-300 py-1.5 pr-3 pl-9 text-sm focus:border-cyan-700 focus:outline-none"
             />
@@ -89,16 +83,21 @@ function MediaPickerContent({ purpose, onSelect, onClose }) {
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
-          {loading && <p className="py-8 text-center text-sm text-slate-500">Loading uploaded media…</p>}
-          {!loading && error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
-          {!loading && !error && filtered.length === 0 && (
+          {!current && <p role="status" className="py-8 text-center text-sm text-slate-500">Loading uploaded media…</p>}
+          {error && (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:text-red-300">
+              <p>{error}</p>
+              <button type="button" onClick={() => setQuery({ ...query })} className="cursor-pointer font-semibold underline">Retry</button>
+            </div>
+          )}
+          {current && !error && items.length === 0 && (
             <p className="py-8 text-center text-sm text-slate-500">
-              No matching {purpose === 'video' ? 'videos' : 'images'} found. Upload files in File Manager first.
+              No matching {purpose === 'video' ? 'videos' : 'images'} found.
             </p>
           )}
-          {!loading && !error && filtered.length > 0 && (
+          {items.length > 0 && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {filtered.map((item) => (
+              {items.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -129,6 +128,17 @@ function MediaPickerContent({ purpose, onSelect, onClose }) {
             </div>
           )}
         </div>
+        {totalPages > 1 && (
+          <nav aria-label="Media library pages" className="flex items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 text-sm">
+            <button type="button" disabled={page <= 1} onClick={() => setQuery({ ...query, page: page - 1 })} className={PAGE_BUTTON_CLASS}>
+              Previous
+            </button>
+            <span>Page {page} of {totalPages}</span>
+            <button type="button" disabled={page >= totalPages} onClick={() => setQuery({ ...query, page: page + 1 })} className={PAGE_BUTTON_CLASS}>
+              Next
+            </button>
+          </nav>
+        )}
       </div>
     </div>,
     document.body
