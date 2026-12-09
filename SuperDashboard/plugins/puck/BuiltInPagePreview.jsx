@@ -1,13 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PUCK_BASE_PREVIEW_PARAM } from './puckEditorRoute';
+import usePuckPreviewTheme from './usePuckPreviewTheme';
 
 export default function BuiltInPagePreview({ path }) {
   const resizeObserver = useRef(null);
+  const [previewDocument, setPreviewDocument] = useState(null);
+  usePuckPreviewTheme(previewDocument);
 
   useEffect(() => () => resizeObserver.current?.disconnect(), []);
 
   function fitPage({ currentTarget: frame }) {
     resizeObserver.current?.disconnect();
+    setPreviewDocument(frame.contentDocument);
     const body = frame.contentDocument?.body;
     if (!body) return;
 
@@ -21,9 +25,9 @@ export default function BuiltInPagePreview({ path }) {
   }
 
   return (
-    <details open className="border-b border-slate-200 bg-white text-slate-800">
-      <summary className="cursor-pointer bg-slate-50 px-5 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-600">
-        Existing page <span className="ml-2 text-xs font-normal text-slate-600">View only</span>
+    <details open className="border-b border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] text-[color:var(--puck-color-text)]">
+      <summary className="cursor-pointer bg-[var(--puck-color-surface-subtle)] px-5 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--puck-color-focus-ring)]">
+        Existing page <span className="ml-2 text-xs font-normal text-[color:var(--puck-color-text-muted)]">View only</span>
       </summary>
       <iframe
         src={`${path}?${PUCK_BASE_PREVIEW_PARAM}=1`}

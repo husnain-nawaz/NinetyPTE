@@ -6,8 +6,8 @@ import PuckPageContent from '../puck/PuckPageContent';
 import { analyzePageContent } from './analyzePublicPage';
 import PublicPagePreview from './PublicPagePreview';
 
-const FIELD_CLASS = 'w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-cyan-600';
-const STATUS_COLORS = { good: 'text-emerald-700', ok: 'text-amber-700', poor: 'text-rose-700' };
+const FIELD_CLASS = 'w-full rounded-md border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] px-2.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--puck-color-focus-ring)]';
+const STATUS_COLORS = { good: 'text-emerald-700 dark:text-emerald-300', ok: 'text-amber-700 dark:text-amber-300', poor: 'text-rose-700 dark:text-rose-300' };
 const STATUS_LABELS = { good: 'Passed', ok: 'Review', poor: 'Needs work' };
 
 function SeoField({ name, label, seo, onChange, multiline = false, invalid = false, placeholder }) {
@@ -27,7 +27,7 @@ function SeoField({ name, label, seo, onChange, multiline = false, invalid = fal
         placeholder={placeholder}
         aria-invalid={invalid || undefined}
       />
-      {invalid && <span className="block text-rose-700">Enter a site path or a full HTTPS URL.</span>}
+      {invalid && <span className="block text-rose-700 dark:text-rose-300">Enter a site path or a full HTTPS URL.</span>}
     </label>
   );
 }
@@ -117,12 +117,12 @@ export default function PuckSeoPanel({ path, standalone }) {
     <div className="space-y-4 p-3 text-slate-900">
       {!baseContent && <PublicPagePreview path={path} onReady={handleBaseContent} onError={handleUnavailable} />}
 
-      <section aria-label="Search preview" className="space-y-1 rounded-lg border border-slate-200 bg-white p-3">
+      <section aria-label="Search preview" className="space-y-1 rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface-muted)] p-3">
         <h2 className="text-xs font-bold text-slate-700">Search preview</h2>
         <p className="truncate text-xs text-slate-600" title={head.canonicalUrl}>{head.canonicalUrl}</p>
         <p className="line-clamp-2 break-words text-sm font-semibold text-blue-800">{head.title}</p>
         <p className="line-clamp-3 break-words text-xs text-slate-700">{head.description}</p>
-        {seo.noIndex && <p className="text-xs font-semibold text-amber-800">Search indexing is disabled for this page.</p>}
+        {seo.noIndex && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Search indexing is disabled for this page.</p>}
       </section>
 
       <div className="space-y-3">

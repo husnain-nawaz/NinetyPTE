@@ -58,7 +58,7 @@ function MediaPickerContent({ purpose, onSelect, onClose }) {
         aria-modal="true"
         aria-label="Choose file from File Manager"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl"
+        className="flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-[var(--theme-light-surface)] text-slate-900 shadow-2xl dark:bg-[var(--theme-dark-surface)]"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <div className="flex items-center gap-2 font-bold">
@@ -90,7 +90,7 @@ function MediaPickerContent({ purpose, onSelect, onClose }) {
 
         <div className="flex-1 overflow-y-auto p-5">
           {loading && <p className="py-8 text-center text-sm text-slate-500">Loading uploaded media…</p>}
-          {!loading && error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          {!loading && error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
           {!loading && !error && filtered.length === 0 && (
             <p className="py-8 text-center text-sm text-slate-500">
               No matching {purpose === 'video' ? 'videos' : 'images'} found. Upload files in File Manager first.

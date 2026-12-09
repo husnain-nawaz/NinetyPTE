@@ -1,12 +1,14 @@
 import { cloneElement, isValidElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Puck, usePuck } from '@puckeditor/core';
-import { ArrowUpRight, Eye, History, Layers, Menu, Pencil, SearchCheck, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Eye, History, Layers, Menu, Moon, Pencil, SearchCheck, Sun, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
+import './puckEditorTheme.css';
 import { getLandingPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
 import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
+import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
 import BuiltInPagePreview from './BuiltInPagePreview';
@@ -15,6 +17,7 @@ import { clearLocalDraft, readLocalDraft, writeLocalDraft } from './puckDraftSto
 import { puckEditorSearch } from './puckEditorRoute';
 import { headingAnalyzerPlugin, jsonToolsPlugin, templatesPlugin } from './puckPlugins';
 import usePublishedPuckPages from './usePublishedPuckPages';
+import usePuckPreviewTheme from './usePuckPreviewTheme';
 import {
   deletePuckPageSections,
   fetchPuckPage,
@@ -49,8 +52,8 @@ function EditorHeaderActions({ children, onRequestClear, hasContent, busy }) {
         title={isPreview ? 'Switch back to editor controls' : 'Preview interactive layout'}
         className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition ${
           isPreview
-            ? 'border-cyan-700 bg-cyan-700 text-white'
-            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            ? 'border-[var(--puck-color-interactive)] bg-[var(--puck-color-interactive)] text-[color:var(--puck-button-primary-color-text,white)]'
+            : 'border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] text-[color:var(--puck-color-text)] hover:bg-[var(--puck-color-interactive-neutral-hover)]'
         }`}
       >
         {isPreview ? <Pencil className="size-3.5" /> : <Eye className="size-3.5" />}
@@ -62,7 +65,7 @@ function EditorHeaderActions({ children, onRequestClear, hasContent, busy }) {
           onClick={onRequestClear}
           disabled={busy}
           title="Clear published page content and SEO settings"
-          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-950"
         >
           <Trash2 className="size-3.5" />
           <span>Clear</span>
@@ -83,6 +86,7 @@ function PageEditor({
   onOpenNavigation,
   navigationOpen,
 }) {
+  const { portalDarkMode, setPortalDarkMode, appearanceLocked } = usePortal();
   const [page, setPage] = useState({});
   const [attempt, setAttempt] = useState(0);
   const [editorRevision, setEditorRevision] = useState(0);
@@ -223,11 +227,12 @@ function PageEditor({
   }
 
   const renderCanvas = useMemo(() => {
-    if (!getPublicPagePath(path)) return undefined;
-    return function PagePreview({ children }) {
+    const builtInPath = getPublicPagePath(path);
+    return function PagePreview({ children, document: previewDocument }) {
+      usePuckPreviewTheme(previewDocument);
       return (
         <>
-          <BuiltInPagePreview path={path} />
+          {builtInPath && <BuiltInPagePreview path={builtInPath} />}
           {children}
         </>
       );
@@ -254,7 +259,7 @@ function PageEditor({
 
   return (
     <>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900 sm:px-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] px-2 py-1.5 text-[color:var(--puck-color-text)] sm:px-3">
         <button
           type="button"
           onClick={onOpenNavigation}
@@ -271,7 +276,7 @@ function PageEditor({
             value={path}
             onChange={(event) => onSelectPage(event.target.value)}
             disabled={status.pending || clearing}
-            className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900"
+            className="h-9 min-w-0 flex-1 rounded-md border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] px-2 text-sm disabled:opacity-60"
           >
             {groups.map(({ label, pages }) => (
               <optgroup key={label} label={label}>
@@ -319,16 +324,29 @@ function PageEditor({
           )}
         </div>
 
-        <a
-          href={path}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open live page"
-          className="ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-zinc-800"
-        >
-          <ArrowUpRight aria-hidden="true" className="size-4" />
-          <span className="sr-only sm:not-sr-only">View live</span>
-        </a>
+        <div className="ml-auto flex items-center gap-1">
+          {!appearanceLocked && (
+            <button
+              type="button"
+              onClick={() => setPortalDarkMode((previous) => !previous)}
+              aria-label={portalDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={portalDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="grid size-9 cursor-pointer place-items-center rounded-md hover:bg-[var(--puck-color-interactive-neutral-hover)] focus-visible:outline-2 focus-visible:outline-[var(--puck-color-focus-ring)]"
+            >
+              {portalDarkMode ? <Sun aria-hidden="true" className="size-4" /> : <Moon aria-hidden="true" className="size-4" />}
+            </button>
+          )}
+          <a
+            href={path}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open live page"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)]"
+          >
+            <ArrowUpRight aria-hidden="true" className="size-4" />
+            <span className="sr-only sm:not-sr-only">View live</span>
+          </a>
+        </div>
 
         {status.message && (
           <p
@@ -361,7 +379,7 @@ function PageEditor({
       )}
       {!page.error && !page.data && <p role="status" className="p-3 text-sm">Loading page sections…</p>}
       {page.data && (
-        <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-white text-slate-900">
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--puck-color-surface)] text-[color:var(--puck-color-text)]">
           <Puck
             key={`${path}:${editorRevision}`}
             config={puckConfig}
@@ -405,7 +423,7 @@ export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
   const groups = landingPages.length ? [...PUBLIC_PAGE_GROUPS, { label: 'Landing pages', pages: landingPages }] : PUBLIC_PAGE_GROUPS;
 
   return (
-    <section aria-labelledby="puck-editor-heading" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-labelledby="puck-editor-heading" className="puck-editor flex min-h-0 min-w-0 flex-1 flex-col">
       <h1 id="puck-editor-heading" className="sr-only">Puck Editor</h1>
       {path ? (
         <PageEditor

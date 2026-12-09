@@ -276,7 +276,7 @@ export function TemplatesPluginPanel() {
       </div>
 
       {appliedNote && (
-        <p className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-700">
+        <p className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
           <CheckCircle2 className="size-3.5 shrink-0" />
           <span>{appliedNote}</span>
         </p>
@@ -284,14 +284,14 @@ export function TemplatesPluginPanel() {
 
       <div className="space-y-2.5">
         {STARTER_TEMPLATES.map((tpl) => (
-          <div key={tpl.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
+          <div key={tpl.id} className="space-y-2 rounded-xl border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] p-3 shadow-2xs">
             <p className="text-xs font-extrabold text-slate-900">{tpl.title}</p>
             <p className="text-[11px] leading-snug text-slate-500">{tpl.description}</p>
             <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => applyTemplate(tpl, 'append')}
-                className="flex-1 cursor-pointer rounded-lg bg-cyan-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-cyan-800"
+                className="flex-1 cursor-pointer rounded-lg bg-[var(--puck-color-interactive)] px-2.5 py-1.5 text-[11px] font-bold text-[color:var(--puck-button-primary-color-text,white)] hover:bg-[var(--puck-color-interactive-hover)]"
               >
                 + Append
               </button>
@@ -346,18 +346,18 @@ export function HeadingAuditPluginPanel() {
   return (
     <div className="space-y-3 p-3 text-slate-800">
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+        <div className="rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface-muted)] p-2.5">
           <p className="text-[10px] font-bold text-slate-500 uppercase">Total Blocks</p>
           <p className="text-lg font-black text-slate-900">{blockCount}</p>
         </div>
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+        <div className="rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface-muted)] p-2.5">
           <p className="text-[10px] font-bold text-slate-500 uppercase">Words</p>
           <p className="text-lg font-black text-slate-900">{wordCount}</p>
         </div>
       </div>
 
       {issues.length > 0 ? (
-        <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
+        <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800 dark:border-amber-900 dark:text-amber-200">
           {issues.map((msg, i) => (
             <p key={i} className="flex items-start gap-1.5 font-medium">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -366,7 +366,7 @@ export function HeadingAuditPluginPanel() {
           ))}
         </div>
       ) : (
-        <p className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-700">
+        <p className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-700 dark:border-emerald-900 dark:text-emerald-300">
           <CheckCircle2 className="size-3.5 shrink-0" />
           <span>Heading hierarchy looks healthy.</span>
         </p>
@@ -386,7 +386,7 @@ export function HeadingAuditPluginPanel() {
                 style={{ paddingLeft: `${8 + (h.level - 1) * 10}px` }}
                 className="flex w-full cursor-pointer items-center gap-2 rounded-lg py-1.5 pr-2 text-left text-xs hover:bg-slate-100"
               >
-                <span className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                <span className="rounded bg-[var(--puck-color-interactive-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[color:var(--puck-color-text)]">
                   H{h.level}
                 </span>
                 <span className="truncate font-medium text-slate-800">{h.text}</span>
@@ -471,7 +471,7 @@ export function JsonToolsPluginPanel() {
         rows={6}
         value={formattedJson}
         aria-label="Current Puck page JSON"
-        className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-700 focus:outline-none"
+        className="w-full rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface-muted)] p-2 font-mono text-[11px] text-[color:var(--puck-color-text)] focus:outline-none dark:bg-[var(--puck-color-surface-subtle)]"
       />
 
       <div className="space-y-1.5 border-t border-slate-200 pt-2.5">
@@ -481,7 +481,7 @@ export function JsonToolsPluginPanel() {
           value={importText}
           onChange={(e) => setImportText(e.target.value)}
           placeholder='Paste exported Puck JSON here ({"root":..., "content":[...]})'
-          className="w-full rounded-lg border border-slate-300 bg-white p-2 font-mono text-[11px] text-slate-800 focus:border-cyan-700 focus:outline-none"
+          className="w-full rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] p-2 font-mono text-[11px] text-[color:var(--puck-color-text)] focus:border-[var(--puck-color-focus-ring)] focus:outline-none dark:bg-[var(--puck-color-surface-subtle)]"
         />
         <button
           type="button"
@@ -493,7 +493,7 @@ export function JsonToolsPluginPanel() {
           <span>Load JSON into Editor</span>
         </button>
         {status && (
-          <p className={`text-xs font-medium ${status.error ? 'text-red-600' : 'text-emerald-700'}`}>
+          <p className={`text-xs font-medium ${status.error ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-300'}`}>
             {status.message}
           </p>
         )}

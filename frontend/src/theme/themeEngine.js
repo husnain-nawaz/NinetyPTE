@@ -56,9 +56,9 @@ function tokensDifferFromDefault(tokens, keys) {
  * Applies all theme CSS variables and dataset flags to `document.documentElement`
  * so changes reflect instantaneously across public pages, student portal, and Super Admin.
  */
-export function applyThemeToDocument(themeLike) {
-  if (typeof document === 'undefined') return;
-  const root = document.documentElement;
+export function applyThemeToDocument(themeLike, targetDocument = globalThis.document) {
+  const root = targetDocument?.documentElement;
+  if (!root) return;
   const themeId = themeLike?.id || DEFAULT_THEME.id;
   const tokens = { ...DEFAULT_THEME_TOKENS, ...(themeLike?.tokens || {}) };
 
@@ -157,6 +157,13 @@ export function applyThemeToDocument(themeLike) {
     root.style.removeProperty('--color-sky-600');
     root.style.removeProperty('--color-sky-700');
   }
+}
+
+export function applyAppearanceToDocument(isDark, targetDocument = globalThis.document) {
+  const root = targetDocument?.documentElement;
+  if (!root) return;
+  root.classList.toggle('dark', Boolean(isDark));
+  root.style.colorScheme = isDark ? 'dark' : 'light';
 }
 
 export function readCachedSiteTheme() {

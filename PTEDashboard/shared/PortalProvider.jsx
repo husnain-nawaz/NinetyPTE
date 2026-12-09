@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { flushSync } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../frontend/src/theme/themeContext';
+import { applyAppearanceToDocument } from '../../frontend/src/theme/themeEngine';
 import {
   PORTAL_DARK_MODE_KEY,
   PORTAL_DARK_REVISION_KEY,
@@ -31,13 +32,6 @@ function readInitialDark(appearanceMode, modeRevision) {
   } catch {
     return false;
   }
-}
-
-function syncDocumentDarkClass(isDark) {
-  if (typeof document === 'undefined') return;
-  const active = Boolean(isDark);
-  document.documentElement.classList.toggle('dark', active);
-  document.documentElement.style.colorScheme = active ? 'dark' : 'light';
 }
 
 /**
@@ -92,7 +86,7 @@ export default function PortalProvider({ children }) {
   }, [appearanceMode, modeRevision]);
 
   useLayoutEffect(() => {
-    syncDocumentDarkClass(portalDarkMode);
+    applyAppearanceToDocument(portalDarkMode);
   }, [portalDarkMode]);
 
   const setPortalMode = useCallback((nextMode) => {

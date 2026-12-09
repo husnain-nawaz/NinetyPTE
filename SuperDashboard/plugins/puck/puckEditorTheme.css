@@ -1,0 +1,54 @@
+:is(.puck-editor, [data-puck-entry]) {
+  --puck-color-surface: var(--theme-light-surface);
+  --puck-color-surface-muted: var(--theme-light-bg);
+  --puck-color-surface-subtle: var(--theme-light-bg);
+  --puck-color-interactive: var(--theme-secondary);
+  --puck-color-interactive-hover: var(--theme-secondary-hover);
+  --puck-color-interactive-active: var(--theme-secondary-hover);
+  --puck-color-interactive-subtle: var(--theme-accent-soft);
+  --puck-color-interactive-soft: var(--theme-primary-soft);
+  --puck-color-interactive-soft-hover: var(--theme-accent-soft);
+  --puck-color-focus-ring: var(--theme-primary-hover);
+  --puck-color-selection-bg: color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  --puck-color-selection-border: var(--theme-primary-hover);
+  --puck-color-line-placeholder: var(--theme-primary-hover);
+  --puck-font-family: var(--font-sans);
+}
+
+html.dark :is(.puck-editor, [data-puck-entry]) {
+  --puck-color-surface: var(--theme-dark-surface);
+  --puck-color-surface-muted: var(--theme-dark-canvas);
+  --puck-color-surface-subtle: var(--theme-dark-elevated);
+  --puck-color-surface-inverse: var(--theme-dark-canvas);
+  --puck-color-border: var(--theme-dark-border);
+  --puck-color-border-muted: var(--theme-dark-border);
+  --puck-color-border-hover: var(--theme-dark-muted-text);
+  --puck-color-border-inverse: var(--theme-dark-border);
+  --puck-color-text: var(--theme-dark-text);
+  --puck-color-text-secondary: var(--theme-dark-muted-text);
+  --puck-color-text-muted: var(--theme-dark-muted-text);
+  --puck-color-text-subtle: var(--theme-dark-muted-text);
+  --puck-color-text-inverse: var(--theme-dark-text);
+  --puck-color-interactive: var(--theme-dark-accent);
+  --puck-color-interactive-hover: color-mix(in srgb, var(--theme-dark-accent) 85%, white);
+  --puck-color-interactive-active: var(--theme-dark-accent);
+  --puck-color-interactive-subtle: color-mix(in srgb, var(--theme-dark-accent) 18%, var(--theme-dark-surface));
+  --puck-color-interactive-soft: color-mix(in srgb, var(--theme-dark-accent) 12%, var(--theme-dark-surface));
+  --puck-color-interactive-soft-hover: var(--puck-color-interactive-subtle);
+  --puck-color-interactive-neutral-hover: var(--theme-dark-hover);
+  --puck-color-interactive-inverse-hover: var(--theme-dark-accent);
+  --puck-color-interactive-inverse-active: var(--theme-dark-accent);
+  --puck-color-focus-ring: var(--theme-dark-accent);
+  --puck-color-selection-bg: color-mix(in srgb, var(--theme-dark-accent) 12%, transparent);
+  --puck-color-selection-border: var(--theme-dark-accent);
+  --puck-color-line-placeholder: var(--theme-dark-accent);
+  --puck-color-bg-disabled: var(--theme-dark-muted);
+  --puck-color-text-disabled: var(--theme-dark-muted-text);
+  --puck-button-primary-color-text: var(--theme-dark-canvas);
+  --puck-field-checkbox-color-check: var(--theme-dark-canvas);
+}
+
+[data-puck-entry] {
+  background-color: var(--puck-color-surface);
+  color: var(--puck-color-text);
+}
