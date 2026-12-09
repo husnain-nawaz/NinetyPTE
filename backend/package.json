@@ -21,7 +21,7 @@
     "express": "^4.21.2",
     "express-rate-limit": "8.7.5",
     "msedge-tts": "^2.1.1",
-    "mysql2": "3.26.1",
+    "mysql2": "3.26.4",
     "ninetypte": "file:..",
     "typeorm": "1.1.4"
   }
