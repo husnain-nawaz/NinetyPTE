@@ -24,7 +24,7 @@ export default function StorageFolders({ folder, onOpen, refreshedAt, loading })
           ))}
         </nav>
         <span className="text-xs text-slate-500 dark:text-zinc-400">
-          {refreshedAt ? `Last checked ${timeFormat.format(refreshedAt)}` : loading ? 'Checking storage…' : 'Storage check unavailable'}
+          {refreshedAt ? `Last checked ${timeFormat.format(refreshedAt)}` : loading ? null : 'Storage check unavailable'}
         </span>
       </div>
       {folder.children.length > 0 && (

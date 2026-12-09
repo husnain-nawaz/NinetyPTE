@@ -62,8 +62,8 @@ export default function FileManagerPanel({ darkMode, advanced }) {
             </div>
             <div className="min-w-0">
               <h1 id="file-manager-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">{advanced ? 'Advanced File Manager' : 'File Manager'}</h1>
-              <p className="mt-1 text-sm text-teal-50/85">
-                {files ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${formatMediaSize(totalSize)}` : loading ? 'Loading files…' : 'Files unavailable'}
+              <p className="mt-1 min-h-5 text-sm text-teal-50/85">
+                {files ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${formatMediaSize(totalSize)}` : error ? 'Files unavailable' : null}
               </p>
             </div>
           </div>

@@ -52,7 +52,7 @@ export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect
           </label>
         </div>
         {(dropError || uploadError) && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">{dropError || uploadError}</p>}
-        <Suspense fallback={<p role="status" className="text-sm">Loading File Manager…</p>}>
+        <Suspense fallback={null}>
           <FileExplorer
             files={files}
             collection={{ id: purpose, label: `${label} files` }}

@@ -109,7 +109,7 @@ function PageEditor({
     label: 'SEO',
     icon: <SearchCheck className="size-4" />,
     render: () => (
-      <Suspense fallback={<p role="status" className="p-3 text-sm">Loading SEO…</p>}>
+      <Suspense fallback={null}>
         <PuckSeoPanel path={path} standalone={managed} />
       </Suspense>
     ),
@@ -385,9 +385,7 @@ function PageEditor({
         </div>
       )}
       {!page.error && !page.data && (
-        <div className="grid min-h-0 flex-1 place-items-center bg-[var(--puck-color-surface-muted)] p-4 sm:p-8">
-          <p role="status" className="text-sm font-medium">Loading page…</p>
-        </div>
+        <div aria-busy="true" className="min-h-0 flex-1 bg-[var(--puck-color-surface-muted)]" />
       )}
       {page.data && (
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--puck-color-surface)] text-[color:var(--puck-color-text)]">
