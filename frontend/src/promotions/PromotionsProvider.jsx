@@ -10,13 +10,14 @@ import {
 const PROMO_CACHE_KEY = 'ninetypte_site_promotions_v1';
 const DISMISS_SESSION_KEY = 'ninetypte_promo_dismissed_session_v1';
 const DISMISS_LOCAL_KEY = 'ninetypte_promo_dismissed_local_v1';
+const DEFAULT_PROMOTIONS_CONFIG = createDefaultSitePromotionsConfig();
 
 function readCachedPromotions() {
   try {
     const raw = localStorage.getItem(PROMO_CACHE_KEY);
-    return raw ? normalizePromotionsConfig(JSON.parse(raw)) : createDefaultSitePromotionsConfig();
+    return raw ? normalizePromotionsConfig(JSON.parse(raw)) : null;
   } catch {
-    return createDefaultSitePromotionsConfig();
+    return null;
   }
 }
 
@@ -50,7 +51,11 @@ function loadInitialDismissals() {
  * Loads, caches, synchronizes, and saves promotional banners & popup modals stored in MySQL.
  */
 export default function PromotionsProvider({ children }) {
-  const [promotionsConfig, setPromotionsConfig] = useState(readCachedPromotions);
+  const [loadedConfig, setPromotionsConfig] = useState(readCachedPromotions);
+  const [initialLoadFinished, setInitialLoadFinished] = useState(false);
+  const promotionsConfig = loadedConfig ?? DEFAULT_PROMOTIONS_CONFIG;
+  const promotionsAvailable = loadedConfig !== null;
+  const promotionsLoading = !promotionsAvailable && !initialLoadFinished;
   const [visitorCountry, setVisitorCountry] = useState(() => inferClientCountryCode());
   const [announcementCountry, setAnnouncementCountry] = useState(null);
   const [promotionsSaving, setPromotionsSaving] = useState(false);
@@ -80,7 +85,10 @@ export default function PromotionsProvider({ children }) {
         setPromotionsConfig(serverConfig);
         writeCachedPromotions(serverConfig);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setInitialLoadFinished(true);
+      });
 
     fetchVisitorCountry({ signal: controller.signal }).then((edgeCountry) => {
       if (controller.signal.aborted) return;
@@ -151,6 +159,8 @@ export default function PromotionsProvider({ children }) {
     () => ({
       promotionsConfig,
       promotions: promotionsConfig.promotions || [],
+      promotionsAvailable,
+      promotionsLoading,
       visitorCountry,
       announcementCountry,
       promotionsSaving,
@@ -161,6 +171,8 @@ export default function PromotionsProvider({ children }) {
     }),
     [
       promotionsConfig,
+      promotionsAvailable,
+      promotionsLoading,
       visitorCountry,
       announcementCountry,
       promotionsSaving,

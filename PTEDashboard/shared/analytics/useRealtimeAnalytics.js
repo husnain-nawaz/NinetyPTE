@@ -4,6 +4,7 @@ import { fetchRealtimeAnalytics } from './realtimeAnalyticsApi';
 export default function useRealtimeAnalytics({ track, timeframe, questionFilter, homeTimeframe }) {
   const [snapshot, setSnapshot] = useState(null);
   const request = useRef(null);
+  const query = JSON.stringify([track, timeframe, questionFilter, homeTimeframe]);
 
   const refresh = useCallback(() => {
     request.current?.abort();
@@ -11,12 +12,12 @@ export default function useRealtimeAnalytics({ track, timeframe, questionFilter,
     request.current = controller;
     const settle = (data) => {
       if (controller.signal.aborted) return;
-      setSnapshot((previous) => (data || previous?.track !== track) ? { track, data } : previous);
+      setSnapshot((previous) => (data || previous?.query !== query) ? { query, data } : previous);
     };
     fetchRealtimeAnalytics({ track, timeframe, questionFilter, homeTimeframe, signal: controller.signal })
       .then(settle)
       .catch(() => settle(null));
-  }, [track, timeframe, questionFilter, homeTimeframe]);
+  }, [track, timeframe, questionFilter, homeTimeframe, query]);
 
   useEffect(() => {
     refresh();
@@ -32,6 +33,6 @@ export default function useRealtimeAnalytics({ track, timeframe, questionFilter,
     };
   }, [refresh]);
 
-  const current = snapshot?.track === track ? snapshot : null;
+  const current = snapshot?.query === query ? snapshot : null;
   return { realtime: current?.data ?? null, loading: !current, refresh };
 }

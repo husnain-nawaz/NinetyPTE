@@ -13,7 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
-import { ChartSkeleton, LoadingSkeleton, Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
+import { ChartSkeleton, LoadingNumber, LoadingSkeleton, Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 
 const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
 const DIRECTORY_VIEW_STATE = 'ninetypteUsersDirectory';
@@ -219,10 +219,10 @@ export default function UsersDirectoryPanel({ darkMode }) {
       {/* Live Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Total Accounts', value: summary.totalUsers ?? 0, Icon: Users, accent: 'text-cyan-500 bg-cyan-500/10' },
-          { label: 'Logged-In Users', value: summary.loggedInUsers ?? 0, Icon: UserCheck, accent: 'text-emerald-500 bg-emerald-500/10' },
-          { label: 'Active Last 24h', value: summary.activeLast24h ?? 0, Icon: Clock, accent: 'text-amber-500 bg-amber-500/10' },
-          { label: 'Students', value: summary.students ?? 0, Icon: ShieldCheck, accent: 'text-violet-500 bg-violet-500/10' },
+          { label: 'Total Accounts', value: summary.totalUsers, Icon: Users, accent: 'text-cyan-500 bg-cyan-500/10' },
+          { label: 'Logged-In Users', value: summary.loggedInUsers, Icon: UserCheck, accent: 'text-emerald-500 bg-emerald-500/10' },
+          { label: 'Active Last 24h', value: summary.activeLast24h, Icon: Clock, accent: 'text-amber-500 bg-amber-500/10' },
+          { label: 'Students', value: summary.students, Icon: ShieldCheck, accent: 'text-violet-500 bg-violet-500/10' },
         ].map(({ label, value, Icon, accent }) => (
           <div key={label} className={`${cardClass} p-4 flex items-center justify-between gap-3 shadow-xs`}>
             <div>
@@ -230,7 +230,7 @@ export default function UsersDirectoryPanel({ darkMode }) {
                 {label}
               </p>
               <p className={`mt-1 min-h-8 text-2xl font-black tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                {initialLoading ? <Shimmer className="inline-block h-6 w-14 align-middle" /> : value}
+                <LoadingNumber loading={initialLoading} value={value?.toLocaleString()} className="w-[4ch]" />
               </p>
             </div>
             <span className={`size-10 rounded-xl flex items-center justify-center shrink-0 ${accent}`}>
@@ -490,9 +490,9 @@ export default function UsersDirectoryPanel({ darkMode }) {
               </select>
             </label>
             <p role="status" className="inline-flex items-center gap-1.5 tabular-nums text-slate-500 dark:text-zinc-400">
-              {loading && <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin text-cyan-500" />}
+              {loading && !initialLoading && <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin text-cyan-500" />}
               <span>
-                {loading
+                {initialLoading ? <>Showing <LoadingNumber loading className="w-[9ch]" /> users</> : loading
                   ? 'Updating users…'
                   : error
                     ? 'Results unavailable'

@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
-import { PageContentSkeleton } from '../frontend/src/components/common/LoadingSkeleton';
+import { PageContentSkeleton, Shimmer } from '../frontend/src/components/common/LoadingSkeleton';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
@@ -69,13 +69,14 @@ export default function SuperDashboard() {
   const [navigationDrawerOpen, setNavigationDrawerOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLogs, setAuditLogs] = useState(null);
   const [lastReadAt, setLastReadAt] = useState(readNotifReadAt);
   const [hiddenNotifIds, setHiddenNotifIds] = useState(readHiddenNotifIds);
   const [questionSummary, setQuestionSummary] = useState({ pending: true });
   const [aiStatus, setAiStatus] = useState(null);
   const metadataRequest = useRef(null);
-  const summaryCounts = questionSummary.data || EMPTY_SUMMARY;
+  const summaryCounts = questionSummary.data;
+  const summaryLoading = questionSummary.pending && !summaryCounts;
 
   const refreshMetadata = useCallback(async () => {
     metadataRequest.current?.abort();
@@ -93,8 +94,10 @@ export default function SuperDashboard() {
         if (!signal.aborted && status) setAiStatus(status);
       }).catch(() => {}),
       fetchAdminAuditLogs({ signal }).then((audit) => {
-        if (!signal.aborted && Array.isArray(audit)) setAuditLogs(audit.map(normalizeAuditLogEntry).filter(Boolean));
-      }).catch(() => {}),
+        if (!signal.aborted) setAuditLogs(Array.isArray(audit) ? audit.map(normalizeAuditLogEntry).filter(Boolean) : []);
+      }).catch(() => {
+        if (!signal.aborted) setAuditLogs((previous) => previous ?? []);
+      }),
     ]);
   }, []);
 
@@ -255,7 +258,7 @@ export default function SuperDashboard() {
           >
             <Bell className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Notifications</span>
-            {unreadNotificationsCount > 0 && (
+            {auditLogs === null ? <Shimmer variant="number" className="w-4 text-[10px]" /> : unreadNotificationsCount > 0 && (
               <span className="inline-flex min-w-4 h-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white">
                 {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
               </span>
@@ -318,6 +321,7 @@ export default function SuperDashboard() {
           selectedSkill={selectedSkill}
           selectedTaskSlug={selectedTaskSlug}
           summaryCounts={summaryCounts}
+          summaryLoading={summaryLoading}
           drawerOpen={navigationDrawerOpen}
           onOpenDrawer={openNavigationDrawer}
           onCloseDrawer={closeNavigationDrawer}
@@ -331,6 +335,7 @@ export default function SuperDashboard() {
               <SuperOverviewPanel
                 darkMode={darkMode}
                 summaryCounts={summaryCounts}
+                summaryLoading={summaryLoading}
                 aiStatus={aiStatus}
                 onSelectTask={handleSelectTask}
                 onSelectAiScoring={() => setActiveView('ai-scoring')}

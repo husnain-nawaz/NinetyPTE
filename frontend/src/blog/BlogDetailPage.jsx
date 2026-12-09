@@ -250,6 +250,7 @@ export default function BlogDetailPage({ auditPreview }) {
               activeCategory={post.primaryCategory}
               onSelectCategory={handleCategoryRedirect}
               categoryCounts={postsLoading ? undefined : categoryCounts}
+              loadingCounts={postsLoading}
             />
           </div>
         </div>

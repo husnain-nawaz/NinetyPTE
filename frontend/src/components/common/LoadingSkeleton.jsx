@@ -1,5 +1,16 @@
-export function Shimmer({ className = '' }) {
-  return <span aria-hidden="true" className={`loading-shimmer ${className}`} />;
+export function Shimmer({ className = '', variant = 'text' }) {
+  return <span aria-hidden="true" className={`loading-shimmer loading-shimmer--${variant} ${className}`} />;
+}
+
+export function LoadingNumber({ loading, value, className = '' }) {
+  if (!loading) return value ?? '—';
+
+  return (
+    <>
+      <Shimmer variant="number" className={className} />
+      <span className="sr-only">Loading</span>
+    </>
+  );
 }
 
 export function LoadingSkeleton({ label, children, className = '' }) {
@@ -19,17 +30,17 @@ export function PageContentSkeleton({ label = 'Loading page content', className 
         <Shimmer className="h-4 w-11/12" />
         <Shimmer className="h-4 w-3/4" />
       </div>
-      <Shimmer className="h-24 w-full sm:h-32" />
+      <Shimmer variant="media" className="h-24 w-full sm:h-32" />
     </LoadingSkeleton>
   );
 }
 
 export function ChartSkeleton({ label = 'Loading chart', className = 'h-64 sm:h-80' }) {
   return (
-    <LoadingSkeleton label={label} className={`flex items-end gap-3 rounded-lg border border-slate-200 px-4 pt-4 pb-3 dark:border-zinc-800 sm:gap-6 ${className}`}>
+    <LoadingSkeleton label={label} className={`loading-chart flex items-end gap-3 rounded-lg border border-slate-200 px-4 pt-4 pb-3 dark:border-zinc-800 sm:gap-6 ${className}`}>
       {[38, 62, 46, 78, 55, 69, 43, 60].map((height, index) => (
         <div key={index} aria-hidden="true" className="flex h-full min-w-0 flex-1 flex-col justify-end gap-2">
-          <div style={{ height: `${height}%` }}><Shimmer className="size-full" /></div>
+          <div style={{ height: `${height}%` }}><Shimmer variant="chart" className="size-full" /></div>
           <Shimmer className="mx-auto h-2 w-2/3" />
         </div>
       ))}

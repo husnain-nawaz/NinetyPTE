@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import {
   ArrowLeft,
   BarChart2,
@@ -109,13 +110,15 @@ export default function PortalAnalyticsView({ data }) {
   const [timeframe, setTimeframe] = useState(data.defaultTimeframe || 'Last 30 days');
   const [activeSkill, setActiveSkill] = useState('Speaking');
   const { realtime, loading } = useRealtimeAnalytics({ track: portalMode, timeframe, questionFilter });
+  const analytics = realtime?.analytics;
+  const unavailable = !loading && !analytics;
 
-  const timeline = realtime?.analytics?.timeline || {
+  const timeline = analytics?.timeline || {
     rangeLabel: timeframe,
     dates: [],
     seriesBySkill: { Speaking: [], Writing: [], Reading: [], Listening: [] },
   };
-  const skillStatsMap = realtime?.analytics?.skillStats || {};
+  const skillStatsMap = analytics?.skillStats || {};
   const currentSkillStat = skillStatsMap[activeSkill] || {
     score: 0,
     attempted: 0,
@@ -225,7 +228,7 @@ export default function PortalAnalyticsView({ data }) {
           {activeTab === 'progress' && (
             <div className="rounded-2xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
               <SkillLegend />
-              <ProgressAreaChart dates={timeline.dates} seriesBySkill={timeline.seriesBySkill} loading={loading} />
+              <ProgressAreaChart dates={timeline.dates} seriesBySkill={timeline.seriesBySkill} loading={loading} unavailable={unavailable} />
             </div>
           )}
 
@@ -237,6 +240,7 @@ export default function PortalAnalyticsView({ data }) {
                   tasks={data.chartTasks}
                   mode="score"
                   loading={loading}
+                  unavailable={unavailable}
                   scoresByCode={scoresMap}
                   timesByCode={timesMap}
                 />
@@ -275,7 +279,8 @@ export default function PortalAnalyticsView({ data }) {
                   </div>
                   <div className="my-auto pt-2">
                     <HalfCircleGauge
-                      centerText={String(currentSkillStat.score)}
+                      centerText={analytics ? currentSkillStat.score : null}
+                      loading={loading}
                       progressRatio={currentSkillStat.score / 90}
                       arcColor={activeColor}
                     />
@@ -289,8 +294,9 @@ export default function PortalAnalyticsView({ data }) {
                   </div>
                   <div className="my-auto pt-2">
                     <HalfCircleGauge
-                      centerText={String(currentSkillStat.attempted)}
-                      subText={String(currentSkillStat.totalQuestions)}
+                      centerText={analytics ? currentSkillStat.attempted : null}
+                      subText={analytics ? currentSkillStat.totalQuestions : null}
+                      loading={loading}
                       progressRatio={
                         currentSkillStat.totalQuestions > 0
                           ? currentSkillStat.attempted / currentSkillStat.totalQuestions
@@ -312,6 +318,7 @@ export default function PortalAnalyticsView({ data }) {
                   tasks={data.chartTasks}
                   mode="time"
                   loading={loading}
+                  unavailable={unavailable}
                   scoresByCode={scoresMap}
                   timesByCode={timesMap}
                 />
@@ -337,7 +344,7 @@ export default function PortalAnalyticsView({ data }) {
                       </div>
                       <div className="text-right leading-tight">
                         <p className="text-base sm:text-lg font-extrabold text-slate-900">
-                          {stat.timeFormatted}
+                          <LoadingNumber loading={loading} value={analytics ? stat.timeFormatted : null} className="w-[5ch]" />
                         </p>
                         <p className="text-[11px] font-medium text-slate-400">(MM:SS)</p>
                       </div>
@@ -370,7 +377,7 @@ export default function PortalAnalyticsView({ data }) {
                     <div>
                       <p className="text-sm font-semibold text-slate-800">{card.name}</p>
                       <p className="text-xs font-medium text-slate-500 mt-0.5">
-                        {card.done}/{card.total}
+                        <LoadingNumber loading={loading} value={realtime ? `${card.done}/${card.total}` : null} className="w-[5ch]" />
                       </p>
                     </div>
                   </div>
@@ -391,7 +398,7 @@ export default function PortalAnalyticsView({ data }) {
             <SkillLegend />
           </div>
 
-          <Last24HoursCommunityChart tasks={liveCommunityTasks} />
+          <Last24HoursCommunityChart tasks={liveCommunityTasks} loading={loading} unavailable={unavailable} />
         </section>
       </main>
 

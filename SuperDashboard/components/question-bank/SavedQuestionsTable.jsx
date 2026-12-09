@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { ChevronDown, ChevronRight, Edit3, LoaderCircle, RefreshCw, Search, Trash2 } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
+import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { findPracticeTaskMeta, PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../data/practiceTasksMeta';
 
 const FILTERS = [
@@ -55,7 +56,9 @@ export default function SavedQuestionsTable({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">{items ? `${items.length} ${items.length === 1 ? 'question' : 'questions'} shown` : 'Loading questions…'}</p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">
+              <LoadingNumber loading={loading} value={items?.length} /> {items?.length === 1 ? 'question' : 'questions'} shown
+            </p>
           </div>
           <button type="button" onClick={refresh} disabled={loading} className={actionClass}>
             <RefreshCw aria-hidden="true" className="size-3.5" /> Refresh

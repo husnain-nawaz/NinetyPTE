@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Calendar } from 'lucide-react';
+import { LoadingNumber } from '../components/common/LoadingSkeleton';
 import BlogCover from './BlogCover';
 import { BlogCardsSkeleton } from './BlogLoading';
 import BlogSidebar from './BlogSidebar';
@@ -95,7 +96,8 @@ export default function BlogPage() {
         {(activeCategory !== 'All Articles' || searchQuery.trim() !== '') && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
             <div>
-              {loading ? 'Finding articles' : <>Showing <span className="font-bold text-slate-900">{filteredPosts.length}</span>{' '}article{filteredPosts.length === 1 ? '' : 's'}</>}
+              Showing <span className="font-bold text-slate-900"><LoadingNumber loading={loading} value={filteredPosts.length} /></span>{' '}
+              {loading || filteredPosts.length !== 1 ? 'articles' : 'article'}
               {activeCategory !== 'All Articles' && (
                 <>
                   {' '}
@@ -233,6 +235,7 @@ export default function BlogPage() {
               activeCategory={activeCategory}
               onSelectCategory={handleSelectCategory}
               categoryCounts={loading ? undefined : categoryCounts}
+              loadingCounts={loading}
             />
           </div>
         </div>

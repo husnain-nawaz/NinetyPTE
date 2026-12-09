@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FolderOpen, Grid2X2, List, LoaderCircle, RefreshCw, Search, X } from 'lucide-react';
 import { Filemanager, Willow, WillowDark, getMenuOptions } from '@svar-ui/react-filemanager';
 import '@svar-ui/react-filemanager/all.css';
+import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileDetails from './FileDetails';
 import { downloadMedia, questionUsageStatus } from './fileManagerMedia';
 import './fileExplorer.css';
@@ -97,7 +98,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
         <div className="min-w-32">
           <h2 className="text-base font-extrabold">{collection.label}</h2>
           <p className="text-xs text-slate-500 dark:text-zinc-400">
-            {loading && !files ? 'Loading files…' : `${matching.length} ${matching.length === 1 ? 'file' : 'files'}`}
+            <LoadingNumber loading={loading && !files} value={files ? matching.length : null} /> {matching.length === 1 ? 'file' : 'files'}
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -145,7 +146,9 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
             >
               <span aria-hidden="true" className={`size-1.5 rounded-full ${dot}`} />
               {label}
-              {files && <span className="tabular-nums opacity-75">{counts[id]}</span>}
+              <span className="min-w-4 text-right tabular-nums opacity-75">
+                <LoadingNumber loading={loading && !files} value={files ? counts[id] : null} />
+              </span>
             </button>
           ))}
         </div>

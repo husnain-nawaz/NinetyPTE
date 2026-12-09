@@ -31,23 +31,49 @@ html.dark[data-scroll-restoring] .scroll-restoration-placeholder {
 @layer components {
   .loading-shimmer {
     --skeleton-base: color-mix(in srgb, var(--theme-light-bg, #f8fafc) 82%, #64748b);
-    --skeleton-highlight: var(--theme-light-surface, #fff);
+    --skeleton-highlight: color-mix(in srgb, var(--theme-light-surface, #fff) 55%, var(--skeleton-base));
     display: block;
     border-radius: 0.375rem;
-    background: linear-gradient(100deg, var(--skeleton-base) 30%, var(--skeleton-highlight) 49%, var(--skeleton-base) 68%);
-    background-size: 220% 100%;
-    animation: loading-shimmer 1.6s ease-in-out infinite;
+    background: linear-gradient(105deg, var(--skeleton-base) 25%, var(--skeleton-highlight) 50%, var(--skeleton-base) 75%) 100% 0 / 240% 100%;
+    animation: loading-sweep 3.4s linear infinite;
   }
 
   html.dark .loading-shimmer {
     --skeleton-base: var(--theme-dark-border, #252b37);
     --skeleton-highlight: var(--theme-dark-hover, #303846);
   }
+
+  .loading-shimmer--number {
+    display: inline-block;
+    vertical-align: -0.02em;
+    width: 2.6ch;
+    height: 0.72em;
+    border-radius: 999px;
+    background: var(--skeleton-base);
+    animation: loading-breathe 3.8s ease-in-out infinite;
+  }
+
+  .loading-shimmer--media {
+    animation-duration: 4.4s;
+  }
+
+  .loading-shimmer--chart {
+    background: linear-gradient(0deg, var(--skeleton-base), var(--skeleton-highlight));
+    animation: loading-breathe 4.2s ease-in-out infinite;
+  }
+
+  .loading-chart > :nth-child(3n + 2) .loading-shimmer--chart { animation-delay: -0.7s; }
+  .loading-chart > :nth-child(3n) .loading-shimmer--chart { animation-delay: -1.4s; }
 }
 
-@keyframes loading-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
+@keyframes loading-sweep {
+  from { background-position: 165% 0; }
+  to { background-position: -65% 0; }
+}
+
+@keyframes loading-breathe {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 0.48; }
 }
 
 .loading-reveal {

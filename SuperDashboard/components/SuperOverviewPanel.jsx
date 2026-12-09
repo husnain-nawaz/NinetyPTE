@@ -1,4 +1,5 @@
 import { BookOpen, Cpu, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
+import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { useTheme } from '../../frontend/src/theme';
 import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
@@ -20,7 +21,8 @@ const SHORTCUTS = [
  */
 export default function SuperOverviewPanel({
   darkMode,
-  summaryCounts = {},
+  summaryCounts,
+  summaryLoading,
   aiStatus,
   onSelectTask,
   onSelectAiScoring,
@@ -28,15 +30,15 @@ export default function SuperOverviewPanel({
   onSelectPromotions,
   onSelectTheme,
 }) {
-  const { promotions } = usePromotions();
+  const { promotions, promotionsLoading, promotionsAvailable } = usePromotions();
   const { activeTheme } = useTheme();
   const activePromoCount = (promotions || []).filter((item) => item.enabled).length;
   const sumRows = (rows = []) => rows.reduce((acc, r) => acc + Number(r.total || 0), 0);
-  const totalAcad = sumRows(summaryCounts.academic);
-  const totalCore = sumRows(summaryCounts.core);
+  const totalAcad = summaryCounts ? sumRows(summaryCounts.academic) : null;
+  const totalCore = summaryCounts ? sumRows(summaryCounts.core) : null;
 
   const countForSkill = (skill) =>
-    sumRows((summaryCounts.combined || []).filter((row) => row.skill === skill));
+    summaryCounts ? sumRows((summaryCounts.combined || []).filter((row) => row.skill === skill)) : null;
 
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'
@@ -71,14 +73,18 @@ export default function SuperOverviewPanel({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className={cardClass}>
           <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Academic Bank</p>
-          <p className={`text-2xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>{totalAcad}</p>
+          <p className={`text-2xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            <LoadingNumber loading={summaryLoading} value={totalAcad?.toLocaleString()} className="w-[5ch]" />
+          </p>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             u340392193_npte_q_acad
           </p>
         </div>
         <div className={cardClass}>
           <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Core Bank</p>
-          <p className={`text-2xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>{totalCore}</p>
+          <p className={`text-2xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            <LoadingNumber loading={summaryLoading} value={totalCore?.toLocaleString()} className="w-[5ch]" />
+          </p>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             u340392193_npte_q_core
           </p>
@@ -110,7 +116,8 @@ export default function SuperOverviewPanel({
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase text-cyan-500">Promotional Modals &amp; Banners</p>
             <p className={`text-base font-black mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {activePromoCount} Active · {(promotions || []).length} Saved
+              <LoadingNumber loading={promotionsLoading} value={promotionsAvailable ? activePromoCount : null} /> Active ·{' '}
+              <LoadingNumber loading={promotionsLoading} value={promotionsAvailable ? promotions.length : null} /> Saved
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Create offer banners, popups for any/specific page, countdown timers &amp; image embeds.
@@ -159,7 +166,7 @@ export default function SuperOverviewPanel({
                       {group.label} ({group.tasks.length} Task Types)
                     </h2>
                     <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                      {countForSkill(group.skill)} saved DB questions
+                      <LoadingNumber loading={summaryLoading} value={countForSkill(group.skill)?.toLocaleString()} /> saved DB questions
                     </p>
                   </div>
                 </div>

@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
@@ -48,7 +49,8 @@ export default function SuperAdminSidebar({
   activeView,
   selectedSkill,
   selectedTaskSlug,
-  summaryCounts = {},
+  summaryCounts,
+  summaryLoading,
   drawerOpen = false,
   onOpenDrawer,
   onCloseDrawer,
@@ -98,7 +100,7 @@ export default function SuperAdminSidebar({
   }, [drawerOpen, onCloseDrawer]);
 
   const countMap = {};
-  for (const row of summaryCounts.combined || []) {
+  for (const row of summaryCounts?.combined || []) {
     countMap[`${row.skill}/${row.taskSlug}`] = Number(row.total || 0);
   }
 
@@ -262,7 +264,7 @@ export default function SuperAdminSidebar({
                         }`}
                       >
                         <span className="truncate">{task.title}</span>
-                        {count > 0 && (
+                        <span className="min-w-5 shrink-0 text-right">
                           <span
                             className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                               isSelected
@@ -272,9 +274,9 @@ export default function SuperAdminSidebar({
                                   : 'bg-cyan-50 text-cyan-700'
                             }`}
                           >
-                            {count}
+                            <LoadingNumber loading={summaryLoading} value={summaryCounts ? count : null} />
                           </span>
-                        )}
+                        </span>
                       </button>
                     );
                   })}

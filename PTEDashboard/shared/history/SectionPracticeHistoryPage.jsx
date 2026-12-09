@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { LoadingNumber, LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import {
   ArrowLeft,
   BarChart2,
@@ -55,9 +56,10 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
 
   const rawCode = (searchParams.get('task') || 'RS').toUpperCase();
   const catalogTask = HISTORY_TASK_CATALOG[rawCode] || HISTORY_TASK_CATALOG.RS;
+  const usesSavedHistory = catalogTask.skill === 'speaking';
   const [savedSection, setSavedSection] = useState(null);
   useEffect(() => {
-    if (catalogTask.skill !== 'speaking') return;
+    if (!usesSavedHistory) return;
     let active = true;
     const taskSlug = { RA: 'read-aloud', RS: 'repeat-sentence', DI: 'describe-image', RTS: 'respond-to-a-situation' }[catalogTask.code];
     const options = { track: activeTrack, skill: 'speaking', taskSlug };
@@ -76,12 +78,21 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
           });
         }).sort((a, b) => b.sortTime - a.sortTime);
         setSavedSection({ track: activeTrack, code: catalogTask.code, rows });
-      }).catch(() => {});
+      }).catch(() => {
+        if (active) setSavedSection({ track: activeTrack, code: catalogTask.code, error: true });
+      });
     return () => { active = false; };
-  }, [catalogTask, activeTrack, isCoreMode]);
-  const savedRows = savedSection?.track === activeTrack && savedSection.code === catalogTask.code && savedSection.rows;
-  const taskMeta = savedRows?.length ? { ...catalogTask, rows: savedRows, ansCount: savedRows.length,
-    pracQs: new Set(savedRows.map(row => row.qid)).size, dateLabel: new Date(savedRows[0].sortTime).toLocaleDateString() } : catalogTask;
+  }, [catalogTask, activeTrack, isCoreMode, usesSavedHistory]);
+  const activeSection = savedSection?.track === activeTrack && savedSection.code === catalogTask.code ? savedSection : null;
+  const loading = usesSavedHistory && !activeSection;
+  const savedRows = activeSection?.rows;
+  const taskMeta = usesSavedHistory ? {
+    ...catalogTask,
+    rows: savedRows ?? [],
+    ansCount: savedRows?.length,
+    pracQs: savedRows ? new Set(savedRows.map((row) => row.qid)).size : null,
+    dateLabel: savedRows?.length ? new Date(savedRows[0].sortTime).toLocaleDateString() : null,
+  } : catalogTask;
   const overview = useMemo(() => getPracticeHistoryOverview(activeTrack), [activeTrack]);
 
   const [pageByTask, setPageByTask] = useState({});
@@ -137,7 +148,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
                 </h1>
                 <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-slate-400">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>{taskMeta.dateLabel}</span>
+                  <span><LoadingNumber loading={loading} value={taskMeta.dateLabel} className="w-[10ch]" /></span>
                 </p>
               </div>
             </div>
@@ -147,7 +158,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
                 <span className="w-6 h-6 mx-auto rounded-full bg-[#38c6bd] text-white flex items-center justify-center">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                 </span>
-                <p className="text-sm font-extrabold text-slate-900">{taskMeta.pracQs}</p>
+                <p className="text-sm font-extrabold text-slate-900"><LoadingNumber loading={loading} value={taskMeta.pracQs} /></p>
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                   PRAC. QS
                 </p>
@@ -157,7 +168,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
                 <span className="w-6 h-6 mx-auto rounded-full bg-[#3b82f6] text-white flex items-center justify-center">
                   <BarChart2 className="w-3.5 h-3.5" />
                 </span>
-                <p className="text-sm font-extrabold text-slate-900">{taskMeta.ansCount}</p>
+                <p className="text-sm font-extrabold text-slate-900"><LoadingNumber loading={loading} value={taskMeta.ansCount} /></p>
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                   ANS. COUNT
                 </p>
@@ -174,8 +185,19 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
             QUESTION
           </div>
 
-          <div className="space-y-2.5">
-            {visibleRows.map((row) => (
+          <div className="space-y-2.5" aria-busy={loading}>
+            {loading ? (
+              <LoadingSkeleton label="Loading practice history" className="space-y-2.5">
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 px-4 py-3">
+                    <Shimmer className="h-6 w-1/3" />
+                    <Shimmer className="h-5 w-1/5 rounded-full" />
+                  </div>
+                ))}
+              </LoadingSkeleton>
+            ) : !visibleRows.length ? (
+              <p className="py-8 text-center text-sm text-slate-500">{activeSection?.error ? 'Practice history unavailable' : 'No saved attempts yet'}</p>
+            ) : visibleRows.map((row) => (
               <div
                 key={row.id}
                 className="rounded-xl border border-slate-100 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:border-[#9be5de] transition"
@@ -235,8 +257,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
           <div className="pt-3 flex flex-col sm:flex-row items-center justify-between gap-3">
             <span className="hidden sm:block w-28" />
             <p className="text-[11px] font-medium text-slate-500">
-              showing {startIdx + 1} - {Math.min(startIdx + visibleRows.length, totalRows)} out of{' '}
-              {totalRows}
+              Showing <LoadingNumber loading={loading} value={activeSection?.error ? null : (totalRows ? `${startIdx + 1}–${startIdx + visibleRows.length} of ${totalRows}` : '0')} className="w-[9ch]" /> attempts
             </p>
             <div className="flex items-center gap-2">
               <button

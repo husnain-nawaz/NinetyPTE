@@ -14,7 +14,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
-import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { PitchAnalyzerCard } from './PitchAnalyzerCard';
 import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
 
@@ -299,7 +299,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, loading 
           <p className="text-xs sm:text-sm font-medium text-slate-600">
             Best Streak:{' '}
             <strong className="text-slate-900">
-              {loading ? <Shimmer className="inline-block h-4 w-12 align-middle" /> : `${bestStreakDays} ${bestStreakDays === 1 ? 'day' : 'days'}`}
+              <LoadingNumber loading={loading} value={realtime ? bestStreakDays : null} /> {bestStreakDays === 1 ? 'day' : 'days'}
             </strong>{' '}
             🔥
           </p>
@@ -311,7 +311,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, loading 
             </div>
             <div className="flex items-center gap-2.5">
               <span className="text-base font-extrabold text-slate-800 tabular-nums">
-                {loading ? <Shimmer className="h-5 w-12" /> : `${todayTotalDone}/${dailyGoalTotal}`}
+                <LoadingNumber loading={loading} value={realtime ? todayTotalDone : null} />/{dailyGoalTotal}
               </span>
               <span
                 className="w-7 h-7 rounded-full border-[5px] border-slate-200 inline-block"
@@ -425,7 +425,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, loading 
                   <div className="flex items-center justify-between text-xs text-slate-600 mb-1.5">
                     <span className="truncate pr-1">{t.label}</span>
                     <span className="font-semibold text-slate-500 tabular-nums">
-                      {t.done}/{t.total}
+                      <LoadingNumber loading={loading} value={realtime ? t.done : null} />/{t.total}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-200 overflow-hidden">

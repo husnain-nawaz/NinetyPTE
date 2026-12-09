@@ -86,7 +86,7 @@ export function runQuickAudioCheck(payload) {
  */
 export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug }) {
   const params = new URLSearchParams({ track, skill, taskSlug });
-  const rows = await authFetchJson(`/api/ai-eval?${params}`).catch(() => []);
+  const rows = await authFetchJson(`/api/ai-eval?${params}`);
   if (!Array.isArray(rows)) return {};
   const grouped = {};
   for (const r of rows) {
