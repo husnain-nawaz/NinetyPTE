@@ -146,7 +146,6 @@ export default function PowerSeoPanel() {
             Run audit
           </button>
         </div>
-        {pending && <p role="status" className="text-xs">Loading published pages…</p>}
         {!pending && error && (
           <p role="alert" className="text-xs">
             Published pages could not be listed.{' '}
