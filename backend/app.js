@@ -11,7 +11,8 @@ import { AUTH_COOKIE_NAME, verifyAuthToken } from './modules/auth/auth.service.j
 import { getPublicPageHead } from './modules/cms/cms.model.js';
 import { renderPageHeadHtml } from './modules/cms/pageHeadHtml.js';
 import { asyncHandler } from './shared/apiResponse.js';
-import { getLandingPagePath, getPublicCmsPagePath, getPublicWebsitePath } from './shared/cmsPages.js';
+import { getBlogPageSeo, getLegacyBlogPost } from './shared/blogPages.js';
+import { getManagedPuckPagePath, getPublicCmsPagePath } from './shared/cmsPages.js';
 import { errorHandler, notFoundHandler } from './shared/errorHandler.js';
 import { NON_PUBLIC_ROBOTS, resolvePageHead } from './shared/pageSeo.js';
 
@@ -163,7 +164,7 @@ async function loadPublicPageHead(pagePath) {
 }
 
 app.get('*', asyncHandler(async (req, res, next) => {
-  const pagePath = getPublicWebsitePath(req.path);
+  const pagePath = getPublicCmsPagePath(req.path);
   const origin = pagePath && requestOrigin(req);
   if (!origin) res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
 
@@ -173,13 +174,14 @@ app.get('*', asyncHandler(async (req, res, next) => {
     const indexFile = path.join(resolved.dir, 'index.html');
     if (!origin) return res.sendFile(indexFile);
 
-    const cmsPath = getPublicCmsPagePath(req.path);
     const [html, published] = await Promise.all([
       fs.promises.readFile(indexFile, 'utf8'),
-      cmsPath ? loadPublicPageHead(cmsPath) : null,
+      loadPublicPageHead(pagePath),
     ]);
-    const missing = Boolean(getLandingPagePath(req.path) && !published?.hasBlocks);
-    const head = resolvePageHead({ path: pagePath, origin, seo: published?.seo, missing });
+    const legacyPost = getLegacyBlogPost(pagePath);
+    const missing = Boolean(getManagedPuckPagePath(pagePath) && !legacyPost && !published?.hasBlocks);
+    const seo = published?.seo ?? (legacyPost ? getBlogPageSeo(pagePath) : undefined);
+    const head = resolvePageHead({ path: pagePath, origin, seo, missing });
     if (head.robots.startsWith('noindex')) res.setHeader('X-Robots-Tag', head.robots);
     return res.status(missing && published ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head));
   }

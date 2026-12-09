@@ -1,3 +1,4 @@
+import { BLOG_POST_CATEGORIES, DEFAULT_BLOG_CATEGORY } from '../../../backend/shared/blogPages.js';
 import { puckComponents } from './puckBlocks';
 
 export const puckConfig = {
@@ -85,4 +86,25 @@ export const puckConfig = {
     },
   },
   components: puckComponents,
+};
+export const blogPuckConfig = {
+  ...puckConfig,
+  root: {
+    ...puckConfig.root,
+    fields: {
+      ...puckConfig.root.fields,
+      pageTitle: { type: 'text', label: 'Post title' },
+      blogExcerpt: { type: 'textarea', label: 'Excerpt' },
+      blogAuthor: { type: 'text', label: 'Author' },
+      blogCategory: { type: 'select', label: 'Category', options: BLOG_POST_CATEGORIES.map((category) => ({ label: category, value: category })) },
+      blogCover: { type: 'text', label: 'Cover image URL' },
+    },
+    defaultProps: {
+      ...puckConfig.root.defaultProps,
+      blogExcerpt: '',
+      blogAuthor: '',
+      blogCategory: DEFAULT_BLOG_CATEGORY,
+      blogCover: '',
+    },
+  },
 };

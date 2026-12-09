@@ -10,6 +10,7 @@ import QuestionBankManager from './components/QuestionBankManager';
 import SuperAdminNotificationsSidebar from './components/SuperAdminNotificationsSidebar';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
 import SuperOverviewPanel from './components/SuperOverviewPanel';
+import BlogPanel from './components/pages/BlogPanel';
 import PagesPanel from './components/pages/PagesPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
@@ -60,7 +61,7 @@ export default function SuperDashboard() {
   const validTask = PRACTICE_SKILL_GROUPS.some((group) => group.skill === selectedSkill &&
     group.tasks.some((task) => task.slug === selectedTaskSlug));
   const activeView = requestedView === 'users' || requestedView === 'ai-scoring' ||
-    requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'pages' || plugin ||
+    requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'pages' || requestedView === 'blog' || plugin ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const editorActive = plugin?.fullscreen === true;
   const { adminEvents } = useNotify();
@@ -332,7 +333,7 @@ export default function SuperDashboard() {
                 aiStatus={aiStatus}
                 onSelectTask={handleSelectTask}
                 onSelectAiScoring={() => setActiveView('ai-scoring')}
-                onSelectPlugin={setActiveView}
+                onSelectView={setActiveView}
                 onSelectPromotions={() => setActiveView('promotions')}
                 onSelectTheme={() => setActiveView('theme')}
               />
@@ -343,6 +344,8 @@ export default function SuperDashboard() {
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}
 
             {activeView === 'pages' && <PagesPanel />}
+
+            {activeView === 'blog' && <BlogPanel />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} />}
 

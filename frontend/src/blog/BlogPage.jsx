@@ -3,31 +3,23 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Calendar } from 'lucide-react';
 import BlogCover from './BlogCover';
 import BlogSidebar from './BlogSidebar';
-import { BLOG_CATEGORIES, BLOG_POSTS } from '../../../backend/shared/publicBlogData.js';
+import useBlogPosts, { countBlogCategories } from './useBlogPosts';
 
 const POSTS_PER_PAGE = 10;
 
 export default function BlogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const posts = useBlogPosts();
 
   const searchQuery = searchParams.get('q') ?? '';
   const activeCategory = searchParams.get('category') || 'All Articles';
   const rawPage = Number.parseInt(searchParams.get('page') || '1', 10);
 
-  const categoryCounts = useMemo(() => {
-    const counts = { 'All Articles': BLOG_POSTS.length };
-    for (const category of BLOG_CATEGORIES) {
-      if (category === 'All Articles') continue;
-      counts[category] = BLOG_POSTS.filter((post) =>
-        post.categories.includes(category)
-      ).length;
-    }
-    return counts;
-  }, []);
+  const categoryCounts = useMemo(() => countBlogCategories(posts), [posts]);
 
   const filteredPosts = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
-    return BLOG_POSTS.filter((post) => {
+    return posts.filter((post) => {
       const matchesCategory =
         activeCategory === 'All Articles' ||
         post.categories.includes(activeCategory);
@@ -40,7 +32,7 @@ export default function BlogPage() {
         post.categories.some((cat) => cat.toLowerCase().includes(normalizedQuery))
       );
     });
-  }, [activeCategory, searchQuery]);
+  }, [activeCategory, posts, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPosts.length / POSTS_PER_PAGE));
   const currentPage = Number.isNaN(rawPage)

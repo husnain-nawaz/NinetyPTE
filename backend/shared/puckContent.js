@@ -1,4 +1,5 @@
 import { normalizePageSeo } from './pageSeo.js';
+import { BLOG_AUTHOR_LIMIT, BLOG_EXCERPT_LIMIT, BLOG_POST_CATEGORIES, DEFAULT_BLOG_CATEGORY } from './blogPages.js';
 
 const MAX_TOTAL_BLOCKS = 120;
 const MAX_SLOT_DEPTH = 5;
@@ -72,6 +73,13 @@ const ROOT_FIELDS = {
   maxWidth: { kind: 'enum', values: ['max-w-5xl', 'max-w-6xl', 'max-w-7xl', 'full'], default: 'max-w-6xl' },
   surface: { kind: 'enum', values: ['default', 'soft', 'brand', 'dark'], default: 'default' },
   paddingY: { kind: 'enum', values: ['compact', 'normal', 'spacious'], default: 'normal' },
+};
+
+const BLOG_ROOT_FIELDS = {
+  blogExcerpt: { kind: 'string', max: BLOG_EXCERPT_LIMIT, default: '' },
+  blogAuthor: { kind: 'string', max: BLOG_AUTHOR_LIMIT, default: '' },
+  blogCategory: { kind: 'enum', values: BLOG_POST_CATEGORIES, default: DEFAULT_BLOG_CATEGORY },
+  blogCover: { kind: 'url', max: 2048, default: '' },
 };
 
 const PUCK_BLOCK_SCHEMAS = {
@@ -379,6 +387,12 @@ export function normalizePuckContent(data) {
     const val = normalizeScalarValue(rawRootProps[key], spec);
     if (val === null) return null;
     rootProps[key] = val;
+  }
+  for (const [key, spec] of Object.entries(BLOG_ROOT_FIELDS)) {
+    if (!Object.hasOwn(rawRootProps, key)) continue;
+    const val = normalizeScalarValue(rawRootProps[key], spec);
+    if (val === null) return null;
+    rootProps[key] = val.trim();
   }
   const seo = normalizePageSeo(rawRootProps.seo);
   if (!seo) return null;

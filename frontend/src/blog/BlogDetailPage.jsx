@@ -1,43 +1,58 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Calendar, Clock, Tag } from 'lucide-react';
 import BlogCover from './BlogCover';
 import BlogSidebar from './BlogSidebar';
-import { BLOG_CATEGORIES, BLOG_POSTS } from '../../../backend/shared/publicBlogData.js';
+import { getBlogPageSeo, getBlogPageSummary, getLegacyBlogPost } from '../../../backend/shared/blogPages.js';
+import { getBlogPagePath } from '../../../backend/shared/cmsPages.js';
+import { applyPageHead } from '../../../SuperDashboard/plugins/power-seo/applyPageHead';
+import { fetchPuckPage } from '../../../SuperDashboard/plugins/puck/puckPageApi';
+import useBlogPosts, { countBlogCategories, formatBlogPost } from './useBlogPosts';
 
-export default function BlogDetailPage() {
+const PuckPageContent = lazy(() => import('../../../SuperDashboard/plugins/puck/PuckPageContent'));
+
+export default function BlogDetailPage({ auditPreview }) {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const path = getBlogPagePath(`/blog/${slug}`);
+  const posts = useBlogPosts();
   const [sidebarSearch, setSidebarSearch] = useState('');
+  const [result, setResult] = useState(null);
+  const current = result?.path === path ? result : null;
+  const data = current?.data;
+  const legacy = getLegacyBlogPost(path);
+  const post = useMemo(() => data?.content?.length ? formatBlogPost(getBlogPageSummary(path, data)) : legacy, [data, legacy, path]);
 
-  const post = useMemo(
-    () => BLOG_POSTS.find((entry) => entry.slug === slug),
-    [slug]
-  );
+  useEffect(() => {
+    if (!path) return;
+    const controller = new AbortController();
+    fetchPuckPage(path, { signal: controller.signal }).then((page) => {
+      if (!controller.signal.aborted) setResult({ path, data: page });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setResult({ path, status: error.status || 500 });
+    });
+    return () => controller.abort();
+  }, [path]);
 
-  const categoryCounts = useMemo(() => {
-    const counts = { 'All Articles': BLOG_POSTS.length };
-    for (const category of BLOG_CATEGORIES) {
-      if (category === 'All Articles') continue;
-      counts[category] = BLOG_POSTS.filter((item) =>
-        item.categories.includes(category)
-      ).length;
-    }
-    return counts;
-  }, []);
+  useEffect(() => {
+    if (!path) return;
+    if (legacy || data?.content?.length) applyPageHead(path, getBlogPageSeo(path, data));
+    else if (current) applyPageHead(path, undefined, true);
+  }, [current, data, legacy, path]);
 
+  const categoryCounts = useMemo(() => countBlogCategories(posts), [posts]);
   const relatedPosts = useMemo(() => {
     if (!post) return [];
-    const sameCategory = BLOG_POSTS.filter(
+    const sameCategory = posts.filter(
       (item) =>
         item.slug !== post.slug &&
         item.categories.some((category) => post.categories.includes(category))
     );
-    const fallback = BLOG_POSTS.filter(
+    const fallback = posts.filter(
       (item) => item.slug !== post.slug && !sameCategory.includes(item)
     );
     return [...sameCategory, ...fallback].slice(0, 2);
-  }, [post]);
+  }, [post, posts]);
 
   const handleCategoryRedirect = (category) => {
     if (category === 'All Articles') {
@@ -56,10 +71,15 @@ export default function BlogDetailPage() {
     }
   };
 
+  const loading = <p role="status" className="px-5 py-8 text-sm">Loading article…</p>;
+  const marker = auditPreview && current && <span hidden data-power-seo-page={post ? 'ready' : 'unavailable'} />;
+
+  if (path && !current && !post) return loading;
   if (!post) {
+    const unavailable = current?.status && current.status !== 404;
     return (
       <div className="mx-auto max-w-3xl px-4 py-20 text-center">
-        <h1 className="text-2xl font-extrabold text-slate-900">Article Not Found</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900">{unavailable ? 'Article temporarily unavailable' : 'Article Not Found'}</h1>
         <p className="mt-2 text-sm text-slate-600">
           The blog guide you requested could not be found or may have moved.
         </p>
@@ -70,6 +90,7 @@ export default function BlogDetailPage() {
           <ArrowLeft className="h-4 w-4" />
           Back to NinetyPTE Blogs
         </Link>
+        {marker}
       </div>
     );
   }
@@ -125,10 +146,10 @@ export default function BlogDetailPage() {
                   <Calendar className="h-3.5 w-3.5 text-slate-400" />
                   {post.date}
                 </span>
-                <span className="inline-flex items-center gap-1.5">
+                {post.readTime && <span className="inline-flex items-center gap-1.5">
                   <Clock className="h-3.5 w-3.5 text-slate-400" />
                   {post.readTime}
-                </span>
+                </span>}
               </div>
             </header>
 
@@ -137,12 +158,17 @@ export default function BlogDetailPage() {
             </div>
 
             {/* Lead Summary */}
-            <p className="mt-7 rounded-xl border-l-4 border-[#00a8bd] bg-slate-50 px-5 py-4 text-sm font-medium leading-relaxed text-slate-700 sm:text-base">
+            {post.excerpt && <p className="mt-7 rounded-xl border-l-4 border-[#00a8bd] bg-slate-50 px-5 py-4 text-sm font-medium leading-relaxed text-slate-700 sm:text-base">
               {post.excerpt}
-            </p>
+            </p>}
 
             {/* Body Sections */}
-            <div className="mt-8 space-y-7">
+            {data?.content?.length ? (
+              <Suspense fallback={loading}>
+                <PuckPageContent data={data} />
+                {marker}
+              </Suspense>
+            ) : <div className="mt-8 space-y-7">
               {post.sections.map((section) => (
                 <section key={section.heading} className="space-y-2.5">
                   <h2 className="text-lg font-extrabold text-slate-900 sm:text-xl">
@@ -160,7 +186,8 @@ export default function BlogDetailPage() {
                   )}
                 </section>
               ))}
-            </div>
+              {marker}
+            </div>}
 
             {/* Practice Callout Banner */}
             <div className="mt-10 flex flex-col justify-between gap-4 rounded-xl border border-[#bde8f2] bg-gradient-to-r from-[#effaff] to-[#e0f5fb] p-6 sm:flex-row sm:items-center">

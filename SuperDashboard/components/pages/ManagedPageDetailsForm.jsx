@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX, LANDING_SLUG_MAX_LENGTH, LANDING_SLUG_PATTERN } from '../../../backend/shared/cmsPages.js';
+import { BLOG_PAGE_PREFIX, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX, LANDING_SLUG_MAX_LENGTH, LANDING_SLUG_PATTERN } from '../../../backend/shared/cmsPages.js';
 import { SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
-import { createLandingPage, updateLandingPage } from '../../plugins/puck/puckPageApi';
+import { createPuckPage, updateLandingPage } from '../../plugins/puck/puckPageApi';
 
 const INPUT = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:bg-zinc-950';
 
@@ -10,9 +10,11 @@ function suggestSlug(title) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, LANDING_SLUG_MAX_LENGTH).replace(/-+$/, '');
 }
 
-export default function LandingPageDetailsForm({ page, onSave, onCancel }) {
+export default function ManagedPageDetailsForm({ kind = 'landing', page, onSave, onCancel }) {
+  const blog = kind === 'blog';
+  const prefix = blog ? BLOG_PAGE_PREFIX : LANDING_PAGE_PREFIX;
   const [pageTitle, setPageTitle] = useState(page?.pageTitle ?? '');
-  const [slug, setSlug] = useState(page?.path.slice(LANDING_PAGE_PREFIX.length) ?? '');
+  const [slug, setSlug] = useState(page?.path.slice(prefix.length) ?? '');
   const [manualSlug, setManualSlug] = useState(Boolean(page));
   const [seoTitle, setSeoTitle] = useState(page?.seoTitle ?? '');
   const [metaDescription, setMetaDescription] = useState(page?.metaDescription ?? '');
@@ -26,7 +28,7 @@ export default function LandingPageDetailsForm({ page, onSave, onCancel }) {
     setError('');
     try {
       const details = { pageTitle, slug, seoTitle, metaDescription };
-      const saved = await (page ? updateLandingPage(page.path, details, page.revision) : createLandingPage(details));
+      const saved = await (page ? updateLandingPage(page.path, details, page.revision) : createPuckPage({ ...details, kind }));
       onSave(saved);
     } catch (failure) {
       setError(failure.message || 'The page could not be saved.');
@@ -38,13 +40,13 @@ export default function LandingPageDetailsForm({ page, onSave, onCancel }) {
   return (
     <form aria-labelledby="page-details-heading" onSubmit={save} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
       <div>
-        <h2 id="page-details-heading" className="text-base font-bold">{page ? 'Page settings' : 'New public page'}</h2>
+        <h2 id="page-details-heading" className="text-base font-bold">{page ? 'Page settings' : blog ? 'New blog post' : 'New public page'}</h2>
         {!page && <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">Create a draft, then build and publish it in Puck.</p>}
       </div>
       <fieldset disabled={busy} className="min-w-0 space-y-4 disabled:opacity-70">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="min-w-0 space-y-1 text-sm font-semibold">
-            <span className="block">Page name</span>
+            <span className="block">{blog ? 'Post title' : 'Page name'}</span>
             <input required maxLength={LANDING_NAME_MAX_LENGTH} value={pageTitle} placeholder="PTE preparation guide" className={INPUT}
               onChange={(event) => {
                 setPageTitle(event.target.value);
@@ -53,9 +55,9 @@ export default function LandingPageDetailsForm({ page, onSave, onCancel }) {
             />
           </label>
           <label className="min-w-0 space-y-1 text-sm font-semibold">
-            <span className="block">Page URL</span>
+            <span className="block">{blog ? 'Post URL' : 'Page URL'}</span>
             <span className="flex items-center rounded-lg border border-slate-300 focus-within:ring-2 focus-within:ring-cyan-500 dark:border-zinc-700">
-              <span className="shrink-0 pl-3 font-mono text-xs text-slate-500 dark:text-zinc-400">{LANDING_PAGE_PREFIX}</span>
+              <span className="shrink-0 pl-3 font-mono text-xs text-slate-500 dark:text-zinc-400">{prefix}</span>
               <input required pattern={LANDING_SLUG_PATTERN} maxLength={LANDING_SLUG_MAX_LENGTH} value={slug} placeholder="pte-prep-guide"
                 aria-describedby="page-url-help" className="min-w-0 flex-1 rounded-lg bg-transparent py-2 pr-3 pl-1 font-mono text-sm outline-none"
                 onChange={(event) => {

@@ -1,5 +1,3 @@
-import { BLOG_POSTS } from './publicBlogData.js';
-
 export const PUBLIC_PAGE_GROUPS = [
   {
     label: 'Main website',
@@ -98,7 +96,6 @@ const PUBLIC_PAGE_ALIASES = {
 };
 
 const publicPagePaths = new Map();
-const publicBlogPostPaths = new Set(BLOG_POSTS.map(({ slug }) => `/blog/${slug}`));
 for (const { pages } of PUBLIC_PAGE_GROUPS) {
   for (const [, path, corePath] of pages) {
     for (const canonicalPath of corePath ? [path, corePath] : [path]) {
@@ -114,10 +111,4 @@ export function getPublicPagePath(path) {
   if (typeof path !== 'string') return null;
   const normalized = path === '/' ? path : path.toLowerCase().replace(/\/+$/, '');
   return publicPagePaths.get(normalized) ?? null;
-}
-
-export function getPublicBlogPostPath(path) {
-  if (typeof path !== 'string') return null;
-  const normalized = path.replace(/\/+$/, '');
-  return publicBlogPostPaths.has(normalized) ? normalized : null;
 }

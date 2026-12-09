@@ -5,7 +5,7 @@ import { DASHBOARD_PAGE_GROUPS } from '../../../backend/shared/dashboardPages.js
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { PORTAL_TRACK_PARAM } from '../../../PTEDashboard/shared/portalContext';
 import { puckEditorSearch } from '../../plugins/puck/puckEditorRoute';
-import LandingPagesPanel from './LandingPagesPanel';
+import ManagedPagesPanel from './ManagedPagesPanel';
 
 const SCOPES = [
   { id: 'public', label: 'Public Website', href: '?view=pages', Icon: Globe },
@@ -89,7 +89,7 @@ export default function PagesPanel() {
 
       {isDashboard && <p className="text-sm text-slate-600 dark:text-zinc-400">Dashboard pages are view-only here.</p>}
 
-      {isLanding ? <LandingPagesPanel creating={searchParams.has('new')} /> : groups.length ? groups.map(({ label, pages }) => (
+      {isLanding ? <ManagedPagesPanel creating={searchParams.has('new')} /> : groups.length ? groups.map(({ label, pages }) => (
         <section key={label} aria-label={label} className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="border-b border-slate-100 px-4 py-3 text-sm font-bold dark:border-zinc-800 sm:px-5">{label}</h2>
           <ul className="grid gap-2 p-3 sm:grid-cols-2 sm:p-4">

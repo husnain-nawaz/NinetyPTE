@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ArrowUpRight, SearchCheck } from 'lucide-react';
-import { getLandingPagePath } from '../../../backend/shared/cmsPages.js';
+import { getBlogPagePath, getLandingPagePath } from '../../../backend/shared/cmsPages.js';
 import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import usePublishedPuckPages from '../puck/usePublishedPuckPages';
 import analyzePublicPage from './analyzePublicPage';
@@ -100,10 +100,11 @@ export default function PowerSeoPanel() {
   const [request, setRequest] = useState(null);
   const { pages, pending, error, refresh } = usePublishedPuckPages();
   const landingPages = pages.filter(({ path: pagePath }) => getLandingPagePath(pagePath));
+  const blogPages = pages.filter(({ path: pagePath }) => getBlogPagePath(pagePath));
 
   function runAudit(event) {
     event.preventDefault();
-    const pagePath = getPublicPagePath(path) ?? landingPages.find((page) => page.path === path)?.path;
+    const pagePath = getPublicPagePath(path) ?? pages.find((page) => page.path === path)?.path;
     if (pagePath) setRequest((previous) => ({ id: (previous?.id ?? 0) + 1, path: pagePath, keyphrase: keyphrase.trim() }));
   }
 
@@ -129,6 +130,11 @@ export default function PowerSeoPanel() {
                   {landingPages.map(({ path: pagePath, pageTitle }) => <option key={pagePath} value={pagePath}>{pageTitle || pagePath}</option>)}
                 </optgroup>
               )}
+              {blogPages.length > 0 && (
+                <optgroup label="Published blog posts">
+                  {blogPages.map(({ path: pagePath, pageTitle }) => <option key={pagePath} value={pagePath}>{pageTitle || pagePath}</option>)}
+                </optgroup>
+              )}
             </select>
           </label>
           <label className="min-w-0 text-sm font-semibold">
@@ -140,10 +146,10 @@ export default function PowerSeoPanel() {
             Run audit
           </button>
         </div>
-        {pending && <p role="status" className="text-xs">Loading published landing pages…</p>}
+        {pending && <p role="status" className="text-xs">Loading published pages…</p>}
         {!pending && error && (
           <p role="alert" className="text-xs">
-            Published landing pages could not be listed.{' '}
+            Published pages could not be listed.{' '}
             <button type="button" className="cursor-pointer font-semibold underline" onClick={refresh}>Retry</button>
           </p>
         )}

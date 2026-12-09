@@ -39,7 +39,11 @@ export function fetchPublishedPuckPages(signal, includeDrafts = false) {
   );
 }
 
-export function createLandingPage(details) {
+export function fetchPublishedBlogPages(signal) {
+  return requestCmsJson('/api/cms/puck-blog-posts', { signal }, 'Could not load blog posts.');
+}
+
+export function createPuckPage(details) {
   return requestCmsJson('/api/cms/puck-pages', {
     method: 'POST',
     credentials: 'include',

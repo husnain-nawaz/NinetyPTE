@@ -5,6 +5,10 @@
 export default function BlogCover({ post, size = 'card' }) {
   const isHero = size === 'hero';
 
+  if (post.coverUrl) {
+    return <img src={post.coverUrl} alt="" className={`w-full rounded-xl object-cover ${isHero ? 'aspect-[16/8.5] sm:aspect-[16/7.5]' : 'aspect-[16/10]'}`} />;
+  }
+
   return (
     <div
       className={`relative w-full overflow-hidden rounded-xl border border-slate-200/80 bg-gradient-to-br ${post.coverTheme.bg} ${
@@ -48,13 +52,13 @@ export default function BlogCover({ post, size = 'card' }) {
           >
             {post.bannerTitle}
           </span>
-          <span
+          {post.bannerYear && <span
             className={`inline-block rounded-md font-extrabold tracking-tight shadow-xs ${post.coverTheme.accentBadge} ${
               isHero ? 'px-3 py-1 text-lg sm:text-xl' : 'px-2 py-0.5 text-xs sm:text-sm'
             }`}
           >
             {post.bannerYear}
-          </span>
+          </span>}
         </div>
         <p
           className={`mt-1.5 font-semibold text-slate-600 leading-snug ${

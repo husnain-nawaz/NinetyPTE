@@ -82,7 +82,7 @@ import {
 } from '../../PTEDashboard';
 import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
 import { getPublicPagePath } from '../../backend/shared/publicPages.js';
-import { getLandingPagePath, getPublicWebsitePath } from '../../backend/shared/cmsPages.js';
+import { getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath } from '../../backend/shared/cmsPages.js';
 import { SEO_PREVIEW_PARAM } from '../../SuperDashboard/plugins/power-seo/auditPreview';
 import { applyPageHead } from '../../SuperDashboard/plugins/power-seo/applyPageHead';
 import PublishedPageSections from '../../SuperDashboard/plugins/puck/PublishedPageSections';
@@ -92,15 +92,16 @@ function AppContent() {
   const location = useLocation();
   const publicPagePath = getPublicPagePath(location.pathname);
   const landingPagePath = getLandingPagePath(location.pathname);
-  const seoPath = getPublicWebsitePath(location.pathname);
+  const managedPagePath = getManagedPuckPagePath(location.pathname);
+  const seoPath = getPublicCmsPagePath(location.pathname);
   useEffect(() => {
     if (document.head.dataset.pageSeoPath !== (seoPath || '')) {
-      applyPageHead(seoPath, undefined, Boolean(landingPagePath));
+      applyPageHead(seoPath, undefined, Boolean(managedPagePath));
     }
-  }, [landingPagePath, seoPath]);
+  }, [managedPagePath, seoPath]);
   const embedded = window.self !== window.top;
   const previewParams = new URLSearchParams(location.search);
-  const auditPreview = Boolean(publicPagePath || landingPagePath) && embedded && previewParams.has(SEO_PREVIEW_PARAM);
+  const auditPreview = Boolean(seoPath) && embedded && previewParams.has(SEO_PREVIEW_PARAM);
   const basePagePreview = Boolean(publicPagePath) && embedded && previewParams.has(PUCK_BASE_PREVIEW_PARAM);
   const isAuthPage = isAuthRoutePath(location.pathname);
   const isLegalPage = [
@@ -244,11 +245,8 @@ function AppContent() {
           <Route path="/pte-core-listening-practice" element={<PTECoreListeningPracticePage />} />
           <Route path="/blog" element={<BlogPage />} />
           <Route path="/blogs" element={<Navigate to="/blog" replace />} />
-          <Route path="/blog/:slug" element={<BlogDetailPage />} />
+          <Route path="/blog/:slug" element={<BlogDetailPage auditPreview={auditPreview} />} />
           <Route path="/pte-core-listening-practice" element={<PTECoreListeningPracticePage />} />
-          <Route path="/blog" element={<BlogPage />} />
-          <Route path="/blogs" element={<Navigate to="/blog" replace />} />
-          <Route path="/blog/:slug" element={<BlogDetailPage />} />
           <Route path="/best-pte-practice-preparation-material" element={<PTEMaterialPage />} />
           <Route path="/pte-preparation-material" element={<PTEMaterialPage />} />
           <Route path="/pte-practice-material" element={<PTEMaterialPage />} />

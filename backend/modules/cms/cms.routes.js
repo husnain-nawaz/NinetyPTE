@@ -1,15 +1,17 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { getLandingPagePath, getPublicCmsPagePath, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX } from '../../shared/cmsPages.js';
+import { getLegacyBlogPost } from '../../shared/blogPages.js';
+import { BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX } from '../../shared/cmsPages.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
 import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
-  createLandingPage,
+  createManagedPuckPage,
   deletePuckPage,
   ensureCmsTables,
   getPuckPage,
   listBlogPosts,
+  listPublishedBlogPages,
   listPuckPages,
   listStrategyVideos,
   listStudyTools,
@@ -20,12 +22,12 @@ import {
 
 const cmsRouter = Router();
 
-function landingDetails(input) {
+function pageDetails(input, prefix = LANDING_PAGE_PREFIX) {
   const slug = typeof input?.slug === 'string' ? input.slug.trim().toLowerCase() : '';
   const pageTitle = typeof input?.pageTitle === 'string' ? input.pageTitle.trim() : '';
-  const path = getLandingPagePath(`${LANDING_PAGE_PREFIX}${slug}`);
+  const path = getManagedPuckPagePath(`${prefix}${slug}`);
   const seo = normalizePageSeo({ title: input?.seoTitle, description: input?.metaDescription });
-  if (!path || path !== `${LANDING_PAGE_PREFIX}${slug}` || !pageTitle || pageTitle.length > LANDING_NAME_MAX_LENGTH || !seo) return null;
+  if (!path || path !== `${prefix}${slug}` || !pageTitle || pageTitle.length > LANDING_NAME_MAX_LENGTH || !seo) return null;
   return { path, pageTitle, seoTitle: seo.title || '', metaDescription: seo.description || '' };
 }
 
@@ -41,9 +43,9 @@ cmsRouter.get('/puck-page', requirePublicPuckPage, (req, res, next) => (
   req.query.editor === '1' ? requireSuperAdmin(req, res, next) : next()
 ), asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
-  const data = await getPuckPage(path);
   const editor = req.query.editor === '1';
-  if (getLandingPagePath(path) && (!data || (!editor && !data.content?.length))) {
+  const data = await getPuckPage(path, { editor });
+  if (getManagedPuckPagePath(path) && !getLegacyBlogPost(path) && (!data || (!editor && !data.content?.length))) {
     return sendError(res, 'Page not found.', 404);
   }
   if (!data || editor) return sendSuccess(res, data);
@@ -64,16 +66,21 @@ cmsRouter.get('/puck-pages', requireSuperAdmin, asyncHandler(async (req, res) =>
   return sendSuccess(res, await listPuckPages({ includeDrafts: req.query.drafts === '1' }));
 }));
 
+cmsRouter.get('/puck-blog-posts', asyncHandler(async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return sendSuccess(res, await listPublishedBlogPages());
+}));
+
 cmsRouter.post('/puck-pages', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const details = landingDetails(req.body);
+  const details = pageDetails(req.body, req.body?.kind === 'blog' ? BLOG_PAGE_PREFIX : LANDING_PAGE_PREFIX);
   if (!details) return sendError(res, 'Check the page name, URL, and SEO fields.');
-  return sendSuccess(res, await createLandingPage(details), 'Public page draft created.', 201);
+  return sendSuccess(res, await createManagedPuckPage(details), 'Public page draft created.', 201);
 }));
 
 cmsRouter.patch('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
   if (!getLandingPagePath(path)) return sendError(res, 'Page settings are available for custom public pages only.', 404);
-  const details = landingDetails(req.body);
+  const details = pageDetails(req.body);
   if (!details) return sendError(res, 'Check the page name, URL, and SEO fields.');
   return sendSuccess(res, await updateLandingPage(path, details, req.body.revision), 'Page settings saved.');
 }));
@@ -84,9 +91,11 @@ cmsRouter.put('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandl
   if (!data) {
     return sendError(res, 'Check the block fields and use site paths or HTTPS links. Pages support up to 120 blocks.');
   }
-  if (getLandingPagePath(path) && !data.content.length) {
-    return sendError(res, 'Add at least one block before publishing a landing page.');
+  const blog = getBlogPagePath(path);
+  if (getManagedPuckPagePath(path) && !data.content.length) {
+    return sendError(res, `Add at least one block before publishing a ${blog ? 'blog post' : 'landing page'}.`);
   }
+  if (blog && !data.root.props.pageTitle.trim()) return sendError(res, 'Enter a blog post title.');
 
   const saved = await publishPuckPage(path, data, req.body.revision);
   return sendSuccess(res, saved, 'Page sections published.');

@@ -4,7 +4,7 @@ import { ArrowUpRight, Eye, History, Layers, Menu, Moon, Pencil, SearchCheck, Su
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
 import './puckEditorTheme.css';
-import { getLandingPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
+import { getBlogPagePath, getLandingPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
 import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
@@ -12,7 +12,7 @@ import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
 import BuiltInPagePreview from './BuiltInPagePreview';
-import { puckConfig } from './puckConfig';
+import { blogPuckConfig, puckConfig } from './puckConfig';
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from './puckDraftStorage';
 import { puckEditorSearch } from './puckEditorRoute';
 import { headingAnalyzerPlugin, jsonToolsPlugin, templatesPlugin } from './puckPlugins';
@@ -39,7 +39,7 @@ function findPageTitle(path, groups) {
   return path;
 }
 
-function EditorHeaderActions({ children, onRequestClear, hasContent, busy }) {
+function EditorHeaderActions({ children, onRequestClear, hasContent, canClear, busy }) {
   const { appState, dispatch } = usePuck();
   const isPreview = appState.ui.previewMode === 'interactive';
   const hasSeo = Object.values(appState.data.root?.props?.seo || {}).some(Boolean);
@@ -59,7 +59,7 @@ function EditorHeaderActions({ children, onRequestClear, hasContent, busy }) {
         {isPreview ? <Pencil className="size-3.5" /> : <Eye className="size-3.5" />}
         <span>{isPreview ? 'Edit' : 'Preview'}</span>
       </button>
-      {(hasContent || hasSeo) && (
+      {canClear && (hasContent || hasSeo) && (
         <button
           type="button"
           onClick={onRequestClear}
@@ -99,27 +99,29 @@ function PageEditor({
   const publishing = useRef(false);
   const loadedSnapshotRef = useRef('');
   const latestDataRef = useRef(EMPTY_PAGE);
-  const landingRevision = useRef(null);
+  const pageRevision = useRef(null);
   const standalone = Boolean(getLandingPagePath(path));
+  const blog = Boolean(getBlogPagePath(path));
+  const managed = standalone || blog;
   const plugins = useMemo(() => [...PUCK_PLUGINS, {
     name: 'seo',
     label: 'SEO',
     icon: <SearchCheck className="size-4" />,
     render: () => (
       <Suspense fallback={<p role="status" className="p-3 text-sm">Loading SEO…</p>}>
-        <PuckSeoPanel path={path} standalone={standalone} />
+        <PuckSeoPanel path={path} standalone={managed} />
       </Suspense>
     ),
-  }], [path, standalone]);
-  const selectedTitle = (standalone && page.data?.root?.props?.pageTitle) || findPageTitle(path, groups);
+  }], [path, managed]);
+  const selectedTitle = (managed && page.data?.root?.props?.pageTitle) || findPageTitle(path, groups);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchPuckPage(path, { signal: controller.signal, editor: true })
       .then((data) => {
         if (controller.signal.aborted) return;
-        const { revision, ...resolved } = data ?? EMPTY_PAGE;
-        landingRevision.current = standalone ? revision || LEGACY_PUCK_REVISION : null;
+        const { revision, publishedAt: _publishedAt, ...resolved } = data ?? EMPTY_PAGE;
+        pageRevision.current = managed ? revision || LEGACY_PUCK_REVISION : null;
         const snapshot = JSON.stringify(resolved);
         loadedSnapshotRef.current = snapshot;
         latestDataRef.current = resolved;
@@ -135,10 +137,10 @@ function PageEditor({
         }
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setPage({ error: error.message, missing: standalone && error.status === 404 });
+        if (!controller.signal.aborted) setPage({ error: error.message, missing: managed && error.status === 404 });
       });
     return () => controller.abort();
-  }, [attempt, path, standalone]);
+  }, [attempt, path, managed]);
 
   const handleEditorChange = useCallback(
     (nextData) => {
@@ -177,8 +179,8 @@ function PageEditor({
     publishing.current = true;
     setStatus({ pending: true, message: 'Publishing page…' });
     try {
-      const published = await publishPuckPage(path, data, landingRevision.current);
-      if (standalone) landingRevision.current = published.revision;
+      const published = await publishPuckPage(path, data, pageRevision.current);
+      if (managed) pageRevision.current = published.revision;
       loadedSnapshotRef.current = JSON.stringify(data);
       const newerDraft = latestDataRef.current !== startDraft && JSON.stringify(latestDataRef.current) !== loadedSnapshotRef.current;
       if (!newerDraft) clearLocalDraft(path);
@@ -201,7 +203,7 @@ function PageEditor({
   async function handleConfirmClearPage() {
     setClearing(true);
     try {
-      await deletePuckPageSections(path, landingRevision.current);
+      await deletePuckPageSections(path, pageRevision.current);
       clearLocalDraft(path);
       loadedSnapshotRef.current = JSON.stringify(EMPTY_PAGE);
       latestDataRef.current = EMPTY_PAGE;
@@ -246,13 +248,14 @@ function PageEditor({
         <EditorHeaderActions
           onRequestClear={() => setClearModalOpen(true)}
           hasContent={blockCount > 0 || Object.hasOwn(publishedCounts, path)}
+          canClear={!blog}
           busy={status.pending || clearing}
         >
           {children}
         </EditorHeaderActions>
       ),
     }),
-    [blockCount, clearing, path, publishedCounts, renderCanvas, status.pending]
+    [blockCount, blog, clearing, path, publishedCounts, renderCanvas, status.pending]
   );
 
   const totalPublishedPages = Object.keys(publishedCounts).length;
@@ -362,7 +365,7 @@ function PageEditor({
         <div role="alert" className="flex flex-wrap items-center gap-3 p-3 text-sm">
           {page.error}
           {page.missing ? (
-            <Link to="?view=pages&scope=landing" className="font-semibold underline">Open public pages</Link>
+            <Link to={blog ? '?view=blog' : '?view=pages&scope=landing'} className="font-semibold underline">{blog ? 'Open Blog' : 'Open public pages'}</Link>
           ) : (
             <button
               type="button"
@@ -382,7 +385,7 @@ function PageEditor({
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--puck-color-surface)] text-[color:var(--puck-color-text)]">
           <Puck
             key={`${path}:${editorRevision}`}
-            config={puckConfig}
+            config={blog ? blogPuckConfig : puckConfig}
             data={page.data}
             plugins={plugins}
             permissions={PUCK_PERMISSIONS}
@@ -420,7 +423,14 @@ export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
   const landingPages = pages.filter(({ path: pagePath }) => getLandingPagePath(pagePath))
     .map(({ path: pagePath, pageTitle }) => [pageTitle || pagePath, pagePath]);
   if (getLandingPagePath(path) && !landingPages.some(([, pagePath]) => pagePath === path)) landingPages.push([path, path]);
-  const groups = landingPages.length ? [...PUBLIC_PAGE_GROUPS, { label: 'Landing pages', pages: landingPages }] : PUBLIC_PAGE_GROUPS;
+  const blogPages = pages.filter(({ path: pagePath }) => getBlogPagePath(pagePath))
+    .map(({ path: pagePath, pageTitle }) => [pageTitle || pagePath, pagePath]);
+  if (getBlogPagePath(path) && !blogPages.some(([, pagePath]) => pagePath === path)) blogPages.push([path, path]);
+  const groups = [
+    ...PUBLIC_PAGE_GROUPS,
+    ...(landingPages.length ? [{ label: 'Landing pages', pages: landingPages }] : []),
+    ...(blogPages.length ? [{ label: 'Blog posts', pages: blogPages }] : []),
+  ];
 
   return (
     <section aria-labelledby="puck-editor-heading" className="puck-editor flex min-h-0 min-w-0 flex-1 flex-col">

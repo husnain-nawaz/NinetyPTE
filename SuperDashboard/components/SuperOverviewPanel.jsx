@@ -1,4 +1,4 @@
-import { BookOpen, Cpu, Headphones, Megaphone, Mic, Palette, PenTool, PlusCircle } from 'lucide-react';
+import { BookOpen, Cpu, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
 import { usePromotions } from '../../frontend/src/promotions';
 import { useTheme } from '../../frontend/src/theme';
 import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
@@ -10,7 +10,10 @@ const ICONS = {
   reading: BookOpen,
   listening: Headphones,
 };
-const PLUGIN_SHORTCUTS = ['charts', 'power-seo'];
+const SHORTCUTS = [
+  { id: 'blog', label: 'Blog', Icon: Newspaper },
+  ...['charts', 'power-seo'].map((id) => ({ id, ...DASHBOARD_PLUGINS[id] })),
+];
 
 /**
  * Super Admin overview showing question bank totals per skill & track and shortcuts into tasks.
@@ -21,7 +24,7 @@ export default function SuperOverviewPanel({
   aiStatus,
   onSelectTask,
   onSelectAiScoring,
-  onSelectPlugin,
+  onSelectView,
   onSelectPromotions,
   onSelectTheme,
 }) {
@@ -51,20 +54,17 @@ export default function SuperOverviewPanel({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {PLUGIN_SHORTCUTS.map((id) => {
-            const { Icon, label } = DASHBOARD_PLUGINS[id];
-            return (
+          {SHORTCUTS.map(({ id, Icon, label }) => (
               <button
                 key={id}
                 type="button"
-                onClick={() => onSelectPlugin(id)}
+                onClick={() => onSelectView(id)}
                 className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition hover:border-cyan-500 hover:text-cyan-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-cyan-400 dark:hover:text-cyan-300"
               >
                 <Icon aria-hidden="true" className="size-4" />
                 {label}
               </button>
-            );
-          })}
+          ))}
         </div>
       </div>
 
