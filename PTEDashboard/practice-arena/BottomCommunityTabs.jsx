@@ -111,7 +111,7 @@ function ScoreFilters({ tierFilter, sort, onTier, onSort, showTiers = true }) {
 
 const rowLayout = 'flex flex-wrap items-center gap-x-3 gap-y-2 md:grid md:grid-cols-[32%_auto_1fr]';
 const scoreCard = 'rounded-[10px] border border-[#58cdd0] bg-white px-3 py-2.5';
-const panel = 'rounded-xl bg-[#f6fcfc] px-3 py-5 sm:px-5 sm:py-6 space-y-5';
+const panel = 'rounded-xl bg-[#f6fcfc] px-3 py-5 sm:px-5 sm:py-6 space-y-5 dark:bg-[var(--theme-dark-muted)]';
 const moreButton = 'block mx-auto rounded-full bg-[#58cacc] hover:bg-[#39b9bc] px-9 py-2 text-base font-semibold text-white cursor-pointer';
 
 function ScoreIdentity({ name, timestamp, avatar }) {
