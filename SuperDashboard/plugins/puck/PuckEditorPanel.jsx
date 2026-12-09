@@ -10,7 +10,6 @@ import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
 import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
-import { LoadingNumber, PageContentSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import ScrollRestoration from '../../../frontend/src/components/common/ScrollRestoration';
 import { notify } from '../../../frontend/src/notifications';
 import BuiltInPagePreview from './BuiltInPagePreview';
@@ -82,7 +81,6 @@ function PageEditor({
   path,
   groups,
   publishedCounts,
-  publishedListLoading,
   onRefreshPublishedList,
   onSelectPage,
   onRemoveLandingPage,
@@ -309,11 +307,9 @@ function PageEditor({
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
             <Layers className="size-3.5 text-cyan-700 dark:text-cyan-400" />
-            <span>
-              <LoadingNumber loading={!page.data && !page.error} value={page.data ? blockCount : null} /> {blockCount === 1 ? 'block' : 'blocks'}
-            </span>
-            {(publishedListLoading || totalPublishedPages > 0) && (
-              <span className="opacity-65">· <LoadingNumber loading={publishedListLoading} value={totalPublishedPages} /> live pages</span>
+            <span>{page.data ? blockCount : '—'} {page.data && blockCount === 1 ? 'block' : 'blocks'}</span>
+            {totalPublishedPages > 0 && (
+              <span className="opacity-65">· {totalPublishedPages} {totalPublishedPages === 1 ? 'live page' : 'live pages'}</span>
             )}
           </span>
 
@@ -389,8 +385,8 @@ function PageEditor({
         </div>
       )}
       {!page.error && !page.data && (
-        <div className="min-h-0 flex-1 overflow-hidden bg-[var(--puck-color-surface-muted)] p-4 sm:p-8">
-          <PageContentSkeleton label="Loading Puck editor" className="rounded-xl bg-[var(--puck-color-surface)]" />
+        <div className="grid min-h-0 flex-1 place-items-center bg-[var(--puck-color-surface-muted)] p-4 sm:p-8">
+          <p role="status" className="text-sm font-medium">Loading page…</p>
         </div>
       )}
       {page.data && (
@@ -429,7 +425,7 @@ function PageEditor({
 export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const path = getPublicCmsPagePath(searchParams.get('page') ?? '/');
-  const { pages, pending, refresh } = usePublishedPuckPages({ includeDrafts: true });
+  const { pages, refresh } = usePublishedPuckPages({ includeDrafts: true });
   const publishedCounts = Object.fromEntries(pages.filter(({ status }) => status !== 'draft')
     .map(({ path: pagePath, blockCount }) => [pagePath, blockCount]));
   const landingPages = pages.filter(({ path: pagePath }) => getLandingPagePath(pagePath))
@@ -453,7 +449,6 @@ export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
           path={path}
           groups={groups}
           publishedCounts={publishedCounts}
-          publishedListLoading={pending && !pages.length}
           onRefreshPublishedList={refresh}
           onSelectPage={(pagePath) => setSearchParams(puckEditorSearch(pagePath))}
           onRemoveLandingPage={() => setSearchParams({ view: 'pages', scope: 'landing' })}

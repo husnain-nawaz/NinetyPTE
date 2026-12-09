@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AudioLines, Film, FolderOpen, Image, LayoutGrid, SlidersHorizontal, Upload } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileExplorer from './FileExplorer';
 import FileManagerDialog from './FileManagerDialog';
 import { FilePreview } from './FileDetails';
@@ -64,8 +63,7 @@ export default function FileManagerPanel({ darkMode, advanced }) {
             <div className="min-w-0">
               <h1 id="file-manager-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">{advanced ? 'Advanced File Manager' : 'File Manager'}</h1>
               <p className="mt-1 text-sm text-teal-50/85">
-                <LoadingNumber loading={loading && !files} value={files?.length} /> {files?.length === 1 ? 'file' : 'files'} ·{' '}
-                <LoadingNumber loading={loading && !files} value={files ? formatMediaSize(totalSize) : null} className="w-[6ch]" />
+                {files ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${formatMediaSize(totalSize)}` : loading ? 'Loading files…' : 'Files unavailable'}
               </p>
             </div>
           </div>
@@ -102,7 +100,7 @@ export default function FileManagerPanel({ darkMode, advanced }) {
             <span className="min-w-0">
               <span className="block truncate text-sm font-bold">{label}</span>
               <span className="block truncate text-xs text-slate-500 dark:text-zinc-400">
-                <LoadingNumber loading={loading && !files} value={files ? counts[id] : null} /> {counts[id] === 1 ? 'file' : 'files'}
+                {files ? counts[id] : '—'} {counts[id] === 1 ? 'file' : 'files'}
               </span>
             </span>
           </button>

@@ -120,7 +120,9 @@ export default function ScrollRestoration({ targetDocument = document, scope = '
   if (!canRestore) return null;
   return createPortal(
     <div className="scroll-restoration-placeholder">
-      <PageContentSkeleton label="Restoring page position" />
+      {scope === 'puck-canvas' ? (
+        <p role="status" className="p-6 text-sm">Restoring page position…</p>
+      ) : <PageContentSkeleton label="Restoring page position" />}
     </div>,
     targetDocument.body,
   );

@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
-import { ChevronDown, ChevronRight, Edit3, LoaderCircle, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Edit3, RefreshCw, Search, Trash2 } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
-import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { LoadingNumber, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { findPracticeTaskMeta, PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../data/practiceTasksMeta';
 
 const FILTERS = [
@@ -13,7 +13,9 @@ const cardClass = 'overflow-hidden rounded-2xl border border-slate-200 bg-white 
 const controlClass = 'block w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-cyan-500 dark:border-zinc-700 dark:bg-[#0d0f12]';
 const actionClass = 'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700';
 const columnClass = 'px-3 py-3 align-top sm:px-4';
+const loadingCellClass = 'h-14 px-3 sm:px-4';
 const badgeClass = 'inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold';
+const QUESTION_ROW_PLACEHOLDERS = ['h-5 w-4/5', 'h-4 w-4/5', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-6 w-4/5'];
 
 function QuestionDetails({ item, editorMode, colSpan, agentLabel }) {
   const prompt = ['blanks-dropdown', 'blanks-dragdrop'].includes(editorMode)
@@ -105,18 +107,21 @@ export default function SavedQuestionsTable({
         )}
         {error && <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-300">{error}</p>}
       </div>
+      {(loading || loadingMore) && (
+        <p role="status" className="sr-only">{loadingMore ? 'Loading more questions' : 'Loading questions'}</p>
+      )}
       <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Saved questions table">
         <table className="w-full min-w-[780px] text-left text-xs">
           <thead className="bg-slate-50 text-[10px] font-extrabold uppercase tracking-wide text-slate-600 dark:bg-[#0d0f12] dark:text-zinc-400">
             <tr>{['Question', 'Task', 'Tracks', 'Difficulty', 'Status', 'Prediction', 'Actions'].map((label) => <th key={label} scope="col" className={columnClass}>{label}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
-            {loading || !items?.length ? (
+            {loading ? (
+              <TableRowsSkeleton cells={QUESTION_ROW_PLACEHOLDERS} cellClassName={loadingCellClass} />
+            ) : !items?.length ? (
               <tr>
                 <td colSpan={colSpan} className="px-4 py-10 text-center text-slate-500 dark:text-zinc-400">
-                  {loading ? (
-                    <span role="status" className="inline-flex items-center gap-2"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> Loading questions…</span>
-                  ) : error ? 'Questions unavailable.' : 'No questions match this view.'}
+                  {error ? 'Questions unavailable.' : 'No questions match this view.'}
                 </td>
               </tr>
             ) : items.map((item) => {
@@ -170,6 +175,7 @@ export default function SavedQuestionsTable({
                 </Fragment>
               );
             })}
+            {loadingMore && <TableRowsSkeleton cells={QUESTION_ROW_PLACEHOLDERS} cellClassName={loadingCellClass} count={3} />}
           </tbody>
         </table>
       </div>

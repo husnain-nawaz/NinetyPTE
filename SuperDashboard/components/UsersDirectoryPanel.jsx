@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  LoaderCircle,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -13,10 +12,11 @@ import {
   Users,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
-import { ChartSkeleton, LoadingNumber, LoadingSkeleton, Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
+import { ChartSkeleton, LoadingNumber, LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 
 const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
 const DIRECTORY_VIEW_STATE = 'ninetypteUsersDirectory';
+const USER_ROW_PLACEHOLDERS = ['h-7 w-4/5', 'h-4 w-4/5', 'h-4 w-3/4', 'h-5 w-4/5 rounded-full', 'h-5 w-3/4 rounded-full', 'h-4 w-3/4', 'h-4 w-2/3'];
 
 const DEFAULT_FILTERS = {
   search: '',
@@ -211,7 +211,7 @@ export default function UsersDirectoryPanel({ darkMode }) {
               : 'border-slate-300 bg-white text-slate-700 hover:border-cyan-500'
           }`}
         >
-          <RefreshCw className={`size-3.5 ${loading ? 'animate-spin text-cyan-500' : ''}`} />
+          <RefreshCw aria-hidden="true" className="size-3.5" />
           <span>Refresh</span>
         </button>
       </div>
@@ -343,7 +343,8 @@ export default function UsersDirectoryPanel({ darkMode }) {
       {/* Users Table */}
       <div className={`${cardClass} overflow-hidden shadow-xs`}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] text-left border-collapse">
+          {loading && <p role="status" aria-label="Loading users" className="sr-only">Loading users</p>}
+          <table aria-busy={loading} className="w-full min-w-[780px] text-left border-collapse">
             <thead>
               <tr
                 className={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
@@ -362,18 +363,12 @@ export default function UsersDirectoryPanel({ darkMode }) {
               </tr>
             </thead>
             <tbody className={`divide-y text-xs ${darkMode ? 'divide-zinc-800' : 'divide-slate-200'}`}>
-              {loading && !items.length ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-2">
-                    <LoadingSkeleton label="Loading users" className="divide-y divide-slate-100 dark:divide-zinc-800">
-                      {Array.from({ length: Math.min(filters.pageSize, 10) }, (_, index) => (
-                        <div key={index} className="grid grid-cols-7 items-center gap-3 py-3">
-                          {Array.from({ length: 7 }, (_, column) => <Shimmer key={column} className="h-4 w-4/5" />)}
-                        </div>
-                      ))}
-                    </LoadingSkeleton>
-                  </td>
-                </tr>
+              {loading ? (
+                <TableRowsSkeleton
+                  cells={USER_ROW_PLACEHOLDERS}
+                  count={Math.min(filters.pageSize, items.length || 10)}
+                  cellClassName="h-14 px-4 py-3"
+                />
               ) : !items.length ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-slate-500 dark:text-zinc-400 font-medium">
@@ -490,10 +485,9 @@ export default function UsersDirectoryPanel({ darkMode }) {
               </select>
             </label>
             <p role="status" className="inline-flex items-center gap-1.5 tabular-nums text-slate-500 dark:text-zinc-400">
-              {loading && !initialLoading && <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin text-cyan-500" />}
               <span>
-                {initialLoading ? <>Showing <LoadingNumber loading className="w-[9ch]" /> users</> : loading
-                  ? 'Updating users…'
+                {loading
+                  ? <>Showing <LoadingNumber loading className="w-[9ch]" /> users</>
                   : error
                     ? 'Results unavailable'
                     : total

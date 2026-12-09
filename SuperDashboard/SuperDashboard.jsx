@@ -358,7 +358,9 @@ export default function SuperDashboard() {
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 
             {PluginPanel && (
-              <Suspense fallback={<PageContentSkeleton label={`Loading ${plugin.label}`} />}>
+              <Suspense fallback={editorActive || activeView === 'file-manager' ? (
+                <p role="status" className="p-5 text-sm">Loading {plugin.label}…</p>
+              ) : <PageContentSkeleton label={`Loading ${plugin.label}`} />}>
                 <PluginPanel key={activeView === 'file-manager' && advancedFiles ? 'advanced-files' : activeView} {...pluginProps[activeView]} />
               </Suspense>
             )}

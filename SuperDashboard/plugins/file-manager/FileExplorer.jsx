@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FolderOpen, Grid2X2, List, LoaderCircle, RefreshCw, Search, X } from 'lucide-react';
+import { FolderOpen, Grid2X2, List, RefreshCw, Search, X } from 'lucide-react';
 import { Filemanager, Willow, WillowDark, getMenuOptions } from '@svar-ui/react-filemanager';
 import '@svar-ui/react-filemanager/all.css';
-import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileDetails from './FileDetails';
 import { downloadMedia, questionUsageStatus } from './fileManagerMedia';
 import './fileExplorer.css';
@@ -31,6 +31,40 @@ function fileMenuOptions(mode) {
 
 function imagePreview(file) {
   return file.purpose === 'image' ? file.url : null;
+}
+
+function FileResourcesSkeleton({ mode }) {
+  if (mode === 'table') {
+    return (
+      <LoadingSkeleton label="Loading media" className="h-[17rem] overflow-hidden">
+        <table className="w-full table-fixed text-left" aria-hidden="true">
+          <thead className="border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+            <tr>
+              <th className="w-3/5 px-4 py-3"><Shimmer className="h-3 w-14" /></th>
+              <th className="px-4 py-3"><Shimmer className="h-3 w-8" /></th>
+              <th className="px-4 py-3"><Shimmer className="h-3 w-12" /></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
+            <TableRowsSkeleton cells={['h-4 w-3/4', 'h-3 w-1/2', 'h-3 w-2/3']} cellClassName="h-[42px] px-4" />
+          </tbody>
+        </table>
+      </LoadingSkeleton>
+    );
+  }
+
+  return (
+    <LoadingSkeleton label="Loading media" className="media-resource-skeleton-grid">
+      {['w-3/4', 'w-2/3', 'w-4/5', 'w-3/5', 'w-3/4', 'w-1/2'].map((width, index) => (
+        <div key={index} className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+          <Shimmer variant="media" className="h-28 rounded-none" />
+          <div className="flex h-[42px] items-center border-t border-slate-200 px-2.5 dark:border-zinc-800">
+            <Shimmer className={`h-3 ${width}`} />
+          </div>
+        </div>
+      ))}
+    </LoadingSkeleton>
+  );
 }
 
 export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage, onDelete, selection, folderEmptyMessage }) {
@@ -98,7 +132,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
         <div className="min-w-32">
           <h2 className="text-base font-extrabold">{collection.label}</h2>
           <p className="text-xs text-slate-500 dark:text-zinc-400">
-            <LoadingNumber loading={loading && !files} value={files ? matching.length : null} /> {matching.length === 1 ? 'file' : 'files'}
+            {files ? matching.length : '—'} {matching.length === 1 ? 'file' : 'files'}
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -128,7 +162,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
             ))}
           </div>
           <button type="button" disabled={loading} aria-label="Refresh files" title="Refresh files" onClick={onRefresh} className="grid size-9 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-600 hover:border-teal-500 hover:text-teal-700 disabled:cursor-default dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-teal-300">
-            <RefreshCw aria-hidden="true" className={`size-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw aria-hidden="true" className="size-4" />
           </button>
         </div>
       </div>
@@ -147,7 +181,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
               <span aria-hidden="true" className={`size-1.5 rounded-full ${dot}`} />
               {label}
               <span className="min-w-4 text-right tabular-nums opacity-75">
-                <LoadingNumber loading={loading && !files} value={files ? counts[id] : null} />
+                {files ? counts[id] : '—'}
               </span>
             </button>
           ))}
@@ -165,7 +199,12 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
       )}
 
       <div className="grid xl:grid-cols-[minmax(0,1fr)_250px]">
-        <div className="order-last min-w-0 bg-slate-50/60 dark:bg-zinc-950/55 xl:order-first">
+        <div className="relative order-last min-w-0 bg-slate-50/60 dark:bg-zinc-950/55 xl:order-first">
+          {loading && hasFiles && (
+            <LoadingSkeleton label="Refreshing files" className="pointer-events-none absolute inset-x-0 top-0 z-10">
+              <Shimmer className="h-1 rounded-none" />
+            </LoadingSkeleton>
+          )}
           {hasFiles ? (
             <div
               className={`media-explorer ${mode === 'table' ? 'media-explorer-table' : 'media-explorer-grid'} ${darkMode ? 'media-explorer-dark' : ''}`}
@@ -188,31 +227,25 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
                 />
               </Theme>
             </div>
-          ) : (
+          ) : loading ? <FileResourcesSkeleton mode={mode} /> : (
             <div className="grid min-h-64 place-items-center px-4 py-10 text-center">
-              {loading ? (
-                <p role="status" className="inline-flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
-                  <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> Loading media
-                </p>
-              ) : (
-                <div>
-                  <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
-                    <FolderOpen aria-hidden="true" className="size-6" />
-                  </div>
-                  <p className="font-bold">
-                    {error ? 'Files unavailable' : search || usageFilter !== 'all' ? 'No matching files' : folderEmptyMessage || 'No files here yet'}
-                  </p>
-                  {!error && (search || usageFilter !== 'all' || !folderEmptyMessage) && (
-                    <button
-                      type="button"
-                      onClick={search || usageFilter !== 'all' ? () => { setQuery(''); setUsageFilter('all'); } : onUpload}
-                      className="mt-2 cursor-pointer text-sm font-semibold text-teal-700 underline-offset-4 hover:underline dark:text-teal-300"
-                    >
-                      {search || usageFilter !== 'all' ? 'Clear filters' : 'Upload files'}
-                    </button>
-                  )}
+              <div>
+                <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
+                  <FolderOpen aria-hidden="true" className="size-6" />
                 </div>
-              )}
+                <p className="font-bold">
+                  {error ? 'Files unavailable' : search || usageFilter !== 'all' ? 'No matching files' : folderEmptyMessage || 'No files here yet'}
+                </p>
+                {!error && (search || usageFilter !== 'all' || !folderEmptyMessage) && (
+                  <button
+                    type="button"
+                    onClick={search || usageFilter !== 'all' ? () => { setQuery(''); setUsageFilter('all'); } : onUpload}
+                    className="mt-2 cursor-pointer text-sm font-semibold text-teal-700 underline-offset-4 hover:underline dark:text-teal-300"
+                  >
+                    {search || usageFilter !== 'all' ? 'Clear filters' : 'Upload files'}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

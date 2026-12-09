@@ -21,6 +21,18 @@ export function LoadingSkeleton({ label, children, className = '' }) {
   );
 }
 
+export function TableRowsSkeleton({ cells, count = 5, cellClassName = 'px-4 py-3' }) {
+  return Array.from({ length: count }, (_, row) => (
+    <tr key={row} aria-hidden="true">
+      {cells.map((className, column) => (
+        <td key={column} className={cellClassName}>
+          <Shimmer className={className} />
+        </td>
+      ))}
+    </tr>
+  ));
+}
+
 export function PageContentSkeleton({ label = 'Loading page content', className = '' }) {
   return (
     <LoadingSkeleton label={label} className={`mx-auto max-w-6xl space-y-5 px-5 py-8 sm:px-8 ${className}`}>

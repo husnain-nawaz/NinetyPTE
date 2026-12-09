@@ -88,7 +88,7 @@ function MediaPickerContent({ purpose, onSelect, onClose }) {
             <LoadingSkeleton label="Loading uploaded media" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {Array.from({ length: 6 }, (_, index) => (
                 <div key={index} className="overflow-hidden rounded-xl border border-slate-200 dark:border-zinc-800">
-                  <Shimmer className="h-24 w-full rounded-none" />
+                  <Shimmer variant="media" className="h-24 w-full rounded-none" />
                   <div className="space-y-1.5 px-2.5 py-2">
                     <Shimmer className="h-4 w-4/5" />
                     <Shimmer className="h-3 w-3/5" />
