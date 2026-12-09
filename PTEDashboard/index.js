@@ -19,7 +19,7 @@ export {
   PortalMockTestsPage,
   PortalScoreHistoryPage,
 } from './mock-tests';
-export { default as CyanBarsLoader } from './shared/CyanBarsLoader';
+export { default as CyanBarsLoader, PortalLoadGate } from './shared/CyanBarsLoader';
 export { default as PortalProvider } from './shared/PortalProvider';
 export { default as ProtectedRoute } from './shared/ProtectedRoute';
 

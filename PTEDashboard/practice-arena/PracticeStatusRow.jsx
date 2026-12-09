@@ -1,4 +1,3 @@
-import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 
 /**
@@ -20,7 +19,7 @@ export default function PracticeStatusRow({
       <div className="flex flex-wrap items-center gap-2 relative">
         <QuestionDifficultyBadge difficulty={question?.difficulty} />
 
-        {showNew && question?.isNew && !question.practiceCountLoading && practicedCount === 0 && (
+        {showNew && question?.isNew && practicedCount === 0 && (
           <span className="rounded border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-500 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300">
             New
           </span>
@@ -32,9 +31,9 @@ export default function PracticeStatusRow({
           </span>
         )}
 
-        {(question?.practiceCountLoading || practicedCount > 0) && (
+        {practicedCount > 0 && (
           <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-[11px] font-semibold text-[#289c46] dark:bg-emerald-950/60 dark:text-emerald-300">
-            Practiced (<LoadingNumber loading={question?.practiceCountLoading} value={practicedCount} />)
+            Practiced ({practicedCount})
           </span>
         )}
       </div>

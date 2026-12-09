@@ -12,7 +12,6 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { LoadingNumber, Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 
 const PAGE_SIZE = 10;
@@ -135,7 +134,6 @@ export default function QuestionBankSidebarDrawer({
   ]);
 
   const displayTotalQuestions = filteredQuestions.length;
-  const listLoading = isLoading || (practiceStatus !== 'all' && questions.some((question) => question.practiceCountLoading));
   const displayTotalPages = Math.max(1, Math.ceil(displayTotalQuestions / PAGE_SIZE));
   const actualPagesAvailable = Math.max(1, Math.ceil(filteredQuestions.length / PAGE_SIZE));
   const safePage = Math.min(Math.max(1, currentPage), actualPagesAvailable);
@@ -633,7 +631,7 @@ export default function QuestionBankSidebarDrawer({
 
             <div className="text-right leading-tight">
               <p className="font-extrabold text-[#0c4a7e] text-xs">
-                <LoadingNumber loading={listLoading} value={questionLoadFailed ? null : displayTotalQuestions} /> Questions
+                {isLoading ? 'Loading questions…' : `${displayTotalQuestions} Questions`}
               </p>
               <p className="text-[10.5px] text-slate-400">({sortLabel})</p>
             </div>
@@ -641,12 +639,12 @@ export default function QuestionBankSidebarDrawer({
         </div>
 
         {/* Question List */}
-        <div aria-busy={listLoading} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-3 space-y-2.5">
-          {listLoading ? (
+        <div aria-busy={isLoading} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-3 space-y-2.5">
+          {isLoading ? (
             <div aria-hidden="true" className="space-y-2.5">
               {[1, 2, 3].map((row) => (
                 <div key={row} className="flex h-12 items-center rounded-xl border border-slate-100 bg-slate-50 px-4">
-                  <Shimmer className="h-3 w-2/5 rounded-full" />
+                  <div className="h-3 w-2/5 rounded-full bg-slate-200" />
                 </div>
               ))}
             </div>
@@ -704,9 +702,9 @@ export default function QuestionBankSidebarDrawer({
                         </span>
                       )}
 
-                      {(q.practiceCountLoading || q.practicedCount > 0) && (
+                      {q.practicedCount > 0 && (
                         <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-600">
-                          Practiced (<LoadingNumber loading={q.practiceCountLoading} value={q.practicedCount} />)
+                          Practiced ({q.practicedCount})
                         </span>
                       )}
 

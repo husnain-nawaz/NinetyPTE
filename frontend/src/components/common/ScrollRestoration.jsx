@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigationType } from 'react-router-dom';
-import { PageContentSkeleton } from './LoadingSkeleton';
 
 const STORAGE_KEY = 'ninetypte_scroll_positions_v1';
 const MAX_SAVED_ENTRIES = 60;
@@ -71,7 +70,7 @@ function restoreScroll(targetDocument, position, onRestored) {
   return stop;
 }
 
-export default function ScrollRestoration({ targetDocument = document, scope = 'page' }) {
+export default function ScrollRestoration({ targetDocument = document, scope = 'page', placeholder }) {
   const { key, pathname, search, hash } = useLocation();
   const navigationType = useNavigationType();
   const previousPath = useRef(null);
@@ -120,9 +119,9 @@ export default function ScrollRestoration({ targetDocument = document, scope = '
   if (!canRestore) return null;
   return createPortal(
     <div className="scroll-restoration-placeholder">
-      {scope === 'puck-canvas' ? (
-        <p role="status" className="p-6 text-sm">Restoring page position…</p>
-      ) : <PageContentSkeleton label="Restoring page position" />}
+      {placeholder ?? (
+        <p role="status" className={scope === 'puck-canvas' ? 'p-6 text-sm' : 'sr-only'}>Restoring page position…</p>
+      )}
     </div>,
     targetDocument.body,
   );

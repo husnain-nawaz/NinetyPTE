@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Play, X } from 'lucide-react';
 import PTEDashboardHeader from '../PTEDashboardHeader';
-import useRealtimeAnalytics from '../analytics/useRealtimeAnalytics';
+import { fetchRealtimeAnalytics } from '../analytics/realtimeAnalyticsApi';
 import { usePortal } from '../portalContext';
 import DashboardHomeMain from './DashboardHomeMain';
 import DashboardHomeRightRail from './DashboardHomeRightRail';
@@ -18,7 +18,31 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
   const [activeVideo, setActiveVideo] = useState(null);
   const [showReferModal, setShowReferModal] = useState(false);
   const [homeTimeframe, setHomeTimeframe] = useState('All');
-  const { realtime, loading, refresh } = useRealtimeAnalytics({ track: portalMode, homeTimeframe });
+  const [realtime, setRealtime] = useState(null);
+
+  const loadRealtime = useCallback(() => {
+    const track = isCoreMode ? 'core' : 'academic';
+    fetchRealtimeAnalytics({ track, homeTimeframe })
+      .then((res) => {
+        if (res) setRealtime(res);
+      })
+      .catch(() => {});
+  }, [isCoreMode, homeTimeframe]);
+
+  useEffect(() => {
+    loadRealtime();
+    const onVisible = () => {
+      if (!document.visibilityState || document.visibilityState === 'visible') {
+        loadRealtime();
+      }
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [loadRealtime]);
 
   return (
     <div
@@ -34,10 +58,9 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
             <DashboardHomeMain
               data={data}
               realtime={realtime}
-              loading={loading}
               timeframe={homeTimeframe}
               onTimeframeChange={setHomeTimeframe}
-              onRefreshRealtime={refresh}
+              onRefreshRealtime={loadRealtime}
               onSelectVideo={setActiveVideo}
             />
           </div>
@@ -46,7 +69,6 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
             <DashboardHomeRightRail
               data={data}
               realtime={realtime}
-              loading={loading}
               onSelectVideo={setActiveVideo}
             />
           </div>

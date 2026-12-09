@@ -40,26 +40,20 @@ export function countBlogCategories(posts) {
 }
 
 export default function useBlogPosts() {
-  const [posts, setPosts] = useState(null);
+  const [posts, setPosts] = useState(BLOG_POSTS);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchPublishedBlogPages(controller.signal).then((published) => {
-      if (controller.signal.aborted) return;
-      if (!Array.isArray(published)) {
-        setPosts(BLOG_POSTS);
-        return;
-      }
+      if (controller.signal.aborted || !Array.isArray(published)) return;
       const overrides = new Map(published.map((post) => [post.slug, formatBlogPost(post)]));
       const newPosts = published.filter(({ path }) => !getLegacyBlogPost(path))
         .sort((left, right) => (right.publishedAt || '').localeCompare(left.publishedAt || ''))
         .map(({ slug }) => overrides.get(slug));
       setPosts([...newPosts, ...BLOG_POSTS.map((post) => overrides.get(post.slug) ?? post)]);
-    }).catch(() => {
-      if (!controller.signal.aborted) setPosts(BLOG_POSTS);
-    });
+    }).catch(() => {});
     return () => controller.abort();
   }, []);
 
-  return { posts: posts ?? BLOG_POSTS, loading: posts === null };
+  return posts;
 }

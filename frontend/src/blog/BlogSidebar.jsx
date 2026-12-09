@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { BookOpen, Headphones, Mic, PenLine, Search, X } from 'lucide-react';
 import { BLOG_CATEGORIES } from '../../../backend/shared/publicBlogData.js';
-import { LoadingNumber } from '../components/common/LoadingSkeleton';
 
 const PRACTICE_SHORTCUTS = [
   {
@@ -39,7 +38,6 @@ export default function BlogSidebar({
   activeCategory,
   onSelectCategory,
   categoryCounts,
-  loadingCounts,
   onSubmitSearch,
 }) {
   const handleFormSubmit = (e) => {
@@ -117,7 +115,7 @@ export default function BlogSidebar({
         <ul className="mt-2.5 space-y-1">
           {BLOG_CATEGORIES.map((category) => {
             const isSelected = activeCategory === category;
-            const count = categoryCounts?.[category] ?? 0;
+            const count = categoryCounts?.[category];
             return (
               <li key={category}>
                 <button
@@ -130,15 +128,15 @@ export default function BlogSidebar({
                   }`}
                 >
                   <span>{category}</span>
-                  {(loadingCounts || categoryCounts) && (
+                  {typeof count === 'number' && (
                     <span
-                      className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums ${
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
                         isSelected
                           ? 'bg-[#00a8bd] text-white'
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      <LoadingNumber loading={loadingCounts} value={count} className="w-[2ch]" />
+                      {count}
                     </span>
                   )}
                 </button>

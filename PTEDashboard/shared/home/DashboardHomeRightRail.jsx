@@ -14,7 +14,6 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
-import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { PitchAnalyzerCard } from './PitchAnalyzerCard';
 import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
 
@@ -23,7 +22,7 @@ const pad2 = (num) => String(num).padStart(2, '0');
 /**
  * Parameterized right-hand utility rail shared by PTEAcademic and PTECore home dashboards.
  */
-export default function DashboardHomeRightRail({ data, realtime = null, loading = false, onSelectVideo }) {
+export default function DashboardHomeRightRail({ data, realtime = null, onSelectVideo }) {
   const [target, setTarget] = useState(data.defaultTarget);
   const [editingTarget, setEditingTarget] = useState(false);
 
@@ -299,7 +298,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, loading 
           <p className="text-xs sm:text-sm font-medium text-slate-600">
             Best Streak:{' '}
             <strong className="text-slate-900">
-              <LoadingNumber loading={loading} value={realtime ? bestStreakDays : null} /> {bestStreakDays === 1 ? 'day' : 'days'}
+              {bestStreakDays} {bestStreakDays === 1 ? 'day' : 'days'}
             </strong>{' '}
             🔥
           </p>
@@ -311,7 +310,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, loading 
             </div>
             <div className="flex items-center gap-2.5">
               <span className="text-base font-extrabold text-slate-800 tabular-nums">
-                <LoadingNumber loading={loading} value={realtime ? todayTotalDone : null} />/{dailyGoalTotal}
+                {todayTotalDone}/{dailyGoalTotal}
               </span>
               <span
                 className="w-7 h-7 rounded-full border-[5px] border-slate-200 inline-block"
@@ -425,7 +424,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, loading 
                   <div className="flex items-center justify-between text-xs text-slate-600 mb-1.5">
                     <span className="truncate pr-1">{t.label}</span>
                     <span className="font-semibold text-slate-500 tabular-nums">
-                      <LoadingNumber loading={loading} value={realtime ? t.done : null} />/{t.total}
+                      {t.done}/{t.total}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-200 overflow-hidden">

@@ -76,22 +76,11 @@ html.dark[data-scroll-restoring] .scroll-restoration-placeholder {
   50% { opacity: 0.48; }
 }
 
-.loading-reveal {
-  animation: loading-reveal 160ms ease-out;
-}
-
-@keyframes loading-reveal {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .loading-shimmer {
     animation: none;
     background: var(--skeleton-base);
   }
-
-  .loading-reveal { animation: none; }
 }
 
 @supports (appearance: base-select) {

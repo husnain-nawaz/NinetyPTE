@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ChartSkeleton, LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { usePortal } from '../portalContext';
 import {
   ANALYTICS_SKILL_COLORS,
@@ -24,23 +23,11 @@ export function SkillLegend() {
   );
 }
 
-function AnalyticsChartPlaceholder({ loading, className }) {
-  return (
-    <div className="overflow-hidden">
-      {loading ? <ChartSkeleton className={className} /> : (
-        <p className={`grid max-w-full place-items-center rounded-lg border border-slate-200 px-4 text-sm text-slate-500 dark:border-zinc-800 ${className}`}>
-          Chart data unavailable
-        </p>
-      )}
-    </div>
-  );
-}
-
 /**
  * Multi-series smooth SVG area/line timeline chart supporting 1 or all 4 skills
  * simultaneously across dates and scores 0–90.
  */
-export function ProgressAreaChart({ dates, seriesBySkill, loading, unavailable }) {
+export function ProgressAreaChart({ dates, seriesBySkill }) {
   const { portalDarkMode: darkMode } = usePortal();
   const [hoveredIdx, setHoveredIdx] = useState(null);
   const width = 1080;
@@ -62,8 +49,6 @@ export function ProgressAreaChart({ dates, seriesBySkill, loading, unavailable }
   const baselineY = getY(0);
 
   const skillKeys = Object.keys(seriesBySkill);
-
-  if (loading || unavailable) return <AnalyticsChartPlaceholder loading={loading} className="aspect-[1080/310] min-w-[780px]" />;
 
   return (
     <div className="w-full overflow-x-auto">
@@ -214,8 +199,6 @@ export function ProgressAreaChart({ dates, seriesBySkill, loading, unavailable }
 export function TaskVerticalBarChart({
   tasks,
   mode,
-  loading,
-  unavailable,
   scoresByCode,
   timesByCode,
 }) {
@@ -241,8 +224,6 @@ export function TaskVerticalBarChart({
       : [0, 10, 20, 30, 40, 50, 60, 70, 80, 90];
 
   const colW = innerW / tasks.length;
-
-  if (loading || unavailable) return <AnalyticsChartPlaceholder loading={loading} className="aspect-[760/310] min-w-[600px]" />;
 
   return (
     <div className="w-full overflow-x-auto">
@@ -332,7 +313,6 @@ export function TaskVerticalBarChart({
 export function HalfCircleGauge({
   centerText,
   subText,
-  loading,
   progressRatio = 0,
   arcColor = '#eb8c44',
 }) {
@@ -365,9 +345,9 @@ export function HalfCircleGauge({
       </svg>
       <div className="-mt-8 text-center">
         <span className={`text-xl font-extrabold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
-          <LoadingNumber loading={loading} value={centerText} />
+          {centerText}
         </span>
-        {subText !== undefined && <span className="text-xs font-medium text-slate-400 ml-1">/ <LoadingNumber loading={loading} value={subText} /></span>}
+        {subText && <span className="text-xs font-medium text-slate-400 ml-1">/ {subText}</span>}
       </div>
     </div>
   );
@@ -381,7 +361,7 @@ function formatCompactCount(val) {
 /**
  * Community 24-hour task volume bar chart rendered at the bottom of analytics pages.
  */
-export function Last24HoursCommunityChart({ tasks, loading, unavailable }) {
+export function Last24HoursCommunityChart({ tasks }) {
   const { portalDarkMode: darkMode } = usePortal();
   const [hoveredCode, setHoveredCode] = useState(null);
   const width = 1220;
@@ -402,8 +382,6 @@ export function Last24HoursCommunityChart({ tasks, loading, unavailable }) {
   });
 
   const colW = innerW / Math.max(1, tasks.length);
-
-  if (loading || unavailable) return <AnalyticsChartPlaceholder loading={loading} className="aspect-[1220/270] min-w-[820px]" />;
 
   return (
     <div className="w-full overflow-x-auto">

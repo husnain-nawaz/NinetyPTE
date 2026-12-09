@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useMatch } from 'react-router-dom';
 import { isAuthRoutePath, restoreOrVerifySession } from './utils/auth';
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
 import ScrollRestoration from './components/common/ScrollRestoration';
@@ -78,6 +78,7 @@ import {
   PortalScoreFeedbackPage,
   PortalScoreHistoryPage,
   PortalSectionPracticeHistoryPage,
+  CyanBarsLoader,
   ProtectedRoute,
 } from '../../PTEDashboard';
 import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
@@ -90,6 +91,7 @@ import { PUCK_BASE_PREVIEW_PARAM } from '../../SuperDashboard/plugins/puck/puckE
 
 function AppContent() {
   const location = useLocation();
+  const adminRoute = useMatch('/super-dashboard');
   const publicPagePath = getPublicPagePath(location.pathname);
   const landingPagePath = getLandingPagePath(location.pathname);
   const managedPagePath = getManagedPuckPagePath(location.pathname);
@@ -164,6 +166,7 @@ function AppContent() {
 
   return (
     <div className={`${basePagePreview ? '' : 'min-h-screen '}bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between`}>
+      <ScrollRestoration placeholder={adminRoute ? <PageContentSkeleton label="Restoring page position" /> : undefined} />
       
       {/* Top Navbar (hidden on dedicated auth and minimal legal pages) */}
       {!hideChrome && <Navbar />}
@@ -176,7 +179,7 @@ function AppContent() {
 
       {/* Dynamic Route View */}
       <main className={basePagePreview ? 'flex-1 [&>.min-h-screen]:min-h-0' : 'flex-1'} inert={basePagePreview || undefined}>
-        <Suspense fallback={<PageContentSkeleton />}>
+        <Suspense fallback={<CyanBarsLoader fullScreen />}>
           <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/landing/:slug" element={<PublishedPageSections key={location.pathname} path={landingPagePath} standalone auditPreview={auditPreview} />} />
@@ -1085,7 +1088,6 @@ export default function App() {
         <NotificationProvider>
           <PromotionsProvider>
             <PortalProvider>
-              <ScrollRestoration />
               <AppContent />
             </PortalProvider>
           </PromotionsProvider>

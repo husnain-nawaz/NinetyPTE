@@ -1,18 +1,15 @@
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Calendar } from 'lucide-react';
-import { LoadingNumber } from '../components/common/LoadingSkeleton';
 import BlogCover from './BlogCover';
-import { BlogCardsSkeleton } from './BlogLoading';
 import BlogSidebar from './BlogSidebar';
 import useBlogPosts, { countBlogCategories } from './useBlogPosts';
 
 const POSTS_PER_PAGE = 10;
-const BLOG_GRID = 'grid grid-cols-1 gap-x-6 gap-y-9 md:grid-cols-2';
 
 export default function BlogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { posts, loading } = useBlogPosts();
+  const posts = useBlogPosts();
 
   const searchQuery = searchParams.get('q') ?? '';
   const activeCategory = searchParams.get('category') || 'All Articles';
@@ -96,8 +93,8 @@ export default function BlogPage() {
         {(activeCategory !== 'All Articles' || searchQuery.trim() !== '') && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
             <div>
-              Showing <span className="font-bold text-slate-900"><LoadingNumber loading={loading} value={filteredPosts.length} /></span>{' '}
-              {loading || filteredPosts.length !== 1 ? 'articles' : 'article'}
+              Showing <span className="font-bold text-slate-900">{filteredPosts.length}</span>{' '}
+              article{filteredPosts.length === 1 ? '' : 's'}
               {activeCategory !== 'All Articles' && (
                 <>
                   {' '}
@@ -123,11 +120,9 @@ export default function BlogPage() {
 
         {/* Main 2-Column Layout: Left 2-Column Card Grid + Right Sticky Sidebar */}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          <section className="lg:col-span-8 xl:col-span-9" aria-label="Blog articles" aria-busy={loading}>
-            {loading ? (
-              <BlogCardsSkeleton count={searchQuery.trim() || activeCategory !== 'All Articles' ? 2 : POSTS_PER_PAGE} className={BLOG_GRID} />
-            ) : paginatedPosts.length > 0 ? (
-              <div className={`${BLOG_GRID} loading-reveal`}>
+          <section className="lg:col-span-8 xl:col-span-9" aria-label="Blog articles">
+            {paginatedPosts.length > 0 ? (
+              <div className="grid grid-cols-1 gap-x-6 gap-y-9 md:grid-cols-2">
                 {paginatedPosts.map((post) => (
                   <article key={post.id} className="group flex flex-col">
                     <Link to={`/blog/${post.slug}`} className="block">
@@ -178,7 +173,7 @@ export default function BlogPage() {
             )}
 
             {/* Pagination Bar */}
-            {!loading && filteredPosts.length > 0 && (
+            {filteredPosts.length > 0 && (
               <nav
                 aria-label="Blog pagination"
                 className="mt-10 flex items-center justify-between border-t border-slate-200 pt-5 text-xs"
@@ -234,8 +229,7 @@ export default function BlogPage() {
               onSearchChange={handleSearchChange}
               activeCategory={activeCategory}
               onSelectCategory={handleSelectCategory}
-              categoryCounts={loading ? undefined : categoryCounts}
-              loadingCounts={loading}
+              categoryCounts={categoryCounts}
             />
           </div>
         </div>

@@ -169,8 +169,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [activeBottomTab, setActiveBottomTab] = useState('my-score');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [myScoresByQuestion, setMyScoresByQuestion] = useState({});
-  const [loadedHistoryTask, setLoadedHistoryTask] = useState(null);
-  const practiceCountLoading = loadedHistoryTask !== taskKey;
   const historyResetRef = useRef(false);
   const submitTimerRef = useRef(null);
   const startedAtRef = useRef(null);
@@ -185,9 +183,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       ...q,
       ...questionsById[q.id],
       practicedCount: myScoresByQuestion[q.id]?.length || 0,
-      practiceCountLoading,
     })),
-    [dbQuestions, questionsById, myScoresByQuestion, practiceCountLoading]
+    [dbQuestions, questionsById, myScoresByQuestion]
   );
 
   const activeQuestion =
@@ -411,14 +408,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           return mergedScores;
         });
       })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoadedHistoryTask(taskKey);
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
-  }, [isCoreMode, taskKey, taskMeta.skill, taskMeta.slug]);
+  }, [isCoreMode, taskMeta.skill, taskMeta.slug]);
 
   const retryQuestionLoad = () => {
     setHydratedTaskKey('');
