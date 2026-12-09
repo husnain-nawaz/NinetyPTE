@@ -3,6 +3,7 @@ import { DEFAULT_THEME, DEFAULT_THEME_TOKENS, normalizeHexColor } from './themeP
 export const SITE_THEME_CACHE_KEY = 'ninetypte_site_theme_v1';
 
 const TAILWIND_SCALE_KEYS = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
+const appearanceFrames = new WeakMap();
 
 function hexToRgb(hex) {
   const clean = normalizeHexColor(hex, '#00c2cb').slice(1);
@@ -162,7 +163,21 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
 export function applyAppearanceToDocument(isDark, targetDocument = globalThis.document) {
   const root = targetDocument?.documentElement;
   if (!root) return;
-  root.classList.toggle('dark', Boolean(isDark));
+  const nextDark = Boolean(isDark);
+  const view = targetDocument.defaultView;
+  if (root.classList.contains('dark') !== nextDark && view) {
+    // Commit the new palette before individual components can animate their colors.
+    const frame = appearanceFrames.get(root);
+    if (frame !== undefined) view.cancelAnimationFrame(frame);
+    root.classList.add('theme-switching');
+    appearanceFrames.set(root, view.requestAnimationFrame(() => {
+      appearanceFrames.set(root, view.requestAnimationFrame(() => {
+        root.classList.remove('theme-switching');
+        appearanceFrames.delete(root);
+      }));
+    }));
+  }
+  root.classList.toggle('dark', nextDark);
   root.style.colorScheme = isDark ? 'dark' : 'light';
 }
 

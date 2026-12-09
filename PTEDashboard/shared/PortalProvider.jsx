@@ -20,17 +20,14 @@ function readInitialMode() {
   }
 }
 
-function readInitialDark(appearanceMode, modeRevision) {
-  if (appearanceMode === 'force-dark') return true;
-  if (appearanceMode === 'force-light') return false;
+function readSavedAppearance() {
   try {
-    const userRev = Number(localStorage.getItem(PORTAL_DARK_REVISION_KEY) || '0');
-    if (modeRevision > userRev && (appearanceMode === 'user-dark' || appearanceMode === 'user-light')) {
-      return appearanceMode === 'user-dark';
-    }
-    return localStorage.getItem(PORTAL_DARK_MODE_KEY) === 'true';
+    return {
+      dark: localStorage.getItem(PORTAL_DARK_MODE_KEY) === 'true',
+      revision: Number(localStorage.getItem(PORTAL_DARK_REVISION_KEY)) || 0,
+    };
   } catch {
-    return false;
+    return { dark: false, revision: 0 };
   }
 }
 
@@ -53,37 +50,28 @@ export default function PortalProvider({ children }) {
   const linkedMode = trackParam === 'academic' || trackParam === 'core' ? trackParam : null;
   const [savedMode, setModeState] = useState(() => linkedMode ?? readInitialMode());
   const portalMode = linkedMode ?? savedMode;
-  const [userDarkMode, setDarkState] = useState(() => readInitialDark(appearanceMode, modeRevision));
-  const portalDarkMode = appearanceMode === 'force-dark'
-    ? true
-    : appearanceMode === 'force-light'
-      ? false
-      : userDarkMode;
-  const requestedDarkMode = useRef(portalDarkMode);
-  const lastAppliedRevisionRef = useRef(0);
+  const [savedAppearance, setSavedAppearance] = useState(readSavedAppearance);
+  if (!appearanceLocked && modeRevision > savedAppearance.revision) {
+    setSavedAppearance({ dark: appearanceMode === 'user-dark', revision: modeRevision });
+  }
+  const portalDarkMode = appearanceLocked ? appearanceLocked === 'force-dark' : savedAppearance.dark;
+  const appearanceRequest = useRef(null);
   const themeTransition = useRef(null);
-  const themeTimer = useRef(null);
 
   useEffect(() => {
-    requestedDarkMode.current = portalDarkMode;
-  }, [portalDarkMode]);
-
-  useEffect(() => {
-    if (appearanceMode !== 'user-dark' && appearanceMode !== 'user-light') return;
-    if (lastAppliedRevisionRef.current === modeRevision) return;
-    lastAppliedRevisionRef.current = modeRevision;
+    if (!savedAppearance.revision) return;
     try {
-      const userRev = Number(localStorage.getItem(PORTAL_DARK_REVISION_KEY) || '0');
-      if (modeRevision > userRev) {
-        const nextDefaultDark = appearanceMode === 'user-dark';
-        localStorage.setItem(PORTAL_DARK_MODE_KEY, String(nextDefaultDark));
-        localStorage.setItem(PORTAL_DARK_REVISION_KEY, String(modeRevision));
-        setDarkState(nextDefaultDark);
-      }
+      localStorage.setItem(PORTAL_DARK_MODE_KEY, String(savedAppearance.dark));
+      localStorage.setItem(PORTAL_DARK_REVISION_KEY, String(savedAppearance.revision));
     } catch {
-      // Ignore storage access failures
+      // The current tab still switches appearance when storage is unavailable.
     }
-  }, [appearanceMode, modeRevision]);
+  }, [savedAppearance]);
+
+  useLayoutEffect(() => () => {
+    appearanceRequest.current = null;
+    themeTransition.current?.skipTransition();
+  }, [appearanceLocked, modeRevision]);
 
   useLayoutEffect(() => {
     applyAppearanceToDocument(portalDarkMode);
@@ -106,23 +94,19 @@ export default function PortalProvider({ children }) {
 
   const setPortalDarkMode = useCallback((nextVal) => {
     if (appearanceLocked) return;
-    const previous = requestedDarkMode.current;
+    const previous = appearanceRequest.current?.dark ?? portalDarkMode;
     const next = Boolean(typeof nextVal === 'function' ? nextVal(previous) : nextVal);
     if (next === previous) return;
-    requestedDarkMode.current = next;
-
-    try {
-      localStorage.setItem(PORTAL_DARK_MODE_KEY, String(next));
-      localStorage.setItem(PORTAL_DARK_REVISION_KEY, String(modeRevision));
-    } catch {
-      // The current tab still switches theme if storage is unavailable.
-    }
+    const request = { dark: next, revision: modeRevision };
+    appearanceRequest.current = request;
 
     themeTransition.current?.skipTransition();
     const root = document.documentElement;
     const animate = !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const applyTheme = () => {
-      if (requestedDarkMode.current === next) flushSync(() => setDarkState(next));
+      if (appearanceRequest.current !== request) return;
+      appearanceRequest.current = null;
+      flushSync(() => setSavedAppearance(request));
     };
 
     if (animate && typeof document.startViewTransition === 'function') {
@@ -139,13 +123,8 @@ export default function PortalProvider({ children }) {
       return;
     }
 
-    if (animate) {
-      root.classList.add('theme-color-transition');
-      clearTimeout(themeTimer.current);
-      themeTimer.current = setTimeout(() => root.classList.remove('theme-color-transition'), 220);
-    }
     applyTheme();
-  }, [appearanceLocked, modeRevision]);
+  }, [appearanceLocked, modeRevision, portalDarkMode]);
 
   return (
     <PortalContext.Provider
