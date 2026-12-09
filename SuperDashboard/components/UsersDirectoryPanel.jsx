@@ -1,4 +1,5 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -15,6 +16,7 @@ import { fetchAdminUsers } from '../services/superAdminApi';
 import { ChartSkeleton, LoadingSkeleton, Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 
 const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
+const DIRECTORY_VIEW_STATE = 'ninetypteUsersDirectory';
 
 const DEFAULT_FILTERS = {
   search: '',
@@ -72,13 +74,22 @@ function UserActivitySkeleton({ cardClass }) {
  * Super Admin logged-in & registered users table with search, role/provider/activity filters, sorting, and pagination.
  */
 export default function UsersDirectoryPanel({ darkMode }) {
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [pageNumber, setPageNumber] = useState(1);
+  const { key } = useLocation();
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, ...window.history.state?.[DIRECTORY_VIEW_STATE]?.filters }));
+  const [pageNumber, setPageNumber] = useState(() => window.history.state?.[DIRECTORY_VIEW_STATE]?.pageNumber || 1);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
   const requestRef = useRef(null);
+
+  useLayoutEffect(() => {
+    try {
+      window.history.replaceState({ ...window.history.state, [DIRECTORY_VIEW_STATE]: { filters, pageNumber } }, '');
+    } catch {
+      // The directory can still be used when history state cannot be saved.
+    }
+  }, [filters, key, pageNumber]);
 
   useEffect(() => {
     const controller = new AbortController();

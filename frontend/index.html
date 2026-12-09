@@ -6,6 +6,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
       try {
+        if (window.self === window.top && 'scrollRestoration' in history) {
+          sessionStorage.getItem('ninetypte_scroll_positions_v1');
+          history.scrollRestoration = 'manual';
+          if (!history.state?.key) {
+            const key = Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join('-');
+            history.replaceState({ ...history.state, key }, '');
+          }
+        }
+      } catch (e) {}
+      try {
         var cachedRaw = localStorage.getItem('ninetypte_site_theme_v1');
         var cachedTheme = cachedRaw ? JSON.parse(cachedRaw) : null;
         var mode = cachedTheme && cachedTheme.appearanceMode;

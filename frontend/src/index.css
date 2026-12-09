@@ -8,6 +8,26 @@
 }
 @custom-variant dark (&:where(.dark, .dark *));
 
+.scroll-restoration-placeholder {
+  display: none;
+}
+
+html[data-scroll-restoring] :is(#root, [data-puck-entry]) {
+  visibility: hidden;
+}
+
+html[data-scroll-restoring] .scroll-restoration-placeholder {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background-color: var(--theme-light-bg, #f8fafc);
+}
+
+html.dark[data-scroll-restoring] .scroll-restoration-placeholder {
+  background-color: var(--theme-dark-canvas, #090b0f);
+}
+
 @layer components {
   .loading-shimmer {
     --skeleton-base: color-mix(in srgb, var(--theme-light-bg, #f8fafc) 82%, #64748b);

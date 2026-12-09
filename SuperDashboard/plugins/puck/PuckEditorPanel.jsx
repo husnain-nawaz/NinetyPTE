@@ -11,6 +11,7 @@ import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
 import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { PageContentSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
+import ScrollRestoration from '../../../frontend/src/components/common/ScrollRestoration';
 import { notify } from '../../../frontend/src/notifications';
 import BuiltInPagePreview from './BuiltInPagePreview';
 import { blogPuckConfig, puckConfig } from './puckConfig';
@@ -235,6 +236,7 @@ function PageEditor({
       usePuckPreviewTheme(previewDocument);
       return (
         <>
+          <ScrollRestoration targetDocument={previewDocument ?? null} scope="puck-canvas" />
           {builtInPath && <BuiltInPagePreview path={builtInPath} />}
           {children}
         </>

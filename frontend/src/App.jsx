@@ -2,7 +2,7 @@ import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { isAuthRoutePath, restoreOrVerifySession } from './utils/auth';
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
-import ScrollToTop from './components/common/ScrollToTop';
+import ScrollRestoration from './components/common/ScrollRestoration';
 import { PageContentSkeleton } from './components/common/LoadingSkeleton';
 import Navbar from './components/navbar/Navbar';
 import Footer from './components/landing/Footer';
@@ -1085,8 +1085,7 @@ export default function App() {
         <NotificationProvider>
           <PromotionsProvider>
             <PortalProvider>
-              {/* Scroll smoothly to top on every route navigation */}
-              <ScrollToTop />
+              <ScrollRestoration />
               <AppContent />
             </PortalProvider>
           </PromotionsProvider>
