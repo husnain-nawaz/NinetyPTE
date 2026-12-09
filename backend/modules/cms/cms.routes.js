@@ -52,6 +52,7 @@ cmsRouter.get('/puck-page', requirePublicPuckPage, (req, res, next) => (
 
   const publicData = { ...data };
   delete publicData.revision;
+  delete publicData.publicationStatus;
   const props = data?.root?.props;
   if (props?.seo && Object.hasOwn(props.seo, 'focusKeyphrase')) {
     const seo = { ...props.seo };
@@ -87,18 +88,29 @@ cmsRouter.patch('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHan
 
 cmsRouter.put('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
+  const blog = Boolean(getBlogPagePath(path));
+  const { publicationMode = 'publish', publishAt } = req.body ?? {};
+  if (!['publish', 'draft', 'schedule'].includes(publicationMode) || (!blog && publicationMode !== 'publish')) {
+    return sendError(res, 'Choose a valid publication action.');
+  }
+  if (publicationMode === 'schedule') {
+    const time = typeof publishAt === 'string' ? Date.parse(publishAt) : NaN;
+    if (!Number.isFinite(time) || new Date(time).toISOString() !== publishAt) {
+      return sendError(res, 'Choose a valid publication date and time.');
+    }
+  }
   const data = normalizePuckContent(req.body);
   if (!data) {
     return sendError(res, 'Check the block fields and use site paths or HTTPS links. Pages support up to 120 blocks.');
   }
-  const blog = getBlogPagePath(path);
-  if (getManagedPuckPagePath(path) && !data.content.length) {
+  if (getManagedPuckPagePath(path) && publicationMode !== 'draft' && !data.content.length) {
     return sendError(res, `Add at least one block before publishing a ${blog ? 'blog post' : 'landing page'}.`);
   }
   if (blog && !data.root.props.pageTitle.trim()) return sendError(res, 'Enter a blog post title.');
 
-  const saved = await publishPuckPage(path, data, req.body.revision);
-  return sendSuccess(res, saved, 'Page sections published.');
+  const saved = await publishPuckPage(path, data, req.body.revision, { publicationMode, publishAt });
+  const message = publicationMode === 'draft' ? 'Blog draft saved.' : publicationMode === 'schedule' ? 'Blog post scheduled.' : 'Page sections published.';
+  return sendSuccess(res, saved, message);
 }));
 
 cmsRouter.delete('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandler(async (req, res) => {

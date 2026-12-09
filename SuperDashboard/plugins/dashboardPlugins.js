@@ -18,10 +18,12 @@ export const DASHBOARD_PLUGINS = {
     label: 'Charts',
     Icon: ChartNoAxesColumn,
     Panel: lazy(() => import('./chart-js/ChartsPanel')),
+    hideLoadingShimmer: true,
   },
   'power-seo': {
     label: 'Power SEO',
     Icon: SearchCheck,
     Panel: lazy(() => import('./power-seo/PowerSeoPanel')),
+    hideLoadingShimmer: true,
   },
 };

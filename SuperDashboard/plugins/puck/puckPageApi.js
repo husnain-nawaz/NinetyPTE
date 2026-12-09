@@ -62,7 +62,7 @@ export function updateLandingPage(path, details, revision) {
   }, 'Could not save page settings.');
 }
 
-export function publishPuckPage(path, data, revision) {
+export function publishPuckPage(path, data, revision, { publicationMode, publishAt } = {}) {
   const query = new URLSearchParams({ path });
   return requestCmsJson(
     `/api/cms/puck-page?${query}`,
@@ -70,7 +70,7 @@ export function publishPuckPage(path, data, revision) {
       method: 'PUT',
       credentials: 'include',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(revision ? { ...data, revision } : data),
+      body: JSON.stringify({ ...data, revision: revision || undefined, publicationMode, publishAt }),
     },
     'Could not publish page sections.'
   );

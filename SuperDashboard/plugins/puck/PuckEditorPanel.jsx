@@ -4,6 +4,7 @@ import { ArrowUpRight, Eye, History, Layers, Menu, Moon, Pencil, SearchCheck, Su
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
 import './puckEditorTheme.css';
+import { getBlogPageSummary } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath, getLandingPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
 import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
@@ -12,7 +13,9 @@ import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import ScrollRestoration from '../../../frontend/src/components/common/ScrollRestoration';
 import { notify } from '../../../frontend/src/notifications';
+import BlogScheduleDialog from './BlogScheduleDialog';
 import BuiltInPagePreview from './BuiltInPagePreview';
+import { formatBlogPublishTime } from './blogPublicationTime';
 import { blogPuckConfig, puckConfig } from './puckConfig';
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from './puckDraftStorage';
 import { puckEditorSearch } from './puckEditorRoute';
@@ -72,7 +75,7 @@ function EditorHeaderActions({ children, onRequestClear, hasContent, canClear, b
           <span>Clear</span>
         </button>
       )}
-      {isValidElement(children) ? cloneElement(children, { type: 'button' }) : children}
+      {isValidElement(children) ? cloneElement(children, { type: 'button', disabled: busy || children.props.disabled }) : children}
     </div>
   );
 }
@@ -81,6 +84,7 @@ function PageEditor({
   path,
   groups,
   publishedCounts,
+  listedBlogStatus,
   onRefreshPublishedList,
   onSelectPage,
   onRemoveLandingPage,
@@ -94,6 +98,8 @@ function PageEditor({
   const [status, setStatus] = useState({});
   const [dirty, setDirty] = useState(false);
   const [blockCount, setBlockCount] = useState(0);
+  const [blogPost, setBlogPost] = useState(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [pendingDraft, setPendingDraft] = useState(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -104,6 +110,8 @@ function PageEditor({
   const standalone = Boolean(getLandingPagePath(path));
   const blog = Boolean(getBlogPagePath(path));
   const managed = standalone || blog;
+  const blogStatus = listedBlogStatus === 'published' ? 'published' : blogPost?.status;
+  const canScheduleBlog = blog && page.data && blogStatus !== 'published';
   const plugins = useMemo(() => [...PUCK_PLUGINS, {
     name: 'seo',
     label: 'SEO',
@@ -121,7 +129,8 @@ function PageEditor({
     fetchPuckPage(path, { signal: controller.signal, editor: true })
       .then((data) => {
         if (controller.signal.aborted) return;
-        const { revision, publishedAt: _publishedAt, ...resolved } = data ?? EMPTY_PAGE;
+        const { revision, publishedAt: _publishedAt, publicationStatus: _publicationStatus, ...resolved } = data ?? EMPTY_PAGE;
+        if (blog) setBlogPost(getBlogPageSummary(path, data));
         pageRevision.current = managed ? revision || LEGACY_PUCK_REVISION : null;
         const snapshot = JSON.stringify(resolved);
         loadedSnapshotRef.current = snapshot;
@@ -141,7 +150,7 @@ function PageEditor({
         if (!controller.signal.aborted) setPage({ error: error.message, missing: managed && error.status === 404 });
       });
     return () => controller.abort();
-  }, [attempt, path, managed]);
+  }, [attempt, path, blog, managed]);
 
   const handleEditorChange = useCallback(
     (nextData) => {
@@ -170,7 +179,7 @@ function PageEditor({
     notify.info(`Restored unsaved local draft for ${selectedTitle}`);
   };
 
-  async function handlePublish(data) {
+  async function handleSave(data, publicationMode = 'publish', publishAt) {
     if (publishing.current) return;
     if (!normalizePageSeo(data.root?.props?.seo)) {
       setStatus({ error: true, message: 'Check the SEO fields. Canonical and social image URLs must be site paths or HTTPS links.' });
@@ -178,24 +187,28 @@ function PageEditor({
     }
     const startDraft = latestDataRef.current;
     publishing.current = true;
-    setStatus({ pending: true, message: 'Publishing page…' });
+    const draft = publicationMode === 'draft';
+    const scheduling = publicationMode === 'schedule';
+    setStatus({ pending: true, message: draft ? 'Saving draft…' : scheduling ? 'Scheduling post…' : 'Publishing page…' });
     try {
-      const published = await publishPuckPage(path, data, pageRevision.current);
-      if (managed) pageRevision.current = published.revision;
+      const saved = await publishPuckPage(path, data, pageRevision.current, { publicationMode, publishAt });
+      if (managed) pageRevision.current = saved.revision;
+      if (blog) setBlogPost(getBlogPageSummary(path, saved));
       loadedSnapshotRef.current = JSON.stringify(data);
       const newerDraft = latestDataRef.current !== startDraft && JSON.stringify(latestDataRef.current) !== loadedSnapshotRef.current;
       if (!newerDraft) clearLocalDraft(path);
       setPendingDraft(null);
       setDirty(newerDraft);
-      setStatus({ message: 'Published.' });
+      setScheduleOpen(false);
+      setStatus({ message: draft ? 'Draft saved.' : scheduling ? 'Post scheduled.' : 'Published.' });
       onRefreshPublishedList();
-      notify.updated(`Published ${selectedTitle}`, {
+      notify.updated(`${draft ? 'Saved draft for' : scheduling ? 'Scheduled' : 'Published'} ${selectedTitle}`, {
         recordAdmin: true,
         section: 'Puck Editor',
       });
     } catch (error) {
       setStatus({ error: true, message: error.message });
-      notify.error(error.message || 'Could not publish page sections.');
+      notify.error(error.message || 'Could not save the page.');
     } finally {
       publishing.current = false;
     }
@@ -313,6 +326,12 @@ function PageEditor({
             )}
           </span>
 
+          {blogStatus === 'scheduled' && (
+            <time dateTime={blogPost.publishedAt} className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+              Publishes {formatBlogPublishTime(blogPost.publishedAt)}
+            </time>
+          )}
+
           {dirty && (
             <span className="rounded-full bg-amber-100 px-2.5 py-1 font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
               Unsaved changes
@@ -332,6 +351,27 @@ function PageEditor({
         </div>
 
         <div className="ml-auto flex items-center gap-1">
+          {canScheduleBlog && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleSave(latestDataRef.current, 'draft')}
+                disabled={status.pending}
+                className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-[var(--puck-color-border)] px-2.5 text-xs font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)] disabled:opacity-50"
+              >
+                {blogStatus === 'scheduled' ? 'Move to drafts' : 'Save draft'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setStatus({}); setScheduleOpen(true); }}
+                disabled={status.pending || !blockCount}
+                title={blockCount ? undefined : 'Add a block before scheduling'}
+                className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-[var(--puck-color-border)] px-2.5 text-xs font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)] disabled:opacity-50"
+              >
+                {blogStatus === 'scheduled' ? 'Reschedule' : 'Schedule'}
+              </button>
+            </>
+          )}
           {!appearanceLocked && (
             <button
               type="button"
@@ -343,19 +383,21 @@ function PageEditor({
               {portalDarkMode ? <Sun aria-hidden="true" className="size-4" /> : <Moon aria-hidden="true" className="size-4" />}
             </button>
           )}
-          <a
-            href={path}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open live page"
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)]"
-          >
-            <ArrowUpRight aria-hidden="true" className="size-4" />
-            <span className="sr-only sm:not-sr-only">View live</span>
-          </a>
+          {(!blog || blogStatus === 'published') && (
+            <a
+              href={path}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open live page"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)]"
+            >
+              <ArrowUpRight aria-hidden="true" className="size-4" />
+              <span className="sr-only sm:not-sr-only">View live</span>
+            </a>
+          )}
         </div>
 
-        {status.message && (
+        {status.message && !scheduleOpen && (
           <p
             role={status.error ? 'alert' : 'status'}
             className={`basis-full text-xs font-semibold sm:basis-auto ${status.error ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}
@@ -399,11 +441,21 @@ function PageEditor({
             headerTitle={selectedTitle}
             headerPath={path}
             onChange={handleEditorChange}
-            onPublish={handlePublish}
+            onPublish={(data) => handleSave(data)}
             overrides={overrides}
             height="100%"
           />
         </div>
+      )}
+
+      {scheduleOpen && (
+        <BlogScheduleDialog
+          publishAt={blogPost?.publishedAt}
+          busy={status.pending}
+          error={status.error ? status.message : ''}
+          onClose={() => { setScheduleOpen(false); setStatus({}); }}
+          onSchedule={(publishAt) => handleSave(latestDataRef.current, 'schedule', publishAt)}
+        />
       )}
 
       <ConfirmDeleteModal
@@ -424,7 +476,7 @@ export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const path = getPublicCmsPagePath(searchParams.get('page') ?? '/');
   const { pages, refresh } = usePublishedPuckPages({ includeDrafts: true });
-  const publishedCounts = Object.fromEntries(pages.filter(({ status }) => status !== 'draft')
+  const publishedCounts = Object.fromEntries(pages.filter(({ status }) => !status || status === 'published')
     .map(({ path: pagePath, blockCount }) => [pagePath, blockCount]));
   const landingPages = pages.filter(({ path: pagePath }) => getLandingPagePath(pagePath))
     .map(({ path: pagePath, pageTitle }) => [pageTitle || pagePath, pagePath]);
@@ -447,6 +499,7 @@ export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
           path={path}
           groups={groups}
           publishedCounts={publishedCounts}
+          listedBlogStatus={pages.find((page) => page.path === path)?.status}
           onRefreshPublishedList={refresh}
           onSelectPage={(pagePath) => setSearchParams(puckEditorSearch(pagePath))}
           onRemoveLandingPage={() => setSearchParams({ view: 'pages', scope: 'landing' })}

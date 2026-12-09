@@ -82,6 +82,7 @@ import {
   ProtectedRoute,
 } from '../../PTEDashboard';
 import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
+import { DASHBOARD_PLUGINS } from '../../SuperDashboard/plugins/dashboardPlugins';
 import { getPublicPagePath } from '../../backend/shared/publicPages.js';
 import { getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath } from '../../backend/shared/cmsPages.js';
 import { SEO_PREVIEW_PARAM } from '../../SuperDashboard/plugins/power-seo/auditPreview';
@@ -103,6 +104,7 @@ function AppContent() {
   }, [managedPagePath, seoPath]);
   const embedded = window.self !== window.top;
   const previewParams = new URLSearchParams(location.search);
+  const showAdminScrollShimmer = adminRoute && !DASHBOARD_PLUGINS[previewParams.get('view')]?.hideLoadingShimmer;
   const auditPreview = Boolean(seoPath) && embedded && previewParams.has(SEO_PREVIEW_PARAM);
   const basePagePreview = Boolean(publicPagePath) && embedded && previewParams.has(PUCK_BASE_PREVIEW_PARAM);
   const isAuthPage = isAuthRoutePath(location.pathname);
@@ -166,7 +168,7 @@ function AppContent() {
 
   return (
     <div className={`${basePagePreview ? '' : 'min-h-screen '}bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between`}>
-      <ScrollRestoration placeholder={adminRoute ? <PageContentSkeleton label="Restoring page position" /> : undefined} />
+      <ScrollRestoration placeholder={showAdminScrollShimmer ? <PageContentSkeleton label="Restoring page position" /> : undefined} />
       
       {/* Top Navbar (hidden on dedicated auth and minimal legal pages) */}
       {!hideChrome && <Navbar />}

@@ -15,5 +15,15 @@ export default function usePublishedPuckPages({ includeDrafts = false } = {}) {
     return () => controller.abort();
   }, [includeDrafts, request]);
 
+  useEffect(() => {
+    const next = result.pages.reduce((earliest, { status, publishedAt }) => (
+      status === 'scheduled' ? Math.min(earliest, Date.parse(publishedAt)) : earliest
+    ), Infinity);
+    if (!Number.isFinite(next)) return;
+    const remaining = next - Date.now();
+    const timer = window.setTimeout(refresh, Math.min(remaining > 0 ? remaining + 500 : 15_000, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [result.pages]);
+
   return { pages: result.pages, pending: result.request !== request, error: result.error, refresh };
 }

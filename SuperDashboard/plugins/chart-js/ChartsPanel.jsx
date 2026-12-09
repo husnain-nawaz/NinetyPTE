@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { PRACTICE_SKILL_GROUPS } from '../../data/practiceTasksMeta';
-import { ChartSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import BarChart from './BarChart';
 
 const TRACKS = [
@@ -35,26 +34,12 @@ export default function ChartsPanel({ darkMode, summary, pending, error, onRetry
     <section aria-labelledby="admin-charts-heading" className="space-y-5">
       <h1 id="admin-charts-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Charts</h1>
 
-      <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
+      <div aria-busy={pending} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
         <div>
           <h2 className="text-base font-bold">Active practice questions by skill</h2>
           <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">Questions available in both tracks count toward each track.</p>
         </div>
 
-        {pending && (
-          <>
-            <ChartSkeleton label="Loading question counts" />
-            <div aria-hidden="true" className="divide-y divide-slate-100 dark:divide-zinc-800">
-              {rows.map(({ skill }) => (
-                <div key={skill} className="grid grid-cols-3 gap-4 py-2">
-                  <Shimmer className="h-5 w-1/2" />
-                  <Shimmer className="ml-auto h-5 w-1/3" />
-                  <Shimmer className="ml-auto h-5 w-1/3" />
-                </div>
-              ))}
-            </div>
-          </>
-        )}
         {error && (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
             <span>Question counts could not be loaded.</span>

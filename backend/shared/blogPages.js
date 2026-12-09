@@ -37,7 +37,13 @@ export function getLegacyBlogDraft(path) {
   };
 }
 
-export function getBlogPageSummary(path, data) {
+export function getBlogPageStatus(path, data, now = Date.now()) {
+  if (getLegacyBlogPost(path)) return 'published';
+  if (data?.publicationStatus === 'draft' || !data?.content?.length) return 'draft';
+  return Date.parse(data.publishedAt) > now ? 'scheduled' : 'published';
+}
+
+export function getBlogPageSummary(path, data, now = Date.now()) {
   const legacy = getLegacyBlogPost(path);
   const props = data?.root?.props;
   return {
@@ -49,7 +55,7 @@ export function getBlogPageSummary(path, data) {
     category: props?.blogCategory || legacy?.primaryCategory || DEFAULT_BLOG_CATEGORY,
     coverUrl: props?.blogCover || '',
     publishedAt: data?.publishedAt || null,
-    status: data?.content?.length || legacy ? 'published' : 'draft',
+    status: getBlogPageStatus(path, data, now),
   };
 }
 

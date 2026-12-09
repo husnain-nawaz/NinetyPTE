@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
-import { PageContentSkeleton, Shimmer } from '../frontend/src/components/common/LoadingSkeleton';
+import { Shimmer } from '../frontend/src/components/common/LoadingSkeleton';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
@@ -65,6 +65,7 @@ export default function SuperDashboard() {
     requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'pages' || requestedView === 'blog' || plugin ||
     (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const editorActive = plugin?.fullscreen === true;
+  const showLoadingShimmer = !plugin?.hideLoadingShimmer;
   const { adminEvents } = useNotify();
   const [navigationDrawerOpen, setNavigationDrawerOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
@@ -258,7 +259,8 @@ export default function SuperDashboard() {
           >
             <Bell className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Notifications</span>
-            {auditLogs === null ? <Shimmer variant="number" className="w-4 text-[10px]" /> : unreadNotificationsCount > 0 && (
+            {auditLogs === null && showLoadingShimmer && <Shimmer variant="number" className="w-4 text-[10px]" />}
+            {auditLogs !== null && unreadNotificationsCount > 0 && (
               <span className="inline-flex min-w-4 h-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white">
                 {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
               </span>
@@ -321,7 +323,7 @@ export default function SuperDashboard() {
           selectedSkill={selectedSkill}
           selectedTaskSlug={selectedTaskSlug}
           summaryCounts={summaryCounts}
-          summaryLoading={summaryLoading}
+          summaryLoading={summaryLoading && showLoadingShimmer}
           drawerOpen={navigationDrawerOpen}
           onOpenDrawer={openNavigationDrawer}
           onCloseDrawer={closeNavigationDrawer}
@@ -358,7 +360,7 @@ export default function SuperDashboard() {
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 
             {PluginPanel && (
-              <Suspense fallback={editorActive || activeView === 'file-manager' ? null : <PageContentSkeleton label={`Loading ${plugin.label}`} />}>
+              <Suspense fallback={null}>
                 <PluginPanel key={activeView === 'file-manager' && advancedFiles ? 'advanced-files' : activeView} {...pluginProps[activeView]} />
               </Suspense>
             )}

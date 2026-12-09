@@ -3,7 +3,7 @@ import { Like } from 'typeorm';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
-import { getBlogPageSeo, getBlogPageSummary, getLegacyBlogDraft, getLegacyBlogPost } from '../../shared/blogPages.js';
+import { getBlogPageSeo, getBlogPageStatus, getBlogPageSummary, getLegacyBlogDraft, getLegacyBlogPost } from '../../shared/blogPages.js';
 import { applyLandingPageDetails, BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../shared/cmsPages.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { countPuckBlocks } from '../../shared/puckContent.js';
@@ -78,7 +78,9 @@ export async function getPuckPage(requestedPath, { editor = false } = {}) {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const row = await source.getRepository('puck_pages').findOneBy({ path });
-  return parseJsonColumn(row?.data_json) ?? (editor ? getLegacyBlogDraft(path) : null);
+  const data = parseJsonColumn(row?.data_json) ?? (editor ? getLegacyBlogDraft(path) : null);
+  if (!editor && getBlogPagePath(path) && getBlogPageStatus(path, data) !== 'published') return null;
+  return data;
 }
 
 export function getPublicPageHead(requestedPath) {
@@ -89,9 +91,20 @@ export function getPublicPageHead(requestedPath) {
 
   publicPageHeads.delete(path);
   if (publicPageHeads.size >= MAX_CACHED_PAGE_HEADS) publicPageHeads.delete(publicPageHeads.keys().next().value);
-  const value = getPuckPage(path).then((data) => {
-    const hasBlocks = Boolean(data?.content?.length || getLegacyBlogPost(path));
-    const seo = getBlogPagePath(path) ? getBlogPageSeo(path, data) : data?.root?.props?.seo;
+  const blog = Boolean(getBlogPagePath(path));
+  const value = getPuckPage(path, { editor: blog && !getLegacyBlogPost(path) }).then((data) => {
+    if (blog) {
+      const status = getBlogPageStatus(path, data);
+      if (status === 'scheduled') {
+        const entry = publicPageHeads.get(path);
+        // A cached 404 must expire when the post becomes public.
+        if (entry?.value === value) entry.expiresAt = Math.min(entry.expiresAt, Date.parse(data.publishedAt));
+      }
+      if (status !== 'published') return { hasBlocks: false, seo: {} };
+      return { hasBlocks: true, seo: normalizePageSeo(getBlogPageSeo(path, data)) || {} };
+    }
+    const hasBlocks = Boolean(data?.content?.length);
+    const seo = data?.root?.props?.seo;
     const unpublished = getManagedPuckPagePath(path) && !hasBlocks;
     return { hasBlocks, seo: unpublished ? {} : normalizePageSeo(seo) || {} };
   }).catch((error) => {
@@ -106,6 +119,7 @@ export async function listPuckPages({ includeDrafts = false } = {}) {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const rows = await source.getRepository('puck_pages').find();
+  const now = Date.now();
   const pages = rows
     .filter(({ path }) => getPublicCmsPagePath(path) === path)
     .map((row) => {
@@ -116,10 +130,12 @@ export async function listPuckPages({ includeDrafts = false } = {}) {
         pageTitle: String(parsed?.root?.props?.pageTitle || '').trim(),
         hasSeo: Object.keys(normalizePageSeo(parsed?.root?.props?.seo) || {}).length > 0,
         ...(parsed && getLandingPagePath(row.path) ? landingSummary(row.path, parsed) : {}),
-        ...(getBlogPagePath(row.path) ? getBlogPageSummary(row.path, parsed) : {}),
+        ...(getBlogPagePath(row.path) ? getBlogPageSummary(row.path, parsed, now) : {}),
       };
     })
-    .filter((entry) => entry.status === 'draft' ? includeDrafts : entry.blockCount > 0 || entry.hasSeo);
+    .filter((entry) => entry.status === 'draft' || entry.status === 'scheduled'
+      ? includeDrafts
+      : entry.blockCount > 0 || entry.hasSeo);
   const storedPaths = new Set(pages.map(({ path }) => path));
   for (const post of BLOG_POSTS) {
     const path = `${BLOG_PAGE_PREFIX}${post.slug}`;
@@ -132,10 +148,11 @@ export async function listPublishedBlogPages() {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const rows = await source.getRepository('puck_pages').find({ where: { path: Like(`${BLOG_PAGE_PREFIX}%`) } });
+  const now = Date.now();
   return rows.flatMap(({ path, data_json }) => {
     if (getBlogPagePath(path) !== path) return [];
     const data = parseJsonColumn(data_json);
-    return data?.content?.length ? [getBlogPageSummary(path, data)] : [];
+    return data?.content?.length && getBlogPageStatus(path, data, now) === 'published' ? [getBlogPageSummary(path, data, now)] : [];
   });
 }
 
@@ -179,13 +196,29 @@ export async function updateLandingPage(requestedPath, details, revision) {
   }
 }
 
-export async function publishPuckPage(requestedPath, data, revision) {
+export async function publishPuckPage(requestedPath, data, revision, { publicationMode = 'publish', publishAt } = {}) {
   const path = requirePublicPagePath(requestedPath);
   if (getManagedPuckPagePath(path)) {
     try {
       const saved = await withCurrentManagedPage(path, revision, async (pages, current, exists) => {
         const page = { ...data, revision: randomUUID() };
-        if (getBlogPagePath(path) && !getLegacyBlogPost(path)) page.publishedAt = current.publishedAt || new Date().toISOString();
+        if (getBlogPagePath(path)) {
+          const now = Date.now();
+          const wasPublished = getBlogPageStatus(path, current, now) === 'published';
+          if (wasPublished && publicationMode !== 'publish') {
+            throw Object.assign(new Error('This post is already published.'), { statusCode: 409 });
+          }
+          if (publicationMode === 'draft') {
+            page.publicationStatus = 'draft';
+          } else if (publicationMode === 'schedule') {
+            if (!(Date.parse(publishAt) > now)) {
+              throw Object.assign(new Error('Choose a publish time in the future.'), { statusCode: 400 });
+            }
+            page.publishedAt = publishAt;
+          } else if (!getLegacyBlogPost(path)) {
+            page.publishedAt = (wasPublished && current.publishedAt) || new Date(now).toISOString();
+          }
+        }
         const row = { data_json: serializeJsonParam(page) };
         if (exists) await pages.update({ path }, row);
         else await pages.insert({ path, ...row });
