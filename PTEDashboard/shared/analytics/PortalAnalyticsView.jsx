@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -16,7 +16,7 @@ import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
 import { ANALYTICS_SKILL_COLORS } from './analyticsConstants';
-import { fetchRealtimeAnalytics } from './realtimeAnalyticsApi';
+import useRealtimeAnalytics from './useRealtimeAnalytics';
 import {
   HalfCircleGauge,
   Last24HoursCommunityChart,
@@ -108,28 +108,7 @@ export default function PortalAnalyticsView({ data }) {
   const [questionFilter, setQuestionFilter] = useState('All Questions');
   const [timeframe, setTimeframe] = useState(data.defaultTimeframe || 'Last 30 days');
   const [activeSkill, setActiveSkill] = useState('Speaking');
-  const [realtime, setRealtime] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    const track = isCoreMode ? 'core' : 'academic';
-    const syncAnalytics = () => {
-      if (document.visibilityState && document.visibilityState !== 'visible') return;
-      fetchRealtimeAnalytics({ track, timeframe, questionFilter })
-        .then((res) => {
-          if (active && res) setRealtime(res);
-        })
-        .catch(() => {});
-    };
-    syncAnalytics();
-    window.addEventListener('focus', syncAnalytics);
-    document.addEventListener('visibilitychange', syncAnalytics);
-    return () => {
-      active = false;
-      window.removeEventListener('focus', syncAnalytics);
-      document.removeEventListener('visibilitychange', syncAnalytics);
-    };
-  }, [isCoreMode, timeframe, questionFilter]);
+  const { realtime, loading } = useRealtimeAnalytics({ track: portalMode, timeframe, questionFilter });
 
   const timeline = realtime?.analytics?.timeline || {
     rangeLabel: timeframe,
@@ -246,7 +225,7 @@ export default function PortalAnalyticsView({ data }) {
           {activeTab === 'progress' && (
             <div className="rounded-2xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
               <SkillLegend />
-              <ProgressAreaChart dates={timeline.dates} seriesBySkill={timeline.seriesBySkill} />
+              <ProgressAreaChart dates={timeline.dates} seriesBySkill={timeline.seriesBySkill} loading={loading} />
             </div>
           )}
 
@@ -257,6 +236,7 @@ export default function PortalAnalyticsView({ data }) {
                 <TaskVerticalBarChart
                   tasks={data.chartTasks}
                   mode="score"
+                  loading={loading}
                   scoresByCode={scoresMap}
                   timesByCode={timesMap}
                 />
@@ -331,6 +311,7 @@ export default function PortalAnalyticsView({ data }) {
                 <TaskVerticalBarChart
                   tasks={data.chartTasks}
                   mode="time"
+                  loading={loading}
                   scoresByCode={scoresMap}
                   timesByCode={timesMap}
                 />

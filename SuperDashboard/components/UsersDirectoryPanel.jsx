@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
+import { ChartSkeleton, LoadingSkeleton, Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 
 const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
 
@@ -50,6 +51,21 @@ function getInitials(name = '', email = '') {
     return parts.map((p) => p[0]?.toUpperCase() || '').join('') || 'U';
   }
   return String(email || 'U')[0]?.toUpperCase() || 'U';
+}
+
+function UserActivitySkeleton({ cardClass }) {
+  return (
+    <LoadingSkeleton label="Loading user activity" className={`${cardClass} space-y-3 p-4 shadow-xs sm:p-5`}>
+      <div className="space-y-1">
+        <Shimmer className="h-6 w-28" />
+        <Shimmer className="h-4 w-3/4 max-w-lg" />
+      </div>
+      <ChartSkeleton className="h-48 sm:h-56" />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => <Shimmer key={index} className="h-12" />)}
+      </div>
+    </LoadingSkeleton>
+  );
 }
 
 /**
@@ -126,6 +142,7 @@ export default function UsersDirectoryPanel({ darkMode }) {
   const currentPage = data?.page || pageNumber;
   const totalPages = data?.totalPages || currentPage;
   const items = data?.items || [];
+  const initialLoading = loading && !data;
   const total = data?.total || 0;
   const summary = data?.summary || {};
   const firstRow = total ? (currentPage - 1) * (data?.pageSize || filters.pageSize) + 1 : 0;
@@ -201,8 +218,8 @@ export default function UsersDirectoryPanel({ darkMode }) {
               <p className={`text-[11px] font-bold uppercase tracking-wide ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
                 {label}
               </p>
-              <p className={`mt-1 text-2xl font-black tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                {value}
+              <p className={`mt-1 min-h-8 text-2xl font-black tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                {initialLoading ? <Shimmer className="inline-block h-6 w-14 align-middle" /> : value}
               </p>
             </div>
             <span className={`size-10 rounded-xl flex items-center justify-center shrink-0 ${accent}`}>
@@ -212,8 +229,8 @@ export default function UsersDirectoryPanel({ darkMode }) {
         ))}
       </div>
 
-      {data?.summary && (
-        <Suspense fallback={<p role="status" className="text-sm">Loading user activity chart…</p>}>
+      {initialLoading ? <UserActivitySkeleton cardClass={cardClass} /> : data?.summary && (
+        <Suspense fallback={<UserActivitySkeleton cardClass={cardClass} />}>
           <UserActivityChart
             darkMode={darkMode}
             summary={data.summary}
@@ -336,11 +353,14 @@ export default function UsersDirectoryPanel({ darkMode }) {
             <tbody className={`divide-y text-xs ${darkMode ? 'divide-zinc-800' : 'divide-slate-200'}`}>
               {loading && !items.length ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center">
-                    <div className="inline-flex items-center gap-2 text-slate-500 dark:text-zinc-400 font-semibold">
-                      <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-cyan-500" />
-                      <span>Loading users...</span>
-                    </div>
+                  <td colSpan={7} className="px-4 py-2">
+                    <LoadingSkeleton label="Loading users" className="divide-y divide-slate-100 dark:divide-zinc-800">
+                      {Array.from({ length: Math.min(filters.pageSize, 10) }, (_, index) => (
+                        <div key={index} className="grid grid-cols-7 items-center gap-3 py-3">
+                          {Array.from({ length: 7 }, (_, column) => <Shimmer key={column} className="h-4 w-4/5" />)}
+                        </div>
+                      ))}
+                    </LoadingSkeleton>
                   </td>
                 </tr>
               ) : !items.length ? (

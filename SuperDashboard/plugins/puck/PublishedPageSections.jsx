@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
+import { PageContentSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { applyPageHead } from '../power-seo/applyPageHead';
 import { fetchPuckPage } from './puckPageApi';
 
@@ -29,8 +30,9 @@ export default function PublishedPageSections({ path: requestedPath, standalone 
     applyPageHead(path, normalizePageSeo(current.data?.root?.props?.seo) || {}, standalone && current.status === 404);
   }, [current, path, standalone]);
 
-  const loading = <p role="status" className="mx-auto max-w-5xl px-5 py-8 text-sm">Loading page…</p>;
-  if (standalone && path && !current) return loading;
+  const loading = <PageContentSkeleton label="Loading page sections" />;
+  const hasPublishedSections = globalThis.document?.head.dataset.puckSectionsPath === path;
+  if (path && !current && (standalone || hasPublishedSections)) return loading;
   if (standalone && !current?.data?.content?.length) {
     const unavailable = current?.status && current.status !== 404;
     return (
@@ -48,8 +50,10 @@ export default function PublishedPageSections({ path: requestedPath, standalone 
   if (!current?.data?.content?.length) return auditMarker || null;
 
   return (
-    <Suspense fallback={standalone ? loading : null}>
-      <PuckPageContent data={current.data} />
+    <Suspense fallback={loading}>
+      <div className="loading-reveal">
+        <PuckPageContent data={current.data} />
+      </div>
       {auditMarker}
     </Suspense>
   );

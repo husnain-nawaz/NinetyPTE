@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { PRACTICE_SKILL_GROUPS } from '../../data/practiceTasksMeta';
+import { ChartSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import BarChart from './BarChart';
 
 const TRACKS = [
@@ -40,7 +41,20 @@ export default function ChartsPanel({ darkMode, summary, pending, error, onRetry
           <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">Questions available in both tracks count toward each track.</p>
         </div>
 
-        {pending && <p role="status" className="text-sm">Loading question counts…</p>}
+        {pending && (
+          <>
+            <ChartSkeleton label="Loading question counts" />
+            <div aria-hidden="true" className="divide-y divide-slate-100 dark:divide-zinc-800">
+              {rows.map(({ skill }) => (
+                <div key={skill} className="grid grid-cols-3 gap-4 py-2">
+                  <Shimmer className="h-5 w-1/2" />
+                  <Shimmer className="ml-auto h-5 w-1/3" />
+                  <Shimmer className="ml-auto h-5 w-1/3" />
+                </div>
+              ))}
+            </div>
+          </>
+        )}
         {error && (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
             <span>Question counts could not be loaded.</span>

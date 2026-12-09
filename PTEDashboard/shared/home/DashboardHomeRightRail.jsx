@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { PitchAnalyzerCard } from './PitchAnalyzerCard';
 import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
 
@@ -22,7 +23,7 @@ const pad2 = (num) => String(num).padStart(2, '0');
 /**
  * Parameterized right-hand utility rail shared by PTEAcademic and PTECore home dashboards.
  */
-export default function DashboardHomeRightRail({ data, realtime = null, onSelectVideo }) {
+export default function DashboardHomeRightRail({ data, realtime = null, loading = false, onSelectVideo }) {
   const [target, setTarget] = useState(data.defaultTarget);
   const [editingTarget, setEditingTarget] = useState(false);
 
@@ -298,7 +299,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
           <p className="text-xs sm:text-sm font-medium text-slate-600">
             Best Streak:{' '}
             <strong className="text-slate-900">
-              {bestStreakDays} {bestStreakDays === 1 ? 'day' : 'days'}
+              {loading ? <Shimmer className="inline-block h-4 w-12 align-middle" /> : `${bestStreakDays} ${bestStreakDays === 1 ? 'day' : 'days'}`}
             </strong>{' '}
             🔥
           </p>
@@ -310,7 +311,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
             </div>
             <div className="flex items-center gap-2.5">
               <span className="text-base font-extrabold text-slate-800 tabular-nums">
-                {todayTotalDone}/{dailyGoalTotal}
+                {loading ? <Shimmer className="h-5 w-12" /> : `${todayTotalDone}/${dailyGoalTotal}`}
               </span>
               <span
                 className="w-7 h-7 rounded-full border-[5px] border-slate-200 inline-block"

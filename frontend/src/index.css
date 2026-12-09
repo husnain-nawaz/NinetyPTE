@@ -8,6 +8,46 @@
 }
 @custom-variant dark (&:where(.dark, .dark *));
 
+@layer components {
+  .loading-shimmer {
+    --skeleton-base: color-mix(in srgb, var(--theme-light-bg, #f8fafc) 82%, #64748b);
+    --skeleton-highlight: var(--theme-light-surface, #fff);
+    display: block;
+    border-radius: 0.375rem;
+    background: linear-gradient(100deg, var(--skeleton-base) 30%, var(--skeleton-highlight) 49%, var(--skeleton-base) 68%);
+    background-size: 220% 100%;
+    animation: loading-shimmer 1.6s ease-in-out infinite;
+  }
+
+  html.dark .loading-shimmer {
+    --skeleton-base: var(--theme-dark-border, #252b37);
+    --skeleton-highlight: var(--theme-dark-hover, #303846);
+  }
+}
+
+@keyframes loading-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.loading-reveal {
+  animation: loading-reveal 160ms ease-out;
+}
+
+@keyframes loading-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-shimmer {
+    animation: none;
+    background: var(--skeleton-base);
+  }
+
+  .loading-reveal { animation: none; }
+}
+
 @supports (appearance: base-select) {
   .reading-blank-select, .reading-blank-select::picker(select) { appearance: base-select; }
   .reading-blank-select::picker-icon { display: none; }

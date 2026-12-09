@@ -183,7 +183,9 @@ app.get('*', asyncHandler(async (req, res, next) => {
     const seo = published?.seo ?? (legacyPost ? getBlogPageSeo(pagePath) : undefined);
     const head = resolvePageHead({ path: pagePath, origin, seo, missing });
     if (head.robots.startsWith('noindex')) res.setHeader('X-Robots-Tag', head.robots);
-    return res.status(missing && published ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head));
+    const hasPuckSections = Boolean(published?.hasBlocks && !getManagedPuckPagePath(pagePath));
+    return res.status(missing && published ? 404 : 200).type('html')
+      .send(renderPageHeadHtml(html, pagePath, head, { hasPuckSections }));
   }
   if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || /^\/(?:dashboard|super-dashboard)(?:\/|$)/i.test(req.path)) {
     console.error('[NinetyPTE] Frontend build (dist/index.html) not found. Run "npm run build" to generate the UI bundle.');

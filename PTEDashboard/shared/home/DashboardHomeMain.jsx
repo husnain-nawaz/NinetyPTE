@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { usePortal } from '../portalContext';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 
 const SKILL_ICON = {
   Speaking: Mic,
@@ -42,10 +43,12 @@ const QUICK_TOOL_ICON = {
   'timed-mock': Timer,
 };
 
-function DonutRing({ pct, darkMode = false }) {
+function DonutRing({ pct, darkMode = false, loading = false }) {
   const radius = 15;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (pct / 100) * circumference;
+
+  if (loading) return <Shimmer className="size-12 shrink-0 rounded-full" />;
 
   return (
     <svg className="w-12 h-12 -rotate-90 shrink-0" viewBox="0 0 38 38" aria-hidden="true">
@@ -78,6 +81,7 @@ function DonutRing({ pct, darkMode = false }) {
 export default function DashboardHomeMain({
   data,
   realtime = null,
+  loading = false,
   timeframe = 'All',
   onTimeframeChange,
   onRefreshRealtime,
@@ -195,7 +199,8 @@ export default function DashboardHomeMain({
       </div>
 
       {/* 2. Top 5 Question Bank Donut Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
+      {loading && <span role="status" className="sr-only">Loading practice statistics</span>}
+      <div aria-busy={loading} className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
         {liveTopSummaryStats.map((stat) => (
           <button
             key={stat.key}
@@ -205,12 +210,16 @@ export default function DashboardHomeMain({
           >
             <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500 leading-snug">{stat.label}</p>
-              <div className="mt-2.5 flex items-baseline gap-1.5">
-                <span className="text-lg font-extrabold text-slate-900">{stat.count}</span>
-                <span className="text-xs font-bold text-[#0c4a7e]">{stat.pct}%</span>
+              <div className="mt-2.5 flex min-h-7 items-baseline gap-1.5">
+                {loading ? <Shimmer className="my-1 h-5 w-14 max-w-full" /> : (
+                  <>
+                    <span className="text-lg font-extrabold text-slate-900">{stat.count}</span>
+                    <span className="text-xs font-bold text-[#0c4a7e]">{stat.pct}%</span>
+                  </>
+                )}
               </div>
             </div>
-            <DonutRing pct={stat.pct} darkMode={darkMode} />
+            <DonutRing pct={stat.pct} darkMode={darkMode} loading={loading} />
           </button>
         ))}
       </div>
@@ -245,16 +254,16 @@ export default function DashboardHomeMain({
                   <div className="flex items-center gap-2.5 text-xs text-slate-500 font-medium">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5" />
-                      {skill.time}
+                      {loading ? <Shimmer className="h-3 w-9" /> : skill.time}
                     </span>
                     <span className="text-slate-300">|</span>
-                    <span>Que Practiced: {skill.practiced}</span>
+                    <span>Que Practiced: {loading ? <Shimmer className="inline-block h-3 w-4 align-middle" /> : skill.practiced}</span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-xs sm:text-[13px] font-medium text-slate-600 shrink-0">
-                    Average Score: <strong className="text-slate-800">{skill.avgScore}</strong>
+                    Average Score: {loading ? <Shimmer className="inline-block h-3.5 w-9 align-middle" /> : <strong className="text-slate-800">{skill.avgScore}</strong>}
                   </span>
                   <div className="h-2 flex-1 rounded-full bg-slate-300/70 overflow-hidden">
                     <div
@@ -275,9 +284,9 @@ export default function DashboardHomeMain({
                 <Award className="w-4 h-4 text-[#00a8b5]" />
                 <span>Total Average Score</span>
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">{todayAvgLabel}</p>
+              <p className="mt-2 min-h-8 text-2xl font-extrabold text-slate-900">{loading ? <Shimmer className="inline-block h-6 w-16 align-middle" /> : todayAvgLabel}</p>
             </div>
-            <DonutRing pct={Math.round((todayAvgNum / 90) * 100)} darkMode={darkMode} />
+            <DonutRing pct={Math.round((todayAvgNum / 90) * 100)} darkMode={darkMode} loading={loading} />
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-4 sm:p-5 flex items-center justify-between">
@@ -286,9 +295,9 @@ export default function DashboardHomeMain({
                 <Clock className="w-4 h-4 text-[#2cc9ba]" />
                 <span>Average Practice Time</span>
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">{todayAvgTime}</p>
+              <p className="mt-2 min-h-8 text-2xl font-extrabold text-slate-900">{loading ? <Shimmer className="inline-block h-6 w-16 align-middle" /> : todayAvgTime}</p>
             </div>
-            <DonutRing pct={todayTimeActive ? 100 : 0} darkMode={darkMode} />
+            <DonutRing pct={todayTimeActive ? 100 : 0} darkMode={darkMode} loading={loading} />
           </div>
         </div>
       </section>
@@ -309,7 +318,7 @@ export default function DashboardHomeMain({
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
-            <span>Last updated on {lastUpdatedText}</span>
+            <span>Last updated on {loading ? <Shimmer className="inline-block h-3 w-20 align-middle" /> : lastUpdatedText}</span>
             <div className="relative">
               <select
                 value={timeframe}
@@ -372,7 +381,7 @@ export default function DashboardHomeMain({
                   </p>
                   <div className="mt-3 flex items-center gap-3">
                     <span className="text-xs font-semibold text-slate-500 w-20 shrink-0 tabular-nums">
-                      {task.done}/{task.total}
+                      {loading ? <Shimmer className="h-4 w-11" /> : `${task.done}/${task.total}`}
                     </span>
                     <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
                       <div
@@ -414,7 +423,7 @@ export default function DashboardHomeMain({
                   <div>
                     <p className="text-sm font-semibold text-slate-800">{card.name}</p>
                     <p className="text-xs font-medium text-slate-500 mt-0.5">
-                      {card.done}/{card.total}
+                      {loading ? <Shimmer className="h-4 w-11" /> : `${card.done}/${card.total}`}
                     </p>
                   </div>
                 </div>

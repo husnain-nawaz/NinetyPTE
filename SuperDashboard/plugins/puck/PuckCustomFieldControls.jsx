@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { FieldLabel } from '@puckeditor/core';
 import { Film, FolderOpen, Image as ImageIcon, Palette, Search, X } from 'lucide-react';
 import { fetchManagedMedia } from '../../services/superAdminApi';
+import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { normalizePuckUrl } from '../../../backend/shared/puckContent.js';
 
 const PRESET_SWATCHES = [
@@ -50,7 +51,7 @@ function MediaPickerContent({ purpose, onSelect, onClose }) {
         aria-modal="true"
         aria-label="Choose file from File Manager"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-[var(--theme-light-surface)] text-slate-900 shadow-2xl dark:bg-[var(--theme-dark-surface)]"
+        className="flex h-[min(39rem,82vh)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-[var(--theme-light-surface)] text-slate-900 shadow-2xl dark:bg-[var(--theme-dark-surface)]"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <div className="flex items-center gap-2 font-bold">
@@ -83,7 +84,19 @@ function MediaPickerContent({ purpose, onSelect, onClose }) {
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
-          {!current && <p role="status" className="py-8 text-center text-sm text-slate-500">Loading uploaded media…</p>}
+          {!current && (
+            <LoadingSkeleton label="Loading uploaded media" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {Array.from({ length: 6 }, (_, index) => (
+                <div key={index} className="overflow-hidden rounded-xl border border-slate-200 dark:border-zinc-800">
+                  <Shimmer className="h-24 w-full rounded-none" />
+                  <div className="space-y-1.5 px-2.5 py-2">
+                    <Shimmer className="h-4 w-4/5" />
+                    <Shimmer className="h-3 w-3/5" />
+                  </div>
+                </div>
+              ))}
+            </LoadingSkeleton>
+          )}
           {error && (
             <div role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:text-red-300">
               <p>{error}</p>

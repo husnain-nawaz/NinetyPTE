@@ -1,5 +1,5 @@
 import { Bookmark } from 'lucide-react';
-import CyanBarsLoader from '../CyanBarsLoader';
+import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { SKILL_THEME } from './questionSearchCatalog';
 
 /**
@@ -27,15 +27,24 @@ export default function SearchQuestionResultsList({
       className="rounded-2xl bg-[#eff9f9] dark:bg-[#132226] p-4 sm:p-5 space-y-3"
     >
       {loading ? (
-        <div className="py-10 flex justify-center">
-          <CyanBarsLoader label={`Loading ${taskMeta?.title || 'questions'}`} />
-        </div>
+        <LoadingSkeleton label={`Loading ${taskMeta?.title || 'questions'}`} className="space-y-2.5">
+          {Array.from({ length: Math.min(visibleCount, 10) }, (_, index) => (
+            <div key={index} className="flex items-center gap-4 rounded-xl border border-slate-200/80 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-[#181c23] sm:px-5">
+              <Shimmer className="h-4 w-24 shrink-0 sm:w-28" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Shimmer className="h-4 w-2/3" />
+                <Shimmer className="h-3 w-4/5" />
+              </div>
+              <Shimmer className="size-7 shrink-0 rounded-full" />
+            </div>
+          ))}
+        </LoadingSkeleton>
       ) : visibleQuestions.length === 0 ? (
         <div className="rounded-xl bg-white dark:bg-[#181c23] border border-slate-200/80 dark:border-zinc-800 px-5 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
           No matching questions found in {taskMeta?.title || 'this module'}.
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="loading-reveal space-y-2.5">
           {visibleQuestions.map((question) => {
             const bookmarked = Boolean(bookmarkedIds[question.id]);
             const appeared = Number(question.appearedCount) || 0;

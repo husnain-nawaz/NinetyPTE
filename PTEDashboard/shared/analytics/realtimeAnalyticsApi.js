@@ -8,6 +8,7 @@ export async function fetchRealtimeAnalytics({
   timeframe = 'Last 30 days',
   questionFilter = 'All Questions',
   homeTimeframe = 'All',
+  signal,
 } = {}) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
   const now = new Date();
@@ -26,6 +27,7 @@ export async function fetchRealtimeAnalytics({
 
   const token = getAuthToken();
   const res = await fetch(`/api/analytics/realtime?${params.toString()}`, {
+    signal,
     credentials: 'include',
     cache: 'no-store',
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,

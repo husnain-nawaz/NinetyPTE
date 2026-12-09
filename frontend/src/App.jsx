@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { isAuthRoutePath, restoreOrVerifySession } from './utils/auth';
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
 import ScrollToTop from './components/common/ScrollToTop';
+import { PageContentSkeleton } from './components/common/LoadingSkeleton';
 import Navbar from './components/navbar/Navbar';
 import Footer from './components/landing/Footer';
 import FloatingWidgets from './components/landing/FloatingWidgets';
@@ -77,7 +78,6 @@ import {
   PortalScoreFeedbackPage,
   PortalScoreHistoryPage,
   PortalSectionPracticeHistoryPage,
-  CyanBarsLoader,
   ProtectedRoute,
 } from '../../PTEDashboard';
 import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
@@ -176,7 +176,7 @@ function AppContent() {
 
       {/* Dynamic Route View */}
       <main className={basePagePreview ? 'flex-1 [&>.min-h-screen]:min-h-0' : 'flex-1'} inert={basePagePreview || undefined}>
-        <Suspense fallback={<CyanBarsLoader fullScreen />}>
+        <Suspense fallback={<PageContentSkeleton />}>
           <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/landing/:slug" element={<PublishedPageSections key={location.pathname} path={landingPagePath} standalone auditPreview={auditPreview} />} />

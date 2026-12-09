@@ -2,11 +2,10 @@ import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
 import { isSuperAdmin, restoreOrVerifySession } from '../frontend/src/utils/auth';
-import { PortalLoadGate } from '../PTEDashboard/shared/CyanBarsLoader';
 
 /**
  * Route guard ensuring only the verified Super Admin account
- * can access SuperDashboard routes, showing the cyan loader until ready.
+ * can access SuperDashboard routes.
  */
 export default function SuperAdminRoute({ children }) {
   const location = useLocation();
@@ -25,5 +24,5 @@ export default function SuperAdminRoute({ children }) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  return <PortalLoadGate>{children}</PortalLoadGate>;
+  return children;
 }

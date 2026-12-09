@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
+import { PageContentSkeleton } from '../frontend/src/components/common/LoadingSkeleton';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
@@ -352,7 +353,7 @@ export default function SuperDashboard() {
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 
             {PluginPanel && (
-              <Suspense fallback={<p role="status" className="p-3 text-sm">Loading {plugin.label}…</p>}>
+              <Suspense fallback={<PageContentSkeleton label={`Loading ${plugin.label}`} />}>
                 <PluginPanel key={activeView === 'file-manager' && advancedFiles ? 'advanced-files' : activeView} {...pluginProps[activeView]} />
               </Suspense>
             )}

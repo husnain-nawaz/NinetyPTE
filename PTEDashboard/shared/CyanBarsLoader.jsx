@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react';
-
 /**
  * Three-bar cyan vertical wave loader shown while portal routes or data fetch.
  */
@@ -22,31 +20,6 @@ export function CyanBarsLoader({ fullScreen = false, className = '' }) {
       </div>
     </div>
   );
-}
-
-/**
- * Gate component displaying CyanBarsLoader until async data or route hydration completes.
- */
-export function PortalLoadGate({
-  children,
-  loading,
-  refreshKey = '',
-  delayMs = 180,
-}) {
-  const [readyKey, setReadyKey] = useState(null);
-
-  useEffect(() => {
-    if (loading !== undefined) return undefined;
-    const timer = setTimeout(() => setReadyKey(refreshKey), delayMs);
-    return () => clearTimeout(timer);
-  }, [delayMs, loading, refreshKey]);
-
-  const isBusy = loading !== undefined ? Boolean(loading) : readyKey !== refreshKey;
-  if (isBusy) {
-    return <CyanBarsLoader fullScreen />;
-  }
-
-  return children;
 }
 
 export default CyanBarsLoader;

@@ -10,6 +10,7 @@ import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
 import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
+import { PageContentSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { notify } from '../../../frontend/src/notifications';
 import BuiltInPagePreview from './BuiltInPagePreview';
 import { blogPuckConfig, puckConfig } from './puckConfig';
@@ -380,7 +381,11 @@ function PageEditor({
           )}
         </div>
       )}
-      {!page.error && !page.data && <p role="status" className="p-3 text-sm">Loading page sections…</p>}
+      {!page.error && !page.data && (
+        <div className="min-h-0 flex-1 overflow-hidden bg-[var(--puck-color-surface-muted)] p-4 sm:p-8">
+          <PageContentSkeleton label="Loading Puck editor" className="rounded-xl bg-[var(--puck-color-surface)]" />
+        </div>
+      )}
       {page.data && (
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--puck-color-surface)] text-[color:var(--puck-color-text)]">
           <Puck

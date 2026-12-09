@@ -2,11 +2,13 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Calendar, Clock, Tag } from 'lucide-react';
 import BlogCover from './BlogCover';
+import { BlogArticleSkeleton, BlogCardsSkeleton } from './BlogLoading';
 import BlogSidebar from './BlogSidebar';
 import { getBlogPageSeo, getBlogPageSummary, getLegacyBlogPost } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath } from '../../../backend/shared/cmsPages.js';
 import { applyPageHead } from '../../../SuperDashboard/plugins/power-seo/applyPageHead';
 import { fetchPuckPage } from '../../../SuperDashboard/plugins/puck/puckPageApi';
+import { PageContentSkeleton } from '../components/common/LoadingSkeleton';
 import useBlogPosts, { countBlogCategories, formatBlogPost } from './useBlogPosts';
 
 const PuckPageContent = lazy(() => import('../../../SuperDashboard/plugins/puck/PuckPageContent'));
@@ -15,7 +17,7 @@ export default function BlogDetailPage({ auditPreview }) {
   const { slug } = useParams();
   const navigate = useNavigate();
   const path = getBlogPagePath(`/blog/${slug}`);
-  const posts = useBlogPosts();
+  const { posts, loading: postsLoading } = useBlogPosts();
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [result, setResult] = useState(null);
   const current = result?.path === path ? result : null;
@@ -71,10 +73,9 @@ export default function BlogDetailPage({ auditPreview }) {
     }
   };
 
-  const loading = <p role="status" className="px-5 py-8 text-sm">Loading article…</p>;
   const marker = auditPreview && current && <span hidden data-power-seo-page={post ? 'ready' : 'unavailable'} />;
 
-  if (path && !current && !post) return loading;
+  if (path && !current) return <BlogArticleSkeleton />;
   if (!post) {
     const unavailable = current?.status && current.status !== 404;
     return (
@@ -113,7 +114,7 @@ export default function BlogDetailPage({ auditPreview }) {
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* Article Content Column */}
-          <article className="lg:col-span-8 xl:col-span-9">
+          <article className="loading-reveal lg:col-span-8 xl:col-span-9">
             <header>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 {post.categories.map((category) => (
@@ -164,7 +165,7 @@ export default function BlogDetailPage({ auditPreview }) {
 
             {/* Body Sections */}
             {data?.content?.length ? (
-              <Suspense fallback={loading}>
+              <Suspense fallback={<PageContentSkeleton label="Loading article content" />}>
                 <PuckPageContent data={data} />
                 {marker}
               </Suspense>
@@ -219,7 +220,7 @@ export default function BlogDetailPage({ auditPreview }) {
                   All Articles
                 </Link>
               </div>
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              {postsLoading ? <BlogCardsSkeleton count={2} label="Loading related articles" className="grid grid-cols-1 gap-6 md:grid-cols-2" /> : <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 {relatedPosts.map((related) => (
                   <Link
                     key={related.id}
@@ -236,7 +237,7 @@ export default function BlogDetailPage({ auditPreview }) {
                     </span>
                   </Link>
                 ))}
-              </div>
+              </div>}
             </div>
           </article>
 
@@ -248,7 +249,7 @@ export default function BlogDetailPage({ auditPreview }) {
               onSubmitSearch={handleSearchRedirect}
               activeCategory={post.primaryCategory}
               onSelectCategory={handleCategoryRedirect}
-              categoryCounts={categoryCounts}
+              categoryCounts={postsLoading ? undefined : categoryCounts}
             />
           </div>
         </div>

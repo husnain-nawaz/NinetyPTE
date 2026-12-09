@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ChartSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { usePortal } from '../portalContext';
 import {
   ANALYTICS_SKILL_COLORS,
@@ -27,7 +28,7 @@ export function SkillLegend() {
  * Multi-series smooth SVG area/line timeline chart supporting 1 or all 4 skills
  * simultaneously across dates and scores 0–90.
  */
-export function ProgressAreaChart({ dates, seriesBySkill }) {
+export function ProgressAreaChart({ dates, seriesBySkill, loading = false }) {
   const { portalDarkMode: darkMode } = usePortal();
   const [hoveredIdx, setHoveredIdx] = useState(null);
   const width = 1080;
@@ -49,6 +50,8 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
   const baselineY = getY(0);
 
   const skillKeys = Object.keys(seriesBySkill);
+
+  if (loading) return <div className="overflow-hidden"><ChartSkeleton className="aspect-[1080/310] min-w-[780px]" /></div>;
 
   return (
     <div className="w-full overflow-x-auto">
@@ -199,6 +202,7 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
 export function TaskVerticalBarChart({
   tasks,
   mode,
+  loading = false,
   scoresByCode,
   timesByCode,
 }) {
@@ -224,6 +228,8 @@ export function TaskVerticalBarChart({
       : [0, 10, 20, 30, 40, 50, 60, 70, 80, 90];
 
   const colW = innerW / tasks.length;
+
+  if (loading) return <div className="overflow-hidden"><ChartSkeleton className="aspect-[760/310] min-w-[600px]" /></div>;
 
   return (
     <div className="w-full overflow-x-auto">
