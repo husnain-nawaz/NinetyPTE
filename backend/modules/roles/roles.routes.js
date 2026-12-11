@@ -4,7 +4,8 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
-  deleteDashboardRole, listDashboardRoles, listDashboardRoleUsers, saveDashboardRole, setDashboardRoleAssignment,
+  deleteDashboardRole, listDashboardRoles, listDashboardRoleUsers, listUserDashboardRoles,
+  saveDashboardRole, setDashboardRoleAssignment, updateUserDashboardRoles,
 } from './roles.model.js';
 
 const rolesRouter = Router();
@@ -16,6 +17,10 @@ rolesRouter.use(requireSuperAdmin, (_req, res, next) => {
 function parseId(value) {
   const id = Number(value);
   return /^\d+$/.test(value) && id > 0 && id <= 0xffffffff ? id : null;
+}
+
+function validRoleIds(ids) {
+  return Array.isArray(ids) && ids.every((id) => typeof id === 'number' && parseId(id));
 }
 
 function auditRoleChange(req, roleId, action, details) {
@@ -48,6 +53,37 @@ function saveRole(isNew) {
 rolesRouter.get('/', asyncHandler(async (_req, res) => sendSuccess(res, await listDashboardRoles())));
 rolesRouter.post('/', saveRole(true));
 rolesRouter.put('/:roleId', saveRole(false));
+
+rolesRouter.get('/users/:userId', asyncHandler(async (req, res) => {
+  const userId = parseId(req.params.userId);
+  if (!userId) return sendError(res, 'Invalid user ID.');
+  const roles = await listUserDashboardRoles(userId);
+  return roles ? sendSuccess(res, roles) : sendError(res, 'Eligible user not found.', 404);
+}));
+
+rolesRouter.patch('/users/:userId', asyncHandler(async (req, res) => {
+  const userId = parseId(req.params.userId);
+  if (!userId) return sendError(res, 'Invalid user ID.');
+  const { addRoleIds, removeRoleIds } = req.body ?? {};
+  if (!validRoleIds(addRoleIds) || !validRoleIds(removeRoleIds)) return sendError(res, 'Select valid dashboard roles.');
+  const removing = new Set(removeRoleIds);
+  if (addRoleIds.some((id) => removing.has(id))) return sendError(res, 'A role cannot be added and removed in the same request.');
+
+  const changes = await updateUserDashboardRoles(userId, { addRoleIds: [...new Set(addRoleIds)], removeRoleIds: [...removing] });
+  if (!changes) return sendError(res, 'Eligible user not found.', 404);
+  if (changes.missingRoles) return sendError(res, 'A selected role no longer exists. Reload roles and try again.', 409);
+  if (changes.addedRoleIds.length || changes.removedRoleIds.length) {
+    writeAdminAuditLog({
+      adminUserId: req.user.id,
+      action: 'update_user_dashboard_roles',
+      targetType: 'users',
+      targetKey: String(userId),
+      details: changes,
+      ipAddress: req.ip,
+    }).catch(() => {});
+  }
+  return sendSuccess(res, { userId, ...changes }, 'Dashboard roles updated.');
+}));
 
 rolesRouter.delete('/:roleId', asyncHandler(async (req, res) => {
   const roleId = parseId(req.params.roleId);

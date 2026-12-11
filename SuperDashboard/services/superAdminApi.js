@@ -98,6 +98,14 @@ export function setDashboardRoleAssignment(roleId, userId, assigned) {
   return apiRequest(`/api/roles/${roleId}/users/${userId}`, { method: assigned ? 'PUT' : 'DELETE' });
 }
 
+export function fetchUserDashboardRoles(userId, signal) {
+  return apiRequest(`/api/roles/users/${userId}`, { signal });
+}
+
+export function updateUserDashboardRoles(userId, changes) {
+  return apiRequest(`/api/roles/users/${userId}`, { method: 'PATCH', body: JSON.stringify(changes) });
+}
+
 const MIME_BY_EXTENSION = new Map(Object.entries({
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
   svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', mp3: 'audio/mpeg', wav: 'audio/wav',

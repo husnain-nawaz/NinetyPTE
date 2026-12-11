@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
 import { ChartSkeleton, LoadingNumber, LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
+import UserRolesDialog from './UserRolesDialog';
 
 const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
 const DIRECTORY_VIEW_STATE = 'ninetypteUsersDirectory';
@@ -73,7 +74,7 @@ function UserActivitySkeleton({ cardClass }) {
 /**
  * Super Admin logged-in & registered users table with search, role/provider/activity filters, sorting, and pagination.
  */
-export default function UsersDirectoryPanel({ darkMode }) {
+export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
   const { key } = useLocation();
   const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, ...window.history.state?.[DIRECTORY_VIEW_STATE]?.filters }));
   const [pageNumber, setPageNumber] = useState(() => window.history.state?.[DIRECTORY_VIEW_STATE]?.pageNumber || 1);
@@ -81,6 +82,8 @@ export default function UsersDirectoryPanel({ darkMode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [roleUser, setRoleUser] = useState(null);
+  const [roleNotice, setRoleNotice] = useState('');
   const requestRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -341,6 +344,7 @@ export default function UsersDirectoryPanel({ darkMode }) {
       )}
 
       {/* Users Table */}
+      {roleNotice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{roleNotice}</p>}
       <div className={`${cardClass} overflow-hidden shadow-xs`}>
         <div className="overflow-x-auto">
           {loading && <p role="status" aria-label="Loading users" className="sr-only">Loading users</p>}
@@ -445,6 +449,16 @@ export default function UsersDirectoryPanel({ darkMode }) {
                         >
                           {account.role === 'superadmin' ? 'Super Admin' : 'Student'}
                         </span>
+                        {canManageRoles && account.role === 'student' && (
+                          <button
+                            type="button"
+                            aria-label={`Manage roles for ${account.email}`}
+                            className="mt-1 block cursor-pointer text-xs font-semibold text-cyan-700 hover:underline dark:text-cyan-300"
+                            onClick={() => { setRoleNotice(''); setRoleUser(account); }}
+                          >
+                            Manage roles
+                          </button>
+                        )}
                       </td>
 
                       <td className={`px-4 py-3 tabular-nums whitespace-nowrap ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
@@ -542,6 +556,16 @@ export default function UsersDirectoryPanel({ darkMode }) {
           </div>
         </nav>
       </div>
+      {canManageRoles && roleUser && (
+        <UserRolesDialog
+          user={roleUser}
+          onClose={() => setRoleUser(null)}
+          onSaved={() => {
+            setRoleNotice(`Dashboard roles updated for ${roleUser.email}.`);
+            setRoleUser(null);
+          }}
+        />
+      )}
     </section>
   );
 }

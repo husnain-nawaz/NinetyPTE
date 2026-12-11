@@ -1,0 +1,108 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { fetchUserDashboardRoles, updateUserDashboardRoles } from '../services/superAdminApi';
+
+export default function UserRolesDialog({ user, onClose, onSaved }) {
+  const dialogRef = useRef(null);
+  const headingId = useId();
+  const [roles, setRoles] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
+  const [revision, setRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetchUserDashboardRoles(user.id, request.signal).then((data) => {
+      if (request.signal.aborted) return;
+      setRoles(data);
+      setSelected(new Set(data.filter(({ assigned }) => assigned).map(({ id }) => id)));
+    }, (err) => {
+      if (!request.signal.aborted) setError({ message: err.message, reload: true });
+    });
+    return () => request.abort();
+  }, [user.id, revision]);
+
+  const addRoleIds = roles?.filter(({ id, assigned }) => !assigned && selected.has(id)).map(({ id }) => id) ?? [];
+  const removeRoleIds = roles?.filter(({ id, assigned }) => assigned && !selected.has(id)).map(({ id }) => id) ?? [];
+  const canSave = Boolean(addRoleIds.length || removeRoleIds.length) && !saving && !error?.reload;
+
+  function toggleRole(id, checked) {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function reloadRoles() {
+    setError(null);
+    setRoles(null);
+    setRevision((previous) => previous + 1);
+  }
+
+  async function saveRoles(event) {
+    event.preventDefault();
+    if (!canSave) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await updateUserDashboardRoles(user.id, { addRoleIds, removeRoleIds });
+      onSaved();
+    } catch (err) {
+      setError({ message: err.message, reload: err.status === 409 });
+      setSaving(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={headingId}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!saving) onClose();
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+    >
+      <form onSubmit={saveRoles} className="flex max-h-[calc(100dvh-2rem)] flex-col">
+        <header className="space-y-1 border-b border-slate-200 p-5 dark:border-zinc-700">
+          <h2 id={headingId} className="text-base font-bold">Manage dashboard roles</h2>
+          <p className="break-words text-sm font-semibold">{user.name}</p>
+          <p className="break-all text-sm text-slate-600 dark:text-zinc-400">{user.email}</p>
+        </header>
+        <div className="min-h-0 space-y-3 overflow-y-auto p-5">
+          {!roles && !error && <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">Loading roles…</p>}
+          {roles?.length === 0 && <p className="text-sm text-slate-600 dark:text-zinc-400">Create a dashboard role in Roles to assign it here.</p>}
+          {roles?.length > 0 && (
+            <fieldset disabled={saving} className="space-y-2">
+              <legend className="mb-2 text-sm font-semibold">Dashboard roles</legend>
+              {roles.map(({ id, name }) => (
+                <label key={id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 text-sm hover:border-cyan-600 dark:border-zinc-700 dark:hover:border-cyan-600">
+                  <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-cyan-700" checked={selected.has(id)} onChange={(event) => toggleRole(id, event.target.checked)} />
+                  <span className="min-w-0 break-words">{name}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {error && (
+            <div className="space-y-1 text-sm text-rose-700 dark:text-rose-300">
+              <p role="alert">{error.message}</p>
+              {error.reload && <button type="button" onClick={reloadRoles} className="cursor-pointer font-semibold underline">Reload roles</button>}
+            </div>
+          )}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-slate-200 p-4 dark:border-zinc-700">
+          <button type="button" disabled={saving} onClick={onClose} className="cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-zinc-800">Cancel</button>
+          <button type="submit" disabled={!canSave} className="cursor-pointer rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:cursor-default disabled:opacity-50">{saving ? 'Saving…' : 'Save roles'}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

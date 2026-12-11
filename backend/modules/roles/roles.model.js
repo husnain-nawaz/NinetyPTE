@@ -1,3 +1,4 @@
+import { In } from 'typeorm';
 import { isDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
@@ -81,18 +82,46 @@ export async function listDashboardRoleUsers(roleId, { search, page }) {
   return { items: items.slice(0, pageSize).map((user) => ({ ...user, assigned: Boolean(Number(user.assigned)) })), hasMore: items.length > pageSize };
 }
 
-export async function setDashboardRoleAssignment(roleId, userId, assigned) {
+export async function listUserDashboardRoles(userId) {
+  const source = await getRoleSource();
+  if (!await source.getRepository(User).existsBy({ id: userId, role: 'student' })) return null;
+
+  const roles = await source.getRepository(DashboardRole).createQueryBuilder('role')
+    .leftJoin(DashboardRoleAssignment, 'assignment', 'assignment.role_id = role.id AND assignment.user_id = :userId', { userId })
+    .select(['role.id AS id', 'role.name AS name'])
+    .addSelect('assignment.user_id IS NOT NULL', 'assigned')
+    .orderBy('role.name', 'ASC').getRawMany();
+  return roles.map((role) => ({ ...role, assigned: Boolean(Number(role.assigned)) }));
+}
+
+export async function updateUserDashboardRoles(userId, { addRoleIds, removeRoleIds }) {
   const source = await getRoleSource();
   return source.transaction(async (manager) => {
-    const role = await manager.getRepository(DashboardRole).findOne({ where: { id: roleId }, lock: { mode: 'pessimistic_read' } });
-    if (!role) return false;
-    const user = await manager.getRepository(User).findOne({ where: { id: userId, role: 'student' }, lock: { mode: 'pessimistic_write' } });
-    if (!user) return false;
+    const roleIds = [...addRoleIds, ...removeRoleIds];
+    const roles = await manager.getRepository(DashboardRole).find({
+      select: { id: true }, where: { id: In(roleIds) }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_read' },
+    });
+    if (roles.length !== roleIds.length) return { missingRoles: true };
+    const user = await manager.getRepository(User).findOne({
+      select: { id: true }, where: { id: userId, role: 'student' }, lock: { mode: 'pessimistic_write' },
+    });
+    if (!user) return null;
 
     const assignments = manager.getRepository(DashboardRoleAssignment);
-    const key = { role_id: roleId, user_id: userId };
-    if (!assigned) await assignments.delete(key);
-    else if (!await assignments.existsBy(key)) await assignments.insert(key);
-    return true;
+    const current = await assignments.findBy({ user_id: userId, role_id: In(roleIds) });
+    const assigned = new Set(current.map(({ role_id }) => role_id));
+    const addedRoleIds = addRoleIds.filter((id) => !assigned.has(id));
+    const removedRoleIds = removeRoleIds.filter((id) => assigned.has(id));
+    if (removedRoleIds.length) await assignments.delete({ user_id: userId, role_id: In(removedRoleIds) });
+    if (addedRoleIds.length) await assignments.insert(addedRoleIds.map((roleId) => ({ user_id: userId, role_id: roleId })));
+    return { addedRoleIds, removedRoleIds };
   });
+}
+
+export async function setDashboardRoleAssignment(roleId, userId, assigned) {
+  const result = await updateUserDashboardRoles(userId, {
+    addRoleIds: assigned ? [roleId] : [],
+    removeRoleIds: assigned ? [] : [roleId],
+  });
+  return Boolean(result && !result.missingRoles);
 }

@@ -373,7 +373,7 @@ export default function SuperDashboard() {
               />
             )}
 
-            {activeView === 'users' && <UsersDirectoryPanel darkMode={darkMode} />}
+            {activeView === 'users' && <UsersDirectoryPanel darkMode={darkMode} canManageRoles={superAdmin} />}
 
             {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}
 
