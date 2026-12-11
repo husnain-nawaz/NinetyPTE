@@ -93,6 +93,16 @@ export async function findUserById(userId) {
   return sanitizePublicUser(await (await getUsers()).findOneBy({ id }));
 }
 
+export async function getDashboardMediaOwnerId(user) {
+  if (user.role === 'superadmin') return user.id;
+  const owner = await (await getUsers()).findOne({
+    select: { id: true },
+    where: { email: env.superAdminEmail, role: 'superadmin' },
+  });
+  if (!owner) throw Object.assign(new Error('The dashboard media library is temporarily unavailable.'), { statusCode: 503 });
+  return owner.id;
+}
+
 export async function createLocalUser({ name, email, phoneCode = '+92', phone = '', passwordHash }) {
   const users = await getUsers();
   const result = await users.insert({

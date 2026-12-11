@@ -243,7 +243,7 @@ function VisualAttachment({
   );
 }
 
-export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataChanged }) {
+export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataChanged, canDelete }) {
   const taskMeta = useMemo(() => findPracticeTaskMeta(skill, taskSlug), [skill, taskSlug]);
   const [searchParams, setSearchParams] = useSearchParams();
   const track = searchParams.get('track') === 'core' ? 'core' : 'academic';
@@ -1783,12 +1783,12 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         page={savedQuestions}
         busy={mediaBusy || saving || deletingItem || Boolean(requestedEdit)}
         onEdit={editTableQuestion}
-        onDelete={setDeleteConfirmTarget}
+        onDelete={canDelete ? setDeleteConfirmTarget : undefined}
         voiceAgents={AI_VOICE_AGENTS}
       />
 
       {/* Delete Warning Confirmation Modal (Yes / No) */}
-      {deleteConfirmTarget && (
+      {canDelete && deleteConfirmTarget && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => !deletingItem && setDeleteConfirmTarget(null)}

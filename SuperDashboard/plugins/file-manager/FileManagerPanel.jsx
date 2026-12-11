@@ -20,7 +20,7 @@ const COLLECTIONS = [
   { id: 'video', label: 'Videos', Icon: Film, accent: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' },
 ];
 
-export default function FileManagerPanel({ darkMode, advanced }) {
+export default function FileManagerPanel({ darkMode, advanced, canDelete }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { files, error, loading, refresh, refreshedAt, removeFile } = useFileManagerMedia(undefined, { advanced });
   const [collection, setCollection] = useState('all');
@@ -117,7 +117,7 @@ export default function FileManagerPanel({ darkMode, advanced }) {
         onUpload={openUpload}
         onPreview={setPreviewFile}
         onQuestionUsage={setAttachmentFile}
-        onDelete={setDeleteFile}
+        onDelete={canDelete ? setDeleteFile : undefined}
         folderEmptyMessage={folder?.parent && (folder.children.length && !folder.files.length
           ? 'Open a subfolder to see its files.'
           : 'No files in this folder.')}
@@ -133,7 +133,7 @@ export default function FileManagerPanel({ darkMode, advanced }) {
       )}
       {previewFile && <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />}
       {attachmentFile && <QuestionAttachmentsDialog file={attachmentFile} onClose={() => setAttachmentFile(null)} />}
-      {deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={removeFile} onRefresh={refresh} />}
+      {canDelete && deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={removeFile} onRefresh={refresh} />}
     </>
   );
 }

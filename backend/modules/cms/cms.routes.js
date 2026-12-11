@@ -1,10 +1,11 @@
 import { Router } from 'express';
+import { canEditDashboardPage, hasDashboardPermission } from '../../../shared/dashboardPermissions.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getLegacyBlogPost } from '../../shared/blogPages.js';
 import { BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX } from '../../shared/cmsPages.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
-import { requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
   createManagedPuckPage,
   deletePuckPage,
@@ -21,6 +22,13 @@ import {
 } from './cms.model.js';
 
 const cmsRouter = Router();
+const requireBlog = requireDashboardPermission('blog');
+const requirePages = requireDashboardPermission('pages');
+const requirePageEditor = requireDashboardPermission('pages', 'puck-editor');
+
+function requirePuckEditor(req, res, next) {
+  return (getBlogPagePath(res.locals.cmsPagePath) ? requireBlog : requirePageEditor)(req, res, next);
+}
 
 function pageDetails(input, prefix = LANDING_PAGE_PREFIX) {
   const slug = typeof input?.slug === 'string' ? input.slug.trim().toLowerCase() : '';
@@ -40,7 +48,7 @@ function requirePublicPuckPage(req, res, next) {
 }
 
 cmsRouter.get('/puck-page', requirePublicPuckPage, (req, res, next) => (
-  req.query.editor === '1' ? requireSuperAdmin(req, res, next) : next()
+  req.query.editor === '1' ? requirePuckEditor(req, res, next) : next()
 ), asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
   const editor = req.query.editor === '1';
@@ -62,9 +70,15 @@ cmsRouter.get('/puck-page', requirePublicPuckPage, (req, res, next) => (
   return sendSuccess(res, publicData);
 }));
 
-cmsRouter.get('/puck-pages', requireSuperAdmin, asyncHandler(async (req, res) => {
+cmsRouter.get('/puck-pages', requireDashboardPermission('pages', 'blog', 'puck-editor', 'power-seo'), asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  return sendSuccess(res, await listPuckPages({ includeDrafts: req.query.drafts === '1' }));
+  const includeDrafts = req.query.drafts === '1';
+  const canAudit = hasDashboardPermission(req.user, 'power-seo');
+  const pages = await listPuckPages({ includeDrafts });
+  return sendSuccess(res, pages.filter(({ path, status }) => (
+    canEditDashboardPage(req.user, Boolean(getBlogPagePath(path))) ||
+    (canAudit && (!status || status === 'published'))
+  )));
 }));
 
 cmsRouter.get('/puck-blog-posts', asyncHandler(async (_req, res) => {
@@ -72,13 +86,15 @@ cmsRouter.get('/puck-blog-posts', asyncHandler(async (_req, res) => {
   return sendSuccess(res, await listPublishedBlogPages());
 }));
 
-cmsRouter.post('/puck-pages', requireSuperAdmin, asyncHandler(async (req, res) => {
+cmsRouter.post('/puck-pages', (req, res, next) => (
+  req.body?.kind === 'blog' ? requireBlog : requirePages
+)(req, res, next), asyncHandler(async (req, res) => {
   const details = pageDetails(req.body, req.body?.kind === 'blog' ? BLOG_PAGE_PREFIX : LANDING_PAGE_PREFIX);
   if (!details) return sendError(res, 'Check the page name, URL, and SEO fields.');
   return sendSuccess(res, await createManagedPuckPage(details), 'Public page draft created.', 201);
 }));
 
-cmsRouter.patch('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandler(async (req, res) => {
+cmsRouter.patch('/puck-page', requirePublicPuckPage, requirePages, asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
   if (!getLandingPagePath(path)) return sendError(res, 'Page settings are available for custom public pages only.', 404);
   const details = pageDetails(req.body);
@@ -86,7 +102,7 @@ cmsRouter.patch('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHan
   return sendSuccess(res, await updateLandingPage(path, details, req.body.revision), 'Page settings saved.');
 }));
 
-cmsRouter.put('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandler(async (req, res) => {
+cmsRouter.put('/puck-page', requirePublicPuckPage, requirePuckEditor, asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
   const blog = Boolean(getBlogPagePath(path));
   const { publicationMode = 'publish', publishAt } = req.body ?? {};
@@ -113,7 +129,7 @@ cmsRouter.put('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandl
   return sendSuccess(res, saved, message);
 }));
 
-cmsRouter.delete('/puck-page', requireSuperAdmin, requirePublicPuckPage, asyncHandler(async (req, res) => {
+cmsRouter.delete('/puck-page', requirePublicPuckPage, requirePuckEditor, asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
   const deleted = await deletePuckPage(path, req.query.revision);
   return sendSuccess(res, { path, deleted }, deleted ? 'Published page sections cleared.' : 'No custom sections found.');

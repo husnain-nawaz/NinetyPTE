@@ -1,4 +1,6 @@
+import { hasDashboardPermission } from '../../../shared/dashboardPermissions.js';
 import { sendError } from '../../shared/apiResponse.js';
+import { withDashboardPermissions } from '../roles/roles.model.js';
 import { findUserById } from './auth.model.js';
 import { AUTH_COOKIE_NAME, verifyAuthToken } from './auth.service.js';
 
@@ -76,5 +78,16 @@ export async function requireSuperAdmin(req, res, next) {
       return sendError(res, 'Super Admin access required', 403);
     }
     return next();
+  });
+}
+export function requireDashboardPermission(...permissions) {
+  return (req, res, next) => requireAuth(req, res, () => {
+    withDashboardPermissions(req.user).then((user) => {
+      if (!permissions.some((permission) => hasDashboardPermission(user, permission))) {
+        return sendError(res, 'You do not have permission for this dashboard feature.', 403);
+      }
+      req.user = user;
+      return next();
+    }).catch(next);
   });
 }

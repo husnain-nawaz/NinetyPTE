@@ -11,13 +11,14 @@ import { UserNotifications, ContactMessages, SupportTickets } from '../modules/n
 import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults } from '../modules/practice/practice.entities.js';
 import { ReferralProfiles, ReferralEvents, PromoCoupons, InstituteSalesLeads } from '../modules/promo/promo.entities.js';
 import { Questions, QuestionBankTags } from '../modules/question-bank/questionBank.entities.js';
+import { DashboardRole, DashboardRoleAssignment } from '../modules/roles/roles.entities.js';
 import { UiControls, AdminAnnouncements } from '../modules/ui-control/uiControl.entities.js';
 
 export const entitiesByDatabase = {
   aiEval: [AiEvaluations, CommunityRecordings],
   admin: [AdminAiConfig, UiControls, AdminAnnouncements],
   stats: [DailyProgressStats, SkillAnalyticsSnapshots],
-  auth: [User, UserProfiles, PasswordResets],
+  auth: [User, UserProfiles, PasswordResets, DashboardRole, DashboardRoleAssignment],
   billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders],
   cms: [BlogPosts, PuckPages, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],

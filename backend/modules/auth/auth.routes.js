@@ -11,7 +11,7 @@ import {
   registerUser,
   requestPasswordReset,
 } from './auth.controller.js';
-import { optionalAuth, requireAuth, requireSuperAdmin } from './auth.middleware.js';
+import { optionalAuth, requireAuth, requireDashboardPermission } from './auth.middleware.js';
 
 const authRouter = Router();
 const authTrafficLimit = rateLimit({
@@ -41,7 +41,7 @@ authRouter.post('/login', authTrafficLimit, loginAttempts, loginUser);
 authRouter.post('/google', authTrafficLimit, googleDirectAuth);
 authRouter.post('/forgot-password', authTrafficLimit, requestPasswordReset);
 authRouter.get('/me', requireAuth, getCurrentUser);
-authRouter.get('/users', requireSuperAdmin, listRegisteredUsers);
+authRouter.get('/users', requireDashboardPermission('users'), listRegisteredUsers);
 authRouter.post('/logout', logoutUser);
 
 export default authRouter;

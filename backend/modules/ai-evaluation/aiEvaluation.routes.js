@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireAuth, requireDashboardPermission } from '../auth/auth.middleware.js';
 import {
   createDirectEvaluation,
   evaluatePracticeAttempt,
@@ -37,7 +37,7 @@ aiEvaluationRouter.get('/', requireAuth, getUserEvaluations);
 aiEvaluationRouter.get('/community', requireAuth, getCommunityScores);
 aiEvaluationRouter.put('/:id/community', requireAuth, updateCommunityScoreSharing);
 aiEvaluationRouter.get('/status', requireAuth, getScoringEngineStatus);
-aiEvaluationRouter.put('/config', requireSuperAdmin, updateAiEngineConfig);
+aiEvaluationRouter.put('/config', requireDashboardPermission('ai-scoring'), updateAiEngineConfig);
 aiEvaluationRouter.post('/score', requireAuth, evaluatePracticeAttempt);
 aiEvaluationRouter.post('/sample-response', requireAuth, sampleResponseLimit, generatePracticeSampleResponse);
 aiEvaluationRouter.post('/word-detail', requireAuth, evaluateWordPronunciation);

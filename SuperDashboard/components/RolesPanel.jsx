@@ -1,0 +1,213 @@
+import { useEffect, useState } from 'react';
+import { Plus, Search, Trash2 } from 'lucide-react';
+import { DASHBOARD_PERMISSIONS } from '../../shared/dashboardPermissions.js';
+import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import {
+  deleteDashboardRole, fetchDashboardRoles, fetchDashboardRoleUsers, saveDashboardRole, setDashboardRoleAssignment,
+} from '../services/superAdminApi';
+
+const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5';
+const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950';
+const BUTTON = 'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold hover:bg-slate-100 disabled:cursor-default disabled:opacity-45 dark:border-zinc-700 dark:hover:bg-zinc-800';
+const PRIMARY = 'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-cyan-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-cyan-800 disabled:cursor-default disabled:opacity-45';
+const MUTED = 'text-sm text-slate-600 dark:text-zinc-400';
+const ERROR = 'text-sm text-rose-700 dark:text-rose-400';
+const NEW_ROLE = { id: null, name: '', permissions: [] };
+
+function RoleAssignments({ role }) {
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState(null);
+  const [pendingUserId, setPendingUserId] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const loading = !result || result.search !== search || result.page !== page || result.revision !== revision;
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetchDashboardRoleUsers(role.id, { search, page, signal: request.signal }).then((data) => {
+      if (request.signal.aborted) return;
+      if (!data.items.length && page > 1) setPage(page - 1);
+      else setResult({ search, page, revision, data });
+    }, (error) => {
+      if (!request.signal.aborted) setResult({ search, page, revision, error: error.message });
+    });
+    return () => request.abort();
+  }, [role.id, search, page, revision]);
+
+  function searchUsers(event) {
+    event.preventDefault();
+    setNotice(null);
+    setSearch(query.trim());
+    setPage(1);
+  }
+
+  async function changeAssignment(user) {
+    setNotice(null);
+    setPendingUserId(user.id);
+    try {
+      await setDashboardRoleAssignment(role.id, user.id, !user.assigned);
+      setNotice({ text: `${role.name} ${user.assigned ? 'removed from' : 'assigned to'} ${user.name}.` });
+      setRevision((previous) => previous + 1);
+    } catch (error) {
+      setNotice({ error: true, text: error.message });
+    } finally {
+      setPendingUserId(null);
+    }
+  }
+
+  return (
+    <section className={`${CARD} space-y-4`} aria-labelledby="role-users-heading">
+      <h2 id="role-users-heading" className="font-bold">Role assignments</h2>
+      <form onSubmit={searchUsers} className="flex flex-wrap items-center gap-2">
+        <label className="min-w-40 flex-1">
+          <span className="sr-only">Find a user by name or email</span>
+          <input type="search" maxLength={190} className={FIELD} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a user by name or email" />
+        </label>
+        <button type="submit" className={BUTTON} disabled={Boolean(pendingUserId)}><Search aria-hidden="true" className="size-4" /> Search</button>
+        {search && <button type="button" className={BUTTON} disabled={Boolean(pendingUserId)} onClick={() => { setQuery(''); setSearch(''); setPage(1); }}>Assigned users</button>}
+      </form>
+
+      {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? ERROR : MUTED}>{notice.text}</p>}
+      {loading && <p role="status" className={MUTED}>Loading users…</p>}
+      {!loading && result.error && <p role="alert" className={ERROR}>{result.error} <button type="button" className="underline" onClick={() => setRevision((previous) => previous + 1)}>Retry</button></p>}
+      {!loading && result.data?.items.length === 0 && <p className={MUTED}>{search ? 'No users match this search.' : 'No users have this role yet.'}</p>}
+      {!loading && result.data?.items.length > 0 && (
+        <ul aria-label={search ? 'Matching users' : 'Assigned users'} className="divide-y divide-slate-100 dark:divide-zinc-800">
+          {result.data.items.map((user) => (
+            <li key={user.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <div className="min-w-0 break-words">
+                <p className="text-sm font-semibold">{user.name}</p>
+                <p className={MUTED}>{user.email}</p>
+              </div>
+              <button type="button" disabled={Boolean(pendingUserId)} aria-label={`${user.assigned ? 'Remove role from' : 'Assign role to'} ${user.email}`} className={BUTTON} onClick={() => changeAssignment(user)}>
+                {pendingUserId === user.id ? 'Saving…' : user.assigned ? 'Remove role' : 'Assign role'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!loading && result.data && (page > 1 || result.data.hasMore) && (
+        <div className="flex items-center gap-3">
+          <button type="button" className={BUTTON} disabled={page === 1 || Boolean(pendingUserId)} onClick={() => setPage(page - 1)}>Previous</button>
+          <span className={MUTED}>Page {page}</span>
+          <button type="button" className={BUTTON} disabled={!result.data.hasMore || Boolean(pendingUserId)} onClick={() => setPage(page + 1)}>Next</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function RolesPanel({ darkMode }) {
+  const [roles, setRoles] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [draft, setDraft] = useState(NEW_ROLE);
+  const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const selectedRole = roles?.find((role) => role.id === draft.id);
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetchDashboardRoles(request.signal).then((data) => {
+      if (!request.signal.aborted) setRoles(data);
+    }, (error) => {
+      if (!request.signal.aborted) setLoadError(error.message);
+    });
+    return () => request.abort();
+  }, [revision]);
+
+  function selectRole(role) {
+    setDraft(role);
+    setNotice(null);
+  }
+
+  function togglePermission(id) {
+    setDraft((previous) => ({
+      ...previous,
+      permissions: previous.permissions.includes(id)
+        ? previous.permissions.filter((permission) => permission !== id)
+        : [...previous.permissions, id],
+    }));
+  }
+
+  async function saveRole(event) {
+    event.preventDefault();
+    setNotice(null);
+    setSaving(true);
+    try {
+      const role = await saveDashboardRole(draft);
+      setRoles((previous) => [...previous.filter(({ id }) => id !== role.id), role].sort((a, b) => a.name.localeCompare(b.name)));
+      setDraft(role);
+      setNotice({ text: 'Role saved.' });
+    } catch (error) {
+      setNotice({ error: true, text: error.message });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeRole() {
+    setSaving(true);
+    try {
+      await deleteDashboardRole(selectedRole.id);
+      setRoles((previous) => previous.filter(({ id }) => id !== selectedRole.id));
+      setDraft(NEW_ROLE);
+      setNotice({ text: 'Role deleted and its assignments removed.' });
+    } catch (error) {
+      setNotice({ error: true, text: error.message });
+    } finally {
+      setSaving(false);
+      setConfirmingDelete(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="roles-heading" className="space-y-5">
+      <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
+      {!roles && (loadError ? (
+        <p role="alert" className={ERROR}>{loadError} <button type="button" className="underline" onClick={() => { setLoadError(''); setRevision((previous) => previous + 1); }}>Retry</button></p>
+      ) : <p role="status" className={MUTED}>Loading roles…</p>)}
+      {roles && (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)]">
+          <nav aria-label="Dashboard roles" className={`${CARD} space-y-2`}>
+            <button type="button" className={`${BUTTON} w-full`} disabled={saving} onClick={() => selectRole(NEW_ROLE)}><Plus aria-hidden="true" className="size-4" /> New role</button>
+            {roles.map((role) => (
+              <button key={role.id} type="button" aria-current={draft.id === role.id} disabled={saving} onClick={() => selectRole(role)} className="w-full cursor-pointer break-words rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-cyan-50 aria-[current=true]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-cyan-950 dark:aria-[current=true]:text-cyan-200">
+                {role.name}
+              </button>
+            ))}
+          </nav>
+
+          <div className="min-w-0 space-y-4">
+            <form onSubmit={saveRole} className={`${CARD} space-y-4`}>
+              <h2 className="font-bold">{draft.id ? 'Edit role' : 'Create role'}</h2>
+              <label className="block text-sm font-semibold">
+                Role name
+                <input className={`${FIELD} mt-1`} value={draft.name} required maxLength={80} disabled={saving} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+              </label>
+              <fieldset disabled={saving} className="grid gap-2 sm:grid-cols-2">
+                <legend className="mb-2 text-sm font-bold">Dashboard permissions</legend>
+                {DASHBOARD_PERMISSIONS.map(({ id, label, description }) => (
+                  <label key={id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-cyan-500 dark:border-zinc-800 dark:hover:border-cyan-500">
+                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-cyan-700" checked={draft.permissions.includes(id)} onChange={() => togglePermission(id)} />
+                    <span><span className="block text-sm font-semibold">{label}</span><span className={`mt-0.5 block ${MUTED}`}>{description}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" className={PRIMARY} disabled={saving || !draft.name.trim() || !draft.permissions.length}>{draft.id ? 'Save changes' : 'Create role'}</button>
+                {selectedRole && <button type="button" className={`${BUTTON} text-rose-700 dark:text-rose-400`} disabled={saving} onClick={() => setConfirmingDelete(true)}><Trash2 aria-hidden="true" className="size-4" /> Delete role</button>}
+              </div>
+              {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? ERROR : MUTED}>{notice.text}</p>}
+            </form>
+            {selectedRole && <RoleAssignments key={selectedRole.id} role={selectedRole} />}
+          </div>
+        </div>
+      )}
+      <ConfirmDeleteModal open={confirmingDelete} title="Delete role?" message="Deleting this role removes it from every assigned user." itemLabel={selectedRole?.name} confirmLabel="Delete role" darkMode={darkMode} busy={saving} onCancel={() => setConfirmingDelete(false)} onConfirm={removeRole} />
+    </section>
+  );
+}

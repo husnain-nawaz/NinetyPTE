@@ -1,5 +1,7 @@
 import fs from 'node:fs';
+import { hasDashboardPermission } from '../../../shared/dashboardPermissions.js';
 import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.js';
+import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
 import { listQuestionAttachments } from '../question-bank/questionBank.model.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
@@ -98,6 +100,12 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   if (purpose && !['question_audio', 'image', 'video'].includes(purpose)) {
     return sendError(res, 'Select an image, audio or video filter.', 400);
   }
+  const canBrowseLibrary = ['file-manager', 'questions'].some((permission) => hasDashboardPermission(req.user, permission));
+  const canSelectPageMedia = ['pages', 'blog', 'puck-editor'].some((permission) => hasDashboardPermission(req.user, permission));
+  const canSelectPromoImage = hasDashboardPermission(req.user, 'promotions') && purpose === 'image';
+  if (!canBrowseLibrary && !canSelectPromoImage && !(canSelectPageMedia && ['image', 'video'].includes(purpose))) {
+    return sendError(res, 'You do not have permission to browse this media.', 403);
+  }
   if (!Number.isSafeInteger(beforeId) || beforeId < 0) {
     return sendError(res, 'Invalid media page cursor.', 400);
   }
@@ -108,9 +116,9 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid upload date or file format filter.', 400);
   }
   res.setHeader('Cache-Control', 'no-store');
-  const includeStorage = req.query.includeStorage === 'true';
+  const includeStorage = req.query.includeStorage === 'true' && hasDashboardPermission(req.user, 'file-manager');
   await ensureMediaLibrarySchema();
-  const result = await listLibraryMedia(req.user.id, {
+  const result = await listLibraryMedia(await getDashboardMediaOwnerId(req.user), {
     purpose,
     beforeId,
     page,
@@ -122,7 +130,7 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     search: String(req.query.search || '').trim().slice(0, 150),
   });
   if (includeStorage) result.items = await inspectManagedMediaStorage(result.items);
-  if (req.query.includeQuestionUsage === 'true') {
+  if (req.query.includeQuestionUsage === 'true' && canBrowseLibrary) {
     const usage = await listQuestionAttachments(result.items).catch(() => null);
     result.items = result.items.map((item) => ({
       ...item,
@@ -141,7 +149,7 @@ export const deleteMediaLibraryFile = asyncHandler(async (req, res) => {
   const staged = [];
   let result;
   try {
-    result = await deleteOwnedLibraryMedia(req.user.id, id, async (asset) => {
+    result = await deleteOwnedLibraryMedia(await getDashboardMediaOwnerId(req.user), id, async (asset) => {
       const usage = await listQuestionAttachments([asset]);
       const questionAttachments = usage.get(id) || [];
       if (!questionAttachments.length) await stageManagedMediaRemoval(asset, staged);
@@ -191,10 +199,14 @@ export const createMediaMetadata = asyncHandler(async (req, res) => {
 });
 
 export const uploadMediaBlob = asyncHandler(async (req, res) => {
+  const canUploadAnyMedia = ['file-manager', 'questions'].some((permission) => hasDashboardPermission(req.user, permission));
+  if (!canUploadAnyMedia && req.body?.purpose !== 'image') {
+    return sendError(res, 'Promotions access allows image uploads only.', 403);
+  }
   if (!req.body?.dataBase64) {
     return sendError(res, 'dataBase64 is required to upload media.', 400);
   }
-  const saved = await saveMediaFileToSsdStorage(req.user.id, req.body);
+  const saved = await saveMediaFileToSsdStorage(await getDashboardMediaOwnerId(req.user), req.body);
   return sendSuccess(res, saved, saved.reused ? 'Reused existing library file' : 'Saved media to library', saved.reused ? 200 : 201);
 });
 

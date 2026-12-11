@@ -12,6 +12,7 @@ import notificationsRouter from './notifications/notifications.routes.js';
 import practiceRouter from './practice/practice.routes.js';
 import promoRouter from './promo/promo.routes.js';
 import questionBankRouter from './question-bank/questionBank.routes.js';
+import rolesRouter from './roles/roles.routes.js';
 import uiControlRouter from './ui-control/uiControl.routes.js';
 
 const apiRouter = Router();
@@ -24,6 +25,7 @@ apiRouter.use('/health', healthRouter);
 apiRouter.use('/ui-control', uiControlRouter);
 apiRouter.use('/mock-tests', mockTestsRouter);
 apiRouter.use('/questions', questionBankRouter);
+apiRouter.use('/roles', rolesRouter);
 apiRouter.use('/practice', practiceRouter);
 apiRouter.use('/ai-eval', aiEvaluationRouter);
 apiRouter.use('/stats', analyticsRouter);

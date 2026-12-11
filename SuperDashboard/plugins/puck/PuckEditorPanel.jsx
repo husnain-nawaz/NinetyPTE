@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
 import './puckEditorTheme.css';
 import { getBlogPageSummary } from '../../../backend/shared/blogPages.js';
-import { getBlogPagePath, getLandingPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
+import { getBlogPagePath, getLandingPagePath, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
 import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
@@ -472,9 +472,8 @@ function PageEditor({
   );
 }
 
-export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const path = getPublicCmsPagePath(searchParams.get('page') ?? '/');
+export default function PuckEditorPanel({ path, onOpenNavigation, navigationOpen, canEditPages, canEditBlog }) {
+  const [, setSearchParams] = useSearchParams();
   const { pages, refresh } = usePublishedPuckPages({ includeDrafts: true });
   const publishedCounts = Object.fromEntries(pages.filter(({ status }) => !status || status === 'published')
     .map(({ path: pagePath, blockCount }) => [pagePath, blockCount]));
@@ -485,9 +484,9 @@ export default function PuckEditorPanel({ onOpenNavigation, navigationOpen }) {
     .map(({ path: pagePath, pageTitle }) => [pageTitle || pagePath, pagePath]);
   if (getBlogPagePath(path) && !blogPages.some(([, pagePath]) => pagePath === path)) blogPages.push([path, path]);
   const groups = [
-    ...PUBLIC_PAGE_GROUPS,
-    ...(landingPages.length ? [{ label: 'Landing pages', pages: landingPages }] : []),
-    ...(blogPages.length ? [{ label: 'Blog posts', pages: blogPages }] : []),
+    ...(canEditPages ? PUBLIC_PAGE_GROUPS : []),
+    ...(canEditPages && landingPages.length ? [{ label: 'Landing pages', pages: landingPages }] : []),
+    ...(canEditBlog && blogPages.length ? [{ label: 'Blog posts', pages: blogPages }] : []),
   ];
 
   return (

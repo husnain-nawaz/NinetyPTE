@@ -3,11 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
+import { hasDashboardAccess } from '../shared/dashboardPermissions.js';
 import { env } from './config/env.js';
 import apiRouter from './modules/index.js';
 import { extractTokenFromRequest } from './modules/auth/auth.middleware.js';
 import { findUserById } from './modules/auth/auth.model.js';
 import { AUTH_COOKIE_NAME, verifyAuthToken } from './modules/auth/auth.service.js';
+import { withSessionDashboardPermissions } from './modules/roles/roles.model.js';
 import { getPublicPageHead } from './modules/cms/cms.model.js';
 import { renderPageHeadHtml } from './modules/cms/pageHeadHtml.js';
 import { asyncHandler } from './shared/apiResponse.js';
@@ -125,7 +127,7 @@ app.get(AUTH_PAGE_PATH_RE, async (req, res, next) => {
       const userId = claims?.sub ?? claims?.id;
       const user = userId ? await findUserById(userId) : null;
       if (user) {
-        const destination = user.role === 'superadmin' ? '/super-dashboard' : '/dashboard';
+        const destination = hasDashboardAccess(await withSessionDashboardPermissions(user)) ? '/super-dashboard' : '/dashboard';
         return res.redirect(302, destination);
       }
       res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });

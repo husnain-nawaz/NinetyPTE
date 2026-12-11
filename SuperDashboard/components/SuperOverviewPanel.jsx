@@ -21,6 +21,7 @@ const SHORTCUTS = [
  */
 export default function SuperOverviewPanel({
   darkMode,
+  canUse,
   summaryCounts,
   summaryLoading,
   aiStatus,
@@ -56,7 +57,7 @@ export default function SuperOverviewPanel({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {SHORTCUTS.map(({ id, Icon, label }) => (
+          {SHORTCUTS.filter(({ id }) => canUse(id)).map(({ id, Icon, label }) => (
               <button
                 key={id}
                 type="button"
@@ -89,7 +90,7 @@ export default function SuperOverviewPanel({
             u340392193_npte_q_core
           </p>
         </div>
-        <button
+        {canUse('ai-scoring') && <button
           type="button"
           onClick={onSelectAiScoring}
           className={`${cardClass} text-left hover:border-cyan-500/60 transition cursor-pointer`}
@@ -104,11 +105,11 @@ export default function SuperOverviewPanel({
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             {aiStatus?.configured ? 'Active · Free Tier Ready' : 'Configure GEMINI_API_KEY'}
           </p>
-        </button>
+        </button>}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <button
+        {canUse('promotions') && <button
           type="button"
           onClick={onSelectPromotions}
           className={`${cardClass} text-left hover:border-cyan-500/60 transition cursor-pointer flex items-center justify-between gap-4`}
@@ -127,9 +128,9 @@ export default function SuperOverviewPanel({
             <Megaphone className="w-4 h-4" />
             <span>Promotions</span>
           </span>
-        </button>
+        </button>}
 
-        <button
+        {canUse('theme') && <button
           type="button"
           onClick={onSelectTheme}
           className={`${cardClass} text-left hover:border-cyan-500/60 transition cursor-pointer flex items-center justify-between gap-4`}
@@ -147,11 +148,11 @@ export default function SuperOverviewPanel({
             <Palette className="w-4 h-4" />
             <span>Theme</span>
           </span>
-        </button>
+        </button>}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {PRACTICE_SKILL_GROUPS.map((group) => {
+        {canUse('questions') && PRACTICE_SKILL_GROUPS.map((group) => {
           const Icon = ICONS[group.skill] || BookOpen;
           const firstTask = group.tasks[0];
           return (

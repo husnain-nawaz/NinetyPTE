@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireDashboardPermission } from '../auth/auth.middleware.js';
 import {
   generateQuestionAgentAudio,
   getAdminTrackQuestions,
@@ -12,12 +12,12 @@ import {
 
 const questionBankRouter = Router();
 
-questionBankRouter.get('/summary', requireSuperAdmin, getQuestionSummary);
-questionBankRouter.post('/generate-audio', requireSuperAdmin, generateQuestionAgentAudio);
-questionBankRouter.get('/:track/manage', requireSuperAdmin, getAdminTrackQuestions);
+questionBankRouter.get('/summary', requireDashboardPermission('questions', 'overview', 'charts'), getQuestionSummary);
+questionBankRouter.post('/generate-audio', requireDashboardPermission('questions'), generateQuestionAgentAudio);
+questionBankRouter.get('/:track/manage', requireDashboardPermission('questions'), getAdminTrackQuestions);
 questionBankRouter.get('/:track/updates', streamTrackQuestionUpdates);
 questionBankRouter.get('/:track', getTrackQuestions);
-questionBankRouter.post('/:track', requireSuperAdmin, saveTrackQuestion);
-questionBankRouter.delete('/:track/:id', requireSuperAdmin, removeTrackQuestion);
+questionBankRouter.post('/:track', requireDashboardPermission('questions'), saveTrackQuestion);
+questionBankRouter.delete('/:track/:id', requireDashboardPermission('questions.delete'), removeTrackQuestion);
 
 export default questionBankRouter;

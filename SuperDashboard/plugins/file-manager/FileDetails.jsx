@@ -149,7 +149,7 @@ export default function FileDetails({ file, onPreview, onQuestionUsage, onDelete
           <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
         </button>
       )}
-      <button
+      {onDelete && <button
         type="button"
         aria-haspopup="dialog"
         onClick={() => onDelete(file)}
@@ -157,7 +157,7 @@ export default function FileDetails({ file, onPreview, onQuestionUsage, onDelete
       >
         <Trash2 aria-hidden="true" className="size-4" />
         Delete file
-      </button>
+      </button>}
     </aside>
   );
 }

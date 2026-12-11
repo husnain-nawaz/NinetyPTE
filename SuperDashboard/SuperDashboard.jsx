@@ -1,13 +1,17 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
+import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPages.js';
+import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission } from '../shared/dashboardPermissions.js';
+import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
 import { Shimmer } from '../frontend/src/components/common/LoadingSkeleton';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
-import { clearUserSession, getStoredUser } from '../frontend/src/utils/auth';
+import { clearUserSession, isSuperAdmin } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
 import AiScoringPanel from './components/AiScoringPanel';
 import QuestionBankManager from './components/QuestionBankManager';
+import RolesPanel from './components/RolesPanel';
 import SuperAdminNotificationsSidebar from './components/SuperAdminNotificationsSidebar';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
 import SuperOverviewPanel from './components/SuperOverviewPanel';
@@ -23,6 +27,8 @@ import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from 
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
+const DASHBOARD_VIEWS = new Set(DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : []));
+const DEFAULT_QUESTION_GROUP = PRACTICE_SKILL_GROUPS[0];
 
 function readNotifReadAt() {
   try {
@@ -50,20 +56,30 @@ export default function SuperDashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
-  const user = getStoredUser() || {};
+  const user = useStoredAuthUser();
+  const superAdmin = isSuperAdmin(user);
+  const canUse = useCallback((permission) => permission === 'roles' ? superAdmin : hasDashboardPermission(user, permission), [user, superAdmin]);
+  const canSeeNotifications = canUse('notifications');
+  const canSeeSummary = ['overview', 'charts', 'questions'].some(canUse);
+  const canSeeAiScoring = canUse('ai-scoring');
 
-  const selectedSkill = searchParams.get('skill');
-  const selectedTaskSlug = searchParams.get('task');
+  const requestedSkill = searchParams.get('skill');
+  const requestedTask = searchParams.get('task');
   const routeView = searchParams.get('view');
-  const requestedView = routeView === 'library' ? 'file-manager' : routeView;
-  const plugin = Object.hasOwn(DASHBOARD_PLUGINS, requestedView) ? DASHBOARD_PLUGINS[requestedView] : null;
+  const requestedView = routeView === 'library' ? 'file-manager' : routeView || 'overview';
+  const requestedPage = getPublicCmsPagePath(searchParams.get('page'));
+  const canOpenRequestedView = requestedView === 'puck-editor' && !superAdmin
+    ? (requestedPage ? canEditDashboardPage(user, Boolean(getBlogPagePath(requestedPage))) : canUse('puck-editor'))
+    : (DASHBOARD_VIEWS.has(requestedView) || requestedView === 'roles') && canUse(requestedView);
+  const fallbackView = DASHBOARD_PERMISSIONS.find(({ view }) => view && canUse(view))?.view;
+  const activeView = canOpenRequestedView ? requestedView : fallbackView;
+  const validTask = requestedView === 'questions' && PRACTICE_SKILL_GROUPS.some((group) => group.skill === requestedSkill &&
+    group.tasks.some((task) => task.slug === requestedTask));
+  const selectedSkill = validTask ? requestedSkill : DEFAULT_QUESTION_GROUP.skill;
+  const selectedTaskSlug = validTask ? requestedTask : DEFAULT_QUESTION_GROUP.tasks[0].slug;
+  const plugin = Object.hasOwn(DASHBOARD_PLUGINS, activeView) ? DASHBOARD_PLUGINS[activeView] : null;
   const PluginPanel = plugin?.Panel;
   const advancedFiles = searchParams.get('mode') === 'advanced';
-  const validTask = PRACTICE_SKILL_GROUPS.some((group) => group.skill === selectedSkill &&
-    group.tasks.some((task) => task.slug === selectedTaskSlug));
-  const activeView = requestedView === 'users' || requestedView === 'ai-scoring' ||
-    requestedView === 'promotions' || requestedView === 'theme' || requestedView === 'pages' || requestedView === 'blog' || plugin ||
-    (requestedView === 'questions' && validTask) ? requestedView : 'overview';
   const editorActive = plugin?.fullscreen === true;
   const showLoadingShimmer = !plugin?.hideLoadingShimmer;
   const { adminEvents } = useNotify();
@@ -86,21 +102,21 @@ export default function SuperDashboard() {
     const { signal } = request;
 
     await Promise.all([
-      fetchQuestionSummary({ signal }).then((data) => {
+      canSeeSummary && fetchQuestionSummary({ signal }).then((data) => {
         if (!signal.aborted) setQuestionSummary({ data: data || EMPTY_SUMMARY });
       }, () => {
         if (!signal.aborted) setQuestionSummary((previous) => ({ data: previous.data, error: true }));
       }),
-      fetchAiScoringStatus().then((status) => {
+      canSeeAiScoring && fetchAiScoringStatus().then((status) => {
         if (!signal.aborted && status) setAiStatus(status);
       }).catch(() => {}),
-      fetchAdminAuditLogs({ signal }).then((audit) => {
+      canSeeNotifications && fetchAdminAuditLogs({ signal }).then((audit) => {
         if (!signal.aborted) setAuditLogs(Array.isArray(audit) ? audit.map(normalizeAuditLogEntry).filter(Boolean) : []);
       }).catch(() => {
         if (!signal.aborted) setAuditLogs((previous) => previous ?? []);
       }),
     ]);
-  }, []);
+  }, [canSeeSummary, canSeeAiScoring, canSeeNotifications]);
 
   useEffect(() => {
     refreshMetadata();
@@ -108,8 +124,8 @@ export default function SuperDashboard() {
   }, [refreshMetadata]);
 
   useEffect(() => {
-    if (routeView === 'library') setSearchParams({ view: 'file-manager' }, { replace: true });
-  }, [routeView, setSearchParams]);
+    if (routeView === 'library' && canUse('file-manager')) setSearchParams({ view: 'file-manager' }, { replace: true });
+  }, [routeView, canUse, setSearchParams]);
 
   const hiddenSet = useMemo(() => new Set(hiddenNotifIds), [hiddenNotifIds]);
   const combinedNotifications = useMemo(() => {
@@ -170,8 +186,14 @@ export default function SuperDashboard() {
   };
 
   const pluginProps = {
-    'puck-editor': { onOpenNavigation: openNavigationDrawer, navigationOpen: navigationDrawerOpen },
-    'file-manager': { darkMode, advanced: advancedFiles },
+    'puck-editor': {
+      path: canOpenRequestedView ? getPublicCmsPagePath(searchParams.get('page') ?? '/') : '/',
+      onOpenNavigation: openNavigationDrawer,
+      navigationOpen: navigationDrawerOpen,
+      canEditPages: canUse('pages') || canUse('puck-editor'),
+      canEditBlog: canUse('blog'),
+    },
+    'file-manager': { darkMode, advanced: advancedFiles, canDelete: canUse('file-manager.delete') },
     charts: {
       darkMode, summary: questionSummary.data, pending: questionSummary.pending, error: questionSummary.error, onRetry: retryMetadata,
     },
@@ -206,12 +228,12 @@ export default function SuperDashboard() {
           </Link>
           <span className="inline-flex items-center gap-1 text-[11px] bg-slate-900 text-white px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ml-1 border border-zinc-700/70">
             <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
-            Super Admin
+            {superAdmin ? 'Super Admin' : 'Staff Dashboard'}
           </span>
         </div>
 
         <div className="flex items-center gap-3 sm:gap-4">
-          <button
+          {canUse('promotions') && <button
             type="button"
             onClick={() => setActiveView('promotions')}
             aria-label="Promotional Modals"
@@ -225,10 +247,10 @@ export default function SuperDashboard() {
             }`}
           >
             <Megaphone className="w-3.5 h-3.5" />
-            <span>Promotions</span>
-          </button>
+            <span className="hidden sm:inline">Promotions</span>
+          </button>}
 
-          <button
+          {canUse('theme') && <button
             type="button"
             onClick={() => setActiveView('theme')}
             aria-label="Website Theme"
@@ -242,10 +264,10 @@ export default function SuperDashboard() {
             }`}
           >
             <Palette className="w-3.5 h-3.5" />
-            <span>Theme</span>
-          </button>
+            <span className="hidden sm:inline">Theme</span>
+          </button>}
 
-          <button
+          {canSeeNotifications && <button
             type="button"
             onClick={handleOpenNotifications}
             aria-label="Open notifications"
@@ -265,7 +287,7 @@ export default function SuperDashboard() {
                 {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
               </span>
             )}
-          </button>
+          </button>}
 
           <button
             type="button"
@@ -295,7 +317,7 @@ export default function SuperDashboard() {
 
           <div className={`hidden md:flex items-center gap-2 text-xs ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
             <div className="w-7 h-7 rounded-full bg-slate-900 text-cyan-300 flex items-center justify-center font-bold border border-zinc-700">
-              H
+              {user.name?.trim().charAt(0).toUpperCase() || 'U'}
             </div>
             <span className={`font-semibold ${darkMode ? 'text-white' : 'text-slate-800'}`}>{user.email}</span>
           </div>
@@ -319,10 +341,11 @@ export default function SuperDashboard() {
       <div className="flex flex-1 min-h-0">
         <SuperAdminSidebar
           darkMode={darkMode}
+          canUse={canUse}
           activeView={activeView}
           selectedSkill={selectedSkill}
           selectedTaskSlug={selectedTaskSlug}
-          summaryCounts={summaryCounts}
+          summaryCounts={canUse('questions') ? summaryCounts : undefined}
           summaryLoading={summaryLoading && showLoadingShimmer}
           drawerOpen={navigationDrawerOpen}
           onOpenDrawer={openNavigationDrawer}
@@ -333,9 +356,12 @@ export default function SuperDashboard() {
 
         <main className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'}`}>
           <div className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'}`}>
+            {routeView && !canOpenRequestedView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}
+            {!activeView && <h1 className="text-2xl font-extrabold">Staff Dashboard</h1>}
             {activeView === 'overview' && (
               <SuperOverviewPanel
                 darkMode={darkMode}
+                canUse={canUse}
                 summaryCounts={summaryCounts}
                 summaryLoading={summaryLoading}
                 aiStatus={aiStatus}
@@ -348,6 +374,8 @@ export default function SuperDashboard() {
             )}
 
             {activeView === 'users' && <UsersDirectoryPanel darkMode={darkMode} />}
+
+            {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}
 
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}
 
@@ -371,6 +399,7 @@ export default function SuperDashboard() {
                 darkMode={darkMode}
                 skill={selectedSkill}
                 taskSlug={selectedTaskSlug}
+                canDelete={canUse('questions.delete')}
                 onDataChanged={refreshMetadata}
               />
             )}
@@ -379,7 +408,7 @@ export default function SuperDashboard() {
       </div>
 
       <SuperAdminNotificationsSidebar
-        isOpen={notificationsOpen}
+        isOpen={canSeeNotifications && notificationsOpen}
         darkMode={darkMode}
         notifications={combinedNotifications}
         lastReadAt={lastReadAt}

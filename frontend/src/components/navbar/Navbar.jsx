@@ -4,7 +4,8 @@ import { ChevronDown, ChevronRight, Headphones, Menu, Moon, ShieldCheck, Sun, X 
 import ProductsMegaMenu from './ProductsMegaMenu';
 import LanguageDropdown from './LanguageDropdown';
 import { usePortal } from '../../../../PTEDashboard/shared/portalContext';
-import { getStoredUser, isSuperAdmin } from '../../utils/auth';
+import { useStoredAuthUser } from '../../hooks/useStoredAuthUser';
+import { canAccessSuperDashboard } from '../../utils/auth';
 
 export default function Navbar() {
   const location = useLocation();
@@ -12,8 +13,8 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [productsOpen, setProductsOpen] = useState(false);
   const hoverTimeoutRef = useRef(null);
-  const currentUser = getStoredUser();
-  const showSuperDashboard = isSuperAdmin(currentUser);
+  const currentUser = useStoredAuthUser();
+  const showSuperDashboard = canAccessSuperDashboard(currentUser);
 
   // Check if on Business / Institute routes
   const isBusiness = 

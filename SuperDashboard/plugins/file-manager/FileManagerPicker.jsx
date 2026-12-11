@@ -1,5 +1,7 @@
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
+import { hasDashboardPermission } from '../../../shared/dashboardPermissions.js';
+import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import FileManagerDialog from './FileManagerDialog';
 import { FilePreview } from './FileDetails';
 import MediaDeletionDialog from './MediaDeletionDialog';
@@ -10,6 +12,7 @@ import useFileManagerMedia from './useFileManagerMedia';
 const FileExplorer = lazy(() => import('./FileExplorer'));
 
 export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect, onUpload, uploading, uploadError }) {
+  const canDelete = hasDashboardPermission(useStoredAuthUser(), 'file-manager.delete');
   const inputRef = useRef(null);
   const [previewFile, setPreviewFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
@@ -63,7 +66,7 @@ export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect
             onUpload={() => inputRef.current?.click()}
             onPreview={setPreviewFile}
             onQuestionUsage={setAttachmentFile}
-            onDelete={setDeleteFile}
+            onDelete={canDelete ? setDeleteFile : undefined}
             selection={{
               label: `Use ${type}`,
               disabled: uploading,
@@ -74,7 +77,7 @@ export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect
       </FileManagerDialog>
       {previewFile && <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />}
       {attachmentFile && <QuestionAttachmentsDialog file={attachmentFile} onClose={() => setAttachmentFile(null)} onOpenQuestion={onClose} />}
-      {deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={removeFile} onRefresh={refresh} onOpenQuestion={onClose} />}
+      {canDelete && deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={removeFile} onRefresh={refresh} onOpenQuestion={onClose} />}
     </>
   );
 }

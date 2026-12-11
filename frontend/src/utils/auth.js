@@ -1,3 +1,5 @@
+import { hasDashboardAccess } from '../../../shared/dashboardPermissions.js';
+
 export const USER_STORAGE_KEY = 'ninetypte_user';
 export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
 const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
@@ -20,7 +22,7 @@ export function isAuthRoutePath(pathname = '') {
  * Returns the default authenticated landing dashboard path for the user.
  */
 export function getDashboardHomePath(user = getStoredUser()) {
-  return isSuperAdmin(user) ? '/super-dashboard' : '/dashboard';
+  return canAccessSuperDashboard(user) ? '/super-dashboard' : '/dashboard';
 }
 
 /**
@@ -45,7 +47,7 @@ export function resolvePostAuthDestination(user, requestedLocation = null) {
 
   const isSuperRoute =
     rawPathname.startsWith('/super-dashboard') || rawPathname.startsWith('/superadmin');
-  if (!isSuperAdmin(user) && isSuperRoute) {
+  if (!canAccessSuperDashboard(user) && isSuperRoute) {
     return fallback;
   }
 
@@ -167,6 +169,10 @@ export function isSuperAdmin(user = getStoredUser()) {
   return Boolean(user?.isLoggedIn && user.role === 'superadmin');
 }
 
+export function canAccessSuperDashboard(user = getStoredUser()) {
+  return Boolean(user?.isLoggedIn && hasDashboardAccess(user));
+}
+
 /**
  * Saves an authenticated user & JWT token cleanly to localStorage and notifies subscribers.
  */
@@ -254,10 +260,10 @@ async function apiFetchJson(url, options = {}) {
   };
 }
 
-export async function verifySuperAdminSession(userId, signal) {
+export async function verifyDashboardSession(userId, signal) {
   const result = await apiFetchJson('/api/auth/session', { cache: 'no-store', signal });
   const { authenticated, user } = result.data || {};
-  return Boolean(result.ok && authenticated && user?.id === userId && user?.role === 'superadmin');
+  return Boolean(result.ok && authenticated && user?.id === userId && hasDashboardAccess(user));
 }
 
 /**
@@ -334,9 +340,7 @@ export async function loginUserAccount({ email, password, rememberMe = true }) {
   }
 
   const session = persistUserSession(result.data.user, result.data.token);
-  const redirectPath = isSuperAdmin(session)
-    ? '/super-dashboard'
-    : result.data.redirectPath || '/dashboard';
+  const redirectPath = getDashboardHomePath(session);
 
   return {
     user: session,
@@ -386,9 +390,7 @@ export async function authenticateWithGoogle({ credential, accessToken, remember
   }
 
   const session = persistUserSession(result.data.user, result.data.token);
-  const redirectPath = isSuperAdmin(session)
-    ? '/super-dashboard'
-    : result.data.redirectPath || '/dashboard';
+  const redirectPath = getDashboardHomePath(session);
 
   return {
     user: session,
@@ -446,6 +448,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
           existing.email === serverUser.email &&
           existing.name === serverUser.name &&
           existing.role === expectedRole &&
+          JSON.stringify(existing.dashboardPermissions ?? []) === JSON.stringify(serverUser.dashboardPermissions ?? []) &&
           existing.plan === serverUser.plan &&
           Boolean(existing.token || existing.cookieAuthenticated);
 

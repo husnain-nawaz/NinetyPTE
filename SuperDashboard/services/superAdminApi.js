@@ -74,6 +74,30 @@ export function fetchAdminUsers({ signal, ...filters } = {}) {
   return apiRequest(`/api/auth/users?${params.toString()}`, { signal });
 }
 
+export function fetchDashboardRoles(signal) {
+  return apiRequest('/api/roles', { signal });
+}
+
+export function saveDashboardRole({ id, name, permissions }) {
+  return apiRequest(id ? `/api/roles/${id}` : '/api/roles', {
+    method: id ? 'PUT' : 'POST',
+    body: JSON.stringify({ name, permissions }),
+  });
+}
+
+export function deleteDashboardRole(id) {
+  return apiRequest(`/api/roles/${id}`, { method: 'DELETE' });
+}
+
+export function fetchDashboardRoleUsers(roleId, { search, page, signal }) {
+  const query = new URLSearchParams({ search, page });
+  return apiRequest(`/api/roles/${roleId}/users?${query}`, { signal });
+}
+
+export function setDashboardRoleAssignment(roleId, userId, assigned) {
+  return apiRequest(`/api/roles/${roleId}/users/${userId}`, { method: assigned ? 'PUT' : 'DELETE' });
+}
+
 const MIME_BY_EXTENSION = new Map(Object.entries({
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
   svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', mp3: 'audio/mpeg', wav: 'audio/wav',

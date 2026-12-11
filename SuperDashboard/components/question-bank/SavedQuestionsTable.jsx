@@ -160,7 +160,7 @@ export default function SavedQuestionsTable({
                           Details
                         </button>
                         <button type="button" disabled={busy} onClick={() => onEdit(item)} className={actionClass}><Edit3 aria-hidden="true" className="size-3.5" /> Edit</button>
-                        <button type="button" disabled={busy} onClick={() => onDelete(item)} className={`${actionClass} text-rose-700 hover:border-rose-500 dark:text-rose-300`}><Trash2 aria-hidden="true" className="size-3.5" /> Delete</button>
+                        {onDelete && <button type="button" disabled={busy} onClick={() => onDelete(item)} className={`${actionClass} text-rose-700 hover:border-rose-500 dark:text-rose-300`}><Trash2 aria-hidden="true" className="size-3.5" /> Delete</button>}
                       </div>
                     </td>
                   </tr>

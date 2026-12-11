@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { ChevronRight, Clock, Flame } from 'lucide-react';
-import { getStoredUser, isSuperAdmin } from '../../utils/auth';
+import { useStoredAuthUser } from '../../hooks/useStoredAuthUser';
+import { getDashboardHomePath } from '../../utils/auth';
 
 export default function HeroSection() {
-  const currentUser = getStoredUser();
-  const dashboardPath = isSuperAdmin(currentUser) ? '/super-dashboard' : '/dashboard';
+  const currentUser = useStoredAuthUser();
+  const dashboardPath = getDashboardHomePath(currentUser);
   return (
     <section className="relative overflow-hidden pt-4 pb-28 lg:pb-36">
       {/* Background Slanted Gradient Mesh */}

@@ -1,8 +1,10 @@
+import { hasDashboardAccess } from '../../../shared/dashboardPermissions.js';
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { ensureUsersTable, findUserByEmailWithSecret, createLocalUser, upsertGoogleUser, markUserLastLogin, createPasswordResetRequest, listAdminUsers, sanitizePublicUser } from './auth.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import { writeAuthSecurityLog } from '../logs/logs.model.js';
+import { withSessionDashboardPermissions } from '../roles/roles.model.js';
 import {
   AUTH_COOKIE_NAME,
   buildAuthCookieOptions,
@@ -35,7 +37,7 @@ function attachSessionCookie(res, token, rememberMe = true) {
 }
 
 function resolveRedirectPath(user) {
-  return user?.role === 'superadmin' ? '/super-dashboard' : '/dashboard';
+  return hasDashboardAccess(user) ? '/super-dashboard' : '/dashboard';
 }
 
 function logAuthEvent(req, eventType, email, details = {}) {
@@ -154,10 +156,10 @@ export const loginUser = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid email or password.', 401);
   }
 
-  const user = sanitizePublicUser({
+  const user = await withSessionDashboardPermissions(sanitizePublicUser({
     ...userRecord,
     lastLoginAt: new Date().toISOString(),
-  });
+  }));
   if (!user) return sendError(res, 'Invalid email or password.', 401);
   await markUserLastLogin(user.id);
   const expiresInSec = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
@@ -196,7 +198,7 @@ export const googleDirectAuth = asyncHandler(async (req, res) => {
     return sendError(res, safeMsg, 401);
   }
 
-  const user = await upsertGoogleUser(googleProfile);
+  const user = await withSessionDashboardPermissions(await upsertGoogleUser(googleProfile));
   if (!user) return sendError(res, 'Google sign-in is unavailable for this account.', 401);
   const expiresInSec = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
   const token = signAuthToken(user, expiresInSec);
@@ -214,7 +216,8 @@ export const googleDirectAuth = asyncHandler(async (req, res) => {
  * GET /api/auth/me — returns the currently authenticated user from MySQL.
  */
 export const getCurrentUser = asyncHandler(async (req, res) => {
-  return sendSuccess(res, { user: req.user }, 'Authenticated user loaded');
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, { user: await withSessionDashboardPermissions(req.user) }, 'Authenticated user loaded');
 });
 
 /**
@@ -251,12 +254,13 @@ export const getSessionStatus = asyncHandler(async (req, res) => {
     );
   }
 
+  const user = await withSessionDashboardPermissions(req.user);
   return sendSuccess(
     res,
     {
       authenticated: true,
-      user: req.user,
-      redirectPath: resolveRedirectPath(req.user),
+      user,
+      redirectPath: resolveRedirectPath(user),
     },
     'Active session verified'
   );

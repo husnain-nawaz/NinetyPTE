@@ -15,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
+  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ const SIDEBAR_PREFERENCE = 'ninetypte:superadmin-sidebar-collapsed';
 const MAIN_LINKS = [
   { view: 'overview', label: 'Overview', Icon: LayoutDashboard },
   { view: 'users', label: 'Users', Icon: Users },
+  { view: 'roles', label: 'Roles', Icon: ShieldCheck },
   { view: 'pages', label: 'Pages', Icon: Files },
   { view: 'blog', label: 'Blog', Icon: Newspaper },
   { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu },
@@ -46,6 +48,7 @@ const PLUGIN_LINKS = Object.entries(DASHBOARD_PLUGINS).map(([view, { label, Icon
  */
 export default function SuperAdminSidebar({
   darkMode,
+  canUse,
   activeView,
   selectedSkill,
   selectedTaskSlug,
@@ -75,6 +78,7 @@ export default function SuperAdminSidebar({
     listening: activeView === 'questions' && selectedSkill === 'listening',
   });
   const compactRail = editorActive || collapsed;
+  const visiblePlugins = PLUGIN_LINKS.filter(({ view }) => canUse(view));
 
   useEffect(() => {
     try {
@@ -195,12 +199,12 @@ export default function SuperAdminSidebar({
       </div>
 
       <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`min-h-0 flex-1 space-y-1.5 overflow-y-auto ${compact ? 'p-2' : 'p-3'}`}>
-        {MAIN_LINKS.map((link) => renderLink(link, compact))}
-        {renderSectionLabel('Plugins', compact)}
-        {PLUGIN_LINKS.map((link) => renderLink(link, compact))}
-        {renderSectionLabel('Practice Question Bank', compact)}
+        {MAIN_LINKS.filter(({ view }) => canUse(view)).map((link) => renderLink(link, compact))}
+        {visiblePlugins.length > 0 && renderSectionLabel('Plugins', compact)}
+        {visiblePlugins.map((link) => renderLink(link, compact))}
+        {canUse('questions') && renderSectionLabel('Practice Question Bank', compact)}
 
-        {PRACTICE_SKILL_GROUPS.map((group) => {
+        {canUse('questions') && PRACTICE_SKILL_GROUPS.map((group) => {
           const Icon = SKILL_ICONS[group.skill] || BookOpen;
           const isOpen = !compact && Boolean(expandedSkills[group.skill]);
           const isActiveGroup = compact && activeView === 'questions' && selectedSkill === group.skill;

@@ -11,6 +11,7 @@ import { ensureNotificationTables } from '../modules/notifications/notifications
 import { ensurePracticeTables } from '../modules/practice/practice.model.js';
 import { ensurePromoTables } from '../modules/promo/promo.model.js';
 import { ensureQuestionBankTables } from '../modules/question-bank/questionBank.model.js';
+import { ensureDashboardRoleTables } from '../modules/roles/roles.model.js';
 import { ensureUiControlsTable } from '../modules/ui-control/uiControl.model.js';
 
 let initPromise = null;
@@ -28,6 +29,7 @@ export async function initializeDatabase({ force = false } = {}) {
 
     const initializers = [
       ['auth', ensureUsersTable],
+      ['dashboard roles', ensureDashboardRoleTables],
       ['admin', ensureUiControlsTable],
       ['mockCatalog+mocks', ensureMockTestTables],
       ['qAcad+qCore', ensureQuestionBankTables],
