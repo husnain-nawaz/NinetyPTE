@@ -105,7 +105,7 @@ export default function RolesPanel({ darkMode }) {
   const [revision, setRevision] = useState(0);
   const [draft, setDraft] = useState(NEW_ROLE);
   const [saving, setSaving] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [notice, setNotice] = useState(null);
   const selectedRole = roles?.find((role) => role.id === draft.id);
 
@@ -150,17 +150,19 @@ export default function RolesPanel({ darkMode }) {
   }
 
   async function removeRole() {
+    const { id } = deleteTarget;
+    setNotice(null);
     setSaving(true);
     try {
-      await deleteDashboardRole(selectedRole.id);
-      setRoles((previous) => previous.filter(({ id }) => id !== selectedRole.id));
-      setDraft(NEW_ROLE);
+      await deleteDashboardRole(id);
+      setRoles((previous) => previous.filter((role) => role.id !== id));
+      setDraft((previous) => previous.id === id ? NEW_ROLE : previous);
       setNotice({ text: 'Role deleted and its assignments removed.' });
     } catch (error) {
       setNotice({ error: true, text: error.message });
     } finally {
       setSaving(false);
-      setConfirmingDelete(false);
+      setDeleteTarget(null);
     }
   }
 
@@ -171,14 +173,21 @@ export default function RolesPanel({ darkMode }) {
         <p role="alert" className={ERROR}>{loadError} <button type="button" className="underline" onClick={() => { setLoadError(''); setRevision((previous) => previous + 1); }}>Retry</button></p>
       ) : <p role="status" className={MUTED}>Loading roles…</p>)}
       {roles && (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)]">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
           <nav aria-label="Dashboard roles" className={`${CARD} space-y-2`}>
             <button type="button" className={`${BUTTON} w-full`} disabled={saving} onClick={() => selectRole(NEW_ROLE)}><Plus aria-hidden="true" className="size-4" /> New role</button>
-            {roles.map((role) => (
-              <button key={role.id} type="button" aria-current={draft.id === role.id} disabled={saving} onClick={() => selectRole(role)} className="w-full cursor-pointer break-words rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-cyan-50 aria-[current=true]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-cyan-950 dark:aria-[current=true]:text-cyan-200">
-                {role.name}
-              </button>
-            ))}
+            <ul className="space-y-1">
+              {roles.map((role) => (
+                <li key={role.id} className="flex items-center gap-1">
+                  <button type="button" aria-current={draft.id === role.id} disabled={saving} onClick={() => selectRole(role)} className="min-w-0 flex-1 cursor-pointer break-words rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-cyan-50 aria-[current=true]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-cyan-950 dark:aria-[current=true]:text-cyan-200">
+                    {role.name}
+                  </button>
+                  <button type="button" disabled={saving} aria-label={`Delete role ${role.name}`} onClick={() => setDeleteTarget(role)} className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-45 dark:text-rose-400 dark:hover:bg-rose-950/50">
+                    <Trash2 aria-hidden="true" className="size-3.5" /> Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
           </nav>
 
           <div className="min-w-0 space-y-4">
@@ -197,17 +206,14 @@ export default function RolesPanel({ darkMode }) {
                   </label>
                 ))}
               </fieldset>
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="submit" className={PRIMARY} disabled={saving || !draft.name.trim() || !draft.permissions.length}>{draft.id ? 'Save changes' : 'Create role'}</button>
-                {selectedRole && <button type="button" className={`${BUTTON} text-rose-700 dark:text-rose-400`} disabled={saving} onClick={() => setConfirmingDelete(true)}><Trash2 aria-hidden="true" className="size-4" /> Delete role</button>}
-              </div>
+              <button type="submit" className={PRIMARY} disabled={saving || !draft.name.trim() || !draft.permissions.length}>{draft.id ? 'Save changes' : 'Create role'}</button>
               {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? ERROR : MUTED}>{notice.text}</p>}
             </form>
             {selectedRole && <RoleAssignments key={selectedRole.id} role={selectedRole} />}
           </div>
         </div>
       )}
-      <ConfirmDeleteModal open={confirmingDelete} title="Delete role?" message="Deleting this role removes it from every assigned user." itemLabel={selectedRole?.name} confirmLabel="Delete role" darkMode={darkMode} busy={saving} onCancel={() => setConfirmingDelete(false)} onConfirm={removeRole} />
+      <ConfirmDeleteModal open={Boolean(deleteTarget)} title="Delete role?" message="Deleting this role removes it from every assigned user." itemLabel={deleteTarget?.name} confirmLabel="Delete role" darkMode={darkMode} busy={saving} onCancel={() => setDeleteTarget(null)} onConfirm={removeRole} />
     </section>
   );
 }

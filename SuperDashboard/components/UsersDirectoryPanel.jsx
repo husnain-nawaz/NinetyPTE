@@ -440,25 +440,27 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                       </td>
 
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
-                            account.role === 'superadmin'
-                              ? 'bg-slate-900 text-cyan-300 dark:bg-cyan-500/20 dark:text-cyan-300'
-                              : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          }`}
-                        >
-                          {account.role === 'superadmin' ? 'Super Admin' : 'Student'}
-                        </span>
-                        {canManageRoles && account.role === 'student' && (
-                          <button
-                            type="button"
-                            aria-label={`Manage roles for ${account.email}`}
-                            className="mt-1 block cursor-pointer text-xs font-semibold text-cyan-700 hover:underline dark:text-cyan-300"
-                            onClick={() => { setRoleNotice(''); setRoleUser(account); }}
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                              account.role === 'superadmin'
+                                ? 'bg-slate-900 text-cyan-300 dark:bg-cyan-500/20 dark:text-cyan-300'
+                                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            }`}
                           >
-                            Manage roles
-                          </button>
-                        )}
+                            {account.role === 'superadmin' ? 'Super Admin' : 'Student'}
+                          </span>
+                          {canManageRoles && account.role === 'student' && (
+                            <button
+                              type="button"
+                              aria-label={`Manage roles for ${account.email}`}
+                              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 text-xs font-semibold text-cyan-800 hover:border-cyan-400 hover:bg-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 dark:border-cyan-800 dark:bg-cyan-950 dark:text-cyan-200 dark:hover:border-cyan-600 dark:hover:bg-cyan-900"
+                              onClick={() => { setRoleNotice(''); setRoleUser(account); }}
+                            >
+                              <ShieldCheck aria-hidden="true" className="size-3.5" /> Manage roles
+                            </button>
+                          )}
+                        </div>
                       </td>
 
                       <td className={`px-4 py-3 tabular-nums whitespace-nowrap ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>

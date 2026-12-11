@@ -98,8 +98,9 @@ export async function updateUserDashboardRoles(userId, { addRoleIds, removeRoleI
   const source = await getRoleSource();
   return source.transaction(async (manager) => {
     const roleIds = [...addRoleIds, ...removeRoleIds];
+    // FOR UPDATE works on both MySQL and MariaDB and serializes assignments with role deletion.
     const roles = await manager.getRepository(DashboardRole).find({
-      select: { id: true }, where: { id: In(roleIds) }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_read' },
+      select: { id: true }, where: { id: In(roleIds) }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
     });
     if (roles.length !== roleIds.length) return { missingRoles: true };
     const user = await manager.getRepository(User).findOne({
