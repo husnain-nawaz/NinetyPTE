@@ -31,7 +31,7 @@ export default function SuperAdminRoute({ children }) {
     };
   }, []);
 
-  if (checking) return <p role="status" className="p-6 text-sm">Checking dashboard access…</p>;
+  if (checking) return null;
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
