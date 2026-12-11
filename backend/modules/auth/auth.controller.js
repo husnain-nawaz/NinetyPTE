@@ -1,4 +1,4 @@
-import { hasDashboardAccess } from '../../../shared/dashboardPermissions.js';
+import { hasDashboardAccess } from '../../shared/dashboardPermissions.js';
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { ensureUsersTable, findUserByEmailWithSecret, createLocalUser, upsertGoogleUser, markUserLastLogin, createPasswordResetRequest, listAdminUsers, sanitizePublicUser } from './auth.model.js';

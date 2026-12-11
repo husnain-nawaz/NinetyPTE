@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { hasDashboardPermission } from '../../../shared/dashboardPermissions.js';
+import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.js';
 import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
 import { listQuestionAttachments } from '../question-bank/questionBank.model.js';

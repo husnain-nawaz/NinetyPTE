@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPages.js';
-import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission } from '../shared/dashboardPermissions.js';
+import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission } from '../backend/shared/dashboardPermissions.js';
 import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
 import { Shimmer } from '../frontend/src/components/common/LoadingSkeleton';

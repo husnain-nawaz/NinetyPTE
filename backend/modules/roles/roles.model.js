@@ -1,4 +1,4 @@
-import { isDashboardPermission } from '../../../shared/dashboardPermissions.js';
+import { isDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { User } from '../auth/user.entity.js';

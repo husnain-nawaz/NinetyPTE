@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
-import { DASHBOARD_PERMISSIONS } from '../../shared/dashboardPermissions.js';
+import { DASHBOARD_PERMISSIONS } from '../../backend/shared/dashboardPermissions.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import {
   deleteDashboardRole, fetchDashboardRoles, fetchDashboardRoleUsers, saveDashboardRole, setDashboardRoleAssignment,

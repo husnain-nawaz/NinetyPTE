@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { isDashboardPermission } from '../../../shared/dashboardPermissions.js';
+import { isDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { canEditDashboardPage, hasDashboardPermission } from '../../../shared/dashboardPermissions.js';
+import { canEditDashboardPage, hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getLegacyBlogPost } from '../../shared/blogPages.js';
 import { BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX } from '../../shared/cmsPages.js';

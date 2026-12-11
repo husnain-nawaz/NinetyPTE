@@ -1,4 +1,4 @@
-import { hasDashboardPermission } from '../../../shared/dashboardPermissions.js';
+import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { sendError } from '../../shared/apiResponse.js';
 import { withDashboardPermissions } from '../roles/roles.model.js';
 import { findUserById } from './auth.model.js';

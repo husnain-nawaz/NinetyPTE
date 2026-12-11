@@ -3,7 +3,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
-import { hasDashboardAccess } from '../shared/dashboardPermissions.js';
 import { env } from './config/env.js';
 import apiRouter from './modules/index.js';
 import { extractTokenFromRequest } from './modules/auth/auth.middleware.js';
@@ -15,6 +14,7 @@ import { renderPageHeadHtml } from './modules/cms/pageHeadHtml.js';
 import { asyncHandler } from './shared/apiResponse.js';
 import { getBlogPageSeo, getLegacyBlogPost } from './shared/blogPages.js';
 import { getManagedPuckPagePath, getPublicCmsPagePath } from './shared/cmsPages.js';
+import { hasDashboardAccess } from './shared/dashboardPermissions.js';
 import { errorHandler, notFoundHandler } from './shared/errorHandler.js';
 import { NON_PUBLIC_ROBOTS, resolvePageHead } from './shared/pageSeo.js';
 

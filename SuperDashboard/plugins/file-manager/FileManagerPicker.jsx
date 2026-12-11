@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
-import { hasDashboardPermission } from '../../../shared/dashboardPermissions.js';
+import { hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import FileManagerDialog from './FileManagerDialog';
 import { FilePreview } from './FileDetails';

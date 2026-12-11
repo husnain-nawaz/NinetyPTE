@@ -1,4 +1,4 @@
-import { hasDashboardAccess } from '../../../shared/dashboardPermissions.js';
+import { hasDashboardAccess } from '../../../backend/shared/dashboardPermissions.js';
 
 export const USER_STORAGE_KEY = 'ninetypte_user';
 export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
