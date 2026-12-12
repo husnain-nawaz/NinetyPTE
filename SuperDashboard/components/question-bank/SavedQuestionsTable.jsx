@@ -1,5 +1,5 @@
-import { Fragment, useState } from 'react';
-import { ChevronDown, ChevronRight, Edit3, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Edit3, FileText, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { findPracticeTaskMeta, PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../data/practiceTasksMeta';
@@ -22,17 +22,56 @@ const COLUMNS = [
   ['Status', 'w-[8%]'], ['Prediction', 'w-[10%]'], ['Actions', 'w-[17rem]'],
 ];
 
-function QuestionDetails({ item, editorMode, colSpan, agentLabel }) {
-  const prompt = ['blanks-dropdown', 'blanks-dragdrop'].includes(editorMode)
+function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
+  const dialogRef = useRef(null);
+  const headingId = useId();
+  const task = findPracticeTaskMeta(item.skill, item.taskSlug);
+  const prompt = ['blanks-dropdown', 'blanks-dragdrop'].includes(task.editorMode)
     ? item.promptText?.replace(/\[\[([1-9]\d*)\]\]/g, '(Blank $1)')
     : item.promptText;
   const answers = Array.isArray(item.modelAnswer?.acceptedAnswers) ? item.modelAnswer.acceptedAnswers : [];
+  const voiceAgent = item.modelAnswer?.voiceAgent;
+  const agentLabel = voiceAgents.find(({ id }) => id === voiceAgent)?.label || voiceAgent;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  function closeDialog() {
+    dialogRef.current.close();
+    onClose();
+  }
 
   return (
-    <tr>
-      <td colSpan={colSpan} className="space-y-2 bg-slate-50 px-4 py-4 dark:bg-[#0d0f12]">
-        <div className="max-w-xl space-y-2">
-          {(prompt || item.transcriptText) && <p className="whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-zinc-200">{prompt || item.transcriptText}</p>}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={headingId}
+      onCancel={(event) => {
+        event.preventDefault();
+        closeDialog();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeDialog();
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+    >
+      <div className="flex max-h-[calc(100dvh-2rem-2px)] flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 bg-slate-50 p-4 sm:px-6 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="min-w-0 space-y-1">
+            <h2 id={headingId} className="text-lg leading-tight font-bold [overflow-wrap:anywhere]">{item.title}</h2>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-zinc-400">
+              <span className="break-all font-mono text-cyan-700 dark:text-cyan-300">#{item.questionCode}</span>
+              <span>{task.title}</span>
+            </div>
+          </div>
+          <button type="button" onClick={closeDialog} aria-label="Close question details" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">
+            <X aria-hidden="true" className="size-5" />
+          </button>
+        </header>
+        <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4 text-sm [overflow-wrap:anywhere] sm:p-6">
+          {(prompt || item.transcriptText) && <p className="whitespace-pre-wrap text-slate-700 dark:text-zinc-200">{prompt || item.transcriptText}</p>}
           {answers.length > 0 && <p><span className="font-bold">Answers</span> {answers.join(' / ')}</p>}
           {item.imageType && <p><span className="font-bold">Image category</span> {item.imageType}</p>}
           {agentLabel && <p><span className="font-bold">Voice agent</span> {agentLabel}</p>}
@@ -43,8 +82,8 @@ function QuestionDetails({ item, editorMode, colSpan, agentLabel }) {
             <p className="text-slate-500 dark:text-zinc-400">No additional details for this question.</p>
           )}
         </div>
-      </td>
-    </tr>
+      </div>
+    </dialog>
   );
 }
 
@@ -52,7 +91,7 @@ export default function SavedQuestionsTable({
   tableRef, track, taskScope, onTaskChange, filters, onFilterChange, onClearFilters,
   questionCode, onClearQuestionCode, page, busy, onEdit, onDelete, voiceAgents,
 }) {
-  const [expandedId, setExpandedId] = useState(null);
+  const [selectedQuestion, setSelectedQuestion] = useState(null);
   const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
   const hasFilters = Object.values(filters).some(Boolean);
   const colSpan = COLUMNS.length;
@@ -123,53 +162,41 @@ export default function SavedQuestionsTable({
               </tr>
             ) : items.map((item) => {
               const task = findPracticeTaskMeta(item.skill, item.taskSlug);
-              const expanded = expandedId === item.id;
               const tracks = item.tracks || [item.track || track];
               return (
-                <Fragment key={item.id}>
-                  <tr className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
-                    <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
-                      <div className="font-bold [overflow-wrap:anywhere]">{item.title}</div>
-                      <div className="mt-0.5 break-all font-mono text-[10px] text-cyan-700 dark:text-cyan-300">#{item.questionCode}</div>
-                    </th>
-                    <td className={columnClass}>
-                      <span className="font-medium">{task.title}</span>
-                      <span className="mt-0.5 block text-[10px] text-slate-500 dark:text-zinc-400">{task.skillLabel}</span>
-                    </td>
-                    <td className={columnClass}>
-                      <div className="flex flex-wrap gap-1">
-                        {tracks.map((id) => <span key={id} className={`${badgeClass} bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200`}>{QUESTION_TRACK_LABELS[id]}</span>)}
-                      </div>
-                    </td>
-                    <td className={`${columnClass} capitalize`}>{item.difficulty === 'hard' ? 'Difficult' : item.difficulty || '—'}</td>
-                    <td className={columnClass}>
-                      <span className={`${badgeClass} ${item.isActive
-                        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-                        : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300'}`}>
-                        {item.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td className={columnClass}>{item.isPrediction ? item.predictionMonth || 'Yes' : '—'}</td>
-                    <td className={columnClass}>
-                      <div className="flex gap-1.5 whitespace-nowrap">
-                        <button type="button" aria-expanded={expanded} onClick={() => setExpandedId(expanded ? null : item.id)} className={actionClass}>
-                          {expanded ? <ChevronDown aria-hidden="true" className="size-3.5" /> : <ChevronRight aria-hidden="true" className="size-3.5" />}
-                          Details
-                        </button>
-                        <button type="button" disabled={busy} onClick={() => onEdit(item)} className={actionClass}><Edit3 aria-hidden="true" className="size-3.5" /> Edit</button>
-                        {onDelete && <button type="button" disabled={busy} onClick={() => onDelete(item)} className={`${actionClass} text-rose-700 hover:border-rose-500 dark:text-rose-300`}><Trash2 aria-hidden="true" className="size-3.5" /> Delete</button>}
-                      </div>
-                    </td>
-                  </tr>
-                  {expanded && (
-                    <QuestionDetails
-                      item={item}
-                      colSpan={colSpan}
-                      editorMode={task.editorMode}
-                      agentLabel={voiceAgents.find(({ id }) => id === item.modelAnswer?.voiceAgent)?.label || item.modelAnswer?.voiceAgent}
-                    />
-                  )}
-                </Fragment>
+                <tr key={item.id} className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
+                  <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
+                    <div className="font-bold [overflow-wrap:anywhere]">{item.title}</div>
+                    <div className="mt-0.5 break-all font-mono text-[10px] text-cyan-700 dark:text-cyan-300">#{item.questionCode}</div>
+                  </th>
+                  <td className={columnClass}>
+                    <span className="font-medium">{task.title}</span>
+                    <span className="mt-0.5 block text-[10px] text-slate-500 dark:text-zinc-400">{task.skillLabel}</span>
+                  </td>
+                  <td className={columnClass}>
+                    <div className="flex flex-wrap gap-1">
+                      {tracks.map((id) => <span key={id} className={`${badgeClass} bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200`}>{QUESTION_TRACK_LABELS[id]}</span>)}
+                    </div>
+                  </td>
+                  <td className={`${columnClass} capitalize`}>{item.difficulty === 'hard' ? 'Difficult' : item.difficulty || '—'}</td>
+                  <td className={columnClass}>
+                    <span className={`${badgeClass} ${item.isActive
+                      ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                      : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300'}`}>
+                      {item.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+                  <td className={columnClass}>{item.isPrediction ? item.predictionMonth || 'Yes' : '—'}</td>
+                  <td className={columnClass}>
+                    <div className="flex gap-1.5 whitespace-nowrap">
+                      <button type="button" aria-haspopup="dialog" aria-label={`Details for ${item.title}`} onClick={() => setSelectedQuestion(item)} className={actionClass}>
+                        <FileText aria-hidden="true" className="size-3.5" /> Details
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => onEdit(item)} className={actionClass}><Edit3 aria-hidden="true" className="size-3.5" /> Edit</button>
+                      {onDelete && <button type="button" disabled={busy} onClick={() => onDelete(item)} className={`${actionClass} text-rose-700 hover:border-rose-500 dark:text-rose-300`}><Trash2 aria-hidden="true" className="size-3.5" /> Delete</button>}
+                    </div>
+                  </td>
+                </tr>
               );
             })}
           </tbody>
@@ -179,6 +206,9 @@ export default function SavedQuestionsTable({
         label="Question pages" itemName="question" data={data} page={pageNumber} pageSize={pageSize}
         loading={loading} error={error} onPageChange={changePage} onPageSizeChange={changePageSize}
       />
+      {selectedQuestion && (
+        <QuestionDetailsDialog item={selectedQuestion} voiceAgents={voiceAgents} onClose={() => setSelectedQuestion(null)} />
+      )}
     </section>
   );
 }
