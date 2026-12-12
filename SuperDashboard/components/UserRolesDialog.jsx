@@ -47,6 +47,12 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
     setRevision((previous) => previous + 1);
   }
 
+  function closeDialog() {
+    if (saving) return;
+    dialogRef.current.close();
+    onClose();
+  }
+
   async function saveRoles(event) {
     event.preventDefault();
     if (!canSave) return;
@@ -54,6 +60,7 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
     setError(null);
     try {
       await updateUserDashboardRoles(user.id, { addRoleIds, removeRoleIds });
+      dialogRef.current?.close();
       onSaved();
     } catch (err) {
       setError({ message: err.message, reload: err.status === 409 });
@@ -67,7 +74,7 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
       aria-labelledby={headingId}
       onCancel={(event) => {
         event.preventDefault();
-        if (!saving) onClose();
+        closeDialog();
       }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
     >
@@ -99,7 +106,7 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
           )}
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-200 p-4 dark:border-zinc-700">
-          <button type="button" disabled={saving} onClick={onClose} className="cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-zinc-800">Cancel</button>
+          <button type="button" disabled={saving} onClick={closeDialog} className="cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-zinc-800">Cancel</button>
           <button type="submit" disabled={!canSave} className="cursor-pointer rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:cursor-default disabled:opacity-50">{saving ? 'Saving…' : 'Save roles'}</button>
         </div>
       </form>

@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
 import { ChartSkeleton, LoadingNumber, LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
@@ -17,7 +18,7 @@ import UserRolesDialog from './UserRolesDialog';
 
 const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
 const DIRECTORY_VIEW_STATE = 'ninetypteUsersDirectory';
-const USER_ROW_PLACEHOLDERS = ['h-7 w-4/5', 'h-4 w-4/5', 'h-4 w-3/4', 'h-5 w-4/5 rounded-full', 'h-5 w-3/4 rounded-full', 'h-4 w-3/4', 'h-4 w-2/3'];
+const USER_ROW_PLACEHOLDERS = ['h-8 w-4/5', 'h-5 w-20 rounded-full', 'h-4 w-4/5', 'h-4 w-4/5', 'ml-auto size-5'];
 
 const DEFAULT_FILTERS = {
   search: '',
@@ -29,9 +30,9 @@ const DEFAULT_FILTERS = {
 };
 
 const PROVIDER_LABELS = new Map([
-  ['local', { label: 'Email', badge: 'bg-sky-500/15 text-sky-600 dark:text-sky-400' }],
-  ['google', { label: 'Google', badge: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' }],
-  ['both', { label: 'Email + Google', badge: 'bg-violet-500/15 text-violet-600 dark:text-violet-400' }],
+  ['local', 'Email'],
+  ['google', 'Google'],
+  ['both', 'Email + Google'],
 ]);
 
 function formatDateTime(value) {
@@ -54,6 +55,113 @@ function getInitials(name = '', email = '') {
     return parts.map((p) => p[0]?.toUpperCase() || '').join('') || 'U';
   }
   return String(email || 'U')[0]?.toUpperCase() || 'U';
+}
+
+function UserAvatar({ account, className }) {
+  return account.avatarUrl ? (
+    <img src={account.avatarUrl} alt="" className={`${className} shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-zinc-700`} />
+  ) : (
+    <span aria-hidden="true" className={`${className} grid shrink-0 place-items-center rounded-full bg-cyan-500/15 font-bold text-cyan-700 dark:text-cyan-300`}>
+      {getInitials(account.name, account.email)}
+    </span>
+  );
+}
+
+function UserRoleBadge({ role }) {
+  const isAdmin = role === 'superadmin';
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+      isAdmin
+        ? 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-200'
+        : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+    }`}>
+      {isAdmin && <ShieldCheck aria-hidden="true" className="size-3" />}
+      {isAdmin ? 'Super Admin' : 'Student'}
+    </span>
+  );
+}
+
+function UserDetailsDialog({ account, onClose, onManageRoles, notice }) {
+  const dialogRef = useRef(null);
+  const headingId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  function closeDialog() {
+    dialogRef.current.close();
+    onClose();
+  }
+
+  const details = [
+    { label: 'Phone', value: account.phone ? `${account.phoneCode || ''} ${account.phone}`.trim() : 'Not provided' },
+    { label: 'Sign-in method', value: PROVIDER_LABELS.get(account.authProvider) || PROVIDER_LABELS.get('local') },
+    { label: 'Last login', value: formatDateTime(account.lastLoginAt) },
+    { label: 'Joined', value: formatDateTime(account.createdAt) },
+  ];
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={headingId}
+      onCancel={(event) => {
+        event.preventDefault();
+        closeDialog();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeDialog();
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+    >
+      <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
+        <header className="flex items-start gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:gap-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+          <UserAvatar account={account} className="size-12 text-base sm:size-14" />
+          <div className="min-w-0 flex-1 self-center">
+            <h2 id={headingId} className="text-lg leading-tight font-bold [overflow-wrap:anywhere]">{account.name || 'Student'}</h2>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="text-xs text-slate-500 dark:text-zinc-400">User #{account.id}</span>
+              <UserRoleBadge role={account.role} />
+            </div>
+          </div>
+          <button type="button" onClick={closeDialog} aria-label="Close user details" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">
+            <X aria-hidden="true" className="size-5" />
+          </button>
+        </header>
+
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-5 p-4 text-sm sm:p-6">
+          <div className="col-span-2 min-w-0 rounded-xl border border-slate-200 px-3.5 py-3 dark:border-zinc-700">
+            <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">Email address</dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{account.email}</span>
+              <span className={`inline-flex items-center gap-1 text-xs font-medium ${account.emailVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-600 dark:text-zinc-400'}`}>
+                {account.emailVerified && <CheckCircle2 aria-hidden="true" className="size-3.5" />}
+                {account.emailVerified ? 'Verified' : 'Unverified'}
+              </span>
+            </dd>
+          </div>
+          {details.map(({ label, value }) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">{label}</dt>
+              <dd className="mt-1 font-medium tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {onManageRoles && (
+          <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-4 py-3 sm:px-6 dark:border-zinc-800">
+            {notice && <p role="status" className="mr-auto min-w-0 text-xs text-emerald-700 [overflow-wrap:anywhere] dark:text-emerald-300">{notice}</p>}
+            <button type="button" aria-haspopup="dialog" onClick={onManageRoles} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:hover:bg-zinc-800">
+              <ShieldCheck aria-hidden="true" className="size-4" />
+              Manage roles
+            </button>
+          </footer>
+        )}
+      </div>
+    </dialog>
+  );
 }
 
 function UserActivitySkeleton({ cardClass }) {
@@ -82,6 +190,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [selectedUser, setSelectedUser] = useState(null);
   const [roleUser, setRoleUser] = useState(null);
   const [roleNotice, setRoleNotice] = useState('');
   const requestRef = useRef(null);
@@ -177,6 +286,11 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       filters.sort !== DEFAULT_FILTERS.sort
   );
   const canChangePage = Boolean(data && !loading && !error);
+
+  function openRoleManager(account) {
+    setRoleNotice('');
+    setRoleUser(account);
+  }
 
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c]'
@@ -344,26 +458,24 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       )}
 
       {/* Users Table */}
-      {roleNotice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{roleNotice}</p>}
+      {roleNotice && !selectedUser && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{roleNotice}</p>}
       <div className={`${cardClass} overflow-hidden shadow-xs`}>
-        <div className="overflow-x-auto">
+        <div className="@container">
           {loading && <p role="status" aria-label="Loading users" className="sr-only">Loading users</p>}
-          <table aria-busy={loading} className="w-full min-w-[780px] text-left border-collapse">
+          <table aria-busy={loading} className="w-full table-fixed border-collapse text-left">
             <thead>
               <tr
-                className={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
+                className={`border-b text-[11px] font-semibold uppercase tracking-wider ${
                   darkMode
                     ? 'border-zinc-800 bg-[#0d0f12] text-zinc-400'
                     : 'border-slate-200 bg-slate-50 text-slate-500'
                 }`}
               >
-                <th className="px-4 py-3">User</th>
-                <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">Phone</th>
-                <th className="px-4 py-3">Auth Method</th>
-                <th className="px-4 py-3">Role</th>
-                <th className="px-4 py-3">Last Login</th>
-                <th className="px-4 py-3">Joined</th>
+                <th scope="col" className="px-4 py-3">User</th>
+                <th scope="col" className="hidden w-28 px-3 py-3 @md:table-cell">Role</th>
+                <th scope="col" className="hidden w-40 px-3 py-3 @xl:table-cell">Last login</th>
+                <th scope="col" className="hidden w-40 px-3 py-3 @3xl:table-cell">Joined</th>
+                <th scope="col" className="w-11 @md:w-20"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className={`divide-y text-xs ${darkMode ? 'divide-zinc-800' : 'divide-slate-200'}`}>
@@ -371,104 +483,73 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                 <TableRowsSkeleton
                   cells={USER_ROW_PLACEHOLDERS}
                   count={Math.min(filters.pageSize, items.length || 10)}
-                  cellClassName="h-14 px-4 py-3"
+                  cellClassName="h-16 px-4 py-3 nth-2:hidden nth-3:hidden nth-4:hidden @md:nth-2:table-cell @xl:nth-3:table-cell @3xl:nth-4:table-cell"
                 />
               ) : !items.length ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-slate-500 dark:text-zinc-400 font-medium">
+                  <td colSpan={5} className="px-4 py-12 text-center text-slate-500 dark:text-zinc-400 font-medium">
                     No users match your current search or filter criteria.
                   </td>
                 </tr>
               ) : (
                 items.map((account) => {
-                  const providerMeta = PROVIDER_LABELS.get(account.authProvider) || PROVIDER_LABELS.get('local');
-                  const fullPhone = account.phone ? `${account.phoneCode || ''} ${account.phone}`.trim() : '—';
+                  const name = account.name || 'Student';
                   return (
                     <tr
                       key={account.id}
-                      className={`transition ${
-                        darkMode ? 'hover:bg-zinc-800/40' : 'hover:bg-slate-50/80'
-                      }`}
+                      className="group relative transition-colors hover:bg-slate-50 focus-within:bg-slate-50 dark:hover:bg-zinc-800/50 dark:focus-within:bg-zinc-800/50"
                     >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          {account.avatarUrl ? (
-                            <img
-                              src={account.avatarUrl}
-                              alt=""
-                              className="size-8 rounded-full object-cover shrink-0 border border-slate-200 dark:border-zinc-700"
-                            />
-                          ) : (
-                            <span className="size-8 rounded-full bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 font-bold text-xs flex items-center justify-center shrink-0">
-                              {getInitials(account.name, account.email)}
-                            </span>
-                          )}
-                          <div className="min-w-0">
-                            <p className={`font-bold truncate max-w-[180px] ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                              {account.name || 'Student'}
-                            </p>
-                            <p className={`text-[10px] font-mono ${darkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
-                              ID #{account.id}
-                            </p>
+                      <td className="py-3 pr-2 pl-4">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <UserAvatar account={account} className="size-9 text-xs" />
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              aria-haspopup="dialog"
+                              aria-label={`View details for ${name} (${account.email})`}
+                              className="block max-w-full cursor-pointer truncate rounded text-left text-sm leading-5 font-semibold text-slate-900 outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-cyan-600 focus-visible:after:ring-inset dark:text-zinc-100 dark:focus-visible:after:ring-cyan-400"
+                              onClick={() => {
+                                setRoleNotice('');
+                                setSelectedUser(account);
+                              }}
+                            >
+                              {name}
+                            </button>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-slate-600 dark:text-zinc-400">
+                              <span className="min-w-0 truncate">{account.email}</span>
+                              {account.emailVerified && (
+                                <CheckCircle2 role="img" aria-label="Verified email" className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                              )}
+                            </div>
+                            <div className="mt-1.5 @md:hidden"><UserRoleBadge role={account.role} /></div>
                           </div>
                         </div>
                       </td>
-
-                      <td className="px-4 py-3">
-                        <div className="inline-flex items-center gap-1.5 min-w-0">
-                          <span className={`truncate max-w-[220px] ${darkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
-                            {account.email}
-                          </span>
-                          {account.emailVerified && (
-                            <CheckCircle2
-                              aria-label="Verified email"
-                              title="Verified email"
-                              className="size-3.5 shrink-0 text-emerald-500"
-                            />
-                          )}
-                        </div>
+                      <td className="hidden px-3 py-3 @md:table-cell">
+                        <UserRoleBadge role={account.role} />
                       </td>
-
-                      <td className={`px-4 py-3 tabular-nums whitespace-nowrap ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-                        {fullPhone}
+                      <td className="hidden px-3 py-3 tabular-nums text-slate-600 @xl:table-cell dark:text-zinc-300">
+                        {formatDateTime(account.lastLoginAt)}
                       </td>
-
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${providerMeta.badge}`}>
-                          {providerMeta.label}
-                        </span>
+                      <td className="hidden px-3 py-3 tabular-nums text-slate-500 @3xl:table-cell dark:text-zinc-400">
+                        {formatDateTime(account.createdAt)}
                       </td>
-
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="flex flex-col items-start gap-1.5">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
-                              account.role === 'superadmin'
-                                ? 'bg-slate-900 text-cyan-300 dark:bg-cyan-500/20 dark:text-cyan-300'
-                                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                            }`}
-                          >
-                            {account.role === 'superadmin' ? 'Super Admin' : 'Student'}
-                          </span>
+                      <td className="py-3 pr-3">
+                        <div className="flex items-center justify-end gap-1">
                           {canManageRoles && account.role === 'student' && (
                             <button
                               type="button"
+                              aria-haspopup="dialog"
                               aria-label={`Manage roles for ${account.email}`}
-                              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 text-xs font-semibold text-cyan-800 hover:border-cyan-400 hover:bg-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 dark:border-cyan-800 dark:bg-cyan-950 dark:text-cyan-200 dark:hover:border-cyan-600 dark:hover:bg-cyan-900"
-                              onClick={() => { setRoleNotice(''); setRoleUser(account); }}
+                              title="Manage roles"
+                              className="relative z-10 hidden size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-cyan-600 @md:grid dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white"
+                              onClick={() => openRoleManager(account)}
                             >
-                              <ShieldCheck aria-hidden="true" className="size-3.5" /> Manage roles
+                              <ShieldCheck aria-hidden="true" className="size-4" />
                             </button>
                           )}
+                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-hover:text-cyan-700 group-focus-within:text-cyan-700 dark:text-zinc-500 dark:group-hover:text-cyan-300 dark:group-focus-within:text-cyan-300" />
                         </div>
-                      </td>
-
-                      <td className={`px-4 py-3 tabular-nums whitespace-nowrap ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-                        {formatDateTime(account.lastLoginAt)}
-                      </td>
-
-                      <td className={`px-4 py-3 tabular-nums whitespace-nowrap ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                        {formatDateTime(account.createdAt)}
                       </td>
                     </tr>
                   );
@@ -558,6 +639,14 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           </div>
         </nav>
       </div>
+      {selectedUser && (
+        <UserDetailsDialog
+          account={selectedUser}
+          notice={roleNotice}
+          onClose={() => setSelectedUser(null)}
+          onManageRoles={canManageRoles && selectedUser.role === 'student' ? () => openRoleManager(selectedUser) : undefined}
+        />
+      )}
       {canManageRoles && roleUser && (
         <UserRolesDialog
           user={roleUser}
