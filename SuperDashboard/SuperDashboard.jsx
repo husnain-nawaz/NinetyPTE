@@ -5,11 +5,12 @@ import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPage
 import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission } from '../backend/shared/dashboardPermissions.js';
 import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
-import { Shimmer } from '../frontend/src/components/common/LoadingSkeleton';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, isSuperAdmin } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
 import AiScoringPanel from './components/AiScoringPanel';
+import DashboardProfileDialog, { DashboardAvatar } from './components/DashboardProfileDialog';
+import DashboardToolbarAction from './components/DashboardToolbarAction';
 import QuestionBankManager from './components/QuestionBankManager';
 import RolesPanel from './components/RolesPanel';
 import SuperAdminNotificationsSidebar from './components/SuperAdminNotificationsSidebar';
@@ -85,6 +86,7 @@ export default function SuperDashboard() {
   const { adminEvents } = useNotify();
   const [navigationDrawerOpen, setNavigationDrawerOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState(null);
   const [lastReadAt, setLastReadAt] = useState(readNotifReadAt);
@@ -207,11 +209,11 @@ export default function SuperDashboard() {
     >
       {/* Super Admin Topbar */}
       <header
-        className={`${editorActive ? 'hidden' : 'flex'} h-16 border-b px-4 sm:px-6 items-center justify-between shadow-xs transition-colors ${
+        className={`${editorActive ? 'hidden' : 'flex'} flex-col justify-between gap-2.5 border-b px-3 py-2.5 shadow-xs transition-colors sm:px-6 md:h-16 md:flex-row md:items-center ${
           darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
         }`}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2.5">
           <button
             type="button"
             onClick={openNavigationDrawer}
@@ -226,115 +228,53 @@ export default function SuperDashboard() {
               ninety<span className="text-cyan-500 font-extrabold">pte</span>
             </span>
           </Link>
-          <span className="inline-flex items-center gap-1 text-[11px] bg-slate-900 text-white px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ml-1 border border-zinc-700/70">
-            <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="ml-1 inline-flex items-center gap-1 whitespace-nowrap rounded border border-zinc-700/70 bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-white uppercase">
+            <ShieldCheck aria-hidden="true" className="size-3.5 text-cyan-400" />
             {superAdmin ? 'Super Admin' : 'Staff Dashboard'}
           </span>
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-4">
-          {canUse('promotions') && <button
-            type="button"
-            onClick={() => setActiveView('promotions')}
-            aria-label="Promotional Modals"
-            aria-pressed={activeView === 'promotions'}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-              activeView === 'promotions'
-                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
-                : darkMode
-                  ? 'border-zinc-700 bg-[#1a1f28] text-cyan-300 hover:border-cyan-400'
-                  : 'border-slate-200 text-slate-600 hover:text-cyan-700 hover:border-cyan-200 hover:bg-cyan-50'
-            }`}
-          >
-            <Megaphone className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Promotions</span>
-          </button>}
-
-          {canUse('theme') && <button
-            type="button"
-            onClick={() => setActiveView('theme')}
-            aria-label="Website Theme"
-            aria-pressed={activeView === 'theme'}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-              activeView === 'theme'
-                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
-                : darkMode
-                  ? 'border-zinc-700 bg-[#1a1f28] text-cyan-300 hover:border-cyan-400'
-                  : 'border-slate-200 text-slate-600 hover:text-cyan-700 hover:border-cyan-200 hover:bg-cyan-50'
-            }`}
-          >
-            <Palette className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Theme</span>
-          </button>}
-
-          {canSeeNotifications && <button
-            type="button"
-            onClick={handleOpenNotifications}
-            aria-label="Open notifications"
-            className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-              notificationsOpen
-                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
-                : darkMode
-                  ? 'border-zinc-700 bg-[#1a1f28] text-cyan-300 hover:border-cyan-400'
-                  : 'border-slate-200 text-slate-600 hover:text-cyan-700 hover:border-cyan-200 hover:bg-cyan-50'
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Notifications</span>
-            {auditLogs === null && showLoadingShimmer && <Shimmer variant="number" className="w-4 text-[10px]" />}
-            {auditLogs !== null && unreadNotificationsCount > 0 && (
-              <span className="inline-flex min-w-4 h-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white">
-                {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
-              </span>
-            )}
-          </button>}
-
-          <button
-            type="button"
-            onClick={() => setPortalDarkMode((prev) => !prev)}
-            aria-label="Toggle dark mode"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-              darkMode
-                ? 'border-zinc-700 bg-[#1a1f28] text-cyan-300 hover:border-cyan-400'
-                : 'border-slate-200 text-slate-600 hover:text-cyan-700 hover:border-cyan-200 hover:bg-cyan-50'
-            }`}
-          >
-            {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{darkMode ? 'Light' : 'Dark'}</span>
-          </button>
-
-          <Link
-            to="/dashboard"
-            className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
-              darkMode
-                ? 'border-zinc-700 bg-[#1a1f28] text-zinc-200 hover:text-cyan-300 hover:border-cyan-400'
-                : 'border-slate-200 text-slate-600 hover:text-cyan-700 hover:border-cyan-200 hover:bg-cyan-50'
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span>Student Portal</span>
-          </Link>
-
-          <div className={`hidden md:flex items-center gap-2 text-xs ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-            <div className="w-7 h-7 rounded-full bg-slate-900 text-cyan-300 flex items-center justify-center font-bold border border-zinc-700">
-              {user.name?.trim().charAt(0).toUpperCase() || 'U'}
-            </div>
-            <span className={`font-semibold ${darkMode ? 'text-white' : 'text-slate-800'}`}>{user.email}</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setLogoutModalOpen(true)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-              darkMode
-                ? 'border-zinc-700 bg-[#1a1f28] text-zinc-200 hover:text-rose-400 hover:border-rose-500/60'
-                : 'border-slate-200 text-slate-600 hover:text-red-600 hover:border-red-200 hover:bg-red-50'
-            }`}
-            title="Log out"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Logout</span>
-          </button>
+        <div role="group" aria-label="Dashboard actions" className="flex flex-wrap items-center justify-end gap-1 sm:gap-2.5">
+          {canUse('promotions') && (
+            <DashboardToolbarAction label="Promotions" active={activeView === 'promotions'} aria-pressed={activeView === 'promotions'} onClick={() => setActiveView('promotions')}>
+              <Megaphone aria-hidden="true" className="size-4" />
+            </DashboardToolbarAction>
+          )}
+          {canUse('theme') && (
+            <DashboardToolbarAction label="Website theme" active={activeView === 'theme'} aria-pressed={activeView === 'theme'} onClick={() => setActiveView('theme')}>
+              <Palette aria-hidden="true" className="size-4" />
+            </DashboardToolbarAction>
+          )}
+          {canSeeNotifications && (
+            <DashboardToolbarAction
+              label="Notifications"
+              accessibleLabel={unreadNotificationsCount > 0 ? `Notifications, ${unreadNotificationsCount} unread` : 'Notifications'}
+              active={notificationsOpen}
+              aria-haspopup="dialog"
+              onClick={handleOpenNotifications}
+            >
+              <Bell aria-hidden="true" className="size-4" />
+              {unreadNotificationsCount > 0 && (
+                <span aria-hidden="true" className="absolute -top-1 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-bold tabular-nums text-white ring-2 ring-white dark:ring-[#0d0f12]">
+                  {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                </span>
+              )}
+            </DashboardToolbarAction>
+          )}
+          <DashboardToolbarAction label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setPortalDarkMode((prev) => !prev)}>
+            {darkMode ? <Sun aria-hidden="true" className="size-4" /> : <Moon aria-hidden="true" className="size-4" />}
+          </DashboardToolbarAction>
+          <DashboardToolbarAction label="Student portal" to="/dashboard">
+            <Globe aria-hidden="true" className="size-4" />
+          </DashboardToolbarAction>
+          {user && (
+            <DashboardToolbarAction label="My profile" active={profileOpen} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
+              <DashboardAvatar user={user} className="size-6 text-[10px]" />
+            </DashboardToolbarAction>
+          )}
+          <DashboardToolbarAction label="Log out" danger aria-haspopup="dialog" onClick={() => setLogoutModalOpen(true)}>
+            <LogOut aria-hidden="true" className="size-4" />
+          </DashboardToolbarAction>
         </div>
       </header>
 
@@ -419,6 +359,8 @@ export default function SuperDashboard() {
           hideNotificationIds(combinedNotifications.map((item) => item.id))
         }
       />
+
+      {profileOpen && user && <DashboardProfileDialog user={user} onClose={() => setProfileOpen(false)} />}
 
       <LogoutConfirmModal
         isOpen={logoutModalOpen}
