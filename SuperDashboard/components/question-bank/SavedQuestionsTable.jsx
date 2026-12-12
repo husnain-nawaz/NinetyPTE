@@ -1,8 +1,9 @@
 import { Fragment, useState } from 'react';
 import { ChevronDown, ChevronRight, Edit3, RefreshCw, Search, Trash2 } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
-import { LoadingNumber, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { findPracticeTaskMeta, PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../data/practiceTasksMeta';
+import { TablePagination, TableViewport } from '../PaginatedTable';
 
 const FILTERS = [
   { key: 'difficulty', label: 'Difficulty', options: [['', 'All difficulties'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult']] },
@@ -13,9 +14,13 @@ const cardClass = 'overflow-hidden rounded-2xl border border-slate-200 bg-white 
 const controlClass = 'block w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-cyan-500 dark:border-zinc-700 dark:bg-[#0d0f12]';
 const actionClass = 'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700';
 const columnClass = 'px-3 py-3 align-top sm:px-4';
-const loadingCellClass = 'h-14 px-3 sm:px-4';
+const loadingCellClass = 'h-16 px-3 sm:px-4';
 const badgeClass = 'inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold';
 const QUESTION_ROW_PLACEHOLDERS = ['h-5 w-4/5', 'h-4 w-4/5', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-6 w-4/5'];
+const COLUMNS = [
+  ['Question', ''], ['Task', 'w-[20%]'], ['Tracks', 'w-[12%]'], ['Difficulty', 'w-[9%]'],
+  ['Status', 'w-[8%]'], ['Prediction', 'w-[10%]'], ['Actions', 'w-[17rem]'],
+];
 
 function QuestionDetails({ item, editorMode, colSpan, agentLabel }) {
   const prompt = ['blanks-dropdown', 'blanks-dragdrop'].includes(editorMode)
@@ -48,23 +53,21 @@ export default function SavedQuestionsTable({
   questionCode, onClearQuestionCode, page, busy, onEdit, onDelete, voiceAgents,
 }) {
   const [expandedId, setExpandedId] = useState(null);
-  const { items, loading, loadingMore, error, hasMore, loadMore, refresh } = page;
+  const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
   const hasFilters = Object.values(filters).some(Boolean);
-  const colSpan = 7;
+  const colSpan = COLUMNS.length;
 
   return (
-    <section ref={tableRef} aria-labelledby="saved-questions-heading" aria-busy={loading || loadingMore} className={cardClass}>
+    <section ref={tableRef} aria-labelledby="saved-questions-heading" className={cardClass}>
       <div className="space-y-3 border-b border-slate-200 p-4 dark:border-zinc-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">
-              <LoadingNumber loading={loading} value={items?.length} /> {items?.length === 1 ? 'question' : 'questions'} shown
-            </p>
+          <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClearFilters} disabled={!hasFilters} className={actionClass}>Clear filters</button>
+            <button type="button" onClick={() => { if (!loading) refresh(); }} aria-disabled={loading} className={`${actionClass} aria-disabled:cursor-default aria-disabled:opacity-50`}>
+              <RefreshCw aria-hidden="true" className="size-3.5" /> Refresh
+            </button>
           </div>
-          <button type="button" onClick={refresh} disabled={loading} className={actionClass}>
-            <RefreshCw aria-hidden="true" className="size-3.5" /> Refresh
-          </button>
         </div>
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr]">
           <label className="space-y-1">
@@ -94,34 +97,28 @@ export default function SavedQuestionsTable({
             </label>
           ))}
         </div>
-        {(questionCode || hasFilters) && (
+        {questionCode && (
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            {questionCode && (
-              <span className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-teal-50 px-2.5 py-1 text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
-                <span>Question <strong className="break-all">#{questionCode}</strong></span>
-                <button type="button" onClick={onClearQuestionCode} className="cursor-pointer font-bold underline underline-offset-2">Show all questions</button>
-              </span>
-            )}
-            {hasFilters && <button type="button" onClick={onClearFilters} className="cursor-pointer font-bold text-cyan-700 hover:underline dark:text-cyan-300">Clear filters</button>}
+            <span className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-teal-50 px-2.5 py-1 text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+              <span>Question <strong className="break-all">#{questionCode}</strong></span>
+              <button type="button" onClick={onClearQuestionCode} className="cursor-pointer font-bold underline underline-offset-2">Show all questions</button>
+            </span>
           </div>
         )}
-        {error && <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-300">{error}</p>}
       </div>
-      {(loading || loadingMore) && (
-        <p role="status" className="sr-only">{loadingMore ? 'Loading more questions' : 'Loading questions'}</p>
-      )}
-      <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Saved questions table">
-        <table className="w-full min-w-[780px] text-left text-xs">
-          <thead className="bg-slate-50 text-[10px] font-extrabold uppercase tracking-wide text-slate-600 dark:bg-[#0d0f12] dark:text-zinc-400">
-            <tr>{['Question', 'Task', 'Tracks', 'Difficulty', 'Status', 'Prediction', 'Actions'].map((label) => <th key={label} scope="col" className={columnClass}>{label}</th>)}</tr>
+      {loading && <p role="status" className="sr-only">Loading questions</p>}
+      <TableViewport label="Saved questions table" loading={loading}>
+        <table className="w-full min-w-[56rem] table-fixed text-left text-xs">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wide text-slate-600 dark:bg-[#0d0f12] dark:text-zinc-400">
+            <tr>{COLUMNS.map(([label, width]) => <th key={label} scope="col" className={`${columnClass} ${width}`}>{label}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
+          <tbody aria-busy={loading} className="divide-y divide-slate-200 dark:divide-zinc-800">
             {loading ? (
-              <TableRowsSkeleton cells={QUESTION_ROW_PLACEHOLDERS} cellClassName={loadingCellClass} />
-            ) : !items?.length ? (
+              <TableRowsSkeleton cells={QUESTION_ROW_PLACEHOLDERS} cellClassName={loadingCellClass} count={Math.min(pageSize, data?.items.length || 6)} />
+            ) : !items.length ? (
               <tr>
                 <td colSpan={colSpan} className="px-4 py-10 text-center text-slate-500 dark:text-zinc-400">
-                  {error ? 'Questions unavailable.' : 'No questions match this view.'}
+                  {error ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{error}</span> : 'No questions match this view.'}
                 </td>
               </tr>
             ) : items.map((item) => {
@@ -130,10 +127,10 @@ export default function SavedQuestionsTable({
               const tracks = item.tracks || [item.track || track];
               return (
                 <Fragment key={item.id}>
-                  <tr className="transition hover:bg-slate-50 dark:hover:bg-zinc-800/50">
+                  <tr className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
                     <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
                       <div className="font-bold [overflow-wrap:anywhere]">{item.title}</div>
-                      <div className="mt-0.5 font-mono text-[10px] text-cyan-700 dark:text-cyan-300">#{item.questionCode}</div>
+                      <div className="mt-0.5 break-all font-mono text-[10px] text-cyan-700 dark:text-cyan-300">#{item.questionCode}</div>
                     </th>
                     <td className={columnClass}>
                       <span className="font-medium">{task.title}</span>
@@ -154,7 +151,7 @@ export default function SavedQuestionsTable({
                     </td>
                     <td className={columnClass}>{item.isPrediction ? item.predictionMonth || 'Yes' : '—'}</td>
                     <td className={columnClass}>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex gap-1.5 whitespace-nowrap">
                         <button type="button" aria-expanded={expanded} onClick={() => setExpandedId(expanded ? null : item.id)} className={actionClass}>
                           {expanded ? <ChevronDown aria-hidden="true" className="size-3.5" /> : <ChevronRight aria-hidden="true" className="size-3.5" />}
                           Details
@@ -175,15 +172,13 @@ export default function SavedQuestionsTable({
                 </Fragment>
               );
             })}
-            {loadingMore && <TableRowsSkeleton cells={QUESTION_ROW_PLACEHOLDERS} cellClassName={loadingCellClass} count={3} />}
           </tbody>
         </table>
-      </div>
-      {hasMore && (
-        <div className="flex justify-center border-t border-slate-200 p-3 dark:border-zinc-800">
-          <button type="button" onClick={loadMore} disabled={loadingMore} className={actionClass}>{loadingMore ? 'Loading more…' : 'Load more questions'}</button>
-        </div>
-      )}
+      </TableViewport>
+      <TablePagination
+        label="Question pages" itemName="question" data={data} page={pageNumber} pageSize={pageSize}
+        loading={loading} error={error} onPageChange={changePage} onPageSizeChange={changePageSize}
+      />
     </section>
   );
 }

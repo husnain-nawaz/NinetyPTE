@@ -130,10 +130,25 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
   ) {
     return sendError(res, 'Choose valid question filters.', 400);
   }
+  let paging;
+  const { page, pageSize } = includeTracks ? req.query : {};
+  if (page !== undefined || pageSize !== undefined) {
+    const requestedPage = page === undefined ? 1 : Number(page);
+    const requestedSize = pageSize === undefined ? 10 : Number(pageSize);
+    if (
+      (page !== undefined && typeof page !== 'string') ||
+      (pageSize !== undefined && typeof pageSize !== 'string') ||
+      !Number.isSafeInteger(requestedPage) || requestedPage < 1 ||
+      !Number.isSafeInteger(requestedSize) || requestedSize < 1 || requestedSize > 100
+    ) {
+      return sendError(res, 'Choose a valid page and page size.', 400);
+    }
+    paging = { page: requestedPage, pageSize: requestedSize };
+  }
   await ensureQuestionBankTables();
   const scope = !includeTracks && getQuestionUpdateScope(req);
   if (scope) res.setHeader('X-Question-Bank-Revision', await getQuestionBankRevision(scope).catch(() => '0'));
-  const items = await listQuestionsByTrack({
+  const data = await listQuestionsByTrack({
     track,
     skill: req.query.skill,
     taskSlug: req.query.taskType,
@@ -147,8 +162,9 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
     prediction,
     limit: req.query.limit,
     beforeId: req.query.beforeId,
+    paging,
   });
-  return sendSuccess(res, items, `Loaded ${track} question bank items`);
+  return sendSuccess(res, data, `Loaded ${track} question bank items`);
 });
 
 export const getTrackQuestions = trackQuestionsHandler(false);

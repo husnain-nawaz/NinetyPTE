@@ -67,6 +67,7 @@ export async function listQuestionsByTrack({
   prediction,
   limit = 100,
   beforeId,
+  paging,
 }) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   const bank = await getDataSource(bankKey(safeTrack));
@@ -83,8 +84,20 @@ export async function listQuestionsByTrack({
   else if (prediction === 'standard') query.andWhere('q.is_prediction = 0');
   const cursor = Number(beforeId);
   if (Number.isSafeInteger(cursor) && cursor > 0) query.andWhere('q.id < :cursor', { cursor });
-  const rows = await query.orderBy('q.id', 'DESC')
-    .limit(Math.min(Math.max(Math.trunc(Number(limit)) || 100, 1), 300)).getRawMany();
+
+  let pagination;
+  if (paging) {
+    const { pageSize } = paging;
+    const count = await query.clone().select('COUNT(*)', 'total').getRawOne();
+    const total = Number(count.total);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(paging.page, totalPages);
+    pagination = { page, pageSize, total, totalPages };
+    query.offset((page - 1) * pageSize).limit(pageSize);
+  } else {
+    query.limit(Math.min(Math.max(Math.trunc(Number(limit)) || 100, 1), 300));
+  }
+  const rows = await query.orderBy('q.id', 'DESC').getRawMany();
 
   const questions = rows.map(({ publishedTracks, ...row }) => ({
     ...row,
@@ -97,22 +110,21 @@ export async function listQuestionsByTrack({
       tracks: publishedTracks && publishedTracks !== 'both' ? [safeTrack] : ['academic', 'core'],
     }),
   }));
-  if (!includeTracks || sharedQuestionTable || !questions.length) return questions;
-
-  const otherTrack = safeTrack === 'core' ? 'academic' : 'core';
-  const source = await getDataSource(otherTrack === 'core' ? 'qCore' : 'qAcad');
-  const matches = await source.createQueryBuilder()
-    .select('q.question_code', 'questionCode')
-    .addSelect('q.skill', 'skill')
-    .addSelect('q.task_slug', 'taskSlug')
-    .from('questions', 'q')
-    .where('q.question_code IN (:...codes)', { codes: questions.map(({ questionCode }) => questionCode) })
-    .getRawMany();
-  const otherQuestionKeys = new Set(matches.map(questionIdentity));
-  return questions.map((question) => ({
-    ...question,
-    tracks: otherQuestionKeys.has(questionIdentity(question)) ? ['academic', 'core'] : [safeTrack],
-  }));
+  if (includeTracks && !sharedQuestionTable && questions.length) {
+    const source = await getDataSource(safeTrack === 'core' ? 'qAcad' : 'qCore');
+    const matches = await source.createQueryBuilder()
+      .select('q.question_code', 'questionCode')
+      .addSelect('q.skill', 'skill')
+      .addSelect('q.task_slug', 'taskSlug')
+      .from('questions', 'q')
+      .where('q.question_code IN (:...codes)', { codes: questions.map(({ questionCode }) => questionCode) })
+      .getRawMany();
+    const otherQuestionKeys = new Set(matches.map(questionIdentity));
+    for (const question of questions) {
+      question.tracks = otherQuestionKeys.has(questionIdentity(question)) ? ['academic', 'core'] : [safeTrack];
+    }
+  }
+  return pagination ? { items: questions, ...pagination } : questions;
 }
 
 export async function listQuestionAttachments(assets) {

@@ -1,33 +1,34 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fetchTrackQuestions } from '../../services/superAdminApi';
 
-const PAGE_SIZE = 30;
-
-async function fetchPage(filters, signal, beforeId) {
-  const items = await fetchTrackQuestions({ ...filters, signal, beforeId, limit: PAGE_SIZE + 1 });
-  return { items: items.slice(0, PAGE_SIZE), hasMore: items.length > PAGE_SIZE };
-}
-
 export default function useSavedQuestions({ track, skill, taskSlug, questionCode, search, difficulty, status, prediction }) {
-  const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState(null);
-  const requestRef = useRef(null);
   const filters = useMemo(() => ({
     track, skill, taskSlug, questionCode, search, difficulty, status, prediction,
   }), [track, skill, taskSlug, questionCode, search, difficulty, status, prediction]);
-  const key = JSON.stringify([filters, revision]);
-  const page = result?.key === key ? result : null;
+  const filterKey = JSON.stringify(filters);
+  const [selection, setSelection] = useState({ filterKey, page: 1, pageSize: 10, revision: 0 });
+  const [result, setResult] = useState(null);
+
+  const { pageSize, revision } = selection;
+  const requestedPage = selection.filterKey === filterKey ? selection.page : 1;
+  if (selection.filterKey !== filterKey) setSelection({ ...selection, filterKey, page: 1 });
+
+  const key = JSON.stringify([filterKey, requestedPage, pageSize, revision]);
+  const current = result?.key === key ? result : null;
+  const loading = !current;
+  const error = current?.error || '';
+  const data = result?.data;
+  const page = current && !error ? data.page : requestedPage;
 
   useEffect(() => {
     const request = new AbortController();
-    requestRef.current = request;
     const timer = window.setTimeout(async () => {
       try {
-        const data = await fetchPage(filters, request.signal);
-        if (!request.signal.aborted) setResult({ key, ...data, error: '', loadingMore: false });
+        const data = await fetchTrackQuestions({ ...filters, page: requestedPage, pageSize, signal: request.signal });
+        if (!request.signal.aborted) setResult({ key, data, error: '' });
       } catch (error) {
         if (!request.signal.aborted) {
-          setResult({ key, items: [], hasMore: false, error: error.message || 'Could not load questions.', loadingMore: false });
+          setResult((previous) => ({ ...previous, key, error: error.message || 'Could not load questions.' }));
         }
       }
     }, filters.search ? 200 : 0);
@@ -35,27 +36,17 @@ export default function useSavedQuestions({ track, skill, taskSlug, questionCode
       window.clearTimeout(timer);
       request.abort();
     };
-  }, [filters, key]);
-
-  const loadMore = async () => {
-    const request = requestRef.current;
-    if (!page?.hasMore || page.loadingMore || !request || request.signal.aborted) return;
-    setResult({ ...page, error: '', loadingMore: true });
-    try {
-      const data = await fetchPage(filters, request.signal, page.items.at(-1).id);
-      if (!request.signal.aborted) setResult({ key, items: [...page.items, ...data.items], hasMore: data.hasMore, error: '', loadingMore: false });
-    } catch (error) {
-      if (!request.signal.aborted) setResult({ ...page, error: error.message || 'Could not load more questions.', loadingMore: false });
-    }
-  };
+  }, [filters, key, pageSize, requestedPage]);
 
   return {
-    items: page?.items,
-    loading: !page,
-    loadingMore: page?.loadingMore,
-    error: page?.error,
-    hasMore: page?.hasMore,
-    loadMore,
-    refresh: () => setRevision((value) => value + 1),
+    items: loading || error ? [] : data.items,
+    data,
+    loading,
+    error,
+    pageNumber: page,
+    pageSize,
+    changePage: (nextPage) => setSelection((previous) => ({ ...previous, page: nextPage })),
+    changePageSize: (nextSize) => setSelection((previous) => ({ ...previous, page: 1, pageSize: nextSize })),
+    refresh: (nextPage = page) => setSelection((previous) => ({ ...previous, page: nextPage, revision: previous.revision + 1 })),
   };
 }

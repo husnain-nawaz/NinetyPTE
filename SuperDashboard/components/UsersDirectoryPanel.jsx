@@ -1,8 +1,7 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   CheckCircle2,
-  ChevronLeft,
   ChevronRight,
   Clock,
   RefreshCw,
@@ -13,7 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
-import { ChartSkeleton, LoadingNumber, LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
+import { ChartSkeleton, LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
+import { TablePagination, TableViewport } from './PaginatedTable';
 import UserRolesDialog from './UserRolesDialog';
 
 const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
@@ -166,7 +166,7 @@ function UserDetailsDialog({ account, onClose, onManageRoles, notice }) {
 
 function UserActivitySkeleton({ cardClass }) {
   return (
-    <LoadingSkeleton label="Loading user activity" className={`${cardClass} space-y-3 p-4 shadow-xs sm:p-5`}>
+    <LoadingSkeleton label="Loading user activity" className={`${cardClass} space-y-3 p-4 shadow-xs sm:p-5 [&_.loading-shimmer]:[animation:none]`}>
       <div className="space-y-1">
         <Shimmer className="h-6 w-28" />
         <Shimmer className="h-4 w-3/4 max-w-lg" />
@@ -262,22 +262,10 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
     });
   };
 
-  const currentPage = data?.page || pageNumber;
-  const totalPages = data?.totalPages || currentPage;
+  const currentPage = loading || error ? pageNumber : data?.page || pageNumber;
   const items = data?.items || [];
   const initialLoading = loading && !data;
-  const total = data?.total || 0;
   const summary = data?.summary || {};
-  const firstRow = total ? (currentPage - 1) * (data?.pageSize || filters.pageSize) + 1 : 0;
-  const pageLinks = [
-    ...new Set([
-      1,
-      Math.max(1, currentPage - 1),
-      currentPage,
-      Math.min(totalPages, currentPage + 1),
-      totalPages,
-    ]),
-  ];
   const hasActiveFilters = Boolean(
     filters.search ||
       filters.activity !== DEFAULT_FILTERS.activity ||
@@ -285,7 +273,6 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       filters.provider !== 'all' ||
       filters.sort !== DEFAULT_FILTERS.sort
   );
-  const canChangePage = Boolean(data && !loading && !error);
 
   function openRoleManager(account) {
     setRoleNotice('');
@@ -347,7 +334,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                 {label}
               </p>
               <p className={`mt-1 min-h-8 text-2xl font-black tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                <LoadingNumber loading={initialLoading} value={value?.toLocaleString()} className="w-[4ch]" />
+                {value?.toLocaleString() ?? '—'}
               </p>
             </div>
             <span className={`size-10 rounded-xl flex items-center justify-center shrink-0 ${accent}`}>
@@ -385,19 +372,18 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
             />
           </label>
 
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
-                darkMode
-                  ? 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'
-                  : 'border-slate-300 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              Reset Filters
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={clearFilters}
+            disabled={!hasActiveFilters}
+            className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold disabled:cursor-default disabled:opacity-50 ${
+              darkMode
+                ? 'border-zinc-700 text-zinc-300 enabled:hover:bg-zinc-800'
+                : 'border-slate-300 text-slate-700 enabled:hover:bg-slate-100'
+            }`}
+          >
+            Reset Filters
+          </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -451,19 +437,13 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
         </div>
       </div>
 
-      {error && (
-        <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-500">
-          {error}
-        </div>
-      )}
-
       {/* Users Table */}
       {roleNotice && !selectedUser && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{roleNotice}</p>}
       <div className={`${cardClass} overflow-hidden shadow-xs`}>
-        <div className="@container">
+        <TableViewport label="Users table" loading={loading}>
           {loading && <p role="status" aria-label="Loading users" className="sr-only">Loading users</p>}
-          <table aria-busy={loading} className="w-full table-fixed border-collapse text-left">
-            <thead>
+          <table className="w-full table-fixed border-collapse text-left">
+            <thead className="sticky top-0 z-20">
               <tr
                 className={`border-b text-[11px] font-semibold uppercase tracking-wider ${
                   darkMode
@@ -478,17 +458,17 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                 <th scope="col" className="w-11 @md:w-20"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
-            <tbody className={`divide-y text-xs ${darkMode ? 'divide-zinc-800' : 'divide-slate-200'}`}>
+            <tbody aria-busy={loading} className={`divide-y text-xs ${darkMode ? 'divide-zinc-800' : 'divide-slate-200'}`}>
               {loading ? (
                 <TableRowsSkeleton
                   cells={USER_ROW_PLACEHOLDERS}
-                  count={Math.min(filters.pageSize, items.length || 10)}
-                  cellClassName="h-16 px-4 py-3 nth-2:hidden nth-3:hidden nth-4:hidden @md:nth-2:table-cell @xl:nth-3:table-cell @3xl:nth-4:table-cell"
+                  count={Math.min(filters.pageSize, items.length || 6)}
+                  cellClassName="h-20 px-4 py-3 nth-2:hidden nth-3:hidden nth-4:hidden @md:h-16 @md:nth-2:table-cell @xl:nth-3:table-cell @3xl:nth-4:table-cell"
                 />
-              ) : !items.length ? (
+              ) : error || !items.length ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center text-slate-500 dark:text-zinc-400 font-medium">
-                    No users match your current search or filter criteria.
+                    {error ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{error}</span> : 'No users match your current search or filter criteria.'}
                   </td>
                 </tr>
               ) : (
@@ -497,7 +477,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                   return (
                     <tr
                       key={account.id}
-                      className="group relative transition-colors hover:bg-slate-50 focus-within:bg-slate-50 dark:hover:bg-zinc-800/50 dark:focus-within:bg-zinc-800/50"
+                      className="group relative h-20 transition-colors hover:bg-slate-50 focus-within:bg-slate-50 @md:h-16 dark:hover:bg-zinc-800/50 dark:focus-within:bg-zinc-800/50"
                     >
                       <td className="py-3 pr-2 pl-4">
                         <div className="flex min-w-0 items-center gap-3">
@@ -557,87 +537,12 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
               )}
             </tbody>
           </table>
-        </div>
-
-        {/* Pagination Bar */}
-        <nav
-          aria-label="Users pages"
-          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t px-4 py-3 text-xs ${
-            darkMode ? 'border-zinc-800' : 'border-slate-200'
-          }`}
-        >
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 font-medium">
-              Rows per page
-              <select
-                value={filters.pageSize}
-                onChange={(event) => changeFilters({ pageSize: Number(event.target.value) })}
-                className={controlClass}
-              >
-                {[10, 20, 50].map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p role="status" className="inline-flex items-center gap-1.5 tabular-nums text-slate-500 dark:text-zinc-400">
-              <span>
-                {loading
-                  ? <>Showing <LoadingNumber loading className="w-[9ch]" /> users</>
-                  : error
-                    ? 'Results unavailable'
-                    : total
-                      ? `${firstRow}–${firstRow + items.length - 1} of ${total} users`
-                      : '0 users'}
-              </span>
-            </p>
-          </div>
-
-          <div className="flex items-center justify-end gap-1">
-            <button
-              type="button"
-              aria-label="Previous page"
-              disabled={!canChangePage || currentPage <= 1}
-              onClick={() => requestPage(currentPage - 1)}
-              className={`${controlClass} cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
-            >
-              <ChevronLeft className="size-4" />
-            </button>
-            {pageLinks.map((num, idx) => (
-              <Fragment key={num}>
-                {num - pageLinks[idx - 1] > 1 && <span className="px-1 text-slate-400">…</span>}
-                <button
-                  type="button"
-                  aria-label={`Page ${num}`}
-                  aria-current={num === currentPage ? 'page' : undefined}
-                  disabled={!canChangePage}
-                  onClick={() => {
-                    if (num !== currentPage) requestPage(num);
-                  }}
-                  className={`min-w-8 rounded-xl border px-2.5 py-1.5 text-xs font-bold cursor-pointer disabled:cursor-not-allowed ${
-                    num === currentPage
-                      ? 'border-cyan-500 bg-cyan-500 text-white'
-                      : darkMode
-                        ? 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'
-                        : 'border-slate-300 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {num}
-                </button>
-              </Fragment>
-            ))}
-            <button
-              type="button"
-              aria-label="Next page"
-              disabled={!canChangePage || currentPage >= totalPages}
-              onClick={() => requestPage(currentPage + 1)}
-              className={`${controlClass} cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
-            >
-              <ChevronRight className="size-4" />
-            </button>
-          </div>
-        </nav>
+        </TableViewport>
+        <TablePagination
+          label="Users pages" itemName="user" data={data} page={currentPage} pageSize={filters.pageSize}
+          loading={loading} error={error} onPageChange={requestPage}
+          onPageSizeChange={(pageSize) => changeFilters({ pageSize })}
+        />
       </div>
       {selectedUser && (
         <UserDetailsDialog

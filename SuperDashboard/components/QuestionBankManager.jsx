@@ -738,7 +738,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           });
         }
       }
-      savedQuestions.refresh();
+      savedQuestions.refresh(form.questionCode ? undefined : 1);
       onDataChanged?.();
     } catch (err) {
       const message = err.message || 'Unable to save question.';
@@ -1770,7 +1770,6 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       )}
 
       <SavedQuestionsTable
-        key={track}
         tableRef={savedQuestionsRef}
         track={track}
         taskScope={allTasks ? 'all' : `${skill}/${taskSlug}`}
