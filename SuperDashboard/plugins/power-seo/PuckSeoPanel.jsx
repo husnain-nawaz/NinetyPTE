@@ -42,7 +42,7 @@ function SeoChecks({ report, contentState }) {
         <h2 className="text-sm font-bold">SEO checks</h2>
         <p aria-label={`SEO score ${report.score} out of 100`} className="text-sm font-bold tabular-nums">{report.score}/100</p>
       </div>
-      {contentState === 'loading' && <p role="status" className="text-xs text-slate-600">Loading built-in page content…</p>}
+      {contentState === 'loading' && <p role="status" className="sr-only">Loading built-in page content…</p>}
       {contentState === 'failed' && <p role="status" className="text-xs text-slate-600">Built-in page content is unavailable. Content checks cover the Puck draft.</p>}
       <ul className="divide-y divide-slate-100">
         {checks.map(({ id, title, description, status }) => (

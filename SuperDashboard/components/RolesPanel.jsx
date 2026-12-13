@@ -70,7 +70,7 @@ function RoleAssignments({ role }) {
       </form>
 
       {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? ERROR : MUTED}>{notice.text}</p>}
-      {loading && <p role="status" className={MUTED}>Loading users…</p>}
+      {loading && <p role="status" className="sr-only">Loading users…</p>}
       {!loading && result.error && <p role="alert" className={ERROR}>{result.error} <button type="button" className="underline" onClick={() => setRevision((previous) => previous + 1)}>Retry</button></p>}
       {!loading && result.data?.items.length === 0 && <p className={MUTED}>{search ? 'No users match this search.' : 'No users have this role yet.'}</p>}
       {!loading && result.data?.items.length > 0 && (
@@ -171,7 +171,7 @@ export default function RolesPanel({ darkMode }) {
       <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
       {!roles && (loadError ? (
         <p role="alert" className={ERROR}>{loadError} <button type="button" className="underline" onClick={() => { setLoadError(''); setRevision((previous) => previous + 1); }}>Retry</button></p>
-      ) : <p role="status" className={MUTED}>Loading roles…</p>)}
+      ) : <p role="status" className="sr-only">Loading roles…</p>)}
       {roles && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
           <nav aria-label="Dashboard roles" className={`${CARD} space-y-2`}>

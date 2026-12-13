@@ -630,8 +630,8 @@ export default function QuestionBankSidebarDrawer({
             </button>
 
             <div className="text-right leading-tight">
-              <p className="font-extrabold text-[#0c4a7e] text-xs">
-                {isLoading ? 'Loading questions…' : `${displayTotalQuestions} Questions`}
+              <p className="min-h-4 font-extrabold text-[#0c4a7e] text-xs">
+                {isLoading ? <span role="status" className="sr-only">Loading questions…</span> : `${displayTotalQuestions} Questions`}
               </p>
               <p className="text-[10.5px] text-slate-400">({sortLabel})</p>
             </div>

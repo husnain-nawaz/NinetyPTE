@@ -4,6 +4,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Lock,
+  Square,
   Volume2,
 } from 'lucide-react';
 import AudioPromptPlayer from './AudioPromptPlayer';
@@ -389,11 +390,9 @@ export default function SpeakingRecorderPanel({
               </button>
 
               {voiceMenuOpen && (
-                <div className="absolute right-0 top-9 z-30 w-40 max-h-64 overflow-y-auto rounded-xl border border-slate-100 bg-white py-1 shadow-xl text-xs">
+                <div className="absolute right-0 top-9 z-30 min-h-8 w-40 max-h-64 overflow-y-auto rounded-xl border border-slate-100 bg-white py-1 shadow-xl text-xs">
                   {voiceOptions.length === 0 ? (
-                    <span className="block px-3.5 py-2 text-[11px] text-slate-400">
-                      Loading voices...
-                    </span>
+                    <span role="status" className="sr-only">Loading voices…</span>
                   ) : (
                     voiceOptions.map((opt) => {
                       const active = opt.id === selectedVoice?.id;

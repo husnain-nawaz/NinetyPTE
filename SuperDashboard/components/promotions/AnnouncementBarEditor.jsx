@@ -138,7 +138,7 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
         )}
         <div className="space-y-1">
           <p id="announcement-message-label" className="text-xs font-bold">Message</p>
-          <Suspense fallback={<div role="status" className="rounded-xl border border-slate-200 p-3 text-sm dark:border-zinc-700">Loading message editor…</div>}>
+          <Suspense fallback={<div role="status" aria-label="Loading message editor" className="min-h-11 rounded-xl border border-slate-200 dark:border-zinc-700" />}>
             <QuestionPassageEditor
               key={editorRevision}
               id="announcement-message"

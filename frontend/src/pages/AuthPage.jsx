@@ -225,9 +225,7 @@ export default function AuthPage({ initialMode = 'signin' }) {
               <div className="text-sm font-black text-emerald-900">
                 {isSignUp ? 'Account Created Successfully!' : 'Signed In Successfully!'}
               </div>
-              <p className="text-xs text-emerald-700">
-                Welcome to NinetyPTE. Loading your dashboard...
-              </p>
+              <p role="status" className="sr-only">Loading your dashboard…</p>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">

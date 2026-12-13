@@ -29,7 +29,7 @@ export default function PublishedPageSections({ path: requestedPath, standalone 
     applyPageHead(path, normalizePageSeo(current.data?.root?.props?.seo) || {}, standalone && current.status === 404);
   }, [current, path, standalone]);
 
-  const loading = <p role="status" className="mx-auto max-w-5xl px-5 py-8 text-sm">Loading page…</p>;
+  const loading = <p role="status" className="sr-only">Loading page…</p>;
   if (standalone && path && !current) return loading;
   if (standalone && !current?.data?.content?.length) {
     const unavailable = current?.status && current.status !== 404;

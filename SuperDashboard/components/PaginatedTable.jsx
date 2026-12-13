@@ -53,7 +53,7 @@ export function TablePagination({
           </select>
         </label>
         <p role="status" className="truncate tabular-nums text-slate-500 dark:text-zinc-400">
-          {error ? 'Results unavailable' : data ? range : `Loading ${plural}…`}
+          {error ? 'Results unavailable' : data ? range : <span className="sr-only">Loading {plural}…</span>}
         </p>
       </div>
       <div className="flex shrink-0 items-center justify-end gap-1" aria-label={`Page ${page} of ${totalPages}`}>

@@ -1096,7 +1096,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             {(isDropdown || isDragDrop || isTypedBlanks) && <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">
               Drag Blank between words or onto selected text to replace it. Drag a blank to move it, or select it and press Delete to remove it. Click Blank to insert it at the cursor.
             </p>}
-            <Suspense fallback={<div role="status" className="min-h-52 rounded-xl border border-slate-200 p-4 text-sm dark:border-zinc-700">Loading passage editor…</div>}>
+            <Suspense fallback={<div role="status" aria-label="Loading passage editor" className="min-h-52 rounded-xl border border-slate-200 dark:border-zinc-700" />}>
               <QuestionPassageEditor
                 key={passageEditorRevision}
                 id="qb-question-passage"
@@ -1146,7 +1146,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               <label id="qb-audio-transcript-label" className={labelClass}>
                 Audio Transcript / Script (shown in T Dictionary &amp; Script)
               </label>
-              <Suspense fallback={<div role="status" className="min-h-52 rounded-xl border border-slate-200 p-4 text-sm dark:border-zinc-700">Loading script editor…</div>}>
+              <Suspense fallback={<div role="status" aria-label="Loading script editor" className="min-h-52 rounded-xl border border-slate-200 dark:border-zinc-700" />}>
                 <QuestionPassageEditor
                   key={`transcript-${passageEditorRevision}`}
                   id="qb-audio-transcript"

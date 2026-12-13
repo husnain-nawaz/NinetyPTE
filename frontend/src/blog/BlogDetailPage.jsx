@@ -71,7 +71,7 @@ export default function BlogDetailPage({ auditPreview }) {
     }
   };
 
-  const loading = <p role="status" className="px-5 py-8 text-sm">Loading article…</p>;
+  const loading = <p role="status" className="sr-only">Loading article…</p>;
   const marker = auditPreview && current && <span hidden data-power-seo-page={post ? 'ready' : 'unavailable'} />;
 
   if (path && !current && !post) return loading;
