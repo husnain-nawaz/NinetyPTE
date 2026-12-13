@@ -33,20 +33,6 @@ export function TableRowsSkeleton({ cells, count = 5, cellClassName = 'px-4 py-3
   ));
 }
 
-export function PageContentSkeleton({ label = 'Loading page content', className = '' }) {
-  return (
-    <LoadingSkeleton label={label} className={`mx-auto max-w-6xl space-y-5 px-5 py-8 sm:px-8 ${className}`}>
-      <Shimmer className="h-8 w-3/5 max-w-sm" />
-      <div className="space-y-2.5">
-        <Shimmer className="h-4 w-full" />
-        <Shimmer className="h-4 w-11/12" />
-        <Shimmer className="h-4 w-3/4" />
-      </div>
-      <Shimmer variant="media" className="h-24 w-full sm:h-32" />
-    </LoadingSkeleton>
-  );
-}
-
 export function ChartSkeleton({ label = 'Loading chart', className = 'h-64 sm:h-80' }) {
   return (
     <LoadingSkeleton label={label} className={`loading-chart flex items-end gap-3 rounded-lg border border-slate-200 px-4 pt-4 pb-3 dark:border-zinc-800 sm:gap-6 ${className}`}>

@@ -33,6 +33,12 @@ const DEFAULT_FILTERS = {
   status: 'all',
 };
 
+const ACCOUNT_LISTS = [
+  ['active', 'Current users'],
+  ['flagged', 'Flagged users'],
+  ['deleted', 'Deleted users'],
+];
+
 const PROVIDER_LABELS = new Map([
   ['local', 'Email'],
   ['google', 'Google'],
@@ -219,7 +225,11 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
   const [roleNotice, setRoleNotice] = useState('');
   const requestRef = useRef(null);
   const refreshButtonRef = useRef(null);
-  const deleted = canManageRoles && filters.scope === 'deleted';
+  const scope = canManageRoles ? filters.scope : 'active';
+  const deleted = scope === 'deleted';
+  const flagged = scope === 'flagged';
+  const currentList = !deleted && !flagged;
+  const listLabel = deleted ? 'Deleted users' : flagged ? 'Flagged users' : 'Users';
 
   useLayoutEffect(() => {
     try {
@@ -236,6 +246,8 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       fetchAdminUsers({
         ...filters,
         scope: deleted ? 'deleted' : 'active',
+        activity: flagged ? 'all' : filters.activity,
+        status: flagged ? 'flagged' : filters.status,
         search: filters.search.trim(),
         page: pageNumber,
         signal: controller.signal,
@@ -260,7 +272,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [deleted, filters, pageNumber, refreshVersion]);
+  }, [deleted, filters, flagged, pageNumber, refreshVersion]);
 
   const requestPage = (nextPage) => {
     requestRef.current?.abort();
@@ -279,8 +291,8 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
   }, []);
 
   const selectActivity = useCallback((activity) => {
-    if (deleted || activity !== filters.activity) changeFilters({ activity, scope: 'active' });
-  }, [changeFilters, deleted, filters.activity]);
+    if (!currentList || activity !== filters.activity) changeFilters({ activity, scope: 'active' });
+  }, [changeFilters, currentList, filters.activity]);
 
   const clearFilters = () => {
     changeFilters({
@@ -296,10 +308,10 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
   const summary = data?.summary || {};
   const hasActiveFilters = Boolean(
     filters.search ||
-      filters.activity !== DEFAULT_FILTERS.activity ||
+      (currentList && filters.activity !== DEFAULT_FILTERS.activity) ||
       filters.role !== 'all' ||
       filters.provider !== 'all' ||
-      filters.status !== 'all' ||
+      (currentList && filters.status !== 'all') ||
       filters.sort !== DEFAULT_FILTERS.sort
   );
 
@@ -399,10 +411,10 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       <div className={`${cardClass} p-4 space-y-3 shadow-xs`}>
         {canManageRoles && (
           <div role="group" aria-label="Account lists" className="flex flex-wrap gap-2">
-            {[['active', 'Current users'], ['deleted', 'Deleted users']].map(([scope, label]) => (
+            {ACCOUNT_LISTS.map(([list, label]) => (
               <button
-                key={scope} type="button" aria-pressed={(scope === 'deleted') === deleted}
-                onClick={() => { if ((scope === 'deleted') !== deleted) changeFilters({ scope, status: 'all' }); }}
+                key={list} type="button" aria-pressed={list === scope}
+                onClick={() => { if (list !== scope) changeFilters({ scope: list, status: 'all' }); }}
                 className="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold aria-pressed:border-cyan-500 aria-pressed:bg-cyan-500/10 aria-pressed:text-cyan-800 dark:border-zinc-700 dark:aria-pressed:text-cyan-300"
               >{label}</button>
             ))}
@@ -436,8 +448,8 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           </button>
         </div>
 
-        <div className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 ${canManageRoles && !deleted ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
-          {!deleted && <select
+        <div className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 ${!currentList ? 'lg:grid-cols-3' : canManageRoles ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+          {currentList && <select
             aria-label="Filter by login activity"
             value={filters.activity}
             onChange={(event) => selectActivity(event.target.value)}
@@ -461,7 +473,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
             <option value="staff">Dashboard Staff</option>
             <option value="superadmin">Super Admin</option>
           </select>
-          {canManageRoles && !deleted && (
+          {canManageRoles && currentList && (
             <select aria-label="Filter by moderation status" value={filters.status} onChange={(event) => changeFilters({ status: event.target.value })} className={controlClass}>
               <option value="all">All Moderation Statuses</option>
               <option value="flagged">Flagged Accounts</option>
@@ -498,7 +510,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       {/* Users Table */}
       {roleNotice && !selectedUser && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{roleNotice}</p>}
       <div className={`${cardClass} overflow-hidden shadow-xs`}>
-        <TableViewport label={deleted ? 'Deleted users table' : 'Users table'} loading={loading}>
+        <TableViewport label={`${listLabel} table`} loading={loading}>
           {loading && <p role="status" aria-label="Loading users" className="sr-only">Loading users</p>}
           <table className="w-full table-fixed border-collapse text-left">
             <thead className="sticky top-0 z-20">
@@ -526,7 +538,9 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
               ) : error || !items.length ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center text-slate-500 dark:text-zinc-400 font-medium">
-                    {error ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{error}</span> : 'No users match your current search or filter criteria.'}
+                    {error
+                      ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{error}</span>
+                      : `No ${listLabel.toLowerCase()} match your current search or filters.`}
                   </td>
                 </tr>
               ) : (
@@ -598,7 +612,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           </table>
         </TableViewport>
         <TablePagination
-          label="Users pages" itemName="user" data={data} page={currentPage} pageSize={filters.pageSize}
+          label={`${listLabel} pages`} itemName="user" data={data} page={currentPage} pageSize={filters.pageSize}
           loading={loading} error={error} onPageChange={requestPage}
           onPageSizeChange={(pageSize) => changeFilters({ pageSize })}
         />

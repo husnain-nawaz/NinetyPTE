@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Plus, Search, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { DASHBOARD_PERMISSIONS } from '../../backend/shared/dashboardPermissions.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import {
@@ -108,6 +108,7 @@ export default function RolesPanel({ darkMode }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [notice, setNotice] = useState(null);
   const selectedRole = roles?.find((role) => role.id === draft.id);
+  const roleNameRef = useRef(null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -122,6 +123,7 @@ export default function RolesPanel({ darkMode }) {
   function selectRole(role) {
     setDraft(role);
     setNotice(null);
+    roleNameRef.current?.focus();
   }
 
   function togglePermission(id) {
@@ -141,7 +143,7 @@ export default function RolesPanel({ darkMode }) {
       const role = await saveDashboardRole(draft);
       setRoles((previous) => [...previous.filter(({ id }) => id !== role.id), role].sort((a, b) => a.name.localeCompare(b.name)));
       setDraft(role);
-      setNotice({ text: 'Role saved.' });
+      setNotice({ text: draft.id ? 'Role changes saved.' : 'Role created.' });
     } catch (error) {
       setNotice({ error: true, text: error.message });
     } finally {
@@ -179,8 +181,9 @@ export default function RolesPanel({ darkMode }) {
             <ul className="space-y-1">
               {roles.map((role) => (
                 <li key={role.id} className="flex items-center gap-1">
-                  <button type="button" aria-current={draft.id === role.id} disabled={saving} onClick={() => selectRole(role)} className="min-w-0 flex-1 cursor-pointer break-words rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-cyan-50 aria-[current=true]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-cyan-950 dark:aria-[current=true]:text-cyan-200">
-                    {role.name}
+                  <button type="button" aria-label={`Edit role ${role.name}`} aria-controls="dashboard-role-form" aria-current={draft.id === role.id} disabled={saving} onClick={() => selectRole(role)} className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-cyan-50 aria-[current=true]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-cyan-950 dark:aria-[current=true]:text-cyan-200">
+                    <span className="min-w-0 break-words">{role.name}</span>
+                    <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 text-[11px] text-slate-600 dark:text-zinc-400"><Pencil className="size-3" /> Edit</span>
                   </button>
                   <button type="button" disabled={saving} aria-label={`Delete role ${role.name}`} onClick={() => setDeleteTarget(role)} className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-45 dark:text-rose-400 dark:hover:bg-rose-950/50">
                     <Trash2 aria-hidden="true" className="size-3.5" /> Delete
@@ -191,11 +194,11 @@ export default function RolesPanel({ darkMode }) {
           </nav>
 
           <div className="min-w-0 space-y-4">
-            <form onSubmit={saveRole} className={`${CARD} space-y-4`}>
+            <form id="dashboard-role-form" onSubmit={saveRole} className={`${CARD} space-y-4`}>
               <h2 className="font-bold">{draft.id ? 'Edit role' : 'Create role'}</h2>
               <label className="block text-sm font-semibold">
                 Role name
-                <input className={`${FIELD} mt-1`} value={draft.name} required maxLength={80} disabled={saving} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+                <input ref={roleNameRef} className={`${FIELD} mt-1`} value={draft.name} required maxLength={80} disabled={saving} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
               </label>
               <fieldset disabled={saving} className="grid gap-2 sm:grid-cols-2">
                 <legend className="mb-2 text-sm font-bold">Dashboard permissions</legend>

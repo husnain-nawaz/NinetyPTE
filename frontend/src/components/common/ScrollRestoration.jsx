@@ -70,7 +70,7 @@ function restoreScroll(targetDocument, position, onRestored) {
   return stop;
 }
 
-export default function ScrollRestoration({ targetDocument = document, scope = 'page', placeholder }) {
+export default function ScrollRestoration({ targetDocument = document, scope = 'page' }) {
   const { key, pathname, search, hash } = useLocation();
   const navigationType = useNavigationType();
   const previousPath = useRef(null);
@@ -119,9 +119,7 @@ export default function ScrollRestoration({ targetDocument = document, scope = '
   if (!canRestore) return null;
   return createPortal(
     <div className="scroll-restoration-placeholder">
-      {placeholder ?? (
-        <p role="status" className="sr-only">Restoring page position…</p>
-      )}
+      <p role="status" className="sr-only">Restoring page position…</p>
     </div>,
     targetDocument.body,
   );
