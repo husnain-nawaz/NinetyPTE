@@ -142,9 +142,11 @@ export default function SuperAdminSidebar({
   );
 
   const renderNavigation = (compact, drawer) => (
-    <div className="flex h-full min-w-0 flex-col">
+    <div className={`flex min-h-0 min-w-0 flex-col ${
+      drawer || editorActive ? 'h-full' : 'sticky top-0 h-[calc(100dvh-4rem)]'
+    }`}>
       <div
-        className={`flex min-h-12 items-center gap-2 border-b px-3 ${
+        className={`flex min-h-12 shrink-0 items-center gap-2 border-b px-3 ${
           compact ? 'justify-center' : 'justify-between'
         } ${
           darkMode ? 'border-zinc-800' : 'border-slate-200'
@@ -296,7 +298,7 @@ export default function SuperAdminSidebar({
   return (
     <>
       <aside
-        className={`hidden shrink-0 overflow-hidden border-r transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex lg:flex-col ${
+        className={`hidden shrink-0 overflow-clip border-r transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex lg:flex-col ${
           compactRail ? 'w-16' : 'w-72'
         } ${
           darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
