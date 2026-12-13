@@ -135,6 +135,7 @@ function UserDetailsDialog({ account, onClose, onManageRoles, onModerationUpdate
       ref={dialogRef}
       aria-labelledby={headingId}
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         closeDialog();
       }}

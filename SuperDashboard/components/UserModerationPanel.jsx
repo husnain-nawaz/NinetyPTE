@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Flag, ShieldAlert, Trash2 } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { fetchUserModeration, saveUserModeration } from '../services/superAdminApi';
+import AccountConfirmationDialog from './AccountConfirmationDialog';
 
 const PORTALS = [['student', 'Student Portal'], ['dashboard', 'Staff dashboard']];
 const ACTION_LABELS = {
@@ -11,6 +12,13 @@ const ACTION_LABELS = {
 const ACTION_MESSAGES = {
   flag: 'Account flagged.', clear_flag: 'Account flag cleared.', set_restrictions: 'Portal access updated.',
   delete: 'Account moved to Deleted users.', restore: 'Account reinstated with its previous flag and access settings.',
+};
+const CONFIRMATIONS = {
+  flag: { title: 'Flag account?', label: 'Flag account', description: 'This adds the account to Flagged users and makes it eligible for deletion.' },
+  clear_flag: { title: 'Clear flag?', label: 'Clear flag', description: 'The account will leave Flagged users and must be flagged again before deletion.' },
+  set_restrictions: { title: 'Update portal access?', label: 'Apply access changes', description: 'Review the portal access changes before applying them.' },
+  delete: { title: 'Delete account?', label: 'Confirm deletion', description: 'This ends active sessions and blocks sign-in and registration until the account is reinstated.' },
+  restore: { title: 'Reinstate account?', label: 'Reinstate account', description: 'This restores the account and its data with the flag and restrictions it had when deleted.' },
 };
 const buttonClass = 'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800';
 const inputClass = 'rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus-visible:outline-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:bg-zinc-900';
@@ -28,12 +36,12 @@ function restrictionDraft(state) {
   }));
 }
 
-function EventRestrictionChanges({ before, after }) {
+function PortalRestrictionSummary({ access, previousAccess }) {
   return PORTALS.map(([key, label]) => {
-    const access = after?.access?.[key];
-    if (!access || JSON.stringify(before?.access?.[key]) === JSON.stringify(access)) return null;
-    const status = access.restricted
-      ? (access.until ? `Restricted until ${new Date(access.until).toLocaleString()}` : 'Restricted until lifted')
+    const change = access?.[key];
+    if (!change || JSON.stringify(previousAccess?.[key]) === JSON.stringify(change)) return null;
+    const status = change.restricted
+      ? (change.until ? `Restricted until ${new Date(change.until).toLocaleString()}` : 'Restricted until lifted')
       : 'Access allowed';
     return <p key={key} className="mt-0.5">{label} · {status}</p>;
   });
@@ -43,12 +51,13 @@ export default function UserModerationPanel({ account, onUpdated }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(null);
   const [reason, setReason] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState(null);
   const [revision, setRevision] = useState(0);
+  const disabled = busy || loadingHistory || error?.reload;
 
   useEffect(() => {
     const request = new AbortController();
@@ -68,18 +77,24 @@ export default function UserModerationPanel({ account, onUpdated }) {
     setRevision((value) => value + 1);
   }
 
-  async function submit(action, restrictions) {
-    if (busy || !record) return;
+  function requestConfirmation(action, restrictions) {
+    if (!record || disabled || confirmation) return;
+    setConfirmation({ action, version: record.state.version, reason: reason.trim(), restrictions });
+  }
+
+  async function confirmChange() {
+    if (!confirmation || disabled) return;
+    const command = confirmation;
+    setConfirmation(null);
     setBusy(true);
     setError(null);
     setNotice('');
     try {
-      const { state, event } = await saveUserModeration(account.id, { action, version: record.state.version, reason, restrictions });
+      const { state, event } = await saveUserModeration(account.id, command);
       setRecord((previous) => ({ ...previous, state, events: [event, ...previous.events] }));
       setDraft(restrictionDraft(state));
       setReason('');
-      setConfirmDelete(false);
-      setNotice(ACTION_MESSAGES[action]);
+      setNotice(ACTION_MESSAGES[command.action]);
       onUpdated(state);
     } catch (error) {
       setError({ message: error.message, reload: error.status === 409 });
@@ -104,16 +119,17 @@ export default function UserModerationPanel({ account, onUpdated }) {
   const changed = draft && initialDraft ? PORTALS.filter(([key]) => JSON.stringify(draft[key]) !== JSON.stringify(initialDraft[key])) : [];
   function saveAccess(event) {
     event.preventDefault();
+    if (!changed.length) return;
     const restrictions = Object.fromEntries(changed.map(([key]) => {
       const { restricted, until } = draft[key];
       return [key, { restricted, until: restricted && until ? new Date(until).toISOString() : null }];
     }));
-    submit('set_restrictions', restrictions);
+    requestConfirmation('set_restrictions', restrictions);
   }
 
   const archived = Boolean(record?.state.deletedAt);
   const flagged = Boolean(record?.state.flaggedAt);
-  const disabled = busy || loadingHistory || error?.reload;
+  const confirmationText = confirmation && CONFIRMATIONS[confirmation.action];
 
   return (
     <section aria-label="Account moderation" className="space-y-4 border-t border-slate-200 px-4 py-4 sm:px-6 dark:border-zinc-800">
@@ -128,29 +144,17 @@ export default function UserModerationPanel({ account, onUpdated }) {
             <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} rows={2} disabled={disabled} className={`${inputClass} block w-full resize-y`} />
           </label>
           {archived ? (
-            <div className="space-y-2">
-              <p className="text-sm text-slate-600 dark:text-zinc-400">Reinstatement restores the account and its data with the flag and restrictions it had when deleted.</p>
-              <button type="button" disabled={disabled} onClick={() => submit('restore')} className={buttonClass}>Reinstate account</button>
-            </div>
+            <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation('restore')} className={buttonClass}>Reinstate account</button>
           ) : (
             <>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={disabled} onClick={() => submit(flagged ? 'clear_flag' : 'flag')} className={buttonClass}>
+                <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation(flagged ? 'clear_flag' : 'flag')} className={buttonClass}>
                   <Flag aria-hidden="true" className="size-3.5" /> {flagged ? 'Clear flag' : 'Flag account'}
                 </button>
-                {flagged && <button type="button" disabled={disabled} onClick={() => setConfirmDelete(true)} className={`${buttonClass} text-rose-700 dark:text-rose-300`}>
+                {flagged && <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation('delete')} className={`${buttonClass} text-rose-700 dark:text-rose-300`}>
                   <Trash2 aria-hidden="true" className="size-3.5" /> Delete account
                 </button>}
               </div>
-              {flagged && confirmDelete && (
-                <div className="space-y-2 rounded-lg border border-rose-300 bg-rose-500/5 p-3 text-sm dark:border-rose-800">
-                  <p className="[overflow-wrap:anywhere]">Delete <strong>{account.email}</strong>? Signing in and registering with this email will be blocked until the account is reinstated.</p>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" disabled={disabled} onClick={() => submit('delete')} className={`${buttonClass} text-rose-700 dark:text-rose-300`}>Confirm deletion</button>
-                    <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)} className={buttonClass}>Cancel</button>
-                  </div>
-                </div>
-              )}
               <form onSubmit={saveAccess}>
                 <fieldset disabled={disabled} className="space-y-2">
                   <legend className="mb-2 text-xs font-semibold">Portal access restrictions</legend>
@@ -164,7 +168,7 @@ export default function UserModerationPanel({ account, onUpdated }) {
                     </div>
                   ))}
                   <p className="text-xs text-slate-500 dark:text-zinc-400">Leave the end time blank to keep a restriction until a Super Admin lifts it.</p>
-                  <button type="submit" disabled={!changed.length} className={buttonClass}>Save access restrictions</button>
+                  <button type="submit" aria-haspopup="dialog" disabled={!changed.length} className={buttonClass}>Save access restrictions</button>
                 </fieldset>
               </form>
             </>
@@ -179,7 +183,7 @@ export default function UserModerationPanel({ account, onUpdated }) {
                     <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5"><strong>{ACTION_LABELS[event.action]}</strong><span className="text-slate-500 dark:text-zinc-400">{new Date(event.createdAt).toLocaleString()}</span></div>
                     <p>{event.actorName} · {event.actorEmail}</p>
                     {event.reason && <p className="text-slate-600 dark:text-zinc-400">{event.reason}</p>}
-                    {event.action === 'set_restrictions' && <EventRestrictionChanges before={event.before} after={event.after} />}
+                    {event.action === 'set_restrictions' && <PortalRestrictionSummary access={event.after?.access} previousAccess={event.before?.access} />}
                   </li>
                 ))}
               </ul>
@@ -187,6 +191,28 @@ export default function UserModerationPanel({ account, onUpdated }) {
             {record.beforeId && <button type="button" aria-busy={loadingHistory} disabled={loadingHistory || busy || error?.reload} onClick={loadOlder} className={buttonClass}>Older activity</button>}
           </div>
         </>
+      )}
+      {confirmation && (
+        <AccountConfirmationDialog
+          title={confirmationText.title}
+          description={<><strong className="block font-semibold">{account.email}</strong><span className="mt-1 block">{confirmationText.description}</span></>}
+          confirmLabel={confirmationText.label}
+          danger={confirmation.action === 'delete'}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={confirmChange}
+        >
+          {confirmation.restrictions && (
+            <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm dark:bg-zinc-800">
+              <PortalRestrictionSummary access={confirmation.restrictions} />
+            </div>
+          )}
+          {confirmation.reason && (
+            <div className="space-y-1 text-sm text-slate-600 dark:text-zinc-400">
+              <p className="font-semibold">Reason</p>
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{confirmation.reason}</p>
+            </div>
+          )}
+        </AccountConfirmationDialog>
       )}
     </section>
   );
