@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   CheckCheck,
@@ -58,6 +58,7 @@ export default function SuperAdminNotificationsSidebar({
 }) {
   const [page, setPage] = useState(1);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const closeButtonRef = useRef(null);
 
   const totalCount = notifications.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
@@ -67,6 +68,15 @@ export default function SuperAdminNotificationsSidebar({
     const start = (safePage - 1) * PAGE_SIZE;
     return notifications.slice(start, start + PAGE_SIZE);
   }, [notifications, safePage]);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement;
+    closeButtonRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || confirmDelete) return undefined;
@@ -100,7 +110,7 @@ export default function SuperAdminNotificationsSidebar({
       >
         {/* Drawer Header */}
         <div
-          className={`flex items-center justify-between gap-2 border-b px-4 py-3.5 ${
+          className={`flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3.5 ${
             darkMode ? 'border-zinc-800' : 'border-slate-200'
           }`}
         >
@@ -115,6 +125,7 @@ export default function SuperAdminNotificationsSidebar({
           </div>
 
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close notifications sidebar"
@@ -128,7 +139,7 @@ export default function SuperAdminNotificationsSidebar({
 
         {/* Action Strip */}
         <div
-          className={`flex items-center justify-between gap-2 border-b px-4 py-2 text-[11px] ${
+          className={`flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2 text-[11px] ${
             darkMode ? 'border-zinc-800 bg-[#14171c]' : 'border-slate-100 bg-slate-50/70'
           }`}
         >
@@ -154,7 +165,7 @@ export default function SuperAdminNotificationsSidebar({
         </div>
 
         {/* Notification List (Max 10 per page) */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3">
           {visibleItems.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-4 py-12 space-y-2">
               <div className="w-10 h-10 rounded-2xl bg-cyan-500/10 text-cyan-500 flex items-center justify-center">
@@ -228,7 +239,7 @@ export default function SuperAdminNotificationsSidebar({
         {/* Strict 10-per-page Pagination Footer */}
         {totalCount > 0 && (
           <div
-            className={`border-t px-3 py-2.5 space-y-2 ${
+            className={`shrink-0 space-y-2 border-t px-3 py-2.5 ${
               darkMode ? 'border-zinc-800 bg-[#14171c]' : 'border-slate-200 bg-slate-50/70'
             }`}
           >

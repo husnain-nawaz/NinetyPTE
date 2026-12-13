@@ -65,6 +65,7 @@ export default function WordPronunciationModal({
 
   return (
     <div
+      data-page-scroll-lock="always"
       className="fixed inset-0 z-60 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
       onClick={handleClose}
     >

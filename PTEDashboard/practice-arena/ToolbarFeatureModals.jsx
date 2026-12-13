@@ -160,6 +160,7 @@ export function MicrophoneSetupModal({ initialMicId, onClose, onSelectMic }) {
   if (showBrowserHelp) {
     return (
       <div
+        data-page-scroll-lock="always"
         className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
         onClick={onClose}
       >
@@ -264,6 +265,7 @@ export function MicrophoneSetupModal({ initialMicId, onClose, onSelectMic }) {
 
   return (
     <div
+      data-page-scroll-lock="always"
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >
@@ -381,6 +383,7 @@ export function ExamCentreNoiseModal({
 
   return (
     <div
+      data-page-scroll-lock="always"
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >
@@ -726,6 +729,7 @@ export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVoc
       </dialog>
     ) : (
       <div
+        data-page-scroll-lock="always"
         className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
         onClick={close}
       >
@@ -798,6 +802,7 @@ export function QuestionNoteModal({ initialNote = '', onClose, onSaveNote }) {
 
   return (
     <div
+      data-page-scroll-lock="always"
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >
@@ -873,6 +878,7 @@ export function AppearedInExamModal({
 
   return (
     <div
+      data-page-scroll-lock="always"
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >

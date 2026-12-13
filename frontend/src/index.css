@@ -95,10 +95,17 @@ html.dark[data-scroll-restoring] .scroll-restoration-placeholder {
 }
 
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+    overflow: var(--page-scroll-overflow, visible);
+    overscroll-behavior: var(--page-overscroll, auto);
+  }
+
   body {
     @apply bg-slate-50 text-slate-900 antialiased font-sans;
     margin: 0;
     padding: 0;
+    overflow: var(--page-scroll-overflow, visible);
   }
 
   html.dark,
@@ -108,8 +115,20 @@ html.dark[data-scroll-restoring] .scroll-restoration-placeholder {
     color: var(--theme-dark-text, #e2e8f0);
   }
 
-  html:has(dialog:modal) {
-    overflow: hidden;
+  html:has(dialog:modal, [aria-modal="true"], [data-page-scroll-lock="always"]) {
+    --page-scroll-overflow: hidden;
+    --page-overscroll: none;
+  }
+
+  :where(dialog:modal, [aria-modal="true"], [data-page-scroll-lock]) {
+    overscroll-behavior: contain;
+  }
+
+  @media (width < 64rem) {
+    html:has([data-page-scroll-lock="mobile"]) {
+      --page-scroll-overflow: hidden;
+      --page-overscroll: none;
+    }
   }
 
   /* Give scrollbar thumbs clearance from the edges and rounded corners of scroll containers. */

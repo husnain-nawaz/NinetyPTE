@@ -92,14 +92,14 @@ export default function SuperAdminSidebar({
     if (!drawerOpen) return;
 
     const opener = document.activeElement;
-    closeDrawerButton.current?.focus();
+    closeDrawerButton.current?.focus({ preventScroll: true });
     const handleEscape = (event) => {
       if (event.key === 'Escape') onCloseDrawer();
     };
     document.addEventListener('keydown', handleEscape);
     return () => {
       document.removeEventListener('keydown', handleEscape);
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, [drawerOpen, onCloseDrawer]);
 
@@ -198,7 +198,7 @@ export default function SuperAdminSidebar({
         )}
       </div>
 
-      <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`min-h-0 flex-1 space-y-1.5 overflow-y-auto ${compact ? 'p-2' : 'p-3'}`}>
+      <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain ${compact ? 'p-2' : 'p-3'}`}>
         {MAIN_LINKS.filter(({ view }) => canUse(view)).map((link) => renderLink(link, compact))}
         {visiblePlugins.length > 0 && renderSectionLabel('Plugins', compact)}
         {visiblePlugins.map((link) => renderLink(link, compact))}
@@ -306,7 +306,7 @@ export default function SuperAdminSidebar({
       </aside>
 
       {drawerOpen && (
-        <div className={`fixed inset-0 z-50 flex ${editorActive ? '' : 'lg:hidden'}`}>
+        <div data-page-scroll-lock={editorActive ? 'always' : 'mobile'} className={`fixed inset-0 z-50 flex ${editorActive ? '' : 'lg:hidden'}`}>
           <div className="fixed inset-0 bg-black/50" onClick={onCloseDrawer} />
           <aside
             className={`relative z-10 w-72 max-w-[85vw] h-full border-r shadow-2xl ${

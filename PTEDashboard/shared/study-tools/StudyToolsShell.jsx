@@ -277,6 +277,7 @@ export default function StudyToolsShell({
 
       {selectedResource && (
         <div
+          data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setSelectedResource(null)}
         >

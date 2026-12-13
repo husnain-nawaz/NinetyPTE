@@ -196,6 +196,7 @@ export default function StrategyVideosShell({
 
       {selectedVideo && (
         <div
+          data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setSelectedVideo(null)}
         >

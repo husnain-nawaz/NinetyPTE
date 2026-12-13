@@ -1057,6 +1057,7 @@ export default function BottomCommunityTabs({
       {/* View All Forum Thread Modal */}
       {viewAllThread && (
         <div
+          data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setViewAllThreadId(null)}
         >
@@ -1141,6 +1142,7 @@ export default function BottomCommunityTabs({
       {/* Unified Comment / Reply Modal */}
       {commentDialog && (
         <div
+          data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setCommentDialog(null)}
         >
@@ -1209,6 +1211,7 @@ export default function BottomCommunityTabs({
       {/* Share Answer Link Modal */}
       {shareModalRow && (
         <div
+          data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShareModalRow(null)}
         >
@@ -1262,6 +1265,7 @@ export default function BottomCommunityTabs({
       {/* Delete Confirmation Modal */}
       {deleteTargetId && (
         <div
+          data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setDeleteTargetId(null)}
         >
@@ -1303,6 +1307,7 @@ export default function BottomCommunityTabs({
       {/* My Score Row Note Modal */}
       {scoreCommentTarget && (
         <div
+          data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setScoreCommentTarget(null)}
         >

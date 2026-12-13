@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 
 /**
@@ -18,6 +18,16 @@ export default function ConfirmDeleteModal({
   onCancel,
 }) {
   const headingId = useId();
+  const dialogRef = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    dialogRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open || busy) return undefined;
@@ -36,11 +46,13 @@ export default function ConfirmDeleteModal({
       onClick={() => !busy && onCancel?.()}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        className={`relative w-full max-w-md rounded-2xl border p-6 shadow-2xl ${
+        className={`relative max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border p-6 shadow-2xl ${
           darkMode
             ? 'border-zinc-800 bg-[#14171c] text-zinc-100'
             : 'border-slate-200 bg-white text-slate-900 dark:border-zinc-800 dark:bg-[#14171c] dark:text-zinc-100'

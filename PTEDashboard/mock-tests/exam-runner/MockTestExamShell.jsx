@@ -414,7 +414,7 @@ export default function MockTestExamShell({
           : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col font-sans select-none">
+    <div data-page-scroll-lock="always" className="fixed inset-0 z-50 flex flex-col font-sans select-none">
       {/* Pre-Exam Important Alert Popups */}
       {session.modalStep < 2 && (
         <ImportantExamModal modalStep={session.modalStep} onAcknowledge={handleAcknowledgeModal} />

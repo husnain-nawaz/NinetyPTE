@@ -202,6 +202,7 @@ export function CreateCustomMockModal({
 
   return (
     <div
+      data-page-scroll-lock="always"
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >
@@ -351,6 +352,7 @@ export function StartMockTestModal({ testItem, trackLabel, onClose, onCompleteAt
 
   return (
     <div
+      data-page-scroll-lock="always"
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >

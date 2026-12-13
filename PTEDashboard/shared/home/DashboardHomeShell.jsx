@@ -149,6 +149,7 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
 
       {activeVideo && (
         <div
+          data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setActiveVideo(null)}
         >
@@ -204,6 +205,7 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
 
       {showReferModal && (
         <div
+          data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShowReferModal(false)}
         >
