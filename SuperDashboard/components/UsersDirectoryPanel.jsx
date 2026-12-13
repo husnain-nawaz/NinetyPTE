@@ -144,52 +144,55 @@ function UserDetailsDialog({ account, onClose, onManageRoles, onModerationUpdate
       }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
     >
-      <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
-        <header className="sticky top-0 z-10 flex items-start gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:gap-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <UserAvatar account={account} className="size-12 text-base sm:size-14" />
-          <div className="min-w-0 flex-1 self-center">
-            <h2 id={headingId} className="text-lg leading-tight font-bold [overflow-wrap:anywhere]">{account.name || 'Student'}</h2>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <span className="text-xs text-slate-500 dark:text-zinc-400">User #{account.id}</span>
-              <UserRoleBadge role={account.role} isStaff={account.isStaff} />
+      <div className="flex max-h-[calc(100dvh-2rem-2px)] flex-col">
+        <header className="shrink-0 border-b border-slate-200 bg-slate-50 p-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex items-start gap-3 sm:gap-4">
+            <UserAvatar account={account} className="size-12 text-base sm:size-14" />
+            <div className="min-w-0 flex-1 self-center">
+              <h2 id={headingId} className="text-lg leading-tight font-bold [overflow-wrap:anywhere]">{account.name || 'Student'}</h2>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="text-xs text-slate-500 dark:text-zinc-400">User #{account.id}</span>
+                <UserRoleBadge role={account.role} isStaff={account.isStaff} />
+              </div>
+              <ModerationBadges state={account.moderation} />
             </div>
-            <ModerationBadges state={account.moderation} />
+            <button type="button" onClick={closeDialog} aria-label="Close user details" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">
+              <X aria-hidden="true" className="size-5" />
+            </button>
           </div>
-          <button type="button" onClick={closeDialog} aria-label="Close user details" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">
-            <X aria-hidden="true" className="size-5" />
-          </button>
+          {onManageRoles && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <button type="button" aria-haspopup="dialog" onClick={onManageRoles} className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600">
+                <ShieldCheck aria-hidden="true" className="size-4" />
+                Manage roles
+              </button>
+              {notice && <p role="status" className="min-w-0 text-xs text-emerald-700 [overflow-wrap:anywhere] dark:text-emerald-300">{notice}</p>}
+            </div>
+          )}
         </header>
 
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-5 p-4 text-sm sm:p-6">
-          <div className="col-span-2 min-w-0 rounded-xl border border-slate-200 px-3.5 py-3 dark:border-zinc-700">
-            <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">Email address</dt>
-            <dd className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{account.email}</span>
-              <span className={`inline-flex items-center gap-1 text-xs font-medium ${account.emailVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-600 dark:text-zinc-400'}`}>
-                {account.emailVerified && <CheckCircle2 aria-hidden="true" className="size-3.5" />}
-                {account.emailVerified ? 'Verified' : 'Unverified'}
-              </span>
-            </dd>
-          </div>
-          {details.map(({ label, value }) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">{label}</dt>
-              <dd className="mt-1 font-medium tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-5 p-4 text-sm sm:p-6">
+            <div className="col-span-2 min-w-0 rounded-xl border border-slate-200 px-3.5 py-3 dark:border-zinc-700">
+              <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">Email address</dt>
+              <dd className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{account.email}</span>
+                <span className={`inline-flex items-center gap-1 text-xs font-medium ${account.emailVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-600 dark:text-zinc-400'}`}>
+                  {account.emailVerified && <CheckCircle2 aria-hidden="true" className="size-3.5" />}
+                  {account.emailVerified ? 'Verified' : 'Unverified'}
+                </span>
+              </dd>
             </div>
-          ))}
-        </dl>
+            {details.map(({ label, value }) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">{label}</dt>
+                <dd className="mt-1 font-medium tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+              </div>
+            ))}
+          </dl>
 
-        {onModerationUpdated && <UserModerationPanel account={account} onUpdated={onModerationUpdated} />}
-
-        {onManageRoles && (
-          <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-4 py-3 sm:px-6 dark:border-zinc-800">
-            {notice && <p role="status" className="mr-auto min-w-0 text-xs text-emerald-700 [overflow-wrap:anywhere] dark:text-emerald-300">{notice}</p>}
-            <button type="button" aria-haspopup="dialog" onClick={onManageRoles} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:hover:bg-zinc-800">
-              <ShieldCheck aria-hidden="true" className="size-4" />
-              Manage roles
-            </button>
-          </footer>
-        )}
+          {onModerationUpdated && <UserModerationPanel account={account} onUpdated={onModerationUpdated} />}
+        </div>
       </div>
     </dialog>
   );
