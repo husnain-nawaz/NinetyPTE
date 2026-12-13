@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { DASHBOARD_PERMISSIONS } from '../../backend/shared/dashboardPermissions.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import RoleRemovalDialog from './RoleRemovalDialog';
 import {
   deleteDashboardRole, fetchDashboardRoles, fetchDashboardRoleUsers, saveDashboardRole, setDashboardRoleAssignment,
 } from '../services/superAdminApi';
@@ -21,6 +22,7 @@ function RoleAssignments({ role }) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [pendingUserId, setPendingUserId] = useState(null);
+  const [removalTarget, setRemovalTarget] = useState(null);
   const [notice, setNotice] = useState(null);
   const loading = !result || result.search !== search || result.page !== page || result.revision !== revision;
 
@@ -43,12 +45,12 @@ function RoleAssignments({ role }) {
     setPage(1);
   }
 
-  async function changeAssignment(user) {
+  async function changeAssignment(user, assigned) {
     setNotice(null);
     setPendingUserId(user.id);
     try {
-      await setDashboardRoleAssignment(role.id, user.id, !user.assigned);
-      setNotice({ text: `${role.name} ${user.assigned ? 'removed from' : 'assigned to'} ${user.name}.` });
+      await setDashboardRoleAssignment(role.id, user.id, assigned);
+      setNotice({ text: `${role.name} ${assigned ? 'assigned to' : 'removed from'} ${user.name}.` });
       setRevision((previous) => previous + 1);
     } catch (error) {
       setNotice({ error: true, text: error.message });
@@ -81,7 +83,14 @@ function RoleAssignments({ role }) {
                 <p className="text-sm font-semibold">{user.name}</p>
                 <p className={MUTED}>{user.email}</p>
               </div>
-              <button type="button" disabled={Boolean(pendingUserId)} aria-label={`${user.assigned ? 'Remove role from' : 'Assign role to'} ${user.email}`} className={BUTTON} onClick={() => changeAssignment(user)}>
+              <button
+                type="button"
+                disabled={Boolean(pendingUserId)}
+                aria-label={`${user.assigned ? 'Remove role from' : 'Assign role to'} ${user.email}`}
+                aria-haspopup={user.assigned ? 'dialog' : undefined}
+                className={BUTTON}
+                onClick={() => { if (user.assigned) setRemovalTarget(user); else changeAssignment(user, true); }}
+              >
                 {pendingUserId === user.id ? 'Saving…' : user.assigned ? 'Remove role' : 'Assign role'}
               </button>
             </li>
@@ -94,6 +103,17 @@ function RoleAssignments({ role }) {
           <span className={MUTED}>Page {page}</span>
           <button type="button" className={BUTTON} disabled={!result.data.hasMore || Boolean(pendingUserId)} onClick={() => setPage(page + 1)}>Next</button>
         </div>
+      )}
+      {removalTarget && (
+        <RoleRemovalDialog
+          user={removalTarget}
+          roleNames={[role.name]}
+          onCancel={() => setRemovalTarget(null)}
+          onConfirm={() => {
+            setRemovalTarget(null);
+            changeAssignment(removalTarget, false);
+          }}
+        />
       )}
     </section>
   );

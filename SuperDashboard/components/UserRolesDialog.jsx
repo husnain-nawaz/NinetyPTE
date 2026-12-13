@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { fetchUserDashboardRoles, updateUserDashboardRoles } from '../services/superAdminApi';
+import RoleRemovalDialog from './RoleRemovalDialog';
 
 export default function UserRolesDialog({ user, onClose, onSaved }) {
   const dialogRef = useRef(null);
@@ -9,6 +10,7 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [removal, setRemoval] = useState(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -29,8 +31,8 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
   }, [user.id, revision]);
 
   const addRoleIds = roles?.filter(({ id, assigned }) => !assigned && selected.has(id)).map(({ id }) => id) ?? [];
-  const removeRoleIds = roles?.filter(({ id, assigned }) => assigned && !selected.has(id)).map(({ id }) => id) ?? [];
-  const canSave = Boolean(addRoleIds.length || removeRoleIds.length) && !saving && !error?.reload;
+  const rolesToRemove = roles?.filter(({ id, assigned }) => assigned && !selected.has(id)) ?? [];
+  const canSave = Boolean(addRoleIds.length || rolesToRemove.length) && !saving && !error?.reload;
 
   function toggleRole(id, checked) {
     setSelected((previous) => {
@@ -53,13 +55,22 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
     onClose();
   }
 
-  async function saveRoles(event) {
+  function submitChanges(event) {
     event.preventDefault();
-    if (!canSave) return;
+    if (!canSave || removal) return;
+    const changes = { addRoleIds, removeRoleIds: rolesToRemove.map(({ id }) => id) };
+    if (rolesToRemove.length) {
+      setRemoval({ changes, roleNames: rolesToRemove.map(({ name }) => name) });
+      return;
+    }
+    saveRoles(changes);
+  }
+
+  async function saveRoles(changes) {
     setSaving(true);
     setError(null);
     try {
-      await updateUserDashboardRoles(user.id, { addRoleIds, removeRoleIds });
+      await updateUserDashboardRoles(user.id, changes);
       dialogRef.current?.close();
       onSaved();
     } catch (err) {
@@ -73,12 +84,13 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
       ref={dialogRef}
       aria-labelledby={headingId}
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         closeDialog();
       }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
     >
-      <form onSubmit={saveRoles} className="flex max-h-[calc(100dvh-2rem)] flex-col">
+      <form onSubmit={submitChanges} className="flex max-h-[calc(100dvh-2rem)] flex-col">
         <header className="space-y-1 border-b border-slate-200 p-5 dark:border-zinc-700">
           <h2 id={headingId} className="text-base font-bold">Manage dashboard roles</h2>
           <p className="break-words text-sm font-semibold">{user.name}</p>
@@ -110,6 +122,18 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
           <button type="submit" disabled={!canSave} className="cursor-pointer rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:cursor-default disabled:opacity-50">{saving ? 'Saving…' : 'Save roles'}</button>
         </div>
       </form>
+      {removal && (
+        <RoleRemovalDialog
+          user={user}
+          roleNames={removal.roleNames}
+          hasAdditions={removal.changes.addRoleIds.length > 0}
+          onCancel={() => setRemoval(null)}
+          onConfirm={() => {
+            setRemoval(null);
+            saveRoles(removal.changes);
+          }}
+        />
+      )}
     </dialog>
   );
 }
