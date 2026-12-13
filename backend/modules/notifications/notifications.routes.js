@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { requireAuth } from '../auth/auth.middleware.js';
+import { requireStudentPortal } from '../auth/auth.middleware.js';
 import {
   createContactMessage,
   createSupportTicket,
@@ -13,7 +13,7 @@ const notificationsRouter = Router();
 
 notificationsRouter.get(
   '/',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensureNotificationTables();
     const list = await listUserNotifications(req.user.id);
@@ -23,7 +23,7 @@ notificationsRouter.get(
 
 notificationsRouter.patch(
   '/:id/read',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensureNotificationTables();
     const out = await markNotificationRead(req.user.id, req.params.id);
@@ -46,7 +46,7 @@ notificationsRouter.post(
 
 notificationsRouter.post(
   '/tickets',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     if (!req.body?.description) {
       return sendError(res, 'Ticket description is required.', 400);

@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useMatch } from 'react-router-dom';
 import { isAuthRoutePath, restoreOrVerifySession } from './utils/auth';
+import { ACCOUNT_RESTRICTED_PATH } from '../../backend/shared/accountAccess.js';
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
 import ScrollRestoration from './components/common/ScrollRestoration';
 import { PageContentSkeleton } from './components/common/LoadingSkeleton';
@@ -46,6 +47,7 @@ import PTEAcceptancePage from './pages/PTEAcceptancePage';
 import OnTestDayPage from './pages/OnTestDayPage';
 import ContactPage from './pages/ContactPage';
 import AuthPage from './pages/AuthPage';
+import AccountRestrictedPage from './pages/AccountRestrictedPage';
 import DisclaimerPage from './pages/DisclaimerPage';
 import { ThemeProvider } from './theme';
 import { DashboardPromoSlot, PromoOverlayRenderer, PromotionsProvider } from './promotions';
@@ -164,7 +166,7 @@ function AppContent() {
     location.pathname.startsWith('/pte-dashboard') ||
     location.pathname.startsWith('/super-dashboard') ||
     location.pathname.startsWith('/superadmin');
-  const hideChrome = basePagePreview || isAuthPage || isLegalPage || (isDashboard && !landingPagePath);
+  const hideChrome = basePagePreview || isAuthPage || isLegalPage || location.pathname === ACCOUNT_RESTRICTED_PATH || (isDashboard && !landingPagePath);
 
   return (
     <div className={`${basePagePreview ? '' : 'min-h-screen '}bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between`}>
@@ -183,6 +185,7 @@ function AppContent() {
       <main className={basePagePreview ? 'flex-1 [&>.min-h-screen]:min-h-0' : 'flex-1'} inert={basePagePreview || undefined}>
         <Suspense fallback={<CyanBarsLoader fullScreen />}>
           <Routes>
+          <Route path={ACCOUNT_RESTRICTED_PATH} element={<AccountRestrictedPage />} />
           <Route path="/" element={<LandingPage />} />
           <Route path="/landing/:slug" element={<PublishedPageSections key={location.pathname} path={landingPagePath} standalone auditPreview={auditPreview} />} />
           <Route path="/pricing" element={<PricingPage />} />

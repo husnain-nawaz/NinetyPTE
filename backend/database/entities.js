@@ -1,7 +1,7 @@
 import { AiEvaluations, CommunityRecordings, AdminAiConfig } from '../modules/ai-evaluation/aiEvaluation.entities.js';
 import { DailyProgressStats, SkillAnalyticsSnapshots } from '../modules/analytics/analytics.entities.js';
 import { User } from '../modules/auth/user.entity.js';
-import { UserProfiles, PasswordResets } from '../modules/auth/auth.entities.js';
+import { UserProfiles, PasswordResets, UserModerationEvents } from '../modules/auth/auth.entities.js';
 import { SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders } from '../modules/billing/billing.entities.js';
 import { BlogPosts, PuckPages, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
 import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/logs/logs.entities.js';
@@ -18,7 +18,7 @@ export const entitiesByDatabase = {
   aiEval: [AiEvaluations, CommunityRecordings],
   admin: [AdminAiConfig, UiControls, AdminAnnouncements],
   stats: [DailyProgressStats, SkillAnalyticsSnapshots],
-  auth: [User, UserProfiles, PasswordResets, DashboardRole, DashboardRoleAssignment],
+  auth: [User, UserProfiles, PasswordResets, UserModerationEvents, DashboardRole, DashboardRoleAssignment],
   billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders],
   cms: [BlogPosts, PuckPages, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],

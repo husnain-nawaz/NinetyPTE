@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { requireAuth } from '../auth/auth.middleware.js';
+import { requireStudentPortal } from '../auth/auth.middleware.js';
 import {
   ensurePromoTables,
   getOrCreateReferralProfile,
@@ -12,7 +12,7 @@ const promoRouter = Router();
 
 promoRouter.get(
   '/referrals/me',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensurePromoTables();
     const profile = await getOrCreateReferralProfile(req.user.id);

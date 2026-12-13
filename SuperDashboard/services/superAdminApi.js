@@ -66,12 +66,25 @@ export function deleteManagedMedia(id) {
   return apiRequest(`/api/media/library/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export function fetchAdminUsers({ signal, ...filters } = {}) {
+export function fetchAdminUsers({ signal, scope, ...filters } = {}) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value != null && value !== '') params.set(key, String(value));
   }
-  return apiRequest(`/api/auth/users?${params.toString()}`, { signal });
+  const path = scope === 'deleted' ? '/api/auth/users/deleted' : '/api/auth/users';
+  return apiRequest(`${path}?${params.toString()}`, { signal });
+}
+
+export function fetchUserModeration(userId, { beforeId, signal } = {}) {
+  const page = beforeId ? `?beforeId=${encodeURIComponent(beforeId)}` : '';
+  return apiRequest(`/api/auth/users/${encodeURIComponent(userId)}/moderation${page}`, { signal });
+}
+
+export function saveUserModeration(userId, command) {
+  return apiRequest(`/api/auth/users/${encodeURIComponent(userId)}/moderation`, {
+    method: 'PATCH',
+    body: JSON.stringify(command),
+  });
 }
 
 export function fetchDashboardRoles(signal) {

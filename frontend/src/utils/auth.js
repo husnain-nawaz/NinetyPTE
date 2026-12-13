@@ -1,4 +1,5 @@
-import { hasDashboardAccess } from '../../../backend/shared/dashboardPermissions.js';
+import { isPortalRestricted } from '../../../backend/shared/accountAccess.js';
+import { getPortalHomePath, hasDashboardAccess } from '../../../backend/shared/dashboardPermissions.js';
 
 export const USER_STORAGE_KEY = 'ninetypte_user';
 export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
@@ -22,7 +23,7 @@ export function isAuthRoutePath(pathname = '') {
  * Returns the default authenticated landing dashboard path for the user.
  */
 export function getDashboardHomePath(user = getStoredUser()) {
-  return canAccessSuperDashboard(user) ? '/super-dashboard' : '/dashboard';
+  return getPortalHomePath(user);
 }
 
 /**
@@ -50,6 +51,7 @@ export function resolvePostAuthDestination(user, requestedLocation = null) {
   if (!canAccessSuperDashboard(user) && isSuperRoute) {
     return fallback;
   }
+  if (!isSuperRoute && isPortalRestricted(user, 'student')) return fallback;
 
   return `${rawPathname}${search}`;
 }
@@ -448,6 +450,8 @@ export async function restoreOrVerifySession({ force = false } = {}) {
           existing.email === serverUser.email &&
           existing.name === serverUser.name &&
           existing.role === expectedRole &&
+          (existing.sessionVersion ?? 0) === (serverUser.sessionVersion ?? 0) &&
+          JSON.stringify(existing.access ?? null) === JSON.stringify(serverUser.access ?? null) &&
           JSON.stringify(existing.dashboardPermissions ?? []) === JSON.stringify(serverUser.dashboardPermissions ?? []) &&
           existing.plan === serverUser.plan &&
           Boolean(existing.token || existing.cookieAuthenticated);

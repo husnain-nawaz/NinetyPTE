@@ -29,3 +29,20 @@ export const PasswordResets = new EntitySchema({
     { name: 'fk_password_resets_user', target: 'User', columnNames: ['user_id'], referencedColumnNames: ['id'], onDelete: 'CASCADE' },
   ],
 });
+
+export const UserModerationEvents = new EntitySchema({
+  name: 'user_moderation_events',
+  columns: {
+    id: { type: 'int', unsigned: true, generated: 'increment', primary: true },
+    userId: { name: 'user_id', type: 'int', unsigned: true },
+    actorId: { name: 'actor_id', type: 'int', unsigned: true },
+    actorName: { name: 'actor_name', type: 'varchar', length: 120 },
+    actorEmail: { name: 'actor_email', type: 'varchar', length: 190 },
+    action: { type: 'varchar', length: 32 },
+    reason: { type: 'varchar', length: 500, nullable: true },
+    before: { name: 'before_json', type: 'json' },
+    after: { name: 'after_json', type: 'json' },
+    createdAt: { name: 'created_at', type: 'datetime', precision: 3 },
+  },
+  indices: [{ name: 'ix_user_moderation_history', columns: ['userId', 'id'] }],
+});

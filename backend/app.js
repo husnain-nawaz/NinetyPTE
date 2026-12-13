@@ -5,16 +5,15 @@ import cors from 'cors';
 import express from 'express';
 import { env } from './config/env.js';
 import apiRouter from './modules/index.js';
-import { extractTokenFromRequest } from './modules/auth/auth.middleware.js';
-import { findUserById } from './modules/auth/auth.model.js';
-import { AUTH_COOKIE_NAME, verifyAuthToken } from './modules/auth/auth.service.js';
+import { extractTokenFromRequest, getRequestSessionUser } from './modules/auth/auth.middleware.js';
+import { AUTH_COOKIE_NAME } from './modules/auth/auth.service.js';
 import { withSessionDashboardPermissions } from './modules/roles/roles.model.js';
 import { getPublicPageHead } from './modules/cms/cms.model.js';
 import { renderPageHeadHtml } from './modules/cms/pageHeadHtml.js';
 import { asyncHandler } from './shared/apiResponse.js';
 import { getBlogPageSeo, getLegacyBlogPost } from './shared/blogPages.js';
 import { getManagedPuckPagePath, getPublicCmsPagePath } from './shared/cmsPages.js';
-import { hasDashboardAccess } from './shared/dashboardPermissions.js';
+import { getPortalHomePath } from './shared/dashboardPermissions.js';
 import { errorHandler, notFoundHandler } from './shared/errorHandler.js';
 import { NON_PUBLIC_ROBOTS, resolvePageHead } from './shared/pageSeo.js';
 
@@ -123,11 +122,9 @@ app.get(AUTH_PAGE_PATH_RE, async (req, res, next) => {
   const token = extractTokenFromRequest(req);
   if (token) {
     try {
-      const claims = await verifyAuthToken(token);
-      const userId = claims?.sub ?? claims?.id;
-      const user = userId ? await findUserById(userId) : null;
+      const user = await getRequestSessionUser(req);
       if (user) {
-        const destination = hasDashboardAccess(await withSessionDashboardPermissions(user)) ? '/super-dashboard' : '/dashboard';
+        const destination = getPortalHomePath(await withSessionDashboardPermissions(user));
         return res.redirect(302, destination);
       }
       res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });

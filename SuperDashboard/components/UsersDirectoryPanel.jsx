@@ -12,9 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
+import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { ChartSkeleton, LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { TablePagination, TableViewport } from './PaginatedTable';
 import UserRolesDialog from './UserRolesDialog';
+import UserModerationPanel from './UserModerationPanel';
 
 const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
 const DIRECTORY_VIEW_STATE = 'ninetypteUsersDirectory';
@@ -27,6 +29,8 @@ const DEFAULT_FILTERS = {
   provider: 'all',
   sort: 'recent_login',
   pageSize: 10,
+  scope: 'active',
+  status: 'all',
 };
 
 const PROVIDER_LABELS = new Map([
@@ -67,7 +71,7 @@ function UserAvatar({ account, className }) {
   );
 }
 
-function UserRoleBadge({ role }) {
+function UserRoleBadge({ role, isStaff }) {
   const isAdmin = role === 'superadmin';
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -76,12 +80,29 @@ function UserRoleBadge({ role }) {
         : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
     }`}>
       {isAdmin && <ShieldCheck aria-hidden="true" className="size-3" />}
-      {isAdmin ? 'Super Admin' : 'Student'}
+      {isAdmin ? 'Super Admin' : isStaff ? 'Staff' : 'Student'}
     </span>
   );
 }
 
-function UserDetailsDialog({ account, onClose, onManageRoles, notice }) {
+function ModerationBadges({ state }) {
+  if (!state) return null;
+  const restricted = isPortalRestricted(state, 'student') || isPortalRestricted(state, 'dashboard');
+  if (!state.deletedAt && !state.flaggedAt && !restricted) return null;
+
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold">
+      {state.deletedAt ? <span className="text-rose-700 dark:text-rose-300">Deleted</span> : (
+        <>
+          {state.flaggedAt && <span className="text-amber-700 dark:text-amber-300">Flagged</span>}
+          {restricted && <span className="text-rose-700 dark:text-rose-300">Restricted</span>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function UserDetailsDialog({ account, onClose, onManageRoles, onModerationUpdated, notice }) {
   const dialogRef = useRef(null);
   const headingId = useId();
 
@@ -117,14 +138,15 @@ function UserDetailsDialog({ account, onClose, onManageRoles, notice }) {
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
     >
       <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
-        <header className="flex items-start gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:gap-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <header className="sticky top-0 z-10 flex items-start gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:gap-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
           <UserAvatar account={account} className="size-12 text-base sm:size-14" />
           <div className="min-w-0 flex-1 self-center">
             <h2 id={headingId} className="text-lg leading-tight font-bold [overflow-wrap:anywhere]">{account.name || 'Student'}</h2>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <span className="text-xs text-slate-500 dark:text-zinc-400">User #{account.id}</span>
-              <UserRoleBadge role={account.role} />
+              <UserRoleBadge role={account.role} isStaff={account.isStaff} />
             </div>
+            <ModerationBadges state={account.moderation} />
           </div>
           <button type="button" onClick={closeDialog} aria-label="Close user details" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">
             <X aria-hidden="true" className="size-5" />
@@ -149,6 +171,8 @@ function UserDetailsDialog({ account, onClose, onManageRoles, notice }) {
             </div>
           ))}
         </dl>
+
+        {onModerationUpdated && <UserModerationPanel account={account} onUpdated={onModerationUpdated} />}
 
         {onManageRoles && (
           <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-4 py-3 sm:px-6 dark:border-zinc-800">
@@ -194,6 +218,8 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
   const [roleUser, setRoleUser] = useState(null);
   const [roleNotice, setRoleNotice] = useState('');
   const requestRef = useRef(null);
+  const refreshButtonRef = useRef(null);
+  const deleted = canManageRoles && filters.scope === 'deleted';
 
   useLayoutEffect(() => {
     try {
@@ -209,6 +235,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
     const timer = setTimeout(() => {
       fetchAdminUsers({
         ...filters,
+        scope: deleted ? 'deleted' : 'active',
         search: filters.search.trim(),
         page: pageNumber,
         signal: controller.signal,
@@ -233,7 +260,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filters, pageNumber, refreshVersion]);
+  }, [deleted, filters, pageNumber, refreshVersion]);
 
   const requestPage = (nextPage) => {
     requestRef.current?.abort();
@@ -252,13 +279,14 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
   }, []);
 
   const selectActivity = useCallback((activity) => {
-    if (activity !== filters.activity) changeFilters({ activity });
-  }, [changeFilters, filters.activity]);
+    if (deleted || activity !== filters.activity) changeFilters({ activity, scope: 'active' });
+  }, [changeFilters, deleted, filters.activity]);
 
   const clearFilters = () => {
     changeFilters({
       ...DEFAULT_FILTERS,
       pageSize: filters.pageSize,
+      scope: filters.scope,
     });
   };
 
@@ -271,12 +299,22 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       filters.activity !== DEFAULT_FILTERS.activity ||
       filters.role !== 'all' ||
       filters.provider !== 'all' ||
+      filters.status !== 'all' ||
       filters.sort !== DEFAULT_FILTERS.sort
   );
 
   function openRoleManager(account) {
     setRoleNotice('');
     setRoleUser(account);
+  }
+
+  function applyModeration(userId, moderation) {
+    setSelectedUser((account) => account?.id === userId ? { ...account, moderation } : account);
+    setData((previous) => previous && ({
+      ...previous,
+      items: previous.items.map((account) => account.id === userId ? { ...account, moderation } : account),
+    }));
+    setRefreshVersion((version) => version + 1);
   }
 
   const cardClass = darkMode
@@ -306,6 +344,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
         </div>
 
         <button
+          ref={refreshButtonRef}
           type="button"
           onClick={() => requestPage(currentPage)}
           disabled={loading}
@@ -358,6 +397,17 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
 
       {/* Search & Filters */}
       <div className={`${cardClass} p-4 space-y-3 shadow-xs`}>
+        {canManageRoles && (
+          <div role="group" aria-label="Account lists" className="flex flex-wrap gap-2">
+            {[['active', 'Current users'], ['deleted', 'Deleted users']].map(([scope, label]) => (
+              <button
+                key={scope} type="button" aria-pressed={(scope === 'deleted') === deleted}
+                onClick={() => { if ((scope === 'deleted') !== deleted) changeFilters({ scope, status: 'all' }); }}
+                className="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold aria-pressed:border-cyan-500 aria-pressed:bg-cyan-500/10 aria-pressed:text-cyan-800 dark:border-zinc-700 dark:aria-pressed:text-cyan-300"
+              >{label}</button>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2.5">
           <label className="relative block min-w-[220px] flex-1">
             <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -386,8 +436,8 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <select
+        <div className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 ${canManageRoles && !deleted ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+          {!deleted && <select
             aria-label="Filter by login activity"
             value={filters.activity}
             onChange={(event) => selectActivity(event.target.value)}
@@ -398,7 +448,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
             <option value="7d">Active Last 7 Days</option>
             <option value="30d">Active Last 30 Days</option>
             <option value="all">All Accounts</option>
-          </select>
+          </select>}
 
           <select
             aria-label="Filter by role"
@@ -408,8 +458,16 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           >
             <option value="all">All Roles</option>
             <option value="student">Students</option>
+            <option value="staff">Dashboard Staff</option>
             <option value="superadmin">Super Admin</option>
           </select>
+          {canManageRoles && !deleted && (
+            <select aria-label="Filter by moderation status" value={filters.status} onChange={(event) => changeFilters({ status: event.target.value })} className={controlClass}>
+              <option value="all">All Moderation Statuses</option>
+              <option value="flagged">Flagged Accounts</option>
+              <option value="restricted">Restricted Accounts</option>
+            </select>
+          )}
 
           <select
             aria-label="Filter by sign-in method"
@@ -440,7 +498,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       {/* Users Table */}
       {roleNotice && !selectedUser && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{roleNotice}</p>}
       <div className={`${cardClass} overflow-hidden shadow-xs`}>
-        <TableViewport label="Users table" loading={loading}>
+        <TableViewport label={deleted ? 'Deleted users table' : 'Users table'} loading={loading}>
           {loading && <p role="status" aria-label="Loading users" className="sr-only">Loading users</p>}
           <table className="w-full table-fixed border-collapse text-left">
             <thead className="sticky top-0 z-20">
@@ -453,7 +511,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
               >
                 <th scope="col" className="px-4 py-3">User</th>
                 <th scope="col" className="hidden w-28 px-3 py-3 @md:table-cell">Role</th>
-                <th scope="col" className="hidden w-40 px-3 py-3 @xl:table-cell">Last login</th>
+                <th scope="col" className="hidden w-40 px-3 py-3 @xl:table-cell">{deleted ? 'Deleted on' : 'Last login'}</th>
                 <th scope="col" className="hidden w-40 px-3 py-3 @3xl:table-cell">Joined</th>
                 <th scope="col" className="w-11 @md:w-20"><span className="sr-only">Actions</span></th>
               </tr>
@@ -501,22 +559,23 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                                 <CheckCircle2 role="img" aria-label="Verified email" className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                               )}
                             </div>
-                            <div className="mt-1.5 @md:hidden"><UserRoleBadge role={account.role} /></div>
+                            <div className="mt-1.5 @md:hidden"><UserRoleBadge role={account.role} isStaff={account.isStaff} /></div>
+                            <ModerationBadges state={account.moderation} />
                           </div>
                         </div>
                       </td>
                       <td className="hidden px-3 py-3 @md:table-cell">
-                        <UserRoleBadge role={account.role} />
+                        <UserRoleBadge role={account.role} isStaff={account.isStaff} />
                       </td>
                       <td className="hidden px-3 py-3 tabular-nums text-slate-600 @xl:table-cell dark:text-zinc-300">
-                        {formatDateTime(account.lastLoginAt)}
+                        {formatDateTime(deleted ? account.moderation?.deletedAt : account.lastLoginAt)}
                       </td>
                       <td className="hidden px-3 py-3 tabular-nums text-slate-500 @3xl:table-cell dark:text-zinc-400">
                         {formatDateTime(account.createdAt)}
                       </td>
                       <td className="py-3 pr-3">
                         <div className="flex items-center justify-end gap-1">
-                          {canManageRoles && account.role === 'student' && (
+                          {canManageRoles && !deleted && !account.moderation?.deletedAt && account.role === 'student' && (
                             <button
                               type="button"
                               aria-haspopup="dialog"
@@ -548,8 +607,12 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
         <UserDetailsDialog
           account={selectedUser}
           notice={roleNotice}
-          onClose={() => setSelectedUser(null)}
-          onManageRoles={canManageRoles && selectedUser.role === 'student' ? () => openRoleManager(selectedUser) : undefined}
+          onClose={() => {
+            if (document.activeElement === document.body) refreshButtonRef.current?.focus({ preventScroll: true });
+            setSelectedUser(null);
+          }}
+          onManageRoles={canManageRoles && selectedUser.role === 'student' && !selectedUser.moderation?.deletedAt ? () => openRoleManager(selectedUser) : undefined}
+          onModerationUpdated={canManageRoles && selectedUser.moderation && selectedUser.role === 'student' ? (state) => applyModeration(selectedUser.id, state) : undefined}
         />
       )}
       {canManageRoles && roleUser && (
@@ -559,6 +622,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           onSaved={() => {
             setRoleNotice(`Dashboard roles updated for ${roleUser.email}.`);
             setRoleUser(null);
+            setRefreshVersion((version) => version + 1);
           }}
         />
       )}

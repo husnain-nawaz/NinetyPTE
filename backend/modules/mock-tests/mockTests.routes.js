@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
   createUserMockAttempt,
   deleteUserMockAttempt,
@@ -38,7 +38,7 @@ mockTestsRouter.post(
 
 mockTestsRouter.get(
   '/attempts',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensureMockTestTables();
     const attempts = await listUserMockAttempts(req.user.id, req.query.track);
@@ -48,7 +48,7 @@ mockTestsRouter.get(
 
 mockTestsRouter.post(
   '/attempts',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensureMockTestTables();
     const created = await createUserMockAttempt(req.user.id, req.body || {});
@@ -58,7 +58,7 @@ mockTestsRouter.post(
 
 mockTestsRouter.delete(
   '/attempts/:id',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensureMockTestTables();
     const deleted = await deleteUserMockAttempt(req.user.id, req.params.id);
@@ -71,7 +71,7 @@ mockTestsRouter.delete(
 
 mockTestsRouter.post(
   '/reports',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     if (!req.body?.description) {
       return sendError(res, 'Issue description is required.', 400);

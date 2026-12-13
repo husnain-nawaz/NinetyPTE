@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, sendSuccess } from '../../shared/apiResponse.js';
-import { requireAuth } from '../auth/auth.middleware.js';
+import { requireStudentPortal } from '../auth/auth.middleware.js';
 import {
   ensureStatsTables,
   getRealtimePortalAnalytics,
@@ -12,7 +12,7 @@ const analyticsRouter = Router();
 
 analyticsRouter.get(
   '/realtime',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     const summary = await getRealtimePortalAnalytics(req.user.id, {
@@ -29,7 +29,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/dashboard',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensureStatsTables();
     const summary = await getUserDashboardStats(req.user.id, req.query.track);
@@ -39,7 +39,7 @@ analyticsRouter.get(
 
 analyticsRouter.post(
   '/record',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensureStatsTables();
     const saved = await recordDailyProgress(req.user.id, req.body || {});

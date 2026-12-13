@@ -1,7 +1,7 @@
-import { hasDashboardAccess } from '../../shared/dashboardPermissions.js';
+import { getPortalHomePath } from '../../shared/dashboardPermissions.js';
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { ensureUsersTable, findUserByEmailWithSecret, createLocalUser, upsertGoogleUser, markUserLastLogin, createPasswordResetRequest, listAdminUsers, sanitizePublicUser } from './auth.model.js';
+import { ensureUsersTable, findUserById, findUserByEmailWithSecret, createLocalUser, upsertGoogleUser, markUserLastLogin, createPasswordResetRequest, listAdminUsers, sanitizePublicUser } from './auth.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import { writeAuthSecurityLog } from '../logs/logs.model.js';
 import { withSessionDashboardPermissions } from '../roles/roles.model.js';
@@ -34,10 +34,6 @@ async function resolveGoogleClientId() {
 function attachSessionCookie(res, token, rememberMe = true) {
   const maxAgeMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
   res.cookie(AUTH_COOKIE_NAME, token, buildAuthCookieOptions(maxAgeMs));
-}
-
-function resolveRedirectPath(user) {
-  return hasDashboardAccess(user) ? '/super-dashboard' : '/dashboard';
 }
 
 function logAuthEvent(req, eventType, email, details = {}) {
@@ -107,7 +103,7 @@ export const registerUser = asyncHandler(async (req, res) => {
   await ensureUsersTable();
   const existing = await findUserByEmailWithSecret(trimmedEmail);
   if (existing) {
-    return sendError(res, 'An account with this email already exists. Please Sign In.', 409);
+    return sendError(res, 'An account with this email already exists.', 409);
   }
 
   const passwordHash = hashPassword(password);
@@ -126,7 +122,7 @@ export const registerUser = asyncHandler(async (req, res) => {
 
   return sendSuccess(
     res,
-    { user, token, redirectPath: resolveRedirectPath(user) },
+    { user, token, redirectPath: getPortalHomePath(user) },
     'Account created successfully',
     201
   );
@@ -156,12 +152,12 @@ export const loginUser = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid email or password.', 401);
   }
 
-  const user = await withSessionDashboardPermissions(sanitizePublicUser({
-    ...userRecord,
-    lastLoginAt: new Date().toISOString(),
-  }));
-  if (!user) return sendError(res, 'Invalid email or password.', 401);
-  await markUserLastLogin(user.id);
+  const account = sanitizePublicUser(userRecord);
+  if (!account) return sendError(res, 'Invalid email or password.', 401);
+  await markUserLastLogin(account.id, account.sessionVersion);
+  const current = await findUserById(account.id);
+  if (!current || current.sessionVersion !== account.sessionVersion) return sendError(res, 'Invalid email or password.', 401);
+  const user = await withSessionDashboardPermissions(current);
   const expiresInSec = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
   const token = signAuthToken(user, expiresInSec);
   attachSessionCookie(res, token, Boolean(rememberMe));
@@ -169,7 +165,7 @@ export const loginUser = asyncHandler(async (req, res) => {
 
   return sendSuccess(
     res,
-    { user, token, redirectPath: resolveRedirectPath(user) },
+    { user, token, redirectPath: getPortalHomePath(user) },
     'Signed in successfully'
   );
 });
@@ -207,7 +203,7 @@ export const googleDirectAuth = asyncHandler(async (req, res) => {
 
   return sendSuccess(
     res,
-    { user, token, redirectPath: resolveRedirectPath(user) },
+    { user, token, redirectPath: getPortalHomePath(user) },
     'Google authentication successful'
   );
 });
@@ -223,19 +219,25 @@ export const getCurrentUser = asyncHandler(async (req, res) => {
 /**
  * GET /api/auth/users — lists logged-in/registered accounts with search, filters, and pagination for Super Admin.
  */
-export const listRegisteredUsers = asyncHandler(async (req, res) => {
+const listUsers = (deleted) => asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   const data = await listAdminUsers({
     search: typeof req.query.search === 'string' ? req.query.search : '',
     role: typeof req.query.role === 'string' ? req.query.role : 'all',
     provider: typeof req.query.provider === 'string' ? req.query.provider : 'all',
-    activity: typeof req.query.activity === 'string' ? req.query.activity : 'logged_in',
+    activity: deleted ? 'all' : typeof req.query.activity === 'string' ? req.query.activity : 'logged_in',
     sort: typeof req.query.sort === 'string' ? req.query.sort : 'recent_login',
     page: req.query.page,
     pageSize: req.query.pageSize,
+    status: typeof req.query.status === 'string' ? req.query.status : 'all',
+    includeModeration: req.user.role === 'superadmin',
+    deleted,
   });
   return sendSuccess(res, data, 'Loaded users directory');
 });
+
+export const listRegisteredUsers = listUsers(false);
+export const listDeletedUsers = listUsers(true);
 
 /**
  * GET /api/auth/session — non-erroring session probe so guests never receive a 401
@@ -260,7 +262,7 @@ export const getSessionStatus = asyncHandler(async (req, res) => {
     {
       authenticated: true,
       user,
-      redirectPath: resolveRedirectPath(user),
+      redirectPath: getPortalHomePath(user),
     },
     'Active session verified'
   );
@@ -285,7 +287,7 @@ export const requestPasswordReset = asyncHandler(async (req, res) => {
 
   await ensureUsersTable();
   const user = await findUserByEmailWithSecret(email);
-  if (user && user.role !== 'superadmin') {
+  if (user && !user.deletedAt && user.role !== 'superadmin') {
     await createPasswordResetRequest(user.id);
     logAuthEvent(req, 'password_reset_requested', email, { userId: user.id });
   }

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
-import { canAccessSuperDashboard, restoreOrVerifySession } from '../frontend/src/utils/auth';
+import usePortalSession from '../frontend/src/hooks/usePortalSession';
+import { canAccessSuperDashboard, getDashboardHomePath } from '../frontend/src/utils/auth';
 
 /**
  * Refreshes the session and admits users with dashboard access.
@@ -9,27 +9,7 @@ import { canAccessSuperDashboard, restoreOrVerifySession } from '../frontend/src
 export default function SuperAdminRoute({ children }) {
   const location = useLocation();
   const user = useStoredAuthUser();
-  const [checking, setChecking] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    const refresh = () => {
-      if (document.visibilityState !== 'visible') return;
-      restoreOrVerifySession().finally(() => {
-        if (active) setChecking(false);
-      });
-    };
-    refresh();
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    const timer = window.setInterval(refresh, 30_000);
-    return () => {
-      active = false;
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-      window.clearInterval(timer);
-    };
-  }, []);
+  const checking = usePortalSession();
 
   if (checking) return null;
   if (!user) {
@@ -37,7 +17,7 @@ export default function SuperAdminRoute({ children }) {
   }
 
   if (!canAccessSuperDashboard(user)) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={getDashboardHomePath(user)} replace />;
   }
 
   return children;

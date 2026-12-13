@@ -1,4 +1,4 @@
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import { isDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
@@ -67,7 +67,7 @@ export async function listDashboardRoleUsers(roleId, { search, page }) {
 
   const query = source.getRepository(User).createQueryBuilder('user')
     .leftJoin(DashboardRoleAssignment, 'assignment', 'assignment.user_id = user.id AND assignment.role_id = :roleId', { roleId })
-    .where('user.role = :role', { role: 'student' });
+    .where('user.role = :role AND user.deletedAt IS NULL', { role: 'student' });
   if (search) {
     query.andWhere("LOCATE(:search, CONCAT_WS(' ', user.name, user.email)) > 0", { search });
   } else {
@@ -84,7 +84,7 @@ export async function listDashboardRoleUsers(roleId, { search, page }) {
 
 export async function listUserDashboardRoles(userId) {
   const source = await getRoleSource();
-  if (!await source.getRepository(User).existsBy({ id: userId, role: 'student' })) return null;
+  if (!await source.getRepository(User).existsBy({ id: userId, role: 'student', deletedAt: IsNull() })) return null;
 
   const roles = await source.getRepository(DashboardRole).createQueryBuilder('role')
     .leftJoin(DashboardRoleAssignment, 'assignment', 'assignment.role_id = role.id AND assignment.user_id = :userId', { userId })
@@ -104,7 +104,7 @@ export async function updateUserDashboardRoles(userId, { addRoleIds, removeRoleI
     });
     if (roles.length !== roleIds.length) return { missingRoles: true };
     const user = await manager.getRepository(User).findOne({
-      select: { id: true }, where: { id: userId, role: 'student' }, lock: { mode: 'pessimistic_write' },
+      select: { id: true }, where: { id: userId, role: 'student', deletedAt: IsNull() }, lock: { mode: 'pessimistic_write' },
     });
     if (!user) return null;
 

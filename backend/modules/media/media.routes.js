@@ -1,5 +1,5 @@
 import { json, Router } from 'express';
-import { optionalAuth, requireAuth, requireDashboardPermission } from '../auth/auth.middleware.js';
+import { requireStudentPortal, requireDashboardPermission } from '../auth/auth.middleware.js';
 import {
   createMediaMetadata,
   deleteMediaLibraryFile,
@@ -16,10 +16,10 @@ const requireLibraryAccess = requireDashboardPermission('file-manager', 'questio
 
 mediaRouter.get('/library', requireLibraryAccess, getMediaLibrary);
 mediaRouter.delete('/library/:id', requireDashboardPermission('file-manager.delete'), deleteMediaLibraryFile);
-mediaRouter.get('/', requireAuth, getUserMediaList);
+mediaRouter.get('/', requireStudentPortal, getUserMediaList);
 mediaRouter.get('/file/:assetKey', streamMediaBlob);
-mediaRouter.get('/voice/:assetKey', optionalAuth, streamVoiceStorageFile);
+mediaRouter.get('/voice/:assetKey', requireStudentPortal, streamVoiceStorageFile);
 mediaRouter.post('/upload', requireDashboardPermission('file-manager', 'questions', 'promotions'), json({ limit: '34mb' }), uploadMediaBlob);
-mediaRouter.post('/', requireAuth, createMediaMetadata);
+mediaRouter.post('/', requireStudentPortal, createMediaMetadata);
 
 export default mediaRouter;

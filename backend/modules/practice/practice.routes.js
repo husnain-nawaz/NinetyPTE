@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { requireAuth } from '../auth/auth.middleware.js';
+import { requireStudentPortal } from '../auth/auth.middleware.js';
 import { lookupDictionaryEntry } from './dictionary.service.js';
 import { getPrivateAiConfig } from '../ai-evaluation/aiEvaluation.model.js';
 import { translateSentences } from '../ai-evaluation/providers/gemini.provider.js';
@@ -21,18 +21,18 @@ import {
 
 const practiceRouter = Router();
 
-practiceRouter.get('/voice-pitch/results/latest', requireAuth, asyncHandler(async (req, res) => {
+practiceRouter.get('/voice-pitch/results/latest', requireStudentPortal, asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   return sendSuccess(res, await getLatestVoicePitchResult(req.user.id));
 }));
 
-practiceRouter.post('/voice-pitch/results', requireAuth, asyncHandler(async (req, res) => {
+practiceRouter.post('/voice-pitch/results', requireStudentPortal, asyncHandler(async (req, res) => {
   const result = await saveVoicePitchResult(req.user.id, req.body);
   return sendSuccess(res, result, 'Voice pitch result saved.', 201);
 }));
 
 const translationLanguages = new Set('Arabic Bangla Dutch Filipino French German Gujarati Hindi Indonesian Italian Japanese Korean Malay Malayalam Mandarin Marathi Nepali Persian Portuguese Punjabi Sinhalese Spanish Tamil Telugu Thai Turkish Urdu Vietnamese'.split(' '));
-practiceRouter.post('/translate', requireAuth, asyncHandler(async (req, res) => {
+practiceRouter.post('/translate', requireStudentPortal, asyncHandler(async (req, res) => {
   const { sentences, language } = req.body || {};
   if (!translationLanguages.has(language) || !Array.isArray(sentences) || !sentences.length ||
       !sentences.every(line => typeof line === 'string' && line.trim()) || sentences.join(' ').length > 20000) {
@@ -47,11 +47,11 @@ practiceRouter.post('/translate', requireAuth, asyncHandler(async (req, res) => 
   }
 }));
 
-practiceRouter.get('/pronunciation/voices', (_req, res) => {
+practiceRouter.get('/pronunciation/voices', requireStudentPortal, (_req, res) => {
   res.json({ voices: listAvailableNeuralVoiceIds() });
 });
 
-practiceRouter.get('/pronunciation', asyncHandler(async (req, res) => {
+practiceRouter.get('/pronunciation', requireStudentPortal, asyncHandler(async (req, res) => {
   const voice = String(req.query.voice || '').trim();
   const text = String(req.query.text || '').trim();
   if (!NEURAL_VOICE_MAP.has(voice) || !text || text.length > 2500) {
@@ -76,7 +76,7 @@ practiceRouter.get('/pronunciation', asyncHandler(async (req, res) => {
   }
 }));
 
-practiceRouter.post('/pronunciation/warm', asyncHandler(async (req, res) => {
+practiceRouter.post('/pronunciation/warm', requireStudentPortal, asyncHandler(async (req, res) => {
   const { text, voice } = req.body || {};
   if (!NEURAL_VOICE_MAP.has(voice) || typeof text !== 'string' || !text.trim() || text.length > 2500) {
     return sendError(res, 'Invalid pronunciation request.', 400);
@@ -85,7 +85,7 @@ practiceRouter.post('/pronunciation/warm', asyncHandler(async (req, res) => {
   return sendSuccess(res, { cached: true }, 'Warmed pronunciation cache');
 }));
 
-practiceRouter.post('/pronunciation', asyncHandler(async (req, res) => {
+practiceRouter.post('/pronunciation', requireStudentPortal, asyncHandler(async (req, res) => {
   const { text, voice } = req.body || {};
   if (!NEURAL_VOICE_MAP.has(voice) || typeof text !== 'string' || !text.trim() || text.length > 2500) {
     return sendError(res, 'Invalid pronunciation request.', 400);
@@ -106,7 +106,7 @@ practiceRouter.post('/pronunciation', asyncHandler(async (req, res) => {
 
 practiceRouter.get(
   '/attempts',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensurePracticeTables();
     const attempts = await listPracticeAttempts(req.user.id, req.query.skill);
@@ -116,7 +116,7 @@ practiceRouter.get(
 
 practiceRouter.post(
   '/attempts',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     const { skill, taskSlug, questionCode } = req.body || {};
     if (!skill || !taskSlug || !questionCode) {
@@ -130,6 +130,7 @@ practiceRouter.post(
 
 practiceRouter.get(
   '/community/:questionCode',
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensurePracticeTables();
     const posts = await listCommunityAnswers(req.params.questionCode);
@@ -139,7 +140,7 @@ practiceRouter.get(
 
 practiceRouter.post(
   '/community/:questionCode',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     const answerText = String(req.body?.answerText || '').trim();
     if (!answerText) {
@@ -153,6 +154,7 @@ practiceRouter.post(
 
 practiceRouter.get(
   '/dictionary',
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     const cleaned = String(req.query.word || '')
       .trim()

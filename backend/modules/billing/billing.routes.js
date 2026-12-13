@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, sendSuccess } from '../../shared/apiResponse.js';
-import { requireAuth } from '../auth/auth.middleware.js';
+import { requireStudentPortal } from '../auth/auth.middleware.js';
 import {
   createPaymentOrder,
   ensureBillingTables,
@@ -21,7 +21,7 @@ billingRouter.get(
 
 billingRouter.get(
   '/subscription',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensureBillingTables();
     const subscription = await getUserActiveSubscription(req.user.id);
@@ -31,7 +31,7 @@ billingRouter.get(
 
 billingRouter.post(
   '/orders',
-  requireAuth,
+  requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensureBillingTables();
     const order = await createPaymentOrder(req.user.id, req.body || {});

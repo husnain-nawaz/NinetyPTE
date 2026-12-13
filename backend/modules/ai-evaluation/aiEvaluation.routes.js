@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { requireAuth, requireDashboardPermission } from '../auth/auth.middleware.js';
+import { requireStudentPortal, requireDashboardPermission } from '../auth/auth.middleware.js';
 import {
   createDirectEvaluation,
   evaluatePracticeAttempt,
@@ -33,15 +33,15 @@ const quickDiagnosticLimit = rateLimit({
   message: { success: false, message: 'Too many quick audio checks right now. Please wait a few seconds.' },
 });
 
-aiEvaluationRouter.get('/', requireAuth, getUserEvaluations);
-aiEvaluationRouter.get('/community', requireAuth, getCommunityScores);
-aiEvaluationRouter.put('/:id/community', requireAuth, updateCommunityScoreSharing);
-aiEvaluationRouter.get('/status', requireAuth, getScoringEngineStatus);
+aiEvaluationRouter.get('/', requireStudentPortal, getUserEvaluations);
+aiEvaluationRouter.get('/community', requireStudentPortal, getCommunityScores);
+aiEvaluationRouter.put('/:id/community', requireStudentPortal, updateCommunityScoreSharing);
+aiEvaluationRouter.get('/status', requireDashboardPermission('ai-scoring'), getScoringEngineStatus);
 aiEvaluationRouter.put('/config', requireDashboardPermission('ai-scoring'), updateAiEngineConfig);
-aiEvaluationRouter.post('/score', requireAuth, evaluatePracticeAttempt);
-aiEvaluationRouter.post('/sample-response', requireAuth, sampleResponseLimit, generatePracticeSampleResponse);
-aiEvaluationRouter.post('/word-detail', requireAuth, evaluateWordPronunciation);
-aiEvaluationRouter.post('/quick-check', requireAuth, quickDiagnosticLimit, runQuickAudioCheck);
-aiEvaluationRouter.post('/', requireAuth, createDirectEvaluation);
+aiEvaluationRouter.post('/score', requireStudentPortal, evaluatePracticeAttempt);
+aiEvaluationRouter.post('/sample-response', requireStudentPortal, sampleResponseLimit, generatePracticeSampleResponse);
+aiEvaluationRouter.post('/word-detail', requireStudentPortal, evaluateWordPronunciation);
+aiEvaluationRouter.post('/quick-check', requireStudentPortal, quickDiagnosticLimit, runQuickAudioCheck);
+aiEvaluationRouter.post('/', requireStudentPortal, createDirectEvaluation);
 
 export default aiEvaluationRouter;

@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
-import { restoreOrVerifySession } from '../../frontend/src/utils/auth';
+import usePortalSession from '../../frontend/src/hooks/usePortalSession';
+import { getDashboardHomePath } from '../../frontend/src/utils/auth';
 import { PortalLoadGate } from './CyanBarsLoader';
 import { usePortal } from './portalContext';
 
@@ -10,14 +11,12 @@ export default function ProtectedRoute({ children }) {
   const { portalMode } = usePortal();
   const user = useStoredAuthUser();
 
-  useEffect(() => {
-    if (!user) return;
-    restoreOrVerifySession();
-  }, [user]);
-
+  const checking = usePortalSession();
+  if (checking) return null;
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
+  if (isPortalRestricted(user, 'student')) return <Navigate to={getDashboardHomePath(user)} replace />;
 
   return (
     <PortalLoadGate refreshKey={portalMode}>

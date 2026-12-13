@@ -5,13 +5,15 @@ import {
   getCurrentUser,
   getSessionStatus,
   googleDirectAuth,
+  listDeletedUsers,
   listRegisteredUsers,
   loginUser,
   logoutUser,
   registerUser,
   requestPasswordReset,
 } from './auth.controller.js';
-import { optionalAuth, requireAuth, requireDashboardPermission } from './auth.middleware.js';
+import { optionalAuth, requireAuth, requireDashboardPermission, requireSuperAdmin } from './auth.middleware.js';
+import { changeUserModeration, readUserModeration } from './userModeration.controller.js';
 
 const authRouter = Router();
 const authTrafficLimit = rateLimit({
@@ -42,6 +44,9 @@ authRouter.post('/google', authTrafficLimit, googleDirectAuth);
 authRouter.post('/forgot-password', authTrafficLimit, requestPasswordReset);
 authRouter.get('/me', requireAuth, getCurrentUser);
 authRouter.get('/users', requireDashboardPermission('users'), listRegisteredUsers);
+authRouter.get('/users/deleted', requireSuperAdmin, listDeletedUsers);
+authRouter.get('/users/:userId/moderation', requireSuperAdmin, readUserModeration);
+authRouter.patch('/users/:userId/moderation', requireSuperAdmin, changeUserModeration);
 authRouter.post('/logout', logoutUser);
 
 export default authRouter;

@@ -3,6 +3,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
+import { ensureDashboardRoleTables } from '../roles/roles.model.js';
 import { User } from './user.entity.js';
 import {
   hashPassword,
@@ -10,8 +11,18 @@ import {
   verifyPassword,
 } from './auth.service.js';
 
-function sanitizePublicUser(row) {
-  if (!row || (row.role === 'superadmin' && !isSuperAdminEmail(row.email))) return null;
+export function accountAccess(row) {
+  return {
+    dashboard: { restricted: Boolean(row.dashboardRestricted), until: row.dashboardRestrictedUntil || null },
+    student: { restricted: Boolean(row.studentRestricted), until: row.studentRestrictedUntil || null },
+  };
+}
+
+export function moderationState(row) {
+  return { flaggedAt: row.flaggedAt || null, deletedAt: row.deletedAt || null, access: accountAccess(row), version: row.moderationVersion || 0 };
+}
+
+function accountIdentity(row) {
   return {
     id: row.id,
     name: row.name,
@@ -25,6 +36,11 @@ function sanitizePublicUser(row) {
     lastLoginAt: row.lastLoginAt || null,
     createdAt: row.createdAt || null,
   };
+}
+
+function sanitizePublicUser(row) {
+  if (!row || row.deletedAt || (row.role === 'superadmin' && !isSuperAdminEmail(row.email))) return null;
+  return { ...accountIdentity(row), access: accountAccess(row), sessionVersion: row.sessionVersion || 0 };
 }
 
 const getUsers = async () => (await getDataSource('auth')).getRepository(User);
@@ -42,7 +58,7 @@ export function ensureUsersTable() {
  * Creates `users`, `user_profiles`, and `password_resets` tables in the Auth DB and ensures Super Admin exists.
  */
 async function initializeUsers() {
-  await ensureTables('auth', ['users', 'user_profiles', 'password_resets']);
+  await ensureTables('auth', ['users', 'user_profiles', 'password_resets', 'user_moderation_events']);
 
   if (!env.superAdminEmail) {
     console.warn('[NinetyPTE Auth] Set a valid SUPER_ADMIN_EMAIL to enable Super Admin access.');
@@ -90,6 +106,7 @@ export async function findUserByEmailWithSecret(email) {
 export async function findUserById(userId) {
   const id = Number(userId);
   if (!Number.isSafeInteger(id) || id < 1) return null;
+  await ensureUsersTable();
   return sanitizePublicUser(await (await getUsers()).findOneBy({ id }));
 }
 
@@ -115,11 +132,13 @@ export async function createLocalUser({ name, email, phoneCode = '+92', phone = 
 export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
   const users = await getUsers();
   const normalizedEmail = email.trim().toLowerCase();
-  const existing = await users.createQueryBuilder('user')
+  const matches = await users.createQueryBuilder('user')
     .addSelect('user.googleId')
     .where('user.googleId = :googleId OR LOWER(user.email) = :normalizedEmail', scalarFields({ googleId, normalizedEmail }))
     .orderBy('(user.googleId = :googleId)', 'DESC')
-    .limit(1).getOne();
+    .limit(2).getMany();
+  if (matches.some((account) => account.deletedAt)) return null;
+  const [existing] = matches;
 
   if (existing) {
     if (existing.role === 'superadmin' &&
@@ -127,11 +146,14 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
           (existing.googleId && existing.googleId !== googleId))) return null;
     const nextProvider =
       existing.authProvider === 'local' ? 'both' : existing.authProvider || 'google';
-    await users.update({ id: existing.id }, {
+    await users.createQueryBuilder().update(User).set({
       ...scalarFields({ googleId, ...(avatarUrl != null && { avatarUrl }), ...(name && { name }) }),
       authProvider: nextProvider, emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
-    });
-    return findUserById(existing.id);
+    }).where('id = :id AND account_deleted_at IS NULL AND session_version = :version', {
+      id: existing.id, version: existing.sessionVersion,
+    }).execute();
+    const signedIn = await findUserById(existing.id);
+    return signedIn?.sessionVersion === existing.sessionVersion ? signedIn : null;
   }
 
   const assignedRole = isSuperAdminEmail(email) ? 'superadmin' : 'student';
@@ -142,13 +164,14 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
   return findUserById(inserted.identifiers[0].id);
 }
 
-export async function markUserLastLogin(userId) {
+export async function markUserLastLogin(userId, sessionVersion) {
   const id = Number(userId);
   if (!Number.isSafeInteger(id) || id < 1) return;
-  await (await getUsers()).update({ id }, { lastLoginAt: () => 'CURRENT_TIMESTAMP' });
+  await (await getUsers()).createQueryBuilder().update(User).set({ lastLoginAt: () => 'CURRENT_TIMESTAMP' })
+    .where('id = :id AND account_deleted_at IS NULL AND session_version = :sessionVersion', { id, sessionVersion }).execute();
 }
 
-const VALID_USER_ROLES = new Set(['student', 'superadmin']);
+const STAFF_ACCOUNT = 'EXISTS (SELECT 1 FROM dashboard_role_assignments assignment WHERE assignment.user_id = user.id)';
 const VALID_AUTH_PROVIDERS = new Set(['local', 'google', 'both']);
 const ACTIVITY_WINDOW_HOURS = new Map([
   ['24h', 24],
@@ -173,12 +196,16 @@ export async function listAdminUsers({
   sort = 'recent_login',
   page = 1,
   pageSize = 10,
+  deleted = false,
+  includeModeration = false,
+  status = 'all',
 } = {}) {
   await ensureUsersTable();
+  await ensureDashboardRoleTables();
   const users = await getUsers();
 
-  const safePageSize = Math.min(Math.max(Number(pageSize) || 10, 1), 50);
-  const requestedPage = Math.max(Number(page) || 1, 1);
+  const safePageSize = Math.min(Math.max(Math.trunc(Number(pageSize)) || 10, 1), 50);
+  const requestedPage = Math.max(Math.trunc(Number(page)) || 1, 1);
   const requestedAt = Date.now();
   const activityCutoff = (period) => new Date(requestedAt - ACTIVITY_WINDOW_HOURS.get(period) * 3_600_000);
 
@@ -194,7 +221,16 @@ export async function listAdminUsers({
     'user.emailVerified',
     'user.lastLoginAt',
     'user.createdAt',
+  ]).andWhere(deleted ? 'user.deletedAt IS NOT NULL' : 'user.deletedAt IS NULL');
+  if (includeModeration) qb.addSelect([
+    'user.flaggedAt', 'user.deletedAt', 'user.dashboardRestricted', 'user.dashboardRestrictedUntil',
+    'user.studentRestricted', 'user.studentRestrictedUntil', 'user.moderationVersion',
   ]);
+  if (includeModeration && status === 'flagged') qb.andWhere('user.flaggedAt IS NOT NULL');
+  if (includeModeration && status === 'restricted') {
+    qb.andWhere(`((user.dashboardRestricted = 1 AND (user.dashboardRestrictedUntil IS NULL OR user.dashboardRestrictedUntil > :now))
+      OR (user.studentRestricted = 1 AND (user.studentRestrictedUntil IS NULL OR user.studentRestrictedUntil > :now)))`, { now: new Date(requestedAt) });
+  }
 
   const cleanSearch = String(search || '').trim().toLowerCase().slice(0, 120);
   if (cleanSearch) {
@@ -204,8 +240,9 @@ export async function listAdminUsers({
     );
   }
 
-  if (VALID_USER_ROLES.has(role)) {
-    qb.andWhere('user.role = :role', { role });
+  if (role === 'superadmin') qb.andWhere('user.role = :role', { role });
+  if (role === 'student' || role === 'staff') {
+    qb.andWhere("user.role = 'student'").andWhere(role === 'staff' ? STAFF_ACCOUNT : `NOT ${STAFF_ACCOUNT}`);
   }
 
   if (VALID_AUTH_PROVIDERS.has(provider)) {
@@ -228,10 +265,11 @@ export async function listAdminUsers({
   const totalPages = Math.max(1, Math.ceil(total / safePageSize));
   const safePage = Math.min(requestedPage, totalPages);
 
-  const rows = await qb
+  const { entities: rows, raw } = await qb
+    .addSelect(STAFF_ACCOUNT, 'is_staff')
     .offset((safePage - 1) * safePageSize)
     .limit(safePageSize)
-    .getMany();
+    .getRawAndEntities();
 
   const source = await getDataSource('auth');
   const [summaryRow] = await source.query(
@@ -241,25 +279,19 @@ export async function listAdminUsers({
        SUM(last_login_at >= ?) AS activeLast24h,
        SUM(last_login_at >= ?) AS activeLast7d,
        SUM(last_login_at >= ?) AS activeLast30d,
-       SUM(role = 'student') AS students,
+       SUM(role = 'student' AND NOT EXISTS (
+         SELECT 1 FROM dashboard_role_assignments assignment WHERE assignment.user_id = users.id
+       )) AS students,
        SUM(role = 'superadmin') AS admins
-     FROM users`,
+     FROM users WHERE account_deleted_at IS NULL`,
     [activityCutoff('24h'), activityCutoff('7d'), activityCutoff('30d')],
   );
 
   return {
-    items: rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      email: row.email,
-      phoneCode: row.phoneCode || '+92',
-      phone: row.phone || '',
-      avatarUrl: row.avatarUrl || null,
-      authProvider: row.authProvider || 'local',
-      role: row.role || 'student',
-      emailVerified: Boolean(row.emailVerified),
-      lastLoginAt: row.lastLoginAt || null,
-      createdAt: row.createdAt || null,
+    items: rows.map((row, index) => ({
+      ...accountIdentity(row),
+      isStaff: row.role === 'student' && Boolean(Number(raw[index]?.is_staff)),
+      ...(includeModeration && { moderation: moderationState(row) }),
     })),
     total,
     page: safePage,

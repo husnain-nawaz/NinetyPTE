@@ -1,3 +1,5 @@
+import { ACCOUNT_RESTRICTED_PATH, isPortalRestricted } from './accountAccess.js';
+
 export const DASHBOARD_PERMISSIONS = [
   { id: 'overview', label: 'Overview', description: 'See dashboard summaries and shortcuts.', view: 'overview' },
   { id: 'users', label: 'Users', description: 'View and search registered accounts.', view: 'users' },
@@ -25,6 +27,7 @@ export function isDashboardPermission(permission) {
 
 export function hasDashboardPermission(user, permission) {
   if (user?.role === 'superadmin') return true;
+  if (isPortalRestricted(user, 'dashboard')) return false;
   const permissions = user?.dashboardPermissions;
   return Boolean(permissionIds.has(permission) && Array.isArray(permissions) && permissions.includes(permission) &&
     (!prerequisites[permission] || permissions.includes(prerequisites[permission])));
@@ -32,6 +35,11 @@ export function hasDashboardPermission(user, permission) {
 
 export function hasDashboardAccess(user) {
   return user?.role === 'superadmin' || DASHBOARD_PERMISSIONS.some(({ id }) => hasDashboardPermission(user, id));
+}
+
+export function getPortalHomePath(user) {
+  if (hasDashboardAccess(user)) return '/super-dashboard';
+  return isPortalRestricted(user, 'student') ? ACCOUNT_RESTRICTED_PATH : '/dashboard';
 }
 
 export function canEditDashboardPage(user, isBlog) {

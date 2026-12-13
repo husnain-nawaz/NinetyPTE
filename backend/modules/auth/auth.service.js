@@ -55,6 +55,7 @@ export function signAuthToken(user, expiresInSeconds = 60 * 60 * 24 * 7) {
       sub: user.id,
       email: user.email,
       role: user.role,
+      sessionVersion: user.sessionVersion || 0,
       iat: now,
       exp: now + expiresInSeconds,
     })

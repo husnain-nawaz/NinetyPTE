@@ -1,4 +1,5 @@
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
+import { isPortalRestricted } from '../../shared/accountAccess.js';
 import { sendError } from '../../shared/apiResponse.js';
 import { withDashboardPermissions } from '../roles/roles.model.js';
 import { findUserById } from './auth.model.js';
@@ -32,16 +33,19 @@ export function extractTokenFromRequest(req) {
   return cookies[AUTH_COOKIE_NAME] || null;
 }
 
+export async function getRequestSessionUser(req) {
+  const claims = verifyAuthToken(extractTokenFromRequest(req));
+  if (!claims) return null;
+  const user = await findUserById(claims.sub);
+  return user && user.sessionVersion === (claims.sessionVersion ?? 0) ? user : null;
+}
+
 /**
  * Attaches `req.user` when a valid token is present without rejecting anonymous callers.
  */
 export async function optionalAuth(req, _res, next) {
   try {
-    const token = extractTokenFromRequest(req);
-    const claims = verifyAuthToken(token);
-    if (claims?.sub) {
-      req.user = await findUserById(claims.sub);
-    }
+    req.user = await getRequestSessionUser(req);
   } catch {
     req.user = null;
   }
@@ -53,12 +57,7 @@ export async function optionalAuth(req, _res, next) {
  */
 export async function requireAuth(req, res, next) {
   try {
-    const token = extractTokenFromRequest(req);
-    const claims = verifyAuthToken(token);
-    if (!claims?.sub) {
-      return sendError(res, 'Authentication required', 401);
-    }
-    const user = await findUserById(claims.sub);
+    const user = await getRequestSessionUser(req);
     if (!user) {
       return sendError(res, 'User session is no longer valid', 401);
     }
@@ -67,6 +66,15 @@ export async function requireAuth(req, res, next) {
   } catch {
     return sendError(res, 'Authentication failed.', 401);
   }
+}
+
+export function requireStudentPortal(req, res, next) {
+  return requireAuth(req, res, () => {
+    if (isPortalRestricted(req.user, 'student')) {
+      return sendError(res, 'Your Student Portal access is restricted.', 403);
+    }
+    return next();
+  });
 }
 
 /**
@@ -82,6 +90,9 @@ export async function requireSuperAdmin(req, res, next) {
 }
 export function requireDashboardPermission(...permissions) {
   return (req, res, next) => requireAuth(req, res, () => {
+    if (isPortalRestricted(req.user, 'dashboard')) {
+      return sendError(res, 'Your staff dashboard access is restricted.', 403);
+    }
     withDashboardPermissions(req.user).then((user) => {
       if (!permissions.some((permission) => hasDashboardPermission(user, permission))) {
         return sendError(res, 'You do not have permission for this dashboard feature.', 403);

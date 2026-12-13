@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPages.js';
 import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission } from '../backend/shared/dashboardPermissions.js';
+import { isPortalRestricted } from '../backend/shared/accountAccess.js';
 import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
@@ -264,9 +265,11 @@ export default function SuperDashboard() {
           <DashboardToolbarAction label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setPortalDarkMode((prev) => !prev)}>
             {darkMode ? <Sun aria-hidden="true" className="size-4" /> : <Moon aria-hidden="true" className="size-4" />}
           </DashboardToolbarAction>
-          <DashboardToolbarAction label="Student portal" to="/dashboard">
-            <Globe aria-hidden="true" className="size-4" />
-          </DashboardToolbarAction>
+          {!isPortalRestricted(user, 'student') && (
+            <DashboardToolbarAction label="Student portal" to="/dashboard">
+              <Globe aria-hidden="true" className="size-4" />
+            </DashboardToolbarAction>
+          )}
           {user && (
             <DashboardToolbarAction label="My profile" active={profileOpen} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
               <DashboardAvatar user={user} className="size-6 text-[10px]" />

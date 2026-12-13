@@ -1,7 +1,13 @@
 import { getOptionalQuestionMediaTypes } from '../../../backend/modules/question-bank/questionVisuals.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../../../backend/modules/question-bank/essayQuestion.js';
+import { getAuthToken } from '../../../frontend/src/utils/auth';
 
 const DIFFICULTY_LABELS = new Map([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult'], ['difficult', 'Difficult']]);
+
+function sessionHeaders() {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : undefined;
+}
 
 export function openPracticeQuestionUpdates({ track, skill, taskSlug }) {
   if (typeof EventSource !== 'function') return null;
@@ -27,6 +33,7 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
   for (;;) {
     const res = await fetch(`/api/questions/${safeTrack}?${params.toString()}`, {
       credentials: 'include',
+      headers: sessionHeaders(),
       cache: 'no-store',
       signal,
     });
@@ -85,7 +92,7 @@ export async function fetchPredictionQuestions({ track = 'academic', limit = 40 
   const safeTrack = track === 'core' ? 'core' : 'academic';
   const res = await fetch(
     `/api/questions/${safeTrack}?predictionOnly=true&limit=${Math.min(Math.max(Number(limit) || 40, 1), 100)}`,
-    { credentials: 'include', cache: 'no-store' }
+    { credentials: 'include', cache: 'no-store', headers: sessionHeaders() }
   );
   if (!res.ok) return [];
   const payload = await res.json().catch(() => null);
@@ -98,7 +105,7 @@ export async function fetchPredictionQuestions({ track = 'academic', limit = 40 
 export async function lookupDictionaryWord(word, signal) {
   const response = await fetch(
     `/api/practice/dictionary?word=${encodeURIComponent(word)}`,
-    { signal, credentials: 'include' }
+    { signal, credentials: 'include', headers: sessionHeaders() }
   );
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.success === false || !payload?.data) {
