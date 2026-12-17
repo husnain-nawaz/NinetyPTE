@@ -15,6 +15,7 @@ import DashboardToolbarAction from './components/DashboardToolbarAction';
 import QuestionBankManager from './components/QuestionBankManager';
 import RolesPanel from './components/RolesPanel';
 import SuperAdminNotificationsSidebar from './components/SuperAdminNotificationsSidebar';
+import SuperAdminProfilePanel from './components/SuperAdminProfilePanel';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
 import SuperOverviewPanel from './components/SuperOverviewPanel';
 import BlogPanel from './components/pages/BlogPanel';
@@ -60,7 +61,9 @@ export default function SuperDashboard() {
   const { portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const user = useStoredAuthUser();
   const superAdmin = isSuperAdmin(user);
-  const canUse = useCallback((permission) => permission === 'roles' ? superAdmin : hasDashboardPermission(user, permission), [user, superAdmin]);
+  const canUse = useCallback((permission) => permission === 'roles' || permission === 'profile'
+    ? superAdmin
+    : hasDashboardPermission(user, permission), [user, superAdmin]);
   const canSeeNotifications = canUse('notifications');
   const canSeeSummary = ['overview', 'charts', 'questions'].some(canUse);
   const canSeeAiScoring = canUse('ai-scoring');
@@ -72,7 +75,7 @@ export default function SuperDashboard() {
   const requestedPage = getPublicCmsPagePath(searchParams.get('page'));
   const canOpenRequestedView = requestedView === 'puck-editor' && !superAdmin
     ? (requestedPage ? canEditDashboardPage(user, Boolean(getBlogPagePath(requestedPage))) : canUse('puck-editor'))
-    : (DASHBOARD_VIEWS.has(requestedView) || requestedView === 'roles') && canUse(requestedView);
+    : (DASHBOARD_VIEWS.has(requestedView) || requestedView === 'roles' || requestedView === 'profile') && canUse(requestedView);
   const fallbackView = DASHBOARD_PERMISSIONS.find(({ view }) => view && canUse(view))?.view;
   const activeView = canOpenRequestedView ? requestedView : fallbackView;
   const validTask = requestedView === 'questions' && PRACTICE_SKILL_GROUPS.some((group) => group.skill === requestedSkill &&
@@ -270,7 +273,11 @@ export default function SuperDashboard() {
               <Globe aria-hidden="true" className="size-4" />
             </DashboardToolbarAction>
           )}
-          {user && (
+          {superAdmin ? (
+            <DashboardToolbarAction label="My profile" to="?view=profile" active={activeView === 'profile'} aria-current={activeView === 'profile' ? 'page' : undefined}>
+              <DashboardAvatar user={user} className="size-6 text-[10px]" />
+            </DashboardToolbarAction>
+          ) : user && (
             <DashboardToolbarAction label="My profile" active={profileOpen} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
               <DashboardAvatar user={user} className="size-6 text-[10px]" />
             </DashboardToolbarAction>
@@ -318,6 +325,7 @@ export default function SuperDashboard() {
 
             {activeView === 'users' && <UsersDirectoryPanel darkMode={darkMode} canManageRoles={superAdmin} />}
 
+            {activeView === 'profile' && <SuperAdminProfilePanel key={user.id} />}
             {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}
 
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}

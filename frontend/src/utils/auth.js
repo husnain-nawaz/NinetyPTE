@@ -6,6 +6,7 @@ export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
 const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
 const GOOGLE_GSI_SCRIPT_ID = 'ninetypte-google-gsi';
 const GOOGLE_GSI_SRC = 'https://accounts.google.com/gsi/client';
+const SUPER_ADMIN_PROFILE_API = '/api/auth/me/super-admin-profile';
 
 let googleScriptPromise = null;
 let syncSessionPromise = null;
@@ -268,6 +269,35 @@ export async function verifyDashboardSession(userId, signal) {
   return Boolean(result.ok && authenticated && user?.id === userId && hasDashboardAccess(user));
 }
 
+export async function fetchSuperAdminProfile(signal) {
+  const result = await apiFetchJson(SUPER_ADMIN_PROFILE_API, { cache: 'no-store', signal });
+  return result.ok && result.data?.user ? { profile: result.data } : { error: result.message };
+}
+
+export async function saveSuperAdminProfile(details) {
+  const session = getStoredUser();
+  const result = await apiFetchJson(SUPER_ADMIN_PROFILE_API, { method: 'PATCH', body: JSON.stringify(details) });
+  if (!result.ok || !result.data?.user) return { error: result.message };
+  const active = getStoredUser();
+  if (active?.id === session?.id && active?.id === result.data.user.id && active.sessionVersion === result.data.user.sessionVersion) {
+    persistUserSession(result.data.user, active.token);
+  }
+  return { profile: result.data, message: result.message };
+}
+
+export async function updateSuperAdminPassword(currentPassword, newPassword) {
+  const session = getStoredUser();
+  const result = await apiFetchJson(`${SUPER_ADMIN_PROFILE_API}/password`, {
+    method: 'POST', body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  if (!result.ok || !result.data?.user || !result.data.token) return { error: result.message };
+  const active = getStoredUser();
+  if (active?.id === session?.id && active?.id === result.data.user.id && active.sessionVersion === session.sessionVersion) {
+    persistUserSession(result.data.user, result.data.token);
+  }
+  return { message: result.message };
+}
+
 /**
  * Loads public authentication config (e.g. whether Google Direct Auth is enabled and its Client ID).
  */
@@ -429,6 +459,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
     return syncSessionPromise;
   }
 
+  const requestedSession = getStoredUser();
   const run = apiFetchJson('/api/auth/session', {
     method: 'GET',
     cache: 'no-store',
@@ -436,7 +467,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
     .then((result) => {
       const existing = getStoredUser();
 
-      if (!result.ok || !result.data) {
+      if (!result.ok || !result.data || existing?.loginTime !== requestedSession?.loginTime || existing?.token !== requestedSession?.token) {
         return existing;
       }
 
@@ -449,6 +480,10 @@ export async function restoreOrVerifySession({ force = false } = {}) {
           existing.id === serverUser.id &&
           existing.email === serverUser.email &&
           existing.name === serverUser.name &&
+          existing.phoneCode === serverUser.phoneCode &&
+          existing.phone === serverUser.phone &&
+          existing.avatarUrl === serverUser.avatarUrl &&
+          existing.authProvider === serverUser.authProvider &&
           existing.role === expectedRole &&
           (existing.sessionVersion ?? 0) === (serverUser.sessionVersion ?? 0) &&
           JSON.stringify(existing.access ?? null) === JSON.stringify(serverUser.access ?? null) &&

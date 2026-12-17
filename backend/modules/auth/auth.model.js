@@ -29,7 +29,7 @@ function accountIdentity(row) {
     email: row.email,
     phoneCode: row.phoneCode || '+92',
     phone: row.phone || '',
-    avatarUrl: row.avatarUrl || null,
+    avatarUrl: row.profilePhotoKey ? `/api/auth/me/super-admin-profile/photo/${row.profilePhotoKey}` : row.avatarUrl || null,
     authProvider: row.authProvider || 'local',
     role: row.role || 'student',
     emailVerified: Boolean(row.emailVerified),
@@ -110,6 +110,53 @@ export async function findUserById(userId) {
   return sanitizePublicUser(await (await getUsers()).findOneBy({ id }));
 }
 
+const currentSuperAdmin = "id = :id AND role = 'superadmin' AND account_deleted_at IS NULL AND session_version = :sessionVersion";
+
+function superAdminSessionParams({ id, sessionVersion }) {
+  return { id, sessionVersion };
+}
+
+export async function findSuperAdminProfile(user) {
+  const row = await (await getUsers()).createQueryBuilder('user')
+    .addSelect(['user.profileAddress', 'user.passwordHash'])
+    .where(currentSuperAdmin, superAdminSessionParams(user))
+    .getOne();
+  const account = sanitizePublicUser(row);
+  return account && {
+    user: account,
+    address: row.profileAddress || '',
+    hasCustomPhoto: Boolean(row.profilePhotoKey),
+    canChangePassword: Boolean(row.passwordHash),
+  };
+}
+
+export async function updateSuperAdminProfile(user, { name, phoneCode, phone, address, photo }) {
+  await (await getUsers()).createQueryBuilder().update(User)
+    .set(scalarFields({
+      name, phoneCode, phone, profileAddress: address || null,
+      ...(photo !== undefined && { profilePhoto: photo, profilePhotoKey: photo ? crypto.randomUUID() : null }),
+    }))
+    .where(currentSuperAdmin, superAdminSessionParams(user))
+    .execute();
+  return findSuperAdminProfile(user);
+}
+
+export async function findSuperAdminProfilePhoto(user, photoKey) {
+  const row = await (await getUsers()).createQueryBuilder('user')
+    .select(['user.id', 'user.profilePhoto'])
+    .where(`${currentSuperAdmin} AND profile_photo_key = :photoKey`, { ...superAdminSessionParams(user), photoKey })
+    .getOne();
+  return row?.profilePhoto || null;
+}
+
+export async function updateSuperAdminPassword(user, currentHash, passwordHash) {
+  const result = await (await getUsers()).createQueryBuilder().update(User)
+    .set({ passwordHash, sessionVersion: () => 'session_version + 1' })
+    .where(`${currentSuperAdmin} AND password_hash = :currentHash`, { ...superAdminSessionParams(user), currentHash })
+    .execute();
+  return result.affected === 1;
+}
+
 export async function getDashboardMediaOwnerId(user) {
   if (user.role === 'superadmin') return user.id;
   const owner = await (await getUsers()).findOne({
@@ -147,7 +194,11 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
     const nextProvider =
       existing.authProvider === 'local' ? 'both' : existing.authProvider || 'google';
     await users.createQueryBuilder().update(User).set({
-      ...scalarFields({ googleId, ...(avatarUrl != null && { avatarUrl }), ...(name && { name }) }),
+      ...scalarFields({
+        googleId,
+        ...(avatarUrl != null && { avatarUrl }),
+        ...(name && existing.role !== 'superadmin' && { name }),
+      }),
       authProvider: nextProvider, emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
     }).where('id = :id AND account_deleted_at IS NULL AND session_version = :version', {
       id: existing.id, version: existing.sessionVersion,

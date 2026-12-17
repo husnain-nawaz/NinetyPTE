@@ -1,9 +1,12 @@
 import { Router } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import {
+  changeSuperAdminPassword,
   getAuthConfig,
   getCurrentUser,
   getSessionStatus,
+  getSuperAdminProfile,
+  getSuperAdminProfilePhoto,
   googleDirectAuth,
   listDeletedUsers,
   listRegisteredUsers,
@@ -11,6 +14,7 @@ import {
   logoutUser,
   registerUser,
   requestPasswordReset,
+  saveSuperAdminProfile,
 } from './auth.controller.js';
 import { optionalAuth, requireAuth, requireDashboardPermission, requireSuperAdmin } from './auth.middleware.js';
 import { changeUserModeration, readUserModeration } from './userModeration.controller.js';
@@ -35,6 +39,15 @@ const loginAttempts = rateLimit({
     : ipKeyGenerator(req.ip || req.socket.remoteAddress),
   message: { success: false, message: 'Too many sign-in attempts. Please try again later.' },
 });
+const passwordChangeAttempts = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.user.id),
+  message: { success: false, message: 'Too many password change attempts. Please try again later.' },
+});
 
 authRouter.get('/config', getAuthConfig);
 authRouter.get('/session', optionalAuth, getSessionStatus);
@@ -43,6 +56,10 @@ authRouter.post('/login', authTrafficLimit, loginAttempts, loginUser);
 authRouter.post('/google', authTrafficLimit, googleDirectAuth);
 authRouter.post('/forgot-password', authTrafficLimit, requestPasswordReset);
 authRouter.get('/me', requireAuth, getCurrentUser);
+authRouter.get('/me/super-admin-profile', requireSuperAdmin, getSuperAdminProfile);
+authRouter.patch('/me/super-admin-profile', authTrafficLimit, requireSuperAdmin, saveSuperAdminProfile);
+authRouter.get('/me/super-admin-profile/photo/:photoKey', requireSuperAdmin, getSuperAdminProfilePhoto);
+authRouter.post('/me/super-admin-profile/password', authTrafficLimit, requireSuperAdmin, passwordChangeAttempts, changeSuperAdminPassword);
 authRouter.get('/users', requireDashboardPermission('users'), listRegisteredUsers);
 authRouter.get('/users/deleted', requireSuperAdmin, listDeletedUsers);
 authRouter.get('/users/:userId/moderation', requireSuperAdmin, readUserModeration);

@@ -1,0 +1,275 @@
+import { useEffect, useRef, useState } from 'react';
+import { Camera, CheckCircle2, KeyRound, ShieldCheck, UserRound } from 'lucide-react';
+import { fetchSuperAdminProfile, saveSuperAdminProfile, updateSuperAdminPassword } from '../../frontend/src/utils/auth';
+import { DashboardAvatar } from './DashboardProfileDialog';
+
+const SIGN_IN_METHODS = { local: 'Email and password', google: 'Google', both: 'Email and Google' };
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const cardClass = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-zinc-800 dark:bg-zinc-900';
+const inputClass = 'mt-1.5 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-600/20 read-only:bg-slate-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:read-only:bg-zinc-800/70';
+const primaryButton = 'cursor-pointer rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-55 dark:bg-cyan-600 dark:hover:bg-cyan-700';
+const secondaryButton = 'inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-55 dark:border-zinc-700 dark:hover:bg-zinc-800';
+const mutedClass = 'text-slate-600 dark:text-zinc-400';
+
+function dateLabel(value) {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? dateFormat.format(time) : 'Unavailable';
+}
+
+function contactDetails({ user, address }) {
+  return { name: user.name || '', phoneCode: user.phoneCode || '+92', phone: user.phone || '', address };
+}
+
+function Feedback({ result }) {
+  if (!result) return null;
+  return result.error ? (
+    <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{result.error}</p>
+  ) : (
+    <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{result.message}</p>
+  );
+}
+
+function PasswordForm({ canChangePassword, busy, changingPassword, onPendingChange }) {
+  const [result, setResult] = useState(null);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const currentPassword = fields.get('currentPassword');
+    const newPassword = fields.get('newPassword');
+    if (newPassword !== fields.get('confirmPassword')) {
+      setResult({ error: 'The new passwords do not match.' });
+      return;
+    }
+
+    onPendingChange(true);
+    setResult(null);
+    try {
+      const response = await updateSuperAdminPassword(currentPassword, newPassword);
+      if (!response.error) form.reset();
+      setResult(response);
+    } finally {
+      onPendingChange(false);
+    }
+  }
+
+  if (!canChangePassword) {
+    return <p className={`text-sm ${mutedClass}`}>Manage your password through your Google Account.</p>;
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <fieldset disabled={busy} className="space-y-4">
+        <label className="block text-sm font-medium">
+          Current password
+          <input className={inputClass} name="currentPassword" type="password" autoComplete="current-password" maxLength={256} required />
+        </label>
+        <label className="block text-sm font-medium">
+          New password
+          <input className={inputClass} name="newPassword" type="password" autoComplete="new-password" minLength={16} maxLength={256} required />
+          <span className={`mt-1.5 block text-xs ${mutedClass}`}>Use at least 16 characters.</span>
+        </label>
+        <label className="block text-sm font-medium">
+          Confirm new password
+          <input className={inputClass} name="confirmPassword" type="password" autoComplete="new-password" minLength={16} maxLength={256} required />
+        </label>
+      </fieldset>
+      <Feedback result={result} />
+      <button type="submit" disabled={busy} className={primaryButton}>{changingPassword ? 'Changing…' : 'Change password'}</button>
+    </form>
+  );
+}
+
+function ProfileDetails({ initialProfile }) {
+  const [profile, setProfile] = useState(initialProfile);
+  const [details, setDetails] = useState(() => contactDetails(initialProfile));
+  const [photoData, setPhotoData] = useState(undefined);
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [result, setResult] = useState(null);
+  const fileInput = useRef(null);
+  const { user } = profile;
+  const busy = saving || changingPassword;
+  const dirty = photoData !== undefined || Object.entries(contactDetails(profile)).some(([field, value]) => details[field] !== value);
+
+  function editField(event) {
+    const { name, value } = event.target;
+    setDetails((previous) => ({ ...previous, [name]: value }));
+    setResult(null);
+  }
+
+  function selectPhoto(event) {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (!file) return;
+    setResult(null);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setResult({ error: 'Choose a JPEG, PNG, or WebP image up to 2 MB.' });
+      return;
+    }
+
+    setReadingPhoto(true);
+    const reader = new FileReader();
+    reader.onload = () => setPhotoData(reader.result);
+    reader.onerror = () => setResult({ error: 'The photo could not be read.' });
+    reader.onloadend = () => setReadingPhoto(false);
+    reader.readAsDataURL(file);
+  }
+
+  async function handleSave(event) {
+    event.preventDefault();
+    setSaving(true);
+    setResult(null);
+    try {
+      const response = await saveSuperAdminProfile({ ...details, photoData });
+      if (response.profile) {
+        setProfile(response.profile);
+        setDetails(contactDetails(response.profile));
+        setPhotoData(undefined);
+      }
+      setResult(response);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const preview = photoData === undefined ? user.avatarUrl : photoData;
+
+  return (
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(19rem,0.72fr)]">
+      <section className={`${cardClass} overflow-hidden`} aria-labelledby="admin-contact-heading">
+        <div className="-mx-5 -mt-5 mb-6 flex items-center gap-4 border-b border-cyan-100 bg-linear-to-r from-cyan-50 to-slate-50 p-5 sm:-mx-6 sm:-mt-6 sm:p-6 dark:border-zinc-800 dark:from-cyan-950/50 dark:to-zinc-900">
+          <DashboardAvatar user={{ ...user, avatarUrl: preview }} className="size-16 text-xl ring-2 ring-white dark:ring-cyan-700/40" />
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold [overflow-wrap:anywhere]">{user.name}</h2>
+            <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-cyan-800 dark:text-cyan-200">
+              <ShieldCheck aria-hidden="true" className="size-4" /> Super Admin
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-5">
+          <h3 id="admin-contact-heading" className="text-base font-bold">Profile details</h3>
+          <fieldset disabled={busy} className="space-y-4">
+            <div>
+              <span className="block text-sm font-medium">Profile photo</span>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={selectPhoto} hidden />
+                <button type="button" onClick={() => fileInput.current?.click()} disabled={readingPhoto} className={secondaryButton}>
+                  <Camera aria-hidden="true" className="size-4" /> Upload photo
+                </button>
+                {(photoData || (photoData !== null && profile.hasCustomPhoto)) && (
+                  <button type="button" disabled={readingPhoto} className={secondaryButton} onClick={() => {
+                    setPhotoData(photoData ? undefined : null);
+                    setResult(null);
+                  }}>
+                    {photoData ? 'Undo selection' : 'Remove photo'}
+                  </button>
+                )}
+              </div>
+              <p className={`mt-1.5 text-xs ${mutedClass}`}>JPEG, PNG, or WebP up to 2 MB.</p>
+            </div>
+
+            <label className="block text-sm font-medium">
+              Full name
+              <input className={inputClass} name="name" autoComplete="name" value={details.name} onChange={editField} minLength={2} maxLength={120} required />
+            </label>
+            <label className="block text-sm font-medium">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                Sign-in email
+                {user.emailVerified && <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300"><CheckCircle2 aria-hidden="true" className="size-3.5" /> Verified</span>}
+              </span>
+              <input className={inputClass} type="email" value={user.email} readOnly />
+            </label>
+            <div className="grid grid-cols-[minmax(6rem,0.55fr)_minmax(0,1fr)] gap-3">
+              <label className="block text-sm font-medium">
+                Dialing code
+                <input className={inputClass} name="phoneCode" type="tel" autoComplete="tel-country-code" pattern="\+[0-9]{1,4}" maxLength={5} value={details.phoneCode} onChange={editField} required />
+              </label>
+              <label className="block text-sm font-medium">
+                Phone number
+                <input className={inputClass} name="phone" type="tel" autoComplete="tel-national" maxLength={40} value={details.phone} onChange={editField} />
+              </label>
+            </div>
+            <label className="block text-sm font-medium">
+              Address
+              <textarea className={inputClass} name="address" autoComplete="street-address" rows={3} maxLength={500} value={details.address} onChange={editField} />
+            </label>
+          </fieldset>
+
+          <Feedback result={result} />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={!dirty || busy || readingPhoto} className={primaryButton}>{saving ? 'Saving…' : 'Save changes'}</button>
+            {dirty && <button type="button" disabled={busy || readingPhoto} className={secondaryButton} onClick={() => {
+              setDetails(contactDetails(profile));
+              setPhotoData(undefined);
+              setResult(null);
+            }}>Discard changes</button>}
+          </div>
+        </form>
+      </section>
+
+      <div className="space-y-5">
+        <section className={cardClass} aria-labelledby="admin-account-heading">
+          <h2 id="admin-account-heading" className="mb-4 flex items-center gap-2 text-base font-bold">
+            <UserRound aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" /> Account information
+          </h2>
+          <dl className="grid grid-cols-2 gap-4 text-sm xl:grid-cols-1">
+            {[
+              ['Account ID', `#${user.id}`],
+              ['Sign-in method', SIGN_IN_METHODS[user.authProvider] || 'Unavailable'],
+              ['Last sign-in', dateLabel(user.lastLoginAt)],
+              ['Member since', dateLabel(user.createdAt)],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className={`text-xs ${mutedClass}`}>{label}</dt>
+                <dd className="mt-1 font-medium">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section className={cardClass} aria-labelledby="admin-security-heading">
+          <h2 id="admin-security-heading" className="mb-4 flex items-center gap-2 text-base font-bold">
+            <KeyRound aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" /> Password and security
+          </h2>
+          <PasswordForm canChangePassword={profile.canChangePassword} busy={busy} changingPassword={changingPassword} onPendingChange={setChangingPassword} />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export default function SuperAdminProfilePanel() {
+  const [loading, setLoading] = useState({});
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchSuperAdminProfile(controller.signal).then((result) => {
+      if (!controller.signal.aborted) setLoading(result);
+    });
+    return () => controller.abort();
+  }, [attempt]);
+
+  return (
+    <div className="space-y-5">
+      <h1 className="text-2xl font-extrabold tracking-tight">My profile</h1>
+      {loading.profile ? <ProfileDetails initialProfile={loading.profile} /> : (
+        <div className={`${cardClass} space-y-3`}>
+          {loading.error ? (
+            <>
+              <Feedback result={loading} />
+              <button type="button" className={secondaryButton} onClick={() => {
+                setLoading({});
+                setAttempt((previous) => previous + 1);
+              }}>Try again</button>
+            </>
+          ) : <p role="status" className={`text-sm ${mutedClass}`}>Loading your profile…</p>}
+        </div>
+      )}
+    </div>
+  );
+}

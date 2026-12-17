@@ -16,6 +16,7 @@ import {
   PanelLeftOpen,
   PenTool,
   ShieldCheck,
+  UserRound,
   Users,
   X,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ const SKILL_ICONS = {
 const SIDEBAR_PREFERENCE = 'ninetypte:superadmin-sidebar-collapsed';
 const MAIN_LINKS = [
   { view: 'overview', label: 'Overview', Icon: LayoutDashboard },
+  { view: 'profile', label: 'My profile', Icon: UserRound },
   { view: 'users', label: 'Users', Icon: Users },
   { view: 'roles', label: 'Roles', Icon: ShieldCheck },
   { view: 'pages', label: 'Pages', Icon: Files },

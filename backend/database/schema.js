@@ -4,7 +4,8 @@ import { getDataSource } from '../config/database.js';
 // Only add fields introduced after the original release to an existing installation.
 const addedColumns = {
   users: ['flagged_at', 'account_deleted_at', 'dashboard_restricted', 'dashboard_restricted_until',
-    'student_restricted', 'student_restricted_until', 'moderation_version', 'session_version'],
+    'student_restricted', 'student_restricted_until', 'moderation_version', 'session_version',
+    'profile_address', 'profile_photo_key', 'profile_photo'],
   questions: ['audio_url', 'image_url', 'image_type', 'video_url', 'prompt_document_json', 'published_tracks'],
   media_assets: ['storage_path', 'original_name'],
   ai_evaluations: ['recording_url'],

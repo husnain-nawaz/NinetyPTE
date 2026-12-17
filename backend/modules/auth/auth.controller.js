@@ -1,21 +1,43 @@
 import { getPortalHomePath } from '../../shared/dashboardPermissions.js';
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { ensureUsersTable, findUserById, findUserByEmailWithSecret, createLocalUser, upsertGoogleUser, markUserLastLogin, createPasswordResetRequest, listAdminUsers, sanitizePublicUser } from './auth.model.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import { writeAuthSecurityLog } from '../logs/logs.model.js';
 import { withSessionDashboardPermissions } from '../roles/roles.model.js';
+import { extractTokenFromRequest } from './auth.middleware.js';
+import {
+  createLocalUser,
+  createPasswordResetRequest,
+  ensureUsersTable,
+  findSuperAdminProfile,
+  findSuperAdminProfilePhoto,
+  findUserByEmailWithSecret,
+  findUserById,
+  listAdminUsers,
+  markUserLastLogin,
+  sanitizePublicUser,
+  updateSuperAdminPassword,
+  updateSuperAdminProfile,
+  upsertGoogleUser,
+} from './auth.model.js';
 import {
   AUTH_COOKIE_NAME,
   buildAuthCookieOptions,
   hashPassword,
   isSuperAdminEmail,
   signAuthToken,
+  verifyAuthToken,
   verifyGoogleToken,
   verifyPassword,
 } from './auth.service.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024;
+const PROFILE_PHOTO_TYPES = {
+  'image/jpeg': (bytes) => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+  'image/png': (bytes) => bytes.length >= 8 && bytes.readBigUInt64BE() === 0x89504e470d0a1a0an,
+  'image/webp': (bytes) => bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP',
+};
 
 function validEmail(email) {
   return typeof email === 'string' && email.length <= 190 && EMAIL_REGEX.test(email);
@@ -214,6 +236,87 @@ export const googleDirectAuth = asyncHandler(async (req, res) => {
 export const getCurrentUser = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   return sendSuccess(res, { user: await withSessionDashboardPermissions(req.user) }, 'Authenticated user loaded');
+});
+
+export const getSuperAdminProfile = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const profile = await findSuperAdminProfile(req.user);
+  if (!profile) return sendError(res, 'Your session has changed. Please sign in again.', 401);
+  return sendSuccess(res, profile);
+});
+
+export const saveSuperAdminProfile = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { name, phoneCode, phone, address, photoData } = req.body || {};
+  const displayName = typeof name === 'string' ? name.trim() : '';
+  if (displayName.length < 2 || displayName.length > 120) {
+    return sendError(res, 'Please enter a name between 2 and 120 characters.', 400);
+  }
+  if (typeof phoneCode !== 'string' || !/^\+\d{1,4}$/.test(phoneCode.trim()) || typeof phone !== 'string' || phone.length > 40) {
+    return sendError(res, 'Please enter a valid dialing code and phone number.', 400);
+  }
+  if (typeof address !== 'string' || address.length > 500) {
+    return sendError(res, 'Please enter an address of 500 characters or fewer.', 400);
+  }
+
+  let photo = photoData;
+  if (photoData != null) {
+    const validPhoto = typeof photoData === 'string' && photoData.length <= 64 + 4 * Math.ceil(MAX_PROFILE_PHOTO_BYTES / 3)
+      && /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(photoData);
+    photo = validPhoto && Buffer.from(validPhoto[2], 'base64');
+    if (!photo || photo.length > MAX_PROFILE_PHOTO_BYTES || !PROFILE_PHOTO_TYPES[validPhoto[1]](photo)) {
+      return sendError(res, 'Choose a JPEG, PNG, or WebP image up to 2 MB.', 400);
+    }
+  }
+
+  const profile = await updateSuperAdminProfile(req.user, {
+    name: displayName, phoneCode: phoneCode.trim(), phone: phone.trim(), address: address.trim(), photo,
+  });
+  if (!profile) return sendError(res, 'Your session has changed. Please sign in again.', 401);
+  return sendSuccess(res, profile, 'Profile saved.');
+});
+
+export const getSuperAdminProfilePhoto = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { photoKey } = req.params;
+  const bytes = /^[a-f0-9-]{36}$/.test(photoKey) && await findSuperAdminProfilePhoto(req.user, photoKey);
+  const contentType = bytes && Object.keys(PROFILE_PHOTO_TYPES).find((type) => PROFILE_PHOTO_TYPES[type](bytes));
+  if (!contentType) return sendError(res, 'Profile photo not found.', 404);
+  return res.type(contentType).send(bytes);
+});
+
+export const changeSuperAdminPassword = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { currentPassword, newPassword } = req.body || {};
+  if (typeof currentPassword !== 'string' || !currentPassword || currentPassword.length > 256) {
+    return sendError(res, 'Enter your current password.', 400);
+  }
+  if (typeof newPassword !== 'string' || newPassword.length < 16 || newPassword.length > 256) {
+    return sendError(res, 'Choose a new password between 16 and 256 characters.', 400);
+  }
+  if (currentPassword === newPassword) return sendError(res, 'Choose a different password.', 400);
+
+  const claims = verifyAuthToken(extractTokenFromRequest(req));
+  if (!claims) return sendError(res, 'Your session has expired. Please sign in again.', 401);
+  const record = await findUserByEmailWithSecret(req.user.email);
+  if (record?.id !== req.user.id || record.sessionVersion !== req.user.sessionVersion) {
+    return sendError(res, 'Your session has changed. Please sign in again.', 401);
+  }
+  if (!record.passwordHash) return sendError(res, 'This account signs in through Google and has no local password.', 409);
+  if (!verifyPassword(currentPassword, record.passwordHash)) {
+    logAuthEvent(req, 'password_change_failed', req.user.email, { userId: req.user.id });
+    return sendError(res, 'The current password is incorrect.', 400);
+  }
+  if (!await updateSuperAdminPassword(req.user, record.passwordHash, hashPassword(newPassword))) {
+    return sendError(res, 'Your session has changed. Please sign in again.', 401);
+  }
+
+  const user = { ...req.user, sessionVersion: req.user.sessionVersion + 1 };
+  const remainingSeconds = Math.max(1, claims.exp - Math.floor(Date.now() / 1000));
+  const token = signAuthToken(user, remainingSeconds);
+  res.cookie(AUTH_COOKIE_NAME, token, buildAuthCookieOptions(remainingSeconds * 1000));
+  logAuthEvent(req, 'password_changed', user.email, { userId: user.id });
+  return sendSuccess(res, { user, token }, 'Password updated. Other sessions were signed out.');
 });
 
 /**
