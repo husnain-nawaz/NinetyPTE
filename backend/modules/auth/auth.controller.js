@@ -32,6 +32,7 @@ import {
 } from './auth.service.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EDITABLE_SUPER_ADMIN_PROFILE_FIELDS = new Set(['name', 'phoneCode', 'phone', 'address', 'photoData']);
 const MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024;
 const PROFILE_PHOTO_TYPES = {
   'image/jpeg': (bytes) => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
@@ -247,7 +248,12 @@ export const getSuperAdminProfile = asyncHandler(async (req, res) => {
 
 export const saveSuperAdminProfile = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  const { name, phoneCode, phone, address, photoData } = req.body || {};
+  const body = req.body || {};
+  if (Object.keys(body).some((field) => !EDITABLE_SUPER_ADMIN_PROFILE_FIELDS.has(field))) {
+    return sendError(res, 'Only your name, phone details, address, and profile photo can be edited here.', 400);
+  }
+
+  const { name, phoneCode, phone, address, photoData } = body;
   const displayName = typeof name === 'string' ? name.trim() : '';
   if (displayName.length < 2 || displayName.length > 120) {
     return sendError(res, 'Please enter a name between 2 and 120 characters.', 400);

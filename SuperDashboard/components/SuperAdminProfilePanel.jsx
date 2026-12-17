@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, CheckCircle2, KeyRound, ShieldCheck, UserRound } from 'lucide-react';
+import { Camera, CheckCircle2, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { fetchSuperAdminProfile, saveSuperAdminProfile, updateSuperAdminPassword } from '../../frontend/src/utils/auth';
 import { DashboardAvatar } from './DashboardProfileDialog';
 
 const SIGN_IN_METHODS = { local: 'Email and password', google: 'Google', both: 'Email and Google' };
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const cardClass = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-zinc-800 dark:bg-zinc-900';
-const inputClass = 'mt-1.5 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-600/20 read-only:bg-slate-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:read-only:bg-zinc-800/70';
+const inputClass = 'mt-1.5 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-600/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950';
 const primaryButton = 'cursor-pointer rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-55 dark:bg-cyan-600 dark:hover:bg-cyan-700';
 const secondaryButton = 'inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-55 dark:border-zinc-700 dark:hover:bg-zinc-800';
 const mutedClass = 'text-slate-600 dark:text-zinc-400';
@@ -176,13 +176,6 @@ function ProfileDetails({ initialProfile }) {
               Full name
               <input className={inputClass} name="name" autoComplete="name" value={details.name} onChange={editField} minLength={2} maxLength={120} required />
             </label>
-            <label className="block text-sm font-medium">
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                Sign-in email
-                {user.emailVerified && <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300"><CheckCircle2 aria-hidden="true" className="size-3.5" /> Verified</span>}
-              </span>
-              <input className={inputClass} type="email" value={user.email} readOnly />
-            </label>
             <div className="grid grid-cols-[minmax(6rem,0.55fr)_minmax(0,1fr)] gap-3">
               <label className="block text-sm font-medium">
                 Dialing code
@@ -213,10 +206,20 @@ function ProfileDetails({ initialProfile }) {
 
       <div className="space-y-5">
         <section className={cardClass} aria-labelledby="admin-account-heading">
-          <h2 id="admin-account-heading" className="mb-4 flex items-center gap-2 text-base font-bold">
-            <UserRound aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" /> Account information
-          </h2>
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h2 id="admin-account-heading" className="flex items-center gap-2 text-base font-bold">
+              <LockKeyhole aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" /> Account information
+            </h2>
+            <span className={`text-xs ${mutedClass}`}>Read-only</span>
+          </div>
           <dl className="grid grid-cols-2 gap-4 text-sm xl:grid-cols-1">
+            <div className="col-span-2 min-w-0 xl:col-span-1">
+              <dt className={`text-xs ${mutedClass}`}>Sign-in email</dt>
+              <dd className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{user.email}</span>
+                {user.emailVerified && <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300"><CheckCircle2 aria-hidden="true" className="size-3.5" /> Verified</span>}
+              </dd>
+            </div>
             {[
               ['Account ID', `#${user.id}`],
               ['Sign-in method', SIGN_IN_METHODS[user.authProvider] || 'Unavailable'],
