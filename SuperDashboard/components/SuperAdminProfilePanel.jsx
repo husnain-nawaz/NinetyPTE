@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Camera, CheckCircle2, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Camera, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { fetchSuperAdminProfile, saveSuperAdminProfile, updateSuperAdminPassword } from '../../frontend/src/utils/auth';
 import { DashboardAvatar } from './DashboardProfileDialog';
 
@@ -29,8 +29,51 @@ function Feedback({ result }) {
   );
 }
 
+function PasswordInput({ label, name, autoComplete, minLength, hint, visible, onToggle }) {
+  const inputId = useId();
+  const Icon = visible ? EyeOff : Eye;
+  const action = `${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`;
+
+  return (
+    <div>
+      <label htmlFor={inputId} className="block text-sm font-medium">{label}</label>
+      <div className="relative">
+        <input
+          id={inputId}
+          className={`${inputClass} pr-12 [&::-ms-reveal]:hidden`}
+          name={name}
+          type={visible ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          aria-describedby={hint ? `${inputId}-hint` : undefined}
+          minLength={minLength}
+          maxLength={256}
+          spellCheck={false}
+          autoCapitalize="none"
+          required
+        />
+        <button
+          type="button"
+          aria-label={action}
+          aria-controls={inputId}
+          title={action}
+          onClick={() => onToggle(name)}
+          className={`absolute top-1.5 right-0 bottom-0 grid w-11 cursor-pointer place-items-center rounded-r-lg hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-60 dark:hover:bg-zinc-800 ${mutedClass}`}
+        >
+          <Icon aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+      {hint && <p id={`${inputId}-hint`} className={`mt-1.5 text-xs ${mutedClass}`}>{hint}</p>}
+    </div>
+  );
+}
+
 function PasswordForm({ canChangePassword, busy, changingPassword, onPendingChange }) {
   const [result, setResult] = useState(null);
+  const [visiblePasswords, setVisiblePasswords] = useState({});
+
+  function toggleVisibility(name) {
+    setVisiblePasswords((previous) => ({ ...previous, [name]: !previous[name] }));
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -47,7 +90,10 @@ function PasswordForm({ canChangePassword, busy, changingPassword, onPendingChan
     setResult(null);
     try {
       const response = await updateSuperAdminPassword(currentPassword, newPassword);
-      if (!response.error) form.reset();
+      if (!response.error) {
+        form.reset();
+        setVisiblePasswords({});
+      }
       setResult(response);
     } finally {
       onPendingChange(false);
@@ -61,19 +107,9 @@ function PasswordForm({ canChangePassword, busy, changingPassword, onPendingChan
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <fieldset disabled={busy} className="space-y-4">
-        <label className="block text-sm font-medium">
-          Current password
-          <input className={inputClass} name="currentPassword" type="password" autoComplete="current-password" maxLength={256} required />
-        </label>
-        <label className="block text-sm font-medium">
-          New password
-          <input className={inputClass} name="newPassword" type="password" autoComplete="new-password" minLength={16} maxLength={256} required />
-          <span className={`mt-1.5 block text-xs ${mutedClass}`}>Use at least 16 characters.</span>
-        </label>
-        <label className="block text-sm font-medium">
-          Confirm new password
-          <input className={inputClass} name="confirmPassword" type="password" autoComplete="new-password" minLength={16} maxLength={256} required />
-        </label>
+        <PasswordInput label="Current password" name="currentPassword" autoComplete="current-password" visible={visiblePasswords.currentPassword} onToggle={toggleVisibility} />
+        <PasswordInput label="New password" name="newPassword" autoComplete="new-password" minLength={16} hint="Use at least 16 characters." visible={visiblePasswords.newPassword} onToggle={toggleVisibility} />
+        <PasswordInput label="Confirm new password" name="confirmPassword" autoComplete="new-password" minLength={16} visible={visiblePasswords.confirmPassword} onToggle={toggleVisibility} />
       </fieldset>
       <Feedback result={result} />
       <button type="submit" disabled={busy} className={primaryButton}>{changingPassword ? 'Changing…' : 'Change password'}</button>
