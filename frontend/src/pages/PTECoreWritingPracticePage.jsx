@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { checkWrittenSummaryForm } from '../../../backend/shared/writtenSummary.js';
 import {
   Mic,
   PenTool,
@@ -69,7 +70,7 @@ export default function PTECoreWritingPracticePage() {
       },
       steps: ['Read Passage', 'Write Summary', 'AI Score'],
       promptTitle: 'Summarize Written Text',
-      promptInstruction: 'Read the text. Then write a short 25–50 word summary.',
+      promptInstruction: 'Read the text and summarize it in 25–50 words using one or more complete sentences.',
       passage: [
         'Many companies now allow employees to work from home for at least part of the week. Supporters of remote work argue that it saves commuting time, reduces travel costs, and allows staff to arrange daily routines more efficiently. It can also help employers curb office overhead expenses and recruit specialists residing outside urban centers. However, distributed arrangements introduce practical hurdles.',
         'Some staff experience professional isolation or struggle to coordinate smoothly with team members across digital tools. Others find maintaining clear boundaries between domestic life and career responsibilities demanding. Consequently, numerous organizations are adopting hybrid policies where personnel divide hours between remote setups and shared workplaces to preserve both flexibility and collaborative cohesion.'
@@ -185,14 +186,15 @@ export default function PTECoreWritingPracticePage() {
 
   const evaluateResponse = () => {
     const inRange = wordCount >= current.targetMin && wordCount <= current.targetMax;
-    const hasGreetingAndClosing =
-      activeTask === 'write-email'
-        ? /(dear|hi|hello)/i.test(textInput) && /(regards|sincerely|thank|best)/i.test(textInput)
-        : true;
+    const isEmail = activeTask === 'write-email';
+    const hasGreetingAndClosing = /(dear|hi|hello)/i.test(textInput) && /(regards|sincerely|thank|best)/i.test(textInput);
+    const summaryForm = isEmail ? null : checkWrittenSummaryForm(textInput, 'core');
 
-    const formScore = wordCount === 0 ? 0 : inRange ? 90 : wordCount >= 15 ? 65 : 25;
-    const grammarScore = wordCount >= 20 ? 84 : wordCount > 0 ? 58 : 0;
-    const contentScore = wordCount >= current.targetMin ? 86 : wordCount > 0 ? 54 : 0;
+    const emailFormScore = wordCount === 0 ? 0 : inRange ? 90 : wordCount >= 15 ? 65 : 25;
+    const formScore = summaryForm ? summaryForm.score * 45 : emailFormScore;
+    const hasCredit = wordCount > 0 && formScore > 0;
+    const grammarScore = hasCredit ? (wordCount >= 20 ? 84 : 58) : 0;
+    const contentScore = hasCredit ? (wordCount >= current.targetMin ? 86 : 54) : 0;
     const overall = Math.round((formScore + grammarScore + contentScore) / 3);
 
     setAiFeedback({
@@ -200,7 +202,7 @@ export default function PTECoreWritingPracticePage() {
       formScore,
       grammarScore,
       contentScore,
-      inRange,
+      summaryFeedback: summaryForm?.feedback,
       hasGreetingAndClosing
     });
   };
@@ -219,7 +221,7 @@ export default function PTECoreWritingPracticePage() {
       scoringFocus: 'Content, Form, Grammar, Vocabulary',
       skills: ['Reading', 'Writing'],
       mistakes: [
-        'Writing fewer than 25 words or more than 50 words results in zero Form score',
+        'Writing outside 25–50 words reduces your Form credit',
         'Missing the central theme or dwelling on isolated minor examples',
         'Incomplete sentence fragments or omitted ending punctuation',
         'Copying whole verbatim strings instead of paraphrasing naturally',
@@ -723,6 +725,7 @@ export default function PTECoreWritingPracticePage() {
                     <div className="font-black text-slate-800">{aiFeedback.grammarScore} / 90</div>
                   </div>
                 </div>
+                {aiFeedback.summaryFeedback && <p className="text-[11px] text-slate-600">{aiFeedback.summaryFeedback}</p>}
                 {activeTask === 'write-email' && !aiFeedback.hasGreetingAndClosing && (
                   <p className="text-[11px] text-amber-700 font-semibold">
                     Email Convention Tip: Ensure your draft opens with a clear greeting (e.g., &ldquo;Dear Ms. Carter,&rdquo;) and closes formally (&ldquo;Sincerely,&rdquo;).
@@ -982,7 +985,7 @@ export default function PTECoreWritingPracticePage() {
                   </p>
                   <ul className="space-y-2.5">
                     <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-[#00c5cd] shrink-0 mt-0.5" /> <span><strong className="text-slate-900">Content:</strong> Main ideas from the passage are accurately represented</span></li>
-                    <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-[#00c5cd] shrink-0 mt-0.5" /> <span><strong className="text-slate-900">Form:</strong> Response strictly respects the 25–50 word boundary</span></li>
+                    <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-[#00c5cd] shrink-0 mt-0.5" /> <span><strong className="text-slate-900">Form:</strong> Full credit for 25–50 words in one or more complete sentences</span></li>
                     <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-[#00c5cd] shrink-0 mt-0.5" /> <span><strong className="text-slate-900">Grammar:</strong> Proper complex/compound clause structure</span></li>
                     <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-[#00c5cd] shrink-0 mt-0.5" /> <span><strong className="text-slate-900">Vocabulary:</strong> Appropriate everyday and academic word selection</span></li>
                   </ul>

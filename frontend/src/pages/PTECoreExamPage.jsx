@@ -981,7 +981,7 @@ export default function PTECoreExamPage() {
                   <div className="space-y-1">
                     <h3 className="text-base font-bold text-[#00c5cd]">Summarize Written Text</h3>
                     <p className="text-xs text-slate-600 leading-relaxed font-normal">
-                      Read an academic or workplace passage and compose a single full sentence summary between 25 and 50 words within 10 minutes.
+                      Read a passage of up to 200 words and summarize it in 25–50 words using one or more complete sentences. You have 10 minutes.
                     </p>
                   </div>
                   <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">

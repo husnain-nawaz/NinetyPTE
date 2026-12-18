@@ -39,9 +39,11 @@ const FEEDBACK_SECTIONS = [
     accentColor: '#4ea5f5',
     Icon: Pencil,
     headline:
-      'Ensure every Summarize Written Text and Essay/Email response meets strict PTE word limits and sentence structure.',
+      'Check the word count and sentence structure for each writing task.',
     detail:
-      'Practice crafting a single grammatically complete sentence between 5 and 75 words for Summarize Written Text covering main claims and supporting ideas. For Write Essay (200-300 words) or Write Email (50-120 words), plan an introduction, two concise supporting paragraphs, and a clear conclusion while minimizing typing errors.',
+      'For Summarize Written Text, cover the main claim and essential supporting ideas in one complete sentence of 5–75 words. For Write Essay, use 200–300 words and organize your argument with an introduction, supporting paragraphs, and a conclusion.',
+    coreDetail:
+      'For Summarize Written Text, cover the main claim and essential supporting ideas in 25–50 words using one or more complete sentences. For Write Email, address each point in the prompt and include an appropriate greeting and closing.',
     closing:
       'Reserve 60 seconds at the end of each prompt to audit spelling, punctuation, and subject-verb agreement.',
   },
@@ -246,7 +248,7 @@ export default function PortalMockAiFeedbackPage({ syncCoreMode = false }) {
                 }`}
               >
                 <p>{current.headline}</p>
-                <p>{current.detail}</p>
+                <p>{isCoreMode && current.coreDetail ? current.coreDetail : current.detail}</p>
                 <p>{current.closing}</p>
                 {scoreVal >= 50 && (
                   <p>You are near your target score. Keep up the good efforts.</p>

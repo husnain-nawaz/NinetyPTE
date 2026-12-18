@@ -22,7 +22,7 @@ export const PREDICTION_FILES_CORE = [
     highlights: [
       'Read Aloud & Repeat Sentence: Everyday conversational and workplace instructions.',
       'Reading Fill in the Blanks: Practical collocation clusters.',
-      'Summarize Written Text (25–50 words): Concise one-sentence summary drills.',
+      'Summarize Written Text drills use 25–50 words and one or more complete sentences.',
     ],
   },
 ];

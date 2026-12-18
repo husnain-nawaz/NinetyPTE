@@ -1,3 +1,4 @@
+import { checkWrittenSummaryForm, getWrittenSummaryTraits } from '../../../backend/shared/writtenSummary.js';
 import {
   buildTaskQuestionList,
   resolvePracticeTask,
@@ -605,7 +606,7 @@ function buildSpeechTokensForItem(promptText, isAttempted, code) {
   return out;
 }
 
-function buildQuestionScoreResult(item, ans, diffBase, writingStyle) {
+function buildQuestionScoreResult(item, ans, diffBase, writingStyle, track) {
   const { taskMeta, question, skillGroup } = item;
   const code = taskMeta?.code || 'RA';
   const promptText = question?.contentSnippet || taskMeta?.promptText || '';
@@ -766,9 +767,15 @@ function buildQuestionScoreResult(item, ans, diffBase, writingStyle) {
     const wordCount = responseText ? responseText.split(/\s+/).length : 0;
 
     if (code === 'SWT') {
-      const validForm = wordCount >= 5 && wordCount <= 75;
-      const wScore = validForm ? Math.min(89, Math.max(55, diffBase + seed - 2)) : 0;
-      const rScore = validForm ? Math.max(48, wScore - 4) : 0;
+      const form = checkWrittenSummaryForm(responseText, track);
+      const validForm = form.score > 0;
+      const traits = getWrittenSummaryTraits(track);
+      const maxPoints = traits.reduce((total, trait) => total + trait.max, 0);
+      const formPointsLost = traits.find(trait => trait.key === 'form').max - form.score;
+      const baseWritingScore = Math.min(89, Math.max(55, diffBase + seed - 2));
+      const wScore = validForm ? Math.round(baseWritingScore * (1 - formPointsLost / maxPoints)) : 0;
+      const rScore = validForm ? Math.max(48, baseWritingScore - 4) : 0;
+      const traitScores = { content: track === 'core' ? 2 : 3, form: form.score, grammar: 2, vocabulary: 2 };
       return {
         id: question?.id || String(600000 + item.index),
         code,
@@ -781,21 +788,14 @@ function buildQuestionScoreResult(item, ans, diffBase, writingStyle) {
           { key: 'W', score: wScore, max: 90 },
           { key: 'R', score: rScore, max: 90 },
         ],
-        enablingRows: [
-          { label: 'Content', score: validForm ? 3 : 0, max: 4 },
-          { label: 'Form', score: validForm ? 1 : 0, max: 1 },
-          { label: 'Grammar', score: validForm ? 2 : 0, max: 2 },
-          { label: 'Vocabulary Range', score: validForm ? 2 : 0, max: 2 },
-        ],
+        enablingRows: traits.map(({ key, label, max }) => ({ label, max, score: validForm ? traitScores[key] : 0 })),
         modalVariant: 'writing-ai-score',
         writingMeta: {
           responseText,
           wordCount,
           timeSpent: '01:12',
           englishVariant,
-          suggestionsText: validForm
-            ? 'Form: Strong concise single-sentence summary within the required 5 - 75 word range.'
-            : 'Form: Your response has to be within the word limit of 5 - 75 words only. If this criterion is not met, you won’t get a score in rest of the enabling skills.',
+          suggestionsText: form.feedback,
         },
       };
     }
@@ -1142,10 +1142,11 @@ function defaultQuestionTimeSeconds(code, isAttempted, idx) {
  */
 export function buildMockAttemptScore(testItem, session, trackLabel, isCore = false) {
   const queue = buildMockExamQueue(testItem, isCore);
+  const track = isCore ? 'core' : 'academic';
   const diffBase = testItem.difficulty === 'Easy' ? 74 : testItem.difficulty === 'Difficult' ? 66 : 70;
   const questionResults = queue.map((item) => {
     const ans = session?.answersByIndex?.[item.index];
-    const raw = buildQuestionScoreResult(item, ans, diffBase, session?.writingStyle);
+    const raw = buildQuestionScoreResult(item, ans, diffBase, session?.writingStyle, track);
     const timeSpentSeconds =
       Number(ans?.timeSpentSeconds) > 0
         ? Number(ans.timeSpentSeconds)

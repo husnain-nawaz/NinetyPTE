@@ -37,13 +37,13 @@ import {
   saveAiEvaluation,
   savePrivateAiConfig,
 } from './aiEvaluation.model.js';
+import { getWrittenSummaryTraits } from '../../shared/writtenSummary.js';
 import {
   analyzeQuickDiagnosticWithGemini,
   analyzeWordPronunciationWithGemini,
   evaluateWithGemini,
   generateSpeakingSampleWithGemini,
   getGeminiProviderStatus,
-  getWrittenSummaryTraits,
 } from './providers/gemini.provider.js';
 import {
   evaluateObjectiveAttempt,

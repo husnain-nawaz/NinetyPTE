@@ -674,7 +674,7 @@ export const PRACTICE_TASKS_BY_KEY = {
     responseTimeLimitSeconds: 600,
     hideDownloadButton: true,
     instruction:
-      'Read the passage below and summarize it using one sentence. Type your response in the box at the bottom of the screen. You have 10 minutes to finish this task. Your response will be judged on the quality of your writing and on how well your response presents the key points in the passage.',
+      'Read the passage below and summarize it in one complete sentence of 5–75 words. You have 10 minutes. Your score reflects how well you capture the main points and the quality of your writing.',
     promptText:
       'Meaningful personal and professional growth often develops through constructive interpersonal relationships that combine empathy, clear feedback, and shared accountability over time.',
     seedRows: SUMMARIZE_WRITTEN_TEXT_SEED_ROWS,
@@ -684,7 +684,7 @@ export const PRACTICE_TASKS_BY_KEY = {
       continueItem: null,
       supportsPriorityFilter: true,
       instruction:
-        'Read the passage below. Summarize the passage in 25 to 50 words. You have 10 minutes to finish this task. Your response will be judged on the quality of your writing and on how well your response presents the key points in the passage.',
+        'Read the passage below and summarize it in 25–50 words using one or more complete sentences. You have 10 minutes. Your score reflects how well you capture the main points and the quality of your writing.',
       promptText:
         'Bringing indoor plants into classrooms and workplaces creates natural visual breaks, softens background acoustic reflections, and helps maintain comfortable room humidity during extended computer tasks.',
       seedRows: CORE_SUMMARIZE_WRITTEN_TEXT_SEED_ROWS,
