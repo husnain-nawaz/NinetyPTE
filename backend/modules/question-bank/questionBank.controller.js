@@ -11,7 +11,7 @@ import {
   upsertQuestionInBothTracks,
   upsertQuestionInTrack,
 } from './questionBank.model.js';
-import { supportsBothQuestionTracks } from './questionTracks.js';
+import { getRequiredQuestionTrack, supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from './dragDropBlanks.js';
 import {
@@ -177,8 +177,8 @@ export const streamTrackQuestionUpdates = asyncHandler(async (req, res) => {
 });
 
 export const saveTrackQuestion = asyncHandler(async (req, res) => {
-  const { track } = req.params;
-  if (!validateTrack(track)) {
+  const { track: requestedTrack } = req.params;
+  if (!validateTrack(requestedTrack)) {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
   const { skill, taskSlug, title, publishToBoth, imageUrl, videoUrl } = req.body || {};
@@ -188,6 +188,7 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
   }
+  const track = getRequiredQuestionTrack(skill, taskSlug) || requestedTrack;
   if (skill === 'reading' && taskSlug === REORDER_TASK) {
     if (typeof title !== 'string' || !title.trim()) return sendError(res, 'Question title is required.', 400);
     const paragraphs = req.body.modelAnswer?.reorderParagraphs;

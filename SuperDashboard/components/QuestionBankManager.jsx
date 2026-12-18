@@ -1,5 +1,5 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
-import { supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
+import { getRequiredQuestionTrack, supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
 import { dropdownQuestionError, passageBlankIds, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import { dragDropQuestionError, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import {
@@ -247,7 +247,9 @@ function VisualAttachment({
 export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataChanged, canDelete }) {
   const taskMeta = useMemo(() => findPracticeTaskMeta(skill, taskSlug), [skill, taskSlug]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const track = searchParams.get('track') === 'core' ? 'core' : 'academic';
+  const requiredTrack = getRequiredQuestionTrack(skill, taskSlug);
+  const requestedTrack = searchParams.get('track');
+  const track = Object.hasOwn(TRACK_LABELS, requestedTrack) ? requestedTrack : requiredTrack || 'academic';
   const questionCodeFilter = searchParams.get('questionCode') || '';
   const requestedEdit = searchParams.get('editQuestion');
   const allTasks = searchParams.get('questionScope') === 'all';
@@ -303,7 +305,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     return next;
   });
   const mediaBusy = uploadingMedia || generatingVoice;
-  const saveTrack = form.track || track;
+  const saveTrack = requiredTrack || form.track || track;
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
   const isDescribeImage = skill === 'speaking' && taskSlug === 'describe-image';
   const isWriteEssay = isWriteEssayTask(skill, taskSlug);
@@ -719,8 +721,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         predictionMonth: form.predictionMonth.trim() || null,
       });
 
+      const savedTrack = saved.track || saveTrack;
       setStatusMessage(
-        `Saved "${saved.title}" (${saved.questionCode}) to ${publishToBoth ? 'PTE Academic and PTE Core' : TRACK_LABELS[saveTrack]}.`
+        `Saved "${saved.title}" (${saved.questionCode}) to ${publishToBoth ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack]}.`
       );
       if (form.id || form.questionCode) {
         notify.updated(`Updated question "${saved.title}" (${saved.questionCode}).`, { recordAdmin: true, section: 'Question Bank' });
@@ -728,16 +731,14 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         notify.created(`Created question "${saved.title}" (${saved.questionCode}).`, { recordAdmin: true, section: 'Question Bank' });
       }
       closeEditor();
-      if (!form.questionCode) {
-        setFilters(EMPTY_FILTERS);
-        if (questionCodeFilter || saveTrack !== track) {
-          setSearchParams((previous) => {
-            const next = new URLSearchParams(previous);
-            next.delete('questionCode');
-            next.set('track', saveTrack);
-            return next;
-          });
-        }
+      if (!form.questionCode) setFilters(EMPTY_FILTERS);
+      if (savedTrack !== track || (!form.questionCode && questionCodeFilter)) {
+        setSearchParams((previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete('questionCode');
+          next.set('track', savedTrack);
+          return next;
+        });
       }
       savedQuestions.refresh(form.questionCode ? undefined : 1);
       onDataChanged?.();
@@ -915,7 +916,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             </h1>
           </div>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            Sample questions added here sync straight into PTEDashboard for {track === 'core' ? 'PTE Core' : 'PTE Academic'}.
+            Questions added here appear in the {TRACK_LABELS[requiredTrack || track]} student dashboard.
           </p>
         </div>
 
