@@ -174,7 +174,7 @@ export default function QuestionBankSidebarDrawer({
       <div
         id={drawerId}
         role="dialog"
-        aria-modal="true"
+        aria-modal={isOpen || undefined}
         aria-label={`${taskMeta.title} question bank`}
         className={`relative flex h-full w-full flex-col bg-white shadow-2xl transition-transform duration-300 ease-out motion-reduce:transition-none lg:w-[70%] ${
           isOpen ? 'translate-x-0 starting:translate-x-[calc(100%_+_4rem)]' : 'translate-x-[calc(100%_+_4rem)]'
