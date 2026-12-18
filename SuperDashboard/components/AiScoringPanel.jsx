@@ -6,6 +6,7 @@ import {
   runAiScoringSampleTest,
   saveAiScoringSettings,
 } from '../services/superAdminApi';
+import useSuccessNotice from './useSuccessNotice';
 
 /**
  * Super Admin panel displaying Gemini Free Tier status, live free-user daily limits,
@@ -23,7 +24,7 @@ export default function AiScoringPanel({ darkMode }) {
   );
   const [testResult, setTestResult] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useSuccessNotice();
   const [error, setError] = useState('');
 
   const loadStatus = useCallback(async () => {
@@ -108,7 +109,7 @@ export default function AiScoringPanel({ darkMode }) {
       </div>
 
       {notice && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-500">
+        <div role="status" className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-500">
           {notice}
         </div>
       )}

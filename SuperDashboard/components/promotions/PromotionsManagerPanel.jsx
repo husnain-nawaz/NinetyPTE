@@ -28,6 +28,7 @@ import {
 } from '../../../backend/shared/announcementBarStyles.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
+import useSuccessNotice from '../useSuccessNotice';
 import PromoEditorView from './PromoEditorView';
 import AnnouncementBarEditor from './AnnouncementBarEditor';
 
@@ -67,7 +68,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
   const [filterCountry, setFilterCountry] = useState('all');
   const [previewPromoId, setPreviewPromoId] = useState(null);
   const [pendingDeletePromo, setPendingDeletePromo] = useState(null);
-  const [statusMessage, setStatusMessage] = useState('');
+  const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
   const previewingPromo = promotions.find((promo) => promo.id === previewPromoId);
 

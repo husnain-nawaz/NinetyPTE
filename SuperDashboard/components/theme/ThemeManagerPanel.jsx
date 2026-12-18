@@ -23,6 +23,7 @@ import {
 } from '../../../frontend/src/theme';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
+import useSuccessNotice from '../useSuccessNotice';
 import ThemeTemplateCard from './ThemeTemplateCard';
 
 const LIGHT_TOKEN_FIELDS = [
@@ -101,7 +102,7 @@ export default function ThemeManagerPanel({ darkMode }) {
   const [draftDescription, setDraftDescription] = useState('Custom brand light & dark theme');
   const [draftTokens, setDraftTokens] = useState(() => ({ ...activeTheme.tokens }));
   const [pendingDeleteTheme, setPendingDeleteTheme] = useState(null);
-  const [statusMessage, setStatusMessage] = useState('');
+  const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => () => setPreviewTheme(null), [setPreviewTheme]);

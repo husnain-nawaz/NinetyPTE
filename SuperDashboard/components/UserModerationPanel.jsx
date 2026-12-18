@@ -3,6 +3,7 @@ import { Flag, ShieldAlert, Trash2 } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { fetchUserModeration, saveUserModeration } from '../services/superAdminApi';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
+import useSuccessNotice from './useSuccessNotice';
 
 const PORTALS = [['student', 'Student Portal'], ['dashboard', 'Staff dashboard']];
 const ACTION_LABELS = {
@@ -54,7 +55,7 @@ export default function UserModerationPanel({ account, onUpdated }) {
   const [confirmation, setConfirmation] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useSuccessNotice();
   const [error, setError] = useState(null);
   const [revision, setRevision] = useState(0);
   const disabled = busy || loadingHistory || error?.reload;

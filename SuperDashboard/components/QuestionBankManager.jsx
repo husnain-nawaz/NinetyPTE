@@ -66,6 +66,7 @@ import { notify } from '../../frontend/src/notifications';
 import FileManagerPicker from '../plugins/file-manager/FileManagerPicker';
 import SavedQuestionsTable from './question-bank/SavedQuestionsTable';
 import useSavedQuestions from './question-bank/useSavedQuestions';
+import useSuccessNotice from './useSuccessNotice';
 import {
   deleteTrackQuestion,
   fetchTrackQuestions,
@@ -267,7 +268,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [mediaPicker, setMediaPicker] = useState(null);
   const [generatingVoice, setGeneratingVoice] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('');
+  const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
   const [deletingItem, setDeletingItem] = useState(false);
@@ -963,7 +964,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       </div>
 
       {statusMessage && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-500">
+        <div role="status" className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-500">
           {statusMessage}
         </div>
       )}
