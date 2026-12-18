@@ -41,6 +41,7 @@ import {
 } from './mcqOptions.js';
 import { REORDER_TASK, reorderQuestionError } from './reorderParagraphs.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
+import { getEssayTitleFromQuestion, isWriteEssayTask } from './essayQuestion.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from './essaySamples.js';
 import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
 import { extractAcceptedShortAnswers } from '../ai-evaluation/scorers/speechWordAnalyzer.js';
@@ -125,7 +126,7 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
   if (
     (search !== undefined && typeof search !== 'string') ||
     (difficulty !== undefined && !['easy', 'medium', 'hard'].includes(difficulty)) ||
-    (status !== undefined && !['active', 'inactive'].includes(status)) ||
+    (status !== undefined && !['active', 'inactive', 'draft'].includes(status)) ||
     (prediction !== undefined && !['prediction', 'standard'].includes(prediction))
   ) {
     return sendError(res, 'Choose valid question filters.', 400);
@@ -176,25 +177,82 @@ export const streamTrackQuestionUpdates = asyncHandler(async (req, res) => {
   await streamQuestionBankUpdates(scope, res);
 });
 
+async function persistQuestion(res, track, question) {
+  await ensureQuestionBankTables();
+  const { changes, ...saved } = await withQuestionMediaAssets(question, () => question.publishToBoth === true
+    ? upsertQuestionInBothTracks(track, question)
+    : upsertQuestionInTrack(track, question));
+  await publishQuestionBankUpdates(changes);
+  return sendSuccess(res, saved, saved.isActive ? 'Question published' : 'Draft saved', 201);
+}
+
+function hasQuestionText(value) {
+  return typeof value === 'string' && Boolean(value.trim());
+}
+
 export const saveTrackQuestion = asyncHandler(async (req, res) => {
   const { track: requestedTrack } = req.params;
   if (!validateTrack(requestedTrack)) {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
-  const { skill, taskSlug, title, publishToBoth, imageUrl, videoUrl } = req.body || {};
-  if (!skill || !taskSlug || !title) {
-    return sendError(res, 'skill, taskSlug, and title are required.', 400);
+  const { skill, taskSlug, title, isActive, publishToBoth, imageUrl, videoUrl, modelAnswer } = req.body || {};
+  if (!['speaking', 'writing', 'reading', 'listening'].includes(skill) ||
+      typeof taskSlug !== 'string' || !/^[a-z0-9-]{1,80}$/.test(taskSlug)) {
+    return sendError(res, 'Choose a valid question task.', 400);
+  }
+  if (isActive !== undefined && typeof isActive !== 'boolean') {
+    return sendError(res, 'Choose whether to save a draft or publish the question.', 400);
+  }
+  if (title != null && (typeof title !== 'string' || Array.from(title.trim()).length > 255)) {
+    return sendError(res, 'Enter a title of up to 255 characters.', 400);
+  }
+  if (modelAnswer != null && (typeof modelAnswer !== 'object' || Array.isArray(modelAnswer))) {
+    return sendError(res, 'The question answer must be an object.', 400);
   }
   if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
     return sendError(res, 'This task is only available in one PTE track.', 400);
   }
   const track = getRequiredQuestionTrack(skill, taskSlug) || requestedTrack;
+  const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
+  if (supportsOptionalVisuals && hasQuestionText(imageUrl) && hasQuestionText(videoUrl)) {
+    return sendError(res, 'Choose one visual attachment, either an image or a video.', 400);
+  }
+  if (videoUrl != null && videoUrl !== '' &&
+      (!supportsOptionalVisuals || !isQuestionVideoUrl(videoUrl))) {
+    return sendError(res, 'Choose a library video or a direct HTTPS video URL for a supported question type.', 400);
+  }
+  req.body.title = title?.trim() || '';
+  req.body.isActive = isActive === true;
+  if (!req.body.isActive) return persistQuestion(res, track, req.body);
+
+  const document = normalizePassageDocument(req.body.promptDocument);
+  const prompt = document ? passagePlainText(document) : req.body.promptText;
+  const hasPrompt = hasQuestionText(prompt);
+  const hasTranscript = hasQuestionText(req.body.transcriptText);
+  const isEssay = isWriteEssayTask(skill, taskSlug);
+  if (isEssay && hasPrompt && !req.body.title) req.body.title = getEssayTitleFromQuestion(prompt);
+  if (!req.body.title) return sendError(res, isEssay ? 'Enter the essay question students will answer.' : 'Question title is required.', 400);
+  if ((skill === 'writing' || (skill === 'reading' && taskSlug !== REORDER_TASK)) && !hasPrompt) {
+    return sendError(res, 'Enter the passage or prompt students will read.', 400);
+  }
+  if (skill === 'speaking' && taskSlug === 'describe-image' && !hasQuestionText(imageUrl)) {
+    return sendError(res, 'Attach an image for Describe Image.', 400);
+  }
+  if ((skill === 'listening' || (skill === 'speaking' && !['read-aloud', 'describe-image'].includes(taskSlug))) &&
+      !hasQuestionText(req.body.audioUrl)) {
+    return sendError(res, 'Attach the question audio before publishing.', 400);
+  }
+  if (['read-aloud', 'repeat-sentence', 'summarize-group-discussion', 'summarize-spoken-text'].includes(taskSlug) &&
+      !hasPrompt && !hasTranscript) {
+    return sendError(res, 'Enter the passage or transcript needed to score the question.', 400);
+  }
   if (skill === 'reading' && taskSlug === REORDER_TASK) {
-    if (typeof title !== 'string' || !title.trim()) return sendError(res, 'Question title is required.', 400);
+    if (typeof modelAnswer?.reorderAnswerDraft === 'string') {
+      return sendError(res, 'Enter the complete correct paragraph order.', 400);
+    }
     const paragraphs = req.body.modelAnswer?.reorderParagraphs;
     const issue = reorderQuestionError(paragraphs);
     if (issue) return sendError(res, issue, 400);
-    req.body.title = title.trim();
     req.body.promptText = null;
     req.body.promptDocument = null;
     req.body.transcriptText = null;
@@ -213,7 +271,6 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
       const { audioUrl, modelAnswer, promptText, transcriptText } = req.body;
       const stem = listeningChoiceWithStem ? getListeningChoiceStem(modelAnswer, promptText) : '';
       if (listeningChoiceWithStem && !stem) return sendError(res, 'Enter the question shown above the answer options.', 400);
-      if (typeof audioUrl !== 'string' || !audioUrl.trim()) return sendError(res, 'Attach the question audio.', 400);
       const transcriptDoc = normalizePassageDocument(modelAnswer?.transcriptDocument);
       if (modelAnswer?.transcriptDocument != null && !transcriptDoc) {
         return sendError(res, 'Invalid audio transcript formatting.', 400);
@@ -229,7 +286,7 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
         mcqOptions: modelAnswer.mcqOptions,
         ...(resolvedTranscript && transcriptDoc && { transcriptDocument: transcriptDoc }),
       };
-    } else if (isReadingChoice(skill, taskSlug) && Object.hasOwn(req.body.modelAnswer, 'stem')) {
+    } else if (isReadingChoice(skill, taskSlug)) {
       const { stem } = req.body.modelAnswer;
       if (typeof stem !== 'string' || !stem.trim()) {
         return sendError(res, 'Enter the question students will answer below the passage.', 400);
@@ -266,9 +323,6 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     const typed = readTypedBlanksQuestion(passage, req.body.modelAnswer);
     const issue = typedBlanksQuestionError(typed);
     if (issue) return sendError(res, issue, 400);
-    if (typeof req.body.audioUrl !== 'string' || !req.body.audioUrl.trim()) {
-      return sendError(res, 'Attach the question audio.', 400);
-    }
     const voiceAgent = req.body.modelAnswer?.voiceAgent;
     req.body.audioUrl = req.body.audioUrl.trim();
     req.body.promptText = typed.text;
@@ -289,9 +343,6 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     const hiw = readHighlightIncorrectQuestion(passage, req.body.modelAnswer);
     const issue = highlightIncorrectQuestionError(hiw);
     if (issue) return sendError(res, issue, 400);
-    if (typeof req.body.audioUrl !== 'string' || !req.body.audioUrl.trim()) {
-      return sendError(res, 'Attach the question audio.', 400);
-    }
     const voiceAgent = req.body.modelAnswer?.voiceAgent;
     req.body.audioUrl = req.body.audioUrl.trim();
     req.body.promptText = hiw.text;
@@ -315,9 +366,6 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     });
     const issue = writeFromDictationQuestionError(wfd);
     if (issue) return sendError(res, issue, 400);
-    if (typeof req.body.audioUrl !== 'string' || !req.body.audioUrl.trim()) {
-      return sendError(res, 'Attach the question audio.', 400);
-    }
     const voiceAgent = req.body.modelAnswer?.voiceAgent;
     req.body.audioUrl = req.body.audioUrl.trim();
     req.body.promptText = wfd.sentence;
@@ -329,7 +377,7 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     };
   }
   const samples = req.body.modelAnswer?.sampleResponses;
-  if (skill === 'writing' && taskSlug === 'write-essay' && samples !== undefined) {
+  if (isEssay && samples !== undefined) {
     if (!Array.isArray(samples) || samples.length > MAX_ESSAY_SAMPLES || samples.some((sample) => typeof sample !== 'string')) {
       return sendError(res, `Provide up to ${MAX_ESSAY_SAMPLES} sample essays as text.`, 400);
     }
@@ -337,15 +385,10 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   }
   if (skill === 'speaking' && taskSlug === 'respond-to-a-situation') {
     if (imageUrl || videoUrl) return sendError(res, 'This task accepts situation text and audio only.', 400);
-    if (!String(req.body.promptText || '').trim() || !String(req.body.audioUrl || '').trim()) {
-      return sendError(res, 'Provide the situation text and its audio.', 400);
-    }
+    if (!hasPrompt) return sendError(res, 'Provide the situation text.', 400);
   }
   if (skill === 'speaking' && taskSlug === 'answer-short-question') {
     if (imageUrl || videoUrl) return sendError(res, 'Answer Short Question accepts audio and short answers only.', 400);
-    if (!String(req.body.audioUrl || '').trim()) {
-      return sendError(res, 'Provide question audio for Answer Short Question.', 400);
-    }
     const acceptedAnswers = extractAcceptedShortAnswers(req.body.modelAnswer || {});
     if (!acceptedAnswers.length) {
       return sendError(res, 'Provide at least one accepted short answer.', 400);
@@ -361,20 +404,7 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
       },
     };
   }
-  const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
-  if (supportsOptionalVisuals && String(imageUrl || '').trim() && String(videoUrl || '').trim()) {
-    return sendError(res, 'Choose one visual attachment, either an image or a video.', 400);
-  }
-  if (videoUrl != null && videoUrl !== '' &&
-      (!supportsOptionalVisuals || !isQuestionVideoUrl(videoUrl))) {
-    return sendError(res, 'Choose a library video or a direct HTTPS video URL for a supported question type.', 400);
-  }
-  await ensureQuestionBankTables();
-  const { changes, ...saved } = await withQuestionMediaAssets(req.body, () => publishToBoth === true
-    ? upsertQuestionInBothTracks(track, req.body)
-    : upsertQuestionInTrack(track, req.body));
-  await publishQuestionBankUpdates(changes);
-  return sendSuccess(res, saved, publishToBoth === true ? 'Saved question to both tracks' : 'Saved question to dedicated track database', 201);
+  return persistQuestion(res, track, req.body);
 });
 
 export const removeTrackQuestion = asyncHandler(async (req, res) => {

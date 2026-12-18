@@ -89,7 +89,13 @@ const AI_VOICE_AGENTS = [
 
 const DEFAULT_MCQ = MCQ_OPTION_IDS.slice(0, 4).map(id => ({ id, label: '', correct: false }));
 
-function createReorderDraft(modelAnswer) {
+function createReorderDraft(modelAnswer, isDraft = false) {
+  const draft = modelAnswer?.reorderParagraphs;
+  if (isDraft && Array.isArray(draft) && draft.length >= MIN_REORDER_PARAGRAPHS &&
+      draft.length <= REORDER_PARAGRAPH_IDS.length && draft.every((paragraph) =>
+        typeof paragraph?.id === 'string' && typeof paragraph.text === 'string' && Number.isInteger(paragraph.correctOrder))) {
+    return draft;
+  }
   const saved = getReorderParagraphs(modelAnswer);
   const correctIds = getCorrectParagraphIds(saved);
   const paragraphs = saved.map(({ id, text }) => ({ id, text, correctOrder: correctIds.indexOf(id) + 1 }));
@@ -132,7 +138,7 @@ function createEmptyFormState() {
     track: null,
     tracks: [],
     publishToBoth: false,
-    isActive: true,
+    isActive: false,
     title: '',
     difficulty: '',
     isPrediction: true,
@@ -256,6 +262,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const savedQuestionsRef = useRef(null);
   const lastFocusedQuestion = useRef(null);
   const editorRef = useRef(null);
+  const errorRef = useRef(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const savedQuestions = useSavedQuestions({
@@ -406,6 +413,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     if (editorOpen) editorRef.current?.focus();
   }, [editorOpen, passageEditorRevision]);
 
+  useEffect(() => {
+    if (editorOpen && errorMessage) errorRef.current?.focus();
+  }, [editorOpen, errorMessage]);
+
   const setVisualUrl = (purpose, url, mediaAssetId = null) => {
     const { field } = VISUAL_ATTACHMENTS[purpose];
     const hasValue = Boolean(String(url || '').trim());
@@ -495,13 +506,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     }
   };
 
-  const buildModelAnswerPayload = () => {
+  const buildModelAnswerPayload = (publish) => {
     const mode = taskMeta.editorMode;
     const voiceMeta = usesVoiceAgentAudio && form.voiceAgent ? { voiceAgent: form.voiceAgent } : {};
     if (isChoiceTask) {
       return {
         ...voiceMeta,
-        mcqOptions: filledOptions,
+        mcqOptions: publish ? filledOptions : form.mcqOptions,
         ...(hasChoiceStem && { stem: form.mcqStem.trim() }),
         ...(hasRichAudioTranscript && form.transcriptText.trim() && form.transcriptDocument && {
           transcriptDocument: form.transcriptDocument,
@@ -509,7 +520,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         ...(!listeningMultipleChoice && !isStemlessChoice && { sampleAnswer: form.sampleAnswer || undefined }),
       };
     }
-    if (isReorder) return { reorderParagraphs: form.reorderParagraphs };
+    if (isReorder) return {
+      reorderParagraphs: form.reorderParagraphs,
+      ...(!publish && form.reorderAnswerDraft !== null && { reorderAnswerDraft: form.reorderAnswerDraft }),
+    };
     if (isDropdown) return { dropdownBlanks, answers: dropdownBlanks.map(blank => blank.answer) };
     if (isTypedBlanks) {
       return { ...voiceMeta, answers: typedBlankAnswers, typedBlanksAnswers: typedBlankAnswers };
@@ -561,115 +575,73 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     return null;
   };
 
-  const handleSave = async (e) => {
-    e.preventDefault();
+  const getPublishIssue = ({ promptText, spokenScript, questionVideoUrl }) => {
+    if (isWriteEssay ? !promptText : !form.title.trim()) {
+      return isWriteEssay ? 'Enter the essay question students will answer.' : 'Question title is required.';
+    }
+    if (taskMeta.supportsImage && !form.imageUrl.trim()) {
+      return 'Please upload or provide an image for Describe Image.';
+    }
+    if (isSituation && !form.promptText.trim()) {
+      return 'Enter the situation students will read.';
+    }
+    if (form.imageUrl.trim() && questionVideoUrl) {
+      return 'Choose one visual attachment, either an image or a video.';
+    }
+    if (taskMeta.supportsAudio) {
+      if (!usesVoiceAgentAudio && !form.audioUrl.trim()) {
+        return listeningMultipleChoice ? 'Attach the question audio.' : 'Please upload an audio file or switch to AI Voice Agent from Text.';
+      }
+      if (usesVoiceAgentAudio && !spokenScript) {
+        return 'Please enter spoken script/transcript text for the Voice Agent audio.';
+      }
+    }
+    if (isShortAnswer && !parsedShortAnswers.length) {
+      return 'Please enter at least one accepted short answer (e.g. Fork, Table fork).';
+    }
+    if (!isReorder && !taskMeta.supportsImage && !taskMeta.supportsAudio && !promptText) {
+      return 'Please enter the question passage or prompt text before publishing.';
+    }
+    if (isChoiceTask) {
+      if (hasChoiceStem && !form.mcqStem.trim()) {
+        return 'Enter the question shown above the answer options.';
+      }
+      if (form.mcqOptions.some((option) => option.correct && !option.label.trim())) {
+        return 'Enter text for each option marked as correct.';
+      }
+      return mcqOptionsError(filledOptions, singleChoice, {
+        requireLetterIds: hasRichAudioTranscript,
+      });
+    }
+    if (isReorder) return invalidReorderAnswer ? reorderAnswerHint : reorderQuestionError(form.reorderParagraphs);
+    if (isDropdown) return dropdownQuestionError(form.promptText, dropdownBlanks);
+    if (isDragDrop) return dragDropQuestionError({ text: promptText, answers: dragDropAnswers });
+    if (isTypedBlanks) return typedBlanksQuestionError({ text: promptText, answers: typedBlankAnswers });
+    if (isHighlightIncorrect) {
+      return highlightIncorrectQuestionError({
+        text: promptText,
+        targets: form.hiwTargets,
+        incorrect: form.hiwTargets.map((t) => t.wrong),
+      });
+    }
+    return isWfd ? writeFromDictationQuestionError({ sentence: form.transcriptText }) : '';
+  };
+
+  const handleSave = async (publish) => {
     if (saving || mediaBusy) return;
     setErrorMessage('');
     setStatusMessage('');
 
     const promptText = isReorder ? '' : form.promptText.trim();
-    if (isWriteEssay ? !promptText : !form.title.trim()) {
-      setErrorMessage(isWriteEssay ? 'Enter the essay question students will answer.' : 'Question title is required.');
-      return;
-    }
-
-    if (taskMeta.supportsImage && !form.imageUrl.trim()) {
-      setErrorMessage('Please upload or provide an image for Describe Image.');
-      return;
-    }
-
     const spokenScript = audioScript.trim();
-    if (isSituation && !form.promptText.trim()) {
-      setErrorMessage('Enter the situation students will read.');
-      return;
-    }
     const questionVideoUrl = supportsOptionalVisuals ? form.videoUrl.trim() : '';
-    if (form.imageUrl.trim() && questionVideoUrl) {
-      setErrorMessage('Choose one visual attachment, either an image or a video.');
-      return;
-    }
-    if (taskMeta.supportsAudio) {
-      if (!usesVoiceAgentAudio && !form.audioUrl.trim()) {
-        setErrorMessage(listeningMultipleChoice ? 'Attach the question audio.' : 'Please upload an audio file or switch to AI Voice Agent from Text.');
-        return;
-      }
-      if (usesVoiceAgentAudio && !spokenScript) {
-        setErrorMessage('Please enter spoken script/transcript text for the Voice Agent audio.');
-        return;
-      }
-    }
-
-    if (isShortAnswer && !parsedShortAnswers.length) {
-      setErrorMessage('Please enter at least one accepted short answer (e.g. Fork, Table fork).');
-      return;
-    }
-
-    if (!isWriteEssay && !isReorder && !taskMeta.supportsImage && !taskMeta.supportsAudio && !spokenScript) {
-      setErrorMessage('Please enter the question passage or prompt text before submitting.');
-      return;
-    }
-
-    if (isChoiceTask) {
-      if (hasChoiceStem && !form.mcqStem.trim()) {
-        setErrorMessage('Enter the question shown above the answer options.');
-        return;
-      }
-      const issue = mcqOptionsError(filledOptions, singleChoice, {
-        requireLetterIds: hasRichAudioTranscript,
-      });
+    if (publish) {
+      const issue = getPublishIssue({ promptText, spokenScript, questionVideoUrl });
       if (issue) {
         setErrorMessage(issue);
         return;
       }
-    }
-
-    if (isReorder) {
-      const issue = invalidReorderAnswer ? reorderAnswerHint : reorderQuestionError(form.reorderParagraphs);
-      if (issue) {
-        setErrorMessage(issue);
-        return;
-      }
-    }
-
-    if (isDropdown) {
-      const issue = dropdownQuestionError(form.promptText, dropdownBlanks);
-      if (issue) {
-        setErrorMessage(issue);
-        return;
-      }
-    }
-    if (isDragDrop) {
-      const issue = dragDropQuestionError({ text: promptText, answers: dragDropAnswers });
-      if (issue) {
-        setErrorMessage(issue);
-        return;
-      }
-    }
-    if (isTypedBlanks) {
-      const issue = typedBlanksQuestionError({ text: promptText, answers: typedBlankAnswers });
-      if (issue) {
-        setErrorMessage(issue);
-        return;
-      }
-    }
-
-    if (isHighlightIncorrect) {
-      const issue = highlightIncorrectQuestionError({
-        text: promptText,
-        targets: form.hiwTargets,
-        incorrect: form.hiwTargets.map((t) => t.wrong),
-      });
-      if (issue) {
-        setErrorMessage(issue);
-        return;
-      }
-    }
-    if (isWfd) {
-      const issue = writeFromDictationQuestionError({ sentence: form.transcriptText });
-      if (issue) {
-        setErrorMessage(issue);
-        return;
-      }
+      if (!editorRef.current?.reportValidity()) return;
     }
 
     setSaving(true);
@@ -677,8 +649,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       let resolvedAudioUrl = form.audioUrl.trim();
       let resolvedMediaAssetId = form.mediaAssetId || null;
 
-      // Auto-synthesize the Voice Agent MP3 when Super Admin selected AI Agent from Text and saved directly.
-      if (usesVoiceAgentAudio && !resolvedAudioUrl && spokenScript) {
+      if (publish && usesVoiceAgentAudio && !resolvedAudioUrl && spokenScript) {
         const created = await handleGenerateAgentAudio();
         if (!created?.fileUrl) return;
         resolvedAudioUrl = created.fileUrl;
@@ -686,9 +657,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       }
 
       let questionCode = form.questionCode || form.pendingQuestionCode;
-      if (publishToBoth && !questionCode) {
+      if (!questionCode) {
         const bytes = crypto.getRandomValues(new Uint8Array(16));
-        questionCode = `BOTH-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+        const prefix = publishToBoth ? 'BOTH' : `${saveTrack.toUpperCase().slice(0, 4)}-${taskSlug.toUpperCase().slice(0, 8)}`;
+        questionCode = `${prefix}-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
         setForm((prev) => ({ ...prev, pendingQuestionCode: questionCode }));
       }
 
@@ -697,15 +669,15 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         publishToBoth,
         skill,
         taskSlug,
-        title: form.title.trim() || getEssayTitleFromQuestion(promptText),
+        title: form.title.trim() || (isWriteEssay ? getEssayTitleFromQuestion(promptText) : ''),
         promptText: hasRichAudioTranscript ? null : isWfd ? (form.transcriptText.trim() || null) : promptText ? (isWriteEssay ? promptText : form.promptText) : null,
         promptDocument: hasRichAudioTranscript || isWfd ? null : promptText ? form.promptDocument : null,
         transcriptText: isSituation
           ? form.promptText
           : (form.transcriptText.trim() ||
-              (isTypedBlanks
+              (publish && isTypedBlanks
                 ? buildTypedBlanksTranscript(form.promptText, typedBlankAnswers)
-                : isHighlightIncorrect
+                : publish && isHighlightIncorrect
                   ? buildHiwSpokenTranscript(hiwTokens, form.hiwTargets)
                   : '') ||
               null),
@@ -714,22 +686,20 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         imageUrl: isSituation || isShortAnswer ? null : form.imageUrl.trim() || null,
         ...(isDescribeImage && { imageType: form.imageType || null }),
         videoUrl: isShortAnswer ? null : questionVideoUrl || null,
-        modelAnswer: buildModelAnswerPayload(),
+        modelAnswer: buildModelAnswerPayload(publish),
         difficulty: form.difficulty || null,
         isPrediction: form.isPrediction,
-        isActive: form.isActive,
+        isActive: publish,
         predictionMonth: form.predictionMonth.trim() || null,
       });
 
       const savedTrack = saved.track || saveTrack;
-      setStatusMessage(
-        `Saved "${saved.title}" (${saved.questionCode}) to ${publishToBoth ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack]}.`
-      );
-      if (form.id || form.questionCode) {
-        notify.updated(`Updated question "${saved.title}" (${saved.questionCode}).`, { recordAdmin: true, section: 'Question Bank' });
-      } else {
-        notify.created(`Created question "${saved.title}" (${saved.questionCode}).`, { recordAdmin: true, section: 'Question Bank' });
-      }
+      const destination = publishToBoth ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack];
+      const name = saved.title || 'Untitled draft';
+      const confirmation = `${publish ? 'Published' : 'Saved draft'} "${name}" (${saved.questionCode}) to ${destination}.`;
+      setStatusMessage(confirmation);
+      const notifySave = form.questionCode ? notify.updated : notify.created;
+      notifySave(confirmation, { recordAdmin: true, section: 'Question Bank' });
       closeEditor();
       if (!form.questionCode) setFilters(EMPTY_FILTERS);
       if (savedTrack !== track || (!form.questionCode && questionCodeFilter)) {
@@ -744,7 +714,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       onDataChanged?.();
     } catch (err) {
       const message = err.message || 'Unable to save question.';
-      setErrorMessage(publishToBoth ? `${message} Retry this draft to finish saving it to both tracks.` : message);
+      setErrorMessage(publishToBoth ? `${message} Retry to finish saving it to both tracks.` : message);
       notify.error(message);
     } finally {
       setSaving(false);
@@ -757,6 +727,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setStatusMessage('');
     setPassageEditorRevision((revision) => revision + 1);
     const ma = item.modelAnswer || {};
+    const isDraft = item.isActive === false;
     const dropdown = isDropdown ? readDropdownQuestion(item.promptText || '', ma) : null;
     const dragDrop = isDragDrop ? readDragDropQuestion(item.promptText || '', ma) : null;
     const typedBlanks = isTypedBlanks ? readTypedBlanksQuestion(item.promptText || '', ma) : null;
@@ -807,7 +778,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         ? ma.mcqOptions.map((o) => ({ ...o }))
         : DEFAULT_MCQ.map((o) => ({ ...o })),
       mcqStem: listeningChoiceWithStem ? getListeningChoiceStem(ma, item.promptText) : typeof ma.stem === 'string' ? ma.stem : '',
-      reorderParagraphs: createReorderDraft(ma),
+      reorderParagraphs: createReorderDraft(ma, isDraft),
+      reorderAnswerDraft: isDraft && typeof ma.reorderAnswerDraft === 'string' ? ma.reorderAnswerDraft : null,
       blanksAnswersCsv: (dragDrop || typedBlanks) && blankMarkerIds.length === answersList.length ? '' : answersList.join(', '),
       blanksChoicesCsv: extrasList.join(', '),
       hiwTargets: hiwParsed ? hiwParsed.targets : [],
@@ -875,7 +847,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setErrorMessage('');
     const targetTrack = deleteConfirmTarget.track || track;
     const targetId = deleteConfirmTarget.id ?? deleteConfirmTarget.questionCode;
-    const deletedTitle = deleteConfirmTarget.title;
+    const deletedTitle = deleteConfirmTarget.title || 'Untitled draft';
     const deletedCode = deleteConfirmTarget.questionCode;
     try {
       await deleteTrackQuestion(targetTrack, targetId);
@@ -916,7 +888,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             </h1>
           </div>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            Questions added here appear in the {TRACK_LABELS[requiredTrack || track]} student dashboard.
+            Published questions appear in the {TRACK_LABELS[requiredTrack || track]} student dashboard.
           </p>
         </div>
 
@@ -970,13 +942,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         </div>
       )}
       {errorMessage && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-400">
+        <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-400">
           {errorMessage}
         </div>
       )}
 
       {/* Add / Edit Question Form */}
-      {editorOpen && <form id="question-editor" ref={editorRef} tabIndex={-1} aria-labelledby="question-editor-heading" onSubmit={handleSave} className={`${cardClass} space-y-4`}>
+      {editorOpen && <form id="question-editor" ref={editorRef} tabIndex={-1} aria-labelledby="question-editor-heading" onSubmit={(event) => event.preventDefault()} className={`${cardClass} space-y-4`}>
         <div className="flex items-center justify-between">
           <h2 id="question-editor-heading" className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             {form.questionCode ? `Edit Question (${form.questionCode})` : 'Add New Sample Question'}
@@ -1036,7 +1008,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
               placeholder={isWriteEssay ? 'e.g. Air Pollution' : `e.g. Solar Microgrids (${taskMeta.code})`}
               className={inputClass}
-              maxLength={isWriteEssay ? 255 : undefined}
+              maxLength={255}
               required={!isWriteEssay}
             />
           </div>
@@ -1743,14 +1715,23 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </div>
         )}
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
           <button
-            type="submit"
+            type="button"
+            onClick={() => handleSave(false)}
+            disabled={saving || mediaBusy}
+            className="cursor-pointer rounded-xl border border-slate-300 px-5 py-2.5 text-xs font-bold hover:border-cyan-500 disabled:opacity-60 dark:border-zinc-700"
+          >
+            {form.isActive ? 'Unpublish to Draft' : 'Save Draft'}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSave(true)}
             disabled={saving || mediaBusy}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
           >
             <Plus className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : publishToBoth ? 'Save to Both Tracks' : form.questionCode ? 'Update Question' : 'Save Sample Question'}</span>
+            <span>{form.isActive ? 'Update Published Question' : 'Publish Question'}</span>
           </button>
         </div>
       </form>}
@@ -1819,7 +1800,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 <p className={`text-xs leading-relaxed ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
                   Are you sure you want to delete{' '}
                   <span className="font-bold">
-                    #{deleteConfirmTarget.questionCode} — {deleteConfirmTarget.title}
+                    #{deleteConfirmTarget.questionCode} — {deleteConfirmTarget.title || 'Untitled draft'}
                   </span>{' '}
                   from{' '}
                   <span className="font-semibold">

@@ -7,7 +7,7 @@ import { TablePagination, TableViewport } from '../PaginatedTable';
 
 const FILTERS = [
   { key: 'difficulty', label: 'Difficulty', options: [['', 'All difficulties'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult']] },
-  { key: 'status', label: 'Status', options: [['', 'All statuses'], ['active', 'Active'], ['inactive', 'Inactive']] },
+  { key: 'status', label: 'Status', options: [['', 'All statuses'], ['draft', 'Draft'], ['active', 'Published']] },
   { key: 'prediction', label: 'Prediction', options: [['', 'All questions'], ['prediction', 'Predictions'], ['standard', 'Non-predictions']] },
 ];
 const cardClass = 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-[#14171c]';
@@ -60,7 +60,7 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
       <div className="flex max-h-[calc(100dvh-2rem-2px)] flex-col">
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 bg-slate-50 p-4 sm:px-6 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="min-w-0 space-y-1">
-            <h2 id={headingId} className="text-lg leading-tight font-bold [overflow-wrap:anywhere]">{item.title}</h2>
+            <h2 id={headingId} className="text-lg leading-tight font-bold [overflow-wrap:anywhere]">{item.title || 'Untitled draft'}</h2>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-zinc-400">
               <span className="break-all font-mono text-cyan-700 dark:text-cyan-300">#{item.questionCode}</span>
               <span>{task.title}</span>
@@ -163,10 +163,11 @@ export default function SavedQuestionsTable({
             ) : items.map((item) => {
               const task = findPracticeTaskMeta(item.skill, item.taskSlug);
               const tracks = item.tracks || [item.track || track];
+              const title = item.title || 'Untitled draft';
               return (
                 <tr key={item.id} className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
                   <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
-                    <div className="font-bold [overflow-wrap:anywhere]">{item.title}</div>
+                    <div className="font-bold [overflow-wrap:anywhere]">{title}</div>
                     <div className="mt-0.5 break-all font-mono text-[10px] text-cyan-700 dark:text-cyan-300">#{item.questionCode}</div>
                   </th>
                   <td className={columnClass}>
@@ -182,14 +183,14 @@ export default function SavedQuestionsTable({
                   <td className={columnClass}>
                     <span className={`${badgeClass} ${item.isActive
                       ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-                      : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300'}`}>
-                      {item.isActive ? 'Active' : 'Inactive'}
+                      : 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200'}`}>
+                      {item.isActive ? 'Published' : 'Draft'}
                     </span>
                   </td>
                   <td className={columnClass}>{item.isPrediction ? item.predictionMonth || 'Yes' : '—'}</td>
                   <td className={columnClass}>
                     <div className="flex gap-1.5 whitespace-nowrap">
-                      <button type="button" aria-haspopup="dialog" aria-label={`Details for ${item.title}`} onClick={() => setSelectedQuestion(item)} className={actionClass}>
+                      <button type="button" aria-haspopup="dialog" aria-label={`Details for ${title}`} onClick={() => setSelectedQuestion(item)} className={actionClass}>
                         <FileText aria-hidden="true" className="size-3.5" /> Details
                       </button>
                       <button type="button" disabled={busy} onClick={() => onEdit(item)} className={actionClass}><Edit3 aria-hidden="true" className="size-3.5" /> Edit</button>

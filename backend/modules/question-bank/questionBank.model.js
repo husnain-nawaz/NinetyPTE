@@ -73,7 +73,7 @@ export async function listQuestionsByTrack({
   const bank = await getDataSource(bankKey(safeTrack));
   const query = questionQuery(bank.manager, includeTracks);
   if (!includeInactive || status === 'active') query.andWhere('q.is_active = 1');
-  else if (status === 'inactive') query.andWhere('q.is_active = 0');
+  else if (status === 'inactive' || status === 'draft') query.andWhere('q.is_active = 0');
   if (sharedQuestionTable) query.andWhere(SHARED_TRACK_FILTER, { track: safeTrack });
   if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
   if (taskSlug) query.andWhere('q.task_slug = :taskSlug', scalarFields({ taskSlug }));
