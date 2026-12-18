@@ -46,6 +46,10 @@ import { getEssaySamples, MAX_ESSAY_SAMPLES } from './essaySamples.js';
 import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
 import { extractAcceptedShortAnswers } from '../ai-evaluation/scorers/speechWordAnalyzer.js';
 import { getQuestionBankRevision, publishQuestionBankUpdates, streamQuestionBankUpdates } from './questionBankUpdates.js';
+import { refreshQuestionSearch, searchPracticeQuestions } from './questionSearch.service.js';
+import { PRACTICE_SKILL_GROUPS } from '../../shared/practiceTasksMeta.js';
+
+const SEARCHABLE_TASKS = new Set(PRACTICE_SKILL_GROUPS.flatMap(({ skill, tasks }) => tasks.map(({ slug }) => `${skill}/${slug}`)));
 
 function validateTrack(track) {
   return track === 'academic' || track === 'core';
@@ -171,6 +175,19 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
 export const getTrackQuestions = trackQuestionsHandler(false);
 export const getAdminTrackQuestions = trackQuestionsHandler(true);
 
+export const searchTrackQuestions = asyncHandler(async (req, res) => {
+  const scope = getQuestionUpdateScope(req);
+  const { q = '', page = '1' } = req.query;
+  const pageNumber = Number(page);
+  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) || typeof q !== 'string' || q.length > 150 ||
+      typeof page !== 'string' || !Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > 1_000) {
+    return sendError(res, 'Choose a valid practice task and search query.', 400);
+  }
+  res.setHeader('Cache-Control', 'no-store, private');
+  await ensureQuestionBankTables();
+  return sendSuccess(res, await searchPracticeQuestions(scope, { query: q, page: pageNumber, pageSize: 10 }));
+});
+
 export const streamTrackQuestionUpdates = asyncHandler(async (req, res) => {
   const scope = getQuestionUpdateScope(req);
   if (!scope) return sendError(res, 'A valid track, skill and task type are required.', 400);
@@ -183,6 +200,7 @@ async function persistQuestion(res, track, question) {
     ? upsertQuestionInBothTracks(track, question)
     : upsertQuestionInTrack(track, question));
   await publishQuestionBankUpdates(changes);
+  void refreshQuestionSearch(changes);
   return sendSuccess(res, saved, saved.isActive ? 'Question published' : 'Draft saved', 201);
 }
 
@@ -418,5 +436,6 @@ export const removeTrackQuestion = asyncHandler(async (req, res) => {
     return sendError(res, 'Question not found.', 404);
   }
   await publishQuestionBankUpdates(changes);
+  void refreshQuestionSearch(changes);
   return sendSuccess(res, { deleted: true, id, track }, 'Question removed cleanly');
 });

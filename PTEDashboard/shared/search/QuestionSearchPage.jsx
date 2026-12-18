@@ -4,10 +4,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
-import { fetchDynamicTaskQuestions } from '../../practice-arena/services/practiceApi';
+import { searchPracticeQuestions } from '../../practice-arena/services/practiceApi';
 import {
-  buildMergedSearchQuestions,
-  filterSearchQuestions,
   getSearchModuleColumns,
   resolveSearchTaskMeta,
 } from './questionSearchCatalog';
@@ -38,10 +36,10 @@ export default function QuestionSearchPage({ syncCoreMode = false }) {
   const columns = useMemo(() => getSearchModuleColumns(isCoreMode), [isCoreMode]);
 
   const [selectedTaskKey, setSelectedTaskKey] = useState('speaking/read-aloud');
-  const [query, setQuery] = useState(() => searchParams.get('q') || '');
-  const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
-  const [dbQuestions, setDbQuestions] = useState([]);
-  const [loadingDb, setLoadingDb] = useState(true);
+  const [query, setQuery] = useState(() => (searchParams.get('q') || '').slice(0, 150));
+  const [pagination, setPagination] = useState(null);
+  const [requestVersion, setRequestVersion] = useState(0);
+  const [result, setResult] = useState(null);
   const [bookmarkedIds, setBookmarkedIds] = useState({});
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -57,48 +55,43 @@ export default function QuestionSearchPage({ syncCoreMode = false }) {
     [activeTaskKey, isCoreMode]
   );
 
+  const searchKey = JSON.stringify([track, activeTaskKey, query, requestVersion]);
+  const page = pagination?.key === searchKey ? pagination.page : 1;
+  const current = result?.key === searchKey ? result : null;
+  const loading = current?.page !== page;
   useEffect(() => {
-    let active = true;
-    setLoadingDb(true);
-    fetchDynamicTaskQuestions({
-      track,
-      skill: taskMeta.skill,
-      taskSlug: taskMeta.slug,
-      allPages: true,
-    })
-      .then((rows) => {
-        if (active) setDbQuestions(rows);
-      })
-      .catch(() => {
-        if (active) setDbQuestions([]);
-      })
-      .finally(() => {
-        if (active) setLoadingDb(false);
-      });
-
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const found = await searchPracticeQuestions({
+          track, skill: taskMeta.skill, taskSlug: taskMeta.slug, query, page, signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setResult((previous) => ({
+          ...found, key: searchKey, page,
+          items: page > 1 && previous?.key === searchKey
+            ? [...previous.items, ...found.items.filter(({ id }) => !previous.items.some((item) => item.id === id))]
+            : found.items,
+        }));
+      } catch (error) {
+        if (!controller.signal.aborted) setResult((previous) => ({
+          key: searchKey, page, error: error.message, items: previous?.key === searchKey ? previous.items : [],
+        }));
+      }
+    }, page === 1 && query.trim() ? 220 : 0);
     return () => {
-      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [track, taskMeta.skill, taskMeta.slug]);
-
-  const allQuestions = useMemo(
-    () => buildMergedSearchQuestions(taskMeta, dbQuestions),
-    [taskMeta, dbQuestions]
-  );
-
-  const filteredQuestions = useMemo(
-    () => filterSearchQuestions(allQuestions, query),
-    [allQuestions, query]
-  );
+  }, [track, taskMeta.skill, taskMeta.slug, query, page, searchKey]);
 
   const handleSelectTask = (nextKey) => {
     setSelectedTaskKey(nextKey);
-    setVisibleCount(PAGE_STEP);
+    setPagination(null);
   };
 
   const handleQueryChange = (val) => {
     setQuery(val);
-    setVisibleCount(PAGE_STEP);
+    setPagination(null);
   };
 
   const handleToggleBookmark = (questionId) => {
@@ -146,6 +139,7 @@ export default function QuestionSearchPage({ syncCoreMode = false }) {
               type="text"
               value={query}
               onChange={(e) => handleQueryChange(e.target.value)}
+              maxLength={150}
               placeholder="Search questions by title, #ID, or keyword..."
               aria-label="Search questions"
               autoFocus
@@ -174,15 +168,23 @@ export default function QuestionSearchPage({ syncCoreMode = false }) {
 
         {/* Paginated Filtered Question Cards */}
         <SearchQuestionResultsList
-          questions={filteredQuestions}
+          questions={current?.items}
           taskMeta={taskMeta}
-          loading={loadingDb}
-          visibleCount={visibleCount}
+          loading={loading}
+          hasMore={current?.hasMore}
+          error={current?.error}
           bookmarkedIds={bookmarkedIds}
           onToggleBookmark={handleToggleBookmark}
           onSelectQuestion={handleOpenQuestion}
-          onViewMore={() => setVisibleCount((prev) => prev + PAGE_STEP)}
-          onShowLess={() => setVisibleCount(PAGE_STEP)}
+          onViewMore={() => setPagination({ key: searchKey, page: page + 1 })}
+          onShowLess={() => {
+            setPagination(null);
+            setResult((previous) => ({ ...previous, items: previous.items.slice(0, PAGE_STEP), hasMore: true }));
+          }}
+          onRetry={() => {
+            setPagination(null);
+            setRequestVersion((previous) => previous + 1);
+          }}
         />
 
         {/* Bottom Missing Question CTA */}

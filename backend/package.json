@@ -16,13 +16,16 @@
     "test-db": "node -e \"import('./config/database.js').then(async ({ verifyDatabaseConnection, closeDatabasePool }) => { const info = await verifyDatabaseConnection(); console.log('MySQL Connected:', info); await closeDatabasePool(); })\""
   },
   "dependencies": {
+    "@babel/runtime": "^7.29.20",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "8.7.5",
+    "fuse.js": "^7.5.0",
     "msedge-tts": "^2.1.1",
     "mysql2": "3.26.4",
     "ninetypte": "file:..",
-    "typeorm": "1.1.4"
+    "typeorm": "1.1.4",
+    "typesense": "^3.3.0"
   }
 }

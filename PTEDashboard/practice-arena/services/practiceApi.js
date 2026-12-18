@@ -9,6 +9,19 @@ function sessionHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : undefined;
 }
 
+export async function searchPracticeQuestions({ track, skill, taskSlug, query, page, signal }) {
+  const params = new URLSearchParams({ skill, taskType: taskSlug, q: query, page: String(page) });
+  const res = await fetch(`/api/questions/${encodeURIComponent(track)}/search?${params}`, {
+    credentials: 'include', headers: sessionHeaders(), cache: 'no-store', signal,
+  });
+  if (!res.ok) throw new Error('Could not search questions. Try again.');
+  const { data } = await res.json();
+  return {
+    ...data,
+    items: data.items.map((question) => ({ ...question, dbId: question.id, id: question.questionCode, skill, taskSlug })),
+  };
+}
+
 export function openPracticeQuestionUpdates({ track, skill, taskSlug }) {
   if (typeof EventSource !== 'function') return null;
   const params = new URLSearchParams({ skill, taskType: taskSlug });

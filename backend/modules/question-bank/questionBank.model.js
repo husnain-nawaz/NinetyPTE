@@ -33,6 +33,23 @@ const questionFields = [
   'prediction_month AS predictionMonth', 'is_active AS isActive', 'created_at AS createdAt',
 ];
 
+export async function listQuestionSearchRows({ track, skill, taskSlug }, { questionIds, beforeId, limit = 250 } = {}) {
+  const source = await getDataSource(bankKey(track));
+  const query = source.createQueryBuilder().select([
+    'q.id AS id', 'q.question_code AS questionCode', 'q.title AS title',
+    'q.prompt_text AS promptText', 'q.transcript_text AS transcriptText',
+  ]).from('questions', 'q')
+    .where('q.is_active = 1')
+    .andWhere('q.skill = :skill AND q.task_slug = :taskSlug', { skill, taskSlug });
+  if (sharedQuestionTable) query.andWhere(SHARED_TRACK_FILTER, { track });
+  if (questionIds) {
+    if (!questionIds.length) return [];
+    query.andWhere('q.id IN (:...questionIds)', { questionIds });
+  }
+  if (beforeId) query.andWhere('q.id < :beforeId', { beforeId });
+  return query.orderBy('q.id', 'DESC').limit(limit).getRawMany();
+}
+
 function questionQuery(manager, includeTracks) {
   const query = manager.createQueryBuilder().select(questionFields).from('questions', 'q');
   if (sharedQuestionTable && includeTracks) query.addSelect('q.published_tracks', 'publishedTracks');

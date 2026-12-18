@@ -1,5 +1,4 @@
 import { resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog.js';
-import { getQuestionReference, parseQuestionReference } from '../../../backend/shared/questionReference.js';
 
 export const SKILL_THEME = {
   speaking: {
@@ -110,34 +109,4 @@ export function getSearchModuleColumns(isCoreMode = false) {
 export function resolveSearchTaskMeta(taskKey = 'speaking/read-aloud', isCoreMode = false) {
   const [skill = 'speaking', taskSlug = 'read-aloud'] = String(taskKey).split('/');
   return resolvePracticeTask(skill, taskSlug, isCoreMode);
-}
-
-/**
- * Merges live database questions ahead of deterministic catalog items without duplicates.
- */
-export function buildMergedSearchQuestions(_taskMeta, dbRows = []) {
-  return Array.isArray(dbRows) ? dbRows : [];
-}
-
-/**
- * Filters questions live by ID/code, title, or prompt/transcript snippet.
- */
-export function filterSearchQuestions(questions = [], query = '') {
-  const normalized = String(query || '').trim().toLowerCase().replace(/^#/, '');
-  if (!normalized) return questions;
-  const exactReference = Boolean(parseQuestionReference(normalized)?.taskKeys.length);
-
-  return questions.filter((q) => {
-    const reference = getQuestionReference(q).toLowerCase();
-    if (exactReference) return reference === normalized;
-    const idText = String(q.id || '').toLowerCase();
-    const titleText = String(q.title || '').toLowerCase();
-    const snippetText = String(q.contentSnippet || q.transcriptText || '').toLowerCase();
-    return (
-      idText.includes(normalized) ||
-      reference.includes(normalized) ||
-      titleText.includes(normalized) ||
-      snippetText.includes(normalized)
-    );
-  });
 }

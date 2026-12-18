@@ -81,6 +81,8 @@ export const env = {
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
   geminiModel: 'gemini-3.5-flash-lite',
   aiScoreFreeDailyLimit: Math.max(Number(process.env.AI_SCORE_FREE_DAILY_LIMIT) || 10, 1),
+  typesenseUrl: (process.env.TYPESENSE_URL || '').trim(),
+  typesenseApiKey: (process.env.TYPESENSE_API_KEY || '').trim(),
   dbConnectionLimit,
   db: databases.auth,
   databases,

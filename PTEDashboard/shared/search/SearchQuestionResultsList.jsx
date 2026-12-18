@@ -3,6 +3,12 @@ import CyanBarsLoader from '../CyanBarsLoader';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import { SKILL_THEME } from './questionSearchCatalog';
 
+function HighlightedText({ parts }) {
+  return parts?.map((part, index) => index % 2 === 1
+    ? <mark key={index} className="rounded-sm bg-amber-100 text-inherit dark:bg-amber-400/20">{part}</mark>
+    : part);
+}
+
 /**
  * Paginated question cards list with task badge, Appeared count pill, and Bookmark toggle.
  */
@@ -10,40 +16,36 @@ export default function SearchQuestionResultsList({
   questions = [],
   taskMeta,
   loading = false,
-  visibleCount = 10,
+  hasMore = false,
+  error,
   bookmarkedIds = {},
   onToggleBookmark,
   onSelectQuestion,
   onViewMore,
   onShowLess,
+  onRetry,
 }) {
   const theme = SKILL_THEME[taskMeta?.skill] || SKILL_THEME.speaking;
-  const visibleQuestions = questions.slice(0, visibleCount);
-  const hasMore = questions.length > visibleCount;
-  const canCollapse = visibleCount > 10 && questions.length > 10;
+  const canCollapse = questions.length > 10;
 
   return (
     <section
       aria-label="Matching questions"
+      aria-busy={loading}
       className="rounded-2xl bg-[#eff9f9] dark:bg-[#132226] p-4 sm:p-5 space-y-3"
     >
-      {loading ? (
+      {loading && !questions.length ? (
         <div className="py-10 flex justify-center">
           <CyanBarsLoader label={`Loading ${taskMeta?.title || 'questions'}`} />
         </div>
-      ) : visibleQuestions.length === 0 ? (
+      ) : !questions.length && !error ? (
         <div className="rounded-xl bg-white dark:bg-[#181c23] border border-slate-200/80 dark:border-zinc-800 px-5 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
           No matching questions found in {taskMeta?.title || 'this module'}.
         </div>
       ) : (
         <div className="space-y-2.5">
-          {visibleQuestions.map((question) => {
+          {questions.map((question) => {
             const bookmarked = Boolean(bookmarkedIds[question.id]);
-            const appeared = Number(question.appearedCount) || 0;
-            const snippet =
-              question.contentSnippet ||
-              question.transcriptText ||
-              `Practice item for ${taskMeta?.title || 'PTE'}.`;
 
             return (
               <div
@@ -66,10 +68,10 @@ export default function SearchQuestionResultsList({
 
                   <div className="min-w-0 flex-1">
                     <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-zinc-100 group-hover:text-[#0b4a7b] dark:group-hover:text-[#4bd5cc] truncate">
-                      {question.title}
+                      <HighlightedText parts={question.titleParts} />
                     </p>
                     <p className="text-[11px] sm:text-xs text-slate-500 dark:text-zinc-400 truncate mt-0.5">
-                      {snippet}
+                      <HighlightedText parts={question.snippetParts} />
                     </p>
                   </div>
                 </div>
@@ -79,10 +81,6 @@ export default function SearchQuestionResultsList({
                     className={`size-7 rounded-full ${theme.badgeBg} text-white text-[10px] font-extrabold flex items-center justify-center shrink-0`}
                   >
                     {taskMeta?.code || 'PTE'}
-                  </span>
-
-                  <span className="hidden sm:inline-flex items-center rounded-full border border-[#bceee9] dark:border-teal-800 bg-white dark:bg-transparent px-3 py-1 text-[11px] font-medium text-[#15a39b] dark:text-teal-300 tabular-nums">
-                    Appeared ({appeared})
                   </span>
 
                   <button
@@ -108,15 +106,21 @@ export default function SearchQuestionResultsList({
         </div>
       )}
 
-      {(hasMore || canCollapse) && (
+      {error && <div role="alert" className="flex flex-wrap items-center justify-center gap-3 text-sm text-slate-700 dark:text-zinc-300">
+        <span>{error}</span>
+        <button type="button" onClick={onRetry} className="cursor-pointer font-semibold underline">Retry</button>
+      </div>}
+
+      {(hasMore || canCollapse || (loading && questions.length > 0)) && (
         <div className="pt-2 flex items-center justify-center gap-3">
-          {hasMore && (
+          {(hasMore || loading) && (
             <button
               type="button"
               onClick={onViewMore}
-              className="rounded-full bg-[#4bd5cc] hover:bg-[#32b9b0] px-7 py-2 text-xs sm:text-sm font-bold text-white shadow-2xs transition cursor-pointer"
+              disabled={loading}
+              className="rounded-full bg-[#4bd5cc] hover:bg-[#32b9b0] px-7 py-2 text-xs sm:text-sm font-bold text-white shadow-2xs transition cursor-pointer disabled:opacity-60"
             >
-              View More
+              {loading ? 'Loading…' : 'View More'}
             </button>
           )}
           {canCollapse && (
