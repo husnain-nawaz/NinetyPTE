@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GRADING_MEDIA_KEY_PREFIX } from './managedMediaReference.js';
 import {
   ensureMediaLibrarySchema,
   ensureMediaTables,
@@ -156,6 +157,10 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
   );
   const mimeType = decodedMime.toLowerCase();
   const purpose = payload.purpose || (mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'question_audio');
+  const gradingOnly = payload.gradingOnly === true;
+  if (gradingOnly && purpose !== 'question_audio') {
+    throw Object.assign(new Error('Grading-only uploads require question audio.'), { statusCode: 400 });
+  }
   const validType = (purpose === 'image' && mimeType.startsWith('image/')) ||
     (purpose === 'question_audio' && mimeType.startsWith('audio/')) ||
     (purpose === 'video' && isSupportedVideo(buffer, mimeType));
@@ -167,14 +172,14 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
   await ensureMediaLibrarySchema();
 
   const hash = crypto.createHash('sha256').update(`${userId}:${purpose}:`).update(buffer).digest('hex');
-  const assetKey = `sha256_${hash}`;
+  const assetKey = `${gradingOnly ? GRADING_MEDIA_KEY_PREFIX : 'sha256_'}${hash}`;
   const existing = await getMediaAssetByKey(assetKey);
   if (existing && (Number(existing.ownerUserId) !== Number(userId) || existing.purpose !== purpose)) {
     const error = new Error('The library file could not be matched to this account.');
     error.statusCode = 409;
     throw error;
   }
-  if (!existing) {
+  if (!gradingOnly && !existing) {
     const candidates = await listLegacyLibraryMedia(userId, purpose, buffer.length);
     for (const candidate of candidates) {
       const found = await resolveStoredMediaFile(candidate.assetKey);
@@ -189,7 +194,7 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
     }
   }
 
-  const folder = purpose === 'image' ? 'images' : purpose === 'video' ? 'videos' : 'question-audio';
+  const folder = gradingOnly ? 'question-audio/grading' : purpose === 'image' ? 'images' : purpose === 'video' ? 'videos' : 'question-audio';
   const storagePath = path.posix.join(folder, 'library', hash.slice(0, 2), assetKey);
   const fullPath = path.join(MEDIA_STORAGE_ROOT, storagePath);
   if (existing && fs.existsSync(fullPath)) return libraryUploadResult(existing, true);

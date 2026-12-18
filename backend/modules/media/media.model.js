@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
-import { libraryAssetKey } from './managedMediaReference.js';
+import { GRADING_MEDIA_KEY_PREFIX, isGradingMediaKey, libraryAssetKey } from './managedMediaReference.js';
 
 /**
  * Ensures media asset metadata table exists in `u340392193_npte_media`.
@@ -56,7 +56,7 @@ export async function deleteOwnedLibraryMedia(userId, id, prepare) {
   });
 }
 
-export async function withQuestionMediaAssets({ audioUrl, imageUrl, videoUrl, mediaAssetId }, save) {
+export async function withQuestionMediaAssets({ audioUrl, imageUrl, videoUrl, mediaAssetId, isActive }, save) {
   const urls = [audioUrl, imageUrl, videoUrl];
   const keys = [...new Set(urls.map(libraryAssetKey).filter(Boolean))];
   const id = Number(mediaAssetId);
@@ -72,6 +72,9 @@ export async function withQuestionMediaAssets({ audioUrl, imageUrl, videoUrl, me
     if (keys.length) query.where('media.asset_key IN (:...keys)', { keys });
     if (hasId) query.orWhere('media.id = :id', { id });
     const assets = await query.getRawMany();
+    if (isActive && [...keys, ...assets.map(({ assetKey }) => assetKey)].some(isGradingMediaKey)) {
+      throw Object.assign(new Error('Questions with protected grading audio must remain drafts.'), { statusCode: 403 });
+    }
     const found = new Set(assets.map(({ assetKey }) => assetKey.toLowerCase()));
     const missing = keys.filter((key) => !found.has(key));
     if (missing.length) {
@@ -102,10 +105,16 @@ const LIBRARY_SORTS = new Map([
 ]);
 
 export async function listLibraryMedia(userId, {
-  purpose, search, beforeId, mimeType, days, sort, includeStorage = false, page = 1, pageSize = 30,
+  purpose, search, beforeId, mimeType, days, sort, includeStorage = false, includeGradingAudio = false, page = 1, pageSize = 30,
 }) {
   const source = await getDataSource('media');
   const query = libraryQuery(source, userId, purpose);
+  if (!includeGradingAudio) {
+    query.andWhere('LEFT(media.asset_key, :prefixSize) <> :gradingPrefix', {
+      prefixSize: GRADING_MEDIA_KEY_PREFIX.length,
+      gradingPrefix: GRADING_MEDIA_KEY_PREFIX,
+    });
+  }
   const formatsQuery = query.clone().select('LOWER(media.mime_type)', 'mimeType')
     .distinct(true).andWhere('media.mime_type IS NOT NULL').orderBy('mimeType', 'ASC');
   if (search) query.andWhere("LOCATE(:search, CONCAT_WS(' ', media.original_name, media.asset_key, media.transcript_text)) > 0", scalarFields({ search }));
@@ -141,6 +150,10 @@ export async function listLegacyLibraryMedia(userId, purpose, byteSize) {
   return libraryQuery(source, userId, purpose).select('media.asset_key', 'assetKey')
     .andWhere('media.byte_size = :byteSize', scalarFields({ byteSize }))
     .andWhere("LEFT(media.asset_key, 7) <> 'sha256_'")
+    .andWhere('LEFT(media.asset_key, :prefixSize) <> :gradingPrefix', {
+      prefixSize: GRADING_MEDIA_KEY_PREFIX.length,
+      gradingPrefix: GRADING_MEDIA_KEY_PREFIX,
+    })
     .orderBy('media.id', 'ASC').getRawMany();
 }
 

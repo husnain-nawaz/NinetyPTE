@@ -1,3 +1,9 @@
+export const GRADING_MEDIA_KEY_PREFIX = 'grading_';
+
+export function isGradingMediaKey(assetKey) {
+  return typeof assetKey === 'string' && assetKey.toLowerCase().startsWith(GRADING_MEDIA_KEY_PREFIX);
+}
+
 export function libraryAssetKey(url) {
   if (typeof url !== 'string' || !url.trim()) return null;
   try {

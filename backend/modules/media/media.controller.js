@@ -3,6 +3,7 @@ import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.js';
 import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
 import { listQuestionAttachments } from '../question-bank/questionBank.model.js';
+import { isGradingMediaKey } from './managedMediaReference.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
   deleteOwnedLibraryMedia,
@@ -126,6 +127,7 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     days,
     mimeType,
     includeStorage,
+    includeGradingAudio: req.user.role === 'superadmin',
     sort: String(req.query.sort || ''),
     search: String(req.query.search || '').trim().slice(0, 150),
   });
@@ -150,6 +152,9 @@ export const deleteMediaLibraryFile = asyncHandler(async (req, res) => {
   let result;
   try {
     result = await deleteOwnedLibraryMedia(await getDashboardMediaOwnerId(req.user), id, async (asset) => {
+      if (isGradingMediaKey(asset.assetKey) && req.user.role !== 'superadmin') {
+        throw Object.assign(new Error('Super Admin access is required to delete grading audio.'), { statusCode: 403 });
+      }
       const usage = await listQuestionAttachments([asset]);
       const questionAttachments = usage.get(id) || [];
       if (!questionAttachments.length) await stageManagedMediaRemoval(asset, staged);
@@ -203,6 +208,9 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
   if (!canUploadAnyMedia && req.body?.purpose !== 'image') {
     return sendError(res, 'Promotions access allows image uploads only.', 403);
   }
+  if (req.body?.gradingOnly === true && req.user.role !== 'superadmin') {
+    return sendError(res, 'Super Admin access is required to upload grading audio.', 403);
+  }
   if (!req.body?.dataBase64) {
     return sendError(res, 'dataBase64 is required to upload media.', 400);
   }
@@ -224,6 +232,10 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
     const voiceOwner = /^voice_(\d+)_[a-f0-9]+$/i.exec(assetKey)?.[1];
     const studentRecording = found.meta?.purpose === 'user_recording' || /^voice_/i.test(assetKey);
     if (studentRecording !== isVoiceRoute) return sendError(res, notFoundMessage, 404);
+    const gradingOnly = isGradingMediaKey(assetKey);
+    if (gradingOnly && (req.user?.role !== 'superadmin' || Number(found.meta?.ownerUserId) !== Number(req.user.id))) {
+      return sendError(res, notFoundMessage, 404);
+    }
     if (isVoiceRoute) {
       const ownerId = Number(found.meta?.ownerUserId || voiceOwner);
       const isOwner = Number.isSafeInteger(ownerId) && ownerId > 0 && Number(req.user?.id) === ownerId;
@@ -234,7 +246,7 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
     const registeredMime = found.meta?.mimeType || '';
     const isVideo = found.meta?.purpose === 'video' && ['video/mp4', 'video/webm'].includes(registeredMime);
     const mimeType = isVideo || /^(?:audio|image)\/[a-z0-9.+-]+$/i.test(registeredMime) ? registeredMime : defaultMime;
-    const cacheControl = isVoiceRoute ? 'private, no-store' : 'public, max-age=86400';
+    const cacheControl = isVoiceRoute || gradingOnly ? 'private, no-store' : 'public, max-age=86400';
     if (mimeType === 'image/svg+xml') {
       res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
     }
