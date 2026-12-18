@@ -1,5 +1,5 @@
 import { resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog.js';
-import { getQuestionReference } from '../../../backend/shared/questionReference.js';
+import { getQuestionReference, parseQuestionReference } from '../../../backend/shared/questionReference.js';
 
 export const SKILL_THEME = {
   speaking: {
@@ -125,14 +125,17 @@ export function buildMergedSearchQuestions(_taskMeta, dbRows = []) {
 export function filterSearchQuestions(questions = [], query = '') {
   const normalized = String(query || '').trim().toLowerCase().replace(/^#/, '');
   if (!normalized) return questions;
+  const exactReference = Boolean(parseQuestionReference(normalized)?.taskKeys.length);
 
   return questions.filter((q) => {
+    const reference = getQuestionReference(q).toLowerCase();
+    if (exactReference) return reference === normalized;
     const idText = String(q.id || '').toLowerCase();
     const titleText = String(q.title || '').toLowerCase();
     const snippetText = String(q.contentSnippet || q.transcriptText || '').toLowerCase();
     return (
       idText.includes(normalized) ||
-      getQuestionReference(q).toLowerCase().includes(normalized) ||
+      reference.includes(normalized) ||
       titleText.includes(normalized) ||
       snippetText.includes(normalized)
     );

@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
-import { formatQuestionReference, getQuestionReference } from '../../backend/shared/questionReference.js';
+import { formatQuestionReference, getQuestionReference, parseQuestionReference } from '../../backend/shared/questionReference.js';
 
 const PAGE_SIZE = 10;
 const drawerHandleClass = 'h-14 w-11 place-items-center rounded-l-full border-r-4 border-cyan-400 bg-sky-800 text-white shadow-md transition-colors hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:h-16 sm:w-12';
@@ -92,6 +92,7 @@ export default function QuestionBankSidebarDrawer({
 
   const filteredQuestions = useMemo(() => {
     const query = searchInput.trim().toLowerCase().replace(/^#/, '');
+    const exactReference = Boolean(parseQuestionReference(query)?.taskKeys.length);
     const matched = questions.filter((q) => {
       if (practiceStatus === 'practiced' && q.practicedCount === 0) return false;
       if (practiceStatus === 'not_practiced' && q.practicedCount > 0) return false;
@@ -103,11 +104,13 @@ export default function QuestionBankSidebarDrawer({
       if (priorityFilter === 'new_prediction' && !q.newPrediction) return false;
       if (categoryFilter !== 'all' && q.imageType !== categoryFilter) return false;
       if (questionTypeFilter !== 'all' && q.questionType !== questionTypeFilter) return false;
+      const reference = getQuestionReference(q).toLowerCase();
+      if (exactReference) return reference === query;
       if (
         query &&
         !q.title.toLowerCase().includes(query) &&
         !q.id.toLowerCase().includes(query) &&
-        !getQuestionReference(q).toLowerCase().includes(query) &&
+        !reference.includes(query) &&
         !(q.contentSnippet || '').toLowerCase().includes(query)
       ) {
         return false;
