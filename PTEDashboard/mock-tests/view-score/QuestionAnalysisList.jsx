@@ -1,4 +1,5 @@
 import { Clock, Sparkles } from 'lucide-react';
+import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import { ScoreEmptyState } from '../MockTestSharedUI';
 import { formatMMSS } from '../exam-runner';
 import { REPORT_SKILLS, SKILL_PILL_COLOR } from './viewScoreConfig';
@@ -87,7 +88,7 @@ export function QuestionAnalysisSection({
                       >
                         {item.title}
                       </p>
-                      <p className="text-[11px] text-slate-400">#{item.id}</p>
+                      <p className="text-[11px] text-slate-400">{formatQuestionReference(item)}</p>
                     </div>
                   </div>
 

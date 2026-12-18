@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { PRACTICE_SKILL_GROUPS } from '../../data/practiceTasksMeta';
+import { PRACTICE_SKILL_GROUPS } from '../../../backend/shared/practiceTasksMeta.js';
 import BarChart from './BarChart';
 
 const TRACKS = [

@@ -1,4 +1,5 @@
 import { resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog.js';
+import { getQuestionReference } from '../../../backend/shared/questionReference.js';
 
 export const SKILL_THEME = {
   speaking: {
@@ -131,6 +132,7 @@ export function filterSearchQuestions(questions = [], query = '') {
     const snippetText = String(q.contentSnippet || q.transcriptText || '').toLowerCase();
     return (
       idText.includes(normalized) ||
+      getQuestionReference(q).toLowerCase().includes(normalized) ||
       titleText.includes(normalized) ||
       snippetText.includes(normalized)
     );

@@ -2,7 +2,7 @@ import { BookOpen, Cpu, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool,
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { useTheme } from '../../frontend/src/theme';
-import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
+import { PRACTICE_SKILL_GROUPS } from '../../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
 const ICONS = {

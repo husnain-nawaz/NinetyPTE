@@ -60,7 +60,8 @@ import {
   Upload,
   Video,
 } from 'lucide-react';
-import { findPracticeTaskMeta, QUESTION_TRACK_LABELS as TRACK_LABELS } from '../data/practiceTasksMeta';
+import { findPracticeTaskMeta, QUESTION_TRACK_LABELS as TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
+import { formatQuestionReference } from '../../backend/shared/questionReference.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../frontend/src/notifications';
 import FileManagerPicker from '../plugins/file-manager/FileManagerPicker';
@@ -133,6 +134,7 @@ const EMPTY_FILTERS = { search: '', difficulty: '', status: '', prediction: '' }
 
 function createEmptyFormState() {
   return {
+    id: null,
     questionCode: '',
     pendingQuestionCode: '',
     track: null,
@@ -696,7 +698,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       const savedTrack = saved.track || saveTrack;
       const destination = publishToBoth ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack];
       const name = saved.title || 'Untitled draft';
-      const confirmation = `${publish ? 'Published' : 'Saved draft'} "${name}" (${saved.questionCode}) to ${destination}.`;
+      const reference = formatQuestionReference({ ...saved, skill, taskSlug });
+      const confirmation = `${publish ? 'Published' : 'Saved draft'} "${name}"${reference ? ` (${reference})` : ''} to ${destination}.`;
       setStatusMessage(confirmation);
       const notifySave = form.questionCode ? notify.updated : notify.created;
       notifySave(confirmation, { recordAdmin: true, section: 'Question Bank' });
@@ -745,6 +748,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     const wfdParsed = isWfd ? readWriteFromDictationQuestion(item) : null;
     setForm({
       ...createEmptyFormState(),
+      id: item.id,
       questionCode: item.questionCode || '',
       track: item.track || track,
       tracks: item.tracks || [item.track || track],
@@ -951,7 +955,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       {editorOpen && <form id="question-editor" ref={editorRef} tabIndex={-1} aria-labelledby="question-editor-heading" onSubmit={(event) => event.preventDefault()} className={`${cardClass} space-y-4`}>
         <div className="flex items-center justify-between">
           <h2 id="question-editor-heading" className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            {form.questionCode ? `Edit Question (${form.questionCode})` : 'Add New Sample Question'}
+            {form.questionCode ? `Edit Question ${formatQuestionReference({ id: form.id, skill, taskSlug })}` : 'Add New Sample Question'}
           </h2>
           <button
             type="button"
@@ -1800,7 +1804,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 <p className={`text-xs leading-relaxed ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
                   Are you sure you want to delete{' '}
                   <span className="font-bold">
-                    #{deleteConfirmTarget.questionCode} — {deleteConfirmTarget.title || 'Untitled draft'}
+                    {formatQuestionReference(deleteConfirmTarget)} {deleteConfirmTarget.title || 'Untitled draft'}
                   </span>{' '}
                   from{' '}
                   <span className="font-semibold">

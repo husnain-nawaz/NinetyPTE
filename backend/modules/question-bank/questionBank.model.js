@@ -5,6 +5,7 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { parseQuestionReference } from '../../shared/questionReference.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
 
@@ -78,7 +79,19 @@ export async function listQuestionsByTrack({
   if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
   if (taskSlug) query.andWhere('q.task_slug = :taskSlug', scalarFields({ taskSlug }));
   if (questionCode) query.andWhere('q.question_code = :questionCode', { questionCode });
-  if (search) query.andWhere("LOCATE(:search, CONCAT_WS(' ', q.question_code, q.title, q.prompt_text)) > 0", { search });
+  if (search) {
+    const text = search.replace(/^#/, '');
+    const reference = parseQuestionReference(text);
+    const textMatch = "LOCATE(:search, CONCAT_WS(' ', q.question_code, q.title, q.prompt_text)) > 0";
+    if (!reference) query.andWhere(textMatch, { search: text });
+    else {
+      const { id, taskKeys } = reference;
+      const referenceMatch = taskKeys.length
+        ? "q.id = :searchId AND CONCAT(q.skill, '/', q.task_slug) IN (:...taskKeys)"
+        : 'q.id = :searchId';
+      query.andWhere(`(${textMatch} OR (${referenceMatch}))`, { search: text, searchId: id, taskKeys });
+    }
+  }
   if (difficulty) query.andWhere('q.difficulty = :difficulty', { difficulty });
   if (predictionOnly || prediction === 'prediction') query.andWhere('q.is_prediction = 1');
   else if (prediction === 'standard') query.andWhere('q.is_prediction = 0');
@@ -145,7 +158,7 @@ export async function listQuestionAttachments(assets) {
     ));
     const query = source.createQueryBuilder()
       .select([
-        'q.question_code AS questionCode', 'q.skill AS skill', 'q.task_slug AS taskSlug',
+        'q.id AS questionId', 'q.question_code AS questionCode', 'q.skill AS skill', 'q.task_slug AS taskSlug',
         'q.title AS title', 'q.is_active AS isActive', 'q.media_asset_id AS mediaAssetId',
         ...columns.map((column) => `q.${column} AS ${column}`),
       ])
@@ -181,7 +194,7 @@ export async function listQuestionAttachments(assets) {
         }
         const question = questions.get(key);
         for (const target of tracks) {
-          question.tracks.push({ id: target, isActive: Boolean(row.isActive) });
+          question.tracks.push({ id: target, questionId: row.questionId, isActive: Boolean(row.isActive) });
         }
       }
     }

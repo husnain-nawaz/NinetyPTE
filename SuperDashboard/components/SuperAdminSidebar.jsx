@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
-import { PRACTICE_SKILL_GROUPS } from '../data/practiceTasksMeta';
+import { PRACTICE_SKILL_GROUPS } from '../../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
 const SKILL_ICONS = {

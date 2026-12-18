@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Edit3, FileText, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
-import { findPracticeTaskMeta, PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../data/practiceTasksMeta';
+import { findPracticeTaskMeta, PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
+import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 
 const FILTERS = [
@@ -62,7 +63,7 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
           <div className="min-w-0 space-y-1">
             <h2 id={headingId} className="text-lg leading-tight font-bold [overflow-wrap:anywhere]">{item.title || 'Untitled draft'}</h2>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-zinc-400">
-              <span className="break-all font-mono text-cyan-700 dark:text-cyan-300">#{item.questionCode}</span>
+              <span className="font-mono text-cyan-700 dark:text-cyan-300">{formatQuestionReference(item)}</span>
               <span>{task.title}</span>
             </div>
           </div>
@@ -93,6 +94,7 @@ export default function SavedQuestionsTable({
 }) {
   const [selectedQuestion, setSelectedQuestion] = useState(null);
   const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
+  const focusedQuestion = items.find((item) => item.questionCode === questionCode);
   const hasFilters = Object.values(filters).some(Boolean);
   const colSpan = COLUMNS.length;
 
@@ -113,7 +115,7 @@ export default function SavedQuestionsTable({
             <span className="text-xs font-semibold">Search</span>
             <span className="relative block">
               <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
-              <input type="search" placeholder="Title, code, or passage" maxLength={150} value={filters.search} onChange={(event) => onFilterChange('search', event.target.value)} className={`${controlClass} pl-7`} />
+              <input type="search" placeholder="Title, question number, or passage" maxLength={150} value={filters.search} onChange={(event) => onFilterChange('search', event.target.value)} className={`${controlClass} pl-7`} />
             </span>
           </label>
           <label className="space-y-1">
@@ -139,7 +141,7 @@ export default function SavedQuestionsTable({
         {questionCode && (
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-teal-50 px-2.5 py-1 text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
-              <span>Question <strong className="break-all">#{questionCode}</strong></span>
+              <span>{focusedQuestion ? `Question ${formatQuestionReference(focusedQuestion)}` : 'Selected question'}</span>
               <button type="button" onClick={onClearQuestionCode} className="cursor-pointer font-bold underline underline-offset-2">Show all questions</button>
             </span>
           </div>
@@ -168,7 +170,7 @@ export default function SavedQuestionsTable({
                 <tr key={item.id} className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
                   <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
                     <div className="font-bold [overflow-wrap:anywhere]">{title}</div>
-                    <div className="mt-0.5 break-all font-mono text-[10px] text-cyan-700 dark:text-cyan-300">#{item.questionCode}</div>
+                    <div className="mt-0.5 font-mono text-[10px] text-cyan-700 dark:text-cyan-300">{formatQuestionReference(item)}</div>
                   </th>
                   <td className={columnClass}>
                     <span className="font-medium">{task.title}</span>

@@ -23,7 +23,7 @@ import PagesPanel from './components/pages/PagesPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
-import { PRACTICE_SKILL_GROUPS } from './data/practiceTasksMeta';
+import { PRACTICE_SKILL_GROUPS } from '../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from './plugins/dashboardPlugins';
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
 

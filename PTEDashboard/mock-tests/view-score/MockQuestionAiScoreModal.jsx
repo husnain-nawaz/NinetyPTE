@@ -6,6 +6,7 @@ import {
   X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import AudioWaveformPlayer from '../../shared/history/AudioWaveformPlayer';
 import ScoreAnalysisModal, { CollapsibleTealSection } from '../../shared/history/ScoreAnalysisModal';
 import { resolveQuestionPromptAudioUrl } from '../../practice-arena/services/pronunciation';
@@ -190,7 +191,8 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
 
   if (isChoiceReview) {
     const row = {
-      qid: `#${questionResult.id}`,
+      questionId: questionResult.id,
+      qid: formatQuestionReference(questionResult),
       choiceReview: {
         questionText: analysis.passage,
         stem: analysis.stem,
@@ -233,7 +235,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
         <div className="bg-[#2ac0cb] text-white px-5 py-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3 shrink-0">
           <div className="flex min-w-0 items-center gap-2 text-xs sm:text-sm font-bold">
             <Monitor className="w-4 h-4 shrink-0" />
-            <span className="truncate">#{questionResult.id}</span>
+            <span className="truncate">{formatQuestionReference(questionResult)}</span>
           </div>
 
           <div className="text-center leading-tight">

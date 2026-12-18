@@ -1,5 +1,6 @@
 import { Bookmark } from 'lucide-react';
 import CyanBarsLoader from '../CyanBarsLoader';
+import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import { SKILL_THEME } from './questionSearchCatalog';
 
 /**
@@ -60,7 +61,7 @@ export default function SearchQuestionResultsList({
               >
                 <div className="min-w-0 flex items-center gap-4 sm:gap-6 flex-1">
                   <span className="text-xs sm:text-[13px] font-semibold text-[#1db3a8] tabular-nums shrink-0 w-24 sm:w-28 truncate">
-                    #{question.id}
+                    {formatQuestionReference(question)}
                   </span>
 
                   <div className="min-w-0 flex-1">

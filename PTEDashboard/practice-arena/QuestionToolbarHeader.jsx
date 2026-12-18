@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
+import { formatQuestionReference } from '../../backend/shared/questionReference.js';
 import {
   BarChart2,
   Bookmark,
@@ -115,7 +116,7 @@ export default function QuestionToolbarHeader({
       <div className="rounded-xl bg-practice-accent text-white px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 relative shadow-2xs">
         <div className="flex min-w-0 flex-[1_1_14rem] flex-wrap items-center gap-2">
           <span title={questionTitle || undefined} className="min-w-0 truncate text-xs font-bold tracking-tight sm:text-sm">
-            #{activeQuestion.id}{questionTitle && ` | ${questionTitle}`}
+            {[formatQuestionReference(activeQuestion), questionTitle].filter(Boolean).join(' | ')}
           </span>
           {showDifficulty && <QuestionDifficultyBadge difficulty={activeQuestion.difficulty} />}
         </div>

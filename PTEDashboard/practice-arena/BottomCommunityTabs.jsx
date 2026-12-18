@@ -22,6 +22,7 @@ import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagra
 import { isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
 import { isHighlightIncorrectTask } from '../../backend/modules/question-bank/highlightIncorrect.js';
 import { isWriteFromDictationTask } from '../../backend/modules/question-bank/writeFromDictation.js';
+import { formatQuestionReference, getQuestionReference } from '../../backend/shared/questionReference.js';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
@@ -202,7 +203,8 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
     },
     row: {
       id: scoreItem.id,
-      qid: `#${activeQuestion.id}`,
+      questionId: activeQuestion.id,
+      qid: formatQuestionReference(activeQuestion),
       title: activeQuestion.title,
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
@@ -532,7 +534,7 @@ export default function BottomCommunityTabs({
   const handleDownloadScore = (entry) => {
     const summary = [
       `NinetyPTE Score Report`,
-      `Question: #${activeQuestion.id} — ${activeQuestion.title}`,
+      `Question: ${[formatQuestionReference(activeQuestion), activeQuestion.title].filter(Boolean).join(' — ')}`,
       `Score: ${formatPracticeScore(entry, taskMeta)}`,
       `Recorded: ${entry.timestamp}`,
     ].join('\n');
@@ -540,7 +542,7 @@ export default function BottomCommunityTabs({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${taskMeta.code}-${activeQuestion.id}-score.txt`;
+    a.download = `${getQuestionReference(activeQuestion) || taskMeta.code}-score.txt`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -574,7 +576,7 @@ export default function BottomCommunityTabs({
       if (commentCategory === 'Error') {
         emitPortalNotification({
           title: 'You: reported an ERROR',
-          refTag: `${taskMeta.code} #${activeQuestion.id}`,
+          refTag: formatQuestionReference(activeQuestion),
           kind: 'alert-chat',
         });
       }
@@ -598,7 +600,7 @@ export default function BottomCommunityTabs({
       if (targetPost) {
         emitPortalNotification({
           title: `You: replied on ${targetPost.author}'s post for ${targetPost.badge.toUpperCase()}`,
-          refTag: `${taskMeta.code} #${activeQuestion.id}`,
+          refTag: formatQuestionReference(activeQuestion),
           kind: 'alert-chat',
         });
       }
@@ -622,7 +624,7 @@ export default function BottomCommunityTabs({
       if (targetRow) {
         emitPortalNotification({
           title: `You: replied on ${targetRow.author}'s post`,
-          refTag: `${taskMeta.code} #${activeQuestion.id}`,
+          refTag: formatQuestionReference(activeQuestion),
           kind: 'reply',
         });
       }
@@ -1087,7 +1089,7 @@ export default function BottomCommunityTabs({
                   {taskMeta.code}
                 </span>
                 <span className="text-sm font-bold text-slate-800">
-                  #{activeQuestion.id} &nbsp; {activeQuestion.title}
+                  {formatQuestionReference(activeQuestion)} &nbsp; {activeQuestion.title}
                 </span>
               </div>
 

@@ -658,7 +658,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                       compact
                       durationLabel={row.audioDuration}
                       audioUrl={row.questionAudioUrl || resolveQuestionPromptAudioUrl({
-                        id: row.qid || row.id,
+                        id: row.questionId || row.qid || row.id,
                         audioUrl: row.promptAudioUrl,
                         transcriptText: row.correctSentence || row.questionPassage || row.questionText,
                       })}
@@ -815,7 +815,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                   compact
                   durationLabel={row.audioDuration}
                   audioUrl={row.questionAudioUrl || resolveQuestionPromptAudioUrl({
-                    id: row.qid || row.id,
+                    id: row.questionId || row.qid || row.id,
                     audioUrl: row.promptAudioUrl,
                     transcriptText: row.correctSentence || row.questionPassage || row.questionText,
                   })}

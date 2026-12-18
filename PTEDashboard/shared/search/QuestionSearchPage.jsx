@@ -64,6 +64,7 @@ export default function QuestionSearchPage({ syncCoreMode = false }) {
       track,
       skill: taskMeta.skill,
       taskSlug: taskMeta.slug,
+      allPages: true,
     })
       .then((rows) => {
         if (active) setDbQuestions(rows);

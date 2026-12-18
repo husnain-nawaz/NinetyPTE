@@ -60,6 +60,8 @@ export async function fetchDynamicTaskQuestions({ track = 'academic', skill, tas
       id: item.questionCode || String(item.id),
       dbId: item.id,
       questionCode: item.questionCode,
+      skill: item.skill || skill,
+      taskSlug: item.taskSlug || taskSlug,
       title: item.title,
       difficulty: DIFFICULTY_LABELS.get(item.difficulty) ?? null,
       prediction: Boolean(item.isPrediction),

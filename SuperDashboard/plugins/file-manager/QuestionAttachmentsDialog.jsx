@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { ArrowUpRight, Link2Off, Paperclip } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import FileManagerDialog from './FileManagerDialog';
-import { findPracticeTaskMeta } from '../../data/practiceTasksMeta';
+import { findPracticeTaskMeta } from '../../../backend/shared/practiceTasksMeta.js';
+import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 
 const TRACK_LABELS = { academic: 'PTE Academic', core: 'PTE Core' };
 const TRACK_FILTERS = [
@@ -77,14 +78,13 @@ export default function QuestionAttachmentsDialog({ file, onClose, onOpenQuestio
                 return (
                   <li key={JSON.stringify([question.questionCode, question.skill, question.taskSlug])} className="rounded-xl border border-slate-200 p-3 dark:border-zinc-700">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="break-all font-mono text-xs font-bold text-teal-700 dark:text-teal-300">#{question.questionCode}</span>
                       <h3 className="min-w-0 break-words text-sm font-bold">{question.title}</h3>
                     </div>
                     <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
                       {task.slug === question.taskSlug && task.skill === question.skill ? task.title : question.taskSlug}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      {question.tracks.map(({ id, isActive }) => (
+                      {question.tracks.map(({ id, questionId, isActive }) => (
                         <Link
                           key={id}
                           to={questionPath(question, id)}
@@ -95,7 +95,7 @@ export default function QuestionAttachmentsDialog({ file, onClose, onOpenQuestio
                               : 'bg-teal-50 text-teal-800 hover:bg-teal-100 dark:bg-teal-950 dark:text-teal-200'
                           }`}
                         >
-                          {TRACK_LABELS[id]}{!isActive && ' · Inactive'}
+                          {TRACK_LABELS[id]} {formatQuestionReference({ ...question, id: questionId })}{!isActive && ' · Draft'}
                           <ArrowUpRight aria-hidden="true" className="size-3.5" />
                         </Link>
                       ))}

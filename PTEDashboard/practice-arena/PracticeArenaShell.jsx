@@ -8,6 +8,7 @@ import BottomCommunityTabs, { buildModalPayload } from './BottomCommunityTabs';
 import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
+import { formatQuestionReference, getQuestionReference } from '../../backend/shared/questionReference.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
@@ -358,7 +359,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         setDbQuestions(rows);
         setQuestionLoadFailed(false);
         if (needsInitialSelection && rows.length) {
-          const firstQuestion = rows.find((q) => q.id === requestedQuestionId) || rows[0];
+          const reference = requestedQuestionId.replace(/^#/, '').toUpperCase();
+          const firstQuestion = rows.find((q) => q.id === requestedQuestionId) ||
+            rows.find((q) => String(q.dbId) === reference || getQuestionReference(q) === reference) || rows[0];
           setSelectedQuestion(firstQuestion);
           needsInitialSelection = false;
         }
@@ -1037,7 +1040,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             }));
             emitPortalNotification({
               title: 'You: confirmed APPEARED question',
-              refTag: `${taskMeta.code} #${activeQuestion.id}`,
+              refTag: formatQuestionReference(activeQuestion),
               kind: 'alert-chat',
             });
             setBannerToast('Posted successfully!');

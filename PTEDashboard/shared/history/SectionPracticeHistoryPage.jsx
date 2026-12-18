@@ -62,10 +62,10 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
     const taskSlug = { RA: 'read-aloud', RS: 'repeat-sentence', DI: 'describe-image', RTS: 'respond-to-a-situation' }[catalogTask.code];
     const options = { track: activeTrack, skill: 'speaking', taskSlug };
     const meta = resolvePracticeTask('speaking', taskSlug, isCoreMode);
-    Promise.all([fetchTaskEvaluationsGrouped(options), fetchDynamicTaskQuestions(options).catch(() => [])])
+    Promise.all([fetchTaskEvaluationsGrouped(options), fetchDynamicTaskQuestions({ ...options, allPages: true }).catch(() => [])])
       .then(([grouped, dynamic]) => {
         if (!active) return;
-        const questions = new Map((Array.isArray(dynamic) ? dynamic : []).map(q => [String(q.id), q]));
+        const questions = new Map(dynamic.flatMap(q => [[String(q.id), q], [String(q.dbId), q]]));
         const rows = Object.entries(grouped).flatMap(([qid, entries]) => {
           const attempts = mapStoredEvaluations(entries.filter(e => !e.sourceType || e.sourceType === 'practice'));
           return attempts.map(attempt => {
@@ -81,7 +81,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
   }, [catalogTask, activeTrack, isCoreMode]);
   const savedRows = savedSection?.track === activeTrack && savedSection.code === catalogTask.code && savedSection.rows;
   const taskMeta = savedRows?.length ? { ...catalogTask, rows: savedRows, ansCount: savedRows.length,
-    pracQs: new Set(savedRows.map(row => row.qid)).size, dateLabel: new Date(savedRows[0].sortTime).toLocaleDateString() } : catalogTask;
+    pracQs: new Set(savedRows.map(row => row.questionId)).size, dateLabel: new Date(savedRows[0].sortTime).toLocaleDateString() } : catalogTask;
   const overview = useMemo(() => getPracticeHistoryOverview(activeTrack), [activeTrack]);
 
   const [pageByTask, setPageByTask] = useState({});

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
+import { formatQuestionReference, getQuestionReference } from '../../backend/shared/questionReference.js';
 
 const PAGE_SIZE = 10;
 const drawerHandleClass = 'h-14 w-11 place-items-center rounded-l-full border-r-4 border-cyan-400 bg-sky-800 text-white shadow-md transition-colors hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:h-16 sm:w-12';
@@ -24,7 +25,7 @@ function downloadTaskMaterial(taskMeta, questions) {
     '',
     ...questions.slice(0, 40).map(
       (q, i) =>
-        `${i + 1}. #${q.id} — ${q.title}${q.difficulty ? ` [${q.difficulty}]` : ''} (Appeared ${q.appearedCount}x)${
+        `${i + 1}. ${formatQuestionReference(q)} — ${q.title}${q.difficulty ? ` [${q.difficulty}]` : ''} (Appeared ${q.appearedCount}x)${
           q.contentSnippet ? ` :: ${q.contentSnippet}` : ''
         }`
     ),
@@ -90,7 +91,7 @@ export default function QuestionBankSidebarDrawer({
     Boolean(searchInput.trim());
 
   const filteredQuestions = useMemo(() => {
-    const query = searchInput.trim().toLowerCase();
+    const query = searchInput.trim().toLowerCase().replace(/^#/, '');
     const matched = questions.filter((q) => {
       if (practiceStatus === 'practiced' && q.practicedCount === 0) return false;
       if (practiceStatus === 'not_practiced' && q.practicedCount > 0) return false;
@@ -106,6 +107,7 @@ export default function QuestionBankSidebarDrawer({
         query &&
         !q.title.toLowerCase().includes(query) &&
         !q.id.toLowerCase().includes(query) &&
+        !getQuestionReference(q).toLowerCase().includes(query) &&
         !(q.contentSnippet || '').toLowerCase().includes(query)
       ) {
         return false;
@@ -115,7 +117,7 @@ export default function QuestionBankSidebarDrawer({
 
     const sorted = [...matched];
     if (sortMode === 'oldest') {
-      sorted.sort((a, b) => Number(a.id) - Number(b.id));
+      sorted.sort((a, b) => Number(a.dbId ?? a.id) - Number(b.dbId ?? b.id));
     } else if (sortMode === 'appeared') {
       sorted.sort((a, b) => b.appearedCount - a.appearedCount);
     }
@@ -336,7 +338,7 @@ export default function QuestionBankSidebarDrawer({
                       : 'text-[#ea580c]'
                 }`}
               >
-                {continueQuestion.id} : {continueQuestion.title}
+                {formatQuestionReference(continueQuestion)} {continueQuestion.title}
               </span>
               <span className="text-slate-400">Click to continue the previous practice list</span>
             </button>
@@ -675,7 +677,7 @@ export default function QuestionBankSidebarDrawer({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="text-xs font-bold text-[#00a8bd] shrink-0">#{q.id}</span>
+                      <span className="text-xs font-bold text-[#00a8bd] shrink-0">{formatQuestionReference(q)}</span>
                       <span className="text-xs sm:text-[13px] font-semibold text-slate-700 truncate">
                         {q.title}
                       </span>
