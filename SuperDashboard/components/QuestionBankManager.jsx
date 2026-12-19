@@ -100,8 +100,9 @@ function createReorderDraft(modelAnswer, isDraft = false) {
   const saved = getReorderParagraphs(modelAnswer);
   const correctIds = getCorrectParagraphIds(saved);
   const paragraphs = saved.map(({ id, text }) => ({ id, text, correctOrder: correctIds.indexOf(id) + 1 }));
+  const boxCount = paragraphs.length ? MIN_REORDER_PARAGRAPHS : 4;
   for (const id of REORDER_PARAGRAPH_IDS) {
-    if (paragraphs.length >= MIN_REORDER_PARAGRAPHS) break;
+    if (paragraphs.length >= boxCount) break;
     if (!correctIds.includes(id)) paragraphs.push({ id, text: '', correctOrder: paragraphs.length + 1 });
   }
   return paragraphs;
