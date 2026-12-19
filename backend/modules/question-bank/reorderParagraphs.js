@@ -1,6 +1,6 @@
 export const REORDER_TASK = 'reorder-paragraphs';
 export const MIN_REORDER_PARAGRAPHS = 4;
-export const REORDER_PARAGRAPH_IDS = ['A', 'B', 'C', 'D', 'E', 'F'];
+export const REORDER_PARAGRAPH_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 export function reorderQuestionError(paragraphs) {
   if (!Array.isArray(paragraphs) || paragraphs.length < MIN_REORDER_PARAGRAPHS || paragraphs.length > REORDER_PARAGRAPH_IDS.length) {
