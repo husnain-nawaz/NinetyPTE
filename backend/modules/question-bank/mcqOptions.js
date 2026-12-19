@@ -1,4 +1,4 @@
-export const MCQ_OPTION_IDS = ['A', 'B', 'C', 'D', 'E', 'F'];
+export const MCQ_OPTION_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const MCQ_TASKS = new Set(['multiple-choice-single', 'multiple-choice-multiple', 'highlight-correct-summary', 'select-missing-word']);
 
 export function isMcqTask(taskSlug) {
@@ -47,7 +47,7 @@ export function mcqOptionsError(options, singleChoice, { requireLetterIds = fals
     return 'Provide text and a correct answer setting for each option.';
   }
   if (requireLetterIds && options.some(option => !MCQ_OPTION_IDS.includes(option.id))) {
-    return 'Use the letters A through F for the answer options.';
+    return `Use the letters ${MCQ_OPTION_IDS[0]} through ${MCQ_OPTION_IDS.at(-1)} for the answer options.`;
   }
   if (new Set(options.map(option => option.id)).size !== options.length) return 'Each option needs a unique label letter.';
   const correctCount = options.filter(option => option.correct).length;
