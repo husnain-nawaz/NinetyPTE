@@ -127,7 +127,7 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     days,
     mimeType,
     includeStorage,
-    includeGradingAudio: req.user.role === 'superadmin',
+    includeGradingMedia: req.user.role === 'superadmin',
     sort: String(req.query.sort || ''),
     search: String(req.query.search || '').trim().slice(0, 150),
   });
@@ -153,7 +153,7 @@ export const deleteMediaLibraryFile = asyncHandler(async (req, res) => {
   try {
     result = await deleteOwnedLibraryMedia(await getDashboardMediaOwnerId(req.user), id, async (asset) => {
       if (isGradingMediaKey(asset.assetKey) && req.user.role !== 'superadmin') {
-        throw Object.assign(new Error('Super Admin access is required to delete grading audio.'), { statusCode: 403 });
+        throw Object.assign(new Error('Super Admin access is required to delete grading media.'), { statusCode: 403 });
       }
       const usage = await listQuestionAttachments([asset]);
       const questionAttachments = usage.get(id) || [];
@@ -209,7 +209,7 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
     return sendError(res, 'Promotions access allows image uploads only.', 403);
   }
   if (req.body?.gradingOnly === true && req.user.role !== 'superadmin') {
-    return sendError(res, 'Super Admin access is required to upload grading audio.', 403);
+    return sendError(res, 'Super Admin access is required to upload grading media.', 403);
   }
   if (!req.body?.dataBase64) {
     return sendError(res, 'dataBase64 is required to upload media.', 400);

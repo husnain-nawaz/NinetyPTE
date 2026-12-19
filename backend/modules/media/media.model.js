@@ -73,7 +73,7 @@ export async function withQuestionMediaAssets({ audioUrl, imageUrl, videoUrl, me
     if (hasId) query.orWhere('media.id = :id', { id });
     const assets = await query.getRawMany();
     if (isActive && [...keys, ...assets.map(({ assetKey }) => assetKey)].some(isGradingMediaKey)) {
-      throw Object.assign(new Error('Questions with protected grading audio must remain drafts.'), { statusCode: 403 });
+      throw Object.assign(new Error('Questions with protected grading media must remain drafts.'), { statusCode: 403 });
     }
     const found = new Set(assets.map(({ assetKey }) => assetKey.toLowerCase()));
     const missing = keys.filter((key) => !found.has(key));
@@ -105,11 +105,11 @@ const LIBRARY_SORTS = new Map([
 ]);
 
 export async function listLibraryMedia(userId, {
-  purpose, search, beforeId, mimeType, days, sort, includeStorage = false, includeGradingAudio = false, page = 1, pageSize = 30,
+  purpose, search, beforeId, mimeType, days, sort, includeStorage = false, includeGradingMedia = false, page = 1, pageSize = 30,
 }) {
   const source = await getDataSource('media');
   const query = libraryQuery(source, userId, purpose);
-  if (!includeGradingAudio) {
+  if (!includeGradingMedia) {
     query.andWhere('LEFT(media.asset_key, :prefixSize) <> :gradingPrefix', {
       prefixSize: GRADING_MEDIA_KEY_PREFIX.length,
       gradingPrefix: GRADING_MEDIA_KEY_PREFIX,

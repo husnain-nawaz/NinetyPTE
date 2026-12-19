@@ -158,8 +158,8 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
   const mimeType = decodedMime.toLowerCase();
   const purpose = payload.purpose || (mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'question_audio');
   const gradingOnly = payload.gradingOnly === true;
-  if (gradingOnly && purpose !== 'question_audio') {
-    throw Object.assign(new Error('Grading-only uploads require question audio.'), { statusCode: 400 });
+  if (gradingOnly && purpose !== 'question_audio' && purpose !== 'image') {
+    throw Object.assign(new Error('Grading-only uploads require a question image or audio file.'), { statusCode: 400 });
   }
   const validType = (purpose === 'image' && mimeType.startsWith('image/')) ||
     (purpose === 'question_audio' && mimeType.startsWith('audio/')) ||
@@ -194,8 +194,8 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
     }
   }
 
-  const folder = gradingOnly ? 'question-audio/grading' : purpose === 'image' ? 'images' : purpose === 'video' ? 'videos' : 'question-audio';
-  const storagePath = path.posix.join(folder, 'library', hash.slice(0, 2), assetKey);
+  const folder = purpose === 'image' ? 'images' : purpose === 'video' ? 'videos' : 'question-audio';
+  const storagePath = path.posix.join(folder, gradingOnly ? 'grading' : '', 'library', hash.slice(0, 2), assetKey);
   const fullPath = path.join(MEDIA_STORAGE_ROOT, storagePath);
   if (existing && fs.existsSync(fullPath)) return libraryUploadResult(existing, true);
 
