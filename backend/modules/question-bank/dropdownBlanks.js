@@ -51,7 +51,7 @@ export function dropdownQuestionError(text, blanks) {
     if (!Array.isArray(options) || options.length < 2 || options.some(option => typeof option !== 'string' || !option.trim())) {
       return `Enter at least two choices for blank ${id}.`;
     }
-    if (new Set(options.map(option => option.trim().toLowerCase())).size !== options.length) {
+    if (new Set(options.map(option => option.trim())).size !== options.length) {
       return `Use different choices for blank ${id}.`;
     }
     if (!options.includes(blank.answer)) return `Select the correct answer for blank ${id}.`;
