@@ -1,7 +1,7 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { getRequiredQuestionTrack, supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
 import { dropdownQuestionError, passageBlankIds, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
-import { dragDropQuestionError, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
+import { dragDropQuestionError, getDragDropDistractors, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import {
   buildTypedBlanksTranscript,
   readTypedBlanksQuestion,
@@ -536,8 +536,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         .split(/[,\n]/)
         .map((s) => s.trim())
         .filter(Boolean);
-      const distractors = [...new Set(extras)].filter((word) => !dragDropAnswers.includes(word));
-      return { dragDropWordBank: { answers: dragDropAnswers, choices: [...dragDropAnswers, ...distractors] } };
+      return { dragDropWordBank: { answers: dragDropAnswers, choices: [...dragDropAnswers, ...extras] } };
     }
     if (isHighlightIncorrect) {
       const targets = [...form.hiwTargets].sort((a, b) => a.index - b.index);
@@ -744,7 +743,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     const essayQuestion = isWriteEssay ? getEssayQuestionText(item) : '';
     const answersList =
       dragDrop?.answers ?? typedBlanks?.answers ?? ma.answers ?? ma.typedBlanksAnswers ?? [];
-    const extrasList = dragDrop ? dragDrop.choices.filter((word) => !dragDrop.answers.includes(word)) : [];
+    const extrasList = dragDrop ? getDragDropDistractors(dragDrop) : [];
     const hiwParsed = isHighlightIncorrect ? readHighlightIncorrectQuestion(item.promptText || '', ma) : null;
     const wfdParsed = isWfd ? readWriteFromDictationQuestion(item) : null;
     setForm({

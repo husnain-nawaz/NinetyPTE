@@ -46,6 +46,16 @@ export function dragDropQuestionError({ text, answers }) {
   return '';
 }
 
+export function getDragDropDistractors({ answers, choices }) {
+  const remainingAnswers = [...answers];
+  return choices.filter((word) => {
+    const index = remainingAnswers.indexOf(word);
+    if (index === -1) return true;
+    remainingAnswers.splice(index, 1);
+    return false;
+  });
+}
+
 export function getDragDropReview(breakdown) {
   const review = breakdown?.dragDropReview;
   if (typeof review?.passage === 'string' && Array.isArray(review.responses) && review.responses.length &&
