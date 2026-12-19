@@ -158,9 +158,6 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
   const mimeType = decodedMime.toLowerCase();
   const purpose = payload.purpose || (mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'question_audio');
   const gradingOnly = payload.gradingOnly === true;
-  if (gradingOnly && purpose !== 'question_audio' && purpose !== 'image') {
-    throw Object.assign(new Error('Grading-only uploads require a question image or audio file.'), { statusCode: 400 });
-  }
   const validType = (purpose === 'image' && mimeType.startsWith('image/')) ||
     (purpose === 'question_audio' && mimeType.startsWith('audio/')) ||
     (purpose === 'video' && isSupportedVideo(buffer, mimeType));
