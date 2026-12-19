@@ -232,7 +232,8 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   }
   const track = getRequiredQuestionTrack(skill, taskSlug) || requestedTrack;
   const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
-  if (supportsOptionalVisuals && hasQuestionText(imageUrl) && hasQuestionText(videoUrl)) {
+  const hasQuestionVideo = supportsOptionalVisuals && hasQuestionText(videoUrl);
+  if (hasQuestionVideo && hasQuestionText(imageUrl)) {
     return sendError(res, 'Choose one visual attachment, either an image or a video.', 400);
   }
   if (videoUrl != null && videoUrl !== '' &&
@@ -257,8 +258,10 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
     return sendError(res, 'Attach an image for Describe Image.', 400);
   }
   if ((skill === 'listening' || (skill === 'speaking' && !['read-aloud', 'describe-image'].includes(taskSlug))) &&
-      !hasQuestionText(req.body.audioUrl)) {
-    return sendError(res, 'Attach the question audio before publishing.', 400);
+      !hasQuestionText(req.body.audioUrl) && !hasQuestionVideo) {
+    return sendError(res, supportsOptionalVisuals
+      ? 'Attach the question audio or video before publishing.'
+      : 'Attach the question audio before publishing.', 400);
   }
   if (['read-aloud', 'repeat-sentence', 'summarize-group-discussion', 'summarize-spoken-text'].includes(taskSlug) &&
       !hasPrompt && !hasTranscript) {

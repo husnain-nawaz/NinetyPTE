@@ -590,7 +590,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     if (form.imageUrl.trim() && questionVideoUrl) {
       return 'Choose one visual attachment, either an image or a video.';
     }
-    if (taskMeta.supportsAudio) {
+    if (taskMeta.supportsAudio && !questionVideoUrl) {
       if (!usesVoiceAgentAudio && !form.audioUrl.trim()) {
         return listeningMultipleChoice ? 'Attach the question audio.' : 'Please upload an audio file or switch to AI Voice Agent from Text.';
       }

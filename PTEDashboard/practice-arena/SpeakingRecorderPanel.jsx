@@ -105,10 +105,8 @@ export default function SpeakingRecorderPanel({
   };
   const questionHasOnlyVideo = Boolean(
     taskMeta.hasOptionalQuestionVisuals &&
-      activeQuestion.videoUrl &&
-      !activeQuestion.audioUrl &&
-      !String(activeQuestion.transcriptText || '').trim() &&
-      !String(activeQuestion.contentSnippet || '').trim()
+      activeQuestion.videoUrl?.trim() &&
+      !activeQuestion.audioUrl?.trim()
   );
   const promptContent = activeQuestion.transcriptText || activeQuestion.contentSnippet || taskMeta.promptText;
   const resolvedPromptAudioUrl =
@@ -174,7 +172,7 @@ export default function SpeakingRecorderPanel({
 
   // Pre-warm the selected neural voice so clicking Play starts speaking right away.
   useEffect(() => {
-    if (!promptContent || !selectedVoice?.cloud || activeQuestion.audioUrl) return undefined;
+    if (!promptContent || !selectedVoice?.cloud || activeQuestion.audioUrl || questionHasOnlyVideo) return undefined;
     const request = new AbortController();
     const timer = setTimeout(() => {
       warmPronunciation(promptContent, selectedVoice, request.signal);
@@ -183,7 +181,7 @@ export default function SpeakingRecorderPanel({
       clearTimeout(timer);
       request.abort();
     };
-  }, [promptContent, selectedVoice, activeQuestion.audioUrl]);
+  }, [promptContent, selectedVoice, activeQuestion.audioUrl, questionHasOnlyVideo]);
 
   const stopReading = () => stopReadingRef.current?.();
 

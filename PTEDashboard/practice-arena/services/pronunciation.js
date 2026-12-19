@@ -168,7 +168,9 @@ const ROTATING_PROMPT_AGENT_IDS = [
  */
 export function resolveQuestionPromptAudioUrl(question, taskMeta) {
   if (isListeningMultipleChoice(taskMeta?.skill, taskMeta?.slug)) return question?.audioUrl?.trim() || '';
-  if (question?.audioUrl) return question.audioUrl;
+  const audioUrl = question?.audioUrl?.trim();
+  if (audioUrl) return audioUrl;
+  if (taskMeta?.hasOptionalQuestionVisuals && question?.videoUrl?.trim()) return '';
   const text = String(
     question?.transcriptText || question?.contentSnippet || taskMeta?.promptText || ''
   ).trim();
