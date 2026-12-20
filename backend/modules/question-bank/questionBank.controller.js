@@ -7,6 +7,7 @@ import {
   deleteQuestionInTrack,
   ensureQuestionBankTables,
   getQuestionBankSummaryCounts,
+  inheritAcademicQuestionsInCore,
   listQuestionsByTrack,
   upsertQuestionInBothTracks,
   upsertQuestionInTrack,
@@ -192,6 +193,20 @@ export const streamTrackQuestionUpdates = asyncHandler(async (req, res) => {
   const scope = getQuestionUpdateScope(req);
   if (!scope) return sendError(res, 'A valid track, skill and task type are required.', 400);
   await streamQuestionBankUpdates(scope, res);
+});
+
+export const inheritCoreQuestions = asyncHandler(async (req, res) => {
+  const { questionCodes } = req.body || {};
+  if (!Array.isArray(questionCodes) || !questionCodes.length || questionCodes.length > 2000 ||
+      questionCodes.some((code) => typeof code !== 'string' || !code.trim() || code.length > 64)) {
+    return sendError(res, 'Select up to 2,000 Academic questions to inherit.', 400);
+  }
+  const codes = [...new Map(questionCodes.map((code) => [code.trim().toLowerCase(), code.trim()])).values()];
+  await ensureQuestionBankTables();
+  const { changes, ...result } = await inheritAcademicQuestionsInCore(codes);
+  await publishQuestionBankUpdates(changes);
+  void refreshQuestionSearch(changes);
+  return sendSuccess(res, result, 'Core question inheritance saved');
 });
 
 async function persistQuestion(res, track, question) {

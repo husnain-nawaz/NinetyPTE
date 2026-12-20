@@ -4,6 +4,7 @@ import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWavef
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { findPracticeTaskMeta, PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
+import { supportsBothQuestionTracks } from '../../../backend/modules/question-bank/questionTracks.js';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 
 const FILTERS = [
@@ -90,7 +91,7 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
 
 export default function SavedQuestionsTable({
   tableRef, track, taskScope, onTaskChange, filters, onFilterChange, onClearFilters,
-  questionCode, onClearQuestionCode, page, busy, onEdit, onDelete, voiceAgents,
+  questionCode, onClearQuestionCode, page, busy, onEdit, onInherit, onDelete, voiceAgents,
 }) {
   const [selectedQuestion, setSelectedQuestion] = useState(null);
   const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
@@ -166,6 +167,9 @@ export default function SavedQuestionsTable({
               const task = findPracticeTaskMeta(item.skill, item.taskSlug);
               const tracks = item.tracks || [item.track || track];
               const title = item.title || 'Untitled draft';
+              const inherited = track === 'core' && item.inheritedByCore;
+              const canInherit = track === 'academic' && item.isActive && !tracks.includes('core')
+                && supportsBothQuestionTracks(item.skill, item.taskSlug);
               return (
                 <tr key={item.id} className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
                   <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
@@ -191,12 +195,19 @@ export default function SavedQuestionsTable({
                   </td>
                   <td className={columnClass}>{item.isPrediction ? item.predictionMonth || 'Yes' : '—'}</td>
                   <td className={columnClass}>
-                    <div className="flex gap-1.5 whitespace-nowrap">
+                    <div className="flex flex-wrap gap-1.5 whitespace-nowrap">
                       <button type="button" aria-haspopup="dialog" aria-label={`Details for ${title}`} onClick={() => setSelectedQuestion(item)} className={actionClass}>
                         <FileText aria-hidden="true" className="size-3.5" /> Details
                       </button>
-                      <button type="button" disabled={busy} onClick={() => onEdit(item)} className={actionClass}><Edit3 aria-hidden="true" className="size-3.5" /> Edit</button>
-                      {onDelete && <button type="button" disabled={busy} onClick={() => onDelete(item)} className={`${actionClass} text-rose-700 hover:border-rose-500 dark:text-rose-300`}><Trash2 aria-hidden="true" className="size-3.5" /> Delete</button>}
+                      <button type="button" disabled={busy} onClick={() => onEdit(item)} className={actionClass}>
+                        <Edit3 aria-hidden="true" className="size-3.5" /> {inherited ? 'Edit source' : 'Edit'}
+                      </button>
+                      {canInherit && <button type="button" disabled={busy} onClick={() => onInherit(item)} className={actionClass}>Link to PTE Core</button>}
+                      {onDelete && (!item.inheritedByCore || inherited) && (
+                        <button type="button" disabled={busy} onClick={() => onDelete(item)} className={`${actionClass} text-rose-700 hover:border-rose-500 dark:text-rose-300`}>
+                          <Trash2 aria-hidden="true" className="size-3.5" /> {inherited ? 'Unlink' : 'Delete'}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

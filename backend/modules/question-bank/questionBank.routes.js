@@ -5,6 +5,7 @@ import {
   getAdminTrackQuestions,
   getQuestionSummary,
   getTrackQuestions,
+  inheritCoreQuestions,
   searchTrackQuestions,
   streamTrackQuestionUpdates,
   removeTrackQuestion,
@@ -19,6 +20,7 @@ questionBankRouter.get('/:track/manage', requireDashboardPermission('questions')
 questionBankRouter.get('/:track/updates', requireStudentPortal, streamTrackQuestionUpdates);
 questionBankRouter.get('/:track/search', requireStudentPortal, searchTrackQuestions);
 questionBankRouter.get('/:track', requireStudentPortal, getTrackQuestions);
+questionBankRouter.post('/core/inherit', requireDashboardPermission('questions'), inheritCoreQuestions);
 questionBankRouter.post('/:track', requireDashboardPermission('questions'), saveTrackQuestion);
 questionBankRouter.delete('/:track/:id', requireDashboardPermission('questions.delete'), removeTrackQuestion);
 

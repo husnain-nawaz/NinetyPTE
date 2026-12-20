@@ -48,6 +48,13 @@ export function saveTrackQuestion(track, payload) {
   });
 }
 
+export function inheritCoreQuestions(questionCodes) {
+  return apiRequest('/api/questions/core/inherit', {
+    method: 'POST',
+    body: JSON.stringify({ questionCodes }),
+  });
+}
+
 export function deleteTrackQuestion(track, id) {
   return apiRequest(`/api/questions/${encodeURIComponent(track)}/${encodeURIComponent(id)}`, {
     method: 'DELETE',

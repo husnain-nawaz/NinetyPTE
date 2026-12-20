@@ -5,8 +5,9 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
-import { parseQuestionReference } from '../../shared/questionReference.js';
+import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID, parseQuestionReference } from '../../shared/questionReference.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
+import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
@@ -26,33 +27,72 @@ function bankKey(track) {
 }
 
 const questionFields = [
-  'id', 'question_code AS questionCode', 'skill', 'task_slug AS taskSlug', 'title',
+  'question_code AS questionCode', 'skill', 'task_slug AS taskSlug', 'title',
   'prompt_text AS promptText', 'prompt_document_json AS promptDocument', 'transcript_text AS transcriptText',
   'media_asset_id AS mediaAssetId', 'audio_url AS audioUrl', 'image_url AS imageUrl', 'image_type AS imageType', 'video_url AS videoUrl',
   'model_answer_json AS modelAnswer', 'difficulty', 'is_prediction AS isPrediction',
   'prediction_month AS predictionMonth', 'is_active AS isActive', 'created_at AS createdAt',
 ];
 
-export async function listQuestionSearchRows({ track, skill, taskSlug }, { questionIds, beforeId, limit = 250 } = {}) {
-  const source = await getDataSource(bankKey(track));
-  const query = source.createQueryBuilder().select([
-    'q.id AS id', 'q.question_code AS questionCode', 'q.title AS title',
-    'q.prompt_text AS promptText', 'q.transcript_text AS transcriptText',
-  ]).from('questions', 'q')
-    .where('q.is_active = 1')
-    .andWhere('q.skill = :skill AND q.task_slug = :taskSlug', { skill, taskSlug });
-  if (sharedQuestionTable) query.andWhere(SHARED_TRACK_FILTER, { track });
-  if (questionIds) {
-    if (!questionIds.length) return [];
-    query.andWhere('q.id IN (:...questionIds)', { questionIds });
-  }
-  if (beforeId) query.andWhere('q.id < :beforeId', { beforeId });
-  return query.orderBy('q.id', 'DESC').limit(limit).getRawMany();
+async function trackQueries(track, build) {
+  const sources = track === 'core' && !sharedQuestionTable ? [true, false] : [false];
+  return Promise.all(sources.map(async (inherited) => {
+    const source = await getDataSource(bankKey(inherited ? 'academic' : track));
+    const id = inherited ? `q.id + ${CORE_INHERITED_ID_OFFSET}` : 'q.id';
+    const query = build(source.manager, id).addSelect(id, 'id');
+    if (sharedQuestionTable) query.andWhere(SHARED_TRACK_FILTER, { track });
+    if (inherited) query.andWhere('q.core_inherited = 1');
+    return query.orderBy('q.id', 'DESC');
+  }));
 }
 
-function questionQuery(manager, includeTracks) {
+async function readTrackRows(queries, limit, paging) {
+  if (!paging) {
+    const blocks = await Promise.all(queries.map((query) => query.limit(limit).getRawMany()));
+    return { rows: blocks.flat().slice(0, limit) };
+  }
+  const { pageSize } = paging;
+  const counts = await Promise.all(queries.map(async (query) => (
+    Number((await query.clone().select('COUNT(*)', 'total').orderBy().getRawOne()).total)
+  )));
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(paging.page, totalPages);
+  let offset = (page - 1) * pageSize;
+  const rows = [];
+  for (const [index, query] of queries.entries()) {
+    const count = counts[index];
+    if (offset >= count) {
+      offset -= count;
+      continue;
+    }
+    rows.push(...await query.offset(offset).limit(pageSize - rows.length).getRawMany());
+    offset = 0;
+    if (rows.length === pageSize) break;
+  }
+  return { rows, pagination: { page, pageSize, total, totalPages } };
+}
+
+export async function listQuestionSearchRows({ track, skill, taskSlug }, { questionIds, beforeId, limit = 250 } = {}) {
+  if (questionIds && !questionIds.length) return [];
+  const queries = await trackQueries(track, (manager, id) => {
+    const query = manager.createQueryBuilder().select([
+      'q.question_code AS questionCode', 'q.title AS title', 'q.prompt_text AS promptText', 'q.transcript_text AS transcriptText',
+    ]).from('questions', 'q')
+      .where('q.is_active = 1')
+      .andWhere('q.skill = :skill AND q.task_slug = :taskSlug', { skill, taskSlug });
+    if (questionIds) query.andWhere(`${id} IN (:...questionIds)`, { questionIds });
+    if (beforeId) query.andWhere(`${id} < :beforeId`, { beforeId });
+    return query;
+  });
+  return (await readTrackRows(queries, limit)).rows;
+}
+
+function questionQuery(manager, includeTracks, includeId = true) {
   const query = manager.createQueryBuilder().select(questionFields).from('questions', 'q');
+  if (includeId) query.addSelect('q.id', 'id');
   if (sharedQuestionTable && includeTracks) query.addSelect('q.published_tracks', 'publishedTracks');
+  if (!sharedQuestionTable && includeTracks) query.addSelect('q.core_inherited', 'coreInherited');
   return query;
 }
 
@@ -88,48 +128,37 @@ export async function listQuestionsByTrack({
   paging,
 }) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
-  const bank = await getDataSource(bankKey(safeTrack));
-  const query = questionQuery(bank.manager, includeTracks);
-  if (!includeInactive || status === 'active') query.andWhere('q.is_active = 1');
-  else if (status === 'inactive' || status === 'draft') query.andWhere('q.is_active = 0');
-  if (sharedQuestionTable) query.andWhere(SHARED_TRACK_FILTER, { track: safeTrack });
-  if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
-  if (taskSlug) query.andWhere('q.task_slug = :taskSlug', scalarFields({ taskSlug }));
-  if (questionCode) query.andWhere('q.question_code = :questionCode', { questionCode });
-  if (search) {
-    const text = search.replace(/^#/, '');
-    const reference = parseQuestionReference(text);
-    const textMatch = "LOCATE(:search, CONCAT_WS(' ', q.question_code, q.title, q.prompt_text)) > 0";
-    if (!reference) query.andWhere(textMatch, { search: text });
-    else {
-      const { id, taskKeys } = reference;
-      const referenceMatch = taskKeys.length
-        ? "q.id = :searchId AND CONCAT(q.skill, '/', q.task_slug) IN (:...taskKeys)"
-        : 'q.id = :searchId';
-      query.andWhere(`(${textMatch} OR (${referenceMatch}))`, { search: text, searchId: id, taskKeys });
+  const queries = await trackQueries(safeTrack, (manager, id) => {
+    const query = questionQuery(manager, includeTracks, false);
+    if (!includeInactive || status === 'active') query.andWhere('q.is_active = 1');
+    else if (status === 'inactive' || status === 'draft') query.andWhere('q.is_active = 0');
+    if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
+    if (taskSlug) query.andWhere('q.task_slug = :taskSlug', scalarFields({ taskSlug }));
+    if (questionCode) query.andWhere('q.question_code = :questionCode', { questionCode });
+    if (search) {
+      const text = search.replace(/^#/, '');
+      const reference = parseQuestionReference(text);
+      const textMatch = "LOCATE(:search, CONCAT_WS(' ', q.question_code, q.title, q.prompt_text)) > 0";
+      if (!reference) query.andWhere(textMatch, { search: text });
+      else {
+        const { id: searchId, taskKeys } = reference;
+        const referenceMatch = taskKeys.length
+          ? `${id} = :searchId AND CONCAT(q.skill, '/', q.task_slug) IN (:...taskKeys)`
+          : `${id} = :searchId`;
+        query.andWhere(`(${textMatch} OR (${referenceMatch}))`, { search: text, searchId, taskKeys });
+      }
     }
-  }
-  if (difficulty) query.andWhere('q.difficulty = :difficulty', { difficulty });
-  if (predictionOnly || prediction === 'prediction') query.andWhere('q.is_prediction = 1');
-  else if (prediction === 'standard') query.andWhere('q.is_prediction = 0');
-  const cursor = Number(beforeId);
-  if (Number.isSafeInteger(cursor) && cursor > 0) query.andWhere('q.id < :cursor', { cursor });
+    if (difficulty) query.andWhere('q.difficulty = :difficulty', { difficulty });
+    if (predictionOnly || prediction === 'prediction') query.andWhere('q.is_prediction = 1');
+    else if (prediction === 'standard') query.andWhere('q.is_prediction = 0');
+    const cursor = Number(beforeId);
+    if (Number.isSafeInteger(cursor) && cursor > 0) query.andWhere(`${id} < :cursor`, { cursor });
+    return query;
+  });
+  const batchSize = Math.min(Math.max(Math.trunc(Number(limit) || 100), 1), 300);
+  const { rows, pagination } = await readTrackRows(queries, batchSize, paging);
 
-  let pagination;
-  if (paging) {
-    const { pageSize } = paging;
-    const count = await query.clone().select('COUNT(*)', 'total').getRawOne();
-    const total = Number(count.total);
-    const totalPages = Math.max(1, Math.ceil(total / pageSize));
-    const page = Math.min(paging.page, totalPages);
-    pagination = { page, pageSize, total, totalPages };
-    query.offset((page - 1) * pageSize).limit(pageSize);
-  } else {
-    query.limit(Math.min(Math.max(Math.trunc(Number(limit)) || 100, 1), 300));
-  }
-  const rows = await query.orderBy('q.id', 'DESC').getRawMany();
-
-  const questions = rows.map(({ publishedTracks, ...row }) => ({
+  const questions = rows.map(({ publishedTracks, coreInherited, ...row }) => ({
     ...row,
     track: safeTrack,
     isPrediction: Boolean(row.isPrediction),
@@ -139,18 +168,20 @@ export async function listQuestionsByTrack({
     ...(includeTracks && sharedQuestionTable && {
       tracks: publishedTracks && publishedTracks !== 'both' ? [safeTrack] : ['academic', 'core'],
     }),
+    ...(includeTracks && coreInherited && { inheritedByCore: true, tracks: ['academic', 'core'] }),
   }));
-  if (includeTracks && !sharedQuestionTable && questions.length) {
+  const unlinked = includeTracks && !sharedQuestionTable ? questions.filter(({ inheritedByCore }) => !inheritedByCore) : [];
+  if (unlinked.length) {
     const source = await getDataSource(safeTrack === 'core' ? 'qAcad' : 'qCore');
     const matches = await source.createQueryBuilder()
       .select('q.question_code', 'questionCode')
       .addSelect('q.skill', 'skill')
       .addSelect('q.task_slug', 'taskSlug')
       .from('questions', 'q')
-      .where('q.question_code IN (:...codes)', { codes: questions.map(({ questionCode }) => questionCode) })
+      .where('q.question_code IN (:...codes)', { codes: unlinked.map(({ questionCode }) => questionCode) })
       .getRawMany();
     const otherQuestionKeys = new Set(matches.map(questionIdentity));
-    for (const question of questions) {
+    for (const question of unlinked) {
       question.tracks = otherQuestionKeys.has(questionIdentity(question)) ? ['academic', 'core'] : [safeTrack];
     }
   }
@@ -183,6 +214,7 @@ export async function listQuestionAttachments(assets) {
       .where(`q.media_asset_id IN (:...assetIds) OR ${urlMatches.join(' OR ')}`, { assetIds, assetKeys })
       .orderBy('q.id', 'DESC');
     if (sharedQuestionTable) query.addSelect('q.published_tracks', 'publishedTracks');
+    else if (track === 'academic') query.addSelect('q.core_inherited', 'coreInherited');
     return [track, await query.getRawMany()];
   }));
 
@@ -200,7 +232,7 @@ export async function listQuestionAttachments(assets) {
       }
 
       const published = sharedQuestionTable ? row.publishedTracks : track;
-      const tracks = VALID_TRACKS.has(published) ? [published] : VALID_TRACKS;
+      const tracks = !row.coreInherited && VALID_TRACKS.has(published) ? [published] : VALID_TRACKS;
       const key = questionIdentity(row);
       for (const id of linkedIds) {
         if (!attachments.has(id)) attachments.set(id, new Map());
@@ -211,7 +243,8 @@ export async function listQuestionAttachments(assets) {
         }
         const question = questions.get(key);
         for (const target of tracks) {
-          question.tracks.push({ id: target, questionId: row.questionId, isActive: Boolean(row.isActive) });
+          const questionId = row.coreInherited && target === 'core' ? Number(row.questionId) + CORE_INHERITED_ID_OFFSET : row.questionId;
+          question.tracks.push({ id: target, questionId, isActive: Boolean(row.isActive) });
         }
       }
     }
@@ -224,45 +257,90 @@ export async function findActivePracticeQuestion({ track, skill, taskSlug, quest
   if (!questionId || questionId.length > 64 || taskSlug.length > 80) return null;
 
   await ensureQuestionBankTables();
-  const source = await getDataSource(track === 'core' ? 'qCore' : 'qAcad');
-  const query = source.createQueryBuilder()
-    .select('q.question_code', 'questionCode')
-    .addSelect('q.title', 'title')
-    .addSelect('q.prompt_text', 'promptText')
-    .addSelect('q.transcript_text', 'transcriptText')
-    .addSelect('q.audio_url', 'audioUrl')
-    .addSelect('q.image_url', 'imageUrl')
-    .addSelect('q.model_answer_json', 'modelAnswer')
-    .from('questions', 'q')
-    .where('q.is_active = 1')
-    .andWhere('q.skill = :skill', { skill })
-    .andWhere('q.task_slug = :taskSlug', { taskSlug });
-
-  if (sharedQuestionTable) {
-    query.andWhere("(q.published_tracks IS NULL OR q.published_tracks IN (:track, 'both'))", { track });
-  }
-
-  const byCode = await query.clone().andWhere('q.question_code = :questionId', { questionId }).getRawOne();
-  if (byCode) return { ...byCode, modelAnswer: parseJsonColumn(byCode.modelAnswer, null) };
-
   const id = Number(questionId);
-  if (!/^\d+$/.test(questionId) || id < 1 || id > 4294967295) return null;
-  const byId = await query.andWhere('q.id = :id', { id }).getRawOne();
+  const numeric = /^\d+$/.test(questionId) && id > 0 && id <= MAX_QUESTION_REFERENCE_ID;
+  const queries = await trackQueries(track, (manager, idField) => {
+    const query = manager.createQueryBuilder()
+      .select([
+        'q.question_code AS questionCode', 'q.title AS title', 'q.prompt_text AS promptText', 'q.transcript_text AS transcriptText',
+        'q.audio_url AS audioUrl', 'q.image_url AS imageUrl', 'q.model_answer_json AS modelAnswer',
+      ])
+      .from('questions', 'q')
+      .where('q.is_active = 1')
+      .andWhere('q.skill = :skill AND q.task_slug = :taskSlug', { skill, taskSlug });
+    const match = numeric ? `(q.question_code = :questionId OR ${idField} = :id)` : 'q.question_code = :questionId';
+    return query.andWhere(match, { questionId, id });
+  });
+  const matches = (await Promise.all(queries.map((query) => query.limit(numeric ? 2 : 1).getRawMany()))).flat();
+  const byCode = matches.find((row) => row.questionCode.toLowerCase() === questionId.toLowerCase());
+  if (byCode) return { ...byCode, modelAnswer: parseJsonColumn(byCode.modelAnswer, null) };
+  const byId = matches[0];
   return byId ? { ...byId, modelAnswer: parseJsonColumn(byId.modelAnswer, null) } : null;
 }
 
 function activeQuestionScopes(track, question) {
   if (!question?.isActive) return [];
   const published = sharedQuestionTable ? question.publishedTracks : track;
-  const tracks = VALID_TRACKS.has(published) ? [published] : VALID_TRACKS;
+  const tracks = !question.coreInherited && VALID_TRACKS.has(published) ? [published] : VALID_TRACKS;
   return Array.from(tracks, (target) => ({ track: target, skill: question.skill, taskSlug: question.taskSlug }));
+}
+
+function inheritanceConflict(message) {
+  return Object.assign(new Error(message), { statusCode: 409 });
+}
+
+export async function inheritAcademicQuestionsInCore(questionCodes) {
+  const academic = await getDataSource('qAcad');
+  return academic.transaction(async (manager) => {
+    const query = questionQuery(manager, true).select([
+      'q.id AS id', 'q.question_code AS questionCode', 'q.skill AS skill', 'q.task_slug AS taskSlug', 'q.is_active AS isActive',
+    ]);
+    query.addSelect(sharedQuestionTable ? 'q.published_tracks' : 'q.core_inherited', sharedQuestionTable ? 'publishedTracks' : 'coreInherited');
+    const questions = await query.where('q.question_code IN (:...questionCodes)', { questionCodes })
+      .orderBy('q.id', 'ASC').setLock('pessimistic_write').getRawMany();
+    if (questions.length !== questionCodes.length || questions.some((question) => (
+      !question.isActive || question.publishedTracks === 'core' || !supportsBothQuestionTracks(question.skill, question.taskSlug)
+    ))) {
+      throw inheritanceConflict('Select published PTE Academic questions from tasks available in PTE Core.');
+    }
+
+    if (!sharedQuestionTable) {
+      const core = await getDataSource('qCore');
+      const existing = await core.createQueryBuilder().select('q.id', 'id').from('questions', 'q')
+        .where('q.question_code IN (:...questionCodes)', { questionCodes }).limit(1).getRawOne();
+      if (existing) throw inheritanceConflict('A selected question code already has a separate PTE Core record.');
+    }
+
+    const pending = questions.filter(({ coreInherited, publishedTracks }) => (
+      sharedQuestionTable ? publishedTracks === 'academic' : !coreInherited
+    ));
+    if (pending.length) {
+      await manager.createQueryBuilder().update('questions')
+        .set(sharedQuestionTable ? { published_tracks: 'both' } : { core_inherited: 1 })
+        .where('id IN (:...ids)', { ids: pending.map(({ id }) => id) }).execute();
+    }
+    return {
+      linked: pending.length,
+      alreadyLinked: questions.length - pending.length,
+      changes: pending.map(({ skill, taskSlug }) => ({ track: 'core', skill, taskSlug })),
+    };
+  });
 }
 
 export async function upsertQuestionInTrack(track, item, { connection, publishToBoth = false } = {}) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   if (!connection) {
     const source = await getDataSource(bankKey(safeTrack));
-    return source.transaction(manager => upsertQuestionInTrack(safeTrack, item, { connection: manager.queryRunner, publishToBoth }));
+    const save = () => source.transaction(manager => upsertQuestionInTrack(safeTrack, item, { connection: manager.queryRunner, publishToBoth }));
+    const code = String(item.questionCode || '').trim();
+    if (sharedQuestionTable || safeTrack !== 'core' || !code) return save();
+    const academic = await getDataSource('qAcad');
+    return academic.transaction(async (manager) => {
+      const existing = await manager.createQueryBuilder().select('q.core_inherited', 'coreInherited').from('questions', 'q')
+        .where('q.question_code = :code', { code }).setLock('pessimistic_write').getRawOne();
+      if (existing?.coreInherited) throw inheritanceConflict('Edit this inherited question in PTE Academic.');
+      return save();
+    });
   }
   const { manager } = connection;
   const isDescribeImage = item.skill === 'speaking' && item.taskSlug === 'describe-image';
@@ -286,6 +364,9 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   const difficulty = requestedDifficulty === 'difficult' ? 'hard' : requestedDifficulty;
   const byCode = questionQuery(manager, true).where('q.question_code = :questionCode', { questionCode });
   const previous = await byCode.clone().setLock('pessimistic_write').getRawOne();
+  if (previous?.coreInherited && (previous.skill !== item.skill || previous.taskSlug !== item.taskSlug)) {
+    throw inheritanceConflict('Remove the Core inheritance before changing this Academic question’s task.');
+  }
   if (publishToBoth && previous && (previous.skill !== item.skill || previous.taskSlug !== item.taskSlug)) {
     const error = new Error('This question code already belongs to a different task.');
     error.statusCode = 409;
@@ -322,7 +403,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   const saved = await byCode.getRawOne();
   if (!saved) return { id: result.raw.insertId, questionCode, track: safeTrack, changes: [] };
 
-  const { publishedTracks, ...question } = saved;
+  const { publishedTracks, coreInherited, ...question } = saved;
   const changedQuestion = !previous || previous.difficulty !== question.difficulty ||
     previous.title !== question.title || previous.modelAnswer !== question.modelAnswer ||
     previous.isPrediction !== question.isPrediction ||
@@ -333,7 +414,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
     previous.taskSlug !== question.taskSlug || previous.publishedTracks !== publishedTracks ||
     previous.audioUrl !== question.audioUrl || previous.imageUrl !== question.imageUrl || previous.videoUrl !== question.videoUrl;
   const changes = changedQuestion
-    ? [...activeQuestionScopes(safeTrack, previous), ...activeQuestionScopes(safeTrack, { ...question, publishedTracks })]
+    ? [...activeQuestionScopes(safeTrack, previous), ...activeQuestionScopes(safeTrack, { ...question, publishedTracks, coreInherited })]
     : [];
   return {
     ...question,
@@ -342,6 +423,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
     isActive: Boolean(question.isActive),
     modelAnswer: parseJsonColumn(question.modelAnswer, null),
     promptDocument: parseJsonColumn(question.promptDocument, null),
+    ...(coreInherited && { inheritedByCore: true, tracks: ['academic', 'core'] }),
     changes,
   };
 }
@@ -359,6 +441,10 @@ export async function upsertQuestionInBothTracks(track, item) {
       connections.push(connection);
       await connection.startTransaction();
       savedByTrack[target] = await upsertQuestionInTrack(target, question, { connection, publishToBoth: true });
+      if (savedByTrack[target].inheritedByCore) {
+        if (track === 'core') throw inheritanceConflict('Edit this inherited question in PTE Academic.');
+        break;
+      }
     }
     for (const connection of connections) await connection.commitTransaction();
     return {
@@ -376,17 +462,40 @@ export async function upsertQuestionInBothTracks(track, item) {
 
 export async function deleteQuestionInTrack(track, idOrCode) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
-  const source = await getDataSource(bankKey(safeTrack));
   const id = Number(idOrCode);
   const code = String(idOrCode);
   const numeric = Number.isSafeInteger(id) && id > 0;
+  if (!sharedQuestionTable && safeTrack === 'core') {
+    const academic = await getDataSource('qAcad');
+    const inherited = await academic.transaction(async (manager) => {
+      const academicId = numeric && id > CORE_INHERITED_ID_OFFSET ? id - CORE_INHERITED_ID_OFFSET : 0;
+      const query = manager.createQueryBuilder().select([
+        'q.id AS id', 'q.skill AS skill', 'q.task_slug AS taskSlug', 'q.is_active AS isActive',
+      ]).from('questions', 'q').where('q.core_inherited = 1');
+      if (academicId) query.andWhere('q.id = :academicId', { academicId });
+      else query.andWhere('q.question_code = :code', { code });
+      const question = await query.setLock('pessimistic_write').getRawOne();
+      if (!question) return null;
+      await manager.createQueryBuilder().update('questions').set({ core_inherited: 0 })
+        .where('id = :id', { id: question.id }).execute();
+      const changes = question.isActive ? [{ track: 'core', skill: question.skill, taskSlug: question.taskSlug }] : [];
+      return { deleted: true, changes };
+    });
+    if (inherited) return inherited;
+  }
+  const source = await getDataSource(bankKey(safeTrack));
   const where = numeric ? '(id = :id OR question_code = :code)' : 'question_code = :code';
   const params = numeric ? { id, code } : { code };
   return source.transaction(async manager => {
-    const visible = manager.createQueryBuilder().select(['skill', 'task_slug AS taskSlug'])
-      .from('questions', 'q').where(where, params).andWhere('is_active = 1');
+    const visible = manager.createQueryBuilder().select(['skill', 'task_slug AS taskSlug', 'is_active AS isActive'])
+      .from('questions', 'q').where(where, params);
     if (sharedQuestionTable) visible.andWhere(SHARED_TRACK_FILTER, { track: safeTrack });
-    const changes = (await visible.setLock('pessimistic_write').getRawMany()).map(row => ({ ...row, track: safeTrack }));
+    if (!sharedQuestionTable && safeTrack === 'academic') visible.addSelect('core_inherited', 'coreInherited');
+    const rows = await visible.setLock('pessimistic_write').getRawMany();
+    if (rows.some(({ coreInherited }) => coreInherited)) {
+      throw inheritanceConflict('Remove the inherited question from PTE Core before deleting the Academic source.');
+    }
+    const changes = rows.filter(({ isActive }) => isActive).map(({ skill, taskSlug }) => ({ skill, taskSlug, track: safeTrack }));
     if (sharedQuestionTable) {
       const updated = await manager.createQueryBuilder().update('questions')
         .set({ published_tracks: safeTrack === 'core' ? 'academic' : 'core' })
@@ -400,12 +509,14 @@ export async function deleteQuestionInTrack(track, idOrCode) {
 }
 
 export async function getQuestionBankSummaryCounts() {
+  await ensureQuestionBankTables();
   const banks = sharedQuestionTable ? ['academic'] : [...VALID_TRACKS];
   const entries = await Promise.all(banks.map(async (track) => {
     const source = await getDataSource(bankKey(track));
     const query = source.createQueryBuilder().select(['question_code AS questionCode', 'skill', 'task_slug AS taskSlug'])
       .from('questions', 'q').where('q.is_active = 1');
     if (sharedQuestionTable) query.addSelect('q.published_tracks', 'publishedTracks');
+    else if (track === 'academic') query.addSelect('q.core_inherited', 'coreInherited');
     const rows = await query.getRawMany();
     return [track, rows];
   }));
@@ -423,7 +534,7 @@ export async function getQuestionBankSummaryCounts() {
     for (const question of questions) {
       const publishedTrack = sharedQuestionTable ? question.publishedTracks : track;
       if (publishedTrack !== 'core') increment('academic', question);
-      if (publishedTrack !== 'academic') increment('core', question);
+      if (question.coreInherited || publishedTrack !== 'academic') increment('core', question);
 
       const key = questionIdentity(question);
       if (seen.has(key)) continue;
@@ -436,12 +547,10 @@ export async function getQuestionBankSummaryCounts() {
 }
 
 export async function listActiveQuestionMetadata(track) {
-  if (sharedQuestionTable) await ensureQuestionBankTables();
-  const source = await getDataSource(bankKey(track));
-  const query = source.createQueryBuilder().select([
-    'id', 'question_code AS questionCode', 'skill', 'task_slug AS taskSlug',
+  await ensureQuestionBankTables();
+  const queries = await trackQueries(track, (manager) => manager.createQueryBuilder().select([
+    'question_code AS questionCode', 'skill', 'task_slug AS taskSlug',
     'is_prediction AS isPrediction', 'created_at AS createdAt',
-  ]).from('questions', 'q').where('q.is_active = 1');
-  if (sharedQuestionTable) query.andWhere(SHARED_TRACK_FILTER, { track });
-  return query.getRawMany();
+  ]).from('questions', 'q').where('q.is_active = 1'));
+  return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
 }

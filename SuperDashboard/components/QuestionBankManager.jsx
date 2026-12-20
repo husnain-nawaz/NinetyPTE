@@ -72,6 +72,7 @@ import {
   deleteTrackQuestion,
   fetchTrackQuestions,
   generateQuestionVoiceAudio,
+  inheritCoreQuestions,
   saveTrackQuestion,
   uploadMediaFile,
 } from '../services/superAdminApi';
@@ -140,6 +141,7 @@ function createEmptyFormState() {
     pendingQuestionCode: '',
     track: null,
     tracks: [],
+    inheritedByCore: false,
     publishToBoth: false,
     isActive: false,
     title: '',
@@ -397,7 +399,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const parsedShortAnswers = useMemo(() => parseShortAnswersList(form.shortAnswersText), [form.shortAnswersText]);
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
-  const publishToBoth = supportsBothTracks && (alreadyInBothTracks || form.publishToBoth);
+  const publishToBoth = supportsBothTracks && !form.inheritedByCore && (alreadyInBothTracks || form.publishToBoth);
   const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
   const visualPurposes = supportsOptionalVisuals ? ['image', 'video'] : taskMeta.supportsImage ? ['image'] : [];
 
@@ -696,7 +698,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       });
 
       const savedTrack = saved.track || saveTrack;
-      const destination = publishToBoth ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack];
+      const destination = publishToBoth || saved.inheritedByCore ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack];
       const name = saved.title || 'Untitled draft';
       const reference = formatQuestionReference({ ...saved, skill, taskSlug });
       const confirmation = `${publish ? 'Published' : 'Saved draft'} "${name}"${reference ? ` (${reference})` : ''} to ${destination}.`;
@@ -725,6 +727,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   };
 
   const handleEditItem = (item) => {
+    if (item.inheritedByCore && item.track === 'core') {
+      setErrorMessage('Open the Academic source to edit this question.');
+      return;
+    }
     setEditorOpen(true);
     setErrorMessage('');
     setStatusMessage('');
@@ -752,6 +758,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       questionCode: item.questionCode || '',
       track: item.track || track,
       tracks: item.tracks || [item.track || track],
+      inheritedByCore: Boolean(item.inheritedByCore),
       isActive: item.isActive !== false,
       title: isWriteEssay ? getEssayDisplayTitle(item.title, essayQuestion) : item.title || '',
       difficulty: item.difficulty ?? '',
@@ -822,18 +829,37 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   }, [requestedEdit, track, skill, taskSlug, setSearchParams]);
 
   const editTableQuestion = (item) => {
-    if (item.skill === skill && item.taskSlug === taskSlug) {
+    const editSource = item.inheritedByCore && item.track === 'core';
+    if (!editSource && item.skill === skill && item.taskSlug === taskSlug) {
       handleEditItem(item);
       return;
     }
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
+      if (editSource) next.set('track', 'academic');
       next.set('skill', item.skill);
       next.set('task', item.taskSlug);
       next.set('editQuestion', item.questionCode);
       next.delete('questionCode');
       return next;
     });
+  };
+
+  const inheritTableQuestion = async (item) => {
+    if (saving || mediaBusy) return;
+    setSaving(true);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await inheritCoreQuestions([item.questionCode]);
+      setStatusMessage(`Linked "${item.title}" to PTE Core.`);
+      savedQuestions.refresh();
+      onDataChanged?.();
+    } catch (error) {
+      setErrorMessage(error.message || 'Could not link the question to PTE Core.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   useEffect(() => {
@@ -860,7 +886,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       }
       setDeleteConfirmTarget(null);
       setStatusMessage(`Removed "${deletedTitle}" from ${TRACK_LABELS[targetTrack]}.`);
-      notify.deleted(`Deleted question "${deletedTitle}".`, { recordAdmin: true, section: 'Question Bank' });
+      notify.deleted(`Removed question "${deletedTitle}" from ${TRACK_LABELS[targetTrack]}.`, { recordAdmin: true, section: 'Question Bank' });
       savedQuestions.refresh();
       onDataChanged?.();
     } catch (err) {
@@ -976,7 +1002,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
             <label className="inline-flex items-center gap-2 text-xs font-medium">
               <input
                 type="checkbox"
-                checked={publishToBoth}
+                checked={publishToBoth || form.inheritedByCore}
                 disabled={saving || mediaBusy || alreadyInBothTracks}
                 onChange={(event) => setForm((prev) => ({ ...prev, publishToBoth: event.target.checked }))}
                 className="accent-cyan-600"
@@ -1769,6 +1795,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         page={savedQuestions}
         busy={mediaBusy || saving || deletingItem || Boolean(requestedEdit)}
         onEdit={editTableQuestion}
+        onInherit={inheritTableQuestion}
         onDelete={canDelete ? setDeleteConfirmTarget : undefined}
         voiceAgents={AI_VOICE_AGENTS}
       />
@@ -1799,7 +1826,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   id="admin-delete-question-title"
                   className={`text-base font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}
                 >
-                  Delete Question?
+                  {deleteConfirmTarget.inheritedByCore && track === 'core' ? 'Unlink from PTE Core?' : 'Delete Question?'}
                 </h3>
                 <p className={`text-xs leading-relaxed ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
                   Are you sure you want to delete{' '}
@@ -1810,7 +1837,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   <span className="font-semibold">
                     {(deleteConfirmTarget.track || track) === 'core' ? 'PTE Core' : 'PTE Academic'}
                   </span>
-                  ? It will be permanently removed from the database and student dashboard.
+                  ?{!deleteConfirmTarget.inheritedByCore && ' It will be permanently removed from the database and student dashboard.'}
                 </p>
               </div>
             </div>
@@ -1835,7 +1862,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
               >
                 <Trash2 className="size-3.5" />
-                <span>{deletingItem ? 'Deleting...' : 'Yes, Delete'}</span>
+                <span>{deleteConfirmTarget.inheritedByCore && track === 'core'
+                  ? (deletingItem ? 'Unlinking…' : 'Unlink')
+                  : (deletingItem ? 'Deleting...' : 'Yes, Delete')}</span>
               </button>
             </div>
           </div>

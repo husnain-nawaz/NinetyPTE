@@ -23,6 +23,7 @@ export const Questions = new EntitySchema({
     is_active: { type: 'tinyint', width: 1, default: 1 },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
     published_tracks: { type: 'enum', enum: ['academic', 'core', 'both'], nullable: true },
+    core_inherited: { type: 'tinyint', width: 1, default: 0 },
   },
 });
 

@@ -1,5 +1,9 @@
 import { PRACTICE_SKILL_GROUPS } from './practiceTasksMeta.js';
 
+// Stored question IDs are unsigned INTs. Reserve the next range for Core views of Academic records.
+export const CORE_INHERITED_ID_OFFSET = 2 ** 32;
+export const MAX_QUESTION_REFERENCE_ID = CORE_INHERITED_ID_OFFSET * 2 - 1;
+
 const taskCodes = new Map(PRACTICE_SKILL_GROUPS.flatMap(({ skill, tasks }) =>
   tasks.map(({ slug, code }) => [`${skill}/${slug}`, code]),
 ));
@@ -22,7 +26,7 @@ export function parseQuestionReference(value) {
   const match = /^(?:([a-z]+)-)?(\d{1,10})$/i.exec(String(value).trim().replace(/^#/, ''));
   if (!match) return null;
   const id = Number(match[2]);
-  if (!id || id > 4294967295) return null;
+  if (!id || id > MAX_QUESTION_REFERENCE_ID) return null;
   const code = match[1]?.toUpperCase();
   const taskKeys = code ? [...taskCodes].filter(([, taskCode]) => taskCode === code).map(([key]) => key) : [];
   return code && !taskKeys.length ? null : { id, taskKeys };
