@@ -30,22 +30,12 @@
   --wx-fm-grid-border: 1px solid var(--media-border);
 }
 
-.media-explorer-table {
-  height: clamp(17rem, var(--media-table-height), min(65dvh, 40rem));
-}
-
 .media-picker-explorer {
   --media-card-min-width: 130px;
   --media-card-gap: 10px;
   --media-grid-padding: 12px;
   --media-card-preview-height: 76px;
   --media-card-info-height: 36px;
-}
-
-.media-picker-files .media-explorer-grid .wx-cards {
-  min-height: 0;
-  max-height: none;
-  overflow: visible;
 }
 
 .media-picker-files:has(.media-explorer-table) {
@@ -62,7 +52,6 @@
 }
 
 .media-explorer-grid > div,
-.media-explorer-grid .wx-filemanager,
 .media-explorer-grid .wx-filemanager > span[data-menu-ignore=true],
 .media-explorer-grid .wx-filemanager > span[data-menu-ignore=true] > span[data-menu-ignore=true] {
   height: auto;
@@ -93,6 +82,18 @@
   border: 0;
 }
 
+/* Let the workspace scroll all card rows, including those beyond the library's default height. */
+.media-picker-files .media-explorer-grid .wx-filemanager,
+.media-explorer-grid .wx-filemanager .wx-content-wrapper,
+.media-explorer-grid .wx-filemanager .wx-content-item-fit,
+.media-explorer-grid .wx-filemanager .wx-content-item-fit > .wx-wrapper,
+.media-explorer-grid .wx-filemanager .wx-content-item-fit > .wx-wrapper > .wx-upload-area,
+.media-explorer-grid .wx-filemanager .wx-cards {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+
 .media-explorer .wx-filemanager .wx-cards,
 .media-resource-skeleton-grid {
   display: grid;
@@ -100,12 +101,12 @@
   align-items: start;
   gap: var(--media-card-gap, 14px);
   height: auto;
-  min-height: 17rem;
-  max-height: min(58dvh, 42rem);
   padding: var(--media-grid-padding, 16px);
 }
 
 .media-resource-skeleton-grid {
+  min-height: 17rem;
+  max-height: min(58dvh, 42rem);
   overflow: hidden;
 }
 
@@ -229,6 +230,10 @@
 
 .media-explorer .wx-grid {
   font-size: 13px;
+}
+
+.media-explorer-table .wx-grid .wx-scroll {
+  overscroll-behavior: contain;
 }
 
 @media (max-width: 520px) {

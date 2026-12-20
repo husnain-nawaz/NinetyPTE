@@ -53,8 +53,8 @@ export default function FileExplorer({ page, collection, darkMode, className, on
   const hasFiles = matching.length > 0;
 
   useLayoutEffect(() => {
-    if (loading) filesRef.current.scrollTop = 0;
-  }, [loading]);
+    filesRef.current.scrollTop = 0;
+  }, [loading, mode]);
 
   const connectPreview = useCallback((api) => {
     api.intercept('show-preview', ({ mode: open }) => {
@@ -163,7 +163,7 @@ export default function FileExplorer({ page, collection, darkMode, className, on
           role="region"
           aria-label="Files on this page"
           tabIndex={0}
-          className="media-picker-files relative order-last min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain bg-slate-50/60 [scrollbar-gutter:stable] focus-visible:outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal-600 xl:order-first dark:bg-zinc-950/55"
+          className="media-picker-files relative order-last min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-slate-50/60 [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal-600 xl:order-first dark:bg-zinc-950/55"
         >
           {hasFiles ? (
             <div
