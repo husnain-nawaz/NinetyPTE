@@ -84,7 +84,11 @@ export default function QuestionAttachmentsDialog({ file, onClose, onOpenQuestio
                       {task.slug === question.taskSlug && task.skill === question.skill ? task.title : question.taskSlug}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      {question.tracks.map(({ id, questionId, isActive }) => (
+                      {question.tracks.map(({ id, questionId, isActive, inRecycleBin }) => inRecycleBin ? (
+                        <span key={id} className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:bg-zinc-800 dark:text-zinc-200">
+                          {TRACK_LABELS[id]} · Recycle Bin
+                        </span>
+                      ) : (
                         <Link
                           key={id}
                           to={questionPath(question, id)}

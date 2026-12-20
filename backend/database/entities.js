@@ -10,7 +10,7 @@ import { MockBlueprints, MockSessions, MockScoreReports, MockIssueReports } from
 import { UserNotifications, ContactMessages, SupportTickets } from '../modules/notifications/notifications.entities.js';
 import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults } from '../modules/practice/practice.entities.js';
 import { ReferralProfiles, ReferralEvents, PromoCoupons, InstituteSalesLeads } from '../modules/promo/promo.entities.js';
-import { Questions, QuestionBankTags } from '../modules/question-bank/questionBank.entities.js';
+import { Questions, QuestionBankTags, QuestionRecycleBin } from '../modules/question-bank/questionBank.entities.js';
 import { DashboardRole, DashboardRoleAssignment } from '../modules/roles/roles.entities.js';
 import { UiControls, AdminAnnouncements } from '../modules/ui-control/uiControl.entities.js';
 
@@ -28,6 +28,6 @@ export const entitiesByDatabase = {
   notify: [UserNotifications, ContactMessages, SupportTickets],
   practice: [PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults],
   promo: [ReferralProfiles, ReferralEvents, PromoCoupons, InstituteSalesLeads],
-  qAcad: [Questions, QuestionBankTags],
-  qCore: [Questions, QuestionBankTags],
+  qAcad: [Questions, QuestionBankTags, QuestionRecycleBin],
+  qCore: [Questions, QuestionBankTags, QuestionRecycleBin],
 };

@@ -91,7 +91,7 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
 
 export default function SavedQuestionsTable({
   tableRef, track, taskScope, onTaskChange, filters, onFilterChange, onClearFilters,
-  questionCode, onClearQuestionCode, page, busy, onEdit, onInherit, onDelete, voiceAgents,
+  questionCode, onClearQuestionCode, page, busy, onEdit, onInherit, onDelete, onOpenRecycleBin, voiceAgents,
 }) {
   const [selectedQuestion, setSelectedQuestion] = useState(null);
   const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
@@ -105,6 +105,9 @@ export default function SavedQuestionsTable({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
           <div className="flex items-center gap-2">
+            <button type="button" onClick={onOpenRecycleBin} className={actionClass}>
+              <Trash2 aria-hidden="true" className="size-3.5" /> Recycle Bin
+            </button>
             <button type="button" onClick={onClearFilters} disabled={!hasFilters} className={actionClass}>Clear filters</button>
             <button type="button" onClick={() => { if (!loading) refresh(); }} aria-disabled={loading} className={`${actionClass} aria-disabled:cursor-default aria-disabled:opacity-50`}>
               <RefreshCw aria-hidden="true" className="size-3.5" /> Refresh
@@ -168,7 +171,7 @@ export default function SavedQuestionsTable({
               const tracks = item.tracks || [item.track || track];
               const title = item.title || 'Untitled draft';
               const inherited = track === 'core' && item.inheritedByCore;
-              const canInherit = track === 'academic' && item.isActive && !tracks.includes('core')
+              const canInherit = track === 'academic' && item.isActive && !item.coreInRecycleBin && !tracks.includes('core')
                 && supportsBothQuestionTracks(item.skill, item.taskSlug);
               return (
                 <tr key={item.id} className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
@@ -183,6 +186,7 @@ export default function SavedQuestionsTable({
                   <td className={columnClass}>
                     <div className="flex flex-wrap gap-1">
                       {tracks.map((id) => <span key={id} className={`${badgeClass} bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200`}>{QUESTION_TRACK_LABELS[id]}</span>)}
+                      {item.coreInRecycleBin && <span className={`${badgeClass} bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300`}>In Core Recycle Bin</span>}
                     </div>
                   </td>
                   <td className={`${columnClass} capitalize`}>{item.difficulty === 'hard' ? 'Difficult' : item.difficulty || '—'}</td>

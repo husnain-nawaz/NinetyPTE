@@ -4,7 +4,6 @@ import { saveMediaFileToSsdStorage } from '../media/voiceStorage.service.js';
 import { withQuestionMediaAssets } from '../media/media.model.js';
 import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
 import {
-  deleteQuestionInTrack,
   ensureQuestionBankTables,
   getQuestionBankSummaryCounts,
   inheritAcademicQuestionsInCore,
@@ -12,6 +11,7 @@ import {
   upsertQuestionInBothTracks,
   upsertQuestionInTrack,
 } from './questionBank.model.js';
+import { listQuestionRecycleBin, recycleQuestionInTrack, updateRecycledQuestion } from './questionRecycleBin.model.js';
 import { getRequiredQuestionTrack, supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from './dragDropBlanks.js';
@@ -449,11 +449,47 @@ export const removeTrackQuestion = asyncHandler(async (req, res) => {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
   await ensureQuestionBankTables();
-  const { deleted, changes } = await deleteQuestionInTrack(track, id);
-  if (!deleted) {
+  const recycled = await recycleQuestionInTrack(track, id);
+  if (!recycled) {
     return sendError(res, 'Question not found.', 404);
   }
+  const { kind, changes } = recycled;
   await publishQuestionBankUpdates(changes);
   void refreshQuestionSearch(changes);
-  return sendSuccess(res, { deleted: true, id, track }, 'Question removed cleanly');
+  return sendSuccess(res, { deleted: true, kind, id, track }, 'Question moved to the Recycle Bin');
 });
+
+export const getTrackRecycleBin = asyncHandler(async (req, res) => {
+  const { track } = req.params;
+  const { kind, skill, taskType, page = '1', pageSize = '10' } = req.query;
+  if (!validateTrack(track) || !['deleted', 'unlinked'].includes(kind) ||
+      ((skill !== undefined || taskType !== undefined) &&
+        (typeof skill !== 'string' || typeof taskType !== 'string' || !SEARCHABLE_TASKS.has(`${skill}/${taskType}`))) ||
+      typeof page !== 'string' || !Number.isSafeInteger(Number(page)) || Number(page) < 1 ||
+      typeof pageSize !== 'string' || !Number.isInteger(Number(pageSize)) || Number(pageSize) < 1 || Number(pageSize) > 100) {
+    return sendError(res, 'Choose a valid question module and Recycle Bin tab.', 400);
+  }
+  res.setHeader('Cache-Control', 'no-store, private');
+  await ensureQuestionBankTables();
+  return sendSuccess(res, await listQuestionRecycleBin({
+    track, kind, skill, taskSlug: taskType, page: Number(page), pageSize: Number(pageSize),
+  }));
+});
+
+const changeRecycledQuestion = (restore) => asyncHandler(async (req, res) => {
+  const { track, kind, id } = req.params;
+  const entryId = Number(id);
+  if (!validateTrack(track) || !['deleted', 'unlinked'].includes(kind) ||
+      !/^\d+$/.test(id) || entryId < 1 || entryId > 0xffffffff) {
+    return sendError(res, 'Choose a valid Recycle Bin entry.', 400);
+  }
+  await ensureQuestionBankTables();
+  const result = await updateRecycledQuestion({ track, kind, entryId, restore });
+  if (!result) return sendError(res, 'This entry is no longer in the Recycle Bin.', 404);
+  await publishQuestionBankUpdates(result.changes);
+  void refreshQuestionSearch(result.changes);
+  return sendSuccess(res, { id: entryId }, restore ? 'Question restored' : 'Entry permanently removed');
+});
+
+export const restoreTrackQuestion = changeRecycledQuestion(true);
+export const purgeTrackQuestion = changeRecycledQuestion(false);

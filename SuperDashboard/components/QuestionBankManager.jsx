@@ -65,6 +65,7 @@ import { formatQuestionReference } from '../../backend/shared/questionReference.
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../frontend/src/notifications';
 import FileManagerPicker from '../plugins/file-manager/FileManagerPicker';
+import QuestionRecycleBin from './question-bank/QuestionRecycleBin';
 import SavedQuestionsTable from './question-bank/SavedQuestionsTable';
 import useSavedQuestions from './question-bank/useSavedQuestions';
 import useSuccessNotice from './useSuccessNotice';
@@ -286,6 +287,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const [errorMessage, setErrorMessage] = useState('');
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
   const [deletingItem, setDeletingItem] = useState(false);
+  const [recycleOpen, setRecycleOpen] = useState(false);
   const [pendingFieldRemove, setPendingFieldRemove] = useState(null);
   const [form, setForm] = useState(() => createEmptyFormState());
   const [passageEditorRevision, setPassageEditorRevision] = useState(0);
@@ -698,7 +700,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       });
 
       const savedTrack = saved.track || saveTrack;
-      const destination = publishToBoth || saved.inheritedByCore ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack];
+      const destination = publishToBoth || (saved.inheritedByCore && !saved.coreInRecycleBin) ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack];
       const name = saved.title || 'Untitled draft';
       const reference = formatQuestionReference({ ...saved, skill, taskSlug });
       const confirmation = `${publish ? 'Published' : 'Saved draft'} "${name}"${reference ? ` (${reference})` : ''} to ${destination}.`;
@@ -879,8 +881,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         closeEditor();
       }
       setDeleteConfirmTarget(null);
-      setStatusMessage(`Removed "${deletedTitle}" from ${TRACK_LABELS[targetTrack]}.`);
-      notify.deleted(`Removed question "${deletedTitle}" from ${TRACK_LABELS[targetTrack]}.`, { recordAdmin: true, section: 'Question Bank' });
+      const confirmation = `Moved "${deletedTitle}" to the ${TRACK_LABELS[targetTrack]} Recycle Bin.`;
+      setStatusMessage(confirmation);
+      notify.deleted(confirmation, { recordAdmin: true, section: 'Question Bank' });
       savedQuestions.refresh();
       onDataChanged?.();
     } catch (err) {
@@ -1776,35 +1779,52 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         />
       )}
 
-      <SavedQuestionsTable
-        tableRef={savedQuestionsRef}
-        track={track}
-        taskScope={allTasks ? 'all' : `${skill}/${taskSlug}`}
-        onTaskChange={changeTaskScope}
-        filters={filters}
-        onFilterChange={(key, value) => setFilters((previous) => ({ ...previous, [key]: value }))}
-        onClearFilters={() => setFilters(EMPTY_FILTERS)}
-        questionCode={questionCodeFilter}
-        onClearQuestionCode={clearQuestionCode}
-        page={savedQuestions}
-        busy={mediaBusy || saving || deletingItem || Boolean(requestedEdit)}
-        onEdit={editTableQuestion}
-        onInherit={inheritTableQuestion}
-        onDelete={canDelete ? setDeleteConfirmTarget : undefined}
-        voiceAgents={AI_VOICE_AGENTS}
-      />
+      {recycleOpen ? (
+        <QuestionRecycleBin
+          key={allTasks ? `${track}/all` : `${track}/${skill}/${taskSlug}`}
+          track={track}
+          skill={allTasks ? undefined : skill}
+          taskSlug={allTasks ? undefined : taskSlug}
+          canDelete={canDelete}
+          darkMode={darkMode}
+          onClose={() => setRecycleOpen(false)}
+          onUpdate={() => {
+            savedQuestions.refresh();
+            onDataChanged?.();
+          }}
+        />
+      ) : (
+        <SavedQuestionsTable
+          tableRef={savedQuestionsRef}
+          track={track}
+          taskScope={allTasks ? 'all' : `${skill}/${taskSlug}`}
+          onTaskChange={changeTaskScope}
+          filters={filters}
+          onFilterChange={(key, value) => setFilters((previous) => ({ ...previous, [key]: value }))}
+          onClearFilters={() => setFilters(EMPTY_FILTERS)}
+          questionCode={questionCodeFilter}
+          onClearQuestionCode={clearQuestionCode}
+          page={savedQuestions}
+          busy={mediaBusy || saving || deletingItem || Boolean(requestedEdit)}
+          onEdit={editTableQuestion}
+          onInherit={inheritTableQuestion}
+          onDelete={canDelete ? setDeleteConfirmTarget : undefined}
+          onOpenRecycleBin={() => setRecycleOpen(true)}
+          voiceAgents={AI_VOICE_AGENTS}
+        />
+      )}
 
       <ConfirmDeleteModal
         open={Boolean(canDelete && deleteConfirmTarget)}
-        title={isUnlink ? 'Unlink from PTE Core?' : 'Delete Question?'}
+        title={isUnlink ? 'Unlink from PTE Core?' : 'Move Question to Recycle Bin?'}
         message={isUnlink
-          ? 'This removes the question from PTE Core practice.'
-          : `Permanently remove this question from ${TRACK_LABELS[removalTrack]}?`}
+          ? 'This removes the question from PTE Core practice and saves its link in the Recycle Bin.'
+          : `Remove this question from ${TRACK_LABELS[removalTrack]} and keep it in the Recycle Bin for recovery?`}
         itemLabel={deleteConfirmTarget
           ? `${formatQuestionReference(deleteConfirmTarget)} ${deleteConfirmTarget.title || 'Untitled draft'}`.trim()
           : ''}
-        confirmLabel={isUnlink ? 'Yes, Unlink' : 'Yes, Delete'}
-        busyLabel={isUnlink ? 'Unlinking…' : undefined}
+        confirmLabel={isUnlink ? 'Yes, Unlink' : 'Move to Recycle Bin'}
+        busyLabel={isUnlink ? 'Unlinking…' : 'Moving…'}
         confirmIcon={isUnlink ? Unlink2 : undefined}
         darkMode={darkMode}
         busy={deletingItem}

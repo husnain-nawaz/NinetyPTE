@@ -41,3 +41,21 @@ export const QuestionBankTags = new EntitySchema({
     { name: 'fk_qb_tag_question', target: 'questions', columnNames: ['question_id'], referencedColumnNames: ['id'], onDelete: 'CASCADE' },
   ],
 });
+
+export const QuestionRecycleBin = new EntitySchema({
+  name: 'question_recycle_bin',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    question_id: { type: 'int', unsigned: true },
+    track: { type: 'enum', enum: ['academic', 'core'] },
+    kind: { type: 'enum', enum: ['deleted', 'unlinked'] },
+    removed_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+  },
+  indices: [
+    { name: 'uq_question_recycle_track', columns: ['question_id', 'track'], unique: true },
+    { name: 'ix_question_recycle_kind', columns: ['track', 'kind', 'removed_at'] },
+  ],
+  foreignKeys: [
+    { name: 'fk_question_recycle_question', target: 'questions', columnNames: ['question_id'], referencedColumnNames: ['id'], onDelete: 'CASCADE' },
+  ],
+});

@@ -61,6 +61,20 @@ export function deleteTrackQuestion(track, id) {
   });
 }
 
+export function fetchQuestionRecycleBin({ track, kind, skill, taskSlug, page, pageSize, signal }) {
+  const params = new URLSearchParams({ kind, page, pageSize });
+  if (skill && taskSlug) {
+    params.set('skill', skill);
+    params.set('taskType', taskSlug);
+  }
+  return apiRequest(`/api/questions/${encodeURIComponent(track)}/recycle-bin?${params}`, { signal });
+}
+
+export function updateQuestionRecycleBin({ track, kind, id, restore }) {
+  const path = `/api/questions/${encodeURIComponent(track)}/recycle-bin/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`;
+  return apiRequest(restore ? `${path}/restore` : path, { method: restore ? 'POST' : 'DELETE' });
+}
+
 export function fetchManagedMedia({ signal, ...filters }) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {

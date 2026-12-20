@@ -1,0 +1,154 @@
+import { useEffect, useState } from 'react';
+import { ArrowLeft, RotateCcw, Trash2, Unlink2 } from 'lucide-react';
+import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
+import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
+import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
+import { fetchQuestionRecycleBin, updateQuestionRecycleBin } from '../../services/superAdminApi';
+import { TablePagination, TableViewport } from '../PaginatedTable';
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const buttonClass = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-500 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-50 dark:border-zinc-700';
+const cellClass = 'px-4 py-3 align-top';
+
+export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, canDelete, onClose, onUpdate }) {
+  const [kind, setKind] = useState('deleted');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [pendingPurge, setPendingPurge] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const key = `${kind}/${page}/${pageSize}/${revision}`;
+  const loaded = result?.key === key ? result : null;
+  const data = loaded?.data;
+  const loading = !loaded;
+  const unlinked = kind === 'unlinked';
+  const permanentLabel = unlinked ? 'Permanently Unlink' : 'Permanently Delete';
+  const taskTitle = taskSlug ? findPracticeTaskMeta(skill, taskSlug).title : 'All tasks';
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetchQuestionRecycleBin({ track, kind, skill, taskSlug, page, pageSize, signal: request.signal })
+      .then((data) => {
+        if (!request.signal.aborted) setResult({ key, data });
+      })
+      .catch((error) => {
+        if (!request.signal.aborted) setResult({ key, error: error.message || 'Could not load the Recycle Bin.' });
+      });
+    return () => request.abort();
+  }, [track, kind, skill, taskSlug, page, pageSize, key]);
+
+  async function apply(entry, restore) {
+    if (!entry || busy || !canDelete) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await updateQuestionRecycleBin({ track, kind, id: entry.id, restore });
+      setPendingPurge(null);
+      setNotice({ text: restore ? 'Question restored.' : 'Entry permanently removed.' });
+      setRevision((current) => current + 1);
+      onUpdate?.();
+    } catch (error) {
+      setPendingPurge(null);
+      setNotice({ error: true, text: error.message || 'Could not update the Recycle Bin.' });
+      if (error.status === 404) setRevision((current) => current + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="question-recycle-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-[#14171c]">
+      <div className="space-y-3 border-b border-slate-200 p-4 dark:border-zinc-800">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="question-recycle-title" className="text-sm font-extrabold">Recycle Bin</h2>
+            <p className="text-xs text-slate-600 dark:text-zinc-400">{QUESTION_TRACK_LABELS[track]} · {taskTitle}</p>
+          </div>
+          <button type="button" disabled={busy} onClick={onClose} className={buttonClass}>
+            <ArrowLeft aria-hidden="true" className="size-3.5" /> Back to questions
+          </button>
+        </div>
+        <div role="group" aria-label="Recycle Bin status" className="flex gap-2">
+          {['unlinked', 'deleted'].map((value) => (
+            <button
+              type="button"
+              key={value}
+              disabled={busy || Boolean(pendingPurge)}
+              aria-pressed={kind === value}
+              className={`${buttonClass} aria-pressed:border-cyan-600 aria-pressed:bg-cyan-700 aria-pressed:text-white`}
+              onClick={() => { setKind(value); setPage(1); setNotice(null); }}
+            >
+              {value === 'unlinked' ? 'Unlinked' : 'Deleted'}
+            </button>
+          ))}
+        </div>
+        {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'text-xs font-semibold text-rose-700 dark:text-rose-300' : 'text-xs font-semibold text-emerald-700 dark:text-emerald-300'}>{notice.text}</p>}
+      </div>
+      <TableViewport label="Recycled questions" loading={loading}>
+        <table className="w-full min-w-[40rem] text-left text-xs">
+          <thead className="sticky top-0 bg-slate-50 text-[10px] uppercase dark:bg-[#0d0f12]">
+            <tr>
+              <th scope="col" className={cellClass}>Question</th>
+              <th scope="col" className={cellClass}>Module</th>
+              <th scope="col" className={cellClass}>{unlinked ? 'Unlinked' : 'Deleted'}</th>
+              {canDelete && <th scope="col" className={cellClass}>Actions</th>}
+            </tr>
+          </thead>
+          <tbody aria-busy={loading} className="divide-y divide-slate-200 dark:divide-zinc-800">
+            {data?.items.length ? data.items.map((item) => (
+              <tr key={item.id}>
+                <th scope="row" className={cellClass}>
+                  <span className="[overflow-wrap:anywhere]">{item.title || 'Untitled draft'}</span>
+                  <span className="mt-0.5 block font-mono text-[10px] font-normal text-cyan-700 dark:text-cyan-300">
+                    {formatQuestionReference({ ...item, id: item.questionId })}
+                  </span>
+                </th>
+                <td className={cellClass}>{findPracticeTaskMeta(item.skill, item.taskSlug).title}</td>
+                <td className={`${cellClass} whitespace-nowrap`}>{dateFormat.format(new Date(item.removedAt))}</td>
+                {canDelete && (
+                  <td className={cellClass}>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" disabled={busy} onClick={() => apply(item, true)} className={buttonClass}>
+                        <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => setPendingPurge(item)} className={`${buttonClass} text-rose-700 dark:text-rose-300`}>
+                        {permanentLabel}
+                      </button>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            )) : (
+              <tr>
+                <td colSpan={canDelete ? 4 : 3} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-300">
+                  {loading ? 'Loading questions…' : loaded?.error
+                    ? <span role="alert">{loaded.error} <button type="button" className="underline" onClick={() => setRevision((current) => current + 1)}>Retry</button></span>
+                    : `No ${kind} questions in this module.`}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </TableViewport>
+      <TablePagination
+        label="Recycle Bin pages" itemName="question" data={data} page={data?.page || page} pageSize={pageSize}
+        loading={loading} error={loaded?.error} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+      />
+      <ConfirmDeleteModal
+        open={Boolean(canDelete && pendingPurge)}
+        title={`${permanentLabel}?`}
+        message={unlinked ? 'Permanently remove this Core link from the Recycle Bin?' : 'Permanently delete this question from the Recycle Bin?'}
+        itemLabel={pendingPurge?.title || 'Untitled draft'}
+        confirmLabel={permanentLabel}
+        confirmIcon={unlinked ? Unlink2 : Trash2}
+        busyLabel="Removing…"
+        busy={busy}
+        darkMode={darkMode}
+        onCancel={() => setPendingPurge(null)}
+        onConfirm={() => apply(pendingPurge, false)}
+      />
+    </section>
+  );
+}
