@@ -112,6 +112,7 @@ function MicLevel({ db }) {
 
 function ChartPanel({ samples, metric, live = false, durationMs, cursorMs = null, cursorSample }) {
   const isPitch = metric === 'pitch';
+  const hasPitch = isPitch && samples.some(({ hz }) => hz > 0);
   const selectedValue = isPitch ? cursorSample?.hz || null : cursorSample?.dbfs ?? null;
   return (
     <section className={'vp-panel vp-chart-panel' + (live ? ' vp-chart-live' : '')}>
@@ -122,15 +123,20 @@ function ChartPanel({ samples, metric, live = false, durationMs, cursorMs = null
         </div>
         {cursorMs !== null && (
           <span className="vp-chart-value" data-metric={metric}>
-            {selectedValue === null ? (isPitch ? 'No pitch' : 'No sample') : `${selectedValue} ${isPitch ? 'Hz' : 'dBFS'}`}
+            {selectedValue === null ? (isPitch ? 'No measured pitch' : 'No sample') : `${selectedValue} ${isPitch ? 'Hz' : 'dBFS'}`}
           </span>
         )}
       </div>
       <div className="vp-chart-plot">
         <VoicePitchChart samples={samples} metric={metric} durationMs={durationMs} cursorMs={cursorMs} cursorSample={cursorSample} />
-        {!live && isPitch && !samples.some(({ hz }) => hz > 0) && <p className="vp-chart-empty">No voiced pitch detected</p>}
+        {!live && isPitch && !hasPitch && <p className="vp-chart-empty">No voiced pitch detected</p>}
       </div>
-      {isPitch && <PitchRangeKey />}
+      {isPitch && (
+        <div className="vp-chart-legend">
+          <PitchRangeKey />
+          {hasPitch && <span className="vp-pitch-bridge-key">Estimated between readings</span>}
+        </div>
+      )}
       {!isPitch && (
         <dl className="vp-volume-ranges" aria-label="Volume ranges">
           {VOLUME_GUIDE.map(({ label, range }) => (
@@ -194,7 +200,7 @@ function ResultSummary({ result }) {
 
 function PitchSessionDialog({ initialResult, onClose, onSaved }) {
   const dialog = useRef(null);
-  const scrollBody = useRef(null);
+  const scrollArea = useRef(null);
   const title = useRef(null);
   const startedAt = useRef(null);
   const timer = useRef(null);
@@ -321,7 +327,7 @@ function PitchSessionDialog({ initialResult, onClose, onSaved }) {
 
   const showingResult = result !== null;
   useEffect(() => {
-    scrollBody.current?.scrollTo(0, 0);
+    scrollArea.current?.scrollTo(0, 0);
     title.current?.focus({ preventScroll: true });
   }, [showingResult]);
 
@@ -336,68 +342,70 @@ function PitchSessionDialog({ initialResult, onClose, onSaved }) {
       }}
     >
       <div className="vp-dialog-frame">
-        <header className="vp-dialog-header">
-          <div className="vp-header-icon"><AudioLines aria-hidden="true" /></div>
-          <div className="vp-header-text">
-            <h2 id="pitch-session-title" tabIndex={-1} ref={title}>
-              {result ? 'Voice Pitch Analysis Result' : 'Voice Pitch Analysis'}
-            </h2>
-            {!showingResult && <p>Read the passage aloud in your normal speaking voice.</p>}
-          </div>
-          <button type="button" disabled={saving} onClick={onClose} aria-label="Close pitch session" className="vp-close">
-            <X aria-hidden="true" />
-          </button>
-        </header>
+        <div className="vp-dialog-scroll" ref={scrollArea}>
+          <header className="vp-dialog-header">
+            <div className="vp-header-icon"><AudioLines aria-hidden="true" /></div>
+            <div className="vp-header-text">
+              <h2 id="pitch-session-title" tabIndex={-1} ref={title}>
+                {result ? 'Voice Pitch Analysis Result' : 'Voice Pitch Analysis'}
+              </h2>
+              {!showingResult && <p>Read the passage aloud in your normal speaking voice.</p>}
+            </div>
+            <button type="button" disabled={saving} onClick={onClose} aria-label="Close pitch session" className="vp-close">
+              <X aria-hidden="true" />
+            </button>
+          </header>
 
-        <div className="vp-dialog-body" ref={scrollBody}>
-          {result ? <ResultSummary result={result} /> : (
-            <>
-              <div className="vp-passage">
-                <BookOpen aria-hidden="true" />
-                <p>{READING_PASSAGE}</p>
-              </div>
-              <section className="vp-panel vp-capture">
-                <div className="vp-waveform-panel">
-                  <div className="vp-waveform-heading">
-                    <h3>Acoustic waveform</h3>
-                    <span className="vp-timer" aria-label={'Elapsed ' + formatElapsed(elapsedMs) + ' of 30 seconds'}>
-                      <strong>{formatElapsed(elapsedMs)}</strong><span aria-hidden="true"> / 00:30</span>
-                    </span>
-                  </div>
-                  <VoiceWaveform samples={samples} />
-                  <progress className="vp-progress" aria-label="Recording progress" value={elapsedMs} max={VOICE_PITCH_SESSION_MS} />
+          <div className="vp-dialog-body">
+            {result ? <ResultSummary result={result} /> : (
+              <>
+                <div className="vp-passage">
+                  <BookOpen aria-hidden="true" />
+                  <p>{READING_PASSAGE}</p>
                 </div>
-                <div className="vp-record-controls">
-                  <span className="vp-mic-status" data-recording={recording} role="status">{micStatus}</span>
-                  <button type="button" onClick={toggleRecording} className="vp-record-button" data-recording={recording}>
-                    <span className="vp-record-icon">
-                      {status === 'starting' ? <Loader2 className="animate-spin" aria-hidden="true" /> : recording ? <Square fill="currentColor" aria-hidden="true" /> : <Mic aria-hidden="true" />}
-                    </span>
-                    <span>{micLabel}</span>
-                  </button>
-                </div>
-              </section>
-              <div className="vp-monitor">
-                <section className="vp-panel vp-pitch-panel">
-                  <h3>Pitch meter</h3>
-                  <p>Live voice frequency</p>
-                  <div className="vp-pitch-reading">
-                    <PitchDial hz={display.displayHz} />
-                    <p className="vp-reading">{display.displayHz || '—'} <span>Hz</span></p>
-                    {display.displayHz > 0 && <span className="vp-note">Note {pitchNote(display.displayHz)}</span>}
+                <section className="vp-panel vp-capture">
+                  <div className="vp-waveform-panel">
+                    <div className="vp-waveform-heading">
+                      <h3>Acoustic waveform</h3>
+                      <span className="vp-timer" aria-label={'Elapsed ' + formatElapsed(elapsedMs) + ' of 30 seconds'}>
+                        <strong>{formatElapsed(elapsedMs)}</strong><span aria-hidden="true"> / 00:30</span>
+                      </span>
+                    </div>
+                    <VoiceWaveform samples={samples} />
+                    <progress className="vp-progress" aria-label="Recording progress" value={elapsedMs} max={VOICE_PITCH_SESSION_MS} />
                   </div>
-                  <PitchRangeKey />
+                  <div className="vp-record-controls">
+                    <span className="vp-mic-status" data-recording={recording} role="status">{micStatus}</span>
+                    <button type="button" onClick={toggleRecording} className="vp-record-button" data-recording={recording}>
+                      <span className="vp-record-icon">
+                        {status === 'starting' ? <Loader2 className="animate-spin" aria-hidden="true" /> : recording ? <Square fill="currentColor" aria-hidden="true" /> : <Mic aria-hidden="true" />}
+                      </span>
+                      <span>{micLabel}</span>
+                    </button>
+                  </div>
                 </section>
-                <ChartPanel samples={samples} metric="pitch" live />
-                <section className="vp-panel vp-volume-panel">
-                  <h3>Volume meter</h3>
-                  <p>Digital microphone level</p>
-                  <MicLevel db={display.db} />
-                </section>
-              </div>
-            </>
-          )}
-          {error && <p role="alert" className="vp-error">{error}</p>}
+                <div className="vp-monitor">
+                  <section className="vp-panel vp-pitch-panel">
+                    <h3>Pitch meter</h3>
+                    <p>Live voice frequency</p>
+                    <div className="vp-pitch-reading">
+                      <PitchDial hz={display.displayHz} />
+                      <p className="vp-reading">{display.displayHz || '—'} <span>Hz</span></p>
+                      {display.displayHz > 0 && <span className="vp-note">Note {pitchNote(display.displayHz)}</span>}
+                    </div>
+                    <PitchRangeKey />
+                  </section>
+                  <ChartPanel samples={samples} metric="pitch" live durationMs={status === 'captured' ? durationMs : undefined} />
+                  <section className="vp-panel vp-volume-panel">
+                    <h3>Volume meter</h3>
+                    <p>Digital microphone level</p>
+                    <MicLevel db={display.db} />
+                  </section>
+                </div>
+              </>
+            )}
+            {error && <p role="alert" className="vp-error">{error}</p>}
+          </div>
         </div>
 
         <footer className="vp-dialog-footer">

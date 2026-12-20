@@ -20,7 +20,6 @@ const AXES = {
 
 const TIME_STEPS_MS = [100, 200, 500, 1000, 2000, 5000, 10000];
 const MAX_PITCH_GAP_MS = 240;
-const QUIET_PITCH_DBFS = -50;
 
 export function VoicePitchChart({ samples, metric, durationMs = VOICE_PITCH_SESSION_MS, cursorMs = null, cursorSample }) {
   const chart = useRef(null);
@@ -124,11 +123,21 @@ function drawChart(canvas, samples, metric, durationMs, cursorMs, cursorSample) 
   ctx.lineCap = 'round';
   ctx.lineWidth = isPitch ? 2.6 : 2.1;
 
+  const pitchBridges = isPitch ? new Path2D() : null;
+  let previousPitchEnd;
   let points = [];
   let previousTime = -Infinity;
   const drawSegment = () => {
     if (!points.length) return;
     const first = points[0];
+    const last = points.at(-1);
+    if (pitchBridges) {
+      if (previousPitchEnd) {
+        pitchBridges.moveTo(previousPitchEnd.x, previousPitchEnd.y);
+        pitchBridges.lineTo(first.x, first.y);
+      }
+      previousPitchEnd = last;
+    }
     if (points.length === 1) {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -140,7 +149,7 @@ function drawChart(canvas, samples, metric, durationMs, cursorMs, cursorSample) 
       for (const point of points.slice(1)) outline.lineTo(point.x, point.y);
       if (area) {
         const fill = new Path2D(outline);
-        fill.lineTo(points.at(-1).x, bottom);
+        fill.lineTo(last.x, bottom);
         fill.lineTo(first.x, bottom);
         fill.closePath();
         ctx.fillStyle = area;
@@ -153,17 +162,22 @@ function drawChart(canvas, samples, metric, durationMs, cursorMs, cursorSample) 
 
   for (const sample of samples) {
     const value = isPitch ? sample.hz : sample.dbfs;
-    if (!Number.isFinite(value)) continue;
-    if (isPitch && !value) {
-      if (sample.dbfs < QUIET_PITCH_DBFS) drawSegment();
+    if (isPitch && !(value > 0)) {
+      drawSegment();
       continue;
     }
-    // A missed pitch frame can occur between voiced samples, even while speech continues.
+    if (!Number.isFinite(value)) continue;
     if (sample.timeMs - previousTime > (isPitch ? MAX_PITCH_GAP_MS : 300)) drawSegment();
     points.push({ x: x(sample.timeMs), y: y(value) });
     previousTime = sample.timeMs;
   }
   drawSegment();
+
+  if (pitchBridges) {
+    // Connect measured segments visually without adding synthetic samples to the recording.
+    ctx.strokeStyle = style.getPropertyValue('--vp-pitch-bridge').trim();
+    ctx.stroke(pitchBridges);
+  }
 
   if (cursorMs !== null) {
     const position = x(cursorMs);
