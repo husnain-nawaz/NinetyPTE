@@ -46,7 +46,7 @@ export default function FileManagerPanel({
           const counts = summary?.counts;
           const total = summary?.total;
           return (
-            <section aria-labelledby="file-manager-heading" {...handlers} className="relative space-y-3 sm:space-y-4">
+            <section aria-labelledby="file-manager-heading" {...handlers} className="relative">
               <header className="relative isolate overflow-hidden rounded-2xl bg-linear-to-br from-[#10273a] via-[#123447] to-[#12594f] px-5 py-3.5 text-white shadow-sm sm:px-6 sm:py-4">
                 <div aria-hidden="true" className="pointer-events-none absolute -top-36 right-6 size-80 rounded-full border border-white/12 shadow-[0_0_0_28px_#ffffff09,0_0_0_56px_#ffffff08]" />
                 <div className="relative flex flex-wrap items-center justify-between gap-5">
@@ -55,7 +55,9 @@ export default function FileManagerPanel({
                       <FolderOpen aria-hidden="true" className="size-6" />
                     </div>
                     <div className="min-w-0">
-                      <h1 id="file-manager-heading" className="text-xl font-extrabold tracking-tight sm:text-2xl">{advanced ? 'Advanced File Manager' : 'File Manager'}</h1>
+                      <h1 id="file-manager-heading" className="text-xl font-extrabold tracking-tight sm:text-2xl">
+                        <span key={String(advanced)} className="super-admin-panel-enter inline-block">{advanced ? 'Advanced File Manager' : 'File Manager'}</span>
+                      </h1>
                       <p title={storagePath || undefined} className="mt-1 min-h-5 truncate text-sm text-teal-50/85">
                         {storagePath || (
                           <LoadingNumber
@@ -83,37 +85,41 @@ export default function FileManagerPanel({
                 </div>
               </header>
 
-              {!advanced && <div role="group" aria-label="File collections" className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-                {FILE_COLLECTIONS.map(({ id, label, Icon, accent }) => {
-                  const count = id === 'all' ? total : counts && (counts[id] ?? 0);
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={basicCollection === id}
-                      onClick={() => setBasicCollection(id)}
-                      className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-2.5 text-left shadow-xs transition hover:border-teal-500 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-500 dark:aria-pressed:border-teal-500 dark:aria-pressed:bg-teal-950/55 sm:p-3"
-                    >
-                      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${accent}`}>
-                        <Icon aria-hidden="true" className="size-[17px]" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-bold">{label}</span>
-                        <span className="block truncate text-xs tabular-nums text-slate-500 dark:text-zinc-400">
-                          <LoadingNumber
-                            loading={summaryLoading}
-                            value={count == null ? null : `${count} ${count === 1 ? 'file' : 'files'}`}
-                            fallback="Count unavailable"
-                            className="w-[8ch]"
-                          />
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>}
+              <div className="super-admin-file-collections -mx-1" inert={advanced}>
+                <div className="min-h-0 overflow-hidden">
+                  <div role="group" aria-label="File collections" className="grid grid-cols-2 gap-2.5 px-1 pt-3 sm:pt-4 md:grid-cols-4">
+                    {FILE_COLLECTIONS.map(({ id, label, Icon, accent }) => {
+                      const count = id === 'all' ? total : counts && (counts[id] ?? 0);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={basicCollection === id}
+                          onClick={() => setBasicCollection(id)}
+                          className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-2.5 text-left shadow-xs transition hover:border-teal-500 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-500 dark:aria-pressed:border-teal-500 dark:aria-pressed:bg-teal-950/55 sm:p-3"
+                        >
+                          <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${accent}`}>
+                            <Icon aria-hidden="true" className="size-[17px]" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-bold">{label}</span>
+                            <span className="block truncate text-xs tabular-nums text-slate-500 dark:text-zinc-400">
+                              <LoadingNumber
+                                loading={summaryLoading}
+                                value={count == null ? null : `${count} ${count === 1 ? 'file' : 'files'}`}
+                                fallback="Count unavailable"
+                                className="w-[8ch]"
+                              />
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
 
-              {explorer}
+              <div className="mt-3 sm:mt-4">{explorer}</div>
               {dragging && <FileDropOverlay label="Drop files to upload" />}
             </section>
           );

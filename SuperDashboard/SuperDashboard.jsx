@@ -29,6 +29,7 @@ import { DASHBOARD_PLUGINS } from './plugins/dashboardPlugins';
 import { getFileCollection } from './plugins/file-manager/fileManagerCollections';
 import useFileManagerStorage from './plugins/file-manager/useFileManagerStorage';
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
+import './superDashboardMotion.css';
 
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
@@ -108,6 +109,7 @@ export default function SuperDashboard() {
   const [questionSummary, setQuestionSummary] = useState({ pending: true });
   const [aiStatus, setAiStatus] = useState(null);
   const metadataRequest = useRef(null);
+  const mobileNavigationTrigger = useRef(null);
   const summaryCounts = questionSummary.data;
   const summaryLoading = questionSummary.pending && !summaryCounts;
 
@@ -289,6 +291,7 @@ export default function SuperDashboard() {
       >
         <div className="flex shrink-0 items-center gap-2.5">
           <button
+            ref={mobileNavigationTrigger}
             type="button"
             onClick={openNavigationDrawer}
             aria-label={advancedFiles ? 'Open file manager sidebar' : 'Open admin sidebar'}
@@ -371,6 +374,7 @@ export default function SuperDashboard() {
           summaryCounts={canUse('questions') ? summaryCounts : undefined}
           summaryLoading={summaryLoading && showLoadingShimmer}
           drawerOpen={navigationDrawerOpen}
+          mobileTriggerRef={mobileNavigationTrigger}
           onOpenDrawer={openNavigationDrawer}
           onCloseDrawer={closeNavigationDrawer}
           onSelectView={setActiveView}
@@ -390,7 +394,7 @@ export default function SuperDashboard() {
         <main data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
           questionBankActive ? 'lg:[scrollbar-gutter:stable]' : ''
         }`}>
-          <div className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'} ${
+          <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `super-admin-panel-enter mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'} ${
             questionBankActive ? 'lg:flex lg:h-full lg:flex-col' : ''
           }`}>
             {routeView && !canOpenRequestedView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}
@@ -429,7 +433,7 @@ export default function SuperDashboard() {
 
             {PluginPanel && (
               <Suspense fallback={null}>
-                <PluginPanel key={activeView === 'file-manager' && advancedFiles ? 'advanced-files' : activeView} {...pluginProps[activeView]} />
+                <PluginPanel {...pluginProps[activeView]} />
               </Suspense>
             )}
 

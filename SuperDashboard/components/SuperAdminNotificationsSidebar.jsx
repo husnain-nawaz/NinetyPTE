@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   CheckCheck,
@@ -58,7 +58,7 @@ export default function SuperAdminNotificationsSidebar({
 }) {
   const [page, setPage] = useState(1);
   const [confirmDelete, setConfirmDelete] = useState(null);
-  const closeButtonRef = useRef(null);
+  const drawerRef = useRef(null);
 
   const totalCount = notifications.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
@@ -71,38 +71,28 @@ export default function SuperAdminNotificationsSidebar({
 
   useLayoutEffect(() => {
     if (!isOpen) return;
-    const opener = document.activeElement;
-    closeButtonRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
+    const drawer = drawerRef.current;
+    drawer.showModal();
+    return () => drawer.close();
   }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen || confirmDelete) return undefined;
-    const handleKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, confirmDelete, onClose]);
-
-  if (!isOpen) return null;
 
   const startNum = totalCount === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
   const endNum = Math.min(totalCount, safePage * PAGE_SIZE);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={drawerRef}
+      className="super-admin-notifications fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none justify-end overflow-clip bg-transparent p-0 open:flex"
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
       aria-label="Super Admin Notifications"
     >
       <aside
-        onClick={(e) => e.stopPropagation()}
-        className={`h-full w-[88vw] sm:w-[320px] lg:w-[20%] lg:min-w-[270px] border-l shadow-2xl flex flex-col transition-transform ${
+        className={`super-admin-notifications-panel flex h-full w-[88vw] flex-col border-l shadow-2xl sm:w-[320px] lg:w-[20%] lg:min-w-[270px] ${
           darkMode
             ? 'border-zinc-800 bg-[#0d0f12] text-zinc-100'
             : 'border-slate-200 bg-white text-slate-900'
@@ -125,7 +115,6 @@ export default function SuperAdminNotificationsSidebar({
           </div>
 
           <button
-            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close notifications sidebar"
@@ -305,7 +294,8 @@ export default function SuperAdminNotificationsSidebar({
       </aside>
 
       <ConfirmDeleteModal
-        open={Boolean(confirmDelete)}
+        open={isOpen && Boolean(confirmDelete)}
+        native
         title={confirmDelete?.mode === 'all' ? 'Clear All Notifications?' : 'Delete Notification?'}
         message={
           confirmDelete?.mode === 'all'
@@ -327,6 +317,6 @@ export default function SuperAdminNotificationsSidebar({
           setConfirmDelete(null);
         }}
       />
-    </div>
+    </dialog>
   );
 }

@@ -60,6 +60,7 @@ export default function SuperAdminSidebar({
   summaryCounts,
   summaryLoading,
   drawerOpen = false,
+  mobileTriggerRef,
   onOpenDrawer,
   onCloseDrawer,
   onSelectView,
@@ -95,7 +96,7 @@ export default function SuperAdminSidebar({
     if (previousFileNavigation.current === fileNavigationActive) return;
     previousFileNavigation.current = fileNavigationActive;
     const nav = drawerOpen ? drawerNavigation.current : desktopNavigation.current;
-    nav?.querySelector(fileNavigationActive ? '[data-file-manager-back]' : '[aria-current="page"]')?.focus();
+    nav?.querySelector(fileNavigationActive ? '[data-file-manager-back]' : '[aria-current="page"]')?.focus({ preventScroll: true });
   }, [fileNavigationActive, drawerOpen]);
 
   useEffect(() => {
@@ -109,20 +110,23 @@ export default function SuperAdminSidebar({
   useEffect(() => {
     if (!drawerOpen) return;
 
-    const opener = document.activeElement;
-    closeDrawerButton.current?.focus({ preventScroll: true });
+    const drawer = closeDrawerButton.current?.closest('aside');
+    const focused = document.activeElement;
+    const focusInDrawer = drawer?.contains(focused);
+    const opener = focusInDrawer || focused === document.body ? null : focused;
+    if (!focusInDrawer) closeDrawerButton.current?.focus({ preventScroll: true });
     const handleEscape = (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      const drawer = closeDrawerButton.current?.closest('aside');
       if (CSS.supports('selector(select:open)') && drawer?.querySelector('select:open')) return;
       onCloseDrawer();
     };
     document.addEventListener('keydown', handleEscape);
     return () => {
       document.removeEventListener('keydown', handleEscape);
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+      const restoreFocus = opener instanceof HTMLElement && opener.isConnected ? opener : mobileTriggerRef.current;
+      restoreFocus?.focus({ preventScroll: true });
     };
-  }, [drawerOpen, onCloseDrawer]);
+  }, [drawerOpen, mobileTriggerRef, onCloseDrawer]);
 
   const countMap = {};
   for (const row of summaryCounts?.[questionTrack] || []) {
@@ -226,7 +230,7 @@ export default function SuperAdminSidebar({
         ref={drawer ? drawerNavigation : desktopNavigation}
         id={drawer ? drawerId : navId}
         aria-label={fileNavigationActive ? 'File manager navigation' : 'Admin navigation'}
-        className={`relative min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${compact ? 'p-2' : 'p-3'}`}
+        className={`super-admin-navigation-enter relative min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${compact ? 'p-2' : 'p-3'}`}
       >
         {fileNavigationActive ? <FileManagerNavigation {...fileNavigation} onNavigate={drawer ? onCloseDrawer : undefined} /> : <>
         {MAIN_LINKS.filter(({ view }) => canUse(view)).map((link) => renderLink(link, compact))}
@@ -342,9 +346,9 @@ export default function SuperAdminSidebar({
 
       {drawerOpen && (
         <div data-page-scroll-lock={editorActive ? 'always' : 'mobile'} className={`fixed inset-x-0 top-0 z-50 flex h-dvh ${editorActive ? '' : 'lg:hidden'}`}>
-          <div className="absolute inset-0 bg-black/50" onClick={onCloseDrawer} />
+          <div className="super-admin-drawer-backdrop-enter absolute inset-0 bg-black/50" onClick={onCloseDrawer} />
           <aside
-            className={`relative z-10 w-72 max-w-[85vw] h-full border-r shadow-2xl ${
+            className={`super-admin-mobile-navigation-enter relative z-10 w-72 max-w-[85vw] h-full border-r shadow-2xl ${
               darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
             }`}
           >
