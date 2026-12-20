@@ -72,7 +72,7 @@ export async function recycleQuestionInTrack(track, idOrCode) {
     return academic.transaction(async (manager) => {
       const other = await academicQuestionByCode(manager, candidate?.questionCode ?? ref);
       if (!candidate) {
-        if (other?.coreInherited && supportsBothQuestionTracks(other.skill, other.taskSlug)
+        if ((other?.coreInherited || Number(other?.coreLinkDraft)) && supportsBothQuestionTracks(other.skill, other.taskSlug)
             && !Number(other.coreRecycled) && !Number(other.academicRecycled)) throw unlinkFirst();
         return null;
       }
@@ -92,10 +92,11 @@ export async function recycleQuestionInTrack(track, idOrCode) {
     if (!supportsBothQuestionTracks(question.skill, question.taskSlug)) return archiveQuestion(manager, track, 'deleted', question);
     if (sharedQuestionTable) {
       const otherTrack = track === 'core' ? 'academic' : 'core';
-      if ((!question.publishedTracks || question.publishedTracks === 'both') &&
+      if ((!question.publishedTracks || question.publishedTracks === 'both' || Number(question.coreLinkDraft)) &&
           !await recycledEntryForTrack(manager, otherTrack, question.id)) throw unlinkFirst();
     } else {
-      if (question.coreInherited && !await recycledEntryForTrack(manager, 'core', question.id)) throw unlinkFirst();
+      if ((question.coreInherited || Number(question.coreLinkDraft)) &&
+          !await recycledEntryForTrack(manager, 'core', question.id)) throw unlinkFirst();
       const core = await getDataSource('qCore');
       const other = await visibleQuestion(core.manager, 'core')
         .andWhere('q.question_code = :code', { code: question.questionCode }).getRawOne();
@@ -112,10 +113,10 @@ export async function unlinkCoreQuestion(code) {
     if (!question || Number(question.academicRecycled) || Number(question.coreRecycled)) return null;
     if (!supportsBothQuestionTracks(question.skill, question.taskSlug)) return null;
     if (sharedQuestionTable) {
-      if (question.publishedTracks && question.publishedTracks !== 'both') return null;
+      if (question.publishedTracks && question.publishedTracks !== 'both' && !Number(question.coreLinkDraft)) return null;
       return archiveQuestion(manager, 'core', 'unlinked', question);
     }
-    if (question.coreInherited) return archiveQuestion(manager, 'core', 'unlinked', question);
+    if (question.coreInherited || Number(question.coreLinkDraft)) return archiveQuestion(manager, 'core', 'unlinked', question);
 
     const core = await getDataSource('qCore');
     return core.transaction(async (coreManager) => {
@@ -197,7 +198,7 @@ export async function updateRecycledQuestion({ track, kind, entryId, restore }) 
       if (kind === 'unlinked' && !coreCopy) {
         const sourceInBin = await recycledEntryForTrack(manager, 'academic', question.id);
         if (sourceInBin) throw removalConflict('Restore the Academic source before restoring its Core link.');
-        if (split && (!question.coreInherited || !supportsBothQuestionTracks(question.skill, question.taskSlug))) {
+        if (split && ((!question.coreInherited && !Number(question.coreLinkDraft)) || !supportsBothQuestionTracks(question.skill, question.taskSlug))) {
           throw removalConflict('The Academic source is no longer available for this Core link.');
         }
       }
@@ -212,7 +213,7 @@ export async function updateRecycledQuestion({ track, kind, entryId, restore }) 
       await updateQuestion({ core_inherited: 0, core_link_draft: 0 });
       await removeEntry();
     } else if (sharedQuestionTable && supportsBothQuestionTracks(question.skill, question.taskSlug)
-        && (!question.publishedTracks || question.publishedTracks === 'both')) {
+        && (!question.publishedTracks || question.publishedTracks === 'both' || Number(question.coreLinkDraft))) {
       await updateQuestion({ published_tracks: track === 'core' ? 'academic' : 'core', core_link_draft: 0 });
       await removeEntry();
     } else {

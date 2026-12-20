@@ -23,7 +23,8 @@ export function restrictQuestionTasksToTrack(query, track, options) {
 
 export function visibleInTrack(query, track, { includeCoreDraftLinks = false } = {}) {
   if (sharedQuestionTable) {
-    query.andWhere("(q.published_tracks IS NULL OR q.published_tracks IN (:track, 'both'))", { track });
+    const draftMembership = track === 'core' && includeCoreDraftLinks ? ' OR q.core_link_draft = 1' : '';
+    query.andWhere(`(q.published_tracks IS NULL OR q.published_tracks IN (:track, 'both')${draftMembership})`, { track });
   }
   if (track === 'core' && !includeCoreDraftLinks) query.andWhere('q.core_link_draft = 0');
   restrictQuestionTasksToTrack(query, track);
