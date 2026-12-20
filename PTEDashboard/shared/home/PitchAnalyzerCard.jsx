@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { Activity, AudioLines, BookOpen, Check, Gauge, Loader2, Mic, RotateCcw, Square, Volume2, X } from 'lucide-react';
+import { AudioLines, BookOpen, Check, Gauge, Loader2, Mic, RotateCcw, Square, X } from 'lucide-react';
 import {
   MAX_VOICE_PITCH_HZ,
   MIN_VOICE_PITCH_HZ,
@@ -131,18 +131,11 @@ function ChartPanel({ samples, metric, live = false, durationMs, cursorMs = null
         <VoicePitchChart samples={samples} metric={metric} durationMs={durationMs} cursorMs={cursorMs} cursorSample={cursorSample} />
         {!live && isPitch && !hasPitch && <p className="vp-chart-empty">No voiced pitch detected</p>}
       </div>
-      {isPitch && (
+      {isPitch && (live || hasPitch) && (
         <div className="vp-chart-legend">
-          <PitchRangeKey />
+          {live && <PitchRangeKey />}
           {hasPitch && <span className="vp-pitch-bridge-key">Estimated between readings</span>}
         </div>
-      )}
-      {!isPitch && (
-        <dl className="vp-volume-ranges" aria-label="Volume ranges">
-          {VOLUME_GUIDE.map(({ label, range }) => (
-            <div key={label}><dt>{label}</dt><dd>{range}</dd></div>
-          ))}
-        </dl>
       )}
     </section>
   );
@@ -162,21 +155,33 @@ function ResultSummary({ result }) {
     <>
       <div className="vp-result-overview">
         <section className="vp-result-metric vp-result-pitch">
-          <h3><Activity aria-hidden="true" /> Average pitch</h3>
+          <h3>Average pitch</h3>
           <p className="vp-reading">{summary.averageHz ?? '—'} <span>Hz</span></p>
           <p>{summary.minHz !== null ? `${summary.minHz}–${summary.maxHz} Hz measured range` : 'Pitch unavailable'}</p>
         </section>
         <section className="vp-result-metric vp-result-volume">
-          <h3><Volume2 aria-hidden="true" /> Average volume</h3>
+          <h3>Average volume</h3>
           <p className="vp-reading">{summary.averageDbfs ?? '—'} <span>dBFS</span></p>
         </section>
-        <section className="vp-result-metric vp-result-signal">
-          <h3><Gauge aria-hidden="true" /> Mic signal score</h3>
+        <section className="vp-result-signal">
+          <h3><Gauge aria-hidden="true" /> Mic signal</h3>
           <p className="vp-reading">{summary.score ?? '—'} <span>/ 100</span></p>
-          <p>{summary.score !== null ? 'Pitch confidence and clipping' : 'Record more speech to get a score.'}</p>
+          <p>{summary.score !== null ? 'Based on pitch detection confidence and audio clipping.' : 'Record more speech to get a score.'}</p>
+          {summary.clippedSamples > 0 && <p className="vp-clipping">Audio clipped. Lower the input level or move farther from the mic.</p>}
+        </section>
+        <section className="vp-result-range vp-result-pitch-range">
+          <h3>Pitch range</h3>
+          <PitchRangeKey />
+        </section>
+        <section className="vp-result-range vp-result-volume-range">
+          <h3>Volume range</h3>
+          <dl className="vp-volume-ranges">
+            {VOLUME_GUIDE.map(({ label, range }) => (
+              <div key={label}><dt>{label}</dt><dd>{range}</dd></div>
+            ))}
+          </dl>
         </section>
       </div>
-      {summary.clippedSamples > 0 && <p className="vp-clipping">Audio clipped. Lower the input level or move farther from the mic.</p>}
       <label className="vp-timeline-control">
         <span>Inspect recording</span>
         <input
@@ -191,8 +196,8 @@ function ResultSummary({ result }) {
         <span aria-hidden="true" className="vp-timeline-time">{elapsed} / {duration}</span>
       </label>
       <div className="vp-result-graphs">
-        <ChartPanel samples={samples} metric="pitch" durationMs={durationMs} cursorMs={cursorMs} cursorSample={cursorSample} />
         <ChartPanel samples={samples} metric="volume" durationMs={durationMs} cursorMs={cursorMs} cursorSample={cursorSample} />
+        <ChartPanel samples={samples} metric="pitch" durationMs={durationMs} cursorMs={cursorMs} cursorSample={cursorSample} />
       </div>
     </>
   );
@@ -344,12 +349,12 @@ function PitchSessionDialog({ initialResult, onClose, onSaved }) {
       <div className="vp-dialog-frame">
         <div className="vp-dialog-scroll" ref={scrollArea}>
           <header className="vp-dialog-header">
-            <div className="vp-header-icon"><AudioLines aria-hidden="true" /></div>
+            {!showingResult && <div className="vp-header-icon"><AudioLines aria-hidden="true" /></div>}
             <div className="vp-header-text">
               <h2 id="pitch-session-title" tabIndex={-1} ref={title}>
                 {result ? 'Voice Pitch Analysis Result' : 'Voice Pitch Analysis'}
               </h2>
-              {!showingResult && <p>Read the passage aloud in your normal speaking voice.</p>}
+              <p>{result ? `${(result.durationMs / 1000).toFixed(1)}s recording` : 'Read the passage aloud in your normal speaking voice.'}</p>
             </div>
             <button type="button" disabled={saving} onClick={onClose} aria-label="Close pitch session" className="vp-close">
               <X aria-hidden="true" />
