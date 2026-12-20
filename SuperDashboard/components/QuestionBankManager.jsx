@@ -77,6 +77,7 @@ import {
   generateQuestionVoiceAudio,
   inheritCoreQuestions,
   saveTrackQuestion,
+  unlinkCoreQuestion,
   uploadMediaFile,
 } from '../services/superAdminApi';
 
@@ -145,6 +146,7 @@ function createEmptyFormState() {
     track: null,
     tracks: [],
     inheritedByCore: false,
+    coreInRecycleBin: false,
     publishToBoth: false,
     isActive: false,
     title: '',
@@ -406,7 +408,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const parsedShortAnswers = useMemo(() => parseShortAnswersList(form.shortAnswersText), [form.shortAnswersText]);
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
-  const publishToBoth = supportsBothTracks && !form.inheritedByCore && (alreadyInBothTracks || form.publishToBoth);
+  const publishToBoth = supportsBothTracks && !form.inheritedByCore && !form.coreInRecycleBin && (alreadyInBothTracks || form.publishToBoth);
   const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
   const visualPurposes = supportsOptionalVisuals ? ['image', 'video'] : taskMeta.supportsImage ? ['image'] : [];
 
@@ -841,6 +843,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       track: item.track || track,
       tracks: item.tracks || [item.track || track],
       inheritedByCore: Boolean(item.inheritedByCore),
+      coreInRecycleBin: Boolean(item.coreInRecycleBin),
       isActive: item.isActive !== false,
       title: isWriteEssay ? getEssayDisplayTitle(item.title, essayQuestion) : item.title || '',
       difficulty: item.difficulty ?? '',
@@ -953,8 +956,39 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     onConfirm: () => inheritTableQuestion(item),
   });
 
+  const requestCoreUnlink = (item) => {
+    if (!canDelete) return;
+    requestQuestionAction({
+      title: 'Unlink from PTE Core?',
+      message: 'This removes the question from PTE Core practice and saves its link in the Recycle Bin.',
+      itemLabel: item.title,
+      confirmLabel: 'Yes, Unlink',
+      busyLabel: 'Unlinking…',
+      confirmIcon: Unlink2,
+      onConfirm: async () => {
+        setDeletingItem(true);
+        setErrorMessage('');
+        setStatusMessage('');
+        try {
+          await unlinkCoreQuestion(item.questionCode);
+          setForm((current) => current.questionCode === item.questionCode ? {
+            ...current, tracks: ['academic'], inheritedByCore: false, coreInRecycleBin: true, publishToBoth: false,
+          } : current);
+          const confirmation = `Moved the Core link for "${item.title}" to the Recycle Bin.`;
+          setStatusMessage(confirmation);
+          notify.deleted(confirmation, { recordAdmin: true, section: 'Question Bank' });
+          savedQuestions.refresh();
+          onDataChanged?.();
+        } catch (error) {
+          setErrorMessage(error.message || 'Could not unlink this question from PTE Core.');
+        } finally {
+          setDeletingItem(false);
+        }
+      },
+    });
+  };
+
   const removalTrack = deleteConfirmTarget?.track || track;
-  const isUnlink = removalTrack === 'core' && deleteConfirmTarget?.inheritedByCore;
 
   const confirmDeleteItem = async () => {
     if (!canDelete || !deleteConfirmTarget || deletingItem) return;
@@ -1090,11 +1124,12 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
               <input
                 type="checkbox"
                 checked={publishToBoth || form.inheritedByCore}
-                disabled={saving || mediaBusy || alreadyInBothTracks}
+                disabled={saving || mediaBusy || alreadyInBothTracks || form.coreInRecycleBin}
                 onChange={(event) => setForm((prev) => ({ ...prev, publishToBoth: event.target.checked }))}
                 className="accent-cyan-600"
               />
-              {alreadyInBothTracks ? `Updates also apply to ${TRACK_LABELS[otherTrack]}` : `Also save to ${TRACK_LABELS[otherTrack]}`}
+              {form.coreInRecycleBin ? 'Restore the Core entry from the Recycle Bin to share this question again.'
+                : alreadyInBothTracks ? `Updates also apply to ${TRACK_LABELS[otherTrack]}` : `Also save to ${TRACK_LABELS[otherTrack]}`}
             </label>
           )}
         </div>
@@ -1901,6 +1936,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           busy={mediaBusy || saving || deletingItem || Boolean(requestedEdit)}
           onEdit={editTableQuestion}
           onInherit={requestCoreLink}
+          onUnlink={canDelete ? requestCoreUnlink : undefined}
           onDelete={canDelete ? setDeleteConfirmTarget : undefined}
           onOpenRecycleBin={() => setRecycleOpen(true)}
           voiceAgents={AI_VOICE_AGENTS}
@@ -1926,16 +1962,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       <ConfirmDeleteModal
         native
         open={Boolean(canDelete && deleteConfirmTarget)}
-        title={isUnlink ? 'Unlink from PTE Core?' : 'Move Question to Recycle Bin?'}
-        message={isUnlink
-          ? 'This removes the question from PTE Core practice and saves its link in the Recycle Bin.'
-          : `Remove this question from ${TRACK_LABELS[removalTrack]} and keep it in the Recycle Bin for recovery?`}
+        title="Move Question to Recycle Bin?"
+        message={`Remove this question from ${TRACK_LABELS[removalTrack]} and keep it in the Recycle Bin for recovery?`}
         itemLabel={deleteConfirmTarget
           ? `${formatQuestionReference(deleteConfirmTarget)} ${deleteConfirmTarget.title || 'Untitled draft'}`.trim()
           : ''}
-        confirmLabel={isUnlink ? 'Yes, Unlink' : 'Move to Recycle Bin'}
-        busyLabel={isUnlink ? 'Unlinking…' : 'Moving…'}
-        confirmIcon={isUnlink ? Unlink2 : undefined}
+        confirmLabel="Move to Recycle Bin"
+        busyLabel="Moving…"
         darkMode={darkMode}
         busy={deletingItem}
         onCancel={() => setDeleteConfirmTarget(null)}

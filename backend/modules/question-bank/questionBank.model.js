@@ -177,12 +177,14 @@ export async function listQuestionsByTrack({
       .select('q.question_code', 'questionCode')
       .addSelect('q.skill', 'skill')
       .addSelect('q.task_slug', 'taskSlug')
+      .addSelect(questionInRecycleBin(otherTrack), 'recycled')
       .from('questions', 'q')
       .where('q.question_code IN (:...codes)', { codes: unlinked.map(({ questionCode }) => questionCode) });
-    const matches = await visibleInTrack(query, otherTrack).getRawMany();
-    const otherQuestionKeys = new Set(matches.map(questionIdentity));
+    const matches = new Map((await query.getRawMany()).map((question) => [questionIdentity(question), question]));
     for (const question of unlinked) {
-      question.tracks = otherQuestionKeys.has(questionIdentity(question)) ? ['academic', 'core'] : [safeTrack];
+      const other = matches.get(questionIdentity(question));
+      question.tracks = other && !Number(other.recycled) ? ['academic', 'core'] : [safeTrack];
+      if (safeTrack === 'academic' && Number(other?.recycled)) question.coreInRecycleBin = true;
     }
   }
   return pagination ? { items: questions, ...pagination } : questions;

@@ -18,7 +18,7 @@ const controlClass = 'block w-full min-w-0 rounded-lg border border-slate-200 bg
 const actionClass = 'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700';
 const columnClass = 'px-3 py-3 align-top sm:px-4';
 const detailColumnClass = `${columnClass} hidden @4xl:table-cell`;
-const actionColumnClass = 'w-28 px-2 py-3 align-top @xl:w-56 @xl:px-3';
+const actionColumnClass = 'w-28 px-2 py-3 align-top @xl:w-[17rem] @xl:px-3';
 const loadingCellClass = 'h-16 px-3 sm:px-4 nth-2:hidden nth-3:hidden nth-4:hidden nth-5:hidden nth-6:hidden @4xl:nth-2:table-cell @4xl:nth-3:table-cell @4xl:nth-4:table-cell @4xl:nth-5:table-cell @4xl:nth-6:table-cell';
 const badgeClass = 'inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold';
 const QUESTION_ROW_PLACEHOLDERS = ['h-5 w-4/5', 'h-4 w-4/5', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-6 w-4/5'];
@@ -95,7 +95,7 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
 
 export default function SavedQuestionsTable({
   tableRef, track, taskScope, onTaskChange, filters, onFilterChange, onClearFilters,
-  questionCode, onClearQuestionCode, page, busy, onEdit, onInherit, onDelete, onOpenRecycleBin, voiceAgents,
+  questionCode, onClearQuestionCode, page, busy, onEdit, onInherit, onUnlink, onDelete, onOpenRecycleBin, voiceAgents,
 }) {
   const [selectedQuestion, setSelectedQuestion] = useState(null);
   const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
@@ -175,8 +175,12 @@ export default function SavedQuestionsTable({
               const tracks = item.tracks || [item.track || track];
               const title = item.title || 'Untitled draft';
               const inherited = track === 'core' && item.inheritedByCore;
-              const canInherit = track === 'academic' && item.isActive && !item.coreInRecycleBin && !tracks.includes('core')
-                && supportsBothQuestionTracks(item.skill, item.taskSlug);
+              const linked = tracks.includes('academic') && tracks.includes('core');
+              const linkRestriction = linked ? 'Already linked to PTE Core. Unlink it first.'
+                : item.coreInRecycleBin ? 'Restore the Core entry from the Recycle Bin.'
+                  : !supportsBothQuestionTracks(item.skill, item.taskSlug) ? 'This task is available in one track.'
+                    : track === 'core' ? 'This question is already in PTE Core.'
+                      : !item.isActive ? 'Publish the Academic question before linking it.' : '';
               const difficulty = item.difficulty === 'hard' ? 'Difficult' : item.difficulty;
               const trackBadges = (
                 <>
@@ -219,16 +223,27 @@ export default function SavedQuestionsTable({
                     <div className="flex flex-wrap gap-1.5">
                       <QuestionActionButton label="Details" icon={FileText} aria-haspopup="dialog" aria-label={`Details for ${title}`} onClick={() => setSelectedQuestion(item)} />
                       <QuestionActionButton label={inherited ? 'Edit source' : 'Edit'} icon={Edit3} disabled={busy} onClick={() => onEdit(item)} />
-                      {canInherit && <QuestionActionButton label="Link to PTE Core" icon={Link2} aria-haspopup="dialog" disabled={busy} onClick={() => onInherit(item)} />}
-                      {onDelete && (!item.inheritedByCore || inherited) && (
+                      <QuestionActionButton
+                        label="Link to PTE Core"
+                        icon={Link2}
+                        aria-haspopup={linkRestriction ? undefined : 'dialog'}
+                        disabled={busy}
+                        restrictedReason={linkRestriction}
+                        onClick={() => onInherit(item)}
+                      />
+                      {onDelete && (
                         <QuestionActionButton
-                          label={inherited ? 'Unlink' : 'Delete'}
-                          icon={inherited ? Unlink2 : Trash2}
-                          aria-haspopup="dialog"
+                          label="Delete"
+                          icon={Trash2}
+                          aria-haspopup={linked ? undefined : 'dialog'}
                           disabled={busy}
+                          restrictedReason={linked ? 'Unlink this question from PTE Core before deleting it.' : undefined}
                           danger
                           onClick={() => onDelete(item)}
                         />
+                      )}
+                      {linked && onUnlink && (
+                        <QuestionActionButton label="Unlink from PTE Core" icon={Unlink2} aria-haspopup="dialog" disabled={busy} danger onClick={() => onUnlink(item)} />
                       )}
                     </div>
                   </td>

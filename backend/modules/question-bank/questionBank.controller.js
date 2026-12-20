@@ -11,7 +11,7 @@ import {
   upsertQuestionInBothTracks,
   upsertQuestionInTrack,
 } from './questionBank.model.js';
-import { listQuestionRecycleBin, recycleQuestionInTrack, updateRecycledQuestion } from './questionRecycleBin.model.js';
+import { listQuestionRecycleBin, recycleQuestionInTrack, unlinkCoreQuestion, updateRecycledQuestion } from './questionRecycleBin.model.js';
 import { getRequiredQuestionTrack, supportsBothQuestionTracks } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from './dragDropBlanks.js';
@@ -459,6 +459,19 @@ export const removeTrackQuestion = asyncHandler(async (req, res) => {
   return sendSuccess(res, { deleted: true, kind, id, track }, 'Question moved to the Recycle Bin');
 });
 
+export const unlinkCoreTrackQuestion = asyncHandler(async (req, res) => {
+  const { questionCode } = req.body || {};
+  if (typeof questionCode !== 'string' || !questionCode.trim() || questionCode.length > 64) {
+    return sendError(res, 'Choose a question linked to PTE Core.', 400);
+  }
+  await ensureQuestionBankTables();
+  const result = await unlinkCoreQuestion(questionCode.trim());
+  if (!result) return sendError(res, 'This question has no active Core link to unlink.', 404);
+  await publishQuestionBankUpdates(result.changes);
+  void refreshQuestionSearch(result.changes);
+  return sendSuccess(res, { unlinked: true }, 'Core link moved to the Recycle Bin');
+});
+
 export const getTrackRecycleBin = asyncHandler(async (req, res) => {
   const { track } = req.params;
   const { kind, skill, taskType, page = '1', pageSize = '10' } = req.query;
@@ -478,11 +491,13 @@ export const getTrackRecycleBin = asyncHandler(async (req, res) => {
 
 const changeRecycledQuestion = (restore) => asyncHandler(async (req, res) => {
   const { track, kind, id } = req.params;
-  const entryId = Number(id);
+  const match = /^(core-)?(\d{1,10})$/.exec(id);
+  const numericId = Number(match?.[2]);
   if (!validateTrack(track) || !['deleted', 'unlinked'].includes(kind) ||
-      !/^\d+$/.test(id) || entryId < 1 || entryId > 0xffffffff) {
+      !match || numericId < 1 || numericId > 0xffffffff || (match[1] && (track !== 'core' || kind !== 'unlinked'))) {
     return sendError(res, 'Choose a valid Recycle Bin entry.', 400);
   }
+  const entryId = match[1] ? `core-${numericId}` : numericId;
   await ensureQuestionBankTables();
   const result = await updateRecycledQuestion({ track, kind, entryId, restore });
   if (!result) return sendError(res, 'This entry is no longer in the Recycle Bin.', 404);

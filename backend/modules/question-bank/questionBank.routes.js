@@ -13,6 +13,7 @@ import {
   streamTrackQuestionUpdates,
   removeTrackQuestion,
   saveTrackQuestion,
+  unlinkCoreTrackQuestion,
 } from './questionBank.controller.js';
 
 const questionBankRouter = Router();
@@ -27,6 +28,7 @@ questionBankRouter.get('/:track/updates', requireStudentPortal, streamTrackQuest
 questionBankRouter.get('/:track/search', requireStudentPortal, searchTrackQuestions);
 questionBankRouter.get('/:track', requireStudentPortal, getTrackQuestions);
 questionBankRouter.post('/core/inherit', requireDashboardPermission('questions'), inheritCoreQuestions);
+questionBankRouter.post('/core/unlink', requireDashboardPermission('questions.delete'), unlinkCoreTrackQuestion);
 questionBankRouter.post('/:track', requireDashboardPermission('questions'), saveTrackQuestion);
 questionBankRouter.delete('/:track/:id', requireDashboardPermission('questions.delete'), removeTrackQuestion);
 

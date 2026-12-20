@@ -61,6 +61,13 @@ export function deleteTrackQuestion(track, id) {
   });
 }
 
+export function unlinkCoreQuestion(questionCode) {
+  return apiRequest('/api/questions/core/unlink', {
+    method: 'POST',
+    body: JSON.stringify({ questionCode }),
+  });
+}
+
 export function fetchQuestionRecycleBin({ track, kind, skill, taskSlug, page, pageSize, signal }) {
   const params = new URLSearchParams({ kind, page, pageSize });
   if (skill && taskSlug) {

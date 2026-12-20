@@ -11,3 +11,5 @@ Treat new practice links supplied for this work as Core and verify the source si
 Before adding a Core question, check for an Academic equivalent. Verify that the question type, prompt, any associated media or passage, and response and scoring requirements match. For confirmed matches, use **Link to PTE Core** on the existing Academic question in the Super Admin Dashboard. If a match is uncertain, resolve it before inheriting or creating a Core entry for that question.
 
 Require confirmation in a modal before Question Bank actions that change saved questions, practice availability, or stored media. This includes linking, unlinking, saving, publishing, unpublishing, deleting, restoring, permanent removal, uploading, and generating audio.
+
+Keep Link and Delete visible as restricted actions for linked questions on both tracks. Use the confirmed Core unlink action before deleting a question that appears in both tracks.

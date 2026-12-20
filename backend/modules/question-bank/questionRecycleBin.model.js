@@ -20,91 +20,175 @@ function trackChange(track, { isActive, skill, taskSlug }) {
   return isActive ? [{ track, skill, taskSlug }] : [];
 }
 
+function visibleQuestion(manager, track) {
+  return visibleInTrack(questionForRecycle(manager), track);
+}
+
+async function findQuestionInTrack(manager, track, ref, lock = false) {
+  const query = visibleQuestion(manager, track);
+  if (lock) query.setLock('pessimistic_write');
+  if (/^[0-9]+$/.test(ref)) {
+    const byId = await query.clone().andWhere('q.id = :id', { id: Number(ref) }).getRawOne();
+    if (byId) return byId;
+  }
+  return query.andWhere('q.question_code = :ref', { ref }).getRawOne();
+}
+
+function academicQuestionByCode(manager, code) {
+  return questionForRecycle(manager)
+    .addSelect(questionInRecycleBin('academic'), 'academicRecycled')
+    .addSelect(questionInRecycleBin('core'), 'coreRecycled')
+    .where('q.question_code = :code', { code }).setLock('pessimistic_write').getRawOne();
+}
+
+function sameQuestion(source, target) {
+  return source && target && source.questionCode.toLowerCase() === target.questionCode.toLowerCase()
+    && source.skill === target.skill && source.taskSlug === target.taskSlug;
+}
+
+function recycledEntryForTrack(manager, track, questionId) {
+  return manager.createQueryBuilder().select('bin.id', 'id').from(BIN, 'bin')
+    .where('bin.question_id = :questionId AND bin.track = :track', { questionId, track })
+    .setLock('pessimistic_write').getRawOne();
+}
+
+async function archiveQuestion(manager, track, kind, question) {
+  if (await recycledEntryForTrack(manager, track, question.id)) return null;
+  await manager.createQueryBuilder().insert().into(BIN)
+    .values({ question_id: question.id, track, kind }).updateEntity(false).execute();
+  return { kind, changes: trackChange(track, question) };
+}
+
 export async function recycleQuestionInTrack(track, idOrCode) {
   const ref = String(idOrCode);
-  const numericId = /^\d+$/.test(ref) && Number(ref) > 0 && Number(ref) <= MAX_QUESTION_REFERENCE_ID ? Number(ref) : 0;
-  const isInheritedId = !sharedQuestionTable && track === 'core' && numericId > CORE_INHERITED_ID_OFFSET;
-
-  async function recycle(sourceTrack, inherited) {
-    const source = await getDataSource(bankKey(sourceTrack));
-    return source.transaction(async (manager) => {
-      const query = visibleInTrack(questionForRecycle(manager), track);
-      if (inherited) query.andWhere('q.core_inherited = 1').andWhere(`NOT ${questionInRecycleBin('academic')}`);
-      const id = inherited ? (isInheritedId ? numericId - CORE_INHERITED_ID_OFFSET : 0) : numericId;
-      const byCode = () => query.clone().andWhere('q.question_code = :ref', { ref }).setLock('pessimistic_write').getRawOne();
-      const byId = id && await query.clone().andWhere('q.id = :id', { id }).setLock('pessimistic_write').getRawOne();
-      const question = byId || (!isInheritedId && await byCode());
-      if (!question) return null;
-      const alreadyRecycled = await manager.createQueryBuilder().select('id').from(BIN, 'bin')
-        .where('question_id = :id AND track = :track', { id: question.id, track }).setLock('pessimistic_write').getRawOne();
-      if (alreadyRecycled) return null;
-      if (!sharedQuestionTable && track === 'academic' && question.coreInherited) {
-        const coreEntry = await manager.createQueryBuilder().select('id').from(BIN, 'bin')
-          .where("question_id = :id AND track = 'core'", { id: question.id }).setLock('pessimistic_write').getRawOne();
-        if (!coreEntry) throw removalConflict('Unlink the question from PTE Core before moving its Academic source to the Recycle Bin.');
+  const source = await getDataSource(bankKey(track));
+  const unlinkFirst = () => removalConflict('Unlink this question from PTE Core before deleting it.');
+  if (!sharedQuestionTable && track === 'core') {
+    if (/^[0-9]+$/.test(ref) && Number(ref) >= CORE_INHERITED_ID_OFFSET && Number(ref) <= MAX_QUESTION_REFERENCE_ID) {
+      throw unlinkFirst();
+    }
+    const candidate = await findQuestionInTrack(source.manager, 'core', ref);
+    const academic = await getDataSource('qAcad');
+    return academic.transaction(async (manager) => {
+      const other = await academicQuestionByCode(manager, candidate?.questionCode ?? ref);
+      if (!candidate) {
+        if (other?.coreInherited && !Number(other.coreRecycled) && !Number(other.academicRecycled)) throw unlinkFirst();
+        return null;
       }
-      const kind = inherited ? 'unlinked' : 'deleted';
-      await manager.createQueryBuilder().insert().into(BIN)
-        .values({ question_id: question.id, track, kind }).updateEntity(false).execute();
-      return { kind, changes: trackChange(track, question) };
+      return source.transaction(async (coreManager) => {
+        const question = await findQuestionInTrack(coreManager, 'core', String(candidate.id), true);
+        if (!sameQuestion(question, candidate)) return null;
+        if (sameQuestion(other, question) && !Number(other.academicRecycled)) throw unlinkFirst();
+        return archiveQuestion(coreManager, track, 'deleted', question);
+      });
     });
   }
 
-  if (isInheritedId) return recycle('academic', true);
-  if (!sharedQuestionTable && track === 'core' && !numericId) {
-    const inherited = await recycle('academic', true);
-    if (inherited) return inherited;
-  }
-  return recycle(track, false);
+  return source.transaction(async (manager) => {
+    const question = await findQuestionInTrack(manager, track, ref, true);
+    if (!question) return null;
+    if (sharedQuestionTable) {
+      const otherTrack = track === 'core' ? 'academic' : 'core';
+      if ((!question.publishedTracks || question.publishedTracks === 'both') &&
+          !await recycledEntryForTrack(manager, otherTrack, question.id)) throw unlinkFirst();
+    } else {
+      if (question.coreInherited && !await recycledEntryForTrack(manager, 'core', question.id)) throw unlinkFirst();
+      const core = await getDataSource('qCore');
+      const other = await visibleQuestion(core.manager, 'core')
+        .andWhere('q.question_code = :code', { code: question.questionCode }).getRawOne();
+      if (sameQuestion(question, other)) throw unlinkFirst();
+    }
+    return archiveQuestion(manager, track, 'deleted', question);
+  });
 }
 
-function recycleSource(track, kind) {
-  return getDataSource(bankKey(!sharedQuestionTable && kind === 'unlinked' ? 'academic' : track));
+export async function unlinkCoreQuestion(code) {
+  const academic = await getDataSource('qAcad');
+  return academic.transaction(async (manager) => {
+    const question = await academicQuestionByCode(manager, code);
+    if (!question || Number(question.academicRecycled) || Number(question.coreRecycled)) return null;
+    if (sharedQuestionTable) {
+      if (question.publishedTracks && question.publishedTracks !== 'both') return null;
+      return archiveQuestion(manager, 'core', 'unlinked', question);
+    }
+    if (question.coreInherited) return archiveQuestion(manager, 'core', 'unlinked', question);
+
+    const core = await getDataSource('qCore');
+    return core.transaction(async (coreManager) => {
+      const other = await visibleQuestion(coreManager, 'core').andWhere('q.question_code = :code', { code })
+        .setLock('pessimistic_write').getRawOne();
+      if (!sameQuestion(question, other)) return null;
+      return archiveQuestion(coreManager, 'core', 'unlinked', other);
+    });
+  });
+}
+
+function splitCoreLinks(track, kind) {
+  return !sharedQuestionTable && track === 'core' && kind === 'unlinked';
 }
 
 export async function listQuestionRecycleBin({ track, kind, skill, taskSlug, page, pageSize }) {
-  const source = await recycleSource(track, kind);
-  const query = source.createQueryBuilder().select([
-    'bin.id AS id', 'bin.removed_at AS removedAt', 'q.id AS questionId',
-    'q.title AS title', 'q.skill AS skill', 'q.task_slug AS taskSlug', 'q.is_active AS isActive',
-  ]).from(BIN, 'bin').innerJoin('questions', 'q', 'q.id = bin.question_id')
-    .where('bin.track = :track AND bin.kind = :kind', { track, kind });
-  if (skill) query.andWhere('q.skill = :skill', { skill });
-  if (taskSlug) query.andWhere('q.task_slug = :taskSlug', { taskSlug });
-  const total = Number((await query.clone().select('COUNT(*)', 'total').getRawOne()).total);
+  const split = splitCoreLinks(track, kind);
+  const sourceTracks = split ? ['academic', 'core'] : [track];
+  const sources = await Promise.all(sourceTracks.map(async (sourceTrack) => {
+    const source = await getDataSource(bankKey(sourceTrack));
+    const query = source.createQueryBuilder().select([
+      'bin.id AS id', 'bin.removed_at AS removedAt', 'q.id AS questionId',
+      'q.title AS title', 'q.skill AS skill', 'q.task_slug AS taskSlug', 'q.is_active AS isActive',
+    ]).from(BIN, 'bin').innerJoin('questions', 'q', 'q.id = bin.question_id')
+      .where('bin.track = :track AND bin.kind = :kind', { track, kind });
+    if (skill) query.andWhere('q.skill = :skill', { skill });
+    if (taskSlug) query.andWhere('q.task_slug = :taskSlug', { taskSlug });
+    const count = Number((await query.clone().select('COUNT(*)', 'total').getRawOne()).total);
+    return { sourceTrack, count, query: query.orderBy('bin.removed_at', 'DESC').addOrderBy('bin.id', 'DESC') };
+  }));
+  const total = sources.reduce((sum, { count }) => sum + count, 0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const rows = await query.orderBy('bin.removed_at', 'DESC').addOrderBy('bin.id', 'DESC')
-    .offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
-  const items = rows.map((row) => ({
-    ...row,
-    questionId: Number(row.questionId) + (kind === 'unlinked' && !sharedQuestionTable ? CORE_INHERITED_ID_OFFSET : 0),
-    isActive: Boolean(row.isActive),
+  const offset = (currentPage - 1) * pageSize;
+  const populated = sources.filter(({ count }) => count);
+  const merge = populated.length > 1;
+  const batches = await Promise.all(populated.map(async ({ query, sourceTrack }) => {
+    const rows = await query.offset(merge ? 0 : offset).limit(merge ? offset + pageSize : pageSize).getRawMany();
+    return rows.map((row) => ({
+      ...row,
+      id: split && sourceTrack === 'core' ? `core-${row.id}` : row.id,
+      questionId: Number(row.questionId) + (split && sourceTrack === 'academic' ? CORE_INHERITED_ID_OFFSET : 0),
+      isActive: Boolean(row.isActive),
+    }));
   }));
+  const rows = batches.flat();
+  const items = merge ? rows.sort((a, b) => new Date(b.removedAt) - new Date(a.removedAt)
+    || String(b.id).localeCompare(String(a.id), 'en', { numeric: true })).slice(offset, offset + pageSize) : rows;
   return { items, page: currentPage, pageSize, total, totalPages };
 }
 
 export async function updateRecycledQuestion({ track, kind, entryId, restore }) {
-  const source = await recycleSource(track, kind);
-  return source.transaction(async (manager) => {
-    const entry = manager.createQueryBuilder().select('bin.question_id', 'questionId').from(BIN, 'bin')
-      .where('bin.id = :entryId AND bin.track = :track AND bin.kind = :kind', { entryId, track, kind });
+  const split = splitCoreLinks(track, kind);
+  const coreCopy = String(entryId).startsWith('core-');
+  if (coreCopy && !split) return null;
+  const sourceTrack = split && !coreCopy ? 'academic' : track;
+  const source = await getDataSource(bankKey(sourceTrack));
+  const id = Number(coreCopy ? String(entryId).slice(5) : entryId);
+  const entryQuery = (manager) => manager.createQueryBuilder().select('bin.question_id', 'questionId').from(BIN, 'bin')
+    .where('bin.id = :id AND bin.track = :track AND bin.kind = :kind', { id, track, kind });
+  const update = () => source.transaction(async (manager) => {
+    const entry = entryQuery(manager);
     const reference = await entry.getRawOne();
     if (!reference) return null;
     const question = await questionForRecycle(manager).andWhere('q.id = :id', { id: reference.questionId })
       .setLock('pessimistic_write').getRawOne();
     if (!question || !await entry.setLock('pessimistic_write').getRawOne()) return null;
 
-    const removeEntry = () => manager.createQueryBuilder().delete().from(BIN).where('id = :entryId', { entryId }).execute();
+    const removeEntry = () => manager.createQueryBuilder().delete().from(BIN).where('id = :id', { id }).execute();
     const updateQuestion = (values) => manager.createQueryBuilder().update('questions').set(values)
       .where('id = :id', { id: question.id }).execute();
 
     if (restore) {
-      if (kind === 'unlinked') {
-        const sourceInBin = await manager.createQueryBuilder().select('id').from(BIN, 'bin')
-          .where("question_id = :id AND track = 'academic'", { id: question.id }).setLock('pessimistic_write').getRawOne();
+      if (kind === 'unlinked' && !coreCopy) {
+        const sourceInBin = await recycledEntryForTrack(manager, 'academic', question.id);
         if (sourceInBin) throw removalConflict('Restore the Academic source before restoring its Core link.');
-        if (!question.coreInherited || !supportsBothQuestionTracks(question.skill, question.taskSlug)) {
+        if (split && (!question.coreInherited || !supportsBothQuestionTracks(question.skill, question.taskSlug))) {
           throw removalConflict('The Academic source is no longer available for this Core link.');
         }
       }
@@ -112,7 +196,7 @@ export async function updateRecycledQuestion({ track, kind, entryId, restore }) 
       return { changes: trackChange(track, question) };
     }
 
-    if (kind === 'unlinked') {
+    if (split && !coreCopy) {
       await updateQuestion({ core_inherited: 0 });
       await removeEntry();
     } else if (sharedQuestionTable && (!question.publishedTracks || question.publishedTracks === 'both')) {
@@ -126,4 +210,16 @@ export async function updateRecycledQuestion({ track, kind, entryId, restore }) 
     }
     return { changes: [] };
   });
+
+  if (restore && !sharedQuestionTable && sourceTrack === 'core') {
+    const reference = await entryQuery(source.manager).innerJoin('questions', 'q', 'q.id = bin.question_id')
+      .addSelect('q.question_code', 'questionCode').getRawOne();
+    if (!reference) return null;
+    const academic = await getDataSource('qAcad');
+    return academic.transaction(async (manager) => {
+      await academicQuestionByCode(manager, reference.questionCode);
+      return update();
+    });
+  }
+  return update();
 }
