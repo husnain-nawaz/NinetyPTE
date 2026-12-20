@@ -157,7 +157,7 @@ function createEmptyFormState() {
     title: '',
     difficulty: '',
     isPrediction: true,
-    predictionMonth: 'Dec 2026',
+    predictionMonth: '',
     promptText: '',
     promptDocument: null,
     transcriptText: '',
@@ -842,7 +842,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       title: isWriteEssay ? getEssayDisplayTitle(item.title, essayQuestion) : item.title || '',
       difficulty: item.difficulty ?? '',
       isPrediction: Boolean(item.isPrediction),
-      predictionMonth: item.predictionMonth || 'Dec 2026',
+      predictionMonth: item.predictionMonth ?? '',
       promptText: isWriteEssay
         ? essayQuestion
         : hasRichAudioTranscript || isWfd

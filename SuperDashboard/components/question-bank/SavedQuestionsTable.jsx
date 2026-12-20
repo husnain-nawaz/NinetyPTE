@@ -198,6 +198,9 @@ export default function SavedQuestionsTable({
                   {item.isActive ? 'Published' : 'Draft'}
                 </span>
               );
+              const predictionBadge = item.isPrediction ? (
+                <span className={`${badgeClass} bg-cyan-50 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200`}>Prediction</span>
+              ) : null;
               return (
                 <tr key={item.id} className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
                   <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
@@ -215,9 +218,9 @@ export default function SavedQuestionsTable({
                       <div>{task.title}</div>
                       <div className="flex flex-wrap gap-1">{trackBadges}{statusBadge}</div>
                       {(difficulty || item.isPrediction) && (
-                        <div className="flex flex-wrap gap-x-2">
+                        <div className="flex flex-wrap items-center gap-x-2">
                           {difficulty && <span className="capitalize">{difficulty}</span>}
-                          {item.isPrediction && <span>{item.predictionMonth ? `Prediction · ${item.predictionMonth}` : 'Prediction'}</span>}
+                          {predictionBadge}
                         </div>
                       )}
                     </div>
@@ -229,7 +232,7 @@ export default function SavedQuestionsTable({
                   <td className={detailColumnClass}><div className="flex flex-wrap gap-1">{trackBadges}</div></td>
                   <td className={`${detailColumnClass} capitalize`}>{difficulty || '—'}</td>
                   <td className={detailColumnClass}>{statusBadge}</td>
-                  <td className={detailColumnClass}>{item.isPrediction ? item.predictionMonth || 'Yes' : '—'}</td>
+                  <td className={detailColumnClass}>{predictionBadge ?? '—'}</td>
                   <td className={actionColumnClass}>
                     <div className="flex flex-wrap gap-1.5">
                       <QuestionActionButton label="Details" icon={FileText} aria-haspopup="dialog" aria-label={`Details for ${title}`} onClick={() => setSelectedQuestion(item)} />
