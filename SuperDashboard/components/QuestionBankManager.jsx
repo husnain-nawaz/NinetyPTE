@@ -50,13 +50,13 @@ import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../
 import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  AlertTriangle,
   FolderOpen,
   Image as ImageIcon,
   Music,
   Plus,
   Sparkles,
   Trash2,
+  Unlink2,
   Upload,
   Video,
 } from 'lucide-react';
@@ -862,20 +862,14 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     }
   };
 
-  useEffect(() => {
-    if (!deleteConfirmTarget || deletingItem) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setDeleteConfirmTarget(null);
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [deleteConfirmTarget, deletingItem]);
+  const removalTrack = deleteConfirmTarget?.track || track;
+  const isUnlink = removalTrack === 'core' && deleteConfirmTarget?.inheritedByCore;
 
   const confirmDeleteItem = async () => {
-    if (!deleteConfirmTarget || deletingItem) return;
+    if (!canDelete || !deleteConfirmTarget || deletingItem) return;
     setDeletingItem(true);
     setErrorMessage('');
-    const targetTrack = deleteConfirmTarget.track || track;
+    const targetTrack = removalTrack;
     const targetId = deleteConfirmTarget.id ?? deleteConfirmTarget.questionCode;
     const deletedTitle = deleteConfirmTarget.title || 'Untitled draft';
     const deletedCode = deleteConfirmTarget.questionCode;
@@ -1800,76 +1794,24 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         voiceAgents={AI_VOICE_AGENTS}
       />
 
-      {/* Delete Warning Confirmation Modal (Yes / No) */}
-      {canDelete && deleteConfirmTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => !deletingItem && setDeleteConfirmTarget(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="admin-delete-question-title"
-        >
-          <div
-            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl space-y-4 ${
-              darkMode
-                ? 'border-zinc-700 bg-[#14171c] text-zinc-100'
-                : 'border-slate-200 bg-white text-slate-800'
-            }`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start gap-3">
-              <div className="size-10 rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
-                <AlertTriangle className="size-5" />
-              </div>
-              <div className="space-y-1 min-w-0">
-                <h3
-                  id="admin-delete-question-title"
-                  className={`text-base font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}
-                >
-                  {deleteConfirmTarget.inheritedByCore && track === 'core' ? 'Unlink from PTE Core?' : 'Delete Question?'}
-                </h3>
-                <p className={`text-xs leading-relaxed ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-                  Are you sure you want to delete{' '}
-                  <span className="font-bold">
-                    {formatQuestionReference(deleteConfirmTarget)} {deleteConfirmTarget.title || 'Untitled draft'}
-                  </span>{' '}
-                  from{' '}
-                  <span className="font-semibold">
-                    {(deleteConfirmTarget.track || track) === 'core' ? 'PTE Core' : 'PTE Academic'}
-                  </span>
-                  ?{!deleteConfirmTarget.inheritedByCore && ' It will be permanently removed from the database and student dashboard.'}
-                </p>
-              </div>
-            </div>
+      <ConfirmDeleteModal
+        open={Boolean(canDelete && deleteConfirmTarget)}
+        title={isUnlink ? 'Unlink from PTE Core?' : 'Delete Question?'}
+        message={isUnlink
+          ? 'This removes the question from PTE Core practice.'
+          : `Permanently remove this question from ${TRACK_LABELS[removalTrack]}?`}
+        itemLabel={deleteConfirmTarget
+          ? `${formatQuestionReference(deleteConfirmTarget)} ${deleteConfirmTarget.title || 'Untitled draft'}`.trim()
+          : ''}
+        confirmLabel={isUnlink ? 'Yes, Unlink' : 'Yes, Delete'}
+        busyLabel={isUnlink ? 'Unlinking…' : undefined}
+        confirmIcon={isUnlink ? Unlink2 : undefined}
+        darkMode={darkMode}
+        busy={deletingItem}
+        onCancel={() => setDeleteConfirmTarget(null)}
+        onConfirm={confirmDeleteItem}
+      />
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                disabled={deletingItem}
-                onClick={() => setDeleteConfirmTarget(null)}
-                className={`px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer disabled:opacity-50 ${
-                  darkMode
-                    ? 'border-zinc-700 bg-[#1d222a] text-zinc-200 hover:bg-zinc-800'
-                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                No, Keep It
-              </button>
-              <button
-                type="button"
-                disabled={deletingItem}
-                onClick={confirmDeleteItem}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
-              >
-                <Trash2 className="size-3.5" />
-                <span>{deleteConfirmTarget.inheritedByCore && track === 'core'
-                  ? (deletingItem ? 'Unlinking…' : 'Unlink')
-                  : (deletingItem ? 'Deleting...' : 'Yes, Delete')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <ConfirmDeleteModal
         open={Boolean(pendingFieldRemove)}

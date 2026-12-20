@@ -11,6 +11,8 @@ export default function ConfirmDeleteModal({
   message = 'Are you sure you want to delete this item? This action cannot be undone.',
   itemLabel = '',
   confirmLabel = 'Yes, Delete',
+  busyLabel = 'Deleting...',
+  confirmIcon: ConfirmIcon = Trash2,
   cancelLabel = 'Cancel',
   darkMode = false,
   busy = false,
@@ -115,8 +117,8 @@ export default function ConfirmDeleteModal({
             onClick={onConfirm}
             className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer disabled:opacity-50"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>{busy ? 'Deleting...' : confirmLabel}</span>
+            <ConfirmIcon aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>{busy ? busyLabel : confirmLabel}</span>
           </button>
         </div>
       </div>
