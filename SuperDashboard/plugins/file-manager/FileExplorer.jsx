@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FolderOpen, Grid2X2, List, RefreshCw, Search, X } from 'lucide-react';
 import { Filemanager, Willow, WillowDark, getMenuOptions } from '@svar-ui/react-filemanager';
 import '@svar-ui/react-filemanager/all.css';
@@ -37,6 +37,7 @@ function imagePreview(file) {
 
 export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage, onDelete, selection, folderEmptyMessage, pagination, loadQuestionUsage, showQuestionUsage = true }) {
   const apiRef = useRef(null);
+  const filesRef = useRef(null);
   const [localFilters, setLocalFilters] = useState({ query: '', sort: 'newest', usage: 'all' });
   const [mode, setMode] = useState('cards');
   const [selectedId, setSelectedId] = useState(null);
@@ -73,6 +74,10 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
   const selected = matching.find((file) => file.assetId === selectedId);
   const hasFiles = matching.length > 0;
 
+  useLayoutEffect(() => {
+    if (isPaginated && loading) filesRef.current.scrollTop = 0;
+  }, [isPaginated, loading]);
+
   const connectPreview = useCallback((api) => {
     api.intercept('show-preview', ({ mode: open }) => {
       const { panels, activePanel } = api.getState();
@@ -106,8 +111,8 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
   };
 
   return (
-    <section aria-label="Media explorer" aria-busy={loading} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-zinc-800 sm:px-5">
+    <section aria-label="Media explorer" aria-busy={loading} className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 ${isPaginated ? 'media-picker-explorer flex min-h-0 flex-1 flex-col' : ''}`}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-zinc-800 sm:px-5">
         <div className="min-w-32">
           <h2 className="text-base font-extrabold">{collection.label}</h2>
           <p className="text-xs text-slate-500 dark:text-zinc-400">
@@ -146,7 +151,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
         </div>
       </div>
 
-      {showQuestionUsage && <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-800 sm:px-5">
+      {showQuestionUsage && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-800 sm:px-5">
         <span className="text-xs font-semibold text-slate-600 dark:text-zinc-300">Question usage</span>
         <div role="group" aria-label="Filter files by question attachment" className="flex flex-wrap items-center gap-1.5">
           {USAGE_FILTERS.map(({ id, label, dot }) => (
@@ -171,14 +176,20 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
       </div>}
 
       {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-rose-500/25 bg-rose-50 px-5 py-3 text-sm text-rose-800 dark:bg-rose-950/45 dark:text-rose-200">
+        <div role="alert" className="flex shrink-0 flex-wrap items-center gap-3 border-b border-rose-500/25 bg-rose-50 px-5 py-3 text-sm text-rose-800 dark:bg-rose-950/45 dark:text-rose-200">
           {error}
           <button type="button" onClick={onRefresh} className="cursor-pointer font-semibold underline">Retry</button>
         </div>
       )}
 
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_250px]">
-        <div className="relative order-last min-w-0 bg-slate-50/60 dark:bg-zinc-950/55 xl:order-first">
+      <div className={isPaginated ? 'flex min-h-0 flex-1 flex-col xl:grid xl:grid-cols-[minmax(0,1fr)_230px] xl:grid-rows-[minmax(0,1fr)]' : 'grid xl:grid-cols-[minmax(0,1fr)_250px]'}>
+        <div
+          ref={filesRef}
+          role={isPaginated ? 'region' : undefined}
+          aria-label={isPaginated ? 'Files on this page' : undefined}
+          tabIndex={isPaginated ? 0 : undefined}
+          className={`relative order-last min-w-0 bg-slate-50/60 dark:bg-zinc-950/55 xl:order-first ${isPaginated ? 'media-picker-files min-h-0 flex-1 overflow-auto overscroll-contain [scrollbar-gutter:stable] focus-visible:outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal-600' : ''}`}
+        >
           {loading && hasFiles && (
             <LoadingSkeleton label="Refreshing files" className="pointer-events-none absolute inset-x-0 top-0 z-10">
               <Shimmer className="h-1 rounded-none" />
@@ -228,22 +239,24 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
             </div>
           )}
         </div>
-        <FileDetails key={selected?.assetId || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} onDelete={onDelete} selection={selection} loadQuestionUsage={loadQuestionUsage} showQuestionUsage={showQuestionUsage} />
+        <FileDetails key={selected?.assetId || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} onDelete={onDelete} selection={selection} loadQuestionUsage={loadQuestionUsage} showQuestionUsage={showQuestionUsage} compact={isPaginated} />
       </div>
       {pagination && (
-        <TablePagination
-          label="Media pages"
-          itemName="file"
-          data={pagination.data}
-          page={pagination.page}
-          pageSize={pagination.pageSize}
-          pageSizeOptions={FILE_PAGE_SIZES}
-          pageSizeLabel="Files per page"
-          loading={loading}
-          error={error}
-          onPageChange={(page) => { setSelectedId(null); pagination.onPageChange(page); }}
-          onPageSizeChange={(size) => { setSelectedId(null); pagination.onPageSizeChange(size); }}
-        />
+        <div className="shrink-0">
+          <TablePagination
+            label="Media pages"
+            itemName="file"
+            data={pagination.data}
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageSizeOptions={FILE_PAGE_SIZES}
+            pageSizeLabel="Files per page"
+            loading={loading}
+            error={error}
+            onPageChange={(page) => { setSelectedId(null); pagination.onPageChange(page); }}
+            onPageSizeChange={(size) => { setSelectedId(null); pagination.onPageSizeChange(size); }}
+          />
+        </div>
       )}
     </section>
   );

@@ -36,11 +36,7 @@ function managedFile(asset) {
 
 export async function fetchFileManagerPage(options) {
   const page = await fetchManagedMedia({ view: 'picker', ...options });
-  const items = page.items.filter(managedFile).map((asset) => {
-    const name = displayName(asset);
-    return toFile(asset, `/${asset.id}-${name}`, name);
-  });
-  return { ...page, items };
+  return { ...page, items: toUniqueFiles(page.items) };
 }
 
 export async function fetchFileManagerUsageCounts({ signal, purpose, search }) {
@@ -64,11 +60,15 @@ export async function fetchFileManagerMedia({ signal, purpose, advanced } = {}) 
     beforeId = page.nextCursor;
   } while (beforeId);
 
+  // Assign duplicate names oldest first so a new upload keeps existing file IDs stable.
+  return toUniqueFiles(assets.reverse(), advanced).reverse();
+}
+
+function toUniqueFiles(assets, advanced) {
   const paths = new Set();
   const nextSuffix = new Map();
   const files = [];
-  // Assign duplicate names oldest first so a new upload keeps existing file IDs stable.
-  for (const asset of assets.reverse()) {
+  for (const asset of assets) {
     if (!managedFile(asset)) continue;
 
     const name = displayName(asset);
@@ -85,7 +85,7 @@ export async function fetchFileManagerMedia({ signal, purpose, advanced } = {}) 
     nextSuffix.set(name, suffix);
     files.push(toFile(asset, id, id.slice(1), advanced));
   }
-  return files.reverse();
+  return files;
 }
 
 export function questionUsageStatus(file) {

@@ -13,7 +13,7 @@ const MEDIA_INFO = {
 const downloadClass = 'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold transition hover:border-teal-500 hover:text-teal-700 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:text-teal-300';
 const modifiedTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export default function FileDetails({ file: selectedFile, onPreview, onQuestionUsage, onDelete, selection, loadQuestionUsage, showQuestionUsage }) {
+export default function FileDetails({ file: selectedFile, onPreview, onQuestionUsage, onDelete, selection, loadQuestionUsage, showQuestionUsage, compact = false }) {
   const [copyStatus, setCopyStatus] = useState('');
   const [attachments, setAttachments] = useState(undefined);
   const assetId = selectedFile?.assetId;
@@ -33,10 +33,11 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   }, [loadQuestionUsage, assetId, purpose]);
 
   const info = file && MEDIA_INFO[file.purpose];
+  const scrollClass = compact ? 'min-h-0 max-h-[42%] shrink-0 overflow-auto overscroll-contain xl:max-h-none' : '';
 
   if (!file) {
     return (
-      <aside className="hidden border-l border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 xl:block">
+      <aside className={`hidden border-l border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 xl:block ${scrollClass}`}>
         <h3 className="text-sm font-bold">File details</h3>
         <div className="mt-4 flex items-center gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 dark:border-zinc-700 dark:bg-zinc-950/60">
           <MousePointer2 aria-hidden="true" className="size-4 shrink-0 text-teal-600 dark:text-teal-400" />
@@ -62,13 +63,13 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   };
 
   return (
-    <aside aria-label="File details" className="space-y-3 border-b border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 xl:border-b-0 xl:border-l">
+    <aside aria-label="File details" className={`border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 xl:border-b-0 xl:border-l ${compact ? 'space-y-2.5 p-3' : 'space-y-3 p-4'} ${scrollClass}`}>
       <div className="flex min-w-0 items-center gap-3 xl:block">
         <button
           type="button"
           aria-label={`Preview ${file.name}`}
           onClick={() => onPreview(file)}
-          className={`grid size-14 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border border-slate-200 transition hover:border-teal-500 dark:border-zinc-700 xl:h-32 xl:w-full ${look}`}
+          className={`grid size-14 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border border-slate-200 transition hover:border-teal-500 dark:border-zinc-700 xl:w-full ${compact ? 'xl:h-24' : 'xl:h-32'} ${look}`}
         >
           {file.purpose === 'image' ? (
             <img src={file.url} alt="" className="h-full w-full object-contain p-1.5" />

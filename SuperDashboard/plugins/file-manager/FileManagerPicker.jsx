@@ -35,8 +35,8 @@ export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect
 
   return (
     <>
-      <FileManagerDialog title={`Choose ${type} from File Manager`} onClose={onClose} wide busy={uploading} onDropFiles={uploadFiles} dropLabel="Drop a file to upload and use it">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <FileManagerDialog title={`Choose ${type} from File Manager`} onClose={onClose} wide fillHeight busy={uploading} onDropFiles={uploadFiles} dropLabel="Drop a file to upload and use it">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-slate-600 dark:text-zinc-300">Select a file and click Use {type}, or drop a file to upload and use it.</p>
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 focus-within:ring-2 focus-within:ring-teal-400 has-disabled:cursor-wait has-disabled:opacity-60">
             <Upload aria-hidden="true" className="size-4" />
@@ -57,8 +57,8 @@ export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect
             />
           </label>
         </div>
-        {(dropError || uploadError) && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">{dropError || uploadError}</p>}
-        <Suspense fallback={<div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800"><FileExplorerSkeleton /></div>}>
+        {(dropError || uploadError) && <p role="alert" className="shrink-0 rounded-lg bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">{dropError || uploadError}</p>}
+        <Suspense fallback={<div className="media-picker-explorer min-h-0 flex-1 overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800"><FileExplorerSkeleton /></div>}>
           <FileExplorer
             files={page.files}
             collection={{ id: purpose, label: `${label} files` }}

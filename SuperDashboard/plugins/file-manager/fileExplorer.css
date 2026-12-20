@@ -34,6 +34,29 @@
   height: clamp(17rem, var(--media-table-height), min(65dvh, 40rem));
 }
 
+.media-picker-explorer {
+  --media-card-min-width: 130px;
+  --media-card-gap: 10px;
+  --media-grid-padding: 12px;
+  --media-card-preview-height: 76px;
+  --media-card-info-height: 36px;
+}
+
+.media-picker-files .media-explorer-grid .wx-cards {
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+.media-picker-files:has(.media-explorer-table) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.media-picker-files .media-explorer-table {
+  height: 100%;
+}
+
 .media-explorer-grid > div,
 .media-explorer-grid .wx-filemanager,
 .media-explorer-grid .wx-filemanager > span[data-menu-ignore=true],
@@ -69,13 +92,13 @@
 .media-explorer .wx-filemanager .wx-cards,
 .media-resource-skeleton-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--media-card-min-width, 158px)), 1fr));
   align-items: start;
-  gap: 14px;
+  gap: var(--media-card-gap, 14px);
   height: auto;
   min-height: 17rem;
   max-height: min(58dvh, 42rem);
-  padding: 16px;
+  padding: var(--media-grid-padding, 16px);
 }
 
 .media-resource-skeleton-grid {
@@ -113,7 +136,7 @@
 }
 
 .media-explorer .wx-cards .wx-preview {
-  height: 112px;
+  height: var(--media-card-preview-height, 112px);
   min-height: 0;
   flex: none;
   overflow: hidden;
@@ -158,7 +181,7 @@
 }
 
 .media-explorer .wx-cards .wx-info {
-  height: 42px;
+  height: var(--media-card-info-height, 42px);
   min-width: 0;
   padding: 0 7px 0 10px;
 }
@@ -203,10 +226,16 @@
 }
 
 @media (max-width: 520px) {
+  .media-picker-explorer {
+    --media-card-min-width: 116px;
+    --media-card-gap: 8px;
+    --media-grid-padding: 10px;
+  }
+
   .media-explorer .wx-filemanager .wx-cards,
   .media-resource-skeleton-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 124px), 1fr));
-    gap: 10px;
-    padding: 11px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--media-card-min-width, 124px)), 1fr));
+    gap: var(--media-card-gap, 10px);
+    padding: var(--media-grid-padding, 11px);
   }
 }
