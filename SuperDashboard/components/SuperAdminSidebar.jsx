@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -16,12 +16,14 @@ import {
   PanelLeftOpen,
   PenTool,
   ShieldCheck,
+  SlidersHorizontal,
   UserRound,
   Users,
   X,
 } from 'lucide-react';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
+import FileManagerNavigation from '../plugins/file-manager/FileManagerNavigation';
 import QuestionTrackSelect from './QuestionTrackSelect';
 
 const SKILL_ICONS = {
@@ -43,6 +45,7 @@ const MAIN_LINKS = [
   { view: 'theme', label: 'Theme', Icon: Palette },
 ];
 const PLUGIN_LINKS = Object.entries(DASHBOARD_PLUGINS).map(([view, { label, Icon }]) => ({ view, label, Icon }));
+const ADVANCED_FILES_LINK = { view: 'advanced-files', label: 'Advanced File Manager', Icon: SlidersHorizontal };
 
 /**
  * Super Admin sidebar navigation organizing Overview, Gemini AI Scoring,
@@ -64,11 +67,17 @@ export default function SuperAdminSidebar({
   onSelectView,
   onSelectTask,
   onSelectQuestionTrack,
+  fileNavigation,
+  onOpenAdvancedFiles,
 }) {
   const navId = useId();
   const drawerId = `${navId}-drawer`;
   const editorActive = activeView === 'puck-editor';
   const closeDrawerButton = useRef(null);
+  const desktopNavigation = useRef(null);
+  const drawerNavigation = useRef(null);
+  const fileNavigationActive = Boolean(fileNavigation);
+  const previousFileNavigation = useRef(fileNavigationActive);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(SIDEBAR_PREFERENCE) === 'true';
@@ -82,8 +91,16 @@ export default function SuperAdminSidebar({
     reading: activeView === 'questions' && selectedSkill === 'reading',
     listening: activeView === 'questions' && selectedSkill === 'listening',
   });
-  const compactRail = editorActive || collapsed;
-  const visiblePlugins = PLUGIN_LINKS.filter(({ view }) => canUse(view));
+  const compactRail = editorActive || (collapsed && !fileNavigationActive);
+  const visiblePlugins = PLUGIN_LINKS.filter(({ view }) => canUse(view))
+    .flatMap((link) => link.view === 'file-manager' ? [link, ADVANCED_FILES_LINK] : [link]);
+
+  useLayoutEffect(() => {
+    if (previousFileNavigation.current === fileNavigationActive) return;
+    previousFileNavigation.current = fileNavigationActive;
+    const nav = drawerOpen ? drawerNavigation.current : desktopNavigation.current;
+    nav?.querySelector(fileNavigationActive ? '[data-file-manager-back]' : '[data-advanced-files-link]')?.focus();
+  }, [fileNavigationActive, drawerOpen]);
 
   useEffect(() => {
     try {
@@ -129,10 +146,15 @@ export default function SuperAdminSidebar({
       key={view}
       type="button"
       aria-current={activeView === view ? 'page' : undefined}
+      data-advanced-files-link={view === 'advanced-files' ? '' : undefined}
       title={compact ? label : undefined}
       onClick={() => {
-        onSelectView(view);
-        onCloseDrawer?.();
+        if (view === 'advanced-files') {
+          onOpenAdvancedFiles();
+        } else {
+          onSelectView(view);
+          onCloseDrawer?.();
+        }
       }}
       className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
         compact ? 'justify-center px-2' : 'px-3'
@@ -165,7 +187,7 @@ export default function SuperAdminSidebar({
             darkMode ? 'text-zinc-400' : 'text-slate-500'
           }`}
         >
-          Admin Navigation
+          {fileNavigationActive ? 'Advanced File Manager' : 'Admin Navigation'}
         </span>
         {drawer ? (
           <button
@@ -189,7 +211,7 @@ export default function SuperAdminSidebar({
           >
             <Menu aria-hidden="true" className="size-4" />
           </button>
-        ) : (
+        ) : !fileNavigationActive && (
           <button
             type="button"
             onClick={() => setCollapsed((previous) => !previous)}
@@ -208,7 +230,14 @@ export default function SuperAdminSidebar({
         )}
       </div>
 
-      <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`relative min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${compact ? 'p-2' : 'p-3'}`}>
+      <nav
+        key={fileNavigationActive ? 'file-navigation' : 'admin-navigation'}
+        ref={drawer ? drawerNavigation : desktopNavigation}
+        id={drawer ? drawerId : navId}
+        aria-label={fileNavigationActive ? 'File manager navigation' : 'Admin navigation'}
+        className={`relative min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${compact ? 'p-2' : 'p-3'}`}
+      >
+        {fileNavigationActive ? <FileManagerNavigation {...fileNavigation} onNavigate={drawer ? onCloseDrawer : undefined} /> : <>
         {MAIN_LINKS.filter(({ view }) => canUse(view)).map((link) => renderLink(link, compact))}
         {visiblePlugins.length > 0 && renderSectionLabel('Plugins', compact)}
         {visiblePlugins.map((link) => renderLink(link, compact))}
@@ -303,6 +332,7 @@ export default function SuperAdminSidebar({
             </div>
           );
         })}
+        </>}
       </nav>
     </div>
   );

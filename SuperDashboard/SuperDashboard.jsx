@@ -26,6 +26,8 @@ import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import { getPracticeSkillGroupsForTrack } from '../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from './plugins/dashboardPlugins';
+import { getFileCollection } from './plugins/file-manager/fileManagerCollections';
+import useFileManagerStorage from './plugins/file-manager/useFileManagerStorage';
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
 
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
@@ -88,7 +90,11 @@ export default function SuperDashboard() {
   const selectedTaskSlug = selectedGroup.tasks.find(({ slug }) => slug === requestedTask)?.slug ?? selectedGroup.tasks[0].slug;
   const plugin = Object.hasOwn(DASHBOARD_PLUGINS, activeView) ? DASHBOARD_PLUGINS[activeView] : null;
   const PluginPanel = plugin?.Panel;
-  const advancedFiles = searchParams.get('mode') === 'advanced';
+  const advancedFiles = activeView === 'file-manager' && canOpenRequestedView && searchParams.get('mode') === 'advanced';
+  const fileFolderId = advancedFiles ? searchParams.get('folder') || '/' : '/';
+  const fileCollection = getFileCollection(searchParams.get('media')).id;
+  const fileStorage = useFileManagerStorage(advancedFiles);
+  const activeFileFolder = fileStorage.tree?.get(fileFolderId) ?? fileStorage.tree?.get('/');
   const editorActive = plugin?.fullscreen === true;
   const showLoadingShimmer = !plugin?.hideLoadingShimmer;
   const { adminEvents } = useNotify();
@@ -134,7 +140,12 @@ export default function SuperDashboard() {
   }, [refreshMetadata]);
 
   useEffect(() => {
-    if (routeView === 'library' && canUse('file-manager')) setSearchParams({ view: 'file-manager' }, { replace: true });
+    if (routeView !== 'library' || !canUse('file-manager')) return;
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set('view', 'file-manager');
+      return next;
+    }, { replace: true });
   }, [routeView, canUse, setSearchParams]);
 
   useEffect(() => {
@@ -191,6 +202,19 @@ export default function SuperDashboard() {
     ...(view !== 'overview' && { view }),
     ...(questionTrack === 'core' && { track: questionTrack }),
   });
+  const openAdvancedFiles = () => setSearchParams({
+    view: 'file-manager',
+    mode: 'advanced',
+    ...(questionTrack === 'core' && { track: questionTrack }),
+  });
+  const selectFiles = (folder, collection) => {
+    const next = new URLSearchParams(searchParams);
+    if (folder === '/') next.delete('folder');
+    else next.set('folder', folder);
+    if (collection === 'all') next.delete('media');
+    else next.set('media', collection);
+    if (next.toString() !== searchParams.toString()) setSearchParams(next);
+  };
   const handleSelectTask = (skill, task) => setSearchParams({
     view: 'questions', skill, task, track: getRequiredQuestionTrack(skill, task) ?? questionTrack,
   });
@@ -230,7 +254,15 @@ export default function SuperDashboard() {
       canEditPages: canUse('pages') || canUse('puck-editor'),
       canEditBlog: canUse('blog'),
     },
-    'file-manager': { darkMode, advanced: advancedFiles, canDelete: canUse('file-manager.delete') },
+    'file-manager': {
+      darkMode,
+      advanced: advancedFiles,
+      canDelete: canUse('file-manager.delete'),
+      folderId: fileFolderId,
+      advancedCollection: fileCollection,
+      activeFolder: advancedFiles ? activeFileFolder : undefined,
+      onRefreshStorage: advancedFiles ? fileStorage.refresh : undefined,
+    },
     charts: {
       darkMode, summary: questionSummary.data, pending: questionSummary.pending, error: questionSummary.error, onRetry: retryMetadata,
     },
@@ -255,7 +287,8 @@ export default function SuperDashboard() {
           <button
             type="button"
             onClick={openNavigationDrawer}
-            aria-label="Open admin sidebar"
+            aria-label={advancedFiles ? 'Open file manager sidebar' : 'Open admin sidebar'}
+            aria-expanded={navigationDrawerOpen}
             className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-zinc-700 cursor-pointer"
           >
             <Menu className="w-4 h-4" />
@@ -339,6 +372,16 @@ export default function SuperDashboard() {
           onSelectView={setActiveView}
           onSelectTask={handleSelectTask}
           onSelectQuestionTrack={handleSelectQuestionTrack}
+          onOpenAdvancedFiles={openAdvancedFiles}
+          fileNavigation={advancedFiles ? {
+            storage: fileStorage,
+            activeFolder: activeFileFolder,
+            folderId: activeFileFolder?.id ?? fileFolderId,
+            collection: fileCollection,
+            onBack: () => setActiveView('file-manager'),
+            onOpenFolder: (folder) => selectFiles(folder, 'all'),
+            onSelectCollection: (collection) => selectFiles(fileFolderId, collection),
+          } : undefined}
         />
 
         <main data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
