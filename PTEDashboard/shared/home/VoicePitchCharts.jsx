@@ -2,38 +2,47 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { MAX_VOICE_PITCH_HZ, MIN_VOICE_PITCH_HZ, VOICE_PITCH_SESSION_MS } from '../../../backend/shared/voicePitch.js';
 
 export const PITCH_BANDS = [
-  { label: 'Low', min: MIN_VOICE_PITCH_HZ, max: 150, color: '#6752cc', fill: '#f1edfb' },
-  { label: 'Mid', min: 150, max: 250, color: '#255e9e', fill: '#edf4fb' },
-  { label: 'High', min: 250, max: MAX_VOICE_PITCH_HZ, color: '#9c4089', fill: '#f8eff9' },
+  { id: 'low', label: 'Low', min: MIN_VOICE_PITCH_HZ, max: 150 },
+  { id: 'mid', label: 'Mid', min: 150, max: 250 },
+  { id: 'high', label: 'High', min: 250, max: MAX_VOICE_PITCH_HZ },
 ];
 
 const AXES = {
   pitch: {
     min: MIN_VOICE_PITCH_HZ, max: MAX_VOICE_PITCH_HZ, ticks: [100, 150, 200, 250, 300, 350, 400],
-    color: '#225b9c', label: 'Pitch over time in hertz', unit: 'Hz',
+    label: 'Pitch over time in hertz', unit: 'Hz',
   },
   volume: {
     min: -120, max: 0, ticks: [-120, -90, -60, -30, 0],
-    color: '#087f76', label: 'Microphone level over time in dBFS', unit: 'dBFS',
+    label: 'Microphone level over time in dBFS', unit: 'dBFS',
   },
 };
 
-export function VoicePitchChart({ samples, metric }) {
+const TIME_STEPS_MS = [100, 200, 500, 1000, 2000, 5000, 10000];
+const MAX_PITCH_GAP_MS = 240;
+const QUIET_PITCH_DBFS = -50;
+
+export function VoicePitchChart({ samples, metric, durationMs = VOICE_PITCH_SESSION_MS, cursorMs = null, cursorSample }) {
   const chart = useRef(null);
-  const redraw = useEffectEvent(() => drawChart(chart.current, samples, metric));
+  const redraw = useEffectEvent(() => drawChart(chart.current, samples, metric, durationMs, cursorMs, cursorSample));
 
   useEffect(() => {
     const observer = new ResizeObserver(() => redraw());
     observer.observe(chart.current);
-    return () => observer.disconnect();
+    const themeObserver = new MutationObserver(() => redraw());
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => {
+      observer.disconnect();
+      themeObserver.disconnect();
+    };
   }, []);
 
-  useEffect(() => { redraw(); }, [samples, metric]);
+  useEffect(() => { redraw(); }, [samples, metric, durationMs, cursorMs, cursorSample]);
 
   return <canvas ref={chart} className="vp-chart" role="img" aria-label={AXES[metric].label} />;
 }
 
-function drawChart(canvas, samples, metric) {
+function drawChart(canvas, samples, metric, durationMs, cursorMs, cursorSample) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   const ctx = canvas.getContext('2d');
@@ -48,23 +57,29 @@ function drawChart(canvas, samples, metric) {
   ctx.clearRect(0, 0, width, height);
 
   const axis = AXES[metric];
+  const isPitch = metric === 'pitch';
+  const style = getComputedStyle(canvas);
+  const color = style.getPropertyValue(isPitch ? '--vp-accent' : '--vp-teal').trim();
+  const gridColor = style.getPropertyValue('--vp-line').trim();
+  const muted = style.getPropertyValue('--vp-muted').trim();
   const left = 38;
-  const right = width - 16;
-  const top = 24;
-  const bottom = height - 24;
-  const x = timeMs => left + (right - left) * timeMs / VOICE_PITCH_SESSION_MS;
+  const right = width - 24;
+  const top = 21;
+  const bottom = height - 25;
+  const end = Math.max(500, durationMs);
+  const x = timeMs => left + (right - left) * timeMs / end;
   const y = value => bottom - (bottom - top) * (value - axis.min) / (axis.max - axis.min);
 
-  if (metric === 'pitch') {
-    for (const { min, max, fill } of PITCH_BANDS) {
-      ctx.fillStyle = fill;
+  if (isPitch) {
+    for (const { id, min, max } of PITCH_BANDS) {
+      ctx.fillStyle = style.getPropertyValue(`--vp-band-${id}-fill`).trim();
       ctx.fillRect(left, y(max), right - left, y(min) - y(max));
     }
   }
 
   ctx.font = '11px system-ui, sans-serif';
-  ctx.fillStyle = '#506783';
-  ctx.strokeStyle = '#ced9ea';
+  ctx.fillStyle = muted;
+  ctx.strokeStyle = gridColor;
   ctx.lineWidth = 1;
   ctx.setLineDash([3, 4]);
   ctx.textAlign = 'right';
@@ -78,14 +93,17 @@ function drawChart(canvas, samples, metric) {
     ctx.fillText(String(value), left - 6, position + 4);
   }
   ctx.textAlign = 'center';
-  const timeTicks = width < 295 ? [0, 10, 20, 30] : [0, 5, 10, 15, 20, 25, 30];
-  for (const seconds of timeTicks) {
-    const position = x(seconds * 1000);
+  const tickStep = TIME_STEPS_MS.find(step => step >= end / (width < 360 ? 4 : 6)) ?? 10000;
+  const timeTicks = [0];
+  for (let time = tickStep; time <= end - tickStep * 0.75; time += tickStep) timeTicks.push(time);
+  timeTicks.push(end);
+  for (const time of timeTicks) {
+    const position = x(time);
     ctx.beginPath();
     ctx.moveTo(position, top);
     ctx.lineTo(position, bottom);
     ctx.stroke();
-    ctx.fillText(seconds + 's', position, height - 6);
+    ctx.fillText(`${Math.round(time / 100) / 10}s`, position, height - 6);
   }
   ctx.setLineDash([]);
   ctx.beginPath();
@@ -94,14 +112,17 @@ function drawChart(canvas, samples, metric) {
   ctx.lineTo(right, bottom);
   ctx.stroke();
 
-  const isPitch = metric === 'pitch';
-  const area = ctx.createLinearGradient(0, top, 0, bottom);
-  area.addColorStop(0, 'rgba(0, 154, 139, .32)');
-  area.addColorStop(1, 'rgba(0, 154, 139, .015)');
-  ctx.strokeStyle = axis.color;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, right - left, bottom - top);
+  ctx.clip();
+  const area = isPitch ? null : ctx.createLinearGradient(0, top, 0, bottom);
+  area?.addColorStop(0, style.getPropertyValue('--vp-volume-fill').trim());
+  area?.addColorStop(1, style.getPropertyValue('--vp-volume-baseline').trim());
+  ctx.strokeStyle = color;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = isPitch ? 2.6 : 2.1;
 
   let points = [];
   let previousTime = -Infinity;
@@ -109,13 +130,15 @@ function drawChart(canvas, samples, metric) {
     if (!points.length) return;
     const first = points[0];
     if (points.length === 1) {
-      ctx.fillStyle = axis.color;
-      ctx.fillRect(first.x - 1, first.y - 1, 2, 2);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(first.x, first.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       const outline = new Path2D();
       outline.moveTo(first.x, first.y);
       for (const point of points.slice(1)) outline.lineTo(point.x, point.y);
-      if (!isPitch) {
+      if (area) {
         const fill = new Path2D(outline);
         fill.lineTo(points.at(-1).x, bottom);
         fill.lineTo(first.x, bottom);
@@ -129,12 +152,42 @@ function drawChart(canvas, samples, metric) {
   };
 
   for (const sample of samples) {
-    if (sample.timeMs - previousTime > 300 || (isPitch && !sample.hz)) drawSegment();
-    if (isPitch && !sample.hz) continue;
-    points.push({ x: x(sample.timeMs), y: y(isPitch ? sample.hz : sample.dbfs) });
+    const value = isPitch ? sample.hz : sample.dbfs;
+    if (!Number.isFinite(value)) continue;
+    if (isPitch && !value) {
+      if (sample.dbfs < QUIET_PITCH_DBFS) drawSegment();
+      continue;
+    }
+    // A missed pitch frame can occur between voiced samples, even while speech continues.
+    if (sample.timeMs - previousTime > (isPitch ? MAX_PITCH_GAP_MS : 300)) drawSegment();
+    points.push({ x: x(sample.timeMs), y: y(value) });
     previousTime = sample.timeMs;
   }
   drawSegment();
+
+  if (cursorMs !== null) {
+    const position = x(cursorMs);
+    ctx.strokeStyle = muted;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(position, top);
+    ctx.lineTo(position, bottom);
+    ctx.stroke();
+
+    const value = isPitch ? cursorSample?.hz : cursorSample?.dbfs;
+    if (Number.isFinite(value) && (!isPitch || value > 0)) {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x(cursorSample.timeMs), y(value), 4, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = style.getPropertyValue('--vp-sheet').trim();
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 export function VoiceWaveform({ samples }) {
