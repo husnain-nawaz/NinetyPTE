@@ -32,6 +32,7 @@ import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPres
 import { uploadMediaFile } from '../../services/superAdminApi';
 import { notify } from '../../../frontend/src/notifications';
 import FileManagerPicker from '../../plugins/file-manager/FileManagerPicker';
+import AdminDateTimeField from '../AdminDateTimeField';
 import PromoCountryPicker from './PromoCountryPicker';
 
 const PLACEMENT_OPTIONS = [
@@ -605,18 +606,12 @@ export default function PromoEditorView({
                     />
                   </label>
                 ))}
-                <label className="space-y-1 col-span-2">
-                  <span className="text-[10px] font-bold">Or Exact End Date / Time</span>
-                  <input
-                    type="datetime-local"
-                    value={toDatetimeLocalValue(draft.countdownEndsAt)}
-                    onChange={(e) => {
-                      const iso = e.target.value ? new Date(e.target.value).toISOString() : '';
-                      updateDraft({ countdownEndsAt: iso });
-                    }}
-                    className={inputClass}
-                  />
-                </label>
+                <AdminDateTimeField
+                  label="Or exact end date and time"
+                  value={toDatetimeLocalValue(draft.countdownEndsAt)}
+                  onChange={(value) => updateDraft({ countdownEndsAt: value ? new Date(value).toISOString() : '' })}
+                  className="col-span-2"
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -895,24 +890,16 @@ export default function PromoEditorView({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1">
-                  <span className="text-[10px] font-bold">Start Date / Time (Optional)</span>
-                  <input
-                    type="datetime-local"
-                    value={toDatetimeLocalValue(draft.startsAt)}
-                    onChange={(e) => updateDraft({ startsAt: e.target.value ? new Date(e.target.value).toISOString() : '' })}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] font-bold">End Date / Time (Optional)</span>
-                  <input
-                    type="datetime-local"
-                    value={toDatetimeLocalValue(draft.endsAt)}
-                    onChange={(e) => updateDraft({ endsAt: e.target.value ? new Date(e.target.value).toISOString() : '' })}
-                    className={inputClass}
-                  />
-                </label>
+                <AdminDateTimeField
+                  label="Start date and time (optional)"
+                  value={toDatetimeLocalValue(draft.startsAt)}
+                  onChange={(value) => updateDraft({ startsAt: value ? new Date(value).toISOString() : '' })}
+                />
+                <AdminDateTimeField
+                  label="End date and time (optional)"
+                  value={toDatetimeLocalValue(draft.endsAt)}
+                  onChange={(value) => updateDraft({ endsAt: value ? new Date(value).toISOString() : '' })}
+                />
               </div>
             </div>
 

@@ -8,6 +8,7 @@ import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../../
 import { plainPassageDocument } from '../../../backend/modules/question-bank/questionPassage.js';
 import { createPromoObject, toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
 import TopAnnouncementBar from '../../../frontend/src/promotions/TopAnnouncementBar';
+import AdminDateTimeField from '../AdminDateTimeField';
 import PromoCountryPicker from './PromoCountryPicker';
 
 const QuestionPassageEditor = lazy(() => import('../../plugins/tiptap/QuestionPassageEditor'));
@@ -233,18 +234,12 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
         <p className="text-sm font-bold">Schedule</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {[{ field: 'startsAt', label: 'Starts At' }, { field: 'endsAt', label: 'Ends At' }].map(({ field, label }) => (
-            <label key={field} className="space-y-1 text-xs font-bold">
-              <span>{label}</span>
-              <input
-                type="datetime-local"
-                value={toDatetimeLocalValue(draft[field])}
-                onChange={(event) => {
-                  const date = event.target.value ? new Date(event.target.value) : null;
-                  updateDraft({ [field]: date && Number.isFinite(date.getTime()) ? date.toISOString() : '' });
-                }}
-                className={inputClass}
-              />
-            </label>
+            <AdminDateTimeField
+              key={field}
+              label={label}
+              value={toDatetimeLocalValue(draft[field])}
+              onChange={(value) => updateDraft({ [field]: value ? new Date(value).toISOString() : '' })}
+            />
           ))}
         </div>
         <p className="text-xs text-slate-500 dark:text-zinc-400">

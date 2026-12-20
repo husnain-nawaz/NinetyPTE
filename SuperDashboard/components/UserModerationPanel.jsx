@@ -3,6 +3,7 @@ import { Flag, ShieldAlert, Trash2 } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { fetchUserModeration, saveUserModeration } from '../services/superAdminApi';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
+import AdminDateTimeField from './AdminDateTimeField';
 import useSuccessNotice from './useSuccessNotice';
 
 const PORTALS = [['student', 'Student Portal'], ['dashboard', 'Staff dashboard']];
@@ -165,7 +166,18 @@ export default function UserModerationPanel({ account, onUpdated }) {
                         <input type="checkbox" checked={draft[key].restricted} className="size-4 shrink-0 accent-cyan-700" onChange={(event) => setDraft({ ...draft, [key]: { ...draft[key], restricted: event.target.checked } })} />
                         Restrict {label}
                       </label>
-                      {draft[key].restricted && <input type="datetime-local" aria-label={`${label} restriction ends (optional)`} title="Leave blank to keep restricted until lifted" value={draft[key].until} onChange={(event) => setDraft({ ...draft, [key]: { ...draft[key], until: event.target.value } })} className={`${inputClass} max-w-full`} />}
+                      {draft[key].restricted && (
+                        <AdminDateTimeField
+                          label={`${label} restriction ends (optional)`}
+                          value={draft[key].until}
+                          onChange={(value) => setDraft((previous) => ({
+                            ...previous,
+                            [key]: { ...previous[key], until: value },
+                          }))}
+                          className="w-full sm:w-auto"
+                          hideLabel
+                        />
+                      )}
                     </div>
                   ))}
                   <p className="text-xs text-slate-500 dark:text-zinc-400">Leave the end time blank to keep a restriction until a Super Admin lifts it.</p>

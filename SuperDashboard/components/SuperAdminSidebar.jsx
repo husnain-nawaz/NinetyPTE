@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   BookOpen,
+  Check,
   ChevronDown,
   ChevronRight,
   Cpu,
@@ -212,14 +213,25 @@ export default function SuperAdminSidebar({
         {canUse('questions') && renderSectionLabel('Practice Question Bank', compact)}
 
         {canUse('questions') && !compact && (
-          <select
-            aria-label="Question bank track"
-            value={questionTrack}
-            onChange={(event) => onSelectQuestionTrack(event.target.value)}
-            className={`w-full rounded-lg border px-3 py-2 text-xs font-bold ${darkMode ? 'border-zinc-700 bg-zinc-900 text-zinc-100' : 'border-slate-200 bg-white text-slate-800'}`}
-          >
-            {Object.entries(QUESTION_TRACK_LABELS).map(([track, label]) => <option key={track} value={track}>{label}</option>)}
-          </select>
+          <fieldset className="min-w-0 space-y-1 rounded-xl border border-slate-200 bg-slate-50/80 p-1 dark:border-zinc-800 dark:bg-zinc-900">
+            <legend className="sr-only">Question bank track</legend>
+            {Object.entries(QUESTION_TRACK_LABELS).map(([track, label]) => (
+              <label key={track} className="block cursor-pointer">
+                <input
+                  type="radio"
+                  name={`${drawer ? drawerId : navId}-question-track`}
+                  value={track}
+                  checked={questionTrack === track}
+                  onChange={() => onSelectQuestionTrack(track)}
+                  className="peer sr-only"
+                />
+                <span className="flex min-h-8 items-center justify-between gap-2 rounded-lg border border-transparent px-2.5 text-xs font-bold text-slate-700 transition hover:bg-white peer-checked:border-cyan-200 peer-checked:bg-white peer-checked:text-cyan-800 peer-checked:shadow-xs peer-focus-visible:outline-2 peer-focus-visible:outline-cyan-600 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:peer-checked:border-cyan-500/30 dark:peer-checked:bg-cyan-500/10 dark:peer-checked:text-cyan-300">
+                  {label}
+                  {questionTrack === track && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
+                </span>
+              </label>
+            ))}
+          </fieldset>
         )}
 
         {canUse('questions') && questionGroups.map((group) => {

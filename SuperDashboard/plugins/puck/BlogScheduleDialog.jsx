@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
+import AdminDateTimeField from '../../components/AdminDateTimeField';
 
 export default function BlogScheduleDialog({ publishAt, busy, error, onClose, onSchedule }) {
   const dialogRef = useRef(null);
@@ -37,17 +38,16 @@ export default function BlogScheduleDialog({ publishAt, busy, error, onClose, on
     >
       <form onSubmit={submit} className="space-y-4">
         <h2 id={headingId} className="text-base font-bold">Schedule publication</h2>
-        <label className="block space-y-1.5 text-sm font-semibold">
-          <span>Publish date and time</span>
-          <input
-            type="datetime-local"
-            value={value}
-            required
-            disabled={busy}
-            onChange={(event) => { setValue(event.target.value); setDateError(''); }}
-            className="block w-full rounded-lg border border-slate-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950"
-          />
-        </label>
+        <AdminDateTimeField
+          label="Publish date and time"
+          value={value}
+          required
+          disabled={busy}
+          onChange={(nextValue) => {
+            setValue(nextValue);
+            setDateError('');
+          }}
+        />
         <p className="text-xs text-slate-600 dark:text-zinc-400">Time zone {timeZone}. The post goes live automatically at this time.</p>
         {(dateError || error) && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{dateError || error}</p>}
         <div className="flex justify-end gap-2">
