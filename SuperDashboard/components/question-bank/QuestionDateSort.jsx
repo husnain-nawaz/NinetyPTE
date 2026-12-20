@@ -9,12 +9,14 @@ const DATE_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
 function QuestionDatePicker({ triggerRef, dateFrom, dateThrough, onRangeChange, onDismiss }) {
   const dialogRef = useRef(null);
   const headingId = useId();
-  const [rangeStart, setRangeStart] = useState('');
+  const [draft, setDraft] = useState({ from: dateFrom, through: dateThrough });
   const [focusedDay, setFocusedDay] = useState(() => (
     parseCalendarDay(dateFrom) || parseCalendarDay(toDatetimeLocalValue(new Date()).slice(0, 10))
   ));
-  const selection = dateFrom && dateThrough
-    ? DATE_LABEL.formatRange(parseCalendarDay(dateFrom), parseCalendarDay(dateThrough)) : '';
+  const through = draft.through || draft.from;
+  const changed = draft.from !== dateFrom || through !== dateThrough;
+  const selection = draft.from
+    ? DATE_LABEL.formatRange(parseCalendarDay(draft.from), parseCalendarDay(through)) : '';
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -46,13 +48,15 @@ function QuestionDatePicker({ triggerRef, dateFrom, dateThrough, onRangeChange, 
   }
 
   function selectDay(day) {
-    if (!rangeStart) {
-      setRangeStart(day);
-      onRangeChange(day, day);
-      return;
-    }
-    const [from, through] = [rangeStart, day].sort();
-    onRangeChange(from, through);
+    setDraft((range) => {
+      if (!range.from || range.through) return { from: day, through: '' };
+      const [from, through] = [range.from, day].sort();
+      return { from, through };
+    });
+  }
+
+  function applyDates() {
+    onRangeChange(draft.from, through);
     dismiss();
   }
 
@@ -73,16 +77,24 @@ function QuestionDatePicker({ triggerRef, dateFrom, dateThrough, onRangeChange, 
         </button>
       </div>
       <div className="min-h-[17.5rem] px-3 py-2">
-        <AdminCalendar focusedDay={focusedDay} onFocusDay={setFocusedDay} startDate={dateFrom} endDate={dateThrough} onSelectDay={selectDay} />
+        <AdminCalendar focusedDay={focusedDay} onFocusDay={setFocusedDay} startDate={draft.from} endDate={through} onSelectDay={selectDay} />
       </div>
       <div className="flex min-h-11 items-center justify-between gap-2 border-t border-slate-100 px-4 py-1.5 text-xs dark:border-zinc-800">
-        <p role="status" className="text-slate-600 dark:text-zinc-300">{rangeStart ? 'Choose an end date' : selection || 'Choose a date or range'}</p>
-        {selection && (
-          <button type="button" className="shrink-0 cursor-pointer rounded px-1.5 py-1 font-semibold text-cyan-700 hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-cyan-300 dark:hover:bg-cyan-950/50"
-            onClick={() => { onRangeChange('', ''); dismiss(); }}>
-            Clear dates
+        <p role="status" className="min-w-0 text-slate-600 dark:text-zinc-300">
+          {draft.from && !draft.through ? 'Choose an end date' : selection || (changed ? 'All dates' : 'Choose a date or range')}
+        </p>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {selection && (
+            <button type="button" aria-label="Clear dates" className="cursor-pointer rounded px-1.5 py-1 font-semibold text-cyan-700 hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-cyan-300 dark:hover:bg-cyan-950/50"
+              onClick={() => setDraft({ from: '', through: '' })}>
+              Clear
+            </button>
+          )}
+          <button type="button" disabled={!changed} onClick={applyDates}
+            className="cursor-pointer rounded-md bg-cyan-700 px-2.5 py-1.5 font-semibold text-white hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-45 dark:bg-cyan-400 dark:text-zinc-950 dark:hover:bg-cyan-300">
+            Apply
           </button>
-        )}
+        </div>
       </div>
     </dialog>
   );
