@@ -20,6 +20,7 @@ export default function useFileManagerStorage(enabled) {
     const load = async (refreshStorage) => {
       if (loading || request.signal.aborted) return;
       loading = true;
+      setError('');
       try {
         const data = await fetchFileManagerStorageFolders({ signal: request.signal, refreshStorage });
         if (!request.signal.aborted) {

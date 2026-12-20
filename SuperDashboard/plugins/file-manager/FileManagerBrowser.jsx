@@ -20,11 +20,12 @@ export default function FileManagerBrowser({
   const [previewFile, setPreviewFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
   const [deleteFile, setDeleteFile] = useState(null);
-  const [summary, setSummary] = useState(null);
+  const [summaryResult, setSummaryResult] = useState(null);
   const folder = advanced && folderId !== '/' ? folderId : undefined;
   const purpose = collection.id === 'all' ? undefined : collection.id;
   const page = useFileManagerPage({ purpose, folder, canReadUsage, refreshVersion });
   const { hasLoadedPage, revision } = page;
+  const summaryKey = `${revision}:${refreshVersion}`;
   const refresh = () => {
     page.refresh();
     onRefresh?.();
@@ -34,10 +35,12 @@ export default function FileManagerBrowser({
     if (!showSummary || !hasLoadedPage) return;
     const request = new AbortController();
     fetchFileManagerSummary(request.signal).then((data) => {
-      if (!request.signal.aborted) setSummary(data);
-    }).catch(() => {});
+      if (!request.signal.aborted) setSummaryResult({ key: summaryKey, data });
+    }).catch(() => {
+      if (!request.signal.aborted) setSummaryResult((previous) => ({ key: summaryKey, data: previous?.data }));
+    });
     return () => request.abort();
-  }, [showSummary, hasLoadedPage, revision, refreshVersion]);
+  }, [showSummary, hasLoadedPage, summaryKey]);
 
   const loadDetails = useCallback((options) => fetchFileManagerDetails({
     ...options, includeQuestionUsage: canReadUsage, includeStorage: advanced,
@@ -65,7 +68,11 @@ export default function FileManagerBrowser({
 
   return (
     <>
-      {children({ explorer, summary })}
+      {children({
+        explorer,
+        summary: summaryResult?.data,
+        summaryLoading: showSummary && !summaryResult?.data && summaryResult?.key !== summaryKey,
+      })}
       {previewFile && <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />}
       {attachmentFile && <QuestionAttachmentsDialog file={attachmentFile} onClose={() => setAttachmentFile(null)} onOpenQuestion={onOpenQuestion} />}
       {canDelete && deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={refresh} onRefresh={refresh} onOpenQuestion={onOpenQuestion} />}

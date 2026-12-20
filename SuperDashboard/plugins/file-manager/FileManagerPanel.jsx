@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FolderOpen, Upload } from 'lucide-react';
+import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileManagerBrowser from './FileManagerBrowser';
 import FileManagerDialog from './FileManagerDialog';
 import { FILE_COLLECTIONS, getFileCollection } from './fileManagerCollections';
@@ -39,7 +40,7 @@ export default function FileManagerPanel({ darkMode, advanced, canDelete, folder
         onRefresh={onRefreshStorage}
         refreshVersion={refreshVersion}
       >
-        {({ explorer, summary }) => {
+        {({ explorer, summary, summaryLoading }) => {
           const counts = summary?.counts;
           const total = summary?.total;
           return (
@@ -54,7 +55,14 @@ export default function FileManagerPanel({ darkMode, advanced, canDelete, folder
                     <div className="min-w-0">
                       <h1 id="file-manager-heading" className="text-xl font-extrabold tracking-tight sm:text-2xl">{advanced ? 'Advanced File Manager' : 'File Manager'}</h1>
                       <p title={storagePath || undefined} className="mt-1 min-h-5 truncate text-sm text-teal-50/85">
-                        {storagePath || (summary && `${summary.total} ${summary.total === 1 ? 'file' : 'files'} · ${formatMediaSize(summary.bytes)}`)}
+                        {storagePath || (
+                          <LoadingNumber
+                            loading={summaryLoading}
+                            value={summary && `${total} ${total === 1 ? 'file' : 'files'} · ${formatMediaSize(summary.bytes)}`}
+                            fallback={null}
+                            className="w-[16ch] [--skeleton-base:#ffffff55]"
+                          />
+                        )}
                       </p>
                     </div>
                   </div>
@@ -83,8 +91,13 @@ export default function FileManagerPanel({ darkMode, advanced, canDelete, folder
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-bold">{label}</span>
-                        <span className="block truncate text-xs text-slate-500 dark:text-zinc-400">
-                          {count ?? '—'} {count === 1 ? 'file' : 'files'}
+                        <span className="block truncate text-xs tabular-nums text-slate-500 dark:text-zinc-400">
+                          <LoadingNumber
+                            loading={summaryLoading}
+                            value={count == null ? null : `${count} ${count === 1 ? 'file' : 'files'}`}
+                            fallback="Count unavailable"
+                            className="w-[8ch]"
+                          />
                         </span>
                       </span>
                     </button>

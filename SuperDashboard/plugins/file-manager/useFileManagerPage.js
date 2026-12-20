@@ -20,7 +20,7 @@ export default function useFileManagerPage({ purpose, folder, canReadUsage, refr
   const collectionKey = JSON.stringify([usageKey, sort, usage, pageSize]);
   const pageKey = JSON.stringify([collectionKey, page]);
   const current = result?.key === pageKey ? result : null;
-  const counts = usageResult?.key === usageKey ? usageResult.counts : null;
+  const currentUsage = usageResult?.key === usageKey ? usageResult : null;
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setSettledSearch(search), search ? 200 : 0);
@@ -32,7 +32,7 @@ export default function useFileManagerPage({ purpose, folder, canReadUsage, refr
     const request = new AbortController();
     fetchFileManagerPage({ purpose, folder, page, pageSize, sort, search, usage, signal: request.signal }).then((data) => {
       if (request.signal.aborted) return;
-      setResult({ key: pageKey, collectionKey, data });
+      setResult({ key: pageKey, collectionKey, usageKey, data });
       if (data.usageCounts) setUsageResult({ key: usageKey, counts: data.usageCounts });
     }).catch((error) => {
       if (!request.signal.aborted) setResult({ key: pageKey, error: error.message || 'Could not load media files.' });
@@ -40,15 +40,17 @@ export default function useFileManagerPage({ purpose, folder, canReadUsage, refr
     return () => request.abort();
   }, [purpose, folder, page, pageSize, sort, search, settledSearch, usage, pageKey, usageKey, collectionKey]);
 
-  const readyForUsage = canReadUsage && Boolean(current?.data) && usage === 'all';
+  const readyForUsage = canReadUsage && result?.usageKey === usageKey && usage === 'all';
   useEffect(() => {
-    if (!readyForUsage || counts) return;
+    if (!readyForUsage || currentUsage) return;
     const request = new AbortController();
     fetchFileManagerUsageCounts({ purpose, folder, search, signal: request.signal }).then((data) => {
       if (!request.signal.aborted) setUsageResult({ key: usageKey, counts: data });
-    }).catch(() => {});
+    }).catch(() => {
+      if (!request.signal.aborted) setUsageResult({ key: usageKey, counts: null });
+    });
     return () => request.abort();
-  }, [counts, purpose, folder, search, readyForUsage, usageKey]);
+  }, [currentUsage, purpose, folder, search, readyForUsage, usageKey]);
 
   return {
     files: current?.data?.items ?? null,
@@ -58,7 +60,8 @@ export default function useFileManagerPage({ purpose, folder, canReadUsage, refr
     page: current?.data?.page ?? page,
     pageSize,
     filters,
-    counts,
+    counts: currentUsage?.counts,
+    countsLoading: canReadUsage && !currentUsage && (!current || readyForUsage),
     hasLoadedPage: Boolean(result),
     revision,
     onFilterChange: (change) => {

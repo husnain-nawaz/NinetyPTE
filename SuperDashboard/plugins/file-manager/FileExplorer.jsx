@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { FolderOpen, Grid2X2, List, RefreshCw, Search, X } from 'lucide-react';
 import { Filemanager, Willow, WillowDark, getMenuOptions } from '@svar-ui/react-filemanager';
 import '@svar-ui/react-filemanager/all.css';
+import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { TablePagination } from '../../components/PaginatedTable';
 import FileDetails from './FileDetails';
 import FileExplorerSkeleton from './FileExplorerSkeleton';
@@ -94,7 +95,12 @@ export default function FileExplorer({ page, collection, darkMode, className, on
         <div className="min-w-32">
           <h2 className="text-base font-extrabold">{collection.label}</h2>
           <p className="text-xs text-slate-500 dark:text-zinc-400">
-            {total ?? '—'} {total === 1 ? 'file' : 'files'}
+            <LoadingNumber
+              loading={loading && total == null}
+              value={total == null ? null : `${total} ${total === 1 ? 'file' : 'files'}`}
+              fallback="Count unavailable"
+              className="w-[8ch]"
+            />
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -142,8 +148,8 @@ export default function FileExplorer({ page, collection, darkMode, className, on
             >
               <span aria-hidden="true" className={`size-1.5 rounded-full ${dot}`} />
               {label}
-              <span className="hidden min-w-4 text-right tabular-nums opacity-75 sm:inline">
-                {counts[id] ?? '—'}
+              <span className="hidden min-w-[5ch] text-right tabular-nums opacity-75 sm:inline">
+                <LoadingNumber loading={page.countsLoading && counts[id] == null} value={counts[id]} fallback={null} className="w-[5ch]" />
               </span>
             </button>
           ))}
