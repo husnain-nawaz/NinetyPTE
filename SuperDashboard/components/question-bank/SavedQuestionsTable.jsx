@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Edit3, FileText, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
-import { findPracticeTaskMeta, PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
+import { findPracticeTaskMeta, getPracticeSkillGroupsForTrack, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import { supportsBothQuestionTracks } from '../../../backend/modules/question-bank/questionTracks.js';
 import { TablePagination, TableViewport } from '../PaginatedTable';
@@ -130,7 +130,7 @@ export default function SavedQuestionsTable({
             <span className="text-xs font-semibold">Task</span>
             <select value={taskScope} onChange={(event) => onTaskChange(event.target.value)} className={controlClass} disabled={busy}>
               <option value="all">All tasks</option>
-              {PRACTICE_SKILL_GROUPS.map(({ skill, label, tasks }) => (
+              {getPracticeSkillGroupsForTrack(track).map(({ skill, label, tasks }) => (
                 <optgroup key={skill} label={label}>
                   {tasks.map(({ slug, title }) => <option key={slug} value={`${skill}/${slug}`}>{title}</option>)}
                 </optgroup>
@@ -175,12 +175,12 @@ export default function SavedQuestionsTable({
               const tracks = item.tracks || [item.track || track];
               const title = item.title || 'Untitled draft';
               const inherited = track === 'core' && item.inheritedByCore;
-              const linked = tracks.includes('academic') && tracks.includes('core');
+              const shareable = supportsBothQuestionTracks(item.skill, item.taskSlug);
+              const linked = shareable && tracks.includes('academic') && tracks.includes('core');
               const linkRestriction = linked ? 'Already linked to PTE Core. Unlink it first.'
                 : item.coreInRecycleBin ? 'Restore the Core entry from the Recycle Bin.'
-                  : !supportsBothQuestionTracks(item.skill, item.taskSlug) ? 'This task is available in one track.'
-                    : track === 'core' ? 'This question is already in PTE Core.'
-                      : !item.isActive ? 'Publish the Academic question before linking it.' : '';
+                  : track === 'core' ? 'This question is already in PTE Core.'
+                    : !item.isActive ? 'Publish the Academic question before linking it.' : '';
               const difficulty = item.difficulty === 'hard' ? 'Difficult' : item.difficulty;
               const trackBadges = (
                 <>
@@ -223,14 +223,14 @@ export default function SavedQuestionsTable({
                     <div className="flex flex-wrap gap-1.5">
                       <QuestionActionButton label="Details" icon={FileText} aria-haspopup="dialog" aria-label={`Details for ${title}`} onClick={() => setSelectedQuestion(item)} />
                       <QuestionActionButton label={inherited ? 'Edit source' : 'Edit'} icon={Edit3} disabled={busy} onClick={() => onEdit(item)} />
-                      <QuestionActionButton
+                      {shareable && <QuestionActionButton
                         label="Link to PTE Core"
                         icon={Link2}
                         aria-haspopup={linkRestriction ? undefined : 'dialog'}
                         disabled={busy}
                         restrictedReason={linkRestriction}
                         onClick={() => onInherit(item)}
-                      />
+                      />}
                       {onDelete && (
                         <QuestionActionButton
                           label="Delete"

@@ -260,12 +260,10 @@ function VisualAttachment({
   );
 }
 
-export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataChanged, canDelete }) {
+export default function QuestionBankManager({ darkMode, skill, taskSlug, track, onSelectTrack, onDataChanged, canDelete }) {
   const taskMeta = useMemo(() => findPracticeTaskMeta(skill, taskSlug), [skill, taskSlug]);
   const [searchParams, setSearchParams] = useSearchParams();
   const requiredTrack = getRequiredQuestionTrack(skill, taskSlug);
-  const requestedTrack = searchParams.get('track');
-  const track = Object.hasOwn(TRACK_LABELS, requestedTrack) ? requestedTrack : requiredTrack || 'academic';
   const questionCodeFilter = searchParams.get('questionCode') || '';
   const requestedEdit = searchParams.get('editQuestion');
   const allTasks = searchParams.get('questionScope') === 'all';
@@ -1044,18 +1042,17 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {['academic', 'core'].map((t) => (
+          {requiredTrack ? (
+            <span className="rounded-xl border border-cyan-500 bg-cyan-500 px-3.5 py-1.5 text-xs font-bold text-white">
+              {TRACK_LABELS[requiredTrack]}
+            </span>
+          ) : Object.keys(TRACK_LABELS).map((t) => (
             <button
               key={t}
               type="button"
               disabled={mediaBusy || saving || deletingItem}
               aria-pressed={track === t}
-              onClick={() => {
-                if (t === track) return;
-                const next = new URLSearchParams(searchParams);
-                next.set('track', t);
-                setSearchParams(next);
-              }}
+              onClick={() => onSelectTrack(t)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 track === t
                   ? 'bg-cyan-500 text-white border-cyan-500'

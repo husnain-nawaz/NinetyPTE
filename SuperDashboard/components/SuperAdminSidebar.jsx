@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
-import { PRACTICE_SKILL_GROUPS } from '../../backend/shared/practiceTasksMeta.js';
+import { QUESTION_TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
 const SKILL_ICONS = {
@@ -54,6 +54,8 @@ export default function SuperAdminSidebar({
   activeView,
   selectedSkill,
   selectedTaskSlug,
+  questionTrack,
+  questionGroups,
   summaryCounts,
   summaryLoading,
   drawerOpen = false,
@@ -61,6 +63,7 @@ export default function SuperAdminSidebar({
   onCloseDrawer,
   onSelectView,
   onSelectTask,
+  onSelectQuestionTrack,
 }) {
   const navId = useId();
   const drawerId = `${navId}-drawer`;
@@ -106,7 +109,7 @@ export default function SuperAdminSidebar({
   }, [drawerOpen, onCloseDrawer]);
 
   const countMap = {};
-  for (const row of summaryCounts?.combined || []) {
+  for (const row of summaryCounts?.[questionTrack] || []) {
     countMap[`${row.skill}/${row.taskSlug}`] = Number(row.total || 0);
   }
 
@@ -208,7 +211,18 @@ export default function SuperAdminSidebar({
         {visiblePlugins.map((link) => renderLink(link, compact))}
         {canUse('questions') && renderSectionLabel('Practice Question Bank', compact)}
 
-        {canUse('questions') && PRACTICE_SKILL_GROUPS.map((group) => {
+        {canUse('questions') && !compact && (
+          <select
+            aria-label="Question bank track"
+            value={questionTrack}
+            onChange={(event) => onSelectQuestionTrack(event.target.value)}
+            className={`w-full rounded-lg border px-3 py-2 text-xs font-bold ${darkMode ? 'border-zinc-700 bg-zinc-900 text-zinc-100' : 'border-slate-200 bg-white text-slate-800'}`}
+          >
+            {Object.entries(QUESTION_TRACK_LABELS).map(([track, label]) => <option key={track} value={track}>{label}</option>)}
+          </select>
+        )}
+
+        {canUse('questions') && questionGroups.map((group) => {
           const Icon = SKILL_ICONS[group.skill] || BookOpen;
           const isOpen = !compact && Boolean(expandedSkills[group.skill]);
           const isActiveGroup = compact && activeView === 'questions' && selectedSkill === group.skill;

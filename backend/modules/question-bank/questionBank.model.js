@@ -155,20 +155,28 @@ export async function listQuestionsByTrack({
   const batchSize = Math.min(Math.max(Math.trunc(Number(limit) || 100), 1), 300);
   const { rows, pagination } = await readTrackRows(queries, batchSize, paging);
 
-  const questions = rows.map(({ publishedTracks, coreInherited, academicRecycled, coreRecycled, ...row }) => ({
-    ...row,
-    track: safeTrack,
-    isPrediction: Boolean(row.isPrediction),
-    isActive: Boolean(row.isActive),
-    modelAnswer: parseJsonColumn(row.modelAnswer, null),
-    promptDocument: parseJsonColumn(row.promptDocument, null),
-    ...(includeTracks && sharedQuestionTable && {
-      tracks: (VALID_TRACKS.has(publishedTracks) ? [publishedTracks] : [...VALID_TRACKS])
-        .filter((target) => !Number(target === 'core' ? coreRecycled : academicRecycled)),
-    }),
-    ...(includeTracks && coreInherited && !Number(coreRecycled) && { inheritedByCore: true, tracks: ['academic', 'core'] }),
-    ...(includeTracks && Number(coreRecycled) && { coreInRecycleBin: true }),
-  }));
+  const questions = rows.map(({ publishedTracks, coreInherited, academicRecycled, coreRecycled, ...row }) => {
+    const question = {
+      ...row,
+      track: safeTrack,
+      isPrediction: Boolean(row.isPrediction),
+      isActive: Boolean(row.isActive),
+      modelAnswer: parseJsonColumn(row.modelAnswer, null),
+      promptDocument: parseJsonColumn(row.promptDocument, null),
+    };
+    if (!includeTracks) return question;
+    if (!supportsBothQuestionTracks(row.skill, row.taskSlug)) return { ...question, tracks: [safeTrack] };
+    if (sharedQuestionTable) {
+      question.tracks = (VALID_TRACKS.has(publishedTracks) ? [publishedTracks] : [...VALID_TRACKS])
+        .filter((target) => !Number(target === 'core' ? coreRecycled : academicRecycled));
+    }
+    if (coreInherited && !Number(coreRecycled)) {
+      question.inheritedByCore = true;
+      question.tracks = ['academic', 'core'];
+    }
+    if (Number(coreRecycled)) question.coreInRecycleBin = true;
+    return question;
+  });
   const unlinked = includeTracks && !sharedQuestionTable ? questions.filter(({ tracks }) => !tracks) : [];
   if (unlinked.length) {
     const otherTrack = safeTrack === 'core' ? 'academic' : 'core';

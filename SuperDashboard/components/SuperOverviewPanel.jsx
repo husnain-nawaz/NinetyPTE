@@ -2,7 +2,6 @@ import { BookOpen, Cpu, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool,
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { useTheme } from '../../frontend/src/theme';
-import { PRACTICE_SKILL_GROUPS } from '../../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
 const ICONS = {
@@ -24,6 +23,8 @@ export default function SuperOverviewPanel({
   canUse,
   summaryCounts,
   summaryLoading,
+  questionTrack,
+  questionGroups,
   aiStatus,
   onSelectTask,
   onSelectAiScoring,
@@ -39,7 +40,7 @@ export default function SuperOverviewPanel({
   const totalCore = summaryCounts ? sumRows(summaryCounts.core) : null;
 
   const countForSkill = (skill) =>
-    summaryCounts ? sumRows((summaryCounts.combined || []).filter((row) => row.skill === skill)) : null;
+    summaryCounts ? sumRows((summaryCounts[questionTrack] || []).filter((row) => row.skill === skill)) : null;
 
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'
@@ -152,7 +153,7 @@ export default function SuperOverviewPanel({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {canUse('questions') && PRACTICE_SKILL_GROUPS.map((group) => {
+        {canUse('questions') && questionGroups.map((group) => {
           const Icon = ICONS[group.skill] || BookOpen;
           const firstTask = group.tasks[0];
           return (

@@ -1,3 +1,5 @@
+import { getRequiredQuestionTrack } from '../modules/question-bank/questionTracks.js';
+
 export const QUESTION_TRACK_LABELS = { academic: 'PTE Academic', core: 'PTE Core' };
 
 export const PRACTICE_SKILL_GROUPS = [
@@ -60,4 +62,14 @@ export function findPracticeTaskMeta(skill, slug) {
   if (task) return { ...task, skill: group.skill, skillLabel: group.label };
   const firstGroup = PRACTICE_SKILL_GROUPS[0];
   return { ...firstGroup.tasks[0], skill: firstGroup.skill, skillLabel: firstGroup.label };
+}
+
+export function getPracticeSkillGroupsForTrack(track) {
+  return PRACTICE_SKILL_GROUPS.map((group) => ({
+    ...group,
+    tasks: group.tasks.filter(({ slug }) => {
+      const requiredTrack = getRequiredQuestionTrack(group.skill, slug);
+      return !requiredTrack || requiredTrack === track;
+    }),
+  })).filter(({ tasks }) => tasks.length);
 }

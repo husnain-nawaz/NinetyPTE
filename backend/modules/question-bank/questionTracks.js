@@ -1,11 +1,9 @@
-const WRITE_EMAIL_TASK = 'writing/write-email';
-
-const SINGLE_TRACK_TASKS = new Set([
-  'speaking/retell-lecture',
-  'speaking/summarize-group-discussion',
-  'writing/write-essay',
-  WRITE_EMAIL_TASK,
-  'listening/highlight-correct-summary',
+const REQUIRED_TRACKS = new Map([
+  ['speaking/retell-lecture', 'academic'],
+  ['speaking/summarize-group-discussion', 'academic'],
+  ['writing/write-essay', 'academic'],
+  ['writing/write-email', 'core'],
+  ['listening/highlight-correct-summary', 'academic'],
 ]);
 
 function questionTaskKey(skill, taskSlug) {
@@ -13,9 +11,13 @@ function questionTaskKey(skill, taskSlug) {
 }
 
 export function supportsBothQuestionTracks(skill, taskSlug) {
-  return !SINGLE_TRACK_TASKS.has(questionTaskKey(skill, taskSlug));
+  return !getRequiredQuestionTrack(skill, taskSlug);
 }
 
 export function getRequiredQuestionTrack(skill, taskSlug) {
-  return questionTaskKey(skill, taskSlug) === WRITE_EMAIL_TASK ? 'core' : null;
+  return REQUIRED_TRACKS.get(questionTaskKey(skill, taskSlug)) ?? null;
+}
+
+export function getUnavailableQuestionTaskKeys(track, { sharedOnly = false } = {}) {
+  return [...REQUIRED_TRACKS].filter(([, requiredTrack]) => sharedOnly || requiredTrack !== track).map(([key]) => key);
 }

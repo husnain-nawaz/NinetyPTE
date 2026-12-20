@@ -1,7 +1,7 @@
 import { getDataSource } from '../../config/database.js';
 import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID } from '../../shared/questionReference.js';
-import { bankKey, questionInRecycleBin, sharedQuestionTable, visibleInTrack } from './questionBankStorage.js';
-import { supportsBothQuestionTracks } from './questionTracks.js';
+import { bankKey, questionInRecycleBin, restrictQuestionTasksToTrack, sharedQuestionTable, visibleInTrack } from './questionBankStorage.js';
+import { getRequiredQuestionTrack, supportsBothQuestionTracks } from './questionTracks.js';
 
 const BIN = 'question_recycle_bin';
 
@@ -72,13 +72,15 @@ export async function recycleQuestionInTrack(track, idOrCode) {
     return academic.transaction(async (manager) => {
       const other = await academicQuestionByCode(manager, candidate?.questionCode ?? ref);
       if (!candidate) {
-        if (other?.coreInherited && !Number(other.coreRecycled) && !Number(other.academicRecycled)) throw unlinkFirst();
+        if (other?.coreInherited && supportsBothQuestionTracks(other.skill, other.taskSlug)
+            && !Number(other.coreRecycled) && !Number(other.academicRecycled)) throw unlinkFirst();
         return null;
       }
       return source.transaction(async (coreManager) => {
         const question = await findQuestionInTrack(coreManager, 'core', String(candidate.id), true);
         if (!sameQuestion(question, candidate)) return null;
-        if (sameQuestion(other, question) && !Number(other.academicRecycled)) throw unlinkFirst();
+        if (supportsBothQuestionTracks(question.skill, question.taskSlug)
+            && sameQuestion(other, question) && !Number(other.academicRecycled)) throw unlinkFirst();
         return archiveQuestion(coreManager, track, 'deleted', question);
       });
     });
@@ -87,6 +89,7 @@ export async function recycleQuestionInTrack(track, idOrCode) {
   return source.transaction(async (manager) => {
     const question = await findQuestionInTrack(manager, track, ref, true);
     if (!question) return null;
+    if (!supportsBothQuestionTracks(question.skill, question.taskSlug)) return archiveQuestion(manager, track, 'deleted', question);
     if (sharedQuestionTable) {
       const otherTrack = track === 'core' ? 'academic' : 'core';
       if ((!question.publishedTracks || question.publishedTracks === 'both') &&
@@ -107,6 +110,7 @@ export async function unlinkCoreQuestion(code) {
   return academic.transaction(async (manager) => {
     const question = await academicQuestionByCode(manager, code);
     if (!question || Number(question.academicRecycled) || Number(question.coreRecycled)) return null;
+    if (!supportsBothQuestionTracks(question.skill, question.taskSlug)) return null;
     if (sharedQuestionTable) {
       if (question.publishedTracks && question.publishedTracks !== 'both') return null;
       return archiveQuestion(manager, 'core', 'unlinked', question);
@@ -137,6 +141,7 @@ export async function listQuestionRecycleBin({ track, kind, skill, taskSlug, pag
       'q.title AS title', 'q.skill AS skill', 'q.task_slug AS taskSlug', 'q.is_active AS isActive',
     ]).from(BIN, 'bin').innerJoin('questions', 'q', 'q.id = bin.question_id')
       .where('bin.track = :track AND bin.kind = :kind', { track, kind });
+    restrictQuestionTasksToTrack(query, track, { sharedOnly: kind === 'unlinked' });
     if (skill) query.andWhere('q.skill = :skill', { skill });
     if (taskSlug) query.andWhere('q.task_slug = :taskSlug', { taskSlug });
     const count = Number((await query.clone().select('COUNT(*)', 'total').getRawOne()).total);
@@ -185,6 +190,10 @@ export async function updateRecycledQuestion({ track, kind, entryId, restore }) 
       .where('id = :id', { id: question.id }).execute();
 
     if (restore) {
+      const requiredTrack = getRequiredQuestionTrack(question.skill, question.taskSlug);
+      if (requiredTrack && (track !== requiredTrack || kind === 'unlinked')) {
+        throw removalConflict('This question cannot be restored to the selected PTE track.');
+      }
       if (kind === 'unlinked' && !coreCopy) {
         const sourceInBin = await recycledEntryForTrack(manager, 'academic', question.id);
         if (sourceInBin) throw removalConflict('Restore the Academic source before restoring its Core link.');
@@ -199,11 +208,13 @@ export async function updateRecycledQuestion({ track, kind, entryId, restore }) 
     if (split && !coreCopy) {
       await updateQuestion({ core_inherited: 0 });
       await removeEntry();
-    } else if (sharedQuestionTable && (!question.publishedTracks || question.publishedTracks === 'both')) {
+    } else if (sharedQuestionTable && supportsBothQuestionTracks(question.skill, question.taskSlug)
+        && (!question.publishedTracks || question.publishedTracks === 'both')) {
       await updateQuestion({ published_tracks: track === 'core' ? 'academic' : 'core' });
       await removeEntry();
     } else {
-      if (!sharedQuestionTable && track === 'academic' && question.coreInherited) {
+      if (!sharedQuestionTable && track === 'academic' && question.coreInherited
+          && supportsBothQuestionTracks(question.skill, question.taskSlug)) {
         throw removalConflict('Permanently unlink this question in the PTE Core Recycle Bin before deleting its Academic source.');
       }
       await manager.createQueryBuilder().delete().from('questions').where('id = :id', { id: question.id }).execute();

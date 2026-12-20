@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
+import { getRequiredQuestionTrack } from '../backend/modules/question-bank/questionTracks.js';
 import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPages.js';
 import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission } from '../backend/shared/dashboardPermissions.js';
 import { isPortalRestricted } from '../backend/shared/accountAccess.js';
@@ -23,7 +24,7 @@ import PagesPanel from './components/pages/PagesPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
-import { PRACTICE_SKILL_GROUPS } from '../backend/shared/practiceTasksMeta.js';
+import { getPracticeSkillGroupsForTrack } from '../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from './plugins/dashboardPlugins';
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
 
@@ -31,7 +32,6 @@ const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
 const DASHBOARD_VIEWS = new Set(DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : []));
-const DEFAULT_QUESTION_GROUP = PRACTICE_SKILL_GROUPS[0];
 
 function readNotifReadAt() {
   try {
@@ -70,6 +70,7 @@ export default function SuperDashboard() {
 
   const requestedSkill = searchParams.get('skill');
   const requestedTask = searchParams.get('task');
+  const requestedTrack = searchParams.get('track');
   const routeView = searchParams.get('view');
   const requestedView = routeView === 'library' ? 'file-manager' : routeView || 'overview';
   const requestedPage = getPublicCmsPagePath(searchParams.get('page'));
@@ -78,10 +79,12 @@ export default function SuperDashboard() {
     : (DASHBOARD_VIEWS.has(requestedView) || requestedView === 'roles' || requestedView === 'profile') && canUse(requestedView);
   const fallbackView = DASHBOARD_PERMISSIONS.find(({ view }) => view && canUse(view))?.view;
   const activeView = canOpenRequestedView ? requestedView : fallbackView;
-  const validTask = requestedView === 'questions' && PRACTICE_SKILL_GROUPS.some((group) => group.skill === requestedSkill &&
-    group.tasks.some((task) => task.slug === requestedTask));
-  const selectedSkill = validTask ? requestedSkill : DEFAULT_QUESTION_GROUP.skill;
-  const selectedTaskSlug = validTask ? requestedTask : DEFAULT_QUESTION_GROUP.tasks[0].slug;
+  const requiredTrack = activeView === 'questions' ? getRequiredQuestionTrack(requestedSkill, requestedTask) : null;
+  const questionTrack = requiredTrack ?? (requestedTrack === 'core' ? 'core' : 'academic');
+  const questionGroups = useMemo(() => getPracticeSkillGroupsForTrack(questionTrack), [questionTrack]);
+  const selectedGroup = questionGroups.find(({ skill }) => skill === requestedSkill) ?? questionGroups[0];
+  const selectedSkill = selectedGroup.skill;
+  const selectedTaskSlug = selectedGroup.tasks.find(({ slug }) => slug === requestedTask)?.slug ?? selectedGroup.tasks[0].slug;
   const plugin = Object.hasOwn(DASHBOARD_PLUGINS, activeView) ? DASHBOARD_PLUGINS[activeView] : null;
   const PluginPanel = plugin?.Panel;
   const advancedFiles = searchParams.get('mode') === 'advanced';
@@ -133,6 +136,13 @@ export default function SuperDashboard() {
     if (routeView === 'library' && canUse('file-manager')) setSearchParams({ view: 'file-manager' }, { replace: true });
   }, [routeView, canUse, setSearchParams]);
 
+  useEffect(() => {
+    if (!requiredTrack || requestedTrack === requiredTrack) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('track', requiredTrack);
+    setSearchParams(next, { replace: true });
+  }, [requestedTrack, requiredTrack, searchParams, setSearchParams]);
+
   const hiddenSet = useMemo(() => new Set(hiddenNotifIds), [hiddenNotifIds]);
   const combinedNotifications = useMemo(() => {
     const merged = [...(adminEvents || []), ...(auditLogs || [])]
@@ -176,8 +186,28 @@ export default function SuperDashboard() {
     });
   };
 
-  const setActiveView = (view) => setSearchParams(view === 'overview' ? {} : { view });
-  const handleSelectTask = (skill, task) => setSearchParams({ view: 'questions', skill, task });
+  const setActiveView = (view) => setSearchParams({
+    ...(view !== 'overview' && { view }),
+    ...(questionTrack === 'core' && { track: questionTrack }),
+  });
+  const handleSelectTask = (skill, task) => setSearchParams({
+    view: 'questions', skill, task, track: getRequiredQuestionTrack(skill, task) ?? questionTrack,
+  });
+  const handleSelectQuestionTrack = (track) => {
+    if (track === questionTrack) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('track', track);
+    if (activeView === 'questions') {
+      const groups = getPracticeSkillGroupsForTrack(track);
+      const group = groups.find(({ skill }) => skill === selectedSkill) ?? groups[0];
+      const task = group.tasks.find(({ slug }) => slug === selectedTaskSlug) ?? group.tasks[0];
+      next.set('skill', group.skill);
+      next.set('task', task.slug);
+      next.delete('questionCode');
+      next.delete('editQuestion');
+    }
+    setSearchParams(next);
+  };
 
   const handleLogout = () => {
     clearUserSession();
@@ -295,6 +325,8 @@ export default function SuperDashboard() {
           activeView={activeView}
           selectedSkill={selectedSkill}
           selectedTaskSlug={selectedTaskSlug}
+          questionTrack={questionTrack}
+          questionGroups={questionGroups}
           summaryCounts={canUse('questions') ? summaryCounts : undefined}
           summaryLoading={summaryLoading && showLoadingShimmer}
           drawerOpen={navigationDrawerOpen}
@@ -302,6 +334,7 @@ export default function SuperDashboard() {
           onCloseDrawer={closeNavigationDrawer}
           onSelectView={setActiveView}
           onSelectTask={handleSelectTask}
+          onSelectQuestionTrack={handleSelectQuestionTrack}
         />
 
         <main className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'}`}>
@@ -314,6 +347,8 @@ export default function SuperDashboard() {
                 canUse={canUse}
                 summaryCounts={summaryCounts}
                 summaryLoading={summaryLoading}
+                questionTrack={questionTrack}
+                questionGroups={questionGroups}
                 aiStatus={aiStatus}
                 onSelectTask={handleSelectTask}
                 onSelectAiScoring={() => setActiveView('ai-scoring')}
@@ -346,10 +381,12 @@ export default function SuperDashboard() {
 
             {activeView === 'questions' && (
               <QuestionBankManager
-                key={`${selectedSkill}-${selectedTaskSlug}`}
+                key={`${questionTrack}-${selectedSkill}-${selectedTaskSlug}`}
                 darkMode={darkMode}
                 skill={selectedSkill}
                 taskSlug={selectedTaskSlug}
+                track={questionTrack}
+                onSelectTrack={handleSelectQuestionTrack}
                 canDelete={canUse('questions.delete')}
                 onDataChanged={refreshMetadata}
               />

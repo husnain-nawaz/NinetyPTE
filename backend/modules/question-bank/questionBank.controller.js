@@ -12,7 +12,7 @@ import {
   upsertQuestionInTrack,
 } from './questionBank.model.js';
 import { listQuestionRecycleBin, recycleQuestionInTrack, unlinkCoreQuestion, updateRecycledQuestion } from './questionRecycleBin.model.js';
-import { getRequiredQuestionTrack, supportsBothQuestionTracks } from './questionTracks.js';
+import { getRequiredQuestionTrack } from './questionTracks.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from './dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from './dragDropBlanks.js';
 import {
@@ -48,7 +48,7 @@ import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
 import { extractAcceptedShortAnswers } from '../ai-evaluation/scorers/speechWordAnalyzer.js';
 import { getQuestionBankRevision, publishQuestionBankUpdates, streamQuestionBankUpdates } from './questionBankUpdates.js';
 import { refreshQuestionSearch, searchPracticeQuestions } from './questionSearch.service.js';
-import { PRACTICE_SKILL_GROUPS } from '../../shared/practiceTasksMeta.js';
+import { PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../shared/practiceTasksMeta.js';
 
 const SEARCHABLE_TASKS = new Set(PRACTICE_SKILL_GROUPS.flatMap(({ skill, tasks }) => tasks.map(({ slug }) => `${skill}/${slug}`)));
 
@@ -224,8 +224,8 @@ function hasQuestionText(value) {
 }
 
 export const saveTrackQuestion = asyncHandler(async (req, res) => {
-  const { track: requestedTrack } = req.params;
-  if (!validateTrack(requestedTrack)) {
+  const { track } = req.params;
+  if (!validateTrack(track)) {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
   const { skill, taskSlug, title, isActive, publishToBoth, imageUrl, videoUrl, modelAnswer } = req.body || {};
@@ -242,10 +242,10 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (modelAnswer != null && (typeof modelAnswer !== 'object' || Array.isArray(modelAnswer))) {
     return sendError(res, 'The question answer must be an object.', 400);
   }
-  if (publishToBoth === true && !supportsBothQuestionTracks(skill, taskSlug)) {
-    return sendError(res, 'This task is only available in one PTE track.', 400);
+  const requiredTrack = getRequiredQuestionTrack(skill, taskSlug);
+  if (requiredTrack && (track !== requiredTrack || publishToBoth === true)) {
+    return sendError(res, `This task is only available in ${QUESTION_TRACK_LABELS[requiredTrack]}.`, 400);
   }
-  const track = getRequiredQuestionTrack(skill, taskSlug) || requestedTrack;
   const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
   const hasQuestionVideo = supportsOptionalVisuals && hasQuestionText(videoUrl);
   if (hasQuestionVideo && hasQuestionText(imageUrl)) {
