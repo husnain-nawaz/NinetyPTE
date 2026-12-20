@@ -341,7 +341,7 @@ export default function SuperDashboard() {
           onSelectQuestionTrack={handleSelectQuestionTrack}
         />
 
-        <main className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
+        <main data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
           questionBankActive ? 'lg:[scrollbar-gutter:stable]' : ''
         }`}>
           <div className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'} ${

@@ -144,6 +144,11 @@ html.dark[data-scroll-restoring] .scroll-restoration-placeholder {
     html:has([data-super-admin-topbar]) {
       @apply scroll-pt-16;
     }
+
+    /* The desktop Question Bank scrolls inside the dashboard. */
+    html:has([data-question-bank-scroll]) {
+      scrollbar-gutter: auto;
+    }
   }
 
   /* Give scrollbar thumbs clearance from the edges and rounded corners of scroll containers. */
@@ -182,6 +187,12 @@ html.dark[data-scroll-restoring] .scroll-restoration-placeholder {
 
   *::-webkit-scrollbar-thumb:hover {
     background-color: #94a3b8;
+  }
+
+  @media (width >= 64rem) {
+    [data-question-bank-scroll]::-webkit-scrollbar-thumb:vertical {
+      border-inline-end-width: 0;
+    }
   }
 
   html.dark *::-webkit-scrollbar-thumb {
