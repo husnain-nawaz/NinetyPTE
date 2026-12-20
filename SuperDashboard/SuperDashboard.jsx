@@ -79,7 +79,8 @@ export default function SuperDashboard() {
     : (DASHBOARD_VIEWS.has(requestedView) || requestedView === 'roles' || requestedView === 'profile') && canUse(requestedView);
   const fallbackView = DASHBOARD_PERMISSIONS.find(({ view }) => view && canUse(view))?.view;
   const activeView = canOpenRequestedView ? requestedView : fallbackView;
-  const requiredTrack = activeView === 'questions' ? getRequiredQuestionTrack(requestedSkill, requestedTask) : null;
+  const questionBankActive = activeView === 'questions';
+  const requiredTrack = questionBankActive ? getRequiredQuestionTrack(requestedSkill, requestedTask) : null;
   const questionTrack = requiredTrack ?? (requestedTrack === 'core' ? 'core' : 'academic');
   const questionGroups = useMemo(() => getPracticeSkillGroupsForTrack(questionTrack), [questionTrack]);
   const selectedGroup = questionGroups.find(({ skill }) => skill === requestedSkill) ?? questionGroups[0];
@@ -234,10 +235,12 @@ export default function SuperDashboard() {
       darkMode, summary: questionSummary.data, pending: questionSummary.pending, error: questionSummary.error, onRetry: retryMetadata,
     },
   };
+  const dashboardHeight = editorActive ? 'fixed inset-0 overflow-hidden'
+    : questionBankActive ? 'min-h-screen lg:h-dvh lg:min-h-0 lg:overflow-hidden' : 'min-h-screen';
 
   return (
     <div
-      className={`flex flex-col transition-colors ${editorActive ? 'fixed inset-0 overflow-hidden' : 'min-h-screen'} ${
+      className={`flex flex-col transition-colors ${dashboardHeight} ${
         darkMode ? 'bg-[#090b0f] text-zinc-100' : 'bg-slate-50 text-slate-800'
       }`}
     >
@@ -338,8 +341,12 @@ export default function SuperDashboard() {
           onSelectQuestionTrack={handleSelectQuestionTrack}
         />
 
-        <main className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'}`}>
-          <div className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'}`}>
+        <main className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
+          questionBankActive ? 'lg:[scrollbar-gutter:stable]' : ''
+        }`}>
+          <div className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'} ${
+            questionBankActive ? 'lg:flex lg:h-full lg:flex-col' : ''
+          }`}>
             {routeView && !canOpenRequestedView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}
             {!activeView && <h1 className="text-2xl font-extrabold">Staff Dashboard</h1>}
             {activeView === 'overview' && (
@@ -380,7 +387,7 @@ export default function SuperDashboard() {
               </Suspense>
             )}
 
-            {activeView === 'questions' && (
+            {questionBankActive && (
               <QuestionBankManager
                 key={`${questionTrack}-${selectedSkill}-${selectedTaskSlug}`}
                 darkMode={darkMode}

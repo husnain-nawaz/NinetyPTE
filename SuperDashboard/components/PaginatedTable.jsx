@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const buttonClass = 'grid h-8 min-w-8 cursor-pointer place-items-center rounded-lg border border-slate-200 px-2 font-semibold hover:border-cyan-500 focus-visible:outline-2 focus-visible:outline-cyan-600 aria-disabled:cursor-default aria-disabled:opacity-40 dark:border-zinc-700';
 
-export function TableViewport({ label, loading, children }) {
+export function TableViewport({ label, loading, fillHeight = false, children }) {
   const scrollRef = useRef(null);
   useLayoutEffect(() => {
     if (loading) scrollRef.current.scrollTop = 0;
@@ -15,7 +15,9 @@ export function TableViewport({ label, loading, children }) {
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="@container h-80 overflow-auto outline-offset-[-2px] [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:outline-cyan-600 sm:h-96"
+      className={`relative @container h-80 overflow-auto outline-offset-[-2px] [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:outline-cyan-600 sm:h-96 ${
+        fillHeight ? 'lg:h-0 lg:min-h-48 lg:flex-1 lg:[contain:size]' : ''
+      }`}
     >
       {children}
     </div>

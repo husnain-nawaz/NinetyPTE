@@ -1031,7 +1031,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
   const labelClass = `block text-[11px] font-bold mb-1 ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`;
 
   return (
-    <div className="space-y-6">
+    <div className={`flex flex-col gap-6 ${editorOpen || recycleOpen ? 'lg:shrink-0' : 'lg:flex-1'}`}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
@@ -1913,6 +1913,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       ) : (
         <SavedQuestionsTable
           tableRef={savedQuestionsRef}
+          fillHeight={!editorOpen}
           track={track}
           taskScope={allTasks ? 'all' : `${skill}/${taskSlug}`}
           onTaskChange={changeTaskScope}

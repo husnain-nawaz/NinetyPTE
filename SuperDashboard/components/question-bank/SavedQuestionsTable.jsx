@@ -94,7 +94,7 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
 }
 
 export default function SavedQuestionsTable({
-  tableRef, track, taskScope, onTaskChange, filters, onFilterChange, onClearFilters,
+  tableRef, fillHeight, track, taskScope, onTaskChange, filters, onFilterChange, onClearFilters,
   questionCode, onClearQuestionCode, page, busy, onEdit, onInherit, onUnlink, onDelete, onOpenRecycleBin, voiceAgents,
 }) {
   const [selectedQuestion, setSelectedQuestion] = useState(null);
@@ -104,7 +104,7 @@ export default function SavedQuestionsTable({
   const colSpan = COLUMNS.length;
 
   return (
-    <section ref={tableRef} aria-labelledby="saved-questions-heading" className={cardClass}>
+    <section ref={tableRef} aria-labelledby="saved-questions-heading" className={`${cardClass} ${fillHeight ? 'lg:flex lg:min-h-min lg:flex-1 lg:flex-col' : ''}`}>
       <div className="space-y-3 border-b border-slate-200 p-4 dark:border-zinc-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
@@ -156,7 +156,7 @@ export default function SavedQuestionsTable({
         )}
       </div>
       {loading && <p role="status" className="sr-only">Loading questions</p>}
-      <TableViewport label="Saved questions table" loading={loading}>
+      <TableViewport label="Saved questions table" loading={loading} fillHeight={fillHeight}>
         <table className="w-full table-fixed text-left text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wide text-slate-600 dark:bg-[#0d0f12] dark:text-zinc-400">
             <tr>{COLUMNS.map(([label, className]) => <th key={label} scope="col" className={className}>{label}</th>)}</tr>

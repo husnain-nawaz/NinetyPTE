@@ -208,7 +208,7 @@ export default function SuperAdminSidebar({
         )}
       </div>
 
-      <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${compact ? 'p-2' : 'p-3'}`}>
+      <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`relative min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${compact ? 'p-2' : 'p-3'}`}>
         {MAIN_LINKS.filter(({ view }) => canUse(view)).map((link) => renderLink(link, compact))}
         {visiblePlugins.length > 0 && renderSectionLabel('Plugins', compact)}
         {visiblePlugins.map((link) => renderLink(link, compact))}
