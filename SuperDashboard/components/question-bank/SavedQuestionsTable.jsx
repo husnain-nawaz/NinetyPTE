@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Edit3, FileText, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { Edit3, FileText, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { findPracticeTaskMeta, PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import { supportsBothQuestionTracks } from '../../../backend/modules/question-bank/questionTracks.js';
 import { TablePagination, TableViewport } from '../PaginatedTable';
+import QuestionActionButton from './QuestionActionButton';
 
 const FILTERS = [
   { key: 'difficulty', label: 'Difficulty', options: [['', 'All difficulties'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult']] },
@@ -16,12 +17,15 @@ const cardClass = 'overflow-hidden rounded-2xl border border-slate-200 bg-white 
 const controlClass = 'block w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-cyan-500 dark:border-zinc-700 dark:bg-[#0d0f12]';
 const actionClass = 'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700';
 const columnClass = 'px-3 py-3 align-top sm:px-4';
-const loadingCellClass = 'h-16 px-3 sm:px-4';
+const detailColumnClass = `${columnClass} hidden @4xl:table-cell`;
+const actionColumnClass = 'w-28 px-2 py-3 align-top @xl:w-56 @xl:px-3';
+const loadingCellClass = 'h-16 px-3 sm:px-4 nth-2:hidden nth-3:hidden nth-4:hidden nth-5:hidden nth-6:hidden @4xl:nth-2:table-cell @4xl:nth-3:table-cell @4xl:nth-4:table-cell @4xl:nth-5:table-cell @4xl:nth-6:table-cell';
 const badgeClass = 'inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold';
 const QUESTION_ROW_PLACEHOLDERS = ['h-5 w-4/5', 'h-4 w-4/5', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-6 w-4/5'];
 const COLUMNS = [
-  ['Question', ''], ['Task', 'w-[20%]'], ['Tracks', 'w-[12%]'], ['Difficulty', 'w-[9%]'],
-  ['Status', 'w-[8%]'], ['Prediction', 'w-[10%]'], ['Actions', 'w-[17rem]'],
+  ['Question', columnClass], ['Task', `${detailColumnClass} w-[16%]`], ['Tracks', `${detailColumnClass} w-[12%]`],
+  ['Difficulty', `${detailColumnClass} w-[9%]`], ['Status', `${detailColumnClass} w-[10%]`],
+  ['Prediction', `${detailColumnClass} w-[10%]`], ['Actions', actionColumnClass],
 ];
 
 function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
@@ -104,7 +108,7 @@ export default function SavedQuestionsTable({
       <div className="space-y-3 border-b border-slate-200 p-4 dark:border-zinc-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={onOpenRecycleBin} className={actionClass}>
               <Trash2 aria-hidden="true" className="size-3.5" /> Recycle Bin
             </button>
@@ -153,9 +157,9 @@ export default function SavedQuestionsTable({
       </div>
       {loading && <p role="status" className="sr-only">Loading questions</p>}
       <TableViewport label="Saved questions table" loading={loading}>
-        <table className="w-full min-w-[56rem] table-fixed text-left text-xs">
+        <table className="w-full table-fixed text-left text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wide text-slate-600 dark:bg-[#0d0f12] dark:text-zinc-400">
-            <tr>{COLUMNS.map(([label, width]) => <th key={label} scope="col" className={`${columnClass} ${width}`}>{label}</th>)}</tr>
+            <tr>{COLUMNS.map(([label, className]) => <th key={label} scope="col" className={className}>{label}</th>)}</tr>
           </thead>
           <tbody aria-busy={loading} className="divide-y divide-slate-200 dark:divide-zinc-800">
             {loading ? (
@@ -173,44 +177,58 @@ export default function SavedQuestionsTable({
               const inherited = track === 'core' && item.inheritedByCore;
               const canInherit = track === 'academic' && item.isActive && !item.coreInRecycleBin && !tracks.includes('core')
                 && supportsBothQuestionTracks(item.skill, item.taskSlug);
+              const difficulty = item.difficulty === 'hard' ? 'Difficult' : item.difficulty;
+              const trackBadges = (
+                <>
+                  {tracks.map((id) => <span key={id} className={`${badgeClass} bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200`}>{QUESTION_TRACK_LABELS[id]}</span>)}
+                  {item.coreInRecycleBin && <span className={`${badgeClass} bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300`}>In Core Recycle Bin</span>}
+                </>
+              );
+              const statusBadge = (
+                <span className={`${badgeClass} ${item.isActive
+                  ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                  : 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200'}`}>
+                  {item.isActive ? 'Published' : 'Draft'}
+                </span>
+              );
               return (
                 <tr key={item.id} className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
                   <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
                     <div className="font-bold [overflow-wrap:anywhere]">{title}</div>
                     <div className="mt-0.5 font-mono text-[10px] text-cyan-700 dark:text-cyan-300">{formatQuestionReference(item)}</div>
+                    <div className="mt-1.5 space-y-1 text-[11px] text-slate-600 @4xl:hidden dark:text-zinc-400">
+                      <div>{task.title}</div>
+                      <div className="flex flex-wrap gap-1">{trackBadges}{statusBadge}</div>
+                      {(difficulty || item.isPrediction) && (
+                        <div className="flex flex-wrap gap-x-2">
+                          {difficulty && <span className="capitalize">{difficulty}</span>}
+                          {item.isPrediction && <span>{item.predictionMonth ? `Prediction · ${item.predictionMonth}` : 'Prediction'}</span>}
+                        </div>
+                      )}
+                    </div>
                   </th>
-                  <td className={columnClass}>
+                  <td className={detailColumnClass}>
                     <span className="font-medium">{task.title}</span>
                     <span className="mt-0.5 block text-[10px] text-slate-500 dark:text-zinc-400">{task.skillLabel}</span>
                   </td>
-                  <td className={columnClass}>
-                    <div className="flex flex-wrap gap-1">
-                      {tracks.map((id) => <span key={id} className={`${badgeClass} bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200`}>{QUESTION_TRACK_LABELS[id]}</span>)}
-                      {item.coreInRecycleBin && <span className={`${badgeClass} bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300`}>In Core Recycle Bin</span>}
-                    </div>
-                  </td>
-                  <td className={`${columnClass} capitalize`}>{item.difficulty === 'hard' ? 'Difficult' : item.difficulty || '—'}</td>
-                  <td className={columnClass}>
-                    <span className={`${badgeClass} ${item.isActive
-                      ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-                      : 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200'}`}>
-                      {item.isActive ? 'Published' : 'Draft'}
-                    </span>
-                  </td>
-                  <td className={columnClass}>{item.isPrediction ? item.predictionMonth || 'Yes' : '—'}</td>
-                  <td className={columnClass}>
-                    <div className="flex flex-wrap gap-1.5 whitespace-nowrap">
-                      <button type="button" aria-haspopup="dialog" aria-label={`Details for ${title}`} onClick={() => setSelectedQuestion(item)} className={actionClass}>
-                        <FileText aria-hidden="true" className="size-3.5" /> Details
-                      </button>
-                      <button type="button" disabled={busy} onClick={() => onEdit(item)} className={actionClass}>
-                        <Edit3 aria-hidden="true" className="size-3.5" /> {inherited ? 'Edit source' : 'Edit'}
-                      </button>
-                      {canInherit && <button type="button" disabled={busy} onClick={() => onInherit(item)} className={actionClass}>Link to PTE Core</button>}
+                  <td className={detailColumnClass}><div className="flex flex-wrap gap-1">{trackBadges}</div></td>
+                  <td className={`${detailColumnClass} capitalize`}>{difficulty || '—'}</td>
+                  <td className={detailColumnClass}>{statusBadge}</td>
+                  <td className={detailColumnClass}>{item.isPrediction ? item.predictionMonth || 'Yes' : '—'}</td>
+                  <td className={actionColumnClass}>
+                    <div className="flex flex-wrap gap-1.5">
+                      <QuestionActionButton label="Details" icon={FileText} aria-haspopup="dialog" aria-label={`Details for ${title}`} onClick={() => setSelectedQuestion(item)} />
+                      <QuestionActionButton label={inherited ? 'Edit source' : 'Edit'} icon={Edit3} disabled={busy} onClick={() => onEdit(item)} />
+                      {canInherit && <QuestionActionButton label="Link to PTE Core" icon={Link2} disabled={busy} onClick={() => onInherit(item)} />}
                       {onDelete && (!item.inheritedByCore || inherited) && (
-                        <button type="button" disabled={busy} onClick={() => onDelete(item)} className={`${actionClass} text-rose-700 hover:border-rose-500 dark:text-rose-300`}>
-                          <Trash2 aria-hidden="true" className="size-3.5" /> {inherited ? 'Unlink' : 'Delete'}
-                        </button>
+                        <QuestionActionButton
+                          label={inherited ? 'Unlink' : 'Delete'}
+                          icon={inherited ? Unlink2 : Trash2}
+                          aria-haspopup="dialog"
+                          disabled={busy}
+                          danger
+                          onClick={() => onDelete(item)}
+                        />
                       )}
                     </div>
                   </td>

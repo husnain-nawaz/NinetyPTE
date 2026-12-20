@@ -5,7 +5,7 @@ import { formatQuestionReference } from '../../../backend/shared/questionReferen
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { fetchQuestionRecycleBin, updateQuestionRecycleBin } from '../../services/superAdminApi';
 import { TablePagination, TableViewport } from '../PaginatedTable';
-import RecycleBinActionButton from './RecycleBinActionButton';
+import QuestionActionButton from './QuestionActionButton';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const buttonClass = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-500 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-50 dark:border-zinc-700';
@@ -119,13 +119,13 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
                 {canDelete && (
                   <td className="px-2 py-3 align-top @xl:px-4">
                     <div className="flex gap-1.5">
-                      <RecycleBinActionButton
+                      <QuestionActionButton
                         label="Restore"
                         icon={RotateCcw}
                         disabled={busy}
                         onClick={() => setPendingAction({ entry: item, restore: true })}
                       />
-                      <RecycleBinActionButton
+                      <QuestionActionButton
                         label={permanentLabel}
                         icon={unlinked ? Unlink2 : Trash2}
                         disabled={busy}

@@ -3,7 +3,10 @@ import { createPortal } from 'react-dom';
 
 const labelDuration = 2000;
 
-export default function RecycleBinActionButton({ label, icon: Icon, disabled, danger, onClick }) {
+export default function QuestionActionButton({
+  label, icon: Icon, disabled, danger, onClick,
+  'aria-label': accessibleLabel = label, 'aria-haspopup': popup,
+}) {
   const [position, setPosition] = useState(null);
   const timer = useRef(null);
   const press = useRef(null);
@@ -58,7 +61,8 @@ export default function RecycleBinActionButton({ label, icon: Icon, disabled, da
     <>
       <button
         type="button"
-        aria-label={label}
+        aria-label={accessibleLabel}
+        aria-haspopup={popup}
         disabled={disabled}
         className={`grid size-11 shrink-0 touch-manipulation cursor-pointer select-none place-items-center rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-50 [-webkit-touch-callout:none] dark:border-zinc-700 ${
           danger ? 'text-rose-700 hover:border-rose-500 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40'
