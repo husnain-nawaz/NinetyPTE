@@ -96,16 +96,19 @@ export async function withQuestionMediaAssets({ audioUrl, imageUrl, videoUrl, me
   });
 }
 
+const LIBRARY_NAME = "COALESCE(NULLIF(TRIM(media.original_name), ''), media.asset_key)";
 const LIBRARY_SORTS = new Map([
   ['newest', ['media.created_at', 'DESC']],
   ['oldest', ['media.created_at', 'ASC']],
   ['largest', ['media.byte_size', 'DESC']],
   ['smallest', ['media.byte_size', 'ASC']],
   ['name', ['COALESCE(media.original_name, media.asset_key)', 'ASC']],
+  ['reverseName', [LIBRARY_NAME, 'DESC']],
 ]);
 
 export async function listLibraryMedia(userId, {
   purpose, search, beforeId, mimeType, days, sort, includeStorage = false, includeGradingMedia = false, page = 1, pageSize = 30,
+  assetId, picker = false, usage = 'all', countsOnly = false, questionReferences,
 }) {
   const source = await getDataSource('media');
   const query = libraryQuery(source, userId, purpose);
@@ -117,15 +120,45 @@ export async function listLibraryMedia(userId, {
   }
   const formatsQuery = query.clone().select('LOWER(media.mime_type)', 'mimeType')
     .distinct(true).andWhere('media.mime_type IS NOT NULL').orderBy('mimeType', 'ASC');
-  if (search) query.andWhere("LOCATE(:search, CONCAT_WS(' ', media.original_name, media.asset_key, media.transcript_text)) > 0", scalarFields({ search }));
+  if (search) {
+    const condition = picker ? `LOCATE(LOWER(:search), LOWER(${LIBRARY_NAME})) > 0` :
+      "LOCATE(:search, CONCAT_WS(' ', media.original_name, media.asset_key, media.transcript_text)) > 0";
+    query.andWhere(condition, scalarFields({ search }));
+  }
+  if (assetId) query.andWhere('media.id = :assetId', { assetId });
   if (beforeId) query.andWhere('media.id < :beforeId', scalarFields({ beforeId }));
   if (mimeType) query.andWhere('media.mime_type = :mimeType', scalarFields({ mimeType }));
   if (days) query.andWhere('media.created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :days DAY)', scalarFields({ days }));
 
-  const [total, formats] = await Promise.all([query.getCount(), formatsQuery.getRawMany()]);
+  let usageCounts;
+  if (questionReferences) {
+    const { assetKeys, legacyIds } = questionReferences;
+    const conditions = [];
+    if (assetKeys.length) {
+      conditions.push('media.asset_key IN (:...questionAssetKeys)');
+      query.setParameter('questionAssetKeys', assetKeys);
+    }
+    if (legacyIds.length) {
+      conditions.push('media.id IN (:...legacyQuestionAssetIds)');
+      query.setParameter('legacyQuestionAssetIds', legacyIds);
+    }
+    const attachmentPredicate = conditions.length ? `(${conditions.join(' OR ')})` : '0 = 1';
+    const counts = await query.clone().select('COUNT(*)', 'allFiles')
+      .addSelect(`COALESCE(SUM(CASE WHEN ${attachmentPredicate} THEN 1 ELSE 0 END), 0)`, 'attached').getRawOne();
+    const all = Number(counts.allFiles);
+    const attached = Number(counts.attached);
+    usageCounts = { all, attached, unattached: all - attached };
+    if (countsOnly) return { usageCounts };
+    if (usage !== 'all') query.andWhere(usage === 'attached' ? attachmentPredicate : `NOT (${attachmentPredicate})`);
+  }
+
+  const [total, formats] = await Promise.all([
+    usageCounts ? usageCounts[usage] : query.getCount(),
+    picker ? [] : formatsQuery.getRawMany(),
+  ]);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const order = LIBRARY_SORTS.get(sort);
+  const order = picker && sort === 'name' ? [LIBRARY_NAME, 'ASC'] : LIBRARY_SORTS.get(sort);
   if (order) query.orderBy(...order);
   const items = await query.select([
     'media.id AS id', 'media.asset_key AS assetKey', 'media.purpose AS purpose', 'media.file_url AS fileUrl',
@@ -142,6 +175,7 @@ export async function listLibraryMedia(userId, {
     page: currentPage,
     pageSize,
     nextCursor: !sort && currentPage < totalPages ? items.at(-1)?.id ?? null : null,
+    ...(usageCounts && { usageCounts }),
   };
 }
 

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AudioLines, Check, ChevronRight, Download, Eye, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, Trash2 } from 'lucide-react';
+import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileManagerDialog from './FileManagerDialog';
 import { downloadMedia, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
 import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
@@ -12,8 +13,25 @@ const MEDIA_INFO = {
 const downloadClass = 'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold transition hover:border-teal-500 hover:text-teal-700 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:text-teal-300';
 const modifiedTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export default function FileDetails({ file, onPreview, onQuestionUsage, onDelete, selection }) {
+export default function FileDetails({ file: selectedFile, onPreview, onQuestionUsage, onDelete, selection, loadQuestionUsage, showQuestionUsage }) {
   const [copyStatus, setCopyStatus] = useState('');
+  const [attachments, setAttachments] = useState(undefined);
+  const assetId = selectedFile?.assetId;
+  const purpose = selectedFile?.purpose;
+  const loadingUsage = Boolean(loadQuestionUsage && assetId && attachments === undefined);
+  const file = selectedFile && attachments !== undefined ? { ...selectedFile, questionAttachments: attachments } : selectedFile;
+
+  useEffect(() => {
+    if (!loadQuestionUsage || !assetId) return;
+    const request = new AbortController();
+    loadQuestionUsage({ purpose, assetId, signal: request.signal }).then((data) => {
+      if (!request.signal.aborted) setAttachments(data);
+    }).catch(() => {
+      if (!request.signal.aborted) setAttachments(null);
+    });
+    return () => request.abort();
+  }, [loadQuestionUsage, assetId, purpose]);
+
   const info = file && MEDIA_INFO[file.purpose];
 
   if (!file) {
@@ -125,7 +143,11 @@ export default function FileDetails({ file, onPreview, onQuestionUsage, onDelete
         </button>
       </div>
       {copyStatus && <p role="status" className="text-xs text-slate-600 dark:text-zinc-300">{copyStatus}</p>}
-      {usage === 'unknown' ? (
+      {showQuestionUsage && (loadingUsage ? (
+        <LoadingSkeleton label="Loading question usage" className="rounded-xl border border-slate-200 px-3 py-2.5 dark:border-zinc-800">
+          <Shimmer className="h-4 w-28" />
+        </LoadingSkeleton>
+      ) : usage === 'unknown' ? (
         <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">Question usage unavailable</p>
       ) : (
         <button
@@ -148,12 +170,13 @@ export default function FileDetails({ file, onPreview, onQuestionUsage, onDelete
           </span>
           <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
         </button>
-      )}
+      ))}
       {onDelete && <button
         type="button"
         aria-haspopup="dialog"
+        disabled={loadingUsage}
         onClick={() => onDelete(file)}
-        className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60"
+        className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60"
       >
         <Trash2 aria-hidden="true" className="size-4" />
         Delete file

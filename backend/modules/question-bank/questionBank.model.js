@@ -303,6 +303,35 @@ export async function listQuestionsByTrack({
   return pagination ? { items: questions, ...pagination } : questions;
 }
 
+export async function listQuestionMediaReferences(purpose) {
+  await ensureQuestionBankTables();
+  const columns = Object.values(QUESTION_MEDIA_COLUMNS);
+  const banks = sharedQuestionTable ? ['academic'] : [...VALID_TRACKS];
+  const references = await Promise.all(banks.map(async (track) => {
+    const source = await getDataSource(bankKey(track));
+    return source.createQueryBuilder()
+      .select(['q.media_asset_id AS mediaAssetId', ...columns.map((column) => `q.${column} AS ${column}`)])
+      .from('questions', 'q')
+      .where(['q.media_asset_id IS NOT NULL', ...columns.map((column) => `q.${column} IS NOT NULL`)].join(' OR '))
+      .getRawMany();
+  }));
+
+  const assetKeys = new Set();
+  const legacyIds = new Set();
+  for (const rows of references) {
+    for (const row of rows) {
+      for (const column of columns) {
+        const key = libraryAssetKey(row[column]);
+        if (key) assetKeys.add(key);
+      }
+      // Question attachments use the legacy ID only when this media type has no explicit URL.
+      const id = Number(row.mediaAssetId);
+      if (Number.isSafeInteger(id) && id > 0 && !row[QUESTION_MEDIA_COLUMNS[purpose]]?.trim()) legacyIds.add(id);
+    }
+  }
+  return { assetKeys: [...assetKeys], legacyIds: [...legacyIds] };
+}
+
 export async function listQuestionAttachments(assets) {
   const byAssetId = new Map(assets.map((asset) => [Number(asset.id), asset]));
   const byAssetKey = new Map(assets.map((asset) => [libraryAssetKey(asset.fileUrl), asset]).filter(([key]) => key));

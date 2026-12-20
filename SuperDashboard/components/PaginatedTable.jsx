@@ -26,6 +26,7 @@ export function TableViewport({ label, loading, fillHeight = false, children }) 
 
 export function TablePagination({
   label, itemName, data, page, pageSize, loading, error, onPageChange, onPageSizeChange,
+  pageSizeOptions = [10, 20, 50], pageSizeLabel = 'Rows per page',
 }) {
   const totalPages = Math.max(page, data?.totalPages || 1);
   const pages = [...new Set([1, Math.max(1, page - 1), page, Math.min(totalPages, page + 1), totalPages])];
@@ -45,13 +46,13 @@ export function TablePagination({
     <nav aria-label={label} className="flex flex-col justify-between gap-2.5 border-t border-slate-200 px-4 py-3 text-xs sm:flex-row sm:items-center dark:border-zinc-800">
       <div className="flex min-w-0 items-center gap-3">
         <label className="inline-flex shrink-0 items-center gap-2 font-medium">
-          Rows per page
+          {pageSizeLabel}
           <select
             value={pageSize}
             onChange={(event) => onPageSizeChange(Number(event.target.value))}
             className="h-8 rounded-lg border border-slate-200 bg-white px-2 font-semibold focus-visible:outline-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:bg-[#0d0f12]"
           >
-            {[10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}
+            {pageSizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>
         <p role="status" className="truncate tabular-nums text-slate-500 dark:text-zinc-400">

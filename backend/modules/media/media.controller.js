@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.js';
 import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
-import { listQuestionAttachments } from '../question-bank/questionBank.model.js';
+import { listQuestionAttachments, listQuestionMediaReferences } from '../question-bank/questionBank.model.js';
 import { isGradingMediaKey } from './managedMediaReference.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
@@ -93,6 +93,10 @@ export const getUserMediaList = asyncHandler(async (req, res) => {
 
 export const getMediaLibrary = asyncHandler(async (req, res) => {
   const purpose = String(req.query.purpose || '');
+  const picker = req.query.view === 'picker';
+  const usage = String(req.query.usage || 'all');
+  const countsOnly = req.query.countsOnly === 'true';
+  const assetId = Number(req.query.assetId || 0);
   const beforeId = Number(req.query.beforeId || 0);
   const page = Number(req.query.page || 1);
   const pageSize = Number(req.query.pageSize || 30);
@@ -107,6 +111,12 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   if (!canBrowseLibrary && !canSelectPromoImage && !(canSelectPageMedia && ['image', 'video'].includes(purpose))) {
     return sendError(res, 'You do not have permission to browse this media.', 403);
   }
+  if (!['all', 'attached', 'unattached'].includes(usage) || !Number.isSafeInteger(assetId) || assetId < 0 || assetId > 0xffffffff) {
+    return sendError(res, 'Invalid file or question usage filter.', 400);
+  }
+  if ((usage !== 'all' || countsOnly) && (!picker || !purpose || !canBrowseLibrary)) {
+    return sendError(res, 'Question usage filters require File Manager or Question Bank access and a media type.', 403);
+  }
   if (!Number.isSafeInteger(beforeId) || beforeId < 0) {
     return sendError(res, 'Invalid media page cursor.', 400);
   }
@@ -119,6 +129,7 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const includeStorage = req.query.includeStorage === 'true' && hasDashboardPermission(req.user, 'file-manager');
   await ensureMediaLibrarySchema();
+  const questionReferences = usage !== 'all' || countsOnly ? await listQuestionMediaReferences(purpose) : undefined;
   const result = await listLibraryMedia(await getDashboardMediaOwnerId(req.user), {
     purpose,
     beforeId,
@@ -130,7 +141,9 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     includeGradingMedia: req.user.role === 'superadmin',
     sort: String(req.query.sort || ''),
     search: String(req.query.search || '').trim().slice(0, 150),
+    assetId, picker, usage, countsOnly, questionReferences,
   });
+  if (countsOnly) return sendSuccess(res, result, 'Loaded question usage counts');
   if (includeStorage) result.items = await inspectManagedMediaStorage(result.items);
   if (req.query.includeQuestionUsage === 'true' && canBrowseLibrary) {
     const usage = await listQuestionAttachments(result.items).catch(() => null);

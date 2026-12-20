@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FolderOpen, Grid2X2, List, RefreshCw, Search, X } from 'lucide-react';
 import { Filemanager, Willow, WillowDark, getMenuOptions } from '@svar-ui/react-filemanager';
 import '@svar-ui/react-filemanager/all.css';
-import { LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { TablePagination } from '../../components/PaginatedTable';
 import FileDetails from './FileDetails';
+import FileExplorerSkeleton from './FileExplorerSkeleton';
 import { downloadMedia, questionUsageStatus } from './fileManagerMedia';
-import './fileExplorer.css';
+import { FILE_PAGE_SIZES } from './useFileManagerPage';
 
 const VIEWS = [
   { id: 'cards', label: 'Grid view', Icon: Grid2X2 },
@@ -33,56 +35,31 @@ function imagePreview(file) {
   return file.purpose === 'image' ? file.url : null;
 }
 
-function FileResourcesSkeleton({ mode }) {
-  if (mode === 'table') {
-    return (
-      <LoadingSkeleton label="Loading media" className="h-[17rem] overflow-hidden">
-        <table className="w-full table-fixed text-left" aria-hidden="true">
-          <thead className="border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-            <tr>
-              <th className="w-3/5 px-4 py-3"><Shimmer className="h-3 w-14" /></th>
-              <th className="px-4 py-3"><Shimmer className="h-3 w-8" /></th>
-              <th className="px-4 py-3"><Shimmer className="h-3 w-12" /></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
-            <TableRowsSkeleton cells={['h-4 w-3/4', 'h-3 w-1/2', 'h-3 w-2/3']} cellClassName="h-[42px] px-4" />
-          </tbody>
-        </table>
-      </LoadingSkeleton>
-    );
-  }
-
-  return (
-    <LoadingSkeleton label="Loading media" className="media-resource-skeleton-grid">
-      {['w-3/4', 'w-2/3', 'w-4/5', 'w-3/5', 'w-3/4', 'w-1/2'].map((width, index) => (
-        <div key={index} className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-          <Shimmer variant="media" className="h-28 rounded-none" />
-          <div className="flex h-[42px] items-center border-t border-slate-200 px-2.5 dark:border-zinc-800">
-            <Shimmer className={`h-3 ${width}`} />
-          </div>
-        </div>
-      ))}
-    </LoadingSkeleton>
-  );
-}
-
-export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage, onDelete, selection, folderEmptyMessage }) {
+export default function FileExplorer({ files, collection, darkMode, loading, error, onRefresh, onUpload, onPreview, onQuestionUsage, onDelete, selection, folderEmptyMessage, pagination, loadQuestionUsage, showQuestionUsage = true }) {
   const apiRef = useRef(null);
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState('newest');
+  const [localFilters, setLocalFilters] = useState({ query: '', sort: 'newest', usage: 'all' });
   const [mode, setMode] = useState('cards');
-  const [usageFilter, setUsageFilter] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
   const Theme = darkMode ? WillowDark : Willow;
+  const { query, sort, usage: usageFilter } = pagination?.filters ?? localFilters;
+  const changeFilters = (change) => {
+    if (pagination) {
+      setSelectedId(null);
+      pagination.onFilterChange(change);
+    } else {
+      setLocalFilters((previous) => ({ ...previous, ...change }));
+    }
+  };
   const search = query.trim().toLowerCase();
+  const isPaginated = Boolean(pagination);
   const collectionMatches = useMemo(() => (
-    (files || []).filter((file) =>
+    isPaginated ? files || [] : (files || []).filter((file) =>
       (collection.id === 'all' || file.purpose === collection.id) &&
       (!search || file.name.toLowerCase().includes(search))
     )
-  ), [files, collection.id, search]);
-  const { filtered: matching, counts } = useMemo(() => {
+  ), [files, collection.id, search, isPaginated]);
+  const { filtered: matching, counts: localCounts } = useMemo(() => {
+    if (isPaginated) return { filtered: collectionMatches };
     const counts = { all: collectionMatches.length, attached: 0, unattached: 0, unknown: 0 };
     const filtered = collectionMatches.filter((file) => {
       const status = questionUsageStatus(file);
@@ -90,7 +67,9 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
       return usageFilter === 'all' || usageFilter === status;
     });
     return { counts, filtered };
-  }, [collectionMatches, usageFilter]);
+  }, [collectionMatches, usageFilter, isPaginated]);
+  const total = isPaginated ? pagination.data?.total : files ? matching.length : undefined;
+  const counts = isPaginated ? pagination.counts ?? { [usageFilter]: total } : files ? localCounts : {};
   const selected = matching.find((file) => file.assetId === selectedId);
   const hasFiles = matching.length > 0;
 
@@ -111,7 +90,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
 
   const syncSort = ({ key, order }) => {
     const match = Object.entries(SORTS).find(([, option]) => option.key === key && option.order === order);
-    if (match) setSort(match[0]);
+    if (match && sort !== match[0]) changeFilters({ sort: match[0] });
   };
 
   const selectFile = () => {
@@ -132,7 +111,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
         <div className="min-w-32">
           <h2 className="text-base font-extrabold">{collection.label}</h2>
           <p className="text-xs text-slate-500 dark:text-zinc-400">
-            {files ? matching.length : '—'} {matching.length === 1 ? 'file' : 'files'}
+            {total ?? '—'} {total === 1 ? 'file' : 'files'}
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -142,16 +121,16 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
               aria-label="Search files"
               placeholder="Search files"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => changeFilters({ query: event.target.value })}
               className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-8 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-teal-400"
             />
             {query && (
-              <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute inset-y-0 right-0 grid w-8 cursor-pointer place-items-center text-slate-500 hover:text-teal-700 dark:text-zinc-400 dark:hover:text-teal-300">
+              <button type="button" aria-label="Clear search" onClick={() => changeFilters({ query: '' })} className="absolute inset-y-0 right-0 grid w-8 cursor-pointer place-items-center text-slate-500 hover:text-teal-700 dark:text-zinc-400 dark:hover:text-teal-300">
                 <X aria-hidden="true" className="size-4" />
               </button>
             )}
           </div>
-          <select aria-label="Sort files" value={sort} onChange={(event) => setSort(event.target.value)} className="h-9 cursor-pointer rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-900">
+          <select aria-label="Sort files" value={sort} onChange={(event) => changeFilters({ sort: event.target.value })} className="h-9 cursor-pointer rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-900">
             {Object.entries(SORTS).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
           </select>
           <div role="group" aria-label="File view" className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-950">
@@ -167,7 +146,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-800 sm:px-5">
+      {showQuestionUsage && <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-800 sm:px-5">
         <span className="text-xs font-semibold text-slate-600 dark:text-zinc-300">Question usage</span>
         <div role="group" aria-label="Filter files by question attachment" className="flex flex-wrap items-center gap-1.5">
           {USAGE_FILTERS.map(({ id, label, dot }) => (
@@ -175,13 +154,13 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
               key={id}
               type="button"
               aria-pressed={usageFilter === id}
-              onClick={() => setUsageFilter(id)}
+              onClick={() => changeFilters({ usage: id })}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 aria-pressed:border-slate-200 aria-pressed:bg-slate-100 aria-pressed:text-slate-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:aria-pressed:border-zinc-700 dark:aria-pressed:bg-zinc-800 dark:aria-pressed:text-white"
             >
               <span aria-hidden="true" className={`size-1.5 rounded-full ${dot}`} />
               {label}
               <span className="min-w-4 text-right tabular-nums opacity-75">
-                {files ? counts[id] : '—'}
+                {counts[id] ?? '—'}
               </span>
             </button>
           ))}
@@ -189,7 +168,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
         {usageFilter !== 'all' && counts.unknown > 0 && (
           <p className="text-xs text-slate-500 dark:text-zinc-400">Usage unavailable for {counts.unknown} {counts.unknown === 1 ? 'file' : 'files'}</p>
         )}
-      </div>
+      </div>}
 
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-rose-500/25 bg-rose-50 px-5 py-3 text-sm text-rose-800 dark:bg-rose-950/45 dark:text-rose-200">
@@ -227,7 +206,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
                 />
               </Theme>
             </div>
-          ) : loading ? <FileResourcesSkeleton mode={mode} /> : (
+          ) : loading ? <FileExplorerSkeleton mode={mode} /> : (
             <div className="grid min-h-64 place-items-center px-4 py-10 text-center">
               <div>
                 <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
@@ -239,7 +218,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
                 {!error && (search || usageFilter !== 'all' || !folderEmptyMessage) && (
                   <button
                     type="button"
-                    onClick={search || usageFilter !== 'all' ? () => { setQuery(''); setUsageFilter('all'); } : onUpload}
+                    onClick={search || usageFilter !== 'all' ? () => changeFilters({ query: '', usage: 'all' }) : onUpload}
                     className="mt-2 cursor-pointer text-sm font-semibold text-teal-700 underline-offset-4 hover:underline dark:text-teal-300"
                   >
                     {search || usageFilter !== 'all' ? 'Clear filters' : 'Upload files'}
@@ -249,8 +228,23 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
             </div>
           )}
         </div>
-        <FileDetails key={selected?.assetId || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} onDelete={onDelete} selection={selection} />
+        <FileDetails key={selected?.assetId || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} onDelete={onDelete} selection={selection} loadQuestionUsage={loadQuestionUsage} showQuestionUsage={showQuestionUsage} />
       </div>
+      {pagination && (
+        <TablePagination
+          label="Media pages"
+          itemName="file"
+          data={pagination.data}
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          pageSizeOptions={FILE_PAGE_SIZES}
+          pageSizeLabel="Files per page"
+          loading={loading}
+          error={error}
+          onPageChange={(page) => { setSelectedId(null); pagination.onPageChange(page); }}
+          onPageSizeChange={(size) => { setSelectedId(null); pagination.onPageSizeChange(size); }}
+        />
+      )}
     </section>
   );
 }

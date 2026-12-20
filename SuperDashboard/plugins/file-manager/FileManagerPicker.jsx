@@ -2,23 +2,26 @@ import { lazy, Suspense, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
+import FileExplorerSkeleton from './FileExplorerSkeleton';
 import FileManagerDialog from './FileManagerDialog';
 import { FilePreview } from './FileDetails';
 import MediaDeletionDialog from './MediaDeletionDialog';
 import QuestionAttachmentsDialog from './QuestionAttachmentsDialog';
-import { MEDIA_TYPES } from './fileManagerMedia';
-import useFileManagerMedia from './useFileManagerMedia';
+import { fetchFileQuestionUsage, MEDIA_TYPES } from './fileManagerMedia';
+import useFileManagerPage from './useFileManagerPage';
 
 const FileExplorer = lazy(() => import('./FileExplorer'));
 
 export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect, onUpload, uploading, uploadError }) {
-  const canDelete = hasDashboardPermission(useStoredAuthUser(), 'file-manager.delete');
+  const user = useStoredAuthUser();
+  const canDelete = hasDashboardPermission(user, 'file-manager.delete');
+  const canReadUsage = hasDashboardPermission(user, 'questions') || hasDashboardPermission(user, 'file-manager');
   const inputRef = useRef(null);
   const [previewFile, setPreviewFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
   const [deleteFile, setDeleteFile] = useState(null);
   const [dropError, setDropError] = useState('');
-  const { files, error, loading, refresh, removeFile } = useFileManagerMedia(purpose);
+  const page = useFileManagerPage(purpose, canReadUsage);
   const { label, accept } = MEDIA_TYPES[purpose];
   const type = label.toLowerCase();
   const uploadFiles = (files) => {
@@ -55,14 +58,17 @@ export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect
           </label>
         </div>
         {(dropError || uploadError) && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">{dropError || uploadError}</p>}
-        <Suspense fallback={null}>
+        <Suspense fallback={<div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800"><FileExplorerSkeleton /></div>}>
           <FileExplorer
-            files={files}
+            files={page.files}
             collection={{ id: purpose, label: `${label} files` }}
-            error={error}
-            loading={loading}
+            error={page.error}
+            loading={page.loading}
+            pagination={page}
+            showQuestionUsage={canReadUsage}
+            loadQuestionUsage={canReadUsage ? fetchFileQuestionUsage : undefined}
             darkMode={darkMode}
-            onRefresh={refresh}
+            onRefresh={page.refresh}
             onUpload={() => inputRef.current?.click()}
             onPreview={setPreviewFile}
             onQuestionUsage={setAttachmentFile}
@@ -77,7 +83,7 @@ export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect
       </FileManagerDialog>
       {previewFile && <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />}
       {attachmentFile && <QuestionAttachmentsDialog file={attachmentFile} onClose={() => setAttachmentFile(null)} onOpenQuestion={onClose} />}
-      {canDelete && deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={removeFile} onRefresh={refresh} onOpenQuestion={onClose} />}
+      {canDelete && deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={page.refresh} onRefresh={page.refresh} onOpenQuestion={onClose} />}
     </>
   );
 }
