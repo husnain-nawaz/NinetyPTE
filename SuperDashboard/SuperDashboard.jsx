@@ -243,7 +243,8 @@ export default function SuperDashboard() {
     >
       {/* Super Admin Topbar */}
       <header
-        className={`${editorActive ? 'hidden' : 'flex'} flex-col justify-between gap-2.5 border-b px-3 py-2.5 shadow-xs transition-colors sm:px-6 md:h-16 md:flex-row md:items-center ${
+        data-super-admin-topbar={editorActive ? undefined : ''}
+        className={`${editorActive ? 'hidden' : 'flex lg:sticky lg:top-0 lg:z-30'} shrink-0 flex-col justify-between gap-2.5 border-b px-3 py-2.5 shadow-xs transition-colors sm:px-6 md:h-16 md:flex-row md:items-center ${
           darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
         }`}
       >

@@ -140,6 +140,12 @@ html.dark[data-scroll-restoring] .scroll-restoration-placeholder {
     }
   }
 
+  @media (width >= 64rem) {
+    html:has([data-super-admin-topbar]) {
+      @apply scroll-pt-16;
+    }
+  }
+
   /* Give scrollbar thumbs clearance from the edges and rounded corners of scroll containers. */
   *::-webkit-scrollbar {
     width: 9px;

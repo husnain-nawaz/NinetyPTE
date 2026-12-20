@@ -151,7 +151,7 @@ export default function SuperAdminSidebar({
 
   const renderNavigation = (compact, drawer) => (
     <div className={`flex min-h-0 min-w-0 flex-col ${
-      drawer || editorActive ? 'h-full' : 'sticky top-0 h-[calc(100dvh-4rem)]'
+      drawer || editorActive ? 'h-full' : 'sticky top-16 h-[calc(100dvh-4rem)]'
     }`}>
       <div
         className={`flex min-h-12 shrink-0 items-center gap-2 border-b px-3 ${
@@ -208,7 +208,7 @@ export default function SuperAdminSidebar({
         )}
       </div>
 
-      <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain ${compact ? 'p-2' : 'p-3'}`}>
+      <nav id={drawer ? drawerId : navId} aria-label="Admin navigation" className={`min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${compact ? 'p-2' : 'p-3'}`}>
         {MAIN_LINKS.filter(({ view }) => canUse(view)).map((link) => renderLink(link, compact))}
         {visiblePlugins.length > 0 && renderSectionLabel('Plugins', compact)}
         {visiblePlugins.map((link) => renderLink(link, compact))}
@@ -320,8 +320,8 @@ export default function SuperAdminSidebar({
       </aside>
 
       {drawerOpen && (
-        <div data-page-scroll-lock={editorActive ? 'always' : 'mobile'} className={`fixed inset-0 z-50 flex ${editorActive ? '' : 'lg:hidden'}`}>
-          <div className="fixed inset-0 bg-black/50" onClick={onCloseDrawer} />
+        <div data-page-scroll-lock={editorActive ? 'always' : 'mobile'} className={`fixed inset-x-0 top-0 z-50 flex h-dvh ${editorActive ? '' : 'lg:hidden'}`}>
+          <div className="absolute inset-0 bg-black/50" onClick={onCloseDrawer} />
           <aside
             className={`relative z-10 w-72 max-w-[85vw] h-full border-r shadow-2xl ${
               darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
