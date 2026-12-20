@@ -343,13 +343,14 @@ export async function inheritAcademicQuestionsInCore(questionCodes, { draft = fa
       if (existing) throw inheritanceConflict('A selected question code already has a separate PTE Core record.');
     }
 
-    const pending = questions.filter(({ coreInherited, coreLinkDraft, publishedTracks }) => (
-      !Number(coreLinkDraft) && (sharedQuestionTable ? publishedTracks === 'academic' : !coreInherited)
-    ));
+    const pending = questions.filter(({ coreInherited, coreLinkDraft, publishedTracks }) => {
+      if (Number(coreLinkDraft)) return !draft;
+      return sharedQuestionTable ? publishedTracks === 'academic' : !coreInherited;
+    });
     if (pending.length) {
       const membership = sharedQuestionTable ? { published_tracks: 'both' } : { core_inherited: 1 };
       await manager.createQueryBuilder().update('questions')
-        .set(draft ? { core_link_draft: 1 } : membership)
+        .set(draft ? { core_link_draft: 1 } : { ...membership, core_link_draft: 0 })
         .where('id IN (:...ids)', { ids: pending.map(({ id }) => id) }).execute();
     }
     return {
