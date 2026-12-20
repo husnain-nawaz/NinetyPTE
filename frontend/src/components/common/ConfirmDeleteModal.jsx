@@ -1,10 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 
-/**
- * Reusable verification confirmation modal shown before any delete/remove action
- * across Super Admin, Student Dashboard, Practice Arena, Mock Tests, and Notifications.
- */
+/** Confirmation dialog for changes to saved data. */
 export default function ConfirmDeleteModal({
   open,
   title = 'Confirm Delete',
@@ -16,42 +13,44 @@ export default function ConfirmDeleteModal({
   cancelLabel = 'Cancel',
   darkMode = false,
   busy = false,
+  native = false,
+  primary = false,
   onConfirm,
   onCancel,
 }) {
   const headingId = useId();
   const dialogRef = useRef(null);
+  const nativeRef = useRef(null);
 
   useLayoutEffect(() => {
     if (!open) return;
     const opener = document.activeElement;
+    const nativeDialog = nativeRef.current;
+    nativeDialog?.showModal();
     dialogRef.current?.focus({ preventScroll: true });
     return () => {
+      nativeDialog?.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
-  }, [open]);
+  }, [open, native]);
 
   useEffect(() => {
-    if (!open || busy) return undefined;
+    if (!open || busy || native) return undefined;
     const onKeyDown = (event) => {
       if (event.key === 'Escape') onCancel?.();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, busy, onCancel]);
+  }, [open, busy, native, onCancel]);
 
   if (!open) return null;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-      onClick={() => !busy && onCancel?.()}
-    >
+  const content = (
       <div
         ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={headingId}
+        role={native ? undefined : 'dialog'}
+        aria-modal={native ? undefined : true}
+        aria-labelledby={native ? undefined : headingId}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
         className={`relative max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border p-6 shadow-2xl ${
@@ -73,8 +72,10 @@ export default function ConfirmDeleteModal({
         </button>
 
         <div className="flex items-start gap-3.5 pr-6">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500">
-            <AlertTriangle className="h-5 w-5" />
+          <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${
+            primary ? 'border-cyan-600/30 bg-cyan-600/10 text-cyan-700 dark:text-cyan-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-500'
+          }`}>
+            {primary ? <ConfirmIcon aria-hidden="true" className="h-5 w-5" /> : <AlertTriangle aria-hidden="true" className="h-5 w-5" />}
           </div>
 
           <div className="min-w-0 space-y-1.5">
@@ -115,13 +116,42 @@ export default function ConfirmDeleteModal({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer disabled:opacity-50"
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer disabled:opacity-50 ${
+              primary ? 'bg-cyan-700 hover:bg-cyan-800' : 'bg-rose-600 hover:bg-rose-700'
+            }`}
           >
             <ConfirmIcon aria-hidden="true" className="h-3.5 w-3.5" />
             <span>{busy ? busyLabel : confirmLabel}</span>
           </button>
         </div>
       </div>
+  );
+
+  if (native) {
+    return (
+      <dialog
+        ref={nativeRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-transparent p-0 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs"
+        onCancel={(event) => {
+          event.preventDefault();
+          if (!busy) onCancel?.();
+        }}
+        onClick={(event) => { if (!busy && event.target === event.currentTarget) onCancel?.(); }}
+      >
+        {content}
+      </dialog>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      onClick={() => !busy && onCancel?.()}
+    >
+      {content}
     </div>
   );
 }

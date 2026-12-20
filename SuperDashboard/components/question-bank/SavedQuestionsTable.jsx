@@ -219,7 +219,7 @@ export default function SavedQuestionsTable({
                     <div className="flex flex-wrap gap-1.5">
                       <QuestionActionButton label="Details" icon={FileText} aria-haspopup="dialog" aria-label={`Details for ${title}`} onClick={() => setSelectedQuestion(item)} />
                       <QuestionActionButton label={inherited ? 'Edit source' : 'Edit'} icon={Edit3} disabled={busy} onClick={() => onEdit(item)} />
-                      {canInherit && <QuestionActionButton label="Link to PTE Core" icon={Link2} disabled={busy} onClick={() => onInherit(item)} />}
+                      {canInherit && <QuestionActionButton label="Link to PTE Core" icon={Link2} aria-haspopup="dialog" disabled={busy} onClick={() => onInherit(item)} />}
                       {onDelete && (!item.inheritedByCore || inherited) && (
                         <QuestionActionButton
                           label={inherited ? 'Unlink' : 'Delete'}

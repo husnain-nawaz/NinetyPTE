@@ -50,8 +50,10 @@ import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../
 import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  Check,
   FolderOpen,
   Image as ImageIcon,
+  Link2,
   Music,
   Plus,
   Sparkles,
@@ -286,6 +288,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
+  const [pendingQuestionAction, setPendingQuestionAction] = useState(null);
+  const confirmingQuestionAction = useRef(false);
   const [deletingItem, setDeletingItem] = useState(false);
   const [recycleOpen, setRecycleOpen] = useState(false);
   const [pendingFieldRemove, setPendingFieldRemove] = useState(null);
@@ -319,6 +323,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     return next;
   });
   const mediaBusy = uploadingMedia || generatingVoice;
+  const questionActionBusy = saving || deletingItem || mediaBusy;
   const saveTrack = requiredTrack || form.track || track;
   const otherTrack = saveTrack === 'academic' ? 'core' : 'academic';
   const isDescribeImage = skill === 'speaking' && taskSlug === 'describe-image';
@@ -457,6 +462,22 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     setMediaPicker(purpose);
   };
 
+  const requestQuestionAction = (action) => {
+    if (questionActionBusy || pendingQuestionAction || deleteConfirmTarget || pendingFieldRemove) return;
+    setPendingQuestionAction(action);
+  };
+
+  const confirmQuestionAction = async () => {
+    if (!pendingQuestionAction || questionActionBusy || confirmingQuestionAction.current) return;
+    confirmingQuestionAction.current = true;
+    try {
+      await pendingQuestionAction.onConfirm();
+    } finally {
+      confirmingQuestionAction.current = false;
+      setPendingQuestionAction(null);
+    }
+  };
+
   const handleFileUpload = async (file, purpose) => {
     if (!file) return;
     setUploadingMedia(true);
@@ -476,11 +497,24 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     }
   };
 
+  const requestMediaUpload = (file, purpose) => {
+    if (!file) return;
+    requestQuestionAction({
+      title: 'Upload question media?',
+      message: 'Save this file in File Manager and attach it to the question?',
+      itemLabel: file.name,
+      confirmLabel: 'Yes, Upload',
+      busyLabel: 'Uploading…',
+      confirmIcon: Upload,
+      onConfirm: () => handleFileUpload(file, purpose),
+    });
+  };
+
   const handleMediaInput = (event, purpose) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = '';
-    handleFileUpload(file, purpose);
+    requestMediaUpload(file, purpose);
   };
 
   const handleGenerateAgentAudio = async () => {
@@ -511,6 +545,22 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     } finally {
       setGeneratingVoice(false);
     }
+  };
+
+  const requestAgentAudio = () => {
+    if (!audioScript.trim()) {
+      setErrorMessage('Please enter the Spoken Transcript / Sentence text first so the Voice Agent can speak it.');
+      return;
+    }
+    requestQuestionAction({
+      title: 'Generate question audio?',
+      message: 'Generate and save audio from the current script using the selected voice agent?',
+      itemLabel: AI_VOICE_AGENTS.find(({ id }) => id === form.voiceAgent)?.label,
+      confirmLabel: 'Yes, Generate',
+      busyLabel: 'Generating…',
+      confirmIcon: Sparkles,
+      onConfirm: handleGenerateAgentAudio,
+    });
   };
 
   const buildModelAnswerPayload = (publish) => {
@@ -633,11 +683,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
     return isWfd ? writeFromDictationQuestionError({ sentence: form.transcriptText }) : '';
   };
 
-  const handleSave = async (publish) => {
-    if (saving || mediaBusy) return;
-    setErrorMessage('');
-    setStatusMessage('');
-
+  const requestSave = (publish) => {
     const promptText = isReorder ? '' : form.promptText.trim();
     const spokenScript = audioScript.trim();
     const questionVideoUrl = supportsOptionalVisuals ? form.videoUrl.trim() : '';
@@ -650,7 +696,41 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       if (!editorRef.current?.reportValidity()) return;
     }
 
+    const destination = publishToBoth || form.inheritedByCore ? 'PTE Academic and PTE Core' : TRACK_LABELS[saveTrack];
+    const title = form.title.trim() || (isWriteEssay ? getEssayTitleFromQuestion(promptText) : '');
+    const generatesAudio = publish && usesVoiceAgentAudio && !form.audioUrl.trim() && spokenScript;
+    const action = publish
+      ? {
+        title: form.isActive ? 'Update published question?' : 'Publish question?',
+        message: `Make these question details available in ${destination} practice?${generatesAudio ? ' This also generates and saves question audio.' : ''}`,
+        confirmLabel: form.isActive ? 'Yes, Update' : 'Yes, Publish',
+        busyLabel: form.isActive ? 'Updating…' : 'Publishing…',
+      }
+      : form.isActive
+        ? {
+          title: 'Unpublish to draft?',
+          message: `Remove this question from ${destination} practice and save it as a draft?`,
+          confirmLabel: 'Yes, Unpublish',
+          busyLabel: 'Unpublishing…',
+        }
+        : {
+          title: 'Save question draft?',
+          message: `Save this question as a draft in ${destination}?`,
+          confirmLabel: 'Yes, Save Draft',
+          busyLabel: 'Saving…',
+        };
+    requestQuestionAction({
+      ...action,
+      itemLabel: title || 'Untitled draft',
+      confirmIcon: Check,
+      onConfirm: () => saveQuestion(publish, { title, promptText, spokenScript, questionVideoUrl }),
+    });
+  };
+
+  const saveQuestion = async (publish, { title, promptText, spokenScript, questionVideoUrl }) => {
     setSaving(true);
+    setErrorMessage('');
+    setStatusMessage('');
     try {
       let resolvedAudioUrl = form.audioUrl.trim();
       let resolvedMediaAssetId = form.mediaAssetId || null;
@@ -675,7 +755,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         publishToBoth,
         skill,
         taskSlug,
-        title: form.title.trim() || (isWriteEssay ? getEssayTitleFromQuestion(promptText) : ''),
+        title,
         promptText: hasRichAudioTranscript ? null : isWfd ? (form.transcriptText.trim() || null) : promptText ? (isWriteEssay ? promptText : form.promptText) : null,
         promptDocument: hasRichAudioTranscript || isWfd ? null : promptText ? form.promptDocument : null,
         transcriptText: isSituation
@@ -848,7 +928,6 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
   };
 
   const inheritTableQuestion = async (item) => {
-    if (saving || mediaBusy) return;
     setSaving(true);
     setErrorMessage('');
     setStatusMessage('');
@@ -863,6 +942,16 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       setSaving(false);
     }
   };
+
+  const requestCoreLink = (item) => requestQuestionAction({
+    title: 'Link question to PTE Core?',
+    message: 'Make the existing Academic question available in PTE Core practice?',
+    itemLabel: item.title,
+    confirmLabel: 'Yes, Link to PTE Core',
+    busyLabel: 'Linking…',
+    confirmIcon: Link2,
+    onConfirm: () => inheritTableQuestion(item),
+  });
 
   const removalTrack = deleteConfirmTarget?.track || track;
   const isUnlink = removalTrack === 'core' && deleteConfirmTarget?.inheritedByCore;
@@ -887,6 +976,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       savedQuestions.refresh();
       onDataChanged?.();
     } catch (err) {
+      setDeleteConfirmTarget(null);
       setErrorMessage(err.message || 'Failed to delete question.');
       notify.error(err.message || 'Failed to delete question.');
     } finally {
@@ -1398,7 +1488,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
                   <button
                     type="button"
                     disabled={mediaBusy || saving}
-                    onClick={handleGenerateAgentAudio}
+                    onClick={requestAgentAudio}
+                    aria-haspopup="dialog"
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#eb8c44] hover:bg-[#d87932] text-white text-xs font-bold cursor-pointer transition disabled:opacity-60"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
@@ -1745,7 +1836,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         <div className="flex flex-wrap justify-end gap-2">
           <button
             type="button"
-            onClick={() => handleSave(false)}
+            onClick={() => requestSave(false)}
+            aria-haspopup="dialog"
             disabled={saving || mediaBusy}
             className="cursor-pointer rounded-xl border border-slate-300 px-5 py-2.5 text-xs font-bold hover:border-cyan-500 disabled:opacity-60 dark:border-zinc-700"
           >
@@ -1753,7 +1845,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           </button>
           <button
             type="button"
-            onClick={() => handleSave(true)}
+            onClick={() => requestSave(true)}
+            aria-haspopup="dialog"
             disabled={saving || mediaBusy}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
           >
@@ -1770,7 +1863,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           uploading={uploadingMedia}
           uploadError={errorMessage}
           onClose={() => setMediaPicker(null)}
-          onUpload={(file) => handleFileUpload(file, mediaPicker)}
+          onUpload={(file) => requestMediaUpload(file, mediaPicker)}
           onSelect={(item) => {
             attachMedia(item, mediaPicker);
             setStatusMessage('Attached file from File Manager.');
@@ -1807,7 +1900,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
           page={savedQuestions}
           busy={mediaBusy || saving || deletingItem || Boolean(requestedEdit)}
           onEdit={editTableQuestion}
-          onInherit={inheritTableQuestion}
+          onInherit={requestCoreLink}
           onDelete={canDelete ? setDeleteConfirmTarget : undefined}
           onOpenRecycleBin={() => setRecycleOpen(true)}
           voiceAgents={AI_VOICE_AGENTS}
@@ -1815,6 +1908,23 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
       )}
 
       <ConfirmDeleteModal
+        native
+        primary
+        open={Boolean(pendingQuestionAction)}
+        title={pendingQuestionAction?.title}
+        message={pendingQuestionAction?.message}
+        itemLabel={pendingQuestionAction?.itemLabel}
+        confirmLabel={pendingQuestionAction?.confirmLabel}
+        confirmIcon={pendingQuestionAction?.confirmIcon}
+        busyLabel={pendingQuestionAction?.busyLabel}
+        darkMode={darkMode}
+        busy={questionActionBusy}
+        onCancel={() => { if (!confirmingQuestionAction.current) setPendingQuestionAction(null); }}
+        onConfirm={confirmQuestionAction}
+      />
+
+      <ConfirmDeleteModal
+        native
         open={Boolean(canDelete && deleteConfirmTarget)}
         title={isUnlink ? 'Unlink from PTE Core?' : 'Move Question to Recycle Bin?'}
         message={isUnlink
@@ -1832,8 +1942,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, onDataC
         onConfirm={confirmDeleteItem}
       />
 
-
       <ConfirmDeleteModal
+        native
         open={Boolean(pendingFieldRemove)}
         title={pendingFieldRemove?.title || 'Confirm Remove'}
         message={pendingFieldRemove?.message || 'Are you sure you want to remove this item?'}

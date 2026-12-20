@@ -153,6 +153,7 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
         loading={loading} error={loaded?.error} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
       />
       <ConfirmDeleteModal
+        native
         open={Boolean(canDelete && pendingAction)}
         title={restoring ? (unlinked ? 'Restore Core link?' : 'Restore question?') : `${permanentLabel}?`}
         message={restoring
