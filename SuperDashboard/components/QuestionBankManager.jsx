@@ -147,6 +147,7 @@ function createEmptyFormState() {
     track: null,
     tracks: [],
     inheritedByCore: false,
+    coreLinkDraft: false,
     coreInRecycleBin: false,
     publishToBoth: false,
     isActive: false,
@@ -697,7 +698,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       if (!editorRef.current?.reportValidity()) return;
     }
 
-    const destination = publishToBoth || form.inheritedByCore ? 'PTE Academic and PTE Core' : TRACK_LABELS[saveTrack];
+    const sharedPractice = publishToBoth || (form.inheritedByCore && !form.coreLinkDraft);
+    const sharedDraft = !publish && !form.isActive && form.coreLinkDraft;
+    const destination = sharedPractice || sharedDraft ? 'PTE Academic and PTE Core' : TRACK_LABELS[saveTrack];
     const title = form.title.trim() || (isWriteEssay ? getEssayTitleFromQuestion(promptText) : '');
     const generatesAudio = publish && usesVoiceAgentAudio && !form.audioUrl.trim() && spokenScript;
     const action = publish
@@ -781,7 +784,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       });
 
       const savedTrack = saved.track || saveTrack;
-      const destination = publishToBoth || (saved.inheritedByCore && !saved.coreInRecycleBin) ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack];
+      const destination = publishToBoth || (saved.inheritedByCore && !saved.coreInRecycleBin && (!publish || !saved.coreLinkDraft))
+        ? 'PTE Academic and PTE Core' : TRACK_LABELS[savedTrack];
       const name = saved.title || 'Untitled draft';
       const reference = formatQuestionReference({ ...saved, skill, taskSlug });
       const confirmation = `${publish ? 'Published' : 'Saved draft'} "${name}"${reference ? ` (${reference})` : ''} to ${destination}.`;
@@ -842,6 +846,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       track: item.track || track,
       tracks: item.tracks || [item.track || track],
       inheritedByCore: Boolean(item.inheritedByCore),
+      coreLinkDraft: Boolean(item.coreLinkDraft),
       coreInRecycleBin: Boolean(item.coreInRecycleBin),
       isActive: item.isActive !== false,
       title: isWriteEssay ? getEssayDisplayTitle(item.title, essayQuestion) : item.title || '',
@@ -972,7 +977,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         try {
           await unlinkCoreQuestion(item.questionCode);
           setForm((current) => current.questionCode === item.questionCode ? {
-            ...current, tracks: ['academic'], inheritedByCore: false, coreInRecycleBin: true, publishToBoth: false,
+            ...current, tracks: ['academic'], inheritedByCore: false, coreLinkDraft: false, coreInRecycleBin: true, publishToBoth: false,
           } : current);
           const confirmation = `Moved the Core link for "${item.title}" to the Recycle Bin.`;
           setStatusMessage(confirmation);
@@ -1113,7 +1118,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
                 className="accent-cyan-600"
               />
               {form.coreInRecycleBin ? 'Restore the Core entry from the Recycle Bin to share this question again.'
-                : alreadyInBothTracks ? `Updates also apply to ${TRACK_LABELS[otherTrack]}` : `Also save to ${TRACK_LABELS[otherTrack]}`}
+                : form.coreLinkDraft ? 'Updates also apply to the PTE Core draft'
+                  : alreadyInBothTracks ? `Updates also apply to ${TRACK_LABELS[otherTrack]}` : `Also save to ${TRACK_LABELS[otherTrack]}`}
             </label>
           )}
         </div>
