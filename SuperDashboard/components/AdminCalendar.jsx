@@ -1,0 +1,115 @@
+import { useId, useLayoutEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { toDatetimeLocalValue } from '../../frontend/src/promotions/promoPresets';
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_OFFSETS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+const MONTH_LABEL = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const DAY_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
+const ICON_BUTTON = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-zinc-800';
+
+const dayKey = (day) => day.toISOString().slice(0, 10);
+const afterDays = (day, count) => new Date(day.getTime() + count * 86_400_000);
+
+export function parseCalendarDay(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const day = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(day.getTime()) && day.getUTCFullYear() > 0 && dayKey(day) === value ? day : null;
+}
+
+function monthStart(day, offset = 0) {
+  const firstDay = new Date(day);
+  firstDay.setUTCMonth(day.getUTCMonth() + offset, 1);
+  return firstDay;
+}
+
+function dayInMonth(day, offset) {
+  const next = monthStart(day, offset);
+  const last = afterDays(monthStart(next, 1), -1).getUTCDate();
+  return afterDays(next, Math.min(day.getUTCDate(), last) - 1);
+}
+
+export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDate = startDate, onSelectDay }) {
+  const monthId = useId();
+  const dayRef = useRef(null);
+  const moveFocus = useRef(false);
+  const today = toDatetimeLocalValue(new Date()).slice(0, 10);
+  const first = monthStart(focusedDay);
+  const nextMonth = monthStart(focusedDay, 1);
+  const lastDay = afterDays(nextMonth, -1).getUTCDate();
+  const startColumn = first.getUTCDay();
+  const weekCount = Math.ceil((startColumn + lastDay) / 7);
+
+  useLayoutEffect(() => {
+    if (moveFocus.current) {
+      moveFocus.current = false;
+      dayRef.current?.focus();
+    }
+  }, [focusedDay]);
+
+  function handleDayKey(event) {
+    let target;
+    if (event.key in DAY_OFFSETS) target = afterDays(focusedDay, DAY_OFFSETS[event.key]);
+    else if (event.key === 'Home') target = afterDays(focusedDay, -focusedDay.getUTCDay());
+    else if (event.key === 'End') target = afterDays(focusedDay, 6 - focusedDay.getUTCDay());
+    else if (event.key === 'PageUp') target = dayInMonth(focusedDay, event.shiftKey ? -12 : -1);
+    else if (event.key === 'PageDown') target = dayInMonth(focusedDay, event.shiftKey ? 12 : 1);
+    else return;
+    event.preventDefault();
+    if (target.getUTCFullYear() < 1 || target.getUTCFullYear() > 9999) return;
+    moveFocus.current = true;
+    onFocusDay(target);
+  }
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" aria-label="Previous month" disabled={first.getUTCFullYear() === 1 && first.getUTCMonth() === 0} onClick={() => onFocusDay(dayInMonth(focusedDay, -1))} className={ICON_BUTTON}>
+          <ChevronLeft aria-hidden="true" className="size-4" />
+        </button>
+        <p id={monthId} aria-live="polite" className="text-center text-sm font-bold">{MONTH_LABEL.format(focusedDay)}</p>
+        <button type="button" aria-label="Next month" disabled={nextMonth.getUTCFullYear() > 9999} onClick={() => onFocusDay(dayInMonth(focusedDay, 1))} className={ICON_BUTTON}>
+          <ChevronRight aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+      <div role="grid" aria-labelledby={monthId} aria-multiselectable={startDate !== endDate || undefined} className="mt-1 space-y-0.5">
+        <div role="row" className="grid grid-cols-7 text-center text-[10px] font-semibold text-slate-500 dark:text-zinc-400">
+          {WEEKDAYS.map((day) => <span key={day} role="columnheader" className="py-1">{day}</span>)}
+        </div>
+        {Array.from({ length: weekCount }, (_, week) => (
+          <div key={week} role="row" className="grid grid-cols-7 gap-0.5">
+            {WEEKDAYS.map((_, column) => {
+              const number = week * 7 + column - startColumn + 1;
+              if (number < 1 || number > lastDay) return <span key={number} role="gridcell" />;
+              const day = afterDays(first, number - 1);
+              const key = dayKey(day);
+              const focused = number === focusedDay.getUTCDate();
+              const edge = key === startDate || key === endDate;
+              const inRange = key > startDate && key < endDate;
+              return (
+                <div key={number} role="gridcell" aria-selected={edge || inRange}>
+                  <button
+                    ref={focused ? dayRef : undefined}
+                    data-calendar-day={key}
+                    type="button"
+                    tabIndex={focused ? 0 : -1}
+                    aria-label={DAY_LABEL.format(day)}
+                    aria-current={key === today ? 'date' : undefined}
+                    onClick={() => { onFocusDay(day); onSelectDay(key); }}
+                    onKeyDown={handleDayKey}
+                    className={`grid min-h-8 w-full cursor-pointer place-items-center rounded-lg text-xs font-semibold focus-visible:outline-2 focus-visible:outline-cyan-600 ${edge
+                      ? 'bg-cyan-700 text-white dark:bg-cyan-400 dark:text-zinc-950'
+                      : inRange ? 'bg-cyan-50 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200'
+                        : 'hover:bg-cyan-100 aria-[current=date]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=date]:text-cyan-300'}`}
+                  >
+                    {number}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

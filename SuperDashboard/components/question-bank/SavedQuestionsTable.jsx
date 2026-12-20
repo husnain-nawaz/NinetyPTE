@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, CalendarRange, Copy, Edit3, FileText, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
+import { Copy, Edit3, FileText, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
-import { findPracticeTaskMeta, getPracticeSkillGroupsForTrack, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
+import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import { supportsBothQuestionTracks } from '../../../backend/modules/question-bank/questionTracks.js';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import QuestionActionButton from './QuestionActionButton';
+import QuestionDateSort from './QuestionDateSort';
 
 const FILTERS = [
   { key: 'difficulty', label: 'Difficulty', options: [['', 'All difficulties'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult']] },
@@ -96,29 +97,16 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
 }
 
 export default function SavedQuestionsTable({
-  tableRef, fillHeight, track, taskScope, onTaskChange, filters, onFilterChange, onDateRangeChange, onClearFilters,
+  tableRef, fillHeight, track, filters, onFilterChange, onToggleDateOrder, onDateRangeChange, onClearFilters,
   questionCode, onClearQuestionCode, page, busy, onEdit, onInherit, onUnlink, onDelete, onOpenRecycleBin, voiceAgents,
 }) {
   const [selectedQuestion, setSelectedQuestion] = useState(null);
-  const [showDateRange, setShowDateRange] = useState(false);
-  const dateRangeId = useId();
   const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
   const focusedQuestion = items.find((item) => item.questionCode === questionCode);
   const { dateOrder, dateFrom, dateThrough, duplicatesOnly, ...otherFilters } = filters;
   const hasDateRange = Boolean(dateFrom || dateThrough);
   const hasFilters = dateOrder !== 'newest' || hasDateRange || duplicatesOnly || Object.values(otherFilters).some(Boolean);
   const colSpan = COLUMNS.length;
-
-  function applyDateRange(event) {
-    event.preventDefault();
-    const { dateFrom: from, dateThrough: through } = event.currentTarget.elements;
-    if (from.value && through.value && new Date(from.value) > new Date(through.value)) {
-      through.setCustomValidity('Choose an end time on or after the start time.');
-      through.reportValidity();
-      return;
-    }
-    onDateRangeChange(from.value, through.value);
-  }
 
   return (
     <section ref={tableRef} aria-labelledby="saved-questions-heading" className={`${cardClass} ${fillHeight ? 'lg:flex lg:min-h-min lg:flex-1 lg:flex-col' : ''}`}>
@@ -139,40 +127,17 @@ export default function SavedQuestionsTable({
             <button type="button" onClick={() => { if (!loading) refresh(); }} aria-disabled={loading} className={`${actionClass} aria-disabled:cursor-default aria-disabled:opacity-50`}>
               <RefreshCw aria-hidden="true" className="size-3.5" /> Refresh
             </button>
-            <div role="group" aria-label="Sort by creation date and time" className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold">Created</span>
-              <button type="button" aria-pressed={dateOrder === 'newest'} className={toggleClass} onClick={() => onFilterChange('dateOrder', 'newest')}>
-                <ArrowDown aria-hidden="true" className="size-3.5" /> Newest first
-              </button>
-              <button type="button" aria-pressed={dateOrder === 'oldest'} className={toggleClass} onClick={() => onFilterChange('dateOrder', 'oldest')}>
-                <ArrowUp aria-hidden="true" className="size-3.5" /> Oldest first
-              </button>
-            </div>
-            <button type="button" aria-expanded={showDateRange} aria-controls={dateRangeId}
-              className={`${actionClass} ${hasDateRange ? 'border-cyan-500 text-cyan-700 dark:border-cyan-500 dark:text-cyan-200' : ''}`}
-              onClick={() => setShowDateRange((visible) => !visible)}>
-              <CalendarRange aria-hidden="true" className="size-3.5" /> Date range
-            </button>
+            <QuestionDateSort dateOrder={dateOrder} dateFrom={dateFrom} dateThrough={dateThrough}
+              onToggleOrder={onToggleDateOrder} onRangeChange={onDateRangeChange} />
           </div>
         </div>
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr]">
+        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <label className="space-y-1">
             <span className="text-xs font-semibold">Search</span>
             <span className="relative block">
               <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
               <input type="search" placeholder="Title, question number, or passage" maxLength={150} value={filters.search} onChange={(event) => onFilterChange('search', event.target.value)} className={`${controlClass} pl-7`} />
             </span>
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs font-semibold">Task</span>
-            <select value={taskScope} onChange={(event) => onTaskChange(event.target.value)} className={controlClass} disabled={busy}>
-              <option value="all">All tasks</option>
-              {getPracticeSkillGroupsForTrack(track).map(({ skill, label, tasks }) => (
-                <optgroup key={skill} label={label}>
-                  {tasks.map(({ slug, title }) => <option key={slug} value={`${skill}/${slug}`}>{title}</option>)}
-                </optgroup>
-              ))}
-            </select>
           </label>
           {FILTERS.map(({ key, label, options }) => (
             <label key={key} className="space-y-1">
@@ -182,22 +147,6 @@ export default function SavedQuestionsTable({
               </select>
             </label>
           ))}
-        </div>
-        <div id={dateRangeId} hidden={!showDateRange}>
-          <form key={`${dateFrom}|${dateThrough}`} onSubmit={applyDateRange} aria-label="Filter by creation date and time"
-            onChange={(event) => event.currentTarget.elements.dateThrough.setCustomValidity('')}
-            className="flex flex-wrap items-end gap-2.5 rounded-lg border border-slate-200 p-3 dark:border-zinc-700">
-            <label className="min-w-0 space-y-1">
-              <span className="text-xs font-semibold">From (local time)</span>
-              <input type="datetime-local" name="dateFrom" defaultValue={dateFrom} className={controlClass} />
-            </label>
-            <label className="min-w-0 space-y-1">
-              <span className="text-xs font-semibold">Through (local time)</span>
-              <input type="datetime-local" name="dateThrough" defaultValue={dateThrough} className={controlClass} />
-            </label>
-            <button type="submit" className={actionClass}>Apply dates</button>
-            <button type="button" disabled={!hasDateRange} className={actionClass} onClick={() => onDateRangeChange('', '')}>Clear dates</button>
-          </form>
         </div>
         {questionCode && (
           <div className="flex flex-wrap items-center gap-3 text-xs">

@@ -313,20 +313,6 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     next.delete('questionCode');
     return next;
   });
-  const changeTaskScope = (scope) => setSearchParams((previous) => {
-    const next = new URLSearchParams(previous);
-    next.delete('questionCode');
-    next.delete('editQuestion');
-    if (scope === 'all') {
-      next.set('questionScope', 'all');
-    } else {
-      const [nextSkill, nextTask] = scope.split('/');
-      next.set('skill', nextSkill);
-      next.set('task', nextTask);
-      next.delete('questionScope');
-    }
-    return next;
-  });
   const mediaBusy = uploadingMedia || generatingVoice;
   const questionActionBusy = saving || deletingItem || mediaBusy;
   const saveTrack = requiredTrack || form.track || track;
@@ -1918,10 +1904,12 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
           tableRef={savedQuestionsRef}
           fillHeight={!editorOpen}
           track={track}
-          taskScope={allTasks ? 'all' : `${skill}/${taskSlug}`}
-          onTaskChange={changeTaskScope}
           filters={filters}
           onFilterChange={(key, value) => setFilters((previous) => ({ ...previous, [key]: value }))}
+          onToggleDateOrder={() => setFilters((previous) => ({
+            ...previous,
+            dateOrder: previous.dateOrder === 'newest' ? 'oldest' : 'newest',
+          }))}
           onDateRangeChange={(dateFrom, dateThrough) => setFilters((previous) => ({ ...previous, dateFrom, dateThrough }))}
           onClearFilters={() => setFilters(EMPTY_FILTERS)}
           questionCode={questionCodeFilter}

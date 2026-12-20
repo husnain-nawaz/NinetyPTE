@@ -1,4 +1,5 @@
 import { getAuthToken } from '../../frontend/src/utils/auth';
+import { questionDateBounds } from './questionDateBounds';
 
 async function apiRequest(url, options = {}) {
   const token = getAuthToken();
@@ -35,11 +36,9 @@ export function fetchTrackQuestions({
   duplicatesOnly, dateOrder, dateFrom, dateThrough, beforeId, limit = 200, page, pageSize, signal,
 }) {
   const params = new URLSearchParams({ limit });
-  const createdFrom = dateFrom ? new Date(dateFrom).toISOString() : undefined;
-  const createdBefore = dateThrough ? new Date(new Date(dateThrough).getTime() + 60_000).toISOString() : undefined;
   const filters = {
     skill, taskType: taskSlug, questionCode, search, difficulty, status, prediction, duplicatesOnly,
-    dateOrder, createdFrom, createdBefore, beforeId, page, pageSize,
+    dateOrder, ...questionDateBounds(dateFrom, dateThrough), beforeId, page, pageSize,
   };
   for (const [key, value] of Object.entries(filters)) {
     if (value) params.set(key, value);
