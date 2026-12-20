@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   BookOpen,
-  Check,
   ChevronDown,
   ChevronRight,
   Cpu,
@@ -22,8 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
-import { QUESTION_TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
+import QuestionTrackSelect from './QuestionTrackSelect';
 
 const SKILL_ICONS = {
   speaking: Mic,
@@ -100,7 +99,10 @@ export default function SuperAdminSidebar({
     const opener = document.activeElement;
     closeDrawerButton.current?.focus({ preventScroll: true });
     const handleEscape = (event) => {
-      if (event.key === 'Escape') onCloseDrawer();
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const drawer = closeDrawerButton.current?.closest('aside');
+      if (CSS.supports('selector(select:open)') && drawer?.querySelector('select:open')) return;
+      onCloseDrawer();
     };
     document.addEventListener('keydown', handleEscape);
     return () => {
@@ -213,25 +215,7 @@ export default function SuperAdminSidebar({
         {canUse('questions') && renderSectionLabel('Practice Question Bank', compact)}
 
         {canUse('questions') && !compact && (
-          <fieldset className="min-w-0 space-y-1 rounded-xl border border-slate-200 bg-slate-50/80 p-1 dark:border-zinc-800 dark:bg-zinc-900">
-            <legend className="sr-only">Question bank track</legend>
-            {Object.entries(QUESTION_TRACK_LABELS).map(([track, label]) => (
-              <label key={track} className="block cursor-pointer">
-                <input
-                  type="radio"
-                  name={`${drawer ? drawerId : navId}-question-track`}
-                  value={track}
-                  checked={questionTrack === track}
-                  onChange={() => onSelectQuestionTrack(track)}
-                  className="peer sr-only"
-                />
-                <span className="flex min-h-8 items-center justify-between gap-2 rounded-lg border border-transparent px-2.5 text-xs font-bold text-slate-700 transition hover:bg-white peer-checked:border-cyan-200 peer-checked:bg-white peer-checked:text-cyan-800 peer-checked:shadow-xs peer-focus-visible:outline-2 peer-focus-visible:outline-cyan-600 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:peer-checked:border-cyan-500/30 dark:peer-checked:bg-cyan-500/10 dark:peer-checked:text-cyan-300">
-                  {label}
-                  {questionTrack === track && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
-                </span>
-              </label>
-            ))}
-          </fieldset>
+          <QuestionTrackSelect value={questionTrack} onChange={onSelectQuestionTrack} />
         )}
 
         {canUse('questions') && questionGroups.map((group) => {

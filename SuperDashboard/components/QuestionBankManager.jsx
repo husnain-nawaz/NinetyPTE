@@ -67,6 +67,7 @@ import { formatQuestionReference } from '../../backend/shared/questionReference.
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../frontend/src/notifications';
 import FileManagerPicker from '../plugins/file-manager/FileManagerPicker';
+import QuestionTrackSelect from './QuestionTrackSelect';
 import QuestionRecycleBin from './question-bank/QuestionRecycleBin';
 import SavedQuestionsTable from './question-bank/SavedQuestionsTable';
 import useSavedQuestions from './question-bank/useSavedQuestions';
@@ -1042,28 +1043,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {requiredTrack ? (
-            <span className="rounded-xl border border-cyan-500 bg-cyan-500 px-3.5 py-1.5 text-xs font-bold text-white">
-              {TRACK_LABELS[requiredTrack]}
-            </span>
-          ) : Object.keys(TRACK_LABELS).map((t) => (
-            <button
-              key={t}
-              type="button"
-              disabled={mediaBusy || saving || deletingItem}
-              aria-pressed={track === t}
-              onClick={() => onSelectTrack(t)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                track === t
-                  ? 'bg-cyan-500 text-white border-cyan-500'
-                  : darkMode
-                    ? 'border-zinc-700 bg-[#14171c] text-zinc-300 hover:border-cyan-500/50'
-                    : 'border-slate-300 bg-white text-slate-600 hover:border-cyan-400'
-              }`}
-            >
-              {TRACK_LABELS[t]}
-            </button>
-          ))}
+          <QuestionTrackSelect
+            value={requiredTrack || track}
+            onChange={onSelectTrack}
+            disabled={mediaBusy || saving || deletingItem}
+            locked={Boolean(requiredTrack)}
+            className="w-36 shrink-0"
+          />
           {!editorOpen && (
             <button
               type="button"
