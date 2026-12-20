@@ -15,6 +15,7 @@ export default function ConfirmDeleteModal({
   busy = false,
   native = false,
   primary = false,
+  secondaryAction,
   onConfirm,
   onCancel,
 }) {
@@ -99,7 +100,7 @@ export default function ConfirmDeleteModal({
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-end gap-2.5">
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
             disabled={busy}
@@ -112,6 +113,16 @@ export default function ConfirmDeleteModal({
           >
             {cancelLabel}
           </button>
+          {secondaryAction && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={secondaryAction.onClick}
+              className="rounded-xl border border-cyan-700 px-4 py-2 text-xs font-bold text-cyan-800 transition enabled:cursor-pointer enabled:hover:bg-cyan-50 disabled:opacity-50 dark:border-cyan-400 dark:text-cyan-200 dark:enabled:hover:bg-cyan-950"
+            >
+              {secondaryAction.label}
+            </button>
+          )}
           <button
             type="button"
             disabled={busy}

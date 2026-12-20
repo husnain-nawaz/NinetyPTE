@@ -468,11 +468,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     setPendingQuestionAction(action);
   };
 
-  const confirmQuestionAction = async () => {
+  const confirmQuestionAction = async (action = pendingQuestionAction?.onConfirm) => {
     if (!pendingQuestionAction || questionActionBusy || confirmingQuestionAction.current) return;
     confirmingQuestionAction.current = true;
     try {
-      await pendingQuestionAction.onConfirm();
+      await action();
     } finally {
       confirmingQuestionAction.current = false;
       setPendingQuestionAction(null);
@@ -929,13 +929,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     });
   };
 
-  const inheritTableQuestion = async (item) => {
+  const inheritTableQuestion = async (item, draft = false) => {
     setSaving(true);
     setErrorMessage('');
     setStatusMessage('');
     try {
-      await inheritCoreQuestions([item.questionCode]);
-      setStatusMessage(`Linked "${item.title}" to PTE Core.`);
+      await inheritCoreQuestions([item.questionCode], { draft });
+      setStatusMessage(draft ? `Linked "${item.title}" as a Core draft.` : `Linked "${item.title}" to PTE Core.`);
       savedQuestions.refresh();
       onDataChanged?.();
     } catch (error) {
@@ -947,19 +947,20 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
 
   const requestCoreLink = (item) => requestQuestionAction({
     title: 'Link question to PTE Core?',
-    message: 'Make the existing Academic question available in PTE Core practice?',
+    message: 'A Core draft appears in the Question Bank. A practice link also makes the question available to students.',
     itemLabel: item.title,
-    confirmLabel: 'Yes, Link to PTE Core',
+    confirmLabel: 'Link to Practice',
     busyLabel: 'Linking…',
     confirmIcon: Link2,
     onConfirm: () => inheritTableQuestion(item),
+    onDraft: () => inheritTableQuestion(item, true),
   });
 
   const requestCoreUnlink = (item) => {
     if (!canDelete) return;
     requestQuestionAction({
       title: 'Unlink from PTE Core?',
-      message: 'This removes the question from PTE Core practice and saves its link in the Recycle Bin.',
+      message: 'This removes the question from PTE Core and saves its link in the Recycle Bin.',
       itemLabel: item.title,
       confirmLabel: 'Yes, Unlink',
       busyLabel: 'Unlinking…',
@@ -1938,8 +1939,12 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         busyLabel={pendingQuestionAction?.busyLabel}
         darkMode={darkMode}
         busy={questionActionBusy}
+        secondaryAction={pendingQuestionAction?.onDraft && {
+          label: 'Link as Draft',
+          onClick: () => confirmQuestionAction(pendingQuestionAction.onDraft),
+        }}
         onCancel={() => { if (!confirmingQuestionAction.current) setPendingQuestionAction(null); }}
-        onConfirm={confirmQuestionAction}
+        onConfirm={() => confirmQuestionAction()}
       />
 
       <ConfirmDeleteModal

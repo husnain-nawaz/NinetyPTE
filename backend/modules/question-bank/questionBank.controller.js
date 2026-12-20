@@ -195,7 +195,7 @@ export const streamTrackQuestionUpdates = asyncHandler(async (req, res) => {
   await streamQuestionBankUpdates(scope, res);
 });
 
-export const inheritCoreQuestions = asyncHandler(async (req, res) => {
+const inheritCoreLinks = (draft) => asyncHandler(async (req, res) => {
   const { questionCodes } = req.body || {};
   if (!Array.isArray(questionCodes) || !questionCodes.length || questionCodes.length > 2000 ||
       questionCodes.some((code) => typeof code !== 'string' || !code.trim() || code.length > 64)) {
@@ -203,11 +203,14 @@ export const inheritCoreQuestions = asyncHandler(async (req, res) => {
   }
   const codes = [...new Map(questionCodes.map((code) => [code.trim().toLowerCase(), code.trim()])).values()];
   await ensureQuestionBankTables();
-  const { changes, ...result } = await inheritAcademicQuestionsInCore(codes);
+  const { changes, ...result } = await inheritAcademicQuestionsInCore(codes, { draft });
   await publishQuestionBankUpdates(changes);
   void refreshQuestionSearch(changes);
   return sendSuccess(res, result, 'Core question inheritance saved');
 });
+
+export const inheritCoreQuestions = inheritCoreLinks(false);
+export const inheritCoreDraftQuestions = inheritCoreLinks(true);
 
 async function persistQuestion(res, track, question) {
   await ensureQuestionBankTables();

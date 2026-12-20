@@ -12,16 +12,16 @@ function removalConflict(message) {
 function questionForRecycle(manager) {
   return manager.createQueryBuilder().select([
     'q.id AS id', 'q.question_code AS questionCode', 'q.skill AS skill', 'q.task_slug AS taskSlug', 'q.is_active AS isActive',
-    'q.core_inherited AS coreInherited', 'q.published_tracks AS publishedTracks',
+    'q.core_inherited AS coreInherited', 'q.published_tracks AS publishedTracks', 'q.core_link_draft AS coreLinkDraft',
   ]).from('questions', 'q');
 }
 
-function trackChange(track, { isActive, skill, taskSlug }) {
-  return isActive ? [{ track, skill, taskSlug }] : [];
+function trackChange(track, { isActive, coreLinkDraft, skill, taskSlug }) {
+  return isActive && !(track === 'core' && Number(coreLinkDraft)) ? [{ track, skill, taskSlug }] : [];
 }
 
 function visibleQuestion(manager, track) {
-  return visibleInTrack(questionForRecycle(manager), track);
+  return visibleInTrack(questionForRecycle(manager), track, { includeCoreDraftLinks: true });
 }
 
 async function findQuestionInTrack(manager, track, ref, lock = false) {
@@ -138,7 +138,7 @@ export async function listQuestionRecycleBin({ track, kind, skill, taskSlug, pag
     const source = await getDataSource(bankKey(sourceTrack));
     const query = source.createQueryBuilder().select([
       'bin.id AS id', 'bin.removed_at AS removedAt', 'q.id AS questionId',
-      'q.title AS title', 'q.skill AS skill', 'q.task_slug AS taskSlug', 'q.is_active AS isActive',
+      'q.title AS title', 'q.skill AS skill', 'q.task_slug AS taskSlug', 'q.is_active AS isActive', 'q.core_link_draft AS coreLinkDraft',
     ]).from(BIN, 'bin').innerJoin('questions', 'q', 'q.id = bin.question_id')
       .where('bin.track = :track AND bin.kind = :kind', { track, kind });
     restrictQuestionTasksToTrack(query, track, { sharedOnly: kind === 'unlinked' });
@@ -155,11 +155,11 @@ export async function listQuestionRecycleBin({ track, kind, skill, taskSlug, pag
   const merge = populated.length > 1;
   const batches = await Promise.all(populated.map(async ({ query, sourceTrack }) => {
     const rows = await query.offset(merge ? 0 : offset).limit(merge ? offset + pageSize : pageSize).getRawMany();
-    return rows.map((row) => ({
+    return rows.map(({ coreLinkDraft, ...row }) => ({
       ...row,
       id: split && sourceTrack === 'core' ? `core-${row.id}` : row.id,
       questionId: Number(row.questionId) + (split && sourceTrack === 'academic' ? CORE_INHERITED_ID_OFFSET : 0),
-      isActive: Boolean(row.isActive),
+      isActive: Boolean(row.isActive) && !(track === 'core' && Number(coreLinkDraft)),
     }));
   }));
   const rows = batches.flat();
@@ -205,12 +205,15 @@ export async function updateRecycledQuestion({ track, kind, entryId, restore }) 
       return { changes: trackChange(track, question) };
     }
 
+    if (track === 'academic' && Number(question.coreLinkDraft)) {
+      throw removalConflict('Permanently unlink this question in the PTE Core Recycle Bin before deleting its Academic source.');
+    }
     if (split && !coreCopy) {
-      await updateQuestion({ core_inherited: 0 });
+      await updateQuestion({ core_inherited: 0, core_link_draft: 0 });
       await removeEntry();
     } else if (sharedQuestionTable && supportsBothQuestionTracks(question.skill, question.taskSlug)
         && (!question.publishedTracks || question.publishedTracks === 'both')) {
-      await updateQuestion({ published_tracks: track === 'core' ? 'academic' : 'core' });
+      await updateQuestion({ published_tracks: track === 'core' ? 'academic' : 'core', core_link_draft: 0 });
       await removeEntry();
     } else {
       if (!sharedQuestionTable && track === 'academic' && question.coreInherited

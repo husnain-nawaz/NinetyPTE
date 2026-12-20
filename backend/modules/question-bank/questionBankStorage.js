@@ -21,10 +21,11 @@ export function restrictQuestionTasksToTrack(query, track, options) {
   });
 }
 
-export function visibleInTrack(query, track) {
+export function visibleInTrack(query, track, { includeCoreDraftLinks = false } = {}) {
   if (sharedQuestionTable) {
     query.andWhere("(q.published_tracks IS NULL OR q.published_tracks IN (:track, 'both'))", { track });
   }
+  if (track === 'core' && !includeCoreDraftLinks) query.andWhere('q.core_link_draft = 0');
   restrictQuestionTasksToTrack(query, track);
   return query.andWhere(`NOT ${questionInRecycleBin(track)}`);
 }

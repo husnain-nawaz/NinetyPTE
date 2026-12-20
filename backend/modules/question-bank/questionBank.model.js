@@ -27,13 +27,13 @@ const questionFields = [
   'prediction_month AS predictionMonth', 'is_active AS isActive', 'created_at AS createdAt',
 ];
 
-async function trackQueries(track, build) {
+async function trackQueries(track, build, options) {
   const sources = track === 'core' && !sharedQuestionTable ? [true, false] : [false];
   return Promise.all(sources.map(async (inherited) => {
     const source = await getDataSource(bankKey(inherited ? 'academic' : track));
     const id = inherited ? `q.id + ${CORE_INHERITED_ID_OFFSET}` : 'q.id';
     const query = build(source.manager, id).addSelect(id, 'id');
-    visibleInTrack(query, track);
+    visibleInTrack(query, track, options);
     if (inherited) query.andWhere('q.core_inherited = 1').andWhere(`NOT ${questionInRecycleBin('academic')}`);
     return query.orderBy('q.id', 'DESC');
   }));
@@ -82,7 +82,7 @@ export async function listQuestionSearchRows({ track, skill, taskSlug }, { quest
 }
 
 function questionQuery(manager, includeTracks, includeId = true) {
-  const query = manager.createQueryBuilder().select(questionFields).from('questions', 'q');
+  const query = manager.createQueryBuilder().select(questionFields).addSelect('q.core_link_draft', 'coreLinkDraft').from('questions', 'q');
   if (includeId) query.addSelect('q.id', 'id');
   if (sharedQuestionTable && includeTracks) query.addSelect('q.published_tracks', 'publishedTracks');
   if (!sharedQuestionTable && includeTracks) query.addSelect('q.core_inherited', 'coreInherited');
@@ -125,10 +125,13 @@ export async function listQuestionsByTrack({
   paging,
 }) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
+  const includeCoreDraftLinks = includeInactive && status !== 'active';
   const queries = await trackQueries(safeTrack, (manager, id) => {
     const query = questionQuery(manager, includeTracks, false);
     if (!includeInactive || status === 'active') query.andWhere('q.is_active = 1');
-    else if (status === 'inactive' || status === 'draft') query.andWhere('q.is_active = 0');
+    else if (status === 'inactive' || status === 'draft') {
+      query.andWhere(safeTrack === 'core' ? '(q.is_active = 0 OR q.core_link_draft = 1)' : 'q.is_active = 0');
+    }
     if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
     if (taskSlug) query.andWhere('q.task_slug = :taskSlug', scalarFields({ taskSlug }));
     if (questionCode) query.andWhere('q.question_code = :questionCode', { questionCode });
@@ -151,16 +154,16 @@ export async function listQuestionsByTrack({
     const cursor = Number(beforeId);
     if (Number.isSafeInteger(cursor) && cursor > 0) query.andWhere(`${id} < :cursor`, { cursor });
     return query;
-  });
+  }, { includeCoreDraftLinks });
   const batchSize = Math.min(Math.max(Math.trunc(Number(limit) || 100), 1), 300);
   const { rows, pagination } = await readTrackRows(queries, batchSize, paging);
 
-  const questions = rows.map(({ publishedTracks, coreInherited, academicRecycled, coreRecycled, ...row }) => {
+  const questions = rows.map(({ publishedTracks, coreInherited, coreLinkDraft, academicRecycled, coreRecycled, ...row }) => {
     const question = {
       ...row,
       track: safeTrack,
       isPrediction: Boolean(row.isPrediction),
-      isActive: Boolean(row.isActive),
+      isActive: Boolean(row.isActive) && !(safeTrack === 'core' && Number(coreLinkDraft)),
       modelAnswer: parseJsonColumn(row.modelAnswer, null),
       promptDocument: parseJsonColumn(row.promptDocument, null),
     };
@@ -170,9 +173,10 @@ export async function listQuestionsByTrack({
       question.tracks = (VALID_TRACKS.has(publishedTracks) ? [publishedTracks] : [...VALID_TRACKS])
         .filter((target) => !Number(target === 'core' ? coreRecycled : academicRecycled));
     }
-    if (coreInherited && !Number(coreRecycled)) {
+    if ((coreInherited || Number(coreLinkDraft)) && !Number(coreRecycled)) {
       question.inheritedByCore = true;
-      question.tracks = ['academic', 'core'];
+      if (!sharedQuestionTable) question.tracks = ['academic', 'core'];
+      if (Number(coreLinkDraft)) question.coreLinkDraft = true;
     }
     if (Number(coreRecycled)) question.coreInRecycleBin = true;
     return question;
@@ -217,7 +221,7 @@ export async function listQuestionAttachments(assets) {
     const query = source.createQueryBuilder()
       .select([
         'q.id AS questionId', 'q.question_code AS questionCode', 'q.skill AS skill', 'q.task_slug AS taskSlug',
-        'q.title AS title', 'q.is_active AS isActive', 'q.media_asset_id AS mediaAssetId',
+        'q.title AS title', 'q.is_active AS isActive', 'q.core_link_draft AS coreLinkDraft', 'q.media_asset_id AS mediaAssetId',
         ...columns.map((column) => `q.${column} AS ${column}`),
       ])
       .from('questions', 'q')
@@ -257,7 +261,8 @@ export async function listQuestionAttachments(assets) {
         for (const target of tracks) {
           const questionId = row.coreInherited && target === 'core' ? Number(row.questionId) + CORE_INHERITED_ID_OFFSET : row.questionId;
           const inRecycleBin = Boolean(Number(target === 'core' ? row.coreRecycled : row.academicRecycled));
-          question.tracks.push({ id: target, questionId, isActive: Boolean(row.isActive) && !inRecycleBin, inRecycleBin });
+          const isActive = Boolean(row.isActive) && !inRecycleBin && !(target === 'core' && Number(row.coreLinkDraft));
+          question.tracks.push({ id: target, questionId, isActive, inRecycleBin });
         }
       }
     }
@@ -295,7 +300,9 @@ function activeQuestionScopes(track, question) {
   if (!question?.isActive) return [];
   const published = sharedQuestionTable ? question.publishedTracks : track;
   const tracks = !question.coreInherited && VALID_TRACKS.has(published) ? [published] : VALID_TRACKS;
-  return [...tracks].filter((target) => !Number(target === 'core' ? question.coreRecycled : question.academicRecycled))
+  return [...tracks].filter((target) => target === 'core'
+    ? !Number(question.coreRecycled) && !Number(question.coreLinkDraft)
+    : !Number(question.academicRecycled))
     .map((target) => ({ track: target, skill: question.skill, taskSlug: question.taskSlug }));
 }
 
@@ -303,7 +310,7 @@ function inheritanceConflict(message) {
   return Object.assign(new Error(message), { statusCode: 409 });
 }
 
-export async function inheritAcademicQuestionsInCore(questionCodes) {
+export async function inheritAcademicQuestionsInCore(questionCodes, { draft = false } = {}) {
   const academic = await getDataSource('qAcad');
   return academic.transaction(async (manager) => {
     const query = manager.createQueryBuilder().select([
@@ -335,14 +342,15 @@ export async function inheritAcademicQuestionsInCore(questionCodes) {
       sharedQuestionTable ? publishedTracks === 'academic' : !coreInherited
     ));
     if (pending.length) {
+      const membership = sharedQuestionTable ? { published_tracks: 'both' } : { core_inherited: 1 };
       await manager.createQueryBuilder().update('questions')
-        .set(sharedQuestionTable ? { published_tracks: 'both' } : { core_inherited: 1 })
+        .set({ ...membership, core_link_draft: draft ? 1 : 0 })
         .where('id IN (:...ids)', { ids: pending.map(({ id }) => id) }).execute();
     }
     return {
       linked: pending.length,
       alreadyLinked: questions.length - pending.length,
-      changes: pending.map(({ skill, taskSlug }) => ({ track: 'core', skill, taskSlug })),
+      changes: draft ? [] : pending.map(({ skill, taskSlug }) => ({ track: 'core', skill, taskSlug })),
     };
   });
 }
@@ -384,6 +392,9 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   const difficulty = requestedDifficulty === 'difficult' ? 'hard' : requestedDifficulty;
   const byCode = questionQuery(manager, true).where('q.question_code = :questionCode', { questionCode });
   const previous = await byCode.clone().setLock('pessimistic_write').getRawOne();
+  if (safeTrack === 'core' && Number(previous?.coreLinkDraft)) {
+    throw inheritanceConflict('Edit this inherited question in PTE Academic.');
+  }
   if (previous && Number(safeTrack === 'core' ? previous.coreRecycled : previous.academicRecycled)) {
     throw inheritanceConflict('Restore this question from the Recycle Bin before editing it.');
   }
@@ -391,7 +402,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
       && (previous.skill !== item.skill || previous.taskSlug !== item.taskSlug)) {
     throw inheritanceConflict('Resolve the Recycle Bin entry before changing this question’s task.');
   }
-  if (previous?.coreInherited && (previous.skill !== item.skill || previous.taskSlug !== item.taskSlug)) {
+  if ((previous?.coreInherited || Number(previous?.coreLinkDraft)) && (previous.skill !== item.skill || previous.taskSlug !== item.taskSlug)) {
     throw inheritanceConflict('Remove the Core inheritance before changing this Academic question’s task.');
   }
   if (publishToBoth && previous && (previous.skill !== item.skill || previous.taskSlug !== item.taskSlug)) {
@@ -430,7 +441,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   const saved = await byCode.getRawOne();
   if (!saved) return { id: result.raw.insertId, questionCode, track: safeTrack, changes: [] };
 
-  const { publishedTracks, coreInherited, academicRecycled, coreRecycled, ...question } = saved;
+  const { publishedTracks, coreInherited, coreLinkDraft, academicRecycled, coreRecycled, ...question } = saved;
   const changedQuestion = !previous || previous.difficulty !== question.difficulty ||
     previous.title !== question.title || previous.modelAnswer !== question.modelAnswer ||
     previous.isPrediction !== question.isPrediction ||
@@ -442,7 +453,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
     previous.audioUrl !== question.audioUrl || previous.imageUrl !== question.imageUrl || previous.videoUrl !== question.videoUrl;
   const changes = changedQuestion
     ? [...activeQuestionScopes(safeTrack, previous), ...activeQuestionScopes(safeTrack, {
-      ...question, publishedTracks, coreInherited, academicRecycled, coreRecycled,
+      ...question, publishedTracks, coreInherited, coreLinkDraft, academicRecycled, coreRecycled,
     })]
     : [];
   return {
@@ -452,7 +463,8 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
     isActive: Boolean(question.isActive),
     modelAnswer: parseJsonColumn(question.modelAnswer, null),
     promptDocument: parseJsonColumn(question.promptDocument, null),
-    ...(coreInherited && { inheritedByCore: true, tracks: ['academic', 'core'] }),
+    ...((coreInherited || Number(coreLinkDraft)) && { inheritedByCore: true, tracks: ['academic', 'core'] }),
+    ...(Number(coreLinkDraft) && { coreLinkDraft: true }),
     ...(Number(coreRecycled) && { coreInRecycleBin: true }),
     changes,
   };
