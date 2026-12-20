@@ -384,6 +384,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
   const hiwTokens = isHighlightIncorrect ? tokenizeHiwPassage(form.promptText) : [];
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
+  const isSpokenSummary = skill === 'listening' && taskSlug === 'summarize-spoken-text';
   const audioScript = isSituation
     ? form.promptText
     : form.transcriptText ||
@@ -1300,6 +1301,19 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
               className={inputClass}
             />
           </div>}
+
+          {isSpokenSummary && (
+            <div>
+              <label htmlFor="qb-spoken-summary-sample" className={labelClass}>Sample summary (optional)</label>
+              <textarea
+                id="qb-spoken-summary-sample"
+                rows={3}
+                value={form.sampleAnswer}
+                onChange={(event) => setForm((prev) => ({ ...prev, sampleAnswer: event.target.value }))}
+                className={inputClass}
+              />
+            </div>
+          )}
 
           {isWriteEssay && (
             <fieldset className="space-y-3">
