@@ -13,27 +13,27 @@ const MEDIA_INFO = {
 const downloadClass = 'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold transition hover:border-teal-500 hover:text-teal-700 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:text-teal-300';
 const modifiedTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export default function FileDetails({ file: selectedFile, onPreview, onQuestionUsage, onDelete, selection, loadQuestionUsage, showQuestionUsage, compact = false }) {
+export default function FileDetails({ file: selectedFile, onPreview, onQuestionUsage, onDelete, selection, loadFileDetails, showQuestionUsage }) {
   const [copyStatus, setCopyStatus] = useState('');
-  const [attachments, setAttachments] = useState(undefined);
+  const [details, setDetails] = useState(undefined);
   const assetId = selectedFile?.assetId;
   const purpose = selectedFile?.purpose;
-  const loadingUsage = Boolean(loadQuestionUsage && assetId && attachments === undefined);
-  const file = selectedFile && attachments !== undefined ? { ...selectedFile, questionAttachments: attachments } : selectedFile;
+  const loadingUsage = Boolean(loadFileDetails && assetId && details === undefined);
+  const file = selectedFile && details ? { ...selectedFile, ...details } : selectedFile;
 
   useEffect(() => {
-    if (!loadQuestionUsage || !assetId) return;
+    if (!loadFileDetails || !assetId) return;
     const request = new AbortController();
-    loadQuestionUsage({ purpose, assetId, signal: request.signal }).then((data) => {
-      if (!request.signal.aborted) setAttachments(data);
+    loadFileDetails({ purpose, assetId, signal: request.signal }).then((data) => {
+      if (!request.signal.aborted) setDetails(data);
     }).catch(() => {
-      if (!request.signal.aborted) setAttachments(null);
+      if (!request.signal.aborted) setDetails(null);
     });
     return () => request.abort();
-  }, [loadQuestionUsage, assetId, purpose]);
+  }, [loadFileDetails, assetId, purpose]);
 
   const info = file && MEDIA_INFO[file.purpose];
-  const scrollClass = compact ? 'min-h-0 max-h-[42%] shrink-0 overflow-auto overscroll-contain xl:max-h-none' : '';
+  const scrollClass = 'min-h-0 max-h-[42%] shrink-0 overflow-auto overscroll-contain xl:max-h-none';
 
   if (!file) {
     return (
@@ -58,7 +58,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
       type="button"
       disabled={selection.disabled}
       onClick={() => selection.onChoose(file)}
-      className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-700 px-2.5 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60 xl:w-full ${compact ? 'xl:mt-3' : ''}`}
+      className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-700 px-2.5 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60 xl:mt-3 xl:w-full"
     >
       <Check aria-hidden="true" className="size-4" />
       {selection.label}
@@ -74,25 +74,25 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   };
 
   return (
-    <aside aria-label="File details" className={`border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 xl:border-b-0 xl:border-l ${compact ? 'space-y-2.5 p-3' : 'space-y-3 p-4'} ${scrollClass}`}>
+    <aside aria-label="File details" className={`space-y-2.5 border-b border-slate-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900 xl:border-b-0 xl:border-l ${scrollClass}`}>
       <div className="flex min-w-0 items-center gap-3 xl:block">
         <button
           type="button"
           aria-label={`Preview ${file.name}`}
           onClick={() => onPreview(file)}
-          className={`grid shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border border-slate-200 transition hover:border-teal-500 dark:border-zinc-700 xl:w-full ${compact ? 'size-10 xl:h-24' : 'size-14 xl:h-32'} ${look}`}
+          className={`grid size-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border border-slate-200 transition hover:border-teal-500 dark:border-zinc-700 xl:h-24 xl:w-full ${look}`}
         >
           {file.purpose === 'image' ? (
             <img src={file.url} alt="" className="h-full w-full object-contain p-1.5" />
           ) : <Icon aria-hidden="true" className="size-7 xl:size-10" />}
         </button>
-        <div className={`min-w-0 xl:mt-4 ${compact ? 'flex-1' : ''}`}>
-          <h3 title={file.name} className={`text-sm font-bold ${compact ? 'truncate xl:whitespace-normal xl:break-all' : 'break-all'}`}>{file.name}</h3>
+        <div className="min-w-0 flex-1 xl:mt-4">
+          <h3 title={file.name} className="truncate text-sm font-bold xl:break-all xl:whitespace-normal">{file.name}</h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
             {label} · {formatMediaSize(file.size)}
           </p>
         </div>
-        {compact && selectButton}
+        {selectButton}
       </div>
       <dl className="hidden rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50 xl:flex xl:justify-between xl:gap-3">
         <dt className="text-slate-500 dark:text-zinc-400">Uploaded</dt>
@@ -131,7 +131,6 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         </dl>
       )}
       <div className="flex flex-wrap gap-2">
-        {!compact && selectButton}
         <button type="button" onClick={() => onPreview(file)} className={selection ? `${downloadClass} xl:w-full` : 'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 xl:w-full'}>
           <Eye aria-hidden="true" className="size-4" />
           Preview file

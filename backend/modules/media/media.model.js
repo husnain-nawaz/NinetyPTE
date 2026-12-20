@@ -106,11 +106,7 @@ const LIBRARY_SORTS = new Map([
   ['reverseName', [LIBRARY_NAME, 'DESC']],
 ]);
 
-export async function listLibraryMedia(userId, {
-  purpose, search, beforeId, mimeType, days, sort, includeStorage = false, includeGradingMedia = false, page = 1, pageSize = 30,
-  assetId, picker = false, usage = 'all', countsOnly = false, questionReferences,
-}) {
-  const source = await getDataSource('media');
+function listableMedia(source, userId, purpose, includeGradingMedia) {
   const query = libraryQuery(source, userId, purpose);
   if (!includeGradingMedia) {
     query.andWhere('LEFT(media.asset_key, :prefixSize) <> :gradingPrefix', {
@@ -118,10 +114,36 @@ export async function listLibraryMedia(userId, {
       gradingPrefix: GRADING_MEDIA_KEY_PREFIX,
     });
   }
+  return query;
+}
+
+export async function listLibraryStorageAssets(userId, includeGradingMedia) {
+  const source = await getDataSource('media');
+  return listableMedia(source, userId, undefined, includeGradingMedia).select([
+    'media.id AS id', 'media.asset_key AS assetKey', 'media.purpose AS purpose',
+    'media.storage_provider AS storageProvider', 'media.storage_path AS storagePath',
+  ]).getRawMany();
+}
+
+export async function listLibraryMedia(userId, {
+  purpose, search, beforeId, mimeType, days, sort, includeStorage = false, includeGradingMedia = false, page = 1, pageSize = 30,
+  assetId, assetIds, browser = false, usage = 'all', countsOnly = false, summaryOnly = false, questionReferences,
+}) {
+  const source = await getDataSource('media');
+  const query = listableMedia(source, userId, purpose, includeGradingMedia);
+  if (assetIds) query.andWhere(assetIds.length ? 'media.id IN (:...folderAssetIds)' : '0 = 1', { folderAssetIds: assetIds });
+  if (summaryOnly) {
+    const rows = await query.select('media.purpose', 'purpose').addSelect('COUNT(*)', 'count')
+      .addSelect('SUM(media.byte_size)', 'bytes').groupBy('media.purpose').getRawMany();
+    const counts = Object.fromEntries(rows.map(({ purpose: type, count }) => [type, Number(count)]));
+    const total = rows.reduce((sum, row) => sum + Number(row.count), 0);
+    const bytes = rows.reduce((sum, row) => sum + Number(row.bytes), 0);
+    return { summary: { counts, total, bytes } };
+  }
   const formatsQuery = query.clone().select('LOWER(media.mime_type)', 'mimeType')
     .distinct(true).andWhere('media.mime_type IS NOT NULL').orderBy('mimeType', 'ASC');
   if (search) {
-    const condition = picker ? `LOCATE(LOWER(:search), LOWER(${LIBRARY_NAME})) > 0` :
+    const condition = browser ? `LOCATE(LOWER(:search), LOWER(${LIBRARY_NAME})) > 0` :
       "LOCATE(:search, CONCAT_WS(' ', media.original_name, media.asset_key, media.transcript_text)) > 0";
     query.andWhere(condition, scalarFields({ search }));
   }
@@ -138,9 +160,10 @@ export async function listLibraryMedia(userId, {
       conditions.push('media.asset_key IN (:...questionAssetKeys)');
       query.setParameter('questionAssetKeys', assetKeys);
     }
-    if (legacyIds.length) {
-      conditions.push('media.id IN (:...legacyQuestionAssetIds)');
-      query.setParameter('legacyQuestionAssetIds', legacyIds);
+    for (const [index, [type, ids]] of legacyIds.entries()) {
+      if (!ids.length) continue;
+      conditions.push(`(media.purpose = :legacyPurpose${index} AND media.id IN (:...legacyIds${index}))`);
+      query.setParameters({ [`legacyPurpose${index}`]: type, [`legacyIds${index}`]: ids });
     }
     const attachmentPredicate = conditions.length ? `(${conditions.join(' OR ')})` : '0 = 1';
     const counts = await query.clone().select('COUNT(*)', 'allFiles')
@@ -154,16 +177,17 @@ export async function listLibraryMedia(userId, {
 
   const [total, formats] = await Promise.all([
     usageCounts ? usageCounts[usage] : query.getCount(),
-    picker ? [] : formatsQuery.getRawMany(),
+    browser ? [] : formatsQuery.getRawMany(),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const order = picker && sort === 'name' ? [LIBRARY_NAME, 'ASC'] : LIBRARY_SORTS.get(sort);
+  const order = browser && sort === 'name' ? [LIBRARY_NAME, 'ASC'] : LIBRARY_SORTS.get(sort);
   if (order) query.orderBy(...order);
   const items = await query.select([
     'media.id AS id', 'media.asset_key AS assetKey', 'media.purpose AS purpose', 'media.file_url AS fileUrl',
     'media.original_name AS originalName', 'media.mime_type AS mimeType', 'media.byte_size AS byteSize',
-    'media.created_at AS createdAt', 'LEFT(media.transcript_text, 160) AS transcriptPreview',
+    'media.created_at AS createdAt',
+    ...(!browser ? ['LEFT(media.transcript_text, 160) AS transcriptPreview'] : []),
     ...(includeStorage ? ['media.storage_provider AS storageProvider', 'media.storage_path AS storagePath'] : []),
   ]).addOrderBy('media.id', sort === 'oldest' ? 'ASC' : 'DESC')
     .limit(pageSize).offset((currentPage - 1) * pageSize).getRawMany();

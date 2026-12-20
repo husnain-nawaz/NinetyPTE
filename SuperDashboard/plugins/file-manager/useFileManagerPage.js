@@ -3,9 +3,9 @@ import { fetchFileManagerPage, fetchFileManagerUsageCounts } from './fileManager
 
 export const FILE_PAGE_SIZES = [12, 24, 48];
 
-export default function useFileManagerPage(purpose, canReadUsage) {
+export default function useFileManagerPage({ purpose, folder, canReadUsage, refreshVersion }) {
   const [filters, setFilters] = useState({ query: '', sort: 'newest', usage: 'all' });
-  const [page, setPage] = useState(1);
+  const [navigation, setNavigation] = useState(null);
   const [pageSize, setPageSize] = useState(FILE_PAGE_SIZES[0]);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
@@ -13,7 +13,10 @@ export default function useFileManagerPage(purpose, canReadUsage) {
   const search = filters.query.trim().slice(0, 150);
   const [settledSearch, setSettledSearch] = useState(search);
   const { sort, usage } = filters;
-  const usageKey = JSON.stringify([purpose, search, revision]);
+  const scope = JSON.stringify([purpose, folder]);
+  const page = navigation?.scope === scope ? navigation.page : 1;
+  const setPage = (number) => setNavigation({ scope, page: number });
+  const usageKey = JSON.stringify([scope, search, revision, refreshVersion]);
   const collectionKey = JSON.stringify([usageKey, sort, usage, pageSize]);
   const pageKey = JSON.stringify([collectionKey, page]);
   const current = result?.key === pageKey ? result : null;
@@ -27,7 +30,7 @@ export default function useFileManagerPage(purpose, canReadUsage) {
   useEffect(() => {
     if (search !== settledSearch) return;
     const request = new AbortController();
-    fetchFileManagerPage({ purpose, page, pageSize, sort, search, usage, signal: request.signal }).then((data) => {
+    fetchFileManagerPage({ purpose, folder, page, pageSize, sort, search, usage, signal: request.signal }).then((data) => {
       if (request.signal.aborted) return;
       setResult({ key: pageKey, collectionKey, data });
       if (data.usageCounts) setUsageResult({ key: usageKey, counts: data.usageCounts });
@@ -35,17 +38,17 @@ export default function useFileManagerPage(purpose, canReadUsage) {
       if (!request.signal.aborted) setResult({ key: pageKey, error: error.message || 'Could not load media files.' });
     });
     return () => request.abort();
-  }, [purpose, page, pageSize, sort, search, settledSearch, usage, pageKey, usageKey, collectionKey]);
+  }, [purpose, folder, page, pageSize, sort, search, settledSearch, usage, pageKey, usageKey, collectionKey]);
 
   const readyForUsage = canReadUsage && Boolean(current?.data) && usage === 'all';
   useEffect(() => {
     if (!readyForUsage || counts) return;
     const request = new AbortController();
-    fetchFileManagerUsageCounts({ purpose, search, signal: request.signal }).then((data) => {
+    fetchFileManagerUsageCounts({ purpose, folder, search, signal: request.signal }).then((data) => {
       if (!request.signal.aborted) setUsageResult({ key: usageKey, counts: data });
     }).catch(() => {});
     return () => request.abort();
-  }, [counts, purpose, search, readyForUsage, usageKey]);
+  }, [counts, purpose, folder, search, readyForUsage, usageKey]);
 
   return {
     files: current?.data?.items ?? null,
@@ -56,6 +59,8 @@ export default function useFileManagerPage(purpose, canReadUsage) {
     pageSize,
     filters,
     counts,
+    hasLoadedPage: Boolean(result),
+    revision,
     onFilterChange: (change) => {
       setFilters((previous) => ({ ...previous, ...change }));
       setPage(1);

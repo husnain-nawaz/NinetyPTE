@@ -317,19 +317,25 @@ export async function listQuestionMediaReferences(purpose) {
   }));
 
   const assetKeys = new Set();
-  const legacyIds = new Set();
+  const legacyIds = new Map(Object.entries(QUESTION_MEDIA_COLUMNS)
+    .filter(([type]) => !purpose || type === purpose)
+    .map(([type, column]) => [type, { column, ids: new Set() }]));
   for (const rows of references) {
     for (const row of rows) {
       for (const column of columns) {
         const key = libraryAssetKey(row[column]);
         if (key) assetKeys.add(key);
       }
-      // Question attachments use the legacy ID only when this media type has no explicit URL.
       const id = Number(row.mediaAssetId);
-      if (Number.isSafeInteger(id) && id > 0 && !row[QUESTION_MEDIA_COLUMNS[purpose]]?.trim()) legacyIds.add(id);
+      if (Number.isSafeInteger(id) && id > 0) {
+        // A legacy ID applies to a media type only when that type has no explicit URL.
+        for (const { column, ids } of legacyIds.values()) {
+          if (!row[column]?.trim()) ids.add(id);
+        }
+      }
     }
   }
-  return { assetKeys: [...assetKeys], legacyIds: [...legacyIds] };
+  return { assetKeys: [...assetKeys], legacyIds: [...legacyIds].map(([type, { ids }]) => [type, [...ids]]) };
 }
 
 export async function listQuestionAttachments(assets) {

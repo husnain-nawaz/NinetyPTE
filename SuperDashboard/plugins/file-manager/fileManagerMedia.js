@@ -13,7 +13,7 @@ function displayName(asset) {
   return String(asset.originalName || '').replace(/[\\/]/g, '_').trim() || asset.assetKey;
 }
 
-function toFile(asset, id, name, advanced) {
+function toFile(asset, id, name) {
   const date = asset.createdAt ? new Date(asset.createdAt) : null;
   return {
     id,
@@ -25,7 +25,6 @@ function toFile(asset, id, name, advanced) {
     url: asset.fileUrl,
     purpose: asset.purpose,
     mimeType: asset.mimeType,
-    ...(advanced && { storage: asset.storage || { source: 'unverified', status: 'unverified' } }),
     questionAttachments: Array.isArray(asset.questionAttachments) ? asset.questionAttachments : null,
   };
 }
@@ -35,36 +34,34 @@ function managedFile(asset) {
 }
 
 export async function fetchFileManagerPage(options) {
-  const page = await fetchManagedMedia({ view: 'picker', ...options });
+  const page = await fetchManagedMedia({ view: 'browser', ...options });
   return { ...page, items: toUniqueFiles(page.items) };
 }
 
-export async function fetchFileManagerUsageCounts({ signal, purpose, search }) {
-  const result = await fetchManagedMedia({ view: 'picker', purpose, search, countsOnly: true, signal });
+export async function fetchFileManagerUsageCounts({ signal, purpose, folder, search }) {
+  const result = await fetchManagedMedia({ view: 'browser', purpose, folder, search, countsOnly: true, signal });
   return result.usageCounts;
 }
 
-export async function fetchFileQuestionUsage({ purpose, assetId, signal }) {
-  const result = await fetchManagedMedia({ view: 'picker', purpose, assetId, includeQuestionUsage: true, signal });
-  return result.items[0]?.questionAttachments ?? null;
+export async function fetchFileManagerSummary(signal) {
+  const result = await fetchManagedMedia({ view: 'browser', summaryOnly: true, signal });
+  return result.summary;
 }
 
-export async function fetchFileManagerMedia({ signal, purpose, advanced } = {}) {
-  const assets = [];
-  let beforeId;
-  do {
-    const page = await fetchManagedMedia({
-      pageSize: 48, beforeId, includeQuestionUsage: true, includeStorage: advanced, purpose, signal,
-    });
-    assets.push(...page.items);
-    beforeId = page.nextCursor;
-  } while (beforeId);
-
-  // Assign duplicate names oldest first so a new upload keeps existing file IDs stable.
-  return toUniqueFiles(assets.reverse(), advanced).reverse();
+export function fetchFileManagerStorageFolders({ signal, refreshStorage }) {
+  return fetchManagedMedia({ view: 'browser', storageFolders: true, refreshStorage, signal });
 }
 
-function toUniqueFiles(assets, advanced) {
+export async function fetchFileManagerDetails({ purpose, assetId, signal, includeQuestionUsage, includeStorage }) {
+  const result = await fetchManagedMedia({ view: 'browser', purpose, assetId, includeQuestionUsage, includeStorage, signal });
+  const asset = result.items[0];
+  return {
+    questionAttachments: asset?.questionAttachments ?? null,
+    ...(includeStorage && { storage: asset?.storage ?? { source: 'unverified', status: 'unverified' } }),
+  };
+}
+
+function toUniqueFiles(assets) {
   const paths = new Set();
   const nextSuffix = new Map();
   const files = [];
@@ -83,7 +80,7 @@ function toUniqueFiles(assets, advanced) {
     }
     paths.add(id);
     nextSuffix.set(name, suffix);
-    files.push(toFile(asset, id, id.slice(1), advanced));
+    files.push(toFile(asset, id, id.slice(1)));
   }
   return files;
 }

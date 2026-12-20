@@ -4,6 +4,7 @@ import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.
 import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
 import { listQuestionAttachments, listQuestionMediaReferences } from '../question-bank/questionBank.model.js';
 import { isGradingMediaKey } from './managedMediaReference.js';
+import { describeMediaStorageFolders, getMediaStorageIndex, invalidateMediaStorageIndex } from './mediaStorageFolders.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
   deleteOwnedLibraryMedia,
@@ -93,9 +94,12 @@ export const getUserMediaList = asyncHandler(async (req, res) => {
 
 export const getMediaLibrary = asyncHandler(async (req, res) => {
   const purpose = String(req.query.purpose || '');
-  const picker = req.query.view === 'picker';
+  const browser = req.query.view === 'browser' || req.query.view === 'picker';
   const usage = String(req.query.usage || 'all');
   const countsOnly = req.query.countsOnly === 'true';
+  const summaryOnly = req.query.summaryOnly === 'true';
+  const storageFolders = req.query.storageFolders === 'true';
+  const folder = req.query.folder || '';
   const assetId = Number(req.query.assetId || 0);
   const beforeId = Number(req.query.beforeId || 0);
   const page = Number(req.query.page || 1);
@@ -114,8 +118,14 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   if (!['all', 'attached', 'unattached'].includes(usage) || !Number.isSafeInteger(assetId) || assetId < 0 || assetId > 0xffffffff) {
     return sendError(res, 'Invalid file or question usage filter.', 400);
   }
-  if ((usage !== 'all' || countsOnly) && (!picker || !purpose || !canBrowseLibrary)) {
-    return sendError(res, 'Question usage filters require File Manager or Question Bank access and a media type.', 403);
+  if ((usage !== 'all' || countsOnly) && (!browser || !canBrowseLibrary)) {
+    return sendError(res, 'Question usage filters require File Manager or Question Bank access.', 403);
+  }
+  if (typeof folder !== 'string' || folder.length > 600 || (folder && !folder.startsWith('/'))) {
+    return sendError(res, 'Invalid storage folder.', 400);
+  }
+  if ((storageFolders || folder) && (!browser || !hasDashboardPermission(req.user, 'file-manager'))) {
+    return sendError(res, 'Storage folders require File Manager access.', 403);
   }
   if (!Number.isSafeInteger(beforeId) || beforeId < 0) {
     return sendError(res, 'Invalid media page cursor.', 400);
@@ -128,9 +138,16 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   }
   res.setHeader('Cache-Control', 'no-store');
   const includeStorage = req.query.includeStorage === 'true' && hasDashboardPermission(req.user, 'file-manager');
+  const includeGradingMedia = req.user.role === 'superadmin';
   await ensureMediaLibrarySchema();
-  const questionReferences = usage !== 'all' || countsOnly ? await listQuestionMediaReferences(purpose) : undefined;
-  const result = await listLibraryMedia(await getDashboardMediaOwnerId(req.user), {
+  const ownerId = await getDashboardMediaOwnerId(req.user);
+  const index = storageFolders || (folder && folder !== '/')
+    ? await getMediaStorageIndex(ownerId, includeGradingMedia, storageFolders && req.query.refreshStorage === 'true')
+    : null;
+  if (storageFolders) return sendSuccess(res, describeMediaStorageFolders(index), 'Loaded media storage folders');
+  const assetIds = index?.folders.get(folder)?.assetIds;
+  const questionReferences = !summaryOnly && (usage !== 'all' || countsOnly) ? await listQuestionMediaReferences(purpose) : undefined;
+  const result = await listLibraryMedia(ownerId, {
     purpose,
     beforeId,
     page,
@@ -138,12 +155,13 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     days,
     mimeType,
     includeStorage,
-    includeGradingMedia: req.user.role === 'superadmin',
+    includeGradingMedia,
     sort: String(req.query.sort || ''),
     search: String(req.query.search || '').trim().slice(0, 150),
-    assetId, picker, usage, countsOnly, questionReferences,
+    assetId, assetIds, browser, usage, countsOnly, summaryOnly, questionReferences,
   });
   if (countsOnly) return sendSuccess(res, result, 'Loaded question usage counts');
+  if (summaryOnly) return sendSuccess(res, result, 'Loaded media library summary');
   if (includeStorage) result.items = await inspectManagedMediaStorage(result.items);
   if (req.query.includeQuestionUsage === 'true' && canBrowseLibrary) {
     const usage = await listQuestionAttachments(result.items).catch(() => null);
@@ -161,10 +179,11 @@ export const deleteMediaLibraryFile = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid media file ID.', 400);
   }
 
+  const ownerId = await getDashboardMediaOwnerId(req.user);
   const staged = [];
   let result;
   try {
-    result = await deleteOwnedLibraryMedia(await getDashboardMediaOwnerId(req.user), id, async (asset) => {
+    result = await deleteOwnedLibraryMedia(ownerId, id, async (asset) => {
       if (isGradingMediaKey(asset.assetKey) && req.user.role !== 'superadmin') {
         throw Object.assign(new Error('Super Admin access is required to delete grading media.'), { statusCode: 403 });
       }
@@ -187,6 +206,7 @@ export const deleteMediaLibraryFile = asyncHandler(async (req, res) => {
     return sendError(res, 'Detach the file from its questions before deleting it.', 409, result);
   }
 
+  invalidateMediaStorageIndex(ownerId);
   for (const { backup } of staged) {
     await fs.promises.unlink(backup).catch((error) => {
       if (error.code !== 'ENOENT') console.error(`Could not purge deleted media file ${id}:`, error.message);
@@ -227,7 +247,9 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
   if (!req.body?.dataBase64) {
     return sendError(res, 'dataBase64 is required to upload media.', 400);
   }
-  const saved = await saveMediaFileToSsdStorage(await getDashboardMediaOwnerId(req.user), req.body);
+  const ownerId = await getDashboardMediaOwnerId(req.user);
+  const saved = await saveMediaFileToSsdStorage(ownerId, req.body);
+  invalidateMediaStorageIndex(ownerId);
   return sendSuccess(res, saved, saved.reused ? 'Reused existing library file' : 'Saved media to library', saved.reused ? 200 : 201);
 });
 
