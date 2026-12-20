@@ -137,7 +137,10 @@ function updateReorderAnswer(form, value) {
   };
 }
 
-const EMPTY_FILTERS = { search: '', difficulty: '', status: '', prediction: '', duplicatesOnly: false };
+const EMPTY_FILTERS = {
+  search: '', difficulty: '', status: '', prediction: '', duplicatesOnly: false,
+  dateOrder: 'newest', dateFrom: '', dateThrough: '',
+};
 
 function createEmptyFormState() {
   return {
@@ -1919,6 +1922,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
           onTaskChange={changeTaskScope}
           filters={filters}
           onFilterChange={(key, value) => setFilters((previous) => ({ ...previous, [key]: value }))}
+          onDateRangeChange={(dateFrom, dateThrough) => setFilters((previous) => ({ ...previous, dateFrom, dateThrough }))}
           onClearFilters={() => setFilters(EMPTY_FILTERS)}
           questionCode={questionCodeFilter}
           onClearQuestionCode={clearQuestionCode}

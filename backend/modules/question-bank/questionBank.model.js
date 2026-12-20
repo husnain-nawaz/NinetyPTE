@@ -94,8 +94,32 @@ async function getDuplicateQuestionCounts(track, scope) {
   return counts;
 }
 
-async function readTrackRows(queries, limit, paging) {
+const createdTimestampSql = 'UNIX_TIMESTAMP(q.created_at)';
+
+async function readMergedDatePage(queries, offset, pageSize, direction) {
+  const keys = await Promise.all(queries.map((query) => query.clone()
+    .select('q.id', 'sourceId').addSelect(createdTimestampSql, 'timestamp')
+    .limit(offset + pageSize).getRawMany()));
+  const order = direction === 'ASC' ? 1 : -1;
+  const page = keys.flatMap((rows, source) => rows.map(({ sourceId, timestamp }) => ({
+    source, sourceId: Number(sourceId), timestamp: Number(timestamp),
+    id: Number(sourceId) + (source === 0 ? CORE_INHERITED_ID_OFFSET : 0),
+  }))).sort((left, right) => order * (left.timestamp - right.timestamp || left.id - right.id))
+    .slice(offset, offset + pageSize);
+
+  const blocks = await Promise.all(queries.map((query, source) => {
+    const ids = page.filter((key) => key.source === source).map(({ sourceId }) => sourceId);
+    if (!ids.length) return [];
+    return query.clone().andWhere('q.id IN (:...datePageIds)', { datePageIds: ids }).getRawMany();
+  }));
+  const rows = new Map(blocks.flat().map((row) => [Number(row.id), row]));
+  return page.map(({ id }) => rows.get(id)).filter(Boolean);
+}
+
+async function readTrackRows(queries, limit, paging, dateDirection) {
+  const mergeByDate = dateDirection && queries.length > 1;
   if (!paging) {
+    if (mergeByDate) return { rows: await readMergedDatePage(queries, 0, limit, dateDirection) };
     const blocks = await Promise.all(queries.map((query) => query.limit(limit).getRawMany()));
     return { rows: blocks.flat().slice(0, limit) };
   }
@@ -106,7 +130,11 @@ async function readTrackRows(queries, limit, paging) {
   const total = counts.reduce((sum, count) => sum + count, 0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(paging.page, totalPages);
+  const pagination = { page, pageSize, total, totalPages };
   let offset = (page - 1) * pageSize;
+  if (mergeByDate) {
+    return { rows: total ? await readMergedDatePage(queries, offset, pageSize, dateDirection) : [], pagination };
+  }
   const rows = [];
   for (const [index, query] of queries.entries()) {
     const count = counts[index];
@@ -118,7 +146,7 @@ async function readTrackRows(queries, limit, paging) {
     offset = 0;
     if (rows.length === pageSize) break;
   }
-  return { rows, pagination: { page, pageSize, total, totalPages } };
+  return { rows, pagination };
 }
 
 export async function listQuestionSearchRows({ track, skill, taskSlug }, { questionIds, beforeId, limit = 250 } = {}) {
@@ -176,17 +204,22 @@ export async function listQuestionsByTrack({
   status,
   prediction,
   duplicatesOnly = false,
+  dateOrder,
+  createdFrom,
+  createdBefore,
   limit = 100,
   beforeId,
   paging,
 }) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   const includeCoreDraftLinks = includeInactive && status !== 'active';
+  const dateDirection = dateOrder === 'oldest' ? 'ASC' : dateOrder === 'newest' ? 'DESC' : undefined;
   const duplicateCounts = includeTracks && duplicatesOnly
     ? await getDuplicateQuestionCounts(safeTrack, { skill, taskSlug }) : null;
   const duplicateIds = duplicateCounts ? [...duplicateCounts.keys()] : null;
   const queries = await trackQueries(safeTrack, (manager, id) => {
     const query = applyTaskScope(questionQuery(manager, includeTracks, false), { skill, taskSlug });
+    if (includeTracks) query.addSelect(createdTimestampSql, 'createdTimestamp');
     if (!includeInactive || status === 'active') query.andWhere('q.is_active = 1');
     else if (status === 'inactive' || status === 'draft') {
       query.andWhere(safeTrack === 'core' ? '(q.is_active = 0 OR q.core_link_draft = 1)' : 'q.is_active = 0');
@@ -212,16 +245,22 @@ export async function listQuestionsByTrack({
     if (difficulty) query.andWhere('q.difficulty = :difficulty', { difficulty });
     if (predictionOnly || prediction === 'prediction') query.andWhere('q.is_prediction = 1');
     else if (prediction === 'standard') query.andWhere('q.is_prediction = 0');
+    if (createdFrom !== undefined) query.andWhere(`${createdTimestampSql} >= :createdFrom`, { createdFrom });
+    if (createdBefore !== undefined) query.andWhere(`${createdTimestampSql} < :createdBefore`, { createdBefore });
     const cursor = Number(beforeId);
     if (Number.isSafeInteger(cursor) && cursor > 0) query.andWhere(`${id} < :cursor`, { cursor });
     return query;
   }, { includeCoreDraftLinks });
+  if (dateDirection) {
+    for (const query of queries) query.orderBy(createdTimestampSql, dateDirection).addOrderBy('q.id', dateDirection);
+  }
   const batchSize = Math.min(Math.max(Math.trunc(Number(limit) || 100), 1), 300);
-  const { rows, pagination } = await readTrackRows(queries, batchSize, paging);
+  const { rows, pagination } = await readTrackRows(queries, batchSize, paging, dateDirection);
 
-  const questions = rows.map(({ publishedTracks, coreInherited, coreLinkDraft, academicRecycled, coreRecycled, ...row }) => {
+  const questions = rows.map(({ publishedTracks, coreInherited, coreLinkDraft, academicRecycled, coreRecycled, createdTimestamp, ...row }) => {
     const question = {
       ...row,
+      ...(createdTimestamp != null && { createdAt: new Date(Number(createdTimestamp) * 1000).toISOString() }),
       track: safeTrack,
       isPrediction: Boolean(row.isPrediction),
       isActive: Boolean(row.isActive) && !(safeTrack === 'core' && Number(coreLinkDraft)),

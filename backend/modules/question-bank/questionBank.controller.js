@@ -117,6 +117,14 @@ export const generateQuestionAgentAudio = asyncHandler(async (req, res) => {
   );
 });
 
+function parseDateBound(value) {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return NaN;
+  const date = new Date(value);
+  const canonical = value.includes('.') ? value : value.replace(/Z$/, '.000Z');
+  return Number.isFinite(date.getTime()) && date.toISOString() === canonical ? date.getTime() / 1000 : NaN;
+}
+
 const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   const { track } = req.params;
@@ -127,15 +135,22 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
   if (questionCode !== undefined && (typeof questionCode !== 'string' || !questionCode.trim() || questionCode.length > 64)) {
     return sendError(res, 'Enter a valid question code.', 400);
   }
-  const { search, difficulty, status, prediction, duplicatesOnly } = includeTracks ? req.query : {};
+  const filters = includeTracks ? req.query : {};
+  const { search, difficulty, status, prediction, duplicatesOnly, dateOrder } = filters;
   if (
     (search !== undefined && typeof search !== 'string') ||
     (difficulty !== undefined && !['easy', 'medium', 'hard'].includes(difficulty)) ||
     (status !== undefined && !['active', 'inactive', 'draft'].includes(status)) ||
     (prediction !== undefined && !['prediction', 'standard'].includes(prediction)) ||
-    (duplicatesOnly !== undefined && !['true', 'false'].includes(duplicatesOnly))
+    (duplicatesOnly !== undefined && !['true', 'false'].includes(duplicatesOnly)) ||
+    (dateOrder !== undefined && !['newest', 'oldest'].includes(dateOrder))
   ) {
     return sendError(res, 'Choose valid question filters.', 400);
+  }
+  const createdFrom = parseDateBound(filters.createdFrom);
+  const createdBefore = parseDateBound(filters.createdBefore);
+  if (Number.isNaN(createdFrom) || Number.isNaN(createdBefore) || createdFrom >= createdBefore) {
+    return sendError(res, 'Choose a valid creation date range.', 400);
   }
   let paging;
   const { page, pageSize } = includeTracks ? req.query : {};
@@ -168,6 +183,9 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
     status,
     prediction,
     duplicatesOnly: duplicatesOnly === 'true',
+    dateOrder,
+    createdFrom,
+    createdBefore,
     limit: req.query.limit,
     beforeId: req.query.beforeId,
     paging,

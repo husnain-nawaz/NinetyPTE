@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Copy, Edit3, FileText, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarRange, Copy, Edit3, FileText, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { findPracticeTaskMeta, getPracticeSkillGroupsForTrack, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
@@ -16,11 +16,13 @@ const FILTERS = [
 const cardClass = 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-[#14171c]';
 const controlClass = 'block w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-cyan-500 dark:border-zinc-700 dark:bg-[#0d0f12]';
 const actionClass = 'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700';
+const toggleClass = `${actionClass} aria-pressed:border-cyan-500 aria-pressed:bg-cyan-50 aria-pressed:text-cyan-800 dark:aria-pressed:bg-cyan-950/50 dark:aria-pressed:text-cyan-200`;
 const columnClass = 'px-3 py-3 align-top sm:px-4';
 const detailColumnClass = `${columnClass} hidden @4xl:table-cell`;
 const actionColumnClass = 'w-28 px-2 py-3 align-top @xl:w-[17rem] @xl:px-3';
 const loadingCellClass = 'h-16 px-3 sm:px-4 nth-2:hidden nth-3:hidden nth-4:hidden nth-5:hidden nth-6:hidden @4xl:nth-2:table-cell @4xl:nth-3:table-cell @4xl:nth-4:table-cell @4xl:nth-5:table-cell @4xl:nth-6:table-cell';
 const badgeClass = 'inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold';
+const createdDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const QUESTION_ROW_PLACEHOLDERS = ['h-5 w-4/5', 'h-4 w-4/5', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-5 w-3/4 rounded-md', 'h-4 w-2/3', 'h-6 w-4/5'];
 const COLUMNS = [
   ['Question', columnClass], ['Task', `${detailColumnClass} w-[16%]`], ['Tracks', `${detailColumnClass} w-[12%]`],
@@ -94,15 +96,29 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
 }
 
 export default function SavedQuestionsTable({
-  tableRef, fillHeight, track, taskScope, onTaskChange, filters, onFilterChange, onClearFilters,
+  tableRef, fillHeight, track, taskScope, onTaskChange, filters, onFilterChange, onDateRangeChange, onClearFilters,
   questionCode, onClearQuestionCode, page, busy, onEdit, onInherit, onUnlink, onDelete, onOpenRecycleBin, voiceAgents,
 }) {
   const [selectedQuestion, setSelectedQuestion] = useState(null);
+  const [showDateRange, setShowDateRange] = useState(false);
+  const dateRangeId = useId();
   const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
   const focusedQuestion = items.find((item) => item.questionCode === questionCode);
-  const duplicatesOnly = filters.duplicatesOnly;
-  const hasFilters = Object.values(filters).some(Boolean);
+  const { dateOrder, dateFrom, dateThrough, duplicatesOnly, ...otherFilters } = filters;
+  const hasDateRange = Boolean(dateFrom || dateThrough);
+  const hasFilters = dateOrder !== 'newest' || hasDateRange || duplicatesOnly || Object.values(otherFilters).some(Boolean);
   const colSpan = COLUMNS.length;
+
+  function applyDateRange(event) {
+    event.preventDefault();
+    const { dateFrom: from, dateThrough: through } = event.currentTarget.elements;
+    if (from.value && through.value && new Date(from.value) > new Date(through.value)) {
+      through.setCustomValidity('Choose an end time on or after the start time.');
+      through.reportValidity();
+      return;
+    }
+    onDateRangeChange(from.value, through.value);
+  }
 
   return (
     <section ref={tableRef} aria-labelledby="saved-questions-heading" className={`${cardClass} ${fillHeight ? 'lg:flex lg:min-h-min lg:flex-1 lg:flex-col' : ''}`}>
@@ -110,7 +126,7 @@ export default function SavedQuestionsTable({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" aria-pressed={duplicatesOnly} className={`${actionClass} aria-pressed:border-cyan-500 aria-pressed:bg-cyan-50 aria-pressed:text-cyan-800 dark:aria-pressed:bg-cyan-950/50 dark:aria-pressed:text-cyan-200`} onClick={() => {
+            <button type="button" aria-pressed={duplicatesOnly} className={toggleClass} onClick={() => {
               if (questionCode && !duplicatesOnly) onClearQuestionCode();
               onFilterChange('duplicatesOnly', !duplicatesOnly);
             }}>
@@ -153,6 +169,38 @@ export default function SavedQuestionsTable({
             </label>
           ))}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Sort by creation date and time" className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold">Created</span>
+            <button type="button" aria-pressed={dateOrder === 'newest'} className={toggleClass} onClick={() => onFilterChange('dateOrder', 'newest')}>
+              <ArrowDown aria-hidden="true" className="size-3.5" /> Newest first
+            </button>
+            <button type="button" aria-pressed={dateOrder === 'oldest'} className={toggleClass} onClick={() => onFilterChange('dateOrder', 'oldest')}>
+              <ArrowUp aria-hidden="true" className="size-3.5" /> Oldest first
+            </button>
+          </div>
+          <button type="button" aria-expanded={showDateRange} aria-controls={dateRangeId}
+            className={`${actionClass} ${hasDateRange ? 'border-cyan-500 text-cyan-700 dark:border-cyan-500 dark:text-cyan-200' : ''}`}
+            onClick={() => setShowDateRange((visible) => !visible)}>
+            <CalendarRange aria-hidden="true" className="size-3.5" /> Date range
+          </button>
+        </div>
+        <div id={dateRangeId} hidden={!showDateRange}>
+          <form key={`${dateFrom}|${dateThrough}`} onSubmit={applyDateRange} aria-label="Filter by creation date and time"
+            onChange={(event) => event.currentTarget.elements.dateThrough.setCustomValidity('')}
+            className="flex flex-wrap items-end gap-2.5 rounded-lg border border-slate-200 p-3 dark:border-zinc-700">
+            <label className="min-w-0 space-y-1">
+              <span className="text-xs font-semibold">From (local time)</span>
+              <input type="datetime-local" name="dateFrom" defaultValue={dateFrom} className={controlClass} />
+            </label>
+            <label className="min-w-0 space-y-1">
+              <span className="text-xs font-semibold">Through (local time)</span>
+              <input type="datetime-local" name="dateThrough" defaultValue={dateThrough} className={controlClass} />
+            </label>
+            <button type="submit" className={actionClass}>Apply dates</button>
+            <button type="button" disabled={!hasDateRange} className={actionClass} onClick={() => onDateRangeChange('', '')}>Clear dates</button>
+          </form>
+        </div>
         {questionCode && (
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-teal-50 px-2.5 py-1 text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
@@ -181,6 +229,7 @@ export default function SavedQuestionsTable({
               const task = findPracticeTaskMeta(item.skill, item.taskSlug);
               const tracks = item.tracks || [item.track || track];
               const title = item.title || 'Untitled draft';
+              const createdAt = item.createdAt && new Date(item.createdAt);
               const inherited = track === 'core' && item.inheritedByCore;
               const shareable = supportsBothQuestionTracks(item.skill, item.taskSlug);
               const linked = shareable && tracks.includes('academic') && tracks.includes('core');
@@ -207,6 +256,11 @@ export default function SavedQuestionsTable({
                   <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
                     <div className="font-bold [overflow-wrap:anywhere]">{title}</div>
                     <div className="mt-0.5 font-mono text-[10px] text-cyan-700 dark:text-cyan-300">{formatQuestionReference(item)}</div>
+                    {createdAt && Number.isFinite(createdAt.getTime()) && (
+                      <div className="mt-0.5 text-[11px] text-slate-600 dark:text-zinc-400">
+                        <time dateTime={createdAt.toISOString()}>{createdDateFormat.format(createdAt)}</time>
+                      </div>
+                    )}
                     {item.duplicateCount > 1 && (
                       <span className={`${badgeClass} mt-1 bg-cyan-50 text-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-200`}>{item.duplicateCount} matching questions</span>
                     )}

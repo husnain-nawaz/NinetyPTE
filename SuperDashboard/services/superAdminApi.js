@@ -32,10 +32,15 @@ export function fetchQuestionSummary({ signal } = {}) {
 
 export function fetchTrackQuestions({
   track = 'academic', skill, taskSlug, questionCode, search, difficulty, status, prediction,
-  duplicatesOnly, beforeId, limit = 200, page, pageSize, signal,
+  duplicatesOnly, dateOrder, dateFrom, dateThrough, beforeId, limit = 200, page, pageSize, signal,
 }) {
   const params = new URLSearchParams({ limit });
-  const filters = { skill, taskType: taskSlug, questionCode, search, difficulty, status, prediction, duplicatesOnly, beforeId, page, pageSize };
+  const createdFrom = dateFrom ? new Date(dateFrom).toISOString() : undefined;
+  const createdBefore = dateThrough ? new Date(new Date(dateThrough).getTime() + 60_000).toISOString() : undefined;
+  const filters = {
+    skill, taskType: taskSlug, questionCode, search, difficulty, status, prediction, duplicatesOnly,
+    dateOrder, createdFrom, createdBefore, beforeId, page, pageSize,
+  };
   for (const [key, value] of Object.entries(filters)) {
     if (value) params.set(key, value);
   }
