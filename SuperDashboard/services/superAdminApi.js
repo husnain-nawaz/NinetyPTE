@@ -48,8 +48,8 @@ export function saveTrackQuestion(track, payload) {
   });
 }
 
-export function inheritCoreQuestions(questionCodes, { draft = false } = {}) {
-  return apiRequest(draft ? '/api/questions/core/inherit-draft' : '/api/questions/core/inherit', {
+export function inheritCoreQuestions(questionCodes) {
+  return apiRequest('/api/questions/core/inherit', {
     method: 'POST',
     body: JSON.stringify({ questionCodes }),
   });

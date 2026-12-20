@@ -469,11 +469,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     setPendingQuestionAction(action);
   };
 
-  const confirmQuestionAction = async (action = pendingQuestionAction?.onConfirm) => {
+  const confirmQuestionAction = async () => {
     if (!pendingQuestionAction || questionActionBusy || confirmingQuestionAction.current) return;
     confirmingQuestionAction.current = true;
     try {
-      await action();
+      await pendingQuestionAction.onConfirm();
     } finally {
       confirmingQuestionAction.current = false;
       setPendingQuestionAction(null);
@@ -934,13 +934,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     });
   };
 
-  const inheritTableQuestion = async (item, draft = false) => {
+  const inheritTableQuestion = async (item) => {
     setSaving(true);
     setErrorMessage('');
     setStatusMessage('');
     try {
-      await inheritCoreQuestions([item.questionCode], { draft });
-      setStatusMessage(draft ? `Linked "${item.title}" as a Core draft.` : `Linked "${item.title}" to PTE Core.`);
+      await inheritCoreQuestions([item.questionCode]);
+      setStatusMessage(`Linked "${item.title}" to PTE Core.`);
       savedQuestions.refresh();
       onDataChanged?.();
     } catch (error) {
@@ -952,13 +952,12 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
 
   const requestCoreLink = (item) => requestQuestionAction({
     title: 'Link question to PTE Core?',
-    message: 'A Core draft appears in the Question Bank. A practice link also makes the question available to students.',
+    message: 'Make the existing Academic question available in PTE Core practice?',
     itemLabel: item.title,
-    confirmLabel: 'Link to Practice',
+    confirmLabel: 'Yes, Link to PTE Core',
     busyLabel: 'Linking…',
     confirmIcon: Link2,
     onConfirm: () => inheritTableQuestion(item),
-    onDraft: () => inheritTableQuestion(item, true),
   });
 
   const requestCoreUnlink = (item) => {
@@ -1945,12 +1944,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         busyLabel={pendingQuestionAction?.busyLabel}
         darkMode={darkMode}
         busy={questionActionBusy}
-        secondaryAction={pendingQuestionAction?.onDraft && {
-          label: 'Link as Draft',
-          onClick: () => confirmQuestionAction(pendingQuestionAction.onDraft),
-        }}
         onCancel={() => { if (!confirmingQuestionAction.current) setPendingQuestionAction(null); }}
-        onConfirm={() => confirmQuestionAction()}
+        onConfirm={confirmQuestionAction}
       />
 
       <ConfirmDeleteModal

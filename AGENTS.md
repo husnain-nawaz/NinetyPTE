@@ -12,4 +12,6 @@ Before adding a Core question, check for an Academic equivalent. Verify that the
 
 Require confirmation in a modal before Question Bank actions that change saved questions, practice availability, or stored media. This includes linking, unlinking, saving, publishing, unpublishing, deleting, restoring, permanent removal, uploading, and generating audio.
 
+For one-off imports, reuse the existing Question Bank workflow and verify the saved results. Keep temporary import tools out of the dashboard interface.
+
 Keep Link and Delete visible as restricted actions for linked questions on both tracks. Use the confirmed Core unlink action before deleting a question that appears in both tracks.

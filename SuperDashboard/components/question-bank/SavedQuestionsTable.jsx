@@ -184,7 +184,7 @@ export default function SavedQuestionsTable({
               const difficulty = item.difficulty === 'hard' ? 'Difficult' : item.difficulty;
               const trackBadges = (
                 <>
-                  {tracks.map((id) => <span key={id} className={`${badgeClass} bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200`}>{id === 'core' && item.coreLinkDraft ? 'PTE Core (Draft)' : QUESTION_TRACK_LABELS[id]}</span>)}
+                  {tracks.map((id) => <span key={id} className={`${badgeClass} bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200`}>{QUESTION_TRACK_LABELS[id]}</span>)}
                   {item.coreInRecycleBin && <span className={`${badgeClass} bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300`}>In Core Recycle Bin</span>}
                 </>
               );
