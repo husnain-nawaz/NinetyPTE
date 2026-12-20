@@ -196,7 +196,7 @@ export default function AudioWaveformPlayer({
   const effectiveTotalDuration = Math.min(limit, sourceDuration);
   const preparingClip = (submittedRecording && !decodedAudio) || checkSavedRecording && !decodedAudio && !(audioDuration > 0 && audioDuration <= limit);
 
-  const displayPosition = useCallback((seconds, rate = 0) => {
+  const displayPosition = useCallback((seconds, rate = 0, buffering = false) => {
     seconds = Math.min(seconds, effectiveTotalDuration);
     const wholeSeconds = Math.floor(seconds);
     if (wholeSeconds !== Math.floor(positionRef.current)) setCurrentTime(wholeSeconds);
@@ -207,15 +207,16 @@ export default function AudioWaveformPlayer({
       seek.value = String(seconds);
       seek.style.setProperty('--volume', `${fraction * 100}%`);
     }
-    progressRef.current?.(fraction, Math.max(0.05, effectiveTotalDuration), rate);
+    progressRef.current?.(fraction, Math.max(0.05, effectiveTotalDuration), rate, buffering);
   }, [effectiveTotalDuration]);
 
-  const syncPlayhead = useCallback(audio => {
+  const syncPlayhead = useCallback((audio, waiting = false) => {
     if (scrubRef.current) return;
-    const moving = !audio.paused && !audio.seeking && audio.readyState >= 2;
+    const playing = !audio.paused && !audio.ended && !audio.seeking;
+    const moving = playing && !waiting && audio.readyState >= 3;
     const rate = audio.playbackRate || 1;
     let seconds = audio.currentTime;
-    if (smoothReviewProgress && moving && audio.readyState >= 3) {
+    if (smoothReviewProgress && moving) {
       // Some saved media report the same timestamp for several display frames.
       // Advance the display between readings without seeking the audio element.
       const now = performance.now();
@@ -230,7 +231,7 @@ export default function AudioWaveformPlayer({
     } else {
       reviewClock.current = null;
     }
-    displayPosition(audio.ended && !compact ? 0 : seconds, moving ? rate : 0);
+    displayPosition(audio.ended && !compact ? 0 : seconds, moving ? rate : 0, playing && !moving);
   }, [compact, displayPosition, smoothReviewProgress]);
 
   const timedSeconds = timedPlayback?.seconds;
@@ -511,7 +512,7 @@ export default function AudioWaveformPlayer({
           }}
           onWaiting={event => {
             if (submittedRecording && !event.currentTarget.paused) setLoadingPlayback(true);
-            if (!scrubRef.current) displayPosition(event.currentTarget.currentTime);
+            syncPlayhead(event.currentTarget, true);
           }}
           onSeeking={event => {
             reviewClock.current = null;

@@ -1,5 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 
+const CLOCK_DRIFT_LIMIT_MS = 120;
+
 export default function RealtimeWaveformCanvas({
   samples,
   progressRef,
@@ -14,6 +16,7 @@ export default function RealtimeWaveformCanvas({
   const revealRef = useRef(null);
   const cursorRef = useRef(null);
   const animationsRef = useRef([]);
+  const lastTargetRef = useRef(0);
 
   useLayoutEffect(() => {
     // Slide the mask and counter-slide its contents so the waveform stays fixed.
@@ -31,22 +34,31 @@ export default function RealtimeWaveformCanvas({
     return () => animations.forEach(animation => animation.cancel());
   }, []);
 
-  useImperativeHandle(progressRef, () => (ratio, duration = 1, rate = 0) => {
+  useImperativeHandle(progressRef, () => (ratio, duration = 1, rate = 0, buffering = false) => {
     const target = Math.min(1, Math.max(0, ratio)) * 1000;
     const animations = animationsRef.current;
     const cursor = animations[2];
     if (!cursor) return;
+    const previousTarget = lastTargetRef.current;
+    lastTargetRef.current = target;
+    const rendered = Math.min(1000, Math.max(0, Number(cursor.currentTime) || 0));
     const running = cursor.playState === 'running';
-    // Let the compositor run between media clock readings, including busy UI frames.
-    if (rate && running && Math.abs(cursor.playbackRate - rate / duration) < 0.000001 &&
-        Math.abs(cursor.currentTime - target) * duration < 120) return;
+    const playbackRate = rate / duration;
+    const aligned = Math.abs(rendered - target) * duration < CLOCK_DRIFT_LIMIT_MS;
+    if (rate && running && aligned && Math.abs(cursor.playbackRate - playbackRate) < 0.000001) return;
+
+    // Wait for the playback clock to advance. If the cursor gets ahead, hold it
+    // until the audio catches up so startup and buffering cannot rewind the line.
+    const position = rate || buffering ? Math.max(rendered, target) : target;
+    const advance = rate && position < 1000 && ((running && aligned) || (target > previousTarget && target >= rendered));
     for (const animation of animations) {
-      animation.currentTime = target;
-      if (rate && target < 1000) {
-        animation.playbackRate = rate / duration;
+      if (advance) {
+        animation.currentTime = position;
+        animation.playbackRate = playbackRate;
         animation.play();
       } else {
         animation.pause();
+        animation.currentTime = position;
       }
     }
   }, []);
