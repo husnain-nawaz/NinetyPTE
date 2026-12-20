@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Edit3, FileText, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
+import { Copy, Edit3, FileText, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { findPracticeTaskMeta, getPracticeSkillGroupsForTrack, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
@@ -100,6 +100,7 @@ export default function SavedQuestionsTable({
   const [selectedQuestion, setSelectedQuestion] = useState(null);
   const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
   const focusedQuestion = items.find((item) => item.questionCode === questionCode);
+  const duplicatesOnly = filters.duplicatesOnly;
   const hasFilters = Object.values(filters).some(Boolean);
   const colSpan = COLUMNS.length;
 
@@ -109,6 +110,12 @@ export default function SavedQuestionsTable({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
           <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-pressed={duplicatesOnly} className={`${actionClass} aria-pressed:border-cyan-500 aria-pressed:bg-cyan-50 aria-pressed:text-cyan-800 dark:aria-pressed:bg-cyan-950/50 dark:aria-pressed:text-cyan-200`} onClick={() => {
+              if (questionCode && !duplicatesOnly) onClearQuestionCode();
+              onFilterChange('duplicatesOnly', !duplicatesOnly);
+            }}>
+              <Copy aria-hidden="true" className="size-3.5" /> Duplicates
+            </button>
             <button type="button" onClick={onOpenRecycleBin} className={actionClass}>
               <Trash2 aria-hidden="true" className="size-3.5" /> Recycle Bin
             </button>
@@ -167,7 +174,7 @@ export default function SavedQuestionsTable({
             ) : !items.length ? (
               <tr>
                 <td colSpan={colSpan} className="px-4 py-10 text-center text-slate-500 dark:text-zinc-400">
-                  {error ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{error}</span> : 'No questions match this view.'}
+                  {error ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{error}</span> : duplicatesOnly ? 'No duplicate questions match this view.' : 'No questions match this view.'}
                 </td>
               </tr>
             ) : items.map((item) => {
@@ -200,6 +207,9 @@ export default function SavedQuestionsTable({
                   <th scope="row" className={`${columnClass} max-w-64 font-normal`}>
                     <div className="font-bold [overflow-wrap:anywhere]">{title}</div>
                     <div className="mt-0.5 font-mono text-[10px] text-cyan-700 dark:text-cyan-300">{formatQuestionReference(item)}</div>
+                    {item.duplicateCount > 1 && (
+                      <span className={`${badgeClass} mt-1 bg-cyan-50 text-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-200`}>{item.duplicateCount} matching questions</span>
+                    )}
                     <div className="mt-1.5 space-y-1 text-[11px] text-slate-600 @4xl:hidden dark:text-zinc-400">
                       <div>{task.title}</div>
                       <div className="flex flex-wrap gap-1">{trackBadges}{statusBadge}</div>

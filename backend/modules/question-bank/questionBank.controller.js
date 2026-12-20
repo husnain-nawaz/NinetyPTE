@@ -127,12 +127,13 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
   if (questionCode !== undefined && (typeof questionCode !== 'string' || !questionCode.trim() || questionCode.length > 64)) {
     return sendError(res, 'Enter a valid question code.', 400);
   }
-  const { search, difficulty, status, prediction } = includeTracks ? req.query : {};
+  const { search, difficulty, status, prediction, duplicatesOnly } = includeTracks ? req.query : {};
   if (
     (search !== undefined && typeof search !== 'string') ||
     (difficulty !== undefined && !['easy', 'medium', 'hard'].includes(difficulty)) ||
     (status !== undefined && !['active', 'inactive', 'draft'].includes(status)) ||
-    (prediction !== undefined && !['prediction', 'standard'].includes(prediction))
+    (prediction !== undefined && !['prediction', 'standard'].includes(prediction)) ||
+    (duplicatesOnly !== undefined && !['true', 'false'].includes(duplicatesOnly))
   ) {
     return sendError(res, 'Choose valid question filters.', 400);
   }
@@ -166,6 +167,7 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
     difficulty,
     status,
     prediction,
+    duplicatesOnly: duplicatesOnly === 'true',
     limit: req.query.limit,
     beforeId: req.query.beforeId,
     paging,

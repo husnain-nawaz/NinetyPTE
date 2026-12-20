@@ -42,6 +42,58 @@ async function trackQueries(track, build, options) {
   }));
 }
 
+function applyTaskScope(query, { skill, taskSlug }) {
+  if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
+  if (taskSlug) query.andWhere('q.task_slug = :taskSlug', scalarFields({ taskSlug }));
+  return query;
+}
+
+const duplicateContentFields = ['prompt_text', 'transcript_text', 'audio_url', 'image_url', 'video_url']
+  .map((column) => `NULLIF(TRIM(q.${column}), '')`).join(', ');
+
+function sortJsonKeys(_key, value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]));
+}
+
+async function getDuplicateQuestionCounts(track, scope) {
+  const queries = await trackQueries(track, (manager) => applyTaskScope(manager.createQueryBuilder()
+    .select(`SHA2(JSON_ARRAY(q.skill, q.task_slug, ${duplicateContentFields}), 256)`, 'contentKey')
+    .addSelect(`COALESCE(${duplicateContentFields}) IS NOT NULL`, 'hasContent')
+    .addSelect('q.prompt_document_json', 'promptDocument')
+    .addSelect('q.model_answer_json', 'modelAnswer')
+    .from('questions', 'q'), scope), { includeCoreDraftLinks: true });
+
+  // Only decode the documents and answers when the task, text and media match.
+  const candidates = new Map();
+  for (const row of (await Promise.all(queries.map((query) => query.getRawMany()))).flat()) {
+    if (!candidates.has(row.contentKey)) candidates.set(row.contentKey, []);
+    candidates.get(row.contentKey).push(row);
+  }
+
+  const counts = new Map();
+  for (const rows of candidates.values()) {
+    if (rows.length < 2) continue;
+    const matches = new Map();
+    for (const row of rows) {
+      const passage = parseJsonColumn(row.promptDocument, row.promptDocument);
+      const answer = parseJsonColumn(row.modelAnswer, row.modelAnswer);
+      const paragraphs = answer?.reorderParagraphs;
+      if (!Number(row.hasContent) && !passage?.content?.length &&
+          !(Array.isArray(paragraphs) && paragraphs.some((paragraph) => typeof paragraph?.text === 'string' && paragraph.text.trim()))) continue;
+
+      const key = JSON.stringify([passage, answer], sortJsonKeys);
+      if (!matches.has(key)) matches.set(key, []);
+      matches.get(key).push(String(row.id));
+    }
+    for (const ids of matches.values()) {
+      if (ids.length < 2) continue;
+      for (const id of ids) counts.set(id, ids.length);
+    }
+  }
+  return counts;
+}
+
 async function readTrackRows(queries, limit, paging) {
   if (!paging) {
     const blocks = await Promise.all(queries.map((query) => query.limit(limit).getRawMany()));
@@ -123,20 +175,26 @@ export async function listQuestionsByTrack({
   difficulty,
   status,
   prediction,
+  duplicatesOnly = false,
   limit = 100,
   beforeId,
   paging,
 }) {
   const safeTrack = VALID_TRACKS.has(track) ? track : 'academic';
   const includeCoreDraftLinks = includeInactive && status !== 'active';
+  const duplicateCounts = includeTracks && duplicatesOnly
+    ? await getDuplicateQuestionCounts(safeTrack, { skill, taskSlug }) : null;
+  const duplicateIds = duplicateCounts ? [...duplicateCounts.keys()] : null;
   const queries = await trackQueries(safeTrack, (manager, id) => {
-    const query = questionQuery(manager, includeTracks, false);
+    const query = applyTaskScope(questionQuery(manager, includeTracks, false), { skill, taskSlug });
     if (!includeInactive || status === 'active') query.andWhere('q.is_active = 1');
     else if (status === 'inactive' || status === 'draft') {
       query.andWhere(safeTrack === 'core' ? '(q.is_active = 0 OR q.core_link_draft = 1)' : 'q.is_active = 0');
     }
-    if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
-    if (taskSlug) query.andWhere('q.task_slug = :taskSlug', scalarFields({ taskSlug }));
+    if (duplicateIds) {
+      if (duplicateIds.length) query.andWhere(`${id} IN (:...duplicateIds)`, { duplicateIds });
+      else query.andWhere('1 = 0');
+    }
     if (questionCode) query.andWhere('q.question_code = :questionCode', { questionCode });
     if (search) {
       const text = search.replace(/^#/, '');
@@ -169,6 +227,7 @@ export async function listQuestionsByTrack({
       isActive: Boolean(row.isActive) && !(safeTrack === 'core' && Number(coreLinkDraft)),
       modelAnswer: parseJsonColumn(row.modelAnswer, null),
       promptDocument: parseJsonColumn(row.promptDocument, null),
+      ...(duplicateCounts && { duplicateCount: duplicateCounts.get(String(row.id)) }),
     };
     if (!includeTracks) return question;
     if (!supportsBothQuestionTracks(row.skill, row.taskSlug)) return { ...question, tracks: [safeTrack] };

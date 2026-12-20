@@ -31,10 +31,11 @@ export function fetchQuestionSummary({ signal } = {}) {
 }
 
 export function fetchTrackQuestions({
-  track = 'academic', skill, taskSlug, questionCode, search, difficulty, status, prediction, beforeId, limit = 200, page, pageSize, signal,
+  track = 'academic', skill, taskSlug, questionCode, search, difficulty, status, prediction,
+  duplicatesOnly, beforeId, limit = 200, page, pageSize, signal,
 }) {
   const params = new URLSearchParams({ limit });
-  const filters = { skill, taskType: taskSlug, questionCode, search, difficulty, status, prediction, beforeId, page, pageSize };
+  const filters = { skill, taskType: taskSlug, questionCode, search, difficulty, status, prediction, duplicatesOnly, beforeId, page, pageSize };
   for (const [key, value] of Object.entries(filters)) {
     if (value) params.set(key, value);
   }

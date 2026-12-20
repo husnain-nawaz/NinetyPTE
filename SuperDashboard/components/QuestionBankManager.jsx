@@ -137,7 +137,7 @@ function updateReorderAnswer(form, value) {
   };
 }
 
-const EMPTY_FILTERS = { search: '', difficulty: '', status: '', prediction: '' };
+const EMPTY_FILTERS = { search: '', difficulty: '', status: '', prediction: '', duplicatesOnly: false };
 
 function createEmptyFormState() {
   return {
