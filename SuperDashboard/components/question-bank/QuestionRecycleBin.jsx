@@ -5,6 +5,7 @@ import { formatQuestionReference } from '../../../backend/shared/questionReferen
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { fetchQuestionRecycleBin, updateQuestionRecycleBin } from '../../services/superAdminApi';
 import { TablePagination, TableViewport } from '../PaginatedTable';
+import RecycleBinActionButton from './RecycleBinActionButton';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const buttonClass = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-500 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-50 dark:border-zinc-700';
@@ -89,13 +90,13 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
         {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'text-xs font-semibold text-rose-700 dark:text-rose-300' : 'text-xs font-semibold text-emerald-700 dark:text-emerald-300'}>{notice.text}</p>}
       </div>
       <TableViewport label="Recycled questions" loading={loading}>
-        <table className="w-full min-w-[40rem] text-left text-xs">
+        <table className="w-full table-fixed text-left text-xs">
           <thead className="sticky top-0 bg-slate-50 text-[10px] uppercase dark:bg-[#0d0f12]">
             <tr>
               <th scope="col" className={cellClass}>Question</th>
-              <th scope="col" className={cellClass}>Module</th>
-              <th scope="col" className={cellClass}>{unlinked ? 'Unlinked' : 'Deleted'}</th>
-              {canDelete && <th scope="col" className={cellClass}>Actions</th>}
+              <th scope="col" className={`${cellClass} hidden w-32 @xl:table-cell`}>Module</th>
+              <th scope="col" className={`${cellClass} hidden w-40 @xl:table-cell`}>{unlinked ? 'Unlinked' : 'Deleted'}</th>
+              {canDelete && <th scope="col" className="w-28 px-2 py-3 @xl:w-32 @xl:px-4">Actions</th>}
             </tr>
           </thead>
           <tbody aria-busy={loading} className="divide-y divide-slate-200 dark:divide-zinc-800">
@@ -106,18 +107,31 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
                   <span className="mt-0.5 block font-mono text-[10px] font-normal text-cyan-700 dark:text-cyan-300">
                     {formatQuestionReference({ ...item, id: item.questionId })}
                   </span>
+                  <span className="mt-1 block text-[11px] font-normal text-slate-600 @xl:hidden dark:text-zinc-400">
+                    <span className="block">{findPracticeTaskMeta(item.skill, item.taskSlug).title}</span>
+                    <time dateTime={item.removedAt}>{dateFormat.format(new Date(item.removedAt))}</time>
+                  </span>
                 </th>
-                <td className={cellClass}>{findPracticeTaskMeta(item.skill, item.taskSlug).title}</td>
-                <td className={`${cellClass} whitespace-nowrap`}>{dateFormat.format(new Date(item.removedAt))}</td>
+                <td className={`${cellClass} hidden @xl:table-cell`}>{findPracticeTaskMeta(item.skill, item.taskSlug).title}</td>
+                <td className={`${cellClass} hidden @xl:table-cell`}>
+                  <time dateTime={item.removedAt}>{dateFormat.format(new Date(item.removedAt))}</time>
+                </td>
                 {canDelete && (
-                  <td className={cellClass}>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button type="button" disabled={busy} onClick={() => setPendingAction({ entry: item, restore: true })} className={buttonClass}>
-                        <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
-                      </button>
-                      <button type="button" disabled={busy} onClick={() => setPendingAction({ entry: item, restore: false })} className={`${buttonClass} text-rose-700 dark:text-rose-300`}>
-                        {permanentLabel}
-                      </button>
+                  <td className="px-2 py-3 align-top @xl:px-4">
+                    <div className="flex gap-1.5">
+                      <RecycleBinActionButton
+                        label="Restore"
+                        icon={RotateCcw}
+                        disabled={busy}
+                        onClick={() => setPendingAction({ entry: item, restore: true })}
+                      />
+                      <RecycleBinActionButton
+                        label={permanentLabel}
+                        icon={unlinked ? Unlink2 : Trash2}
+                        disabled={busy}
+                        danger
+                        onClick={() => setPendingAction({ entry: item, restore: false })}
+                      />
                     </div>
                   </td>
                 )}
