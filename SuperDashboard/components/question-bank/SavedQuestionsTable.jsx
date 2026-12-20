@@ -122,7 +122,7 @@ export default function SavedQuestionsTable({
 
   return (
     <section ref={tableRef} aria-labelledby="saved-questions-heading" className={`${cardClass} ${fillHeight ? 'lg:flex lg:min-h-min lg:flex-1 lg:flex-col' : ''}`}>
-      <div className="space-y-3 border-b border-slate-200 p-4 dark:border-zinc-800">
+      <div className="space-y-3 border-b border-slate-200 p-4 lg:space-y-2 lg:py-3 dark:border-zinc-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -138,6 +138,20 @@ export default function SavedQuestionsTable({
             <button type="button" onClick={onClearFilters} disabled={!hasFilters} className={actionClass}>Clear filters</button>
             <button type="button" onClick={() => { if (!loading) refresh(); }} aria-disabled={loading} className={`${actionClass} aria-disabled:cursor-default aria-disabled:opacity-50`}>
               <RefreshCw aria-hidden="true" className="size-3.5" /> Refresh
+            </button>
+            <div role="group" aria-label="Sort by creation date and time" className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold">Created</span>
+              <button type="button" aria-pressed={dateOrder === 'newest'} className={toggleClass} onClick={() => onFilterChange('dateOrder', 'newest')}>
+                <ArrowDown aria-hidden="true" className="size-3.5" /> Newest first
+              </button>
+              <button type="button" aria-pressed={dateOrder === 'oldest'} className={toggleClass} onClick={() => onFilterChange('dateOrder', 'oldest')}>
+                <ArrowUp aria-hidden="true" className="size-3.5" /> Oldest first
+              </button>
+            </div>
+            <button type="button" aria-expanded={showDateRange} aria-controls={dateRangeId}
+              className={`${actionClass} ${hasDateRange ? 'border-cyan-500 text-cyan-700 dark:border-cyan-500 dark:text-cyan-200' : ''}`}
+              onClick={() => setShowDateRange((visible) => !visible)}>
+              <CalendarRange aria-hidden="true" className="size-3.5" /> Date range
             </button>
           </div>
         </div>
@@ -168,22 +182,6 @@ export default function SavedQuestionsTable({
               </select>
             </label>
           ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Sort by creation date and time" className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold">Created</span>
-            <button type="button" aria-pressed={dateOrder === 'newest'} className={toggleClass} onClick={() => onFilterChange('dateOrder', 'newest')}>
-              <ArrowDown aria-hidden="true" className="size-3.5" /> Newest first
-            </button>
-            <button type="button" aria-pressed={dateOrder === 'oldest'} className={toggleClass} onClick={() => onFilterChange('dateOrder', 'oldest')}>
-              <ArrowUp aria-hidden="true" className="size-3.5" /> Oldest first
-            </button>
-          </div>
-          <button type="button" aria-expanded={showDateRange} aria-controls={dateRangeId}
-            className={`${actionClass} ${hasDateRange ? 'border-cyan-500 text-cyan-700 dark:border-cyan-500 dark:text-cyan-200' : ''}`}
-            onClick={() => setShowDateRange((visible) => !visible)}>
-            <CalendarRange aria-hidden="true" className="size-3.5" /> Date range
-          </button>
         </div>
         <div id={dateRangeId} hidden={!showDateRange}>
           <form key={`${dateFrom}|${dateThrough}`} onSubmit={applyDateRange} aria-label="Filter by creation date and time"
