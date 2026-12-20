@@ -57,6 +57,10 @@
   height: 100%;
 }
 
+.media-picker-explorer .media-explorer .wx-cards .wx-name {
+  font-family: system-ui, sans-serif;
+}
+
 .media-explorer-grid > div,
 .media-explorer-grid .wx-filemanager,
 .media-explorer-grid .wx-filemanager > span[data-menu-ignore=true],
@@ -165,13 +169,14 @@
   color: var(--media-accent);
   background: var(--media-surface);
   content: 'FILE';
+  font-family: system-ui, sans-serif;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
 
 .media-explorer .wx-cards :is([data-id$=".mp3" i], [data-id$=".wav" i], [data-id$=".m4a" i], [data-id$=".ogg" i], [data-id$=".opus" i], [data-id$=".flac" i]) .wx-preview:not(:has(img))::before {
-  content: '♪';
+  content: '\266A';
   font-size: 22px;
 }
 
@@ -212,6 +217,7 @@
 
 .media-explorer .wx-cards .wx-more::after {
   content: '···';
+  font-family: system-ui, sans-serif;
   font-size: 17px;
   font-weight: 800;
   line-height: 1;

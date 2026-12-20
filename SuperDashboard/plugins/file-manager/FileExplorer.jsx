@@ -152,8 +152,8 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
       </div>
 
       {showQuestionUsage && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-800 sm:px-5">
-        <span className="text-xs font-semibold text-slate-600 dark:text-zinc-300">Question usage</span>
-        <div role="group" aria-label="Filter files by question attachment" className="flex flex-wrap items-center gap-1.5">
+        <span className={`text-xs font-semibold text-slate-600 dark:text-zinc-300 ${isPaginated ? 'hidden sm:inline' : ''}`}>Question usage</span>
+        <div role="group" aria-label="Filter files by question attachment" className={`flex items-center gap-1.5 ${isPaginated ? 'max-w-full overflow-x-auto whitespace-nowrap sm:flex-wrap' : 'flex-wrap'}`}>
           {USAGE_FILTERS.map(({ id, label, dot }) => (
             <button
               key={id}
@@ -164,7 +164,7 @@ export default function FileExplorer({ files, collection, darkMode, loading, err
             >
               <span aria-hidden="true" className={`size-1.5 rounded-full ${dot}`} />
               {label}
-              <span className="min-w-4 text-right tabular-nums opacity-75">
+              <span className={`min-w-4 text-right tabular-nums opacity-75 ${isPaginated ? 'hidden sm:inline' : ''}`}>
                 {counts[id] ?? '—'}
               </span>
             </button>

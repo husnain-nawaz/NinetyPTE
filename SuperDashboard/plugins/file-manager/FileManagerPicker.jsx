@@ -36,9 +36,9 @@ export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect
   return (
     <>
       <FileManagerDialog title={`Choose ${type} from File Manager`} onClose={onClose} wide fillHeight busy={uploading} onDropFiles={uploadFiles} dropLabel="Drop a file to upload and use it">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-slate-600 dark:text-zinc-300">Select a file and click Use {type}, or drop a file to upload and use it.</p>
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 focus-within:ring-2 focus-within:ring-teal-400 has-disabled:cursor-wait has-disabled:opacity-60">
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <p className="min-w-0 text-sm text-slate-600 dark:text-zinc-300">Select a file or drop one to upload.</p>
+          <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 focus-within:ring-2 focus-within:ring-teal-400 has-disabled:cursor-wait has-disabled:opacity-60">
             <Upload aria-hidden="true" className="size-4" />
             {uploading ? 'Uploading…' : `Upload ${type}`}
             <input
