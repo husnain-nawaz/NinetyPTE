@@ -16,7 +16,6 @@ import {
   PanelLeftOpen,
   PenTool,
   ShieldCheck,
-  SlidersHorizontal,
   UserRound,
   Users,
   X,
@@ -45,7 +44,6 @@ const MAIN_LINKS = [
   { view: 'theme', label: 'Theme', Icon: Palette },
 ];
 const PLUGIN_LINKS = Object.entries(DASHBOARD_PLUGINS).map(([view, { label, Icon }]) => ({ view, label, Icon }));
-const ADVANCED_FILES_LINK = { view: 'advanced-files', label: 'Advanced File Manager', Icon: SlidersHorizontal };
 
 /**
  * Super Admin sidebar navigation organizing Overview, Gemini AI Scoring,
@@ -68,7 +66,6 @@ export default function SuperAdminSidebar({
   onSelectTask,
   onSelectQuestionTrack,
   fileNavigation,
-  onOpenAdvancedFiles,
 }) {
   const navId = useId();
   const drawerId = `${navId}-drawer`;
@@ -92,14 +89,13 @@ export default function SuperAdminSidebar({
     listening: activeView === 'questions' && selectedSkill === 'listening',
   });
   const compactRail = editorActive || (collapsed && !fileNavigationActive);
-  const visiblePlugins = PLUGIN_LINKS.filter(({ view }) => canUse(view))
-    .flatMap((link) => link.view === 'file-manager' ? [link, ADVANCED_FILES_LINK] : [link]);
+  const visiblePlugins = PLUGIN_LINKS.filter(({ view }) => canUse(view));
 
   useLayoutEffect(() => {
     if (previousFileNavigation.current === fileNavigationActive) return;
     previousFileNavigation.current = fileNavigationActive;
     const nav = drawerOpen ? drawerNavigation.current : desktopNavigation.current;
-    nav?.querySelector(fileNavigationActive ? '[data-file-manager-back]' : '[data-advanced-files-link]')?.focus();
+    nav?.querySelector(fileNavigationActive ? '[data-file-manager-back]' : '[aria-current="page"]')?.focus();
   }, [fileNavigationActive, drawerOpen]);
 
   useEffect(() => {
@@ -146,15 +142,10 @@ export default function SuperAdminSidebar({
       key={view}
       type="button"
       aria-current={activeView === view ? 'page' : undefined}
-      data-advanced-files-link={view === 'advanced-files' ? '' : undefined}
       title={compact ? label : undefined}
       onClick={() => {
-        if (view === 'advanced-files') {
-          onOpenAdvancedFiles();
-        } else {
-          onSelectView(view);
-          onCloseDrawer?.();
-        }
+        onSelectView(view);
+        onCloseDrawer?.();
       }}
       className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
         compact ? 'justify-center px-2' : 'px-3'

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FolderOpen, Upload } from 'lucide-react';
+import { FolderOpen, SlidersHorizontal, Upload } from 'lucide-react';
 import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileManagerBrowser from './FileManagerBrowser';
 import FileManagerDialog from './FileManagerDialog';
@@ -8,7 +8,9 @@ import { formatMediaSize } from './fileManagerMedia';
 import MediaUpload, { useMediaUpload } from './MediaUpload';
 import { FileDropOverlay, useFileDrop } from './fileDrop';
 
-export default function FileManagerPanel({ darkMode, advanced, canDelete, folderId, activeFolder, advancedCollection, onRefreshStorage }) {
+export default function FileManagerPanel({
+  darkMode, advanced, canDelete, folderId, activeFolder, advancedCollection, onRefreshStorage, onOpenAdvancedFiles,
+}) {
   const [basicCollection, setBasicCollection] = useState('all');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -67,6 +69,12 @@ export default function FileManagerPanel({ darkMode, advanced, canDelete, folder
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {!advanced && (
+                      <button type="button" onClick={onOpenAdvancedFiles} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-teal-200/40 bg-white/10 px-3.5 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
+                        <SlidersHorizontal aria-hidden="true" className="size-4" />
+                        Advanced File Manager
+                      </button>
+                    )}
                     <button type="button" onClick={openUpload} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#b5f5df] px-4 py-2.5 text-sm font-bold text-[#113d32] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
                       <Upload aria-hidden="true" className="size-4" />
                       Upload files

@@ -202,11 +202,14 @@ export default function SuperDashboard() {
     ...(view !== 'overview' && { view }),
     ...(questionTrack === 'core' && { track: questionTrack }),
   });
-  const openAdvancedFiles = () => setSearchParams({
-    view: 'file-manager',
-    mode: 'advanced',
-    ...(questionTrack === 'core' && { track: questionTrack }),
-  });
+  const openAdvancedFiles = () => {
+    if (!window.matchMedia('(min-width: 64rem)').matches) setNavigationDrawerOpen(true);
+    setSearchParams({
+      view: 'file-manager',
+      mode: 'advanced',
+      ...(questionTrack === 'core' && { track: questionTrack }),
+    });
+  };
   const selectFiles = (folder, collection) => {
     const next = new URLSearchParams(searchParams);
     if (folder === '/') next.delete('folder');
@@ -262,6 +265,7 @@ export default function SuperDashboard() {
       advancedCollection: fileCollection,
       activeFolder: advancedFiles ? activeFileFolder : undefined,
       onRefreshStorage: advancedFiles ? fileStorage.refresh : undefined,
+      onOpenAdvancedFiles: openAdvancedFiles,
     },
     charts: {
       darkMode, summary: questionSummary.data, pending: questionSummary.pending, error: questionSummary.error, onRetry: retryMetadata,
@@ -372,7 +376,6 @@ export default function SuperDashboard() {
           onSelectView={setActiveView}
           onSelectTask={handleSelectTask}
           onSelectQuestionTrack={handleSelectQuestionTrack}
-          onOpenAdvancedFiles={openAdvancedFiles}
           fileNavigation={advancedFiles ? {
             storage: fileStorage,
             activeFolder: activeFileFolder,
