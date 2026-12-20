@@ -17,13 +17,14 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [pendingPurge, setPendingPurge] = useState(null);
+  const [pendingAction, setPendingAction] = useState(null);
   const [notice, setNotice] = useState(null);
   const key = `${kind}/${page}/${pageSize}/${revision}`;
   const loaded = result?.key === key ? result : null;
   const data = loaded?.data;
   const loading = !loaded;
   const unlinked = kind === 'unlinked';
+  const restoring = pendingAction?.restore;
   const permanentLabel = unlinked ? 'Permanently Unlink' : 'Permanently Delete';
   const taskTitle = taskSlug ? findPracticeTaskMeta(skill, taskSlug).title : 'All tasks';
 
@@ -39,18 +40,19 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
     return () => request.abort();
   }, [track, kind, skill, taskSlug, page, pageSize, key]);
 
-  async function apply(entry, restore) {
-    if (!entry || busy || !canDelete) return;
+  async function apply() {
+    if (!pendingAction || busy || !canDelete) return;
+    const { entry, restore } = pendingAction;
     setBusy(true);
     setNotice(null);
     try {
       await updateQuestionRecycleBin({ track, kind, id: entry.id, restore });
-      setPendingPurge(null);
+      setPendingAction(null);
       setNotice({ text: restore ? 'Question restored.' : 'Entry permanently removed.' });
       setRevision((current) => current + 1);
       onUpdate?.();
     } catch (error) {
-      setPendingPurge(null);
+      setPendingAction(null);
       setNotice({ error: true, text: error.message || 'Could not update the Recycle Bin.' });
       if (error.status === 404) setRevision((current) => current + 1);
     } finally {
@@ -66,7 +68,7 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
             <h2 id="question-recycle-title" className="text-sm font-extrabold">Recycle Bin</h2>
             <p className="text-xs text-slate-600 dark:text-zinc-400">{QUESTION_TRACK_LABELS[track]} · {taskTitle}</p>
           </div>
-          <button type="button" disabled={busy} onClick={onClose} className={buttonClass}>
+          <button type="button" disabled={busy || Boolean(pendingAction)} onClick={onClose} className={buttonClass}>
             <ArrowLeft aria-hidden="true" className="size-3.5" /> Back to questions
           </button>
         </div>
@@ -75,7 +77,7 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
             <button
               type="button"
               key={value}
-              disabled={busy || Boolean(pendingPurge)}
+              disabled={busy || Boolean(pendingAction)}
               aria-pressed={kind === value}
               className={`${buttonClass} aria-pressed:border-cyan-600 aria-pressed:bg-cyan-700 aria-pressed:text-white`}
               onClick={() => { setKind(value); setPage(1); setNotice(null); }}
@@ -110,10 +112,10 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
                 {canDelete && (
                   <td className={cellClass}>
                     <div className="flex flex-wrap gap-1.5">
-                      <button type="button" disabled={busy} onClick={() => apply(item, true)} className={buttonClass}>
+                      <button type="button" disabled={busy} onClick={() => setPendingAction({ entry: item, restore: true })} className={buttonClass}>
                         <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
                       </button>
-                      <button type="button" disabled={busy} onClick={() => setPendingPurge(item)} className={`${buttonClass} text-rose-700 dark:text-rose-300`}>
+                      <button type="button" disabled={busy} onClick={() => setPendingAction({ entry: item, restore: false })} className={`${buttonClass} text-rose-700 dark:text-rose-300`}>
                         {permanentLabel}
                       </button>
                     </div>
@@ -137,17 +139,19 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
         loading={loading} error={loaded?.error} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
       />
       <ConfirmDeleteModal
-        open={Boolean(canDelete && pendingPurge)}
-        title={`${permanentLabel}?`}
-        message={unlinked ? 'Permanently remove this Core link from the Recycle Bin?' : 'Permanently delete this question from the Recycle Bin?'}
-        itemLabel={pendingPurge?.title || 'Untitled draft'}
-        confirmLabel={permanentLabel}
-        confirmIcon={unlinked ? Unlink2 : Trash2}
-        busyLabel="Removing…"
+        open={Boolean(canDelete && pendingAction)}
+        title={restoring ? (unlinked ? 'Restore Core link?' : 'Restore question?') : `${permanentLabel}?`}
+        message={restoring
+          ? `Return this ${unlinked ? 'link' : 'question'} to the ${QUESTION_TRACK_LABELS[track]} question bank?`
+          : unlinked ? 'Permanently remove this Core link from the Recycle Bin?' : 'Permanently delete this question from the Recycle Bin?'}
+        itemLabel={pendingAction?.entry.title || 'Untitled draft'}
+        confirmLabel={restoring ? 'Yes, Restore' : permanentLabel}
+        confirmIcon={restoring ? RotateCcw : unlinked ? Unlink2 : Trash2}
+        busyLabel={restoring ? 'Restoring…' : 'Removing…'}
         busy={busy}
         darkMode={darkMode}
-        onCancel={() => setPendingPurge(null)}
-        onConfirm={() => apply(pendingPurge, false)}
+        onCancel={() => setPendingAction(null)}
+        onConfirm={apply}
       />
     </section>
   );
