@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { usePuck } from '@puckeditor/core';
 import { normalizePageSeo, resolvePageHead, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
 import PuckPageContent from '../puck/PuckPageContent';
-import { analyzePageContent } from './analyzePublicPage';
+import { analyzePageContent, contentAnalysisSettings } from './analyzePublicPage';
 import PublicPagePreview from './PublicPagePreview';
 
 const FIELD_CLASS = 'w-full rounded-md border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] px-2.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--puck-color-focus-ring)]';
@@ -33,9 +33,8 @@ function SeoField({ name, label, seo, onChange, multiline = false, invalid = fal
 }
 
 function SeoChecks({ report, contentState }) {
-  const checks = [...report.results].sort((left, right) => (
-    ['poor', 'ok', 'good'].indexOf(left.status) - ['poor', 'ok', 'good'].indexOf(right.status)
-  ));
+  const checks = report.results.filter(({ status }) => status === 'poor' || status === 'ok')
+    .sort((left, right) => Number(right.status === 'poor') - Number(left.status === 'poor'));
   return (
     <section aria-label="Draft SEO analysis" className="space-y-2 border-t border-slate-200 pt-3">
       <div className="flex items-center justify-between gap-3">
@@ -44,7 +43,8 @@ function SeoChecks({ report, contentState }) {
       </div>
       {contentState === 'loading' && <p role="status" className="sr-only">Loading built-in page content…</p>}
       {contentState === 'failed' && <p role="status" className="text-xs text-slate-600">Built-in page content is unavailable. Content checks cover the Puck draft.</p>}
-      <ul className="divide-y divide-slate-100">
+      <details className="text-xs"><summary className="cursor-pointer font-semibold">Checks to review ({checks.length})</summary>
+        <ul className="divide-y divide-slate-100">
         {checks.map(({ id, title, description, status }) => (
           <li key={id} className="space-y-0.5 py-2 text-xs">
             <div className="flex justify-between gap-2 font-semibold">
@@ -54,7 +54,8 @@ function SeoChecks({ report, contentState }) {
             <p className="text-slate-600">{description}</p>
           </li>
         ))}
-      </ul>
+        </ul>
+      </details>
     </section>
   );
 }
@@ -96,10 +97,11 @@ export default function PuckSeoPanel({ path, standalone }) {
     metaDescription: previewSeo.description || '',
     canonicalUrl: invalidCanonical ? undefined : head.canonicalUrl,
     focusKeyphrase: previewSeo.focusKeyphrase,
-    content: (baseContent?.html || '') + draftHtml,
+    content: baseContent || draftHtml ? (baseContent?.html || '') + draftHtml : undefined,
     siteUrl: origin,
     slug: path,
-  }), [previewSeo.title, previewSeo.description, previewSeo.focusKeyphrase, invalidCanonical, head.canonicalUrl, baseContent, draftHtml, origin, path]);
+    ...contentAnalysisSettings(previewSeo.analysis),
+  }), [previewSeo.title, previewSeo.description, previewSeo.focusKeyphrase, previewSeo.analysis, invalidCanonical, head.canonicalUrl, baseContent, draftHtml, origin, path]);
 
   function updateSeo(field, value) {
     dispatch({

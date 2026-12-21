@@ -88,11 +88,11 @@ cmsRouter.put('/seo-redirects', requireDashboardPermission('power-seo.edit'), as
   res.set('Cache-Control', 'no-store');
   const rules = normalizeSeoRedirects(req.body?.rules);
   if (!rules || typeof req.body?.revision !== 'string') {
-    return sendError(res, 'Use valid public page paths. Each source must be unique and must point directly to its destination.');
+    return sendError(res, 'Use unique public page paths. Each redirect must point directly to its destination.');
   }
   if (rules.length) {
     const published = new Set((await listSitemapPages()).map(({ path }) => path));
-    if (rules.some(({ to }) => !published.has(to))) return sendError(res, 'Redirect destinations must be published pages.');
+    if (rules.some(({ to }) => to && !published.has(to))) return sendError(res, 'Redirect destinations must be published pages.');
   }
   const settings = await saveSeoRedirectSettings(rules, req.body.revision);
   return sendSuccess(res, { ...settings, canEdit: true }, 'Redirects saved.');
@@ -113,9 +113,10 @@ cmsRouter.get('/puck-page', requirePublicPuckPage, (req, res, next) => (
   delete publicData.revision;
   delete publicData.publicationStatus;
   const props = data?.root?.props;
-  if (props?.seo && Object.hasOwn(props.seo, 'focusKeyphrase')) {
+  if (props?.seo && (Object.hasOwn(props.seo, 'focusKeyphrase') || Object.hasOwn(props.seo, 'analysis'))) {
     const seo = { ...props.seo };
     delete seo.focusKeyphrase;
+    delete seo.analysis;
     publicData.root = { ...data.root, props: { ...props, seo } };
   }
   return sendSuccess(res, publicData);
@@ -126,7 +127,7 @@ cmsRouter.get('/puck-pages', requireDashboardPermission('pages', 'blog', 'puck-e
   const includeDrafts = req.query.drafts === '1';
   const canAudit = hasDashboardPermission(req.user, 'power-seo');
   const canEditSeo = hasDashboardPermission(req.user, 'power-seo.edit');
-  const pages = await listPuckPages({ includeDrafts });
+  const pages = await listPuckPages({ includeDrafts, includeKeyphrases: canAudit && req.query.keyphrases === '1' });
   return sendSuccess(res, pages.filter(({ path, status }) => (
     canEditDashboardPage(req.user, Boolean(getBlogPagePath(path))) ||
     (canAudit && (!status || status === 'published' || canEditSeo))

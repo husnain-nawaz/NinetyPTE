@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Globe2, Image, Monitor, Search, Share2, Smartphone, Tablet } from 'lucide-react';
+import { generateOgPreview, generateSerpPreview, generateTwitterPreview, truncateAtPixelWidth } from '@power-seo/preview';
 import PublicPagePreview from './PublicPagePreview';
 import { CARD, MUTED } from './seoStyles';
 
@@ -46,6 +47,9 @@ function DeviceFrame({ device, path, draft }) {
 
 function SearchPreview({ head, device }) {
   const url = new URL(head.canonicalUrl);
+  const snippet = generateSerpPreview({ title: head.title, description: head.description, url: head.canonicalUrl });
+  const narrow = device.width < 600;
+  const title = narrow ? truncateAtPixelWidth(head.title, device.width - 48) : { text: snippet.title, truncated: snippet.titleTruncated };
   return (
     <div className={`mx-auto w-full ${device.snippet} rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm dark:border-zinc-700 dark:bg-zinc-900`}>
       <div className="flex min-w-0 items-center gap-2.5">
@@ -55,8 +59,9 @@ function SearchPreview({ head, device }) {
           <p title={head.canonicalUrl} className="truncate text-[11px] text-slate-500 dark:text-zinc-400">{url.host}{url.pathname === '/' ? '' : ` › ${url.pathname.slice(1).replaceAll('/', ' › ')}`}</p>
         </div>
       </div>
-      <p className="mt-2 line-clamp-2 break-words text-base font-semibold leading-snug text-indigo-700 dark:text-indigo-300">{head.title}</p>
-      {!head.robots.includes('nosnippet') && <p className="mt-1 line-clamp-3 break-words text-xs leading-relaxed text-slate-600 dark:text-zinc-300">{head.description}</p>}
+      <p className="mt-2 line-clamp-2 break-words text-base font-semibold leading-snug text-indigo-700 dark:text-indigo-300">{title.text}</p>
+      {!head.robots.includes('nosnippet') && <p className="mt-1 line-clamp-3 break-words text-xs leading-relaxed text-slate-600 dark:text-zinc-300">{snippet.description}</p>}
+      <p className="mt-3 text-xs text-slate-500 dark:text-zinc-400">Title {Math.round(snippet.titleValidation.pixelWidth)} px · Description {Math.round(snippet.descriptionValidation.pixelWidth)} px{title.truncated || snippet.descriptionTruncated ? ' · Truncated in preview' : ''}</p>
     </div>
   );
 }
@@ -64,7 +69,12 @@ function SearchPreview({ head, device }) {
 function SocialPreview({ head, device }) {
   const [network, setNetwork] = useState('social');
   const [failedImage, setFailedImage] = useState('');
+  const [dimensions, setDimensions] = useState(null);
   const card = head[network];
+  const image = card.image ? { url: card.image, ...(dimensions?.url === card.image ? dimensions : {}) } : undefined;
+  const preview = network === 'social'
+    ? generateOgPreview({ title: card.title, description: card.description, image, url: head.canonicalUrl, siteName: 'NinetyPTE' })
+    : generateTwitterPreview({ title: card.title, description: card.description, image, cardType: image ? 'summary_large_image' : 'summary' });
   return (
     <div className="space-y-3">
       <div role="group" aria-label="Social card format" className="flex flex-wrap justify-center gap-1.5">
@@ -75,7 +85,8 @@ function SocialPreview({ head, device }) {
       </div>
       <div className={`mx-auto w-full ${device.snippet} overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900`}>
         {card.image && failedImage !== card.image ? (
-          <img src={card.image} alt="" referrerPolicy="no-referrer" className="aspect-[1.91] w-full object-cover" onError={() => setFailedImage(card.image)} />
+          <img src={card.image} alt="" referrerPolicy="no-referrer" className="aspect-[1.91] w-full object-cover" onError={() => setFailedImage(card.image)}
+            onLoad={({ currentTarget }) => setDimensions({ url: card.image, width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })} />
         ) : (
           <div className="flex min-h-20 items-center justify-center gap-2 bg-slate-100 px-3 text-xs font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
             <Image aria-hidden="true" className="size-4" /> {card.image ? 'Image unavailable' : 'No social image set'}
@@ -83,8 +94,9 @@ function SocialPreview({ head, device }) {
         )}
         <div className="space-y-1 p-3">
           <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-zinc-400">{new URL(head.canonicalUrl).host}</p>
-          <p className="line-clamp-2 break-words text-sm font-bold">{card.title}</p>
-          <p className="line-clamp-2 break-words text-xs leading-relaxed text-slate-600 dark:text-zinc-300">{card.description}</p>
+          <p className="line-clamp-2 break-words text-sm font-bold">{preview.title}</p>
+          <p className="line-clamp-2 break-words text-xs leading-relaxed text-slate-600 dark:text-zinc-300">{preview.description}</p>
+          {preview.image?.message && <p className="text-xs text-amber-800 dark:text-amber-300">{preview.image.message}</p>}
         </div>
       </div>
     </div>

@@ -27,9 +27,12 @@ export function fetchPuckPage(path, { signal, editor = false } = {}) {
   return requestCmsJson(`/api/cms/puck-page?${query}`, options, 'Could not load page sections.');
 }
 
-export function fetchPublishedPuckPages(signal, includeDrafts = false) {
+export function fetchPublishedPuckPages(signal, includeDrafts = false, includeKeyphrases = false) {
+  const query = new URLSearchParams();
+  if (includeDrafts) query.set('drafts', '1');
+  if (includeKeyphrases) query.set('keyphrases', '1');
   return requestCmsJson(
-    includeDrafts ? '/api/cms/puck-pages?drafts=1' : '/api/cms/puck-pages',
+    `/api/cms/puck-pages${query.size ? `?${query}` : ''}`,
     {
       signal,
       credentials: 'include',

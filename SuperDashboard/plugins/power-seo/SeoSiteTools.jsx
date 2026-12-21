@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, FileCode2, GitBranch, ListTree, Plus, Save, Trash2 } from 'lucide-react';
-import { SEO_REDIRECT_LIMIT, normalizeSeoRedirects } from '../../../backend/shared/seoRedirects.js';
+import { validateSitemapUrl } from '@power-seo/sitemap';
+import { SEO_REDIRECT_CODES, SEO_REDIRECT_LIMIT, normalizeSeoRedirects } from '../../../backend/shared/seoRedirects.js';
 import { fetchSeoRedirects, saveSeoRedirects } from '../puck/puckPageApi';
 import { BUTTON, CARD, INPUT, MUTED, PRIMARY } from './seoStyles';
 
@@ -15,6 +16,7 @@ export default function SeoSiteTools({ groups, onDirty }) {
   const [attempt, setAttempt] = useState(0);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [sitemap, setSitemap] = useState(null);
   const destinations = groups.map(({ label, pages }) => ({ label, pages: pages.filter(({ status }) => status === 'published') }));
   const publishedPaths = new Set(destinations.flatMap(({ pages }) => pages.map(({ path }) => path)));
 
@@ -45,12 +47,31 @@ export default function SeoSiteTools({ groups, onDirty }) {
     setAttempt((value) => value + 1);
   }
 
+  async function checkSitemap() {
+    setSitemap({ pending: true });
+    try {
+      const response = await fetch('/sitemap.xml', { cache: 'no-store' });
+      if (!response.ok) throw new Error(`Sitemap returned HTTP ${response.status}.`);
+      const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
+      if (xml.documentElement.localName !== 'urlset') throw new Error('The response is not a sitemap URL set.');
+      const urls = [...xml.getElementsByTagName('url')];
+      const issues = urls.flatMap((entry) => {
+        const loc = entry.querySelector('loc')?.textContent || '';
+        const lastmod = entry.querySelector('lastmod')?.textContent;
+        return validateSitemapUrl({ loc, lastmod }).errors.map((message) => `${loc || '(missing URL)'} · ${message}`);
+      });
+      setSitemap({ count: urls.length, issues });
+    } catch (failure) {
+      setSitemap({ error: failure.message });
+    }
+  }
+
   async function save(event) {
     event.preventDefault();
     if (!result?.canEdit || !changed || pending) return;
     const normalized = normalizeSeoRedirects(rules);
     if (!normalized) {
-      setFeedback({ error: 'Use distinct public paths and select a published destination for each redirect. Redirect chains and loops are not allowed.' });
+      setFeedback({ error: 'Use distinct public paths and select a direct, published destination for each redirect. Select 410 Gone for a removed page.' });
       return;
     }
     setPending(true);
@@ -74,7 +95,16 @@ export default function SeoSiteTools({ groups, onDirty }) {
           <section key={href} className={`${CARD} flex flex-col items-start gap-3 p-4 sm:p-5`}>
             <span className="grid size-9 place-items-center rounded-xl bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-300"><Icon aria-hidden="true" className="size-4" /></span>
             <div className="flex-1"><h2 className="font-extrabold">{title}</h2><p className={`${MUTED} mt-1`}>{description}</p></div>
-            <a href={href} target="_blank" rel="noreferrer" className={BUTTON}>Open {title}<ArrowUpRight aria-hidden="true" className="size-4" /></a>
+            <div className="flex flex-wrap gap-2">
+              <a href={href} target="_blank" rel="noreferrer" className={BUTTON}>Open {title}<ArrowUpRight aria-hidden="true" className="size-4" /></a>
+              {href === '/sitemap.xml' && <button type="button" className={BUTTON} disabled={sitemap?.pending} onClick={checkSitemap}>{sitemap?.pending ? 'Checking…' : 'Validate URLs'}</button>}
+            </div>
+            {href === '/sitemap.xml' && sitemap?.error && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{sitemap.error}</p>}
+            {href === '/sitemap.xml' && sitemap?.issues && (
+              <div className="min-w-0 text-xs"><p role="status">{sitemap.count} URLs checked · {sitemap.issues.length} validation errors</p>
+                {sitemap.issues.length > 0 && <ul className="mt-1 list-disc break-all pl-4">{sitemap.issues.slice(0, 12).map((issue, index) => <li key={index}>{issue}</li>)}</ul>}
+              </div>
+            )}
           </section>
         ))}
       </div>
@@ -98,12 +128,14 @@ export default function SeoSiteTools({ groups, onDirty }) {
             {rules.map(({ id, from, to, status }, index) => (
               <li key={id} className="grid items-end gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_9rem_auto] dark:border-zinc-800 dark:bg-zinc-950/60">
                 <label className="text-xs font-semibold">Source path<input required disabled={!result.canEdit || pending} maxLength={191} className={INPUT} value={from} placeholder="/landing/old-page" onChange={(event) => updateRule(id, { from: event.target.value })} /></label>
-                <label className="text-xs font-semibold">Destination<select required disabled={!result.canEdit || pending} className={INPUT} value={to} onChange={(event) => updateRule(id, { to: event.target.value })}>
+                <label className="text-xs font-semibold">Destination<select required={status !== 410} disabled={!result.canEdit || pending || status === 410} className={INPUT} value={status === 410 ? '' : to} onChange={(event) => updateRule(id, { to: event.target.value })}>
                   <option value="">Choose a published page</option>
                   {to && !publishedPaths.has(to) && <option value={to}>{to} (unavailable)</option>}
                   {destinations.filter(({ pages }) => pages.length).map(({ label, pages }) => <optgroup key={label} label={label}>{pages.map(({ path, title }) => <option key={path} value={path}>{title}</option>)}</optgroup>)}
                 </select></label>
-                <label className="text-xs font-semibold">HTTP status<select disabled={!result.canEdit || pending} className={INPUT} value={status} onChange={(event) => updateRule(id, { status: Number(event.target.value) })}><option value={301}>301 Permanent</option><option value={302}>302 Temporary</option></select></label>
+                <label className="text-xs font-semibold">HTTP status<select disabled={!result.canEdit || pending} className={INPUT} value={status} onChange={(event) => updateRule(id, { status: Number(event.target.value) })}>
+                  {Object.entries(SEO_REDIRECT_CODES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                </select></label>
                 {result.canEdit && <button type="button" disabled={pending} aria-label={`Remove redirect ${index + 1}`} className={`${BUTTON} justify-self-start lg:self-end`} onClick={() => { setRules((current) => current.filter((rule) => rule.id !== id)); setFeedback(null); }}><Trash2 aria-hidden="true" className="size-4" /></button>}
               </li>
             ))}

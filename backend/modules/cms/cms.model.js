@@ -99,12 +99,14 @@ export async function getPuckPage(requestedPath, { editor = false } = {}) {
 function describePageSeo(path, data) {
   const props = data?.root?.props;
   const blog = Boolean(getBlogPagePath(path));
+  const post = blog ? getBlogPageSummary(path, data) : null;
   return {
     path,
     revision: pageRevision(data),
     status: blog ? getBlogPageStatus(path, data) : getLandingPagePath(path) && !data?.content?.length ? 'draft' : 'published',
     seo: normalizePageSeo(props?.seo) || {},
     defaults: blog ? normalizePageSeo(getBlogPageSeo(path, { ...data, root: { props: { ...props, seo: undefined } } })) || {} : {},
+    analysisContext: post ? { authorName: post.author, contentCategory: post.category, publishedOn: post.publishedAt?.slice(0, 10) } : {},
   };
 }
 
@@ -186,7 +188,7 @@ export function getPublicPageHead(requestedPath) {
   return value;
 }
 
-export async function listPuckPages({ includeDrafts = false } = {}) {
+export async function listPuckPages({ includeDrafts = false, includeKeyphrases = false } = {}) {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const rows = await source.getRepository('puck_pages').find();
@@ -195,11 +197,14 @@ export async function listPuckPages({ includeDrafts = false } = {}) {
     .filter(({ path }) => getPublicCmsPagePath(path) === path)
     .map((row) => {
       const parsed = parseJsonColumn(row?.data_json);
+      const seo = normalizePageSeo(parsed?.root?.props?.seo) || {};
       return {
         path: row.path,
         blockCount: countPuckBlocks(parsed),
         pageTitle: String(parsed?.root?.props?.pageTitle || '').trim(),
-        hasSeo: Object.keys(normalizePageSeo(parsed?.root?.props?.seo) || {}).length > 0,
+        hasSeo: Object.keys(seo).length > 0,
+        ...(includeKeyphrases && seo.focusKeyphrase ? { focusKeyphrase: seo.focusKeyphrase } : {}),
+        ...(includeKeyphrases && seo.excludeFromSitemap ? { excludeFromSitemap: true } : {}),
         ...(parsed && getLandingPagePath(row.path) ? landingSummary(row.path, parsed) : {}),
         ...(getBlogPagePath(row.path) ? getBlogPageSummary(row.path, parsed, now) : {}),
       };

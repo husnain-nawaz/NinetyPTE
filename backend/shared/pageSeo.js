@@ -4,6 +4,14 @@ export const NON_PUBLIC_ROBOTS = 'noindex, nofollow';
 export const SEO_SCHEMA_TYPES = ['none', 'WebPage', 'AboutPage', 'ContactPage', 'Article', 'BlogPosting', 'custom'];
 export const IMAGE_PREVIEW_SIZES = ['none', 'standard', 'large'];
 export const SEO_JSON_LD_LIMIT = 16000;
+export const SEO_INTENTS = ['informational', 'navigational', 'transactional', 'commercial-investigation'];
+export const SEO_ANALYSIS_LIMITS = {
+  secondaryKeyphrases: 720, contentCategory: 80, language: 20,
+  authorName: 120, authorBio: 500, authorJobTitle: 120, authorTopics: 360,
+  authorUrl: 2048, reviewerName: 120, reviewerCredentials: 240, reviewerUrl: 2048,
+  correctionPolicyUrl: 2048, privacyPolicyUrl: 2048,
+};
+export const SEO_ANALYSIS_FLAGS = ['isPillarContent', 'isSponsored', 'hasAffiliateLinks'];
 
 export const SEO_LIMITS = {
   title: 160,
@@ -34,6 +42,39 @@ function isSeoUrl(value) {
   } catch {
     return false;
   }
+}
+
+function normalizeSeoAnalysis(input) {
+  if (input == null) return {};
+  if (typeof input !== 'object' || Array.isArray(input)) return null;
+  const analysis = {};
+  for (const [field, limit] of Object.entries(SEO_ANALYSIS_LIMITS)) {
+    const value = input[field];
+    if (value == null || value === '') continue;
+    if (typeof value !== 'string' || value.length > limit) return null;
+    const cleaned = value.trim().replace(/\s+/g, ' ');
+    if (!cleaned) continue;
+    if (field.endsWith('Url') && !isSeoUrl(cleaned)) return null;
+    if (field === 'language' && !/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(cleaned)) return null;
+    analysis[field] = cleaned;
+  }
+  for (const field of ['publishedOn', 'updatedOn']) {
+    const value = input[field];
+    if (value == null || value === '') continue;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const date = new Date(`${value}T00:00:00Z`);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+    analysis[field] = value;
+  }
+  if (input.expectedIntent) {
+    if (!SEO_INTENTS.includes(input.expectedIntent)) return null;
+    analysis.expectedIntent = input.expectedIntent;
+  }
+  for (const field of SEO_ANALYSIS_FLAGS) {
+    if (input[field] != null && typeof input[field] !== 'boolean') return null;
+    if (input[field]) analysis[field] = true;
+  }
+  return analysis;
 }
 
 export function normalizePageSeo(input) {
@@ -79,6 +120,9 @@ export function normalizePageSeo(input) {
     }
     seo.schemaJson = json;
   }
+  const analysis = normalizeSeoAnalysis(input.analysis);
+  if (!analysis) return null;
+  if (Object.keys(analysis).length) seo.analysis = analysis;
   return seo;
 }
 

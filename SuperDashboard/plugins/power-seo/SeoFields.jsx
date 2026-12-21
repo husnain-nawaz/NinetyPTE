@@ -1,6 +1,7 @@
 import { useId } from 'react';
-import { AlignLeft, CodeXml, FolderOpen, Globe2, Search, Share2 } from 'lucide-react';
-import { IMAGE_PREVIEW_SIZES, SEO_JSON_LD_LIMIT, SEO_LIMITS, SEO_SCHEMA_TYPES } from '../../../backend/shared/pageSeo.js';
+import { AlignLeft, CodeXml, FolderOpen, Globe2, Search, Share2, SlidersHorizontal } from 'lucide-react';
+import { IMAGE_PREVIEW_SIZES, SEO_ANALYSIS_LIMITS, SEO_INTENTS, SEO_JSON_LD_LIMIT, SEO_LIMITS, SEO_SCHEMA_TYPES } from '../../../backend/shared/pageSeo.js';
+import SeoSchemaTools from './SeoSchemaTools';
 import { BUTTON, CARD, INPUT, MUTED } from './seoStyles';
 
 const SECTIONS = [
@@ -8,6 +9,7 @@ const SECTIONS = [
   { id: 'social', label: 'Social', Icon: Share2 },
   { id: 'indexing', label: 'Indexing', Icon: Globe2 },
   { id: 'schema', label: 'Schema', Icon: CodeXml },
+  { id: 'analysis', label: 'Audit settings', Icon: SlidersHorizontal },
 ];
 
 const SCHEMA_LABELS = {
@@ -15,7 +17,7 @@ const SCHEMA_LABELS = {
   Article: 'Article', BlogPosting: 'Blog post', custom: 'Custom JSON-LD',
 };
 
-function Field({ name, label, draft, onChange, placeholder, multiline = false, recommended, invalid }) {
+function Field({ name, label, draft, onChange, placeholder, multiline = false, recommended, invalid, invalidMessage = 'Enter a site path or a full HTTPS URL.', type, limits = SEO_LIMITS }) {
   const Input = multiline ? 'textarea' : 'input';
   const value = draft[name] ?? '';
   const errorId = useId();
@@ -28,14 +30,15 @@ function Field({ name, label, draft, onChange, placeholder, multiline = false, r
       <Input
         className={INPUT}
         rows={multiline ? 3 : undefined}
-        maxLength={SEO_LIMITS[name]}
+        type={type}
+        maxLength={limits[name]}
         value={value}
         onChange={(event) => onChange(name, event.target.value)}
         placeholder={placeholder}
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? errorId : undefined}
       />
-      {invalid && <span id={errorId} className="mt-1 block text-xs text-rose-700 dark:text-rose-300">Enter a site path or a full HTTPS URL.</span>}
+      {invalid && <span id={errorId} className="mt-1 block text-xs text-rose-700 dark:text-rose-300">{invalidMessage}</span>}
     </label>
   );
 }
@@ -53,8 +56,9 @@ function Toggle({ label, help, name, draft, onChange }) {
   );
 }
 
-export default function SeoFields({ section, onSection, draft, onChange, defaults, head, path, heading, readOnly, invalid, onPickImage }) {
+export default function SeoFields({ section, onSection, draft, onChange, onPatch, defaults, head, path, heading, readOnly, invalid, onPickImage }) {
   const fields = { draft, onChange };
+  const analysis = { draft: draft.analysis || {}, onChange: (field, value) => onChange('analysis', { ...draft.analysis, [field]: value }) };
   return (
     <section aria-labelledby="seo-editor-title" className={CARD}>
       <div className="flex items-baseline justify-between gap-3 px-4 pt-4 sm:px-5">
@@ -136,7 +140,40 @@ export default function SeoFields({ section, onSection, draft, onChange, default
             ) : head.schema && (
               <pre className="max-h-72 overflow-auto rounded-xl bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{JSON.stringify(JSON.parse(head.schema), null, 2)}</pre>
             )}
+            <SeoSchemaTools head={head} value={draft.schemaType === 'custom' ? draft.schemaJson : head.schema}
+              onTemplate={(schemaJson) => onPatch({ schemaType: 'custom', schemaJson })} />
             <a href="https://validator.schema.org/" target="_blank" rel="noreferrer" className={BUTTON}><CodeXml aria-hidden="true" className="size-4" /> Schema validator</a>
+          </>
+        )}
+        {section === 'analysis' && (
+          <>
+            <Field {...analysis} limits={SEO_ANALYSIS_LIMITS} name="secondaryKeyphrases" label="Secondary keyphrases" placeholder="Separate related phrases with commas" />
+            <label className="block text-sm font-semibold">Target search intent
+              <select className={INPUT} value={analysis.draft.expectedIntent || ''} onChange={(event) => analysis.onChange('expectedIntent', event.target.value)}>
+                <option value="">Detect from focus keyphrase</option>
+                {SEO_INTENTS.map((intent) => <option value={intent} key={intent}>{intent.replaceAll('-', ' ')}</option>)}
+              </select>
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field {...analysis} limits={SEO_ANALYSIS_LIMITS} name="contentCategory" label="Content category" placeholder="e.g. PTE Core preparation" />
+              <Field {...analysis} limits={SEO_ANALYSIS_LIMITS} name="language" label="Content language" placeholder="e.g. en or en-GB" invalid={invalid.has('language')} invalidMessage="Enter a language code such as en or en-GB." />
+              <Field {...analysis} name="publishedOn" label="Published on" type="date" invalid={invalid.has('publishedOn')} invalidMessage="Enter a valid publication date." />
+              <Field {...analysis} name="updatedOn" label="Last reviewed or updated" type="date" invalid={invalid.has('updatedOn')} invalidMessage="Enter a valid review date." />
+            </div>
+            <details className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-zinc-700">
+              <summary className="cursor-pointer text-sm font-semibold">Author, reviewer, and policies</summary>
+              {[
+                ['authorName', 'Author name'], ['authorJobTitle', 'Author position'], ['authorBio', 'Author bio'],
+                ['authorUrl', 'Author profile URL'], ['authorTopics', 'Author specialties (comma-separated)'],
+                ['reviewerName', 'Reviewer name'], ['reviewerCredentials', 'Reviewer credentials'], ['reviewerUrl', 'Reviewer profile URL'],
+                ['correctionPolicyUrl', 'Corrections policy URL'], ['privacyPolicyUrl', 'Privacy policy URL'],
+              ].map(([name, label]) => <Field key={name} {...analysis} limits={SEO_ANALYSIS_LIMITS} name={name} label={label} invalid={invalid.has(name)} />)}
+            </details>
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3 dark:divide-zinc-800 dark:border-zinc-700">
+              <Toggle {...analysis} name="isPillarContent" label="Pillar content" help="Evaluate this as a primary resource within its topic." />
+              <Toggle {...analysis} name="isSponsored" label="Sponsored content" help="Include the disclosure checks in the report." />
+              <Toggle {...analysis} name="hasAffiliateLinks" label="Contains affiliate links" help="Check that the page discloses affiliate relationships." />
+            </div>
           </>
         )}
       </fieldset>

@@ -22,6 +22,7 @@ export default defineConfig({
       'react-dom': resolveFrontendModule('react-dom'),
       'react-router-dom': resolveFrontendModule('react-router-dom'),
       'lucide-react': resolveFrontendModule('lucide-react'),
+      '@power-seo': resolveFrontendModule('@power-seo'),
     },
     dedupe: [
       'react', 'react-dom', 'react-router-dom', 'pitchy',

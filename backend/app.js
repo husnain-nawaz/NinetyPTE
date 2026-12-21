@@ -196,6 +196,7 @@ app.get('*', asyncHandler(async (req, res, next) => {
       isPreview ? null : loadSeoData(getSeoRedirectMap()),
     ]);
     const redirect = redirects?.get(normalizeSeoRedirectPath(req.path));
+    if (redirect?.status === 410) return res.status(410).type('text/plain').send('This page is no longer available.');
     if (redirect) return res.redirect(redirect.status, redirect.to);
     const legacyPost = getLegacyBlogPost(pagePath);
     const missing = Boolean(getManagedPuckPagePath(pagePath) && !legacyPost && !published?.hasBlocks);
