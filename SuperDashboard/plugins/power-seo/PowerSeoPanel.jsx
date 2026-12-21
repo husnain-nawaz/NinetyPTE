@@ -9,11 +9,11 @@ import { fetchPageSeo, fetchSeoRedirects, savePageSeo } from '../puck/puckPageAp
 import { puckEditorSearch } from '../puck/puckEditorRoute';
 import usePublishedPuckPages from '../puck/usePublishedPuckPages';
 import { analyzePageContent, contentAnalysisSettings } from './analyzePublicPage';
-import PublicPagePreview from './PublicPagePreview';
+import PageAuditRunner from './PageAuditRunner';
 import SeoAudit, { SeoHealth } from './SeoAudit';
 import SeoFields from './SeoFields';
 import SeoPagePicker from './SeoPagePicker';
-import { buildSiteReport, inspectPage, readSeoSnapshot } from './seoInspection';
+import { buildSiteReport, inspectPage } from './seoInspection';
 import SeoPreview from './SeoPreview';
 import SeoSiteAudit, { SeoAuditFrames } from './SeoSiteAudit';
 import SeoSiteTools from './SeoSiteTools';
@@ -73,8 +73,7 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
   const [pane, setPane] = useState('editor');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
-  const [auditAttempt, setAuditAttempt] = useState(0);
-  const [content, setContent] = useState(null);
+  const [audit, setAudit] = useState(null);
   const [imageField, setImageField] = useState('');
   const [media, setMedia] = useState({});
   const auditHeading = useRef(null);
@@ -95,32 +94,71 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
 
   useEffect(() => onDirty(dirty || saving), [dirty, onDirty, saving]);
 
-  const onAuditReady = useCallback((document, main) => setContent(readSeoSnapshot(document, main)), []);
-  const onAuditError = useCallback((error) => setContent({ error }), []);
   const origin = window.location.origin;
   const defaults = resolvePageHead({ path, origin, seo: page?.defaults });
   const head = useMemo(() => resolvePageHead({ path, origin, seo: { ...page?.defaults, ...preview } }), [origin, page?.defaults, path, preview]);
   const keyphrase = normalized?.focusKeyphrase || draft.focusKeyphrase?.trim() || '';
-  const auditSettings = useDeferredValue(useMemo(() => ({
+  const draftChecks = useDeferredValue(useMemo(() => ({
     title: head.title,
     metaDescription: head.description,
     canonicalUrl: head.canonicalUrl,
     siteUrl: origin,
     slug: path,
-    content: content?.html,
     focusKeyphrase: keyphrase,
-    internalLinks: content?.internalLinks,
-    externalLinks: content?.externalLinks,
-    images: content?.images,
     inboundInternalLinkCount,
     previouslyUsedKeyphrases,
-    ...contentAnalysisSettings(preview.analysis, page?.analysisContext, content),
-  }), [content, head.canonicalUrl, head.description, head.title, inboundInternalLinkCount, keyphrase, origin, page?.analysisContext, path, preview.analysis, previouslyUsedKeyphrases]));
-  const report = useMemo(() => analyzePageContent(auditSettings), [auditSettings]);
-  const deferredHead = useDeferredValue(head);
-  const inspection = useMemo(() => content?.images ? inspectPage(content, deferredHead, auditSettings.focusKeyphrase) : null, [auditSettings.focusKeyphrase, content, deferredHead]);
+    ...contentAnalysisSettings(preview.analysis, page?.analysisContext),
+  }), [head.canonicalUrl, head.description, head.title, inboundInternalLinkCount, keyphrase, origin, page?.analysisContext, path, preview.analysis, previouslyUsedKeyphrases]));
+  const metadataReport = useMemo(() => analyzePageContent(draftChecks), [draftChecks]);
+  const { run, snapshot, report = metadataReport } = audit || {};
   const canRunAudit = Boolean(page && (page.status === 'published' || page.canEditContent));
-  const auditState = content?.error ? 'error' : content ? 'ready' : canRunAudit ? 'loading' : 'idle';
+  const auditState = run ? 'loading' : audit?.error ? 'error' : snapshot ? 'ready' : 'idle';
+
+  const renderAuditPage = useCallback(() => {
+    setAudit((current) => current?.run === run ? { ...current, progress: 'Rendering the public page…' } : current);
+  }, [run]);
+
+  const finishAudit = useCallback(({ snapshot: livePage, error }) => {
+    if (error) {
+      setAudit((current) => current?.run === run ? { error } : current);
+      return;
+    }
+    const { focusKeyphrase } = run.settings;
+    const result = {
+      snapshot: livePage,
+      draft: run.draft,
+      focusKeyphrase,
+      report: analyzePageContent({
+        ...run.settings,
+        ...contentAnalysisSettings(run.analysis, run.context, livePage),
+        title: livePage.title,
+        metaDescription: livePage.description,
+        canonicalUrl: livePage.canonical,
+        content: livePage.html,
+        internalLinks: livePage.internalLinks,
+        externalLinks: livePage.externalLinks,
+        images: livePage.images,
+      }),
+      inspection: inspectPage(livePage, focusKeyphrase),
+      checkedAt: new Date().toISOString(),
+    };
+    setAudit((current) => current?.run === run ? result : current);
+  }, [run]);
+
+  function runAudit() {
+    if (!canRunAudit || run || saving) return;
+    const draftPage = page.status !== 'published';
+    setAudit({
+      run: {
+        id: Date.now(),
+        draft: draftPage,
+        settings: { siteUrl: origin, slug: path, focusKeyphrase: keyphrase, inboundInternalLinkCount, previouslyUsedKeyphrases },
+        analysis: preview.analysis,
+        context: page.analysisContext,
+      },
+      progress: draftPage ? 'Rendering the saved draft…' : 'Checking the public URL…',
+    });
+  }
 
   function patchDraft(patch) {
     setDraft((previous) => ({ ...previous, ...patch }));
@@ -160,6 +198,7 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
     if (dirty && !window.confirm('Reload this page’s SEO settings and discard unsaved changes?')) return;
     setPage(null);
     setFeedback(null);
+    setAudit(null);
     setLoadAttempt((value) => value + 1);
   }
 
@@ -180,6 +219,7 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
       const saved = await savePageSeo(path, normalized, page.revision);
       setPage(saved);
       setDraft(saved.seo);
+      setAudit(null);
       setFeedback({ saved: saved.status === 'published' ? 'SEO settings saved to the live page.' : 'SEO settings saved to the draft.' });
     } catch (error) {
       setFeedback({ error: error.message, conflict: error.status === 409 });
@@ -232,7 +272,7 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
       <div className="seo-editing-grid" data-pane={pane}>
         <div id="seo-editor-pane" className="seo-editor-pane min-w-0">
           <SeoFields section={section} onSection={(next) => { setSection(next); if (next === 'search' || next === 'social') setMode(next); }} draft={draft} onChange={update} onPatch={patchDraft}
-            defaults={defaults} head={head} path={path} heading={content?.heading} readOnly={!page.canEdit} disabled={saving} invalid={invalid}
+            defaults={defaults} head={head} path={path} heading={snapshot?.heading} readOnly={!page.canEdit} disabled={saving} invalid={invalid}
             onPickImage={canUseMedia && page.canEdit && !saving ? pickImage : undefined} />
         </div>
         <div id="seo-preview-pane" className="seo-preview-pane min-w-0 space-y-3">
@@ -244,13 +284,12 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
         </div>
       </div>
 
-      {canRunAudit && !content && (
-        <PublicPagePreview key={auditAttempt} path={path} draft={page.status !== 'published'} onReady={onAuditReady} onError={onAuditError} />
+      {run && (
+        <PageAuditRunner key={run.id} path={path} draft={run.draft} auditId={run.id} onRender={renderAuditPage} onFinish={finishAudit} />
       )}
-      <SeoAudit report={report} inspection={inspection} error={content?.error} canRun={canRunAudit} canEdit={page.canEdit} keyphrase={draft.focusKeyphrase || ''}
-        onKeyphrase={(value) => update('focusKeyphrase', value)} state={auditState} headingRef={auditHeading}
-        onRun={() => { setContent(null); setAuditAttempt((value) => value + 1); }} />
-      <Suspense fallback={null}><SeoAssistant head={head} html={content?.html} keyphrase={keyphrase} report={report} canEdit={page.canEdit && !saving}
+      <SeoAudit audit={audit} report={report} canRun={canRunAudit} canEdit={page.canEdit} keyphrase={draft.focusKeyphrase || ''}
+        onKeyphrase={(value) => update('focusKeyphrase', value)} state={auditState} headingRef={auditHeading} onRun={runAudit} saving={saving} />
+      <Suspense fallback={null}><SeoAssistant head={head} html={snapshot?.html} keyphrase={keyphrase} report={report} canEdit={page.canEdit && !saving}
         onApply={(field, value) => { update(field, value); setSection('search'); setMode('search'); setPane('editor'); }} /></Suspense>
       {imageField && (
         <Suspense fallback={<p role="status" className={MUTED}>Loading File Manager…</p>}>

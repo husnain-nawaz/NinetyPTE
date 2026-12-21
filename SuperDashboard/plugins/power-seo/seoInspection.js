@@ -79,11 +79,8 @@ export function technicalAuditInput(snapshot, overrides = {}) {
   };
 }
 
-export function inspectPage(snapshot, head, keyphrase) {
-  const technical = auditPage(technicalAuditInput(snapshot, {
-    title: head.title, metaDescription: head.description, canonical: head.canonicalUrl,
-    robots: head.robots, openGraph: head.social, schema: head.schema ? schemaEntries(head.schema) : [], focusKeyphrase: keyphrase,
-  }));
+export function inspectPage(snapshot, keyphrase) {
+  const technical = auditPage(technicalAuditInput(snapshot, { focusKeyphrase: keyphrase }));
   const alt = analyzeAltText(snapshot.images, keyphrase);
   const loading = auditLazyLoading(snapshot.images);
   const formats = analyzeImageFormats(snapshot.images);
