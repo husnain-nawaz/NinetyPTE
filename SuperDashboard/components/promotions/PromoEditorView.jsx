@@ -34,6 +34,7 @@ import { notify } from '../../../frontend/src/notifications';
 import FileManagerPicker from '../../plugins/file-manager/FileManagerPicker';
 import AdminDateTimeField from '../AdminDateTimeField';
 import PromoCountryPicker from './PromoCountryPicker';
+import PromotionScheduleField from './PromotionScheduleField';
 
 const PLACEMENT_OPTIONS = [
   { id: 'dashboard-banner', label: 'Dashboard Offer Banner', desc: 'Wide banner card inside Dashboard' },
@@ -889,18 +890,7 @@ export default function PromoEditorView({
                 })}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <AdminDateTimeField
-                  label="Start date and time (optional)"
-                  value={toDatetimeLocalValue(draft.startsAt)}
-                  onChange={(value) => updateDraft({ startsAt: value ? new Date(value).toISOString() : '' })}
-                />
-                <AdminDateTimeField
-                  label="End date and time (optional)"
-                  value={toDatetimeLocalValue(draft.endsAt)}
-                  onChange={(value) => updateDraft({ endsAt: value ? new Date(value).toISOString() : '' })}
-                />
-              </div>
+              <PromotionScheduleField startsAt={draft.startsAt} endsAt={draft.endsAt} onChange={updateDraft} />
             </div>
 
             {/* Website Page & Audience */}

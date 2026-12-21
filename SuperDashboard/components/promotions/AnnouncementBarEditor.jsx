@@ -6,10 +6,10 @@ import {
 } from '../../../backend/shared/announcementBarStyles.js';
 import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../../backend/shared/announcementMessage.js';
 import { plainPassageDocument } from '../../../backend/modules/question-bank/questionPassage.js';
-import { createPromoObject, toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
+import { createPromoObject } from '../../../frontend/src/promotions/promoPresets';
 import TopAnnouncementBar from '../../../frontend/src/promotions/TopAnnouncementBar';
-import AdminDateTimeField from '../AdminDateTimeField';
 import PromoCountryPicker from './PromoCountryPicker';
+import PromotionScheduleField from './PromotionScheduleField';
 
 const QuestionPassageEditor = lazy(() => import('../../plugins/tiptap/QuestionPassageEditor'));
 
@@ -232,16 +232,7 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
 
       <fieldset disabled={saving} className={`${panelClass} space-y-3`}>
         <p className="text-sm font-bold">Schedule</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {[{ field: 'startsAt', label: 'Starts At' }, { field: 'endsAt', label: 'Ends At' }].map(({ field, label }) => (
-            <AdminDateTimeField
-              key={field}
-              label={label}
-              value={toDatetimeLocalValue(draft[field])}
-              onChange={(value) => updateDraft({ [field]: value ? new Date(value).toISOString() : '' })}
-            />
-          ))}
-        </div>
+        <PromotionScheduleField startsAt={draft.startsAt} endsAt={draft.endsAt} onChange={updateDraft} />
         <p className="text-xs text-slate-500 dark:text-zinc-400">
           Leave both dates blank to keep the bar visible until paused. Dates use your device’s time zone.
         </p>
