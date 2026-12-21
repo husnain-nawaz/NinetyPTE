@@ -1,9 +1,9 @@
 import { open } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { Readable } from 'node:stream';
-import { libraryAssetKey } from '../media/managedMediaReference.js';
-import { getLegacyMediaBlobByKey } from '../media/media.model.js';
-import { resolveManagedMediaLocation } from '../media/voiceStorage.service.js';
+import { libraryAssetKey } from '../../media/managedMediaReference.js';
+import { getLegacyMediaBlobByKey } from '../../media/media.model.js';
+import { resolveManagedMediaLocation } from '../../media/voiceStorage.service.js';
 
 const MEDIA_FIELDS = ['audio_url', 'image_url', 'video_url'];
 const LIBRARY_PURPOSES = new Set(['question_audio', 'image', 'video']);

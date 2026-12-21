@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
-import { downloadQuestionModuleArchive } from './questionArchive.js';
+import { downloadQuestionModuleArchive } from './export/questionArchive.js';
 import {
   generateQuestionAgentAudio,
   getAdminTrackQuestions,

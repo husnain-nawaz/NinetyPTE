@@ -8,7 +8,7 @@ import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID, parseQuestionRefer
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
-import { bankKey, questionInRecycleBin, sharedQuestionTable, visibleInTrack } from './questionBankStorage.js';
+import { bankKey, questionInRecycleBin, sharedQuestionTable, trackQueries, visibleInTrack } from './questionBankStorage.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
 const QUESTION_MEDIA_COLUMNS = {
@@ -26,21 +26,6 @@ const questionFields = [
   'model_answer_json AS modelAnswer', 'difficulty', 'is_prediction AS isPrediction',
   'prediction_month AS predictionMonth', 'is_active AS isActive', 'created_at AS createdAt',
 ];
-
-async function trackQueries(track, build, options) {
-  const sources = track === 'core' && !sharedQuestionTable ? [true, false] : [false];
-  return Promise.all(sources.map(async (inherited) => {
-    const source = await getDataSource(bankKey(inherited ? 'academic' : track));
-    const id = inherited ? `q.id + ${CORE_INHERITED_ID_OFFSET}` : 'q.id';
-    const query = build(source.manager, id).addSelect(id, 'id');
-    visibleInTrack(query, track, options);
-    if (inherited) {
-      query.andWhere(options?.includeCoreDraftLinks ? '(q.core_inherited = 1 OR q.core_link_draft = 1)' : 'q.core_inherited = 1')
-        .andWhere(`NOT ${questionInRecycleBin('academic')}`);
-    }
-    return query.orderBy('q.id', 'DESC');
-  }));
-}
 
 function applyTaskScope(query, { skill, taskSlug }) {
   if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
@@ -301,36 +286,6 @@ export async function listQuestionsByTrack({
     }
   }
   return pagination ? { items: questions, ...pagination } : questions;
-}
-
-export async function* iterateQuestionExportBatches({ track, skill, taskSlug }, signal) {
-  const queries = await trackQueries(track, (manager) => applyTaskScope(
-    manager.createQueryBuilder().select('q.*').from('questions', 'q'), { skill, taskSlug },
-  ), { includeCoreDraftLinks: true });
-  const maxima = await Promise.all(queries.map((query) => query.clone().select('MAX(q.id)', 'maxId').orderBy().getRawOne()));
-
-  for (const [index, query] of queries.entries()) {
-    const maxId = maxima[index].maxId;
-    if (maxId == null) continue;
-    const inherited = queries.length === 2 && index === 0;
-    const sourceTrack = inherited ? 'academic' : track;
-    const source = await getDataSource(bankKey(sourceTrack));
-    const bounded = query.clone().select('q.*').andWhere('q.id <= :maxId', { maxId });
-    let beforeId;
-    while (true) {
-      signal.throwIfAborted();
-      const page = bounded.clone().limit(100);
-      if (beforeId !== undefined) page.andWhere('q.id < :beforeId', { beforeId });
-      const records = await page.getRawMany();
-      if (!records.length) break;
-      const ids = records.map(({ id }) => id);
-      const children = (table) => source.createQueryBuilder().select('item.*').from(table, 'item')
-        .where('item.question_id IN (:...ids)', { ids }).orderBy('item.id', 'ASC').getRawMany();
-      const [tags, recycleEntries] = await Promise.all([children('question_bank_tags'), children('question_recycle_bin')]);
-      yield { records, tags, recycleEntries, sourceTrack, sharedQuestionTable, inherited };
-      beforeId = records.at(-1).id;
-    }
-  }
 }
 
 export async function listQuestionMediaReferences(purpose) {

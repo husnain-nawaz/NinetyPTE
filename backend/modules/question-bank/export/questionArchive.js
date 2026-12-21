@@ -2,24 +2,16 @@ import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import yazl from 'yazl';
-import { asyncHandler, sendError } from '../../shared/apiResponse.js';
-import { parseJsonColumn } from '../../shared/jsonUtils.js';
-import { PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../shared/practiceTasksMeta.js';
-import { CORE_INHERITED_ID_OFFSET, getQuestionReference } from '../../shared/questionReference.js';
-import { listQuestionArchiveMedia } from '../media/media.model.js';
+import { asyncHandler, sendError } from '../../../shared/apiResponse.js';
+import { parseJsonColumn } from '../../../shared/jsonUtils.js';
+import { PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../../shared/practiceTasksMeta.js';
+import { QUESTION_EXPORT_MODES, questionArchiveName } from '../../../shared/questionExport.js';
+import { listQuestionArchiveMedia } from '../../media/media.model.js';
+import { ensureQuestionBankTables } from '../questionBank.model.js';
+import { getRequiredQuestionTrack } from '../questionTracks.js';
+import { iterateQuestionExportBatches } from './questionArchiveData.js';
+import { describeArchiveQuestion, indexArchiveCounterparts, linkedArchiveQuestion } from './questionArchiveLinks.js';
 import { exportQuestionMedia, questionMediaReferences } from './questionArchiveMedia.js';
-import { ensureQuestionBankTables, iterateQuestionExportBatches } from './questionBank.model.js';
-import { getRequiredQuestionTrack } from './questionTracks.js';
-
-function groupByQuestion(records) {
-  const byQuestion = new Map();
-  for (const item of records) {
-    const id = Number(item.question_id);
-    if (!byQuestion.has(id)) byQuestion.set(id, []);
-    byQuestion.get(id).push(item);
-  }
-  return byQuestion;
-}
 
 async function writeQuestionArchive(res, scope, hostname) {
   const controller = new AbortController();
@@ -43,25 +35,39 @@ async function writeQuestionArchive(res, scope, hostname) {
     return addEntry(path, Readable.from([json], { objectMode: false, signal }), { size: json.length });
   }
 
+  const useReferences = scope.linked === QUESTION_EXPORT_MODES.references;
   const manifest = {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     ...scope,
     trackName: QUESTION_TRACK_LABELS[scope.track],
     scope: 'Published and draft questions in the module, outside the selected track’s Recycle Bin.',
-    mediaNotes: 'Available stored media is included. Linked URLs and inline data are preserved in the question record. Missing or unavailable media is listed in the question’s media details.',
+    linkedQuestionNotes: useReferences
+      ? 'Reference entries point to the matching question.json in the other track’s full ZIP.'
+      : 'Every question has a question.json. Linked question details point to the matching entry in the other track’s full ZIP.',
+    mediaNotes: 'Full question entries include available stored media. External URLs and inline data are preserved in the question record. Missing or unavailable media is listed in the question’s media details.',
+    questionCount: 0,
+    fullQuestionCount: 0,
+    referenceCount: 0,
     questions: [],
     mediaReferencesByStatus: {},
   };
 
   try {
-    for await (const batch of iterateQuestionExportBatches(scope, signal)) {
-      const questions = batch.records.map((record) => {
+    for await (const { questions, counterparts } of iterateQuestionExportBatches(scope, signal)) {
+      const byCode = indexArchiveCounterparts(counterparts);
+      const entries = questions.map((question) => {
+        const { record } = question;
+        const details = describeArchiveQuestion(question);
+        const linkedQuestion = linkedArchiveQuestion(question, byCode);
+        if (useReferences && linkedQuestion) return { details, linkedQuestion };
+
         const promptDocument = parseJsonColumn(record.prompt_document_json);
         const modelAnswer = parseJsonColumn(record.model_answer_json);
-        return { record, promptDocument, modelAnswer, references: questionMediaReferences(record, promptDocument, modelAnswer, hostname) };
+        const references = questionMediaReferences(record, promptDocument, modelAnswer, hostname);
+        return { details, linkedQuestion, question, promptDocument, modelAnswer, references };
       });
-      const references = questions.flatMap(({ references }) => references);
+      const references = entries.flatMap(({ references }) => references ?? []);
       const ids = [...new Set(references.flatMap(({ assetId }) => assetId ? [assetId] : []))];
       const keys = [...new Set(references.flatMap(({ assetKey }) => assetKey ? [assetKey.toLowerCase()] : []))];
       const assets = await listQuestionArchiveMedia(ids, keys);
@@ -69,26 +75,28 @@ async function writeQuestionArchive(res, scope, hostname) {
         byId: new Map(assets.map((asset) => [Number(asset.id), asset])),
         byKey: new Map(assets.map((asset) => [asset.asset_key.toLowerCase(), asset])),
       };
-      const tags = groupByQuestion(batch.tags);
-      const recycleEntries = groupByQuestion(batch.recycleEntries);
-
-      for (const { record, promptDocument, modelAnswer, references: mediaReferences } of questions) {
+      for (const { details, linkedQuestion, question, promptDocument, modelAnswer, references: mediaReferences } of entries) {
         signal.throwIfAborted();
-        const storedId = Number(record.id);
-        const id = storedId + (batch.inherited ? CORE_INHERITED_ID_OFFSET : 0);
-        const reference = getQuestionReference({ id, skill: scope.skill, taskSlug: scope.taskSlug });
-        const folder = `questions/${reference}`;
+        const folder = `questions/${details.reference}`;
+        const link = linkedQuestion ? { linkedQuestion } : {};
+        if (!question) {
+          const path = `${folder}/reference.json`;
+          const entry = { ...details, kind: 'reference', ...link };
+          await addJson(path, entry);
+          manifest.questions.push({ ...entry, path });
+          manifest.referenceCount += 1;
+          continue;
+        }
+
         const path = `${folder}/question.json`;
-        const status = Number(record.is_active) && !(scope.track === 'core' && Number(record.core_link_draft)) ? 'published' : 'draft';
+        const entry = { ...details, kind: 'full', ...link };
         const media = await exportQuestionMedia(mediaReferences, assetsByReference, folder, addEntry, signal);
         await addJson(path, {
-          reference, id, track: scope.track, status,
-          sourceBank: batch.sharedQuestionTable ? 'shared' : batch.sourceTrack,
-          storedRecord: record, promptDocument, modelAnswer,
-          tags: tags.get(storedId) || [], recycleBinEntries: recycleEntries.get(storedId) || [],
-          media,
+          ...entry, storedRecord: question.record, promptDocument, modelAnswer,
+          tags: question.tags, recycleBinEntries: question.recycleEntries, media,
         });
-        manifest.questions.push({ id, questionCode: record.question_code, reference, status, path });
+        manifest.questions.push({ ...entry, path });
+        manifest.fullQuestionCount += 1;
         for (const item of media) {
           manifest.mediaReferencesByStatus[item.status] = (manifest.mediaReferencesByStatus[item.status] || 0) + 1;
         }
@@ -115,13 +123,18 @@ export const downloadQuestionModuleArchive = asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   const { track } = req.params;
   const { skill, taskType: taskSlug } = req.query;
+  const linked = req.query.linked ?? QUESTION_EXPORT_MODES.full;
   const task = PRACTICE_SKILL_GROUPS.find((group) => group.skill === skill)?.tasks.find(({ slug }) => slug === taskSlug);
   if (!Object.hasOwn(QUESTION_TRACK_LABELS, track) || !task) return sendError(res, 'Choose a valid question track and module.', 400);
+  if (typeof linked !== 'string' || !Object.hasOwn(QUESTION_EXPORT_MODES, linked)) {
+    return sendError(res, 'Choose a valid ZIP export format.', 400);
+  }
   const requiredTrack = getRequiredQuestionTrack(skill, taskSlug);
   if (requiredTrack && requiredTrack !== track) return sendError(res, `This module is available in ${QUESTION_TRACK_LABELS[requiredTrack]}.`, 400);
 
   await ensureQuestionBankTables();
-  res.attachment(`${track}-${skill}-${taskSlug}-questions.zip`);
+  const scope = { track, skill, taskSlug, linked, module: task.title };
+  res.attachment(questionArchiveName(scope));
   if (req.method === 'HEAD') return res.end();
-  return writeQuestionArchive(res, { track, skill, taskSlug, module: task.title }, req.hostname?.toLowerCase() || 'ninetypte.com');
+  return writeQuestionArchive(res, scope, req.hostname?.toLowerCase() || 'ninetypte.com');
 });
