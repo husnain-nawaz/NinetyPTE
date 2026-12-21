@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX } from './managedMediaReference.js';
+import { isQuestionMediaStoragePath } from './questionMediaPaths.js';
 import {
   ensureMediaLibrarySchema,
   ensureMediaTables,
@@ -202,9 +203,13 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
     }
   }
 
-  const storagePath = libraryStoragePath(purpose, hash, gradingOnly);
+  const stored = existing ? await resolveManagedMediaLocation(existing) : null;
+  if (stored?.localFile) return finishLibraryUpload(existing, true);
+  if (existing && (existing.storageProvider !== 'local' || !stored.mediaPath)) {
+    throw Object.assign(new Error('The existing media storage location is unavailable.'), { statusCode: 409 });
+  }
+  const storagePath = stored?.mediaPath ?? libraryStoragePath(purpose, hash, gradingOnly);
   const fullPath = path.join(MEDIA_STORAGE_ROOT, storagePath);
-  if (existing && fs.existsSync(fullPath)) return finishLibraryUpload(existing, true);
 
   const tempPath = `${fullPath}.${crypto.randomUUID()}.tmp`;
   await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
@@ -331,7 +336,8 @@ export async function consolidateLibraryMediaPair(assetKey, { apply = false } = 
         Number(grading.ownerUserId) !== owner || grading.purpose !== purpose || Number(grading.byteSize) !== size ||
         [grading, regular].some((row) => row.storageProvider !== 'local' || row.fileUrl !== `/api/media/file/${row.assetKey}`) ||
         grading.storagePath !== libraryStoragePath(purpose, hash, true) ||
-        regular.storagePath !== libraryStoragePath(purpose, hash, false)) {
+        (regular.storagePath !== libraryStoragePath(purpose, hash, false) &&
+          !isQuestionMediaStoragePath(regular.storagePath, purpose, regular.assetKey))) {
       return { status: 'different-metadata' };
     }
 
