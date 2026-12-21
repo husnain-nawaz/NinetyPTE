@@ -26,7 +26,7 @@ export const puckConfig = {
   },
   root: {
     fields: {
-      pageTitle: { type: 'text', label: 'Page Label (internal note)' },
+      pageTitle: { type: 'text', label: 'Page name' },
       maxWidth: {
         type: 'select',
         label: 'Container Max Width',

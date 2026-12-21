@@ -9,13 +9,12 @@ const empty = { revision: 'none', rules: [] };
 let tableReady;
 let cached;
 
-async function getSource() {
+export async function ensureSeoRedirectTable() {
   tableReady ??= ensureTables('cms', ['seo_redirect_settings']).catch((error) => {
     tableReady = undefined;
     throw error;
   });
-  await tableReady;
-  return getDataSource('cms');
+  return tableReady;
 }
 
 function readSettings(row) {
@@ -24,7 +23,8 @@ function readSettings(row) {
 }
 
 export async function getSeoRedirectSettings() {
-  const source = await getSource();
+  await ensureSeoRedirectTable();
+  const source = await getDataSource('cms');
   return readSettings(await source.getRepository('seo_redirect_settings').findOneBy(record));
 }
 
@@ -42,19 +42,50 @@ function settingsChanged() {
   return Object.assign(new Error('Redirects changed in another session. Reload the list before saving.'), { statusCode: 409 });
 }
 
+async function writeSettings(settings, row, rules) {
+  const data = { revision: randomUUID(), rules };
+  if (row) await settings.update(record, { data_json: serializeJsonParam(data) });
+  else await settings.insert({ ...record, data_json: serializeJsonParam(data) });
+  return data;
+}
+
+export function invalidateSeoRedirectMap() {
+  cached = undefined;
+}
+
+export async function updatePermalinkRedirects(manager, path, nextPath, published) {
+  const settings = manager.getRepository('seo_redirect_settings');
+  const row = await settings.findOne({ where: record, lock: { mode: 'pessimistic_write' } });
+  const { rules } = readSettings(row);
+  const destination = rules.find(({ from }) => from === nextPath);
+  if (destination && !(destination.status === 301 && destination.to === path)) {
+    throw Object.assign(new Error('That URL is already used by a redirect. Choose a different URL or edit the redirect in Power SEO.'), { statusCode: 409 });
+  }
+  if (!path) return;
+  if (rules.some(({ from }) => from === path)) {
+    throw Object.assign(new Error('Remove the redirect from the current URL in Power SEO before changing the permalink.'), { statusCode: 409 });
+  }
+  const next = rules.filter(({ from }) => from !== nextPath).map((rule) => (
+    rule.to === path ? { ...rule, to: nextPath } : rule
+  ));
+  if (published) next.push({ from: path, to: nextPath, status: 301 });
+  if (JSON.stringify(next) === JSON.stringify(rules)) return;
+  const valid = normalizeSeoRedirects(next);
+  if (!valid) throw Object.assign(new Error('The permalink change exceeds the redirect limit. Remove an unused redirect in Power SEO and try again.'), { statusCode: 409 });
+  await writeSettings(settings, row, valid);
+}
+
 export async function saveSeoRedirectSettings(rules, revision) {
-  const source = await getSource();
+  await ensureSeoRedirectTable();
+  const source = await getDataSource('cms');
   try {
     const saved = await source.transaction(async (manager) => {
       const settings = manager.getRepository('seo_redirect_settings');
       const row = await settings.findOne({ where: record, lock: { mode: 'pessimistic_write' } });
       if (readSettings(row).revision !== revision) throw settingsChanged();
-      const data = { revision: randomUUID(), rules };
-      if (row) await settings.update(record, { data_json: serializeJsonParam(data) });
-      else await settings.insert({ ...record, data_json: serializeJsonParam(data) });
-      return data;
+      return writeSettings(settings, row, rules);
     });
-    cached = undefined;
+    invalidateSeoRedirectMap();
     return saved;
   } catch (error) {
     if (['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK'].includes(error.driverError?.code || error.code)) throw settingsChanged();

@@ -28,6 +28,18 @@ export function getManagedPuckPagePath(path) {
   return getLandingPagePath(path) ?? getBlogPagePath(path);
 }
 
+export function getManagedPermalink(path, slug) {
+  const prefix = getLandingPagePath(path) ? LANDING_PAGE_PREFIX : getBlogPagePath(path) ? BLOG_PAGE_PREFIX : '';
+  if (!prefix || typeof slug !== 'string') return null;
+  const value = slug.trim().toLowerCase();
+  return value.length <= LANDING_SLUG_MAX_LENGTH && landingSlugPattern.test(value) ? prefix + value : null;
+}
+
+export function getLandingPageSeo(data) {
+  const props = data?.root?.props;
+  return { ...props?.seo, title: props?.seo?.title || props?.pageTitle };
+}
+
 export function getPublicCmsPagePath(path) {
   return getPublicPagePath(path) ?? getManagedPuckPagePath(path);
 }

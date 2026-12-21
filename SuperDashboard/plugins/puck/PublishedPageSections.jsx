@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
+import { getLandingPagePath, getLandingPageSeo, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
 import { applyPageHead } from '../power-seo/applyPageHead';
 import { isSeoDraftPreview } from '../power-seo/auditPreview';
@@ -28,7 +28,7 @@ export default function PublishedPageSections({ path: requestedPath, standalone 
   useEffect(() => {
     if (!path || !current) return;
     if (current.status && current.status !== 404) return;
-    const seo = normalizePageSeo(current.data?.root?.props?.seo) || {};
+    const seo = normalizePageSeo(getLandingPagePath(path) ? getLandingPageSeo(current.data) : current.data?.root?.props?.seo) || {};
     applyPageHead(path, seo, editor || (standalone && current.status === 404));
   }, [current, editor, path, standalone]);
 

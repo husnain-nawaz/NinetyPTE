@@ -1,11 +1,13 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, ChartNoAxesCombined, Check, FileText, Monitor, ScanSearch, Save, SearchCheck, Settings2, SquarePen } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getBlogPagePath, getLandingPagePath, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
+import { getBlogPagePath, getLandingPagePath, getManagedPermalink, getManagedPuckPagePath, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
 import { normalizePageSeo, resolvePageHead } from '../../../backend/shared/pageSeo.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
+import { notify } from '../../../frontend/src/notifications';
 import { uploadMediaFile } from '../../services/superAdminApi';
 import { fetchPageSeo, fetchSeoRedirects, savePageSeo } from '../puck/puckPageApi';
+import { moveLocalPuckDraft } from '../puck/puckDraftStorage';
 import { puckEditorSearch } from '../puck/puckEditorRoute';
 import usePublishedPuckPages from '../puck/usePublishedPuckPages';
 import { analyzePageContent, contentAnalysisSettings } from './analyzePublicPage';
@@ -63,10 +65,11 @@ function prepareSeo(draft) {
   return { normalized: normalizePageSeo(draft), preview: normalizePageSeo(preview) || {}, invalid };
 }
 
-function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageListFeedback, onDirty, darkMode, canUseMedia, previouslyUsedKeyphrases, inboundInternalLinkCount }) {
+function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSaved, pageListFeedback, onDirty, darkMode, canUseMedia, previouslyUsedKeyphrases, inboundInternalLinkCount }) {
   const { path, title } = selected;
   const [page, setPage] = useState(null);
   const [draft, setDraft] = useState({});
+  const [identity, setIdentity] = useState({ pageTitle: '', slug: path.split('/').at(-1) });
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [section, setSection] = useState('search');
   const [mode, setMode] = useState('search');
@@ -78,7 +81,11 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
   const [media, setMedia] = useState({});
   const auditHeading = useRef(null);
   const { normalized, preview, invalid } = useMemo(() => prepareSeo(draft), [draft]);
-  const dirty = Boolean(page?.canEdit && JSON.stringify(normalized) !== JSON.stringify(page.seo));
+  const pageTitle = identity.pageTitle.trim();
+  const nextPath = page?.canEditPermalink ? getManagedPermalink(path, identity.slug) : path;
+  const previewPath = nextPath || path;
+  const titleChanged = page?.canEditContent && pageTitle !== (page.pageTitle || '');
+  const dirty = Boolean(page?.canEdit && (titleChanged || nextPath !== path || JSON.stringify(normalized) !== JSON.stringify(page.seo)));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,6 +93,7 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
       if (controller.signal.aborted) return;
       setPage(data);
       setDraft(data.seo);
+      setIdentity({ pageTitle: data.pageTitle || '', slug: path.split('/').at(-1) });
     }).catch((error) => {
       if (!controller.signal.aborted) setPage({ error: error.message });
     });
@@ -95,20 +103,26 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
   useEffect(() => onDirty(dirty || saving), [dirty, onDirty, saving]);
 
   const origin = window.location.origin;
-  const defaults = resolvePageHead({ path, origin, seo: page?.defaults });
-  const head = useMemo(() => resolvePageHead({ path, origin, seo: { ...page?.defaults, ...preview } }), [origin, page?.defaults, path, preview]);
+  const seoDefaults = useMemo(() => ({
+    ...page?.defaults,
+    ...(getManagedPuckPagePath(path) && pageTitle ? { title: pageTitle } : {}),
+  }), [page?.defaults, pageTitle, path]);
+  const defaults = resolvePageHead({ path: previewPath, origin, seo: seoDefaults });
+  const head = useMemo(() => resolvePageHead({
+    path: previewPath, origin, seo: { ...seoDefaults, ...preview, canonicalUrl: preview.canonicalUrl === path ? previewPath : preview.canonicalUrl },
+  }), [origin, path, preview, previewPath, seoDefaults]);
   const keyphrase = normalized?.focusKeyphrase || draft.focusKeyphrase?.trim() || '';
   const draftChecks = useDeferredValue(useMemo(() => ({
     title: head.title,
     metaDescription: head.description,
     canonicalUrl: head.canonicalUrl,
     siteUrl: origin,
-    slug: path,
+    slug: previewPath,
     focusKeyphrase: keyphrase,
     inboundInternalLinkCount,
     previouslyUsedKeyphrases,
     ...contentAnalysisSettings(preview.analysis, page?.analysisContext),
-  }), [head.canonicalUrl, head.description, head.title, inboundInternalLinkCount, keyphrase, origin, page?.analysisContext, path, preview.analysis, previouslyUsedKeyphrases]));
+  }), [head.canonicalUrl, head.description, head.title, inboundInternalLinkCount, keyphrase, origin, page?.analysisContext, preview.analysis, previewPath, previouslyUsedKeyphrases]));
   const metadataReport = useMemo(() => analyzePageContent(draftChecks), [draftChecks]);
   const { run, snapshot, report = metadataReport } = audit || {};
   const canRunAudit = Boolean(page && (page.status === 'published' || page.canEditContent));
@@ -169,6 +183,11 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
     patchDraft({ [field]: value });
   }
 
+  function updateIdentity(field, value) {
+    setIdentity((previous) => ({ ...previous, [field]: value }));
+    setFeedback(null);
+  }
+
   function pickImage(field) {
     setMedia({});
     setImageField(field);
@@ -204,6 +223,12 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
 
   async function save() {
     if (!page?.canEdit || !dirty || saving) return;
+    if (!nextPath || (titleChanged && getManagedPuckPagePath(path) && !pageTitle)) {
+      setPane('editor');
+      setSection('search');
+      setFeedback({ error: !nextPath ? 'Enter a valid URL slug.' : 'Enter a page name.' });
+      return;
+    }
     if (!normalized) {
       setPane('editor');
       if (invalid.has('canonicalUrl')) setSection('indexing');
@@ -216,11 +241,16 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
     setSaving(true);
     setFeedback(null);
     try {
-      const saved = await savePageSeo(path, normalized, page.revision);
+      const saved = await savePageSeo(path, normalized, page.revision, {
+        slug: nextPath === path ? undefined : identity.slug,
+        pageTitle: titleChanged ? pageTitle : undefined,
+      });
       setPage(saved);
       setDraft(saved.seo);
+      setIdentity({ pageTitle: saved.pageTitle || '', slug: saved.path.split('/').at(-1) });
       setAudit(null);
       setFeedback({ saved: saved.status === 'published' ? 'SEO settings saved to the live page.' : 'SEO settings saved to the draft.' });
+      onPageSaved(saved.path);
     } catch (error) {
       setFeedback({ error: error.message, conflict: error.status === 409 });
     } finally {
@@ -272,7 +302,8 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, pageList
       <div className="seo-editing-grid" data-pane={pane}>
         <div id="seo-editor-pane" className="seo-editor-pane min-w-0">
           <SeoFields section={section} onSection={(next) => { setSection(next); if (next === 'search' || next === 'social') setMode(next); }} draft={draft} onChange={update} onPatch={patchDraft}
-            defaults={defaults} head={head} path={path} heading={snapshot?.heading} readOnly={!page.canEdit} disabled={saving} invalid={invalid}
+            defaults={defaults} head={head} page={page} path={previewPath} pageName={title} identity={identity} onIdentityChange={updateIdentity}
+            heading={snapshot?.heading} readOnly={!page.canEdit} disabled={saving} invalid={invalid}
             onPickImage={canUseMedia && page.canEdit && !saving ? pickImage : undefined} />
         </div>
         <div id="seo-preview-pane" className="seo-preview-pane min-w-0 space-y-3">
@@ -312,7 +343,7 @@ export default function PowerSeoPanel({ darkMode, canUseMedia }) {
   const { pages, pending, error, refresh } = usePublishedPuckPages({ includeDrafts: true, includeKeyphrases: true });
   const path = getPublicCmsPagePath(params.get('page')) || '/';
   const groups = useMemo(() => {
-    const stored = new Map(pages.map(({ path: url, focusKeyphrase, excludeFromSitemap }) => [url, { focusKeyphrase, excludeFromSitemap }]));
+    const stored = new Map(pages.map(({ path: url, pageTitle, focusKeyphrase, excludeFromSitemap }) => [url, { ...(pageTitle && { title: pageTitle }), focusKeyphrase, excludeFromSitemap }]));
     return [...PUBLIC_GROUPS.map((group) => ({ ...group, pages: group.pages.map((entry) => ({ ...entry, ...stored.get(entry.path) })) })),
       ...listedGroup('Landing pages', pages, getLandingPagePath), ...listedGroup('Blog posts', pages, getBlogPagePath)];
   }, [pages]);
@@ -366,6 +397,19 @@ export default function PowerSeoPanel({ darkMode, canUseMedia }) {
     return true;
   }
 
+  function handlePageSaved(nextPath) {
+    refresh();
+    if (nextPath === path) return;
+    dirty.current = false;
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('page', nextPath);
+      return next;
+    }, { replace: true });
+    notify.updated('Page permalink saved.');
+    if (!moveLocalPuckDraft(path, nextPath)) notify.error('The local Puck draft is still stored under the previous URL.');
+  }
+
   return (
     <section aria-labelledby="power-seo-heading" className="seo-workspace space-y-4 sm:space-y-5">
       <SeoAuditFrames crawl={crawl} finish={finish} />
@@ -386,7 +430,7 @@ export default function PowerSeoPanel({ darkMode, canUseMedia }) {
       </header>
 
       {view === 'pages' ? (
-        <PageWorkspace key={path} selected={selected} groups={groups} pickerTrigger={pagePickerTrigger} onSelectPage={(url) => navigate('pages', url)}
+        <PageWorkspace key={path} selected={selected} groups={groups} pickerTrigger={pagePickerTrigger} onSelectPage={(url) => navigate('pages', url)} onPageSaved={handlePageSaved}
           onDirty={onDirty} darkMode={darkMode} canUseMedia={canUseMedia} previouslyUsedKeyphrases={previouslyUsedKeyphrases}
           inboundInternalLinkCount={siteReport?.graph.nodes.get(new URL(path, window.location.origin).href)?.inboundCount}
           pageListFeedback={!pending && error && <p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">Managed pages could not be listed. <button type="button" className="cursor-pointer font-semibold underline" onClick={refresh}>Retry</button></p>} />

@@ -30,7 +30,17 @@ export function clearLocalDraft(path) {
 export function updateLocalLandingDraft(previousPath, details) {
   const draft = readLocalDraft(previousPath);
   if (!Array.isArray(draft?.content)) return true;
-  const saved = writeLocalDraft(details.path, applyLandingPageDetails(draft, details));
-  if (saved && details.path !== previousPath) clearLocalDraft(previousPath);
+  const updated = applyLandingPageDetails(draft, details);
+  return details.path === previousPath ? writeLocalDraft(details.path, updated) : moveLocalPuckDraft(previousPath, details.path, updated);
+}
+
+export function moveLocalPuckDraft(previousPath, path, draft = readLocalDraft(previousPath)) {
+  if (path === previousPath || !Array.isArray(draft?.content)) return true;
+  const props = { ...draft.root?.props };
+  const slug = props.permalinkSlug;
+  if (slug === path.split('/').at(-1) || slug === previousPath.split('/').at(-1)) delete props.permalinkSlug;
+  if (props.seo?.canonicalUrl === previousPath) props.seo = { ...props.seo, canonicalUrl: path };
+  const saved = writeLocalDraft(path, { ...draft, root: { ...draft.root, props } });
+  if (saved) clearLocalDraft(previousPath);
   return saved;
 }

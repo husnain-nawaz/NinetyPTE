@@ -67,12 +67,12 @@ export default function ManagedPageDetailsForm({ kind = 'landing', page, onSave,
               />
             </span>
             <span id="page-url-help" className="block text-xs font-normal text-slate-600 dark:text-zinc-400">
-              {page?.status === 'published' ? 'Saving a different URL replaces the current public link.' : 'Use lowercase letters, numbers, and hyphens.'}
+              {page?.status === 'published' ? 'Changing the URL creates a permanent redirect from the current address.' : 'Use lowercase letters, numbers, and hyphens.'}
             </span>
           </label>
         </div>
         <label className="block space-y-1 text-sm font-semibold">
-          <span>SEO title <span className="font-normal text-slate-500 dark:text-zinc-400">(optional)</span></span>
+          <span>Browser tab and search title <span className="font-normal text-slate-500 dark:text-zinc-400">(optional)</span></span>
           <input maxLength={SEO_LIMITS.title} value={seoTitle} onChange={(event) => setSeoTitle(event.target.value)} placeholder={pageTitle || 'Page name'} className={INPUT} />
         </label>
         <label className="block space-y-1 text-sm font-semibold">

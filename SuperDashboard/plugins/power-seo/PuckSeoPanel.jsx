@@ -2,8 +2,12 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { usePuck } from '@puckeditor/core';
 import { normalizePageSeo, resolvePageHead, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
+import { getBlogPageSeo } from '../../../backend/shared/blogPages.js';
+import { getBlogPagePath, getLandingPageSeo, getManagedPermalink, LANDING_NAME_MAX_LENGTH } from '../../../backend/shared/cmsPages.js';
+import PermalinkField from '../puck/PermalinkField';
 import PuckPageContent from '../puck/PuckPageContent';
 import { analyzePageContent, contentAnalysisSettings } from './analyzePublicPage';
+import BrowserTabPreview from './BrowserTabPreview';
 import PublicPagePreview from './PublicPagePreview';
 
 const FIELD_CLASS = 'w-full rounded-md border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] px-2.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--puck-color-focus-ring)]';
@@ -60,10 +64,14 @@ function SeoChecks({ report, contentState }) {
   );
 }
 
-export default function PuckSeoPanel({ path, standalone }) {
+export default function PuckSeoPanel({ path, standalone, canEditPermalink, published }) {
   const { appState, dispatch } = usePuck();
   const data = appState.data;
-  const seo = data.root?.props?.seo || {};
+  const props = data.root?.props || {};
+  const seo = props.seo || {};
+  const blog = Boolean(getBlogPagePath(path));
+  const slug = props.permalinkSlug ?? path.split('/').at(-1);
+  const previewPath = canEditPermalink ? getManagedPermalink(path, slug) || path : path;
   const origin = window.location.origin;
   const [baseContent, setBaseContent] = useState(standalone ? { html: '' } : null);
   const handleBaseContent = useCallback((_document, main) => {
@@ -91,33 +99,57 @@ export default function PuckSeoPanel({ path, standalone }) {
     canonicalUrl: invalidCanonical ? '' : seo.canonicalUrl,
     socialImage: invalidImage ? '' : seo.socialImage,
   }) || {};
-  const head = resolvePageHead({ path, origin, seo: previewSeo });
+  if (previewSeo.canonicalUrl === path) previewSeo.canonicalUrl = previewPath;
+  const previewData = { root: { props: { ...props, seo: previewSeo } } };
+  const metadata = blog ? getBlogPageSeo(path, previewData) : standalone ? getLandingPageSeo(previewData) : previewSeo;
+  const head = resolvePageHead({ path: previewPath, origin, seo: metadata });
   const report = useMemo(() => draftHtml === null ? null : analyzePageContent({
-    title: previewSeo.title || '',
-    metaDescription: previewSeo.description || '',
+    title: head.title,
+    metaDescription: head.description,
     canonicalUrl: invalidCanonical ? undefined : head.canonicalUrl,
     focusKeyphrase: previewSeo.focusKeyphrase,
     content: baseContent || draftHtml ? (baseContent?.html || '') + draftHtml : undefined,
     siteUrl: origin,
-    slug: path,
+    slug: previewPath,
     ...contentAnalysisSettings(previewSeo.analysis),
-  }), [previewSeo.title, previewSeo.description, previewSeo.focusKeyphrase, previewSeo.analysis, invalidCanonical, head.canonicalUrl, baseContent, draftHtml, origin, path]);
+  }), [head.title, head.description, previewSeo.focusKeyphrase, previewSeo.analysis, invalidCanonical, head.canonicalUrl, baseContent, draftHtml, origin, previewPath]);
 
-  function updateSeo(field, value) {
+  function updateProps(change) {
     dispatch({
       type: 'setData',
       data: (previous) => ({
         root: {
           ...previous.root,
-          props: { ...previous.root?.props, seo: { ...previous.root?.props?.seo, [field]: value } },
+          props: { ...previous.root?.props, ...change(previous.root?.props) },
         },
       }),
     });
   }
 
+  function updateSeo(field, value) {
+    updateProps((previous) => ({ seo: { ...previous?.seo, [field]: value } }));
+  }
+
   return (
     <div className="space-y-4 p-3 text-slate-900">
       {!baseContent && <PublicPagePreview path={path} onReady={handleBaseContent} onError={handleUnavailable} />}
+
+      <section aria-label="Page settings" className="space-y-3 rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] p-3">
+        <h2 className="text-sm font-bold">{blog ? 'Post settings' : 'Page settings'}</h2>
+        <label className="block space-y-1 text-sm font-semibold">
+          <span>{blog ? 'Post title' : 'Page name'}</span>
+          <input className={FIELD_CLASS} maxLength={LANDING_NAME_MAX_LENGTH} value={props.pageTitle || ''}
+            onChange={(event) => updateProps(() => ({ pageTitle: event.target.value }))} />
+        </label>
+        <PermalinkField path={path} slug={slug} editable={canEditPermalink} published={published}
+          onChange={(value) => updateProps(() => ({ permalinkSlug: value }))} />
+      </section>
+
+      <div className="space-y-3">
+        <SeoField name="title" label="Browser tab and search title" seo={seo} onChange={updateSeo} placeholder={head.title} />
+        <SeoField name="description" label="Meta description" seo={seo} onChange={updateSeo} placeholder={head.description} multiline />
+        <BrowserTabPreview title={head.title} description={head.description} />
+      </div>
 
       <section aria-label="Search preview" className="space-y-1 rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface-muted)] p-3">
         <h2 className="text-xs font-bold text-slate-700">Search preview</h2>
@@ -128,14 +160,12 @@ export default function PuckSeoPanel({ path, standalone }) {
       </section>
 
       <div className="space-y-3">
-        <SeoField name="title" label="SEO title" seo={seo} onChange={updateSeo} placeholder={head.title} />
-        <SeoField name="description" label="Meta description" seo={seo} onChange={updateSeo} placeholder={head.description} multiline />
         <SeoField name="focusKeyphrase" label="Focus keyphrase" seo={seo} onChange={updateSeo} />
       </div>
 
       <details className="space-y-2 rounded-lg border border-slate-200 p-2.5">
         <summary className="cursor-pointer text-xs font-bold">Indexing and social sharing</summary>
-        <SeoField name="canonicalUrl" label="Canonical URL" seo={seo} onChange={updateSeo} invalid={invalidCanonical} placeholder={`${origin}${path}`} />
+        <SeoField name="canonicalUrl" label="Canonical URL" seo={seo} onChange={updateSeo} invalid={invalidCanonical} placeholder={`${origin}${previewPath}`} />
         <label className="flex items-start gap-2 text-xs font-semibold">
           <input type="checkbox" checked={Boolean(seo.noIndex)} onChange={(event) => updateSeo('noIndex', event.target.checked)} className="mt-0.5" />
           Prevent search indexing

@@ -1,6 +1,8 @@
 import { useId } from 'react';
 import { AlignLeft, CodeXml, FolderOpen, Globe2, Search, Share2, SlidersHorizontal, SquarePen } from 'lucide-react';
+import { getBlogPagePath, LANDING_NAME_MAX_LENGTH } from '../../../backend/shared/cmsPages.js';
 import { IMAGE_PREVIEW_SIZES, SEO_ANALYSIS_LIMITS, SEO_INTENTS, SEO_JSON_LD_LIMIT, SEO_LIMITS, SEO_SCHEMA_TYPES } from '../../../backend/shared/pageSeo.js';
+import PermalinkField from '../puck/PermalinkField';
 import SeoSchemaTools from './SeoSchemaTools';
 import { BUTTON, CARD, INPUT, TAB } from './seoStyles';
 
@@ -56,7 +58,7 @@ function Toggle({ label, help, name, draft, onChange }) {
   );
 }
 
-export default function SeoFields({ section, onSection, draft, onChange, onPatch, defaults, head, path, heading, readOnly, disabled, invalid, onPickImage }) {
+export default function SeoFields({ section, onSection, draft, onChange, onPatch, defaults, head, page, path, pageName, identity, onIdentityChange, heading, readOnly, disabled, invalid, onPickImage }) {
   const fields = { draft, onChange };
   const analysis = { draft: draft.analysis || {}, onChange: (field, value) => onChange('analysis', { ...draft.analysis, [field]: value }) };
   return (
@@ -78,8 +80,15 @@ export default function SeoFields({ section, onSection, draft, onChange, onPatch
       <fieldset disabled={readOnly || disabled} className="min-w-0 space-y-5 p-4 sm:p-5">
         {section === 'search' && (
           <>
+            <div className="space-y-4 rounded-xl border border-slate-200 p-3 dark:border-zinc-700 sm:p-4">
+              {page.canEditContent && <Field name="pageTitle" label={getBlogPagePath(path) ? 'Post title' : 'Page name'}
+                draft={identity} onChange={onIdentityChange} placeholder={pageName} limits={{ pageTitle: LANDING_NAME_MAX_LENGTH }} />}
+              <PermalinkField path={page.path} slug={identity.slug} editable={page.canEditPermalink} published={page.status === 'published'}
+                lockedReason={page.canEditContent ? undefined : 'Changing the URL requires page editor access.'}
+                onChange={(value) => onIdentityChange('slug', value)} />
+            </div>
             <div className="space-y-1.5">
-              <Field {...fields} name="title" label="SEO title" recommended={60} placeholder={defaults.title} />
+              <Field {...fields} name="title" label="Browser tab and search title" recommended={60} placeholder={defaults.title} />
               {heading && !readOnly && <button type="button" className="seo-link inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold hover:underline" onClick={() => onChange('title', heading.slice(0, SEO_LIMITS.title))}><AlignLeft aria-hidden="true" className="size-3.5" /> Use page heading</button>}
             </div>
             <Field {...fields} name="description" label="Meta description" recommended={160} multiline placeholder={defaults.description} />

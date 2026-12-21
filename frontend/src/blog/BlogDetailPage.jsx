@@ -23,7 +23,7 @@ export default function BlogDetailPage({ auditPreview }) {
   const current = result?.path === path ? result : null;
   const data = current?.data;
   const legacy = getLegacyBlogPost(path);
-  const post = useMemo(() => data?.content?.length ? formatBlogPost(getBlogPageSummary(path, data)) : legacy, [data, legacy, path]);
+  const post = useMemo(() => data && (data.content?.length || legacy) ? formatBlogPost(getBlogPageSummary(path, data)) : legacy, [data, legacy, path]);
 
   useEffect(() => {
     if (!path) return;

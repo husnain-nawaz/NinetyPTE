@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { canEditDashboardPage, hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getLegacyBlogPost } from '../../shared/blogPages.js';
-import { BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX } from '../../shared/cmsPages.js';
+import { BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPermalink, getManagedPuckPagePath, getPublicCmsPagePath, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX } from '../../shared/cmsPages.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
 import { normalizeSeoRedirects } from '../../shared/seoRedirects.js';
@@ -55,7 +55,8 @@ function requirePublicPuckPage(req, res, next) {
 
 function seoAccess(user, path) {
   const canEditContent = canEditDashboardPage(user, Boolean(getBlogPagePath(path)));
-  return { canEditContent, canEdit: canEditContent || hasDashboardPermission(user, 'power-seo.edit') };
+  const canEditPermalink = canEditContent && Boolean(getManagedPuckPagePath(path)) && !getLegacyBlogPost(path);
+  return { canEditContent, canEditPermalink, canEdit: canEditContent || hasDashboardPermission(user, 'power-seo.edit') };
 }
 
 cmsRouter.get('/seo-page', requireSeo, requirePublicPuckPage, asyncHandler(async (req, res) => {
@@ -70,11 +71,19 @@ cmsRouter.put('/seo-page', requireSeo, requirePublicPuckPage, asyncHandler(async
   const path = res.locals.cmsPagePath;
   const access = seoAccess(req.user, path);
   if (!access.canEdit) return sendError(res, 'You do not have permission to edit SEO settings for this page.', 403);
-  const { seo, revision } = req.body ?? {};
+  const { seo, revision, slug, pageTitle } = req.body ?? {};
   if (!seo || typeof revision !== 'string') return sendError(res, 'Reload the page settings before saving.');
+  if ((slug !== undefined && !access.canEditPermalink) || (pageTitle !== undefined && !access.canEditContent)) {
+    return sendError(res, 'You do not have permission to change this page name or permalink.', 403);
+  }
+  const nextPath = slug === undefined ? path : getManagedPermalink(path, slug);
+  if (!nextPath) return sendError(res, 'Use lowercase letters, numbers, and single hyphens in the URL slug.');
+  if (pageTitle !== undefined && (typeof pageTitle !== 'string' || pageTitle.length > LANDING_NAME_MAX_LENGTH || (getManagedPuckPagePath(path) && !pageTitle.trim()))) {
+    return sendError(res, 'Enter a valid page name.');
+  }
   const normalized = normalizePageSeo(seo);
   if (!normalized) return sendError(res, 'Check the SEO fields, URLs, and structured data.');
-  const page = await savePageSeoSettings(path, normalized, revision);
+  const page = await savePageSeoSettings(path, normalized, revision, { nextPath, pageTitle: pageTitle?.trim() });
   return sendSuccess(res, { ...page, ...access }, 'SEO settings saved.');
 }));
 
@@ -158,7 +167,9 @@ cmsRouter.patch('/puck-page', requirePublicPuckPage, requirePages, asyncHandler(
 cmsRouter.put('/puck-page', requirePublicPuckPage, requirePuckEditor, asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
   const blog = Boolean(getBlogPagePath(path));
-  const { publicationMode = 'publish', publishAt } = req.body ?? {};
+  const { publicationMode = 'publish', publishAt, slug } = req.body ?? {};
+  const nextPath = slug === undefined ? path : getManagedPermalink(path, slug);
+  if (!nextPath || (getLegacyBlogPost(path) && nextPath !== path)) return sendError(res, 'Choose a valid permalink for this page.');
   if (!['publish', 'draft', 'schedule'].includes(publicationMode) || (!blog && publicationMode !== 'publish')) {
     return sendError(res, 'Choose a valid publication action.');
   }
@@ -177,7 +188,7 @@ cmsRouter.put('/puck-page', requirePublicPuckPage, requirePuckEditor, asyncHandl
   }
   if (blog && !data.root.props.pageTitle.trim()) return sendError(res, 'Enter a blog post title.');
 
-  const saved = await publishPuckPage(path, data, req.body.revision, { publicationMode, publishAt });
+  const saved = await publishPuckPage(path, data, req.body.revision, { publicationMode, publishAt, nextPath });
   const message = publicationMode === 'draft' ? 'Blog draft saved.' : publicationMode === 'schedule' ? 'Blog post scheduled.' : 'Page sections published.';
   return sendSuccess(res, saved, message);
 }));

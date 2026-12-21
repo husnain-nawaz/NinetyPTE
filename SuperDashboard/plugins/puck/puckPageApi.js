@@ -51,13 +51,13 @@ export function fetchPageSeo(path, signal) {
   return requestCmsJson(`/api/cms/seo-page?${query}`, { signal, credentials: 'include', headers: authHeaders() }, 'Could not load SEO settings.');
 }
 
-export function savePageSeo(path, seo, revision) {
+export function savePageSeo(path, seo, revision, { slug, pageTitle } = {}) {
   const query = new URLSearchParams({ path });
   return requestCmsJson(`/api/cms/seo-page?${query}`, {
     method: 'PUT',
     credentials: 'include',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ seo, revision }),
+    body: JSON.stringify({ seo, revision, slug, pageTitle }),
   }, 'Could not save SEO settings.');
 }
 
@@ -93,7 +93,7 @@ export function updateLandingPage(path, details, revision) {
   }, 'Could not save page settings.');
 }
 
-export function publishPuckPage(path, data, revision, { publicationMode, publishAt } = {}) {
+export function publishPuckPage(path, data, revision, { publicationMode, publishAt, slug } = {}) {
   const query = new URLSearchParams({ path });
   return requestCmsJson(
     `/api/cms/puck-page?${query}`,
@@ -101,7 +101,7 @@ export function publishPuckPage(path, data, revision, { publicationMode, publish
       method: 'PUT',
       credentials: 'include',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ ...data, revision: revision || undefined, publicationMode, publishAt }),
+      body: JSON.stringify({ ...data, revision: revision || undefined, publicationMode, publishAt, slug }),
     },
     'Could not publish page sections.'
   );

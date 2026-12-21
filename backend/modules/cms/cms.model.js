@@ -4,12 +4,13 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { getBlogPageSeo, getBlogPageStatus, getBlogPageSummary, getLegacyBlogDraft, getLegacyBlogPost } from '../../shared/blogPages.js';
-import { applyLandingPageDetails, BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../shared/cmsPages.js';
+import { applyLandingPageDetails, BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getLandingPageSeo, getManagedPuckPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../shared/cmsPages.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { countPuckBlocks } from '../../shared/puckContent.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
 import { BLOG_POSTS } from '../../shared/publicBlogData.js';
 import { PUBLIC_PAGE_GROUPS } from '../../shared/publicPages.js';
+import { ensureSeoRedirectTable, invalidateSeoRedirectMap, updatePermalinkRedirects } from './seoRedirects.model.js';
 
 let puckPagesTableReady;
 const PAGE_HEAD_TTL_MS = 30_000;
@@ -49,7 +50,7 @@ async function withCurrentPage(path, expectedRevision, update) {
     if (!page) throw Object.assign(new Error('This page is unavailable. Reopen it from Super Admin.'), { statusCode: 404 });
     const revision = expectedRevision ?? (!managed ? LEGACY_PUCK_REVISION : undefined);
     if (revision !== pageRevision(page)) throw pageChanged();
-    return update(pages, page, Boolean(row));
+    return update(pages, page, Boolean(row), manager);
   });
 }
 
@@ -63,11 +64,41 @@ function handlePageWriteConflict(error) {
   throw error;
 }
 
-function handleLandingPathCollision(error) {
+function handlePermalinkConflict(error) {
   if (error.code === 'ER_DUP_ENTRY' || error.driverError?.code === 'ER_DUP_ENTRY') {
     throw Object.assign(new Error('A page already uses this URL.'), { statusCode: 409 });
   }
-  throw error;
+  handlePageWriteConflict(error);
+}
+
+async function withPagePermalink(path, nextPath, revision, write) {
+  const moving = path !== nextPath;
+  if (moving) {
+    const match = getBlogPagePath(path) ? getBlogPagePath : getLandingPagePath;
+    if (!match(path) || match(nextPath) !== nextPath || getLegacyBlogPost(path)) {
+      throw Object.assign(new Error('This page has a fixed URL.'), { statusCode: 400 });
+    }
+    if (getLegacyBlogPost(nextPath)) throw Object.assign(new Error('A blog post already uses this URL.'), { statusCode: 409 });
+    await ensureSeoRedirectTable();
+  }
+  try {
+    const saved = await withCurrentPage(path, revision, async (pages, current, exists, manager) => {
+      if (moving) {
+        const published = getBlogPagePath(path) ? getBlogPageStatus(path, current) === 'published' : Boolean(current.content?.length);
+        await updatePermalinkRedirects(manager, path, nextPath, published);
+      }
+      return write(pages, current, exists);
+    });
+    publicPageHeads.delete(path);
+    if (moving) {
+      publicPageHeads.delete(nextPath);
+      invalidateSeoRedirectMap();
+    }
+    return saved;
+  } catch (error) {
+    if (moving) handlePermalinkConflict(error);
+    handlePageWriteConflict(error);
+  }
 }
 
 function ensurePuckPagesTable() {
@@ -102,10 +133,12 @@ function describePageSeo(path, data) {
   const post = blog ? getBlogPageSummary(path, data) : null;
   return {
     path,
+    pageTitle: post?.pageTitle || props?.pageTitle || '',
     revision: pageRevision(data),
     status: blog ? getBlogPageStatus(path, data) : getLandingPagePath(path) && !data?.content?.length ? 'draft' : 'published',
     seo: normalizePageSeo(props?.seo) || {},
-    defaults: blog ? normalizePageSeo(getBlogPageSeo(path, { ...data, root: { props: { ...props, seo: undefined } } })) || {} : {},
+    defaults: blog ? normalizePageSeo(getBlogPageSeo(path, { ...data, root: { props: { ...props, seo: undefined } } })) || {}
+      : getLandingPagePath(path) ? normalizePageSeo({ title: props?.pageTitle }) || {} : {},
     analysisContext: post ? { authorName: post.author, contentCategory: post.category, publishedOn: post.publishedAt?.slice(0, 10) } : {},
   };
 }
@@ -116,28 +149,28 @@ export async function getPageSeoSettings(path) {
   return describePageSeo(path, data);
 }
 
-export async function savePageSeoSettings(requestedPath, seo, revision) {
+export async function savePageSeoSettings(requestedPath, seo, revision, { nextPath, pageTitle } = {}) {
   const path = requirePublicPagePath(requestedPath);
-  try {
-    const saved = await withCurrentPage(path, revision, async (pages, current, exists) => {
-      const props = { ...current.root?.props, seo };
-      const data = {
-        ...current,
-        // Legacy articles keep rendering their built-in body until edited in Puck.
-        content: !exists && getLegacyBlogPost(path) ? [] : current.content,
-        root: { ...current.root, props },
-        revision: randomUUID(),
-      };
-      const row = { data_json: serializeJsonParam(data) };
-      if (exists) await pages.update({ path }, row);
-      else await pages.insert({ path, ...row });
-      return describePageSeo(path, data);
-    });
-    publicPageHeads.delete(path);
-    return saved;
-  } catch (error) {
-    handlePageWriteConflict(error);
-  }
+  nextPath ??= path;
+  return withPagePermalink(path, nextPath, revision, async (pages, current, exists) => {
+    const props = { ...current.root?.props, seo: permalinkSeo(seo, path, nextPath) };
+    if (pageTitle !== undefined) props.pageTitle = pageTitle;
+    const data = {
+      ...current,
+      // Legacy articles keep rendering their built-in body until edited in Puck.
+      content: !exists && getLegacyBlogPost(path) ? [] : current.content,
+      root: { ...current.root, props },
+      revision: randomUUID(),
+    };
+    const row = { path: nextPath, data_json: serializeJsonParam(data) };
+    if (exists) await pages.update({ path }, row);
+    else await pages.insert(row);
+    return describePageSeo(nextPath, data);
+  });
+}
+
+function permalinkSeo(seo, path, nextPath) {
+  return path !== nextPath && seo?.canonicalUrl === path ? { ...seo, canonicalUrl: nextPath } : seo;
 }
 
 export async function listSitemapPages() {
@@ -177,7 +210,7 @@ export function getPublicPageHead(requestedPath) {
       return { hasBlocks: true, seo: normalizePageSeo(getBlogPageSeo(path, data)) || {} };
     }
     const hasBlocks = Boolean(data?.content?.length);
-    const seo = data?.root?.props?.seo;
+    const seo = getLandingPagePath(path) ? getLandingPageSeo(data) : data?.root?.props?.seo;
     const unpublished = getManagedPuckPagePath(path) && !hasBlocks;
     return { hasBlocks, seo: unpublished ? {} : normalizePageSeo(seo) || {} };
   }).catch((error) => {
@@ -211,7 +244,7 @@ export async function listPuckPages({ includeDrafts = false, includeKeyphrases =
     })
     .filter((entry) => entry.status === 'draft' || entry.status === 'scheduled'
       ? includeDrafts
-      : entry.blockCount > 0 || entry.hasSeo);
+      : entry.blockCount > 0 || entry.hasSeo || Boolean(entry.pageTitle));
   const storedPaths = new Set(pages.map(({ path }) => path));
   for (const post of BLOG_POSTS) {
     const path = `${BLOG_PAGE_PREFIX}${post.slug}`;
@@ -228,7 +261,7 @@ export async function listPublishedBlogPages() {
   return rows.flatMap(({ path, data_json }) => {
     if (getBlogPagePath(path) !== path) return [];
     const data = parseJsonColumn(data_json);
-    return data?.content?.length && getBlogPageStatus(path, data, now) === 'published' ? [getBlogPageSummary(path, data, now)] : [];
+    return getBlogPageStatus(path, data, now) === 'published' ? [getBlogPageSummary(path, data, now)] : [];
   });
 }
 
@@ -237,18 +270,19 @@ export async function createManagedPuckPage(details) {
   if (!path) throw Object.assign(new Error('Choose a valid public URL.'), { statusCode: 400 });
   if (getLegacyBlogPost(path)) throw Object.assign(new Error('A blog post already uses this URL.'), { statusCode: 409 });
   await ensurePuckPagesTable();
+  await ensureSeoRedirectTable();
   const source = await getDataSource('cms');
   const blog = Boolean(getBlogPagePath(path));
   const draft = { content: [], revision: randomUUID() };
   if (blog) draft.root = { props: { blogExcerpt: details.metaDescription } };
-  const data = applyLandingPageDetails(draft, {
-    ...details,
-    seoTitle: details.seoTitle || details.pageTitle,
-  });
+  const data = applyLandingPageDetails(draft, details);
   try {
-    await source.getRepository('puck_pages').insert({ path, data_json: serializeJsonParam(data) });
+    await source.transaction(async (manager) => {
+      await updatePermalinkRedirects(manager, null, path, false);
+      await manager.getRepository('puck_pages').insert({ path, data_json: serializeJsonParam(data) });
+    });
   } catch (error) {
-    handleLandingPathCollision(error);
+    handlePermalinkConflict(error);
   }
   publicPageHeads.delete(path);
   return blog ? { ...getBlogPageSummary(path, data), revision: pageRevision(data) } : landingSummary(path, data);
@@ -258,52 +292,42 @@ export async function updateLandingPage(requestedPath, details, revision) {
   const path = getLandingPagePath(requestedPath);
   const nextPath = getLandingPagePath(details.path);
   if (!path || !nextPath) throw Object.assign(new Error('Choose a public landing page URL.'), { statusCode: 400 });
-  try {
-    const saved = await withCurrentPage(path, revision, async (pages, current) => {
-      const data = { ...applyLandingPageDetails(current, details), revision: randomUUID() };
-      await pages.update({ path }, { path: nextPath, data_json: serializeJsonParam(data) });
-      return landingSummary(nextPath, data);
-    });
-    publicPageHeads.delete(path);
-    publicPageHeads.delete(nextPath);
-    return saved;
-  } catch (error) {
-    handleLandingPathCollision(error);
-  }
+  return withPagePermalink(path, nextPath, revision, async (pages, current) => {
+    const data = { ...applyLandingPageDetails(current, details), revision: randomUUID() };
+    data.root.props.seo = permalinkSeo(data.root.props.seo, path, nextPath);
+    await pages.update({ path }, { path: nextPath, data_json: serializeJsonParam(data) });
+    return landingSummary(nextPath, data);
+  });
 }
 
-export async function publishPuckPage(requestedPath, data, revision, { publicationMode = 'publish', publishAt } = {}) {
+export async function publishPuckPage(requestedPath, data, revision, { publicationMode = 'publish', publishAt, nextPath } = {}) {
   const path = requirePublicPagePath(requestedPath);
-  try {
-    const saved = await withCurrentPage(path, revision, async (pages, current, exists) => {
-      const page = { ...data, revision: randomUUID() };
-      if (getBlogPagePath(path)) {
-        const now = Date.now();
-        const wasPublished = getBlogPageStatus(path, current, now) === 'published';
-        if (wasPublished && publicationMode !== 'publish') {
-          throw Object.assign(new Error('This post is already published.'), { statusCode: 409 });
-        }
-        if (publicationMode === 'draft') {
-          page.publicationStatus = 'draft';
-        } else if (publicationMode === 'schedule') {
-          if (!(Date.parse(publishAt) > now)) {
-            throw Object.assign(new Error('Choose a publish time in the future.'), { statusCode: 400 });
-          }
-          page.publishedAt = publishAt;
-        } else if (!getLegacyBlogPost(path)) {
-          page.publishedAt = (wasPublished && current.publishedAt) || new Date(now).toISOString();
-        }
+  nextPath ??= path;
+  return withPagePermalink(path, nextPath, revision, async (pages, current, exists) => {
+    const page = { ...data, revision: randomUUID() };
+    if (getBlogPagePath(path)) {
+      const now = Date.now();
+      const wasPublished = getBlogPageStatus(path, current, now) === 'published';
+      if (wasPublished && publicationMode !== 'publish') {
+        throw Object.assign(new Error('This post is already published.'), { statusCode: 409 });
       }
-      const row = { data_json: serializeJsonParam(page) };
-      if (exists) await pages.update({ path }, row);
-      else await pages.insert({ path, ...row });
-      return page;
-    });
-    publicPageHeads.delete(path);
-    return saved;
-  } catch (error) {
-    handlePageWriteConflict(error);
-  }
+      if (publicationMode === 'draft') {
+        page.publicationStatus = 'draft';
+      } else if (publicationMode === 'schedule') {
+        if (!(Date.parse(publishAt) > now)) {
+          throw Object.assign(new Error('Choose a publish time in the future.'), { statusCode: 400 });
+        }
+        page.publishedAt = publishAt;
+      } else if (!getLegacyBlogPost(path)) {
+        page.publishedAt = (wasPublished && current.publishedAt) || new Date(now).toISOString();
+      }
+    }
+    if (page.root?.props?.seo) page.root.props.seo = permalinkSeo(page.root.props.seo, path, nextPath);
+    const row = { path: nextPath, data_json: serializeJsonParam(page) };
+    if (exists) await pages.update({ path }, row);
+    else await pages.insert(row);
+    return { ...page, path: nextPath };
+  });
 }
 
 export async function deletePuckPage(requestedPath, revision) {

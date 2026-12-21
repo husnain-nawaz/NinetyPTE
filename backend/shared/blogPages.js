@@ -61,5 +61,6 @@ export function getBlogPageSummary(path, data, now = Date.now()) {
 
 export function getBlogPageSeo(path, data) {
   const { pageTitle, excerpt, coverUrl } = getBlogPageSummary(path, data);
-  return { title: pageTitle, description: excerpt, socialImage: coverUrl, ...data?.root?.props?.seo };
+  const seo = data?.root?.props?.seo;
+  return { ...seo, title: seo?.title || pageTitle, description: seo?.description || excerpt, socialImage: seo?.socialImage || coverUrl };
 }

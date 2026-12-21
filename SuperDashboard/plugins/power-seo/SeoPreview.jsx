@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Globe2, Image, Monitor, PanelTop, Search, Share2, Smartphone, Tablet } from 'lucide-react';
 import { generateOgPreview, generateSerpPreview, generateTwitterPreview, truncateAtPixelWidth } from '@power-seo/preview';
+import BrowserTabPreview from './BrowserTabPreview';
 import PublicPagePreview from './PublicPagePreview';
 import { CARD, MUTED, TAB } from './seoStyles';
 
@@ -12,6 +13,7 @@ const DEVICES = {
 
 const MODES = [
   { id: 'search', label: 'Search result', Icon: Search },
+  { id: 'browser', label: 'Browser tab', Icon: PanelTop },
   { id: 'social', label: 'Social card', Icon: Share2 },
   { id: 'page', label: 'Live page', Icon: Globe2 },
 ];
@@ -132,15 +134,16 @@ export default function SeoPreview({ mode, onMode, head, page, revision }) {
         </div>
       </div>
       <div className="seo-preview-canvas p-4 sm:p-5">
-        <div role="group" aria-label="Preview device" className="seo-editor-tabs mx-auto w-fit justify-center gap-0.5 p-0.5">
+        {mode !== 'browser' && <div role="group" aria-label="Preview device" className="seo-editor-tabs mx-auto w-fit justify-center gap-0.5 p-0.5">
           {Object.entries(DEVICES).map(([id, { Icon, label }]) => (
             <button key={id} type="button" aria-pressed={size === id} onClick={() => setSize(id)}
               className={`${TAB} px-2.5 py-1.5`}>
               <Icon aria-hidden="true" className="size-3.5" /> {label}
             </button>
           ))}
-        </div>
+        </div>}
         {mode === 'search' && <SearchPreview head={head} device={device} />}
+        {mode === 'browser' && <BrowserTabPreview title={head.title} description={head.description} />}
         {mode === 'social' && <SocialPreview head={head} device={device} />}
         {mode === 'page' && (draft && !page.canEditContent ? <p className={MUTED}>Draft content requires access to the page editor.</p>
           : <DeviceFrame key={revision} path={page.path} device={device} draft={draft} />)}

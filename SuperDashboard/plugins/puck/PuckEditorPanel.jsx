@@ -1,11 +1,11 @@
 import { cloneElement, isValidElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Puck, usePuck } from '@puckeditor/core';
-import { ArrowUpRight, Eye, History, Layers, Menu, Moon, Pencil, SearchCheck, Sun, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Eye, History, Layers, Menu, Moon, Pencil, SearchCheck, Settings2, Sun, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
 import './puckEditorTheme.css';
-import { getBlogPageSummary } from '../../../backend/shared/blogPages.js';
-import { getBlogPagePath, getLandingPagePath, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
+import { getBlogPageSummary, getLegacyBlogPost } from '../../../backend/shared/blogPages.js';
+import { getBlogPagePath, getLandingPagePath, getManagedPermalink, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
 import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { countPuckBlocks } from '../../../backend/shared/puckContent.js';
 import { normalizePageSeo } from '../../../backend/shared/pageSeo.js';
@@ -17,7 +17,7 @@ import BlogScheduleDialog from './BlogScheduleDialog';
 import BuiltInPagePreview from './BuiltInPagePreview';
 import { formatBlogPublishTime } from './blogPublicationTime';
 import { blogPuckConfig, puckConfig } from './puckConfig';
-import { clearLocalDraft, readLocalDraft, writeLocalDraft } from './puckDraftStorage';
+import { clearLocalDraft, moveLocalPuckDraft, readLocalDraft, writeLocalDraft } from './puckDraftStorage';
 import { puckEditorSearch } from './puckEditorRoute';
 import { headingAnalyzerPlugin, jsonToolsPlugin, templatesPlugin } from './puckPlugins';
 import usePublishedPuckPages from './usePublishedPuckPages';
@@ -50,6 +50,12 @@ function EditorHeaderActions({ children, onRequestClear, hasContent, canClear, b
 
   return (
     <div className="flex items-center gap-2">
+      <button type="button" onClick={() => dispatch({ type: 'setUi', ui: { plugin: { current: 'seo' }, leftSideBarVisible: true, mobilePanelExpanded: true } })}
+        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--puck-color-border)] px-2.5 text-xs font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)]"
+        aria-label="Page settings" title="Page settings">
+        <Settings2 aria-hidden="true" className="size-3.5" />
+        <span className="hidden sm:inline">Page settings</span>
+      </button>
       <button
         type="button"
         onClick={() => dispatch({ type: 'setUi', ui: { previewMode: isPreview ? 'edit' : 'interactive' } })}
@@ -110,19 +116,21 @@ function PageEditor({
   const standalone = Boolean(getLandingPagePath(path));
   const blog = Boolean(getBlogPagePath(path));
   const managed = standalone || blog;
+  const canEditPermalink = managed && !getLegacyBlogPost(path);
   const blogStatus = listedBlogStatus === 'published' ? 'published' : blogPost?.status;
+  const published = blog ? blogStatus === 'published' : !standalone || Object.hasOwn(publishedCounts, path);
   const canScheduleBlog = blog && page.data && blogStatus !== 'published';
   const plugins = useMemo(() => [...PUCK_PLUGINS, {
     name: 'seo',
-    label: 'SEO',
+    label: 'Page & SEO',
     icon: <SearchCheck className="size-4" />,
     render: () => (
       <Suspense fallback={null}>
-        <PuckSeoPanel path={path} standalone={managed} />
+        <PuckSeoPanel path={path} standalone={managed} canEditPermalink={canEditPermalink} published={published} />
       </Suspense>
     ),
-  }], [path, managed]);
-  const selectedTitle = (managed && page.data?.root?.props?.pageTitle) || findPageTitle(path, groups);
+  }], [path, managed, canEditPermalink, published]);
+  const selectedTitle = (page.title ?? page.data?.root?.props?.pageTitle) || findPageTitle(path, groups);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -181,6 +189,11 @@ function PageEditor({
 
   async function handleSave(data, publicationMode = 'publish', publishAt) {
     if (publishing.current) return;
+    const slug = canEditPermalink ? data.root?.props?.permalinkSlug : undefined;
+    if (slug !== undefined && !getManagedPermalink(path, slug)) {
+      setStatus({ error: true, message: 'Enter a valid URL slug in Page settings.' });
+      return;
+    }
     if (!normalizePageSeo(data.root?.props?.seo)) {
       setStatus({ error: true, message: 'Check the SEO fields. Canonical and social image URLs must be site paths or HTTPS links.' });
       return;
@@ -191,9 +204,11 @@ function PageEditor({
     const scheduling = publicationMode === 'schedule';
     setStatus({ pending: true, message: draft ? 'Saving draft…' : scheduling ? 'Scheduling post…' : 'Publishing page…' });
     try {
-      const saved = await publishPuckPage(path, data, pageRevision.current, { publicationMode, publishAt });
+      const saved = await publishPuckPage(path, data, pageRevision.current, { publicationMode, publishAt, slug });
       pageRevision.current = saved.revision;
-      if (blog) setBlogPost(getBlogPageSummary(path, saved));
+      setPage((current) => ({ ...current, title: saved.root?.props?.pageTitle || '' }));
+      const savedPath = saved.path || path;
+      if (blog) setBlogPost(getBlogPageSummary(savedPath, saved));
       loadedSnapshotRef.current = JSON.stringify(data);
       const newerDraft = latestDataRef.current !== startDraft && JSON.stringify(latestDataRef.current) !== loadedSnapshotRef.current;
       if (!newerDraft) clearLocalDraft(path);
@@ -206,6 +221,12 @@ function PageEditor({
         recordAdmin: true,
         section: 'Puck Editor',
       });
+      if (savedPath !== path) {
+        if (newerDraft && !moveLocalPuckDraft(path, savedPath, latestDataRef.current)) {
+          notify.error('The permalink was saved. The newer local draft is still stored under the previous URL.');
+        }
+        onSelectPage(savedPath, { replace: true });
+      }
     } catch (error) {
       setStatus({ error: true, message: error.message });
       notify.error(error.message || 'Could not save the page.');
@@ -501,7 +522,7 @@ export default function PuckEditorPanel({ path, onOpenNavigation, navigationOpen
           publishedCounts={publishedCounts}
           listedBlogStatus={pages.find((page) => page.path === path)?.status}
           onRefreshPublishedList={refresh}
-          onSelectPage={(pagePath) => setSearchParams(puckEditorSearch(pagePath))}
+          onSelectPage={(pagePath, options) => setSearchParams(puckEditorSearch(pagePath), options)}
           onRemoveLandingPage={() => setSearchParams({ view: 'pages', scope: 'landing' })}
           onOpenNavigation={onOpenNavigation}
           navigationOpen={navigationOpen}
