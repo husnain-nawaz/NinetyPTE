@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
-import { GRADING_MEDIA_KEY_PREFIX, isGradingMediaKey, libraryAssetKey } from './managedMediaReference.js';
+import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX, isGradingMediaKey, libraryAssetKey } from './managedMediaReference.js';
 
 /**
  * Ensures media asset metadata table exists in `u340392193_npte_media`.
@@ -228,12 +228,44 @@ export async function listLegacyLibraryMedia(userId, purpose, byteSize) {
   const source = await getDataSource('media');
   return libraryQuery(source, userId, purpose).select('media.asset_key', 'assetKey')
     .andWhere('media.byte_size = :byteSize', scalarFields({ byteSize }))
-    .andWhere("LEFT(media.asset_key, 7) <> 'sha256_'")
+    .andWhere('LEFT(media.asset_key, :regularPrefixSize) <> :regularPrefix', {
+      regularPrefixSize: REGULAR_MEDIA_KEY_PREFIX.length,
+      regularPrefix: REGULAR_MEDIA_KEY_PREFIX,
+    })
     .andWhere('LEFT(media.asset_key, :prefixSize) <> :gradingPrefix', {
       prefixSize: GRADING_MEDIA_KEY_PREFIX.length,
       gradingPrefix: GRADING_MEDIA_KEY_PREFIX,
     })
     .orderBy('media.id', 'ASC').getRawMany();
+}
+
+export async function listLibraryMediaPairKeys(afterId, limit) {
+  const source = await getDataSource('media');
+  return source.createQueryBuilder().select(['grading.id AS id', 'grading.asset_key AS assetKey'])
+    .from('media_assets', 'grading')
+    .innerJoin('media_assets', 'regular', 'regular.asset_key = CONCAT(:regularPrefix, SUBSTRING(grading.asset_key, :hashStart))')
+    .where('grading.id > :afterId AND LEFT(grading.asset_key, :gradingPrefixSize) = :gradingPrefix', {
+      afterId,
+      gradingPrefix: GRADING_MEDIA_KEY_PREFIX,
+      gradingPrefixSize: GRADING_MEDIA_KEY_PREFIX.length,
+      regularPrefix: REGULAR_MEDIA_KEY_PREFIX,
+      hashStart: GRADING_MEDIA_KEY_PREFIX.length + 1,
+    })
+    .orderBy('grading.id', 'ASC').limit(limit).getRawMany();
+}
+
+export async function withLibraryMediaPair(keys, apply, check) {
+  const source = await getDataSource('media');
+  const select = (manager) => manager.createQueryBuilder().select([
+    'media.asset_key AS assetKey', 'media.owner_user_id AS ownerUserId', 'media.purpose AS purpose',
+    'media.file_url AS fileUrl', 'media.storage_provider AS storageProvider',
+    'media.storage_path AS storagePath', 'media.byte_size AS byteSize',
+  ]).from('media_assets', 'media').where('media.asset_key IN (:...keys)', { keys }).orderBy('media.asset_key', 'ASC');
+  const matches = await select(source.manager).getRawMany();
+  if (!apply || matches.length !== keys.length) return check(matches);
+
+  // Serialize with File Manager deletion and other attempts to consolidate the same paths.
+  return source.transaction(async (manager) => check(await select(manager).setLock('pessimistic_write').getRawMany()));
 }
 
 export async function listUserMediaAssets(userId) {

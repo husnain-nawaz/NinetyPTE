@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GRADING_MEDIA_KEY_PREFIX } from './managedMediaReference.js';
+import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX } from './managedMediaReference.js';
 import {
   ensureMediaLibrarySchema,
   ensureMediaTables,
@@ -13,6 +13,7 @@ import {
   listLegacyMediaBlobKeys,
   registerLibraryMedia,
   registerMediaAsset,
+  withLibraryMediaPair,
 } from './media.model.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +22,16 @@ export const LEGACY_VOICE_STORAGE_ROOT = path.join(LEGACY_BACKEND_STORAGE_DIR, '
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_VIDEO_UPLOAD_BYTES = 24 * 1024 * 1024;
+const libraryFolders = { image: 'images', video: 'videos', question_audio: 'question-audio' };
+
+function libraryContentHash(ownerId, purpose, buffer) {
+  return crypto.createHash('sha256').update(`${ownerId}:${purpose}:`).update(buffer).digest('hex');
+}
+
+function libraryStoragePath(purpose, hash, gradingOnly) {
+  const key = (gradingOnly ? GRADING_MEDIA_KEY_PREFIX : REGULAR_MEDIA_KEY_PREFIX) + hash;
+  return path.posix.join(libraryFolders[purpose], gradingOnly ? 'grading' : '', 'library', hash.slice(0, 2), key);
+}
 
 /**
  * Resolves the persistent Hostinger SSD storage root outside the Git deploy/release path on Linux,
@@ -168,8 +179,8 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
   }
   await ensureMediaLibrarySchema();
 
-  const hash = crypto.createHash('sha256').update(`${userId}:${purpose}:`).update(buffer).digest('hex');
-  const assetKey = `${gradingOnly ? GRADING_MEDIA_KEY_PREFIX : 'sha256_'}${hash}`;
+  const hash = libraryContentHash(userId, purpose, buffer);
+  const assetKey = (gradingOnly ? GRADING_MEDIA_KEY_PREFIX : REGULAR_MEDIA_KEY_PREFIX) + hash;
   const existing = await getMediaAssetByKey(assetKey);
   if (existing && (Number(existing.ownerUserId) !== Number(userId) || existing.purpose !== purpose)) {
     const error = new Error('The library file could not be matched to this account.');
@@ -191,23 +202,29 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
     }
   }
 
-  const folder = purpose === 'image' ? 'images' : purpose === 'video' ? 'videos' : 'question-audio';
-  const storagePath = path.posix.join(folder, gradingOnly ? 'grading' : '', 'library', hash.slice(0, 2), assetKey);
+  const storagePath = libraryStoragePath(purpose, hash, gradingOnly);
   const fullPath = path.join(MEDIA_STORAGE_ROOT, storagePath);
-  if (existing && fs.existsSync(fullPath)) return libraryUploadResult(existing, true);
+  if (existing && fs.existsSync(fullPath)) return finishLibraryUpload(existing, true);
 
   const tempPath = `${fullPath}.${crypto.randomUUID()}.tmp`;
   await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
   try {
     await fs.promises.writeFile(tempPath, buffer, { flag: 'wx' });
-    await fs.promises.rename(tempPath, fullPath);
+    // Each path is immutable once installed. Concurrent uploads may already have installed it.
+    await fs.promises.link(tempPath, fullPath).catch(async (error) => {
+      if (error.code === 'EEXIST') return;
+      if (!isUnsupportedHardLink(error)) throw error;
+      await fs.promises.rename(tempPath, fullPath);
+    });
   } finally {
     await fs.promises.unlink(tempPath).catch(() => {});
   }
-  if (existing) return libraryUploadResult(existing, true);
+  if (existing) return finishLibraryUpload(existing, true);
 
+  let saved;
+  let reused = false;
   try {
-    const saved = await registerLibraryMedia(userId, {
+    saved = await registerLibraryMedia(userId, {
       assetKey,
       purpose,
       fileUrl: `/api/media/file/${assetKey}`,
@@ -218,13 +235,13 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
       transcriptText: payload.transcriptText || null,
       originalName: String(payload.originalName || '').split(/[\\/]/).at(-1).trim().slice(0, 255) || null,
     });
-    return libraryUploadResult(saved, false);
   } catch (error) {
     if (error.code !== 'ER_DUP_ENTRY') throw error;
-    const saved = await getMediaAssetByKey(assetKey);
+    saved = await getMediaAssetByKey(assetKey);
     if (!saved) throw error;
-    return libraryUploadResult(saved, true);
+    reused = true;
   }
+  return finishLibraryUpload(saved, reused);
 }
 
 function isSupportedVideo(buffer, mimeType) {
@@ -235,6 +252,15 @@ function isSupportedVideo(buffer, mimeType) {
 function libraryUploadResult(asset, reused) {
   const { id, assetKey, fileUrl, storagePath, byteSize, mimeType } = asset;
   return { id, assetKey, fileUrl, storagePath, byteSize, mimeType, reused };
+}
+
+async function finishLibraryUpload(asset, reused) {
+  try {
+    await consolidateLibraryMediaPair(asset.assetKey, { apply: true });
+  } catch (error) {
+    console.error('[Media storage] Could not consolidate upload copies:', error.code || error.message);
+  }
+  return libraryUploadResult(asset, reused);
 }
 
 function registeredMediaPath(storagePath, assetKey) {
@@ -277,6 +303,83 @@ export async function resolveManagedMediaLocation({ storageProvider, storagePath
   const mediaPath = isManagedPath(registeredPath) ? registeredPath : null;
   const file = storageProvider === 'local' ? await resolveLocalMediaFile(mediaPath, assetKey, managedStorageRoots) : null;
   return { mediaPath, localFile: file && isManagedPath(file.relativePath) ? file : null };
+}
+
+function isUnsupportedHardLink(error) {
+  return ['EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EMLINK'].includes(error.code);
+}
+
+function sameFile(left, right) {
+  return left.ino !== 0n && left.dev === right.dev && left.ino === right.ino;
+}
+
+export async function consolidateLibraryMediaPair(assetKey, { apply = false } = {}) {
+  const hash = /^(?:grading_|sha256_)([a-f0-9]{64})$/.exec(assetKey)?.[1];
+  if (!hash) return { status: 'unmatched' };
+  const gradingKey = GRADING_MEDIA_KEY_PREFIX + hash;
+  const regularKey = REGULAR_MEDIA_KEY_PREFIX + hash;
+  return withLibraryMediaPair([gradingKey, regularKey], apply, async (rows) => {
+    if (rows.length !== 2) return { status: 'unmatched' };
+    const grading = rows.find((row) => row.assetKey === gradingKey);
+    const regular = rows.find((row) => row.assetKey === regularKey);
+    if (!grading || !regular) return { status: 'different-metadata' };
+    const { purpose } = regular;
+    const owner = Number(regular.ownerUserId);
+    const size = Number(regular.byteSize);
+    if (!Object.hasOwn(libraryFolders, purpose) || !Number.isSafeInteger(owner) || owner < 1 ||
+        !Number.isSafeInteger(size) || size < 1 || size > (purpose === 'video' ? MAX_VIDEO_UPLOAD_BYTES : MAX_UPLOAD_BYTES) ||
+        Number(grading.ownerUserId) !== owner || grading.purpose !== purpose || Number(grading.byteSize) !== size ||
+        [grading, regular].some((row) => row.storageProvider !== 'local' || row.fileUrl !== `/api/media/file/${row.assetKey}`) ||
+        grading.storagePath !== libraryStoragePath(purpose, hash, true) ||
+        regular.storagePath !== libraryStoragePath(purpose, hash, false)) {
+      return { status: 'different-metadata' };
+    }
+
+    const [draft, published] = await Promise.all([grading, regular].map(resolveManagedMediaLocation));
+    if (!draft.localFile || !published.localFile) return { status: 'missing-file' };
+    const draftPath = draft.localFile.fullPath;
+    const publishedPath = published.localFile.fullPath;
+    const statFile = (file) => fs.promises.lstat(file, { bigint: true });
+    const [draftStat, publishedStat] = await Promise.all([statFile(draftPath), statFile(publishedPath)]);
+    if (draft.localFile.root !== published.localFile.root || draftStat.dev !== publishedStat.dev ||
+        draftStat.uid !== publishedStat.uid || draftStat.gid !== publishedStat.gid || draftStat.mode !== publishedStat.mode ||
+        !draftStat.isFile() || !publishedStat.isFile() || !draftStat.ino || !publishedStat.ino) {
+      return { status: 'different-filesystem' };
+    }
+    if (draftStat.size !== BigInt(size) || publishedStat.size !== BigInt(size)) return { status: 'different-content' };
+    if (sameFile(draftStat, publishedStat)) return { status: 'already-shared' };
+
+    const [draftBytes, publishedBytes] = await Promise.all([draftPath, publishedPath].map((file) => fs.promises.readFile(file)));
+    if (!draftBytes.equals(publishedBytes) || libraryContentHash(owner, purpose, publishedBytes) !== hash) {
+      return { status: 'different-content' };
+    }
+    const reclaimable = draftStat.nlink === 1n ? size : 0;
+    if (!apply) return { status: 'eligible', bytes: reclaimable };
+
+    // Replace only the duplicate pathname atomically. Both media URLs and their access rules
+    // still use their original asset records, and either pathname can be removed independently.
+    const temporaryLink = `${draftPath}.${crypto.randomUUID()}.link`;
+    let linked = false;
+    try {
+      await fs.promises.link(publishedPath, temporaryLink);
+      linked = true;
+      const [currentDraft, currentRegular, staged] = await Promise.all([draftPath, publishedPath, temporaryLink].map(statFile));
+      if (!sameFile(draftStat, currentDraft) || !sameFile(publishedStat, currentRegular) || !sameFile(publishedStat, staged)) {
+        return { status: 'changed-file' };
+      }
+      await fs.promises.rename(temporaryLink, draftPath);
+      return { status: 'consolidated', bytes: reclaimable };
+    } catch (error) {
+      if (isUnsupportedHardLink(error)) return { status: 'unsupported-filesystem' };
+      throw error;
+    } finally {
+      if (linked) {
+        await fs.promises.unlink(temporaryLink).catch((error) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+      }
+    }
+  });
 }
 
 export async function inspectManagedMediaStorage(assets) {

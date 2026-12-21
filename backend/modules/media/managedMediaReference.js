@@ -1,4 +1,5 @@
 export const GRADING_MEDIA_KEY_PREFIX = 'grading_';
+export const REGULAR_MEDIA_KEY_PREFIX = 'sha256_';
 
 export function isGradingMediaKey(assetKey) {
   return typeof assetKey === 'string' && assetKey.toLowerCase().startsWith(GRADING_MEDIA_KEY_PREFIX);
