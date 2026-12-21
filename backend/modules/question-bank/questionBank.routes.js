@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
+import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { downloadQuestionModuleArchive } from './questionArchive.js';
 import {
   generateQuestionAgentAudio,
   getAdminTrackQuestions,
@@ -22,6 +23,7 @@ const questionBankRouter = Router();
 questionBankRouter.get('/summary', requireDashboardPermission('questions', 'overview', 'charts'), getQuestionSummary);
 questionBankRouter.post('/generate-audio', requireDashboardPermission('questions'), generateQuestionAgentAudio);
 questionBankRouter.get('/:track/manage', requireDashboardPermission('questions'), getAdminTrackQuestions);
+questionBankRouter.get('/:track/export.zip', requireSuperAdmin, downloadQuestionModuleArchive);
 questionBankRouter.get('/:track/recycle-bin', requireDashboardPermission('questions'), getTrackRecycleBin);
 questionBankRouter.post('/:track/recycle-bin/:kind/:id/restore', requireDashboardPermission('questions.delete'), restoreTrackQuestion);
 questionBankRouter.delete('/:track/recycle-bin/:kind/:id', requireDashboardPermission('questions.delete'), purgeTrackQuestion);

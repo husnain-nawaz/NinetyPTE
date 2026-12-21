@@ -68,6 +68,7 @@ import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDele
 import { notify } from '../../frontend/src/notifications';
 import FileManagerPicker from '../plugins/file-manager/FileManagerPicker';
 import QuestionTrackSelect from './QuestionTrackSelect';
+import QuestionModuleExportButton from './question-bank/QuestionModuleExportButton';
 import QuestionRecycleBin from './question-bank/QuestionRecycleBin';
 import SavedQuestionsTable from './question-bank/SavedQuestionsTable';
 import useSavedQuestions from './question-bank/useSavedQuestions';
@@ -265,7 +266,7 @@ function VisualAttachment({
   );
 }
 
-export default function QuestionBankManager({ darkMode, skill, taskSlug, track, onSelectTrack, onDataChanged, canDelete }) {
+export default function QuestionBankManager({ darkMode, skill, taskSlug, track, onSelectTrack, onDataChanged, canDelete, canExport }) {
   const taskMeta = useMemo(() => findPracticeTaskMeta(skill, taskSlug), [skill, taskSlug]);
   const [searchParams, setSearchParams] = useSearchParams();
   const requiredTrack = getRequiredQuestionTrack(skill, taskSlug);
@@ -1045,6 +1046,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
             locked={Boolean(requiredTrack)}
             className="w-36 shrink-0"
           />
+          {canExport && <QuestionModuleExportButton track={requiredTrack || track} skill={skill} taskSlug={taskSlug} taskTitle={taskMeta.title} />}
           {!editorOpen && (
             <button
               type="button"

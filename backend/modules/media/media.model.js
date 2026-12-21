@@ -136,6 +136,16 @@ export async function listLibraryDownloadAssets(userId, ids, includeGradingMedia
     ]).getRawMany();
 }
 
+export async function listQuestionArchiveMedia(ids, assetKeys) {
+  if (!ids.length && !assetKeys.length) return [];
+  await ensureMediaLibrarySchema();
+  const source = await getDataSource('media');
+  const query = source.createQueryBuilder().select('media.*').from('media_assets', 'media');
+  if (ids.length) query.where('media.id IN (:...ids)', { ids });
+  if (assetKeys.length) query.orWhere('media.asset_key IN (:...assetKeys)', { assetKeys });
+  return query.getRawMany();
+}
+
 export async function listLibraryMedia(userId, {
   purpose, search, beforeId, mimeType, days, sort, includeStorage = false, includeGradingMedia = false, page = 1, pageSize = 30,
   assetId, assetIds, browser = false, usage = 'all', countsOnly = false, summaryOnly = false, questionReferences,

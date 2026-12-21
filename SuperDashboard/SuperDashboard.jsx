@@ -442,6 +442,7 @@ export default function SuperDashboard() {
                 track={questionTrack}
                 onSelectTrack={handleSelectQuestionTrack}
                 canDelete={canUse('questions.delete')}
+                canExport={superAdmin}
                 onDataChanged={refreshMetadata}
               />
             )}

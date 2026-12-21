@@ -303,6 +303,36 @@ export async function listQuestionsByTrack({
   return pagination ? { items: questions, ...pagination } : questions;
 }
 
+export async function* iterateQuestionExportBatches({ track, skill, taskSlug }, signal) {
+  const queries = await trackQueries(track, (manager) => applyTaskScope(
+    manager.createQueryBuilder().select('q.*').from('questions', 'q'), { skill, taskSlug },
+  ), { includeCoreDraftLinks: true });
+  const maxima = await Promise.all(queries.map((query) => query.clone().select('MAX(q.id)', 'maxId').orderBy().getRawOne()));
+
+  for (const [index, query] of queries.entries()) {
+    const maxId = maxima[index].maxId;
+    if (maxId == null) continue;
+    const inherited = queries.length === 2 && index === 0;
+    const sourceTrack = inherited ? 'academic' : track;
+    const source = await getDataSource(bankKey(sourceTrack));
+    const bounded = query.clone().select('q.*').andWhere('q.id <= :maxId', { maxId });
+    let beforeId;
+    while (true) {
+      signal.throwIfAborted();
+      const page = bounded.clone().limit(100);
+      if (beforeId !== undefined) page.andWhere('q.id < :beforeId', { beforeId });
+      const records = await page.getRawMany();
+      if (!records.length) break;
+      const ids = records.map(({ id }) => id);
+      const children = (table) => source.createQueryBuilder().select('item.*').from(table, 'item')
+        .where('item.question_id IN (:...ids)', { ids }).orderBy('item.id', 'ASC').getRawMany();
+      const [tags, recycleEntries] = await Promise.all([children('question_bank_tags'), children('question_recycle_bin')]);
+      yield { records, tags, recycleEntries, sourceTrack, sharedQuestionTable, inherited };
+      beforeId = records.at(-1).id;
+    }
+  }
+}
+
 export async function listQuestionMediaReferences(purpose) {
   await ensureQuestionBankTables();
   const columns = Object.values(QUESTION_MEDIA_COLUMNS);
