@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import DashboardToolbarAction from './DashboardToolbarAction';
 
 const SIGN_IN_METHODS = new Map([['local', 'Email / password'], ['google', 'Google'], ['both', 'Email + Google']]);
-const dateTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function DashboardAvatar({ user, className }) {
   const [failedUrl, setFailedUrl] = useState(null);
@@ -19,11 +18,6 @@ export function DashboardAvatar({ user, className }) {
       ) : initials || <UserRound className="size-1/2" />}
     </span>
   );
-}
-
-function formatDateTime(value) {
-  const time = Date.parse(value);
-  return Number.isFinite(time) ? dateTimeFormat.format(time) : 'Not available';
 }
 
 export default function DashboardProfileCard({ user, profileTo, profileActive }) {
@@ -61,8 +55,6 @@ export default function DashboardProfileCard({ user, profileTo, profileActive })
   const details = [
     ['Phone', user.phone ? [user.phoneCode, user.phone].filter(Boolean).join(' ') : 'Not provided'],
     ['Sign-in method', SIGN_IN_METHODS.get(user.authProvider) || 'Not available'],
-    ['Last sign-in', formatDateTime(user.lastLoginAt)],
-    ['Joined', formatDateTime(user.createdAt)],
   ];
 
   return (

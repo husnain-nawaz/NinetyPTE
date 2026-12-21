@@ -174,8 +174,15 @@ function ProfileDetails({ initialProfile }) {
   const preview = photoData === undefined ? user.avatarUrl : photoData;
 
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(19rem,0.72fr)]">
-      <section className={`${cardClass} overflow-hidden`} aria-labelledby="admin-contact-heading">
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(19rem,0.72fr)] xl:grid-rows-[auto_1fr]">
+      <section className={`${cardClass} xl:col-start-2 xl:row-start-1`} aria-labelledby="admin-security-heading">
+        <h2 id="admin-security-heading" className="mb-4 flex items-center gap-2 text-base font-bold">
+          <KeyRound aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" /> Password and security
+        </h2>
+        <PasswordForm canChangePassword={profile.canChangePassword} busy={busy} changingPassword={changingPassword} onPendingChange={setChangingPassword} />
+      </section>
+
+      <section className={`${cardClass} overflow-hidden xl:col-start-1 xl:row-span-2 xl:row-start-1`} aria-labelledby="admin-contact-heading">
         <div className="-mx-5 -mt-5 mb-6 flex items-center gap-4 border-b border-cyan-100 bg-linear-to-r from-cyan-50 to-slate-50 p-5 sm:-mx-6 sm:-mt-6 sm:p-6 dark:border-zinc-800 dark:from-cyan-950/50 dark:to-zinc-900">
           <DashboardAvatar user={{ ...user, avatarUrl: preview }} className="size-16 text-xl ring-2 ring-white dark:ring-cyan-700/40" />
           <div className="min-w-0">
@@ -240,43 +247,34 @@ function ProfileDetails({ initialProfile }) {
         </form>
       </section>
 
-      <div className="space-y-5">
-        <section className={cardClass} aria-labelledby="admin-account-heading">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h2 id="admin-account-heading" className="flex items-center gap-2 text-base font-bold">
-              <LockKeyhole aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" /> Account information
-            </h2>
-            <span className={`text-xs ${mutedClass}`}>Read-only</span>
-          </div>
-          <dl className="grid grid-cols-2 gap-4 text-sm xl:grid-cols-1">
-            <div className="col-span-2 min-w-0 xl:col-span-1">
-              <dt className={`text-xs ${mutedClass}`}>Sign-in email</dt>
-              <dd className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{user.email}</span>
-                {user.emailVerified && <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300"><CheckCircle2 aria-hidden="true" className="size-3.5" /> Verified</span>}
-              </dd>
-            </div>
-            {[
-              ['Account ID', `#${user.id}`],
-              ['Sign-in method', SIGN_IN_METHODS[user.authProvider] || 'Unavailable'],
-              ['Last sign-in', dateLabel(user.lastLoginAt)],
-              ['Member since', dateLabel(user.createdAt)],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt className={`text-xs ${mutedClass}`}>{label}</dt>
-                <dd className="mt-1 font-medium">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        <section className={cardClass} aria-labelledby="admin-security-heading">
-          <h2 id="admin-security-heading" className="mb-4 flex items-center gap-2 text-base font-bold">
-            <KeyRound aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" /> Password and security
+      <section className={`${cardClass} xl:col-start-2 xl:row-start-2`} aria-labelledby="admin-account-heading">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2 id="admin-account-heading" className="flex items-center gap-2 text-base font-bold">
+            <LockKeyhole aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" /> Account information
           </h2>
-          <PasswordForm canChangePassword={profile.canChangePassword} busy={busy} changingPassword={changingPassword} onPendingChange={setChangingPassword} />
-        </section>
-      </div>
+          <span className={`text-xs ${mutedClass}`}>Read-only</span>
+        </div>
+        <dl className="grid grid-cols-2 gap-4 text-sm xl:grid-cols-1">
+          <div className="col-span-2 min-w-0 xl:col-span-1">
+            <dt className={`text-xs ${mutedClass}`}>Sign-in email</dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{user.email}</span>
+              {user.emailVerified && <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300"><CheckCircle2 aria-hidden="true" className="size-3.5" /> Verified</span>}
+            </dd>
+          </div>
+          {[
+            ['Account ID', `#${user.id}`],
+            ['Sign-in method', SIGN_IN_METHODS[user.authProvider] || 'Unavailable'],
+            ['Last sign-in', dateLabel(user.lastLoginAt)],
+            ['Member since', dateLabel(user.createdAt)],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt className={`text-xs ${mutedClass}`}>{label}</dt>
+              <dd className="mt-1 font-medium">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
   );
 }
