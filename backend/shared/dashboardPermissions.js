@@ -12,14 +12,15 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'file-manager', label: 'File Manager', description: 'Browse and upload shared dashboard media.', view: 'file-manager' },
   { id: 'file-manager.delete', label: 'Delete media', description: 'Remove shared media. Requires File Manager access.' },
   { id: 'charts', label: 'Charts', description: 'View question bank charts.', view: 'charts' },
-  { id: 'power-seo', label: 'Power SEO', description: 'Run SEO audits on published pages.', view: 'power-seo' },
+  { id: 'power-seo', label: 'Power SEO', description: 'Preview public pages and review search, social, and audit results.', view: 'power-seo' },
+  { id: 'power-seo.edit', label: 'Edit SEO settings', description: 'Edit page SEO and manage website redirects. Requires Power SEO access.' },
   { id: 'questions', label: 'Practice Question Bank', description: 'Browse, create, and edit questions and generate question audio.', view: 'questions' },
   { id: 'questions.delete', label: 'Delete questions', description: 'Remove saved questions. Requires Practice Question Bank access.' },
   { id: 'notifications', label: 'Notifications', description: 'View dashboard activity and admin audit events.' },
 ];
 
 const permissionIds = new Set(DASHBOARD_PERMISSIONS.map(({ id }) => id));
-const prerequisites = { 'file-manager.delete': 'file-manager', 'questions.delete': 'questions' };
+const prerequisites = { 'file-manager.delete': 'file-manager', 'questions.delete': 'questions', 'power-seo.edit': 'power-seo' };
 
 export function isDashboardPermission(permission) {
   return permissionIds.has(permission);

@@ -1,6 +1,9 @@
 export const DEFAULT_SEO_TITLE = 'NinetyPTE - AI Powered PTE Academic & Core Practice Platform';
 export const DEFAULT_SEO_DESCRIPTION = 'Master PTE Academic & Core with official exam simulation, real question bank, instant AI scoring, and full-length mock tests.';
 export const NON_PUBLIC_ROBOTS = 'noindex, nofollow';
+export const SEO_SCHEMA_TYPES = ['none', 'WebPage', 'AboutPage', 'ContactPage', 'Article', 'BlogPosting', 'custom'];
+export const IMAGE_PREVIEW_SIZES = ['none', 'standard', 'large'];
+export const SEO_JSON_LD_LIMIT = 16000;
 
 export const SEO_LIMITS = {
   title: 160,
@@ -10,9 +13,15 @@ export const SEO_LIMITS = {
   socialTitle: 160,
   socialDescription: 320,
   socialImage: 2048,
+  socialImageAlt: 300,
+  twitterTitle: 160,
+  twitterDescription: 320,
+  twitterImage: 2048,
+  twitterImageAlt: 300,
 };
 
-const URL_FIELDS = new Set(['canonicalUrl', 'socialImage']);
+const URL_FIELDS = new Set(['canonicalUrl', 'socialImage', 'twitterImage']);
+const FLAGS = ['noIndex', 'noFollow', 'noSnippet', 'excludeFromSitemap'];
 
 function isSeoUrl(value) {
   const hasControlCharacter = [...value].some((character) => character < ' ' || character.charCodeAt(0) === 127);
@@ -41,36 +50,91 @@ export function normalizePageSeo(input) {
     if (URL_FIELDS.has(field) && !isSeoUrl(value)) return null;
     seo[field] = URL_FIELDS.has(field) ? value : value.replace(/\s+/g, ' ');
   }
-  if (input.noIndex != null && typeof input.noIndex !== 'boolean') return null;
-  if (input.noIndex) seo.noIndex = true;
+  for (const flag of FLAGS) {
+    if (input[flag] != null && typeof input[flag] !== 'boolean') return null;
+    if (input[flag]) seo[flag] = true;
+  }
+  if (input.imagePreview) {
+    if (!IMAGE_PREVIEW_SIZES.includes(input.imagePreview)) return null;
+    seo.imagePreview = input.imagePreview;
+  }
+  if (input.schemaType) {
+    if (!SEO_SCHEMA_TYPES.includes(input.schemaType)) return null;
+    seo.schemaType = input.schemaType;
+  }
+  if (seo.schemaType === 'custom') {
+    if (typeof input.schemaJson !== 'string' || input.schemaJson.length > SEO_JSON_LD_LIMIT) return null;
+    const json = input.schemaJson.trim();
+    try {
+      const data = JSON.parse(json);
+      if (!['https://schema.org', 'https://schema.org/', 'http://schema.org', 'http://schema.org/'].includes(data?.['@context'])) return null;
+      const hasType = (item) => {
+        const value = item?.['@type'];
+        const types = Array.isArray(value) ? value : [value];
+        return types.length > 0 && types.every((type) => typeof type === 'string' && Boolean(type.trim()));
+      };
+      if (!hasType(data) && !(Array.isArray(data['@graph']) && data['@graph'].length && data['@graph'].every(hasType))) return null;
+    } catch {
+      return null;
+    }
+    seo.schemaJson = json;
+  }
   return seo;
+}
+
+function structuredData({ type, canonical, title, description, image }) {
+  const article = type === 'Article' || type === 'BlogPosting';
+  return JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': type,
+    url: canonical,
+    ...(article ? { headline: title, mainEntityOfPage: canonical } : { name: title }),
+    description,
+    ...(image ? { image } : {}),
+  });
 }
 
 export function resolvePageHead({ path, origin, seo = {}, missing = false }) {
   const title = seo.title || DEFAULT_SEO_TITLE;
   const description = seo.description || DEFAULT_SEO_DESCRIPTION;
-  const robots = !path ? NON_PUBLIC_ROBOTS : seo.noIndex || missing ? 'noindex,follow' : 'index,follow';
+  const robots = !path ? NON_PUBLIC_ROBOTS : [
+    seo.noIndex || missing ? 'noindex' : 'index',
+    seo.noFollow ? 'nofollow' : 'follow',
+    seo.noSnippet && 'nosnippet',
+    seo.imagePreview && `max-image-preview:${seo.imagePreview}`,
+  ].filter(Boolean).join(',');
   const robotsTag = ['meta', { name: 'robots', content: robots }];
   if (!path) return { title, description, robots, tags: [robotsTag] };
 
   const canonical = new URL(seo.canonicalUrl || path, origin);
   canonical.hash = '';
   const image = seo.socialImage ? new URL(seo.socialImage, origin).href : '';
-  const socialTitle = seo.socialTitle || title;
-  const socialDescription = seo.socialDescription || description;
+  const social = { title: seo.socialTitle || title, description: seo.socialDescription || description, image };
+  const twitter = {
+    title: seo.twitterTitle || social.title,
+    description: seo.twitterDescription || social.description,
+    image: seo.twitterImage ? new URL(seo.twitterImage, origin).href : image,
+    alt: seo.twitterImageAlt || (seo.twitterImage ? '' : seo.socialImageAlt),
+  };
+  const schemaType = seo.schemaType || (path.startsWith('/blog/') ? 'BlogPosting' : 'WebPage');
+  const schema = missing || schemaType === 'none' ? '' : schemaType === 'custom' ? seo.schemaJson
+    : structuredData({ type: schemaType, canonical: canonical.href, title, description, image });
   const tags = [
     ['link', { rel: 'canonical', href: canonical.href }],
     robotsTag,
-    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:type', content: path.startsWith('/blog/') ? 'article' : 'website' }],
+    ['meta', { property: 'og:site_name', content: 'NinetyPTE' }],
     ['meta', { property: 'og:url', content: canonical.href }],
-    ['meta', { property: 'og:title', content: socialTitle }],
-    ['meta', { property: 'og:description', content: socialDescription }],
-    ['meta', { name: 'twitter:card', content: image ? 'summary_large_image' : 'summary' }],
-    ['meta', { name: 'twitter:title', content: socialTitle }],
-    ['meta', { name: 'twitter:description', content: socialDescription }],
+    ['meta', { property: 'og:title', content: social.title }],
+    ['meta', { property: 'og:description', content: social.description }],
+    ['meta', { name: 'twitter:card', content: twitter.image ? 'summary_large_image' : 'summary' }],
+    ['meta', { name: 'twitter:title', content: twitter.title }],
+    ['meta', { name: 'twitter:description', content: twitter.description }],
   ];
-  if (image) {
-    tags.push(['meta', { property: 'og:image', content: image }], ['meta', { name: 'twitter:image', content: image }]);
-  }
-  return { title, description, canonicalUrl: canonical.href, robots, tags };
+  if (image) tags.push(['meta', { property: 'og:image', content: image }]);
+  if (image && seo.socialImageAlt) tags.push(['meta', { property: 'og:image:alt', content: seo.socialImageAlt }]);
+  if (twitter.image) tags.push(['meta', { name: 'twitter:image', content: twitter.image }]);
+  if (twitter.image && twitter.alt) tags.push(['meta', { name: 'twitter:image:alt', content: twitter.alt }]);
+  if (schema) tags.push(['script', { type: 'application/ld+json' }, schema]);
+  return { title, description, canonicalUrl: canonical.href, robots, social, twitter, schema, tags };
 }

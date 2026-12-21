@@ -25,5 +25,6 @@ export const DASHBOARD_PLUGINS = {
     Icon: SearchCheck,
     Panel: lazy(() => import('./power-seo/PowerSeoPanel')),
     hideLoadingShimmer: true,
+    wide: true,
   },
 };

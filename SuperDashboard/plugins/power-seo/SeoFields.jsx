@@ -1,0 +1,145 @@
+import { useId } from 'react';
+import { AlignLeft, CodeXml, FolderOpen, Globe2, Search, Share2 } from 'lucide-react';
+import { IMAGE_PREVIEW_SIZES, SEO_JSON_LD_LIMIT, SEO_LIMITS, SEO_SCHEMA_TYPES } from '../../../backend/shared/pageSeo.js';
+import { BUTTON, CARD, INPUT, MUTED } from './seoStyles';
+
+const SECTIONS = [
+  { id: 'search', label: 'Search', Icon: Search },
+  { id: 'social', label: 'Social', Icon: Share2 },
+  { id: 'indexing', label: 'Indexing', Icon: Globe2 },
+  { id: 'schema', label: 'Schema', Icon: CodeXml },
+];
+
+const SCHEMA_LABELS = {
+  none: 'Disabled', WebPage: 'Web page', AboutPage: 'About page', ContactPage: 'Contact page',
+  Article: 'Article', BlogPosting: 'Blog post', custom: 'Custom JSON-LD',
+};
+
+function Field({ name, label, draft, onChange, placeholder, multiline = false, recommended, invalid }) {
+  const Input = multiline ? 'textarea' : 'input';
+  const value = draft[name] ?? '';
+  const errorId = useId();
+  return (
+    <label className="block text-sm font-semibold">
+      <span className="flex items-baseline justify-between gap-2">
+        {label}
+        {recommended && <span className="font-normal tabular-nums text-xs text-slate-500 dark:text-zinc-400">{value.length} / {recommended} suggested</span>}
+      </span>
+      <Input
+        className={INPUT}
+        rows={multiline ? 3 : undefined}
+        maxLength={SEO_LIMITS[name]}
+        value={value}
+        onChange={(event) => onChange(name, event.target.value)}
+        placeholder={placeholder}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? errorId : undefined}
+      />
+      {invalid && <span id={errorId} className="mt-1 block text-xs text-rose-700 dark:text-rose-300">Enter a site path or a full HTTPS URL.</span>}
+    </label>
+  );
+}
+
+function Toggle({ label, help, name, draft, onChange }) {
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-4 py-3">
+      <span>
+        <span className="block text-sm font-semibold">{label}</span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-slate-600 dark:text-zinc-400">{help}</span>
+      </span>
+      <input type="checkbox" role="switch" aria-label={label} checked={Boolean(draft[name])} onChange={(event) => onChange(name, event.target.checked)}
+        className="relative mt-0.5 h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-300 transition before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-teal-700 checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 dark:bg-zinc-700 dark:checked:bg-teal-600" />
+    </label>
+  );
+}
+
+export default function SeoFields({ section, onSection, draft, onChange, defaults, head, path, heading, readOnly, invalid, onPickImage }) {
+  const fields = { draft, onChange };
+  return (
+    <section aria-labelledby="seo-editor-title" className={CARD}>
+      <div className="flex items-baseline justify-between gap-3 px-4 pt-4 sm:px-5">
+        <h2 id="seo-editor-title" className="text-base font-extrabold tracking-tight">Page settings</h2>
+        {readOnly && <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">View only</span>}
+      </div>
+      <div role="group" aria-label="SEO settings sections" className="mt-2 flex flex-wrap gap-1 border-b border-slate-200 px-3 pb-2 dark:border-zinc-800 sm:px-4">
+        {SECTIONS.map(({ id, label, Icon }) => (
+          <button key={id} type="button" aria-pressed={section === id} onClick={() => onSection(id)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 aria-pressed:bg-teal-50 aria-pressed:text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:aria-pressed:bg-teal-950/60 dark:aria-pressed:text-teal-200">
+            <Icon aria-hidden="true" className="size-4" /> {label}
+          </button>
+        ))}
+      </div>
+
+      <fieldset disabled={readOnly} className="min-w-0 space-y-4 p-4 sm:p-5">
+        {section === 'search' && (
+          <>
+            <Field {...fields} name="title" label="SEO title" recommended={60} placeholder={defaults.title} />
+            {heading && !readOnly && <button type="button" className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-teal-800 hover:underline dark:text-teal-300" onClick={() => onChange('title', heading.slice(0, SEO_LIMITS.title))}><AlignLeft aria-hidden="true" className="size-3.5" /> Use page heading</button>}
+            <Field {...fields} name="description" label="Meta description" recommended={160} multiline placeholder={defaults.description} />
+            <Field {...fields} name="focusKeyphrase" label="Focus keyphrase" placeholder="e.g. PTE Core speaking practice" />
+            <p className={MUTED}>The focus keyphrase guides the on-page audit.</p>
+          </>
+        )}
+        {section === 'social' && (
+          <>
+            <Field {...fields} name="socialTitle" label="Open Graph title" placeholder={head.title} />
+            <Field {...fields} name="socialDescription" label="Open Graph description" multiline placeholder={head.description} />
+            <Field {...fields} name="socialImage" label="Open Graph image URL" placeholder={defaults.social.image || '/images/share.jpg'} invalid={invalid.has('socialImage')} />
+            {onPickImage && <button type="button" onClick={() => onPickImage('socialImage')} className={BUTTON}><FolderOpen aria-hidden="true" className="size-4" />Choose social image</button>}
+            <Field {...fields} name="socialImageAlt" label="Social image description" placeholder="Describe the image for screen readers" />
+            <details open={Boolean(draft.twitterTitle || draft.twitterDescription || draft.twitterImage || invalid.has('twitterImage')) || undefined} className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-zinc-700">
+              <summary className="cursor-pointer text-sm font-semibold">X card overrides</summary>
+              <Field {...fields} name="twitterTitle" label="X title" placeholder={head.social.title} />
+              <Field {...fields} name="twitterDescription" label="X description" multiline placeholder={head.social.description} />
+              <Field {...fields} name="twitterImage" label="X image URL" placeholder={head.social.image || '/images/share.jpg'} invalid={invalid.has('twitterImage')} />
+              {onPickImage && <button type="button" onClick={() => onPickImage('twitterImage')} className={BUTTON}><FolderOpen aria-hidden="true" className="size-4" />Choose X image</button>}
+              <Field {...fields} name="twitterImageAlt" label="X image description" placeholder="Describe the image for screen readers" />
+            </details>
+          </>
+        )}
+        {section === 'indexing' && (
+          <>
+            <Field {...fields} name="canonicalUrl" label="Canonical URL" placeholder={`${window.location.origin}${path}`} invalid={invalid.has('canonicalUrl')} />
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3 dark:divide-zinc-800 dark:border-zinc-700">
+              <Toggle {...fields} name="noIndex" label="Prevent indexing" help="Ask search engines to keep this page out of search results." />
+              <Toggle {...fields} name="noFollow" label="Prevent link following" help="Ask crawlers to avoid following links from this page." />
+              <Toggle {...fields} name="noSnippet" label="Hide search snippet" help="Ask search engines to omit text snippets and video previews." />
+              <Toggle {...fields} name="excludeFromSitemap" label="Exclude from XML sitemap" help="Remove this URL from the sitemap while keeping its indexing settings." />
+            </div>
+            <label className="block text-sm font-semibold">
+              Search image preview size
+              <select value={draft.imagePreview || ''} onChange={(event) => onChange('imagePreview', event.target.value)} className={INPUT}>
+                <option value="">Search engine default</option>
+                {IMAGE_PREVIEW_SIZES.map((size) => <option value={size} key={size}>{size[0].toUpperCase() + size.slice(1)}</option>)}
+              </select>
+            </label>
+            <p className="break-words rounded-xl bg-slate-100 px-3 py-2 font-mono text-xs text-slate-700 dark:bg-zinc-950 dark:text-zinc-300">{head.robots}</p>
+          </>
+        )}
+        {section === 'schema' && (
+          <>
+            <label className="block text-sm font-semibold">
+              Structured data type
+              <select value={draft.schemaType || ''} onChange={(event) => onChange('schemaType', event.target.value)} className={INPUT}>
+                <option value="">Automatic ({path.startsWith('/blog/') ? 'Blog post' : 'Web page'})</option>
+                {SEO_SCHEMA_TYPES.map((type) => <option key={type} value={type}>{SCHEMA_LABELS[type]}</option>)}
+              </select>
+            </label>
+            {draft.schemaType === 'custom' ? (
+              <label className="block text-sm font-semibold">
+                Schema.org JSON-LD
+                <textarea className={`${INPUT} font-mono text-xs`} rows={10} spellCheck={false} maxLength={SEO_JSON_LD_LIMIT}
+                  value={draft.schemaJson || ''} onChange={(event) => onChange('schemaJson', event.target.value)} aria-invalid={invalid.has('schemaJson') || undefined}
+                  placeholder={'{\n  "@context": "https://schema.org",\n  "@type": "WebPage"\n}'} />
+                {invalid.has('schemaJson') && <span className="mt-1 block text-xs text-rose-700 dark:text-rose-300">Use valid JSON with a Schema.org context and a type or typed graph.</span>}
+              </label>
+            ) : head.schema && (
+              <pre className="max-h-72 overflow-auto rounded-xl bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{JSON.stringify(JSON.parse(head.schema), null, 2)}</pre>
+            )}
+            <a href="https://validator.schema.org/" target="_blank" rel="noreferrer" className={BUTTON}><CodeXml aria-hidden="true" className="size-4" /> Schema validator</a>
+          </>
+        )}
+      </fieldset>
+    </section>
+  );
+}

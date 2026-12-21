@@ -8,6 +8,14 @@ export const PuckPages = new EntitySchema({
   },
 });
 
+export const SeoRedirectSettings = new EntitySchema({
+  name: 'seo_redirect_settings',
+  columns: {
+    id: { type: 'tinyint', unsigned: true, primary: true },
+    data_json: { type: 'longtext' },
+  },
+});
+
 export const BlogPosts = new EntitySchema({
   name: 'blog_posts',
   columns: {

@@ -252,6 +252,7 @@ export default function SuperDashboard() {
   };
 
   const pluginProps = {
+    'power-seo': { darkMode, canUseMedia: canUse('file-manager') },
     'puck-editor': {
       path: canOpenRequestedView ? getPublicCmsPagePath(searchParams.get('page') ?? '/') : '/',
       onOpenNavigation: openNavigationDrawer,

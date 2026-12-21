@@ -43,6 +43,34 @@ export function fetchPublishedBlogPages(signal) {
   return requestCmsJson('/api/cms/puck-blog-posts', { signal }, 'Could not load blog posts.');
 }
 
+export function fetchPageSeo(path, signal) {
+  const query = new URLSearchParams({ path });
+  return requestCmsJson(`/api/cms/seo-page?${query}`, { signal, credentials: 'include', headers: authHeaders() }, 'Could not load SEO settings.');
+}
+
+export function savePageSeo(path, seo, revision) {
+  const query = new URLSearchParams({ path });
+  return requestCmsJson(`/api/cms/seo-page?${query}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ seo, revision }),
+  }, 'Could not save SEO settings.');
+}
+
+export function fetchSeoRedirects(signal) {
+  return requestCmsJson('/api/cms/seo-redirects', { signal, credentials: 'include', headers: authHeaders() }, 'Could not load redirects.');
+}
+
+export function saveSeoRedirects(rules, revision) {
+  return requestCmsJson('/api/cms/seo-redirects', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ rules, revision }),
+  }, 'Could not save redirects.');
+}
+
 export function createPuckPage(details) {
   return requestCmsJson('/api/cms/puck-pages', {
     method: 'POST',

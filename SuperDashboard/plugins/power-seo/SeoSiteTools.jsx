@@ -1,0 +1,118 @@
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, FileCode2, GitBranch, ListTree, Plus, Save, Trash2 } from 'lucide-react';
+import { SEO_REDIRECT_LIMIT, normalizeSeoRedirects } from '../../../backend/shared/seoRedirects.js';
+import { fetchSeoRedirects, saveSeoRedirects } from '../puck/puckPageApi';
+import { BUTTON, CARD, INPUT, MUTED, PRIMARY } from './seoStyles';
+
+const FILES = [
+  { href: '/sitemap.xml', title: 'XML sitemap', Icon: ListTree, description: 'Published canonical URLs with indexing enabled. Page exclusions and redirects are applied automatically.' },
+  { href: '/robots.txt', title: 'Robots.txt', Icon: FileCode2, description: 'The site-wide instructions for crawlers and the location of your XML sitemap.' },
+];
+
+export default function SeoSiteTools({ groups, onDirty }) {
+  const [result, setResult] = useState(null);
+  const [rules, setRules] = useState([]);
+  const [attempt, setAttempt] = useState(0);
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const destinations = groups.map(({ label, pages }) => ({ label, pages: pages.filter(({ status }) => status === 'published') }));
+  const publishedPaths = new Set(destinations.flatMap(({ pages }) => pages.map(({ path }) => path)));
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchSeoRedirects(controller.signal).then((data) => {
+      if (controller.signal.aborted) return;
+      setResult(data);
+      setRules(data.rules.map((rule) => ({ ...rule, id: rule.from })));
+    }).catch((error) => {
+      if (!controller.signal.aborted) setResult({ error: error.message });
+    });
+    return () => controller.abort();
+  }, [attempt]);
+
+  const changed = Boolean(result?.canEdit && JSON.stringify(rules.map(({ id: _id, ...rule }) => rule)) !== JSON.stringify(result.rules));
+  useEffect(() => onDirty(changed || pending), [changed, onDirty, pending]);
+
+  function updateRule(id, patch) {
+    setRules((current) => current.map((rule) => rule.id === id ? { ...rule, ...patch } : rule));
+    setFeedback(null);
+  }
+
+  function reload() {
+    if (changed && !window.confirm('Reload redirects and discard your unsaved changes?')) return;
+    setResult(null);
+    setFeedback(null);
+    setAttempt((value) => value + 1);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (!result?.canEdit || !changed || pending) return;
+    const normalized = normalizeSeoRedirects(rules);
+    if (!normalized) {
+      setFeedback({ error: 'Use distinct public paths and select a published destination for each redirect. Redirect chains and loops are not allowed.' });
+      return;
+    }
+    setPending(true);
+    setFeedback(null);
+    try {
+      const next = await saveSeoRedirects(normalized, result.revision);
+      setResult(next);
+      setRules(next.rules.map((rule) => ({ ...rule, id: rule.from })));
+      setFeedback({ saved: 'Redirects saved.' });
+    } catch (error) {
+      setFeedback({ error: error.message, conflict: error.status === 409 });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {FILES.map(({ href, title, Icon, description }) => (
+          <section key={href} className={`${CARD} flex flex-col items-start gap-3 p-4 sm:p-5`}>
+            <span className="grid size-9 place-items-center rounded-xl bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-300"><Icon aria-hidden="true" className="size-4" /></span>
+            <div className="flex-1"><h2 className="font-extrabold">{title}</h2><p className={`${MUTED} mt-1`}>{description}</p></div>
+            <a href={href} target="_blank" rel="noreferrer" className={BUTTON}>Open {title}<ArrowUpRight aria-hidden="true" className="size-4" /></a>
+          </section>
+        ))}
+      </div>
+      <form className={`${CARD} space-y-4 p-4 sm:p-5`} onSubmit={save}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-extrabold"><GitBranch aria-hidden="true" className="size-4 text-teal-700 dark:text-teal-300" /> URL redirects</h2>
+            <p className={`${MUTED} mt-1`}>Send an old landing page, blog post, or website URL to a published page.</p>
+          </div>
+          {result?.canEdit && <button type="button" disabled={pending || rules.length >= SEO_REDIRECT_LIMIT} className={BUTTON}
+            onClick={() => {
+              setRules((current) => [...current, { id: crypto.randomUUID(), from: '', to: '', status: 301 }]);
+              setFeedback(null);
+            }}><Plus aria-hidden="true" className="size-4" /> Add redirect</button>}
+        </div>
+        {!result && <p role="status" className={MUTED}>Loading redirects…</p>}
+        {result?.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{result.error} <button type="button" className="cursor-pointer font-semibold underline" onClick={reload}>Retry</button></p>}
+        {result?.rules && rules.length === 0 && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-zinc-950 dark:text-zinc-400">No redirects configured.</p>}
+        {rules.length > 0 && (
+          <ul className="space-y-2">
+            {rules.map(({ id, from, to, status }, index) => (
+              <li key={id} className="grid items-end gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_9rem_auto] dark:border-zinc-800 dark:bg-zinc-950/60">
+                <label className="text-xs font-semibold">Source path<input required disabled={!result.canEdit || pending} maxLength={191} className={INPUT} value={from} placeholder="/landing/old-page" onChange={(event) => updateRule(id, { from: event.target.value })} /></label>
+                <label className="text-xs font-semibold">Destination<select required disabled={!result.canEdit || pending} className={INPUT} value={to} onChange={(event) => updateRule(id, { to: event.target.value })}>
+                  <option value="">Choose a published page</option>
+                  {to && !publishedPaths.has(to) && <option value={to}>{to} (unavailable)</option>}
+                  {destinations.filter(({ pages }) => pages.length).map(({ label, pages }) => <optgroup key={label} label={label}>{pages.map(({ path, title }) => <option key={path} value={path}>{title}</option>)}</optgroup>)}
+                </select></label>
+                <label className="text-xs font-semibold">HTTP status<select disabled={!result.canEdit || pending} className={INPUT} value={status} onChange={(event) => updateRule(id, { status: Number(event.target.value) })}><option value={301}>301 Permanent</option><option value={302}>302 Temporary</option></select></label>
+                {result.canEdit && <button type="button" disabled={pending} aria-label={`Remove redirect ${index + 1}`} className={`${BUTTON} justify-self-start lg:self-end`} onClick={() => { setRules((current) => current.filter((rule) => rule.id !== id)); setFeedback(null); }}><Trash2 aria-hidden="true" className="size-4" /></button>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {result?.canEdit && <button type="submit" disabled={!changed || pending} className={PRIMARY}><Save aria-hidden="true" className="size-4" />{pending ? 'Saving…' : 'Save redirects'}</button>}
+        {feedback?.saved && <p role="status" className="text-sm font-semibold text-teal-800 dark:text-teal-300">{feedback.saved}</p>}
+        {feedback?.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{feedback.error} {feedback.conflict && <button type="button" className="cursor-pointer font-semibold underline" onClick={reload}>Reload redirects</button>}</p>}
+      </form>
+    </div>
+  );
+}

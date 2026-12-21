@@ -131,7 +131,7 @@ function PageEditor({
         if (controller.signal.aborted) return;
         const { revision, publishedAt: _publishedAt, publicationStatus: _publicationStatus, ...resolved } = data ?? EMPTY_PAGE;
         if (blog) setBlogPost(getBlogPageSummary(path, data));
-        pageRevision.current = managed ? revision || LEGACY_PUCK_REVISION : null;
+        pageRevision.current = revision || LEGACY_PUCK_REVISION;
         const snapshot = JSON.stringify(resolved);
         loadedSnapshotRef.current = snapshot;
         latestDataRef.current = resolved;
@@ -192,7 +192,7 @@ function PageEditor({
     setStatus({ pending: true, message: draft ? 'Saving draft…' : scheduling ? 'Scheduling post…' : 'Publishing page…' });
     try {
       const saved = await publishPuckPage(path, data, pageRevision.current, { publicationMode, publishAt });
-      if (managed) pageRevision.current = saved.revision;
+      pageRevision.current = saved.revision;
       if (blog) setBlogPost(getBlogPageSummary(path, saved));
       loadedSnapshotRef.current = JSON.stringify(data);
       const newerDraft = latestDataRef.current !== startDraft && JSON.stringify(latestDataRef.current) !== loadedSnapshotRef.current;
@@ -218,6 +218,7 @@ function PageEditor({
     setClearing(true);
     try {
       await deletePuckPageSections(path, pageRevision.current);
+      pageRevision.current = LEGACY_PUCK_REVISION;
       clearLocalDraft(path);
       loadedSnapshotRef.current = JSON.stringify(EMPTY_PAGE);
       latestDataRef.current = EMPTY_PAGE;

@@ -38,6 +38,7 @@ export default defineConfig({
         target: 'http://localhost:5000',
         changeOrigin: true,
       },
+      '^/(robots\\.txt|sitemap\\.xml)$': 'http://localhost:5000',
     },
   },
 });

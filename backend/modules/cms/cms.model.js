@@ -9,6 +9,7 @@ import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { countPuckBlocks } from '../../shared/puckContent.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
 import { BLOG_POSTS } from '../../shared/publicBlogData.js';
+import { PUBLIC_PAGE_GROUPS } from '../../shared/publicPages.js';
 
 let puckPagesTableReady;
 const PAGE_HEAD_TTL_MS = 30_000;
@@ -22,7 +23,7 @@ function requirePublicPagePath(path) {
 }
 
 function pageRevision(page) {
-  return page.revision || LEGACY_PUCK_REVISION;
+  return page?.revision || LEGACY_PUCK_REVISION;
 }
 
 function landingSummary(path, page) {
@@ -37,21 +38,29 @@ function landingSummary(path, page) {
   };
 }
 
-async function withCurrentManagedPage(path, expectedRevision, update) {
+async function withCurrentPage(path, expectedRevision, update) {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
+  const managed = Boolean(getManagedPuckPagePath(path));
   return source.transaction(async (manager) => {
     const pages = manager.getRepository('puck_pages');
     const row = await pages.findOne({ where: { path }, lock: { mode: 'pessimistic_write' } });
-    const page = row ? parseJsonColumn(row.data_json, {}) : getLegacyBlogDraft(path);
+    const page = row ? parseJsonColumn(row.data_json, {}) : managed ? getLegacyBlogDraft(path) : { content: [] };
     if (!page) throw Object.assign(new Error('This page is unavailable. Reopen it from Super Admin.'), { statusCode: 404 });
-    if (expectedRevision !== pageRevision(page)) throw pageChanged();
+    const revision = expectedRevision ?? (!managed ? LEGACY_PUCK_REVISION : undefined);
+    if (revision !== pageRevision(page)) throw pageChanged();
     return update(pages, page, Boolean(row));
   });
 }
 
 function pageChanged() {
   return Object.assign(new Error('This page changed. Reopen it from Super Admin and try again.'), { statusCode: 409 });
+}
+
+function handlePageWriteConflict(error) {
+  const code = error.driverError?.code || error.code;
+  if (code === 'ER_DUP_ENTRY' || code === 'ER_LOCK_DEADLOCK') throw pageChanged();
+  throw error;
 }
 
 function handleLandingPathCollision(error) {
@@ -78,9 +87,71 @@ export async function getPuckPage(requestedPath, { editor = false } = {}) {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
   const row = await source.getRepository('puck_pages').findOneBy({ path });
-  const data = parseJsonColumn(row?.data_json) ?? (editor ? getLegacyBlogDraft(path) : null);
+  const data = parseJsonColumn(row?.data_json);
+  if (editor) {
+    const legacy = getLegacyBlogDraft(path);
+    if (!data || (legacy && !data.content?.length)) return data ? { ...data, content: legacy.content } : legacy;
+  }
   if (!editor && getBlogPagePath(path) && getBlogPageStatus(path, data) !== 'published') return null;
   return data;
+}
+
+function describePageSeo(path, data) {
+  const props = data?.root?.props;
+  const blog = Boolean(getBlogPagePath(path));
+  return {
+    path,
+    revision: pageRevision(data),
+    status: blog ? getBlogPageStatus(path, data) : getLandingPagePath(path) && !data?.content?.length ? 'draft' : 'published',
+    seo: normalizePageSeo(props?.seo) || {},
+    defaults: blog ? normalizePageSeo(getBlogPageSeo(path, { ...data, root: { props: { ...props, seo: undefined } } })) || {} : {},
+  };
+}
+
+export async function getPageSeoSettings(path) {
+  const data = await getPuckPage(path, { editor: true });
+  if (!data && getManagedPuckPagePath(path)) throw Object.assign(new Error('Page not found.'), { statusCode: 404 });
+  return describePageSeo(path, data);
+}
+
+export async function savePageSeoSettings(requestedPath, seo, revision) {
+  const path = requirePublicPagePath(requestedPath);
+  try {
+    const saved = await withCurrentPage(path, revision, async (pages, current, exists) => {
+      const props = { ...current.root?.props, seo };
+      const data = {
+        ...current,
+        // Legacy articles keep rendering their built-in body until edited in Puck.
+        content: !exists && getLegacyBlogPost(path) ? [] : current.content,
+        root: { ...current.root, props },
+        revision: randomUUID(),
+      };
+      const row = { data_json: serializeJsonParam(data) };
+      if (exists) await pages.update({ path }, row);
+      else await pages.insert({ path, ...row });
+      return describePageSeo(path, data);
+    });
+    publicPageHeads.delete(path);
+    return saved;
+  } catch (error) {
+    handlePageWriteConflict(error);
+  }
+}
+
+export async function listSitemapPages() {
+  await ensurePuckPagesTable();
+  const source = await getDataSource('cms');
+  const rows = await source.getRepository('puck_pages').find();
+  const stored = new Map(rows.map(({ path, data_json }) => [path, parseJsonColumn(data_json)]));
+  const paths = new Set(PUBLIC_PAGE_GROUPS.flatMap(({ pages }) => pages.flatMap(([, path, core]) => core ? [path, core] : [path])));
+  for (const post of BLOG_POSTS) paths.add(`${BLOG_PAGE_PREFIX}${post.slug}`);
+  for (const path of stored.keys()) {
+    if (getManagedPuckPagePath(path) === path) paths.add(path);
+  }
+  return [...paths].flatMap((path) => {
+    const { status, seo, defaults } = describePageSeo(path, stored.get(path));
+    return status === 'published' ? [{ path, seo: { ...defaults, ...seo } }] : [];
+  });
 }
 
 export function getPublicPageHead(requestedPath) {
@@ -183,7 +254,7 @@ export async function updateLandingPage(requestedPath, details, revision) {
   const nextPath = getLandingPagePath(details.path);
   if (!path || !nextPath) throw Object.assign(new Error('Choose a public landing page URL.'), { statusCode: 400 });
   try {
-    const saved = await withCurrentManagedPage(path, revision, async (pages, current) => {
+    const saved = await withCurrentPage(path, revision, async (pages, current) => {
       const data = { ...applyLandingPageDetails(current, details), revision: randomUUID() };
       await pages.update({ path }, { path: nextPath, data_json: serializeJsonParam(data) });
       return landingSummary(nextPath, data);
@@ -198,61 +269,42 @@ export async function updateLandingPage(requestedPath, details, revision) {
 
 export async function publishPuckPage(requestedPath, data, revision, { publicationMode = 'publish', publishAt } = {}) {
   const path = requirePublicPagePath(requestedPath);
-  if (getManagedPuckPagePath(path)) {
-    try {
-      const saved = await withCurrentManagedPage(path, revision, async (pages, current, exists) => {
-        const page = { ...data, revision: randomUUID() };
-        if (getBlogPagePath(path)) {
-          const now = Date.now();
-          const wasPublished = getBlogPageStatus(path, current, now) === 'published';
-          if (wasPublished && publicationMode !== 'publish') {
-            throw Object.assign(new Error('This post is already published.'), { statusCode: 409 });
-          }
-          if (publicationMode === 'draft') {
-            page.publicationStatus = 'draft';
-          } else if (publicationMode === 'schedule') {
-            if (!(Date.parse(publishAt) > now)) {
-              throw Object.assign(new Error('Choose a publish time in the future.'), { statusCode: 400 });
-            }
-            page.publishedAt = publishAt;
-          } else if (!getLegacyBlogPost(path)) {
-            page.publishedAt = (wasPublished && current.publishedAt) || new Date(now).toISOString();
-          }
+  try {
+    const saved = await withCurrentPage(path, revision, async (pages, current, exists) => {
+      const page = { ...data, revision: randomUUID() };
+      if (getBlogPagePath(path)) {
+        const now = Date.now();
+        const wasPublished = getBlogPageStatus(path, current, now) === 'published';
+        if (wasPublished && publicationMode !== 'publish') {
+          throw Object.assign(new Error('This post is already published.'), { statusCode: 409 });
         }
-        const row = { data_json: serializeJsonParam(page) };
-        if (exists) await pages.update({ path }, row);
-        else await pages.insert({ path, ...row });
-        return page;
-      });
-      publicPageHeads.delete(path);
-      return saved;
-    } catch (error) {
-      const code = error.driverError?.code || error.code;
-      if (code === 'ER_DUP_ENTRY' || code === 'ER_LOCK_DEADLOCK') throw pageChanged();
-      throw error;
-    }
+        if (publicationMode === 'draft') {
+          page.publicationStatus = 'draft';
+        } else if (publicationMode === 'schedule') {
+          if (!(Date.parse(publishAt) > now)) {
+            throw Object.assign(new Error('Choose a publish time in the future.'), { statusCode: 400 });
+          }
+          page.publishedAt = publishAt;
+        } else if (!getLegacyBlogPost(path)) {
+          page.publishedAt = (wasPublished && current.publishedAt) || new Date(now).toISOString();
+        }
+      }
+      const row = { data_json: serializeJsonParam(page) };
+      if (exists) await pages.update({ path }, row);
+      else await pages.insert({ path, ...row });
+      return page;
+    });
+    publicPageHeads.delete(path);
+    return saved;
+  } catch (error) {
+    handlePageWriteConflict(error);
   }
-  await ensurePuckPagesTable();
-  const source = await getDataSource('cms');
-  await source.createQueryBuilder().insert().into('puck_pages')
-    .values({ path, data_json: serializeJsonParam(data) })
-    .orUpdate(['data_json'])
-    .updateEntity(false).execute();
-  publicPageHeads.delete(path);
-  return data;
 }
 
 export async function deletePuckPage(requestedPath, revision) {
   const path = requirePublicPagePath(requestedPath);
   if (getBlogPagePath(path)) throw Object.assign(new Error('This action is unavailable for blog posts.'), { statusCode: 404 });
-  if (getLandingPagePath(path)) {
-    await withCurrentManagedPage(path, revision, (pages) => pages.delete({ path }));
-    publicPageHeads.delete(path);
-    return true;
-  }
-  await ensurePuckPagesTable();
-  const source = await getDataSource('cms');
-  const result = await source.getRepository('puck_pages').delete({ path });
+  const result = await withCurrentPage(path, revision, (pages) => pages.delete({ path }));
   publicPageHeads.delete(path);
   return Number(result?.affected || 0) > 0;
 }

@@ -10,28 +10,19 @@ import {
   checkWordCount,
 } from '@power-seo/content-analysis';
 
-export default function analyzePublicPage(pageDocument, main, path, focusKeyphrase) {
+export function readSeoPageContent(main) {
   const body = main.cloneNode(true);
   body.querySelectorAll('script, style, template, [data-power-seo-page]').forEach((element) => element.remove());
-
-  return analyzePageContent({
-    title: pageDocument.title.trim(),
-    metaDescription: pageDocument.querySelector('meta[name="description"]')?.content.trim() || '',
-    canonicalUrl: pageDocument.querySelector('link[rel="canonical"]')?.href,
-    siteUrl: pageDocument.location.origin,
-    slug: path,
-    content: body.innerHTML,
-    focusKeyphrase,
-  });
+  return body.innerHTML;
 }
 
 export function analyzePageContent(input) {
-  const checks = [checkTitle, checkMetaDescription, checkCanonicalUrl, checkImages, checkLinks,
-    checkWordCount, checkKeyphraseUsage, checkKeyphraseSlug];
+  const checks = [checkTitle, checkMetaDescription, checkCanonicalUrl, checkKeyphraseSlug];
+  if (input.content != null) checks.push(checkImages, checkLinks, checkWordCount, checkKeyphraseUsage);
   const results = [
     ...checks.flatMap((check) => check(input)),
     // Power SEO otherwise counts the browser title as an extra H1.
-    ...checkHeadings({ ...input, title: undefined }),
+    ...(input.content != null ? checkHeadings({ ...input, title: undefined }) : []),
   ].filter(({ status }) => status !== 'na');
 
   const maximum = results.reduce((total, { maxScore }) => total + maxScore, 0);

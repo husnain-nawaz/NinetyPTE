@@ -6,6 +6,7 @@ import BlogSidebar from './BlogSidebar';
 import { getBlogPageSeo, getBlogPageSummary, getLegacyBlogPost } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath } from '../../../backend/shared/cmsPages.js';
 import { applyPageHead } from '../../../SuperDashboard/plugins/power-seo/applyPageHead';
+import { isSeoDraftPreview } from '../../../SuperDashboard/plugins/power-seo/auditPreview';
 import { fetchPuckPage } from '../../../SuperDashboard/plugins/puck/puckPageApi';
 import useBlogPosts, { countBlogCategories, formatBlogPost } from './useBlogPosts';
 
@@ -15,6 +16,7 @@ export default function BlogDetailPage({ auditPreview }) {
   const { slug } = useParams();
   const navigate = useNavigate();
   const path = getBlogPagePath(`/blog/${slug}`);
+  const editor = isSeoDraftPreview(auditPreview);
   const posts = useBlogPosts();
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [result, setResult] = useState(null);
@@ -26,19 +28,19 @@ export default function BlogDetailPage({ auditPreview }) {
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    fetchPuckPage(path, { signal: controller.signal }).then((page) => {
+    fetchPuckPage(path, { signal: controller.signal, editor }).then((page) => {
       if (!controller.signal.aborted) setResult({ path, data: page });
     }).catch((error) => {
       if (!controller.signal.aborted) setResult({ path, status: error.status || 500 });
     });
     return () => controller.abort();
-  }, [path]);
+  }, [editor, path]);
 
   useEffect(() => {
     if (!path) return;
-    if (legacy || data?.content?.length) applyPageHead(path, getBlogPageSeo(path, data));
+    if (legacy || data?.content?.length) applyPageHead(path, getBlogPageSeo(path, data), editor);
     else if (current) applyPageHead(path, undefined, true);
-  }, [current, data, legacy, path]);
+  }, [current, data, editor, legacy, path]);
 
   const categoryCounts = useMemo(() => countBlogCategories(posts), [posts]);
   const relatedPosts = useMemo(() => {

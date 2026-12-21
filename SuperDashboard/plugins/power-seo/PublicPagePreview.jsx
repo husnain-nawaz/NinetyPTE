@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { SEO_PREVIEW_PARAM } from './auditPreview';
 
-export default function PublicPagePreview({ path, onReady, onError }) {
+export default function PublicPagePreview({ path, onReady, onError, draft = false, visible = false, style }) {
   const preview = useRef(null);
 
   useEffect(() => {
@@ -28,7 +28,17 @@ export default function PublicPagePreview({ path, onReady, onError }) {
       onError('The page preview timed out.');
     }, 15000);
     return stop;
-  }, [onError, onReady, path]);
+  }, [draft, onError, onReady, path]);
 
-  return <iframe ref={preview} title="Public page for SEO analysis" src={`${path}?${SEO_PREVIEW_PARAM}=1`} hidden />;
+  return (
+    <iframe
+      ref={preview}
+      title={visible ? 'Responsive page preview' : 'Page for SEO analysis'}
+      src={`${path}?${SEO_PREVIEW_PARAM}=${draft ? 'draft' : '1'}`}
+      sandbox="allow-same-origin allow-scripts"
+      className={visible ? 'block border-0 bg-white' : undefined}
+      hidden={!visible}
+      style={style}
+    />
+  );
 }

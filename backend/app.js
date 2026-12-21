@@ -8,14 +8,16 @@ import apiRouter from './modules/index.js';
 import { extractTokenFromRequest, getRequestSessionUser } from './modules/auth/auth.middleware.js';
 import { AUTH_COOKIE_NAME } from './modules/auth/auth.service.js';
 import { withSessionDashboardPermissions } from './modules/roles/roles.model.js';
-import { getPublicPageHead } from './modules/cms/cms.model.js';
-import { renderPageHeadHtml } from './modules/cms/pageHeadHtml.js';
+import { getPublicPageHead, listSitemapPages } from './modules/cms/cms.model.js';
+import { renderPageHeadHtml, renderSitemapXml } from './modules/cms/pageHeadHtml.js';
+import { getSeoRedirectMap } from './modules/cms/seoRedirects.model.js';
 import { asyncHandler } from './shared/apiResponse.js';
 import { getBlogPageSeo, getLegacyBlogPost } from './shared/blogPages.js';
 import { getManagedPuckPagePath, getPublicCmsPagePath } from './shared/cmsPages.js';
 import { getPortalHomePath } from './shared/dashboardPermissions.js';
 import { errorHandler, notFoundHandler } from './shared/errorHandler.js';
 import { NON_PUBLIC_ROBOTS, resolvePageHead } from './shared/pageSeo.js';
+import { normalizeSeoRedirectPath } from './shared/seoRedirects.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -81,6 +83,20 @@ app.use((req, res, next) => {
 // Backend REST API routes
 app.use('/api', apiRouter);
 app.use('/api', notFoundHandler);
+
+app.get('/robots.txt', (req, res) => {
+  const origin = requestOrigin(req);
+  if (!origin) return res.sendStatus(400);
+  return res.type('text/plain').send(`User-agent: *\nSitemap: ${origin}/sitemap.xml\n`);
+});
+
+app.get('/sitemap.xml', asyncHandler(async (req, res) => {
+  const origin = requestOrigin(req);
+  if (!origin) return res.sendStatus(400);
+  const [pages, redirects] = await Promise.all([listSitemapPages(), getSeoRedirectMap()]);
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  return res.type('application/xml').send(renderSitemapXml(pages, origin, redirects));
+}));
 
 // Serve built React landing page & portal SPA from backend/public or frontend/dist
 let cachedStaticDir = null;
@@ -148,11 +164,11 @@ function requestOrigin(req) {
   }
 }
 
-async function loadPublicPageHead(pagePath) {
+async function loadSeoData(promise) {
   let timer;
   try {
     return await Promise.race([
-      getPublicPageHead(pagePath),
+      promise,
       new Promise((resolve) => { timer = setTimeout(() => resolve(null), 1500); }),
     ]);
   } catch {
@@ -173,15 +189,20 @@ app.get('*', asyncHandler(async (req, res, next) => {
     const indexFile = path.join(resolved.dir, 'index.html');
     if (!origin) return res.sendFile(indexFile);
 
-    const [html, published] = await Promise.all([
+    const isPreview = Object.hasOwn(req.query, 'power-seo-preview');
+    const [html, published, redirects] = await Promise.all([
       fs.promises.readFile(indexFile, 'utf8'),
-      loadPublicPageHead(pagePath),
+      loadSeoData(getPublicPageHead(pagePath)),
+      isPreview ? null : loadSeoData(getSeoRedirectMap()),
     ]);
+    const redirect = redirects?.get(normalizeSeoRedirectPath(req.path));
+    if (redirect) return res.redirect(redirect.status, redirect.to);
     const legacyPost = getLegacyBlogPost(pagePath);
     const missing = Boolean(getManagedPuckPagePath(pagePath) && !legacyPost && !published?.hasBlocks);
     const seo = published?.seo ?? (legacyPost ? getBlogPageSeo(pagePath) : undefined);
     const head = resolvePageHead({ path: pagePath, origin, seo, missing });
-    if (head.robots.startsWith('noindex')) res.setHeader('X-Robots-Tag', head.robots);
+    if (isPreview) res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
+    else if (head.robots.startsWith('noindex')) res.setHeader('X-Robots-Tag', head.robots);
     return res.status(missing && published ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head));
   }
   if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || /^\/(?:dashboard|super-dashboard)(?:\/|$)/i.test(req.path)) {

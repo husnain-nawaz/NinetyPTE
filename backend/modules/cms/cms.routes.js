@@ -5,18 +5,23 @@ import { getLegacyBlogPost } from '../../shared/blogPages.js';
 import { BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX } from '../../shared/cmsPages.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
+import { normalizeSeoRedirects } from '../../shared/seoRedirects.js';
 import { requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { getSeoRedirectSettings, saveSeoRedirectSettings } from './seoRedirects.model.js';
 import {
   createManagedPuckPage,
   deletePuckPage,
   ensureCmsTables,
+  getPageSeoSettings,
   getPuckPage,
   listBlogPosts,
   listPublishedBlogPages,
   listPuckPages,
+  listSitemapPages,
   listStrategyVideos,
   listStudyTools,
   publishPuckPage,
+  savePageSeoSettings,
   updateLandingPage,
   upsertStudyToolItem,
 } from './cms.model.js';
@@ -25,6 +30,7 @@ const cmsRouter = Router();
 const requireBlog = requireDashboardPermission('blog');
 const requirePages = requireDashboardPermission('pages');
 const requirePageEditor = requireDashboardPermission('pages', 'puck-editor');
+const requireSeo = requireDashboardPermission('power-seo');
 
 function requirePuckEditor(req, res, next) {
   return (getBlogPagePath(res.locals.cmsPagePath) ? requireBlog : requirePageEditor)(req, res, next);
@@ -46,6 +52,51 @@ function requirePublicPuckPage(req, res, next) {
   res.locals.cmsPagePath = path;
   return next();
 }
+
+function seoAccess(user, path) {
+  const canEditContent = canEditDashboardPage(user, Boolean(getBlogPagePath(path)));
+  return { canEditContent, canEdit: canEditContent || hasDashboardPermission(user, 'power-seo.edit') };
+}
+
+cmsRouter.get('/seo-page', requireSeo, requirePublicPuckPage, asyncHandler(async (req, res) => {
+  const path = res.locals.cmsPagePath;
+  const access = seoAccess(req.user, path);
+  const page = await getPageSeoSettings(path);
+  if (!access.canEdit && page.status !== 'published') return sendError(res, 'Page not found.', 404);
+  return sendSuccess(res, { ...page, ...access });
+}));
+
+cmsRouter.put('/seo-page', requireSeo, requirePublicPuckPage, asyncHandler(async (req, res) => {
+  const path = res.locals.cmsPagePath;
+  const access = seoAccess(req.user, path);
+  if (!access.canEdit) return sendError(res, 'You do not have permission to edit SEO settings for this page.', 403);
+  const { seo, revision } = req.body ?? {};
+  if (!seo || typeof revision !== 'string') return sendError(res, 'Reload the page settings before saving.');
+  const normalized = normalizePageSeo(seo);
+  if (!normalized) return sendError(res, 'Check the SEO fields, URLs, and structured data.');
+  const page = await savePageSeoSettings(path, normalized, revision);
+  return sendSuccess(res, { ...page, ...access }, 'SEO settings saved.');
+}));
+
+cmsRouter.get('/seo-redirects', requireSeo, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const settings = await getSeoRedirectSettings();
+  return sendSuccess(res, { ...settings, canEdit: hasDashboardPermission(req.user, 'power-seo.edit') });
+}));
+
+cmsRouter.put('/seo-redirects', requireDashboardPermission('power-seo.edit'), asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const rules = normalizeSeoRedirects(req.body?.rules);
+  if (!rules || typeof req.body?.revision !== 'string') {
+    return sendError(res, 'Use valid public page paths. Each source must be unique and must point directly to its destination.');
+  }
+  if (rules.length) {
+    const published = new Set((await listSitemapPages()).map(({ path }) => path));
+    if (rules.some(({ to }) => !published.has(to))) return sendError(res, 'Redirect destinations must be published pages.');
+  }
+  const settings = await saveSeoRedirectSettings(rules, req.body.revision);
+  return sendSuccess(res, { ...settings, canEdit: true }, 'Redirects saved.');
+}));
 
 cmsRouter.get('/puck-page', requirePublicPuckPage, (req, res, next) => (
   req.query.editor === '1' ? requirePuckEditor(req, res, next) : next()
@@ -74,10 +125,11 @@ cmsRouter.get('/puck-pages', requireDashboardPermission('pages', 'blog', 'puck-e
   res.set('Cache-Control', 'no-store');
   const includeDrafts = req.query.drafts === '1';
   const canAudit = hasDashboardPermission(req.user, 'power-seo');
+  const canEditSeo = hasDashboardPermission(req.user, 'power-seo.edit');
   const pages = await listPuckPages({ includeDrafts });
   return sendSuccess(res, pages.filter(({ path, status }) => (
     canEditDashboardPage(req.user, Boolean(getBlogPagePath(path))) ||
-    (canAudit && (!status || status === 'published'))
+    (canAudit && (!status || status === 'published' || canEditSeo))
   )));
 }));
 
