@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Camera, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { fetchSuperAdminProfile, saveSuperAdminProfile, updateSuperAdminPassword } from '../../frontend/src/utils/auth';
-import { DashboardAvatar } from './DashboardProfileDialog';
+import { DashboardAvatar } from './DashboardProfileCard';
 
 const SIGN_IN_METHODS = { local: 'Email and password', google: 'Google', both: 'Email and Google' };
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -284,6 +284,11 @@ function ProfileDetails({ initialProfile }) {
 export default function SuperAdminProfilePanel() {
   const [loading, setLoading] = useState({});
   const [attempt, setAttempt] = useState(0);
+  const headingRef = useRef(null);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -295,7 +300,7 @@ export default function SuperAdminProfilePanel() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-extrabold tracking-tight">My profile</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-extrabold tracking-tight">My profile</h1>
       {loading.profile ? <ProfileDetails initialProfile={loading.profile} /> : (
         <div className={`${cardClass} space-y-3`}>
           {loading.error ? (

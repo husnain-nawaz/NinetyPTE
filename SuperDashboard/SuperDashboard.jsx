@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { getRequiredQuestionTrack } from '../backend/modules/question-bank/questionTracks.js';
 import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPages.js';
@@ -11,7 +11,7 @@ import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, isSuperAdmin } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
 import AiScoringPanel from './components/AiScoringPanel';
-import DashboardProfileDialog, { DashboardAvatar } from './components/DashboardProfileDialog';
+import DashboardProfileCard from './components/DashboardProfileCard';
 import DashboardToolbarAction from './components/DashboardToolbarAction';
 import QuestionBankManager from './components/QuestionBankManager';
 import RolesPanel from './components/RolesPanel';
@@ -60,6 +60,7 @@ function readHiddenNotifIds() {
  */
 export default function SuperDashboard() {
   const navigate = useNavigate();
+  const { key: locationKey } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const user = useStoredAuthUser();
@@ -101,7 +102,6 @@ export default function SuperDashboard() {
   const { adminEvents } = useNotify();
   const [navigationDrawerOpen, setNavigationDrawerOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState(null);
   const [lastReadAt, setLastReadAt] = useState(readNotifReadAt);
@@ -313,7 +313,7 @@ export default function SuperDashboard() {
           </span>
         </div>
 
-        <div role="group" aria-label="Dashboard actions" className="flex flex-wrap items-center justify-end gap-1 sm:gap-2.5">
+        <div role="group" aria-label="Dashboard actions" className="relative z-20 flex flex-wrap items-center justify-end gap-1 sm:gap-2.5">
           {canUse('promotions') && (
             <DashboardToolbarAction label="Promotions" active={activeView === 'promotions'} aria-pressed={activeView === 'promotions'} onClick={() => setActiveView('promotions')}>
               <Megaphone aria-hidden="true" className="size-4" />
@@ -348,14 +348,9 @@ export default function SuperDashboard() {
               <Globe aria-hidden="true" className="size-4" />
             </DashboardToolbarAction>
           )}
-          {superAdmin ? (
-            <DashboardToolbarAction label="My profile" to="?view=profile" active={activeView === 'profile'} aria-current={activeView === 'profile' ? 'page' : undefined}>
-              <DashboardAvatar user={user} className="size-6 text-[10px]" />
-            </DashboardToolbarAction>
-          ) : user && (
-            <DashboardToolbarAction label="My profile" active={profileOpen} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>
-              <DashboardAvatar user={user} className="size-6 text-[10px]" />
-            </DashboardToolbarAction>
+          {user && (
+            <DashboardProfileCard key={locationKey} user={user} profileActive={activeView === 'profile'}
+              profileTo={canUse('profile') ? `?view=profile${questionTrack === 'core' ? '&track=core' : ''}` : undefined} />
           )}
           <DashboardToolbarAction label="Log out" danger aria-haspopup="dialog" onClick={() => setLogoutModalOpen(true)}>
             <LogOut aria-hidden="true" className="size-4" />
@@ -466,8 +461,6 @@ export default function SuperDashboard() {
           hideNotificationIds(combinedNotifications.map((item) => item.id))
         }
       />
-
-      {profileOpen && user && <DashboardProfileDialog user={user} onClose={() => setProfileOpen(false)} />}
 
       <LogoutConfirmModal
         isOpen={logoutModalOpen}
