@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { AlertCircle, CheckCircle2, CircleAlert, Download, ScanSearch } from 'lucide-react';
-import { BUTTON, CARD, INPUT, MUTED } from './seoStyles';
+import { AlertCircle, ArrowDown, CheckCircle2, CircleAlert, Download, ScanSearch } from 'lucide-react';
+import { BUTTON, CARD, INPUT, MUTED, TAB } from './seoStyles';
 import { downloadSeoFile } from './seoFiles';
 
 const STATUS = {
@@ -47,19 +47,39 @@ function Metrics({ items }) {
   return (
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {items.map(([label, value]) => (
-        <div key={label} className="rounded-xl bg-slate-50 p-2.5 dark:bg-zinc-950">
-          <dt className="text-xs text-slate-600 dark:text-zinc-400">{label}</dt><dd className="text-sm font-bold tabular-nums">{value}</dd>
+        <div key={label} className="seo-subtle seo-divider rounded-xl border p-3">
+          <dt className="seo-muted text-xs">{label}</dt><dd className="mt-1 text-sm font-bold tabular-nums">{value}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-export default function SeoAudit({ report, inspection, state, error, onRun, canRun, canEdit, keyphrase, onKeyphrase }) {
+export function SeoHealth({ report, state, onReview }) {
+  const { score, results } = report;
+  const issues = results.filter(({ status }) => status === 'poor' || status === 'ok').length;
+  const tone = score >= 80 ? 'good' : score >= 60 ? 'review' : 'poor';
+  return (
+    <section aria-label="Page health" className={`${CARD} flex flex-wrap items-center justify-between gap-3 px-4 py-3.5`}>
+      <div className="flex min-w-0 items-center gap-3">
+        <div role="img" aria-label={`SEO score ${score} of 100`} className="seo-score-ring" data-score-tone={tone} style={{ '--seo-score': `${score}%` }}>
+          <span aria-hidden="true" className="text-base font-extrabold tabular-nums">{score}</span>
+        </div>
+        <div>
+          <h2 className="text-sm font-bold">{state === 'ready' ? 'Page health' : 'Metadata score'}</h2>
+          <p className="seo-muted text-xs">{state === 'loading' ? 'Checking page content…' : `${issues} ${issues === 1 ? 'item' : 'items'} to review`}</p>
+        </div>
+      </div>
+      <button type="button" className={`${BUTTON} text-xs`} onClick={onReview}>View audit<ArrowDown aria-hidden="true" className="size-3.5" /></button>
+    </section>
+  );
+}
+
+export default function SeoAudit({ report, inspection, state, error, onRun, canRun, canEdit, keyphrase, onKeyphrase, headingRef }) {
   const [group, setGroup] = useState('onpage');
   const [filter, setFilter] = useState('issues');
   const [limit, setLimit] = useState(12);
-  const { score, results, readability, keywordCoverage, intent } = report;
+  const { results, readability, keywordCoverage, intent } = report;
   const counts = ['poor', 'ok', 'good', 'na'].map((status) => results.filter((check) => check.status === status).length);
   const checks = results.filter(({ id }) => groupOf(id) === group);
   if (group === 'readability' && readability) checks.push(...readability.results);
@@ -71,13 +91,12 @@ export default function SeoAudit({ report, inspection, state, error, onRun, canR
     )));
   }
   const visible = checks.filter(({ status }) => filter === 'all' || (filter === 'issues' ? status === 'poor' || status === 'ok' : status === filter));
-  const ring = score >= 80 ? '#0f766e' : score >= 60 ? '#b45309' : '#be123c';
 
   return (
     <section aria-labelledby="seo-audit-title" className={`${CARD} space-y-4 p-4 sm:p-5`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 id="seo-audit-title" className="text-base font-extrabold tracking-tight">Advanced page audit</h2>
-          <p className={MUTED}>{state === 'ready' ? `${results.length} Power SEO content checks` : 'Metadata checks'}</p></div>
+      <div className="seo-section-header">
+        <div className="seo-section-label"><span className="seo-section-icon"><ScanSearch aria-hidden="true" /></span><div><h2 id="seo-audit-title" ref={headingRef} tabIndex={-1} className="seo-section-title seo-audit-target">Advanced page audit</h2>
+          <p className="seo-muted mt-0.5 text-xs">{state === 'ready' ? `${results.length} Power SEO content checks` : 'Metadata checks'}</p></div></div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={BUTTON} onClick={() => downloadSeoFile('power-seo-page-audit.json', JSON.stringify({ ...report, ...inspection }, null, 2), 'application/json')}><Download aria-hidden="true" className="size-4" /> Export report</button>
           {canRun && <button type="button" onClick={onRun} disabled={state === 'loading'} className={BUTTON}><ScanSearch aria-hidden="true" className="size-4" /> {state === 'loading' ? 'Analyzing…' : 'Run audit'}</button>}
@@ -86,21 +105,22 @@ export default function SeoAudit({ report, inspection, state, error, onRun, canR
       {!canEdit && <label className="block max-w-sm text-sm font-semibold">Audit focus keyphrase<input value={keyphrase} onChange={(event) => onKeyphrase(event.target.value)} maxLength={160} className={INPUT} /></label>}
       {error && <p role="status" className="text-sm text-amber-800 dark:text-amber-300">{error} The report covers metadata.</p>}
       {!canRun && <p className={MUTED}>Page content checks require a published page or access to its draft.</p>}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(11rem,0.26fr)_minmax(0,1fr)]">
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/60">
-          <div className="flex items-center gap-3">
-            <div role="img" aria-label={`SEO score ${score} out of 100`} className="grid size-16 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(${ring} ${score}%, transparent ${score}%)` }}>
-              <div aria-hidden="true" className="grid size-[3.35rem] place-content-center rounded-full bg-slate-50 text-center dark:bg-zinc-950"><span className="text-lg leading-none font-black tabular-nums">{score}</span><span className="text-[10px] text-slate-600 dark:text-zinc-400">/100</span></div>
+      <dl className="seo-subtle seo-divider grid grid-cols-2 gap-2 rounded-xl border p-2 sm:grid-cols-4">
+        {['poor', 'ok', 'good', 'na'].map((status, index) => {
+          const { color, Icon, label } = STATUS[status];
+          return <div key={status} className="flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 sm:px-2"><Icon aria-hidden="true" className={`size-4 shrink-0 ${color}`} /><dt className="seo-muted flex-1 text-xs">{label}</dt><dd className={`text-sm font-bold tabular-nums ${color}`}>{counts[index]}</dd></div>;
+        })}
+      </dl>
+      <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="group" aria-label="Audit category" className="flex flex-wrap gap-1.5">
+              {GROUPS.map(([id, label]) => <button key={id} type="button" aria-pressed={group === id} onClick={() => { setGroup(id); setLimit(12); }} className={TAB}>{label}</button>)}
             </div>
-            <span className="text-sm font-bold">Content score</span>
-          </div>
-          <dl className="mt-3 space-y-1.5 text-xs">
-            {['poor', 'ok', 'good', 'na'].map((status, index) => <div key={status} className="flex justify-between gap-2"><dt>{STATUS[status].label}</dt><dd className={`font-bold ${STATUS[status].color}`}>{counts[index]}</dd></div>)}
-          </dl>
-        </div>
-        <div className="min-w-0 space-y-3">
-          <div role="group" aria-label="Audit category" className="flex flex-wrap gap-1.5">
-            {GROUPS.map(([id, label]) => <button key={id} type="button" aria-pressed={group === id} onClick={() => { setGroup(id); setLimit(12); }} className={`${BUTTON} min-h-8 px-2 py-1 text-xs aria-pressed:border-teal-500 aria-pressed:bg-teal-50 dark:aria-pressed:bg-teal-950`}>{label}</button>)}
+            <label className="seo-muted flex w-fit items-center gap-2 text-xs font-semibold">Show
+              <select className="seo-input px-2.5 py-1.5 text-xs" value={filter} onChange={(event) => { setFilter(event.target.value); setLimit(12); }}>
+                <option value="issues">Issues</option><option value="all">All checks</option><option value="good">Passed</option><option value="na">Not applicable</option>
+              </select>
+            </label>
           </div>
           {group === 'onpage' && keywordCoverage.length > 0 && (
             <Metrics items={keywordCoverage.map(({ keyword, count, density }) => [keyword, `${count} mentions · ${density.toFixed(2)}%`])} />
@@ -119,14 +139,8 @@ export default function SeoAudit({ report, inspection, state, error, onRun, canR
             ['Images', inspection.alt.totalImages], ['Modern formats', inspection.formats.modernFormatCount], ['Loading findings', inspection.loading.issues.length],
           ]} />}
           {group === 'aeo' && <p className={MUTED}>These checks estimate whether answers are easy to extract and cite.</p>}
-          <label className="flex w-fit items-center gap-2 text-xs font-semibold">Show
-            <select className="rounded-lg border border-slate-200 bg-white px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900" value={filter} onChange={(event) => { setFilter(event.target.value); setLimit(12); }}>
-              <option value="issues">Issues</option><option value="all">All checks</option><option value="good">Passed</option><option value="na">Not applicable</option>
-            </select>
-          </label>
           {visible.length ? <CheckList items={visible.slice(0, limit)} /> : <p className={MUTED}>No checks match this view.</p>}
           {visible.length > limit && <button type="button" className={BUTTON} onClick={() => setLimit((value) => value + 12)}>Show more ({visible.length - limit})</button>}
-        </div>
       </div>
     </section>
   );

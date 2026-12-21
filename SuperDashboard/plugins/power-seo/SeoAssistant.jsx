@@ -3,11 +3,11 @@ import {
   analyzeSerpEligibility, buildContentSuggestionsPrompt, buildMetaDescriptionPrompt, buildSerpPredictionPrompt, buildTitlePrompt,
   parseContentSuggestionsResponse, parseMetaDescriptionResponse, parseSerpPredictionResponse, parseTitleResponse,
 } from '@power-seo/ai';
-import { FileDown } from 'lucide-react';
+import { ChevronDown, FileDown, PenLine } from 'lucide-react';
 import { SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
 import { schemaEntries } from './seoInspection';
 import { downloadSeoFile } from './seoFiles';
-import { BUTTON, CARD, INPUT, MUTED } from './seoStyles';
+import { BUTTON, CARD, INPUT, MUTED, PRIMARY } from './seoStyles';
 
 const RECIPES = {
   title: { label: 'Title options', build: buildTitlePrompt, parse: parseTitleResponse, apply: 'title' },
@@ -48,23 +48,29 @@ export default function SeoAssistant({ head, html, keyphrase, report, canEdit, o
   }
 
   return (
-    <details className={`${CARD} space-y-4 p-4 sm:p-5`}>
-      <summary className="cursor-pointer font-extrabold">SEO writing assistant</summary>
-      <p className={MUTED}>Create a prompt for your AI tool, then paste the response here to review and apply its suggestions.</p>
+    <details className={`${CARD} group space-y-4 p-4 sm:p-5`}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><span className="seo-section-label"><span className="seo-section-icon"><PenLine aria-hidden="true" /></span><span className="seo-section-title">SEO writing assistant</span></span><ChevronDown aria-hidden="true" className="seo-muted size-4 shrink-0 group-open:rotate-180" /></summary>
+      <p className="seo-muted text-sm">Copy a prompt to your AI tool, then paste its response to review suggestions.</p>
       <label className="block max-w-xs text-sm font-semibold">Prompt type
         <select className={INPUT} value={recipe} onChange={(event) => { setRecipe(event.target.value); setResponse(''); setParsed(null); setError(''); setCopied(false); }}>
           {Object.entries(RECIPES).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
-      <textarea aria-label="Generated SEO prompt" readOnly rows={5} className={`${INPUT} font-mono text-xs`} value={text} />
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={BUTTON} onClick={() => { navigator.clipboard?.writeText(text).then(() => setCopied(true)).catch(() => setCopied(false)); }}>{copied ? 'Copied' : 'Copy prompt'}</button>
-        <button type="button" className={BUTTON} onClick={() => downloadSeoFile(`power-seo-${recipe}-prompt.txt`, text, 'text/plain')}><FileDown aria-hidden="true" className="size-4" /> Download</button>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="min-w-0 space-y-2">
+          <label className="block text-sm font-semibold">Generated prompt<textarea readOnly rows={6} className={`${INPUT} font-mono text-xs`} value={text} /></label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BUTTON} onClick={() => { navigator.clipboard?.writeText(text).then(() => setCopied(true)).catch(() => setCopied(false)); }}>{copied ? 'Copied' : 'Copy prompt'}</button>
+            <button type="button" className={BUTTON} onClick={() => downloadSeoFile(`power-seo-${recipe}-prompt.txt`, text, 'text/plain')}><FileDown aria-hidden="true" className="size-4" /> Download</button>
+          </div>
+        </div>
+        <div className="min-w-0 space-y-2">
+          <label className="block text-sm font-semibold">AI response
+            <textarea className={INPUT} rows={6} value={response} maxLength={40000} onChange={(event) => { setResponse(event.target.value); setError(''); setParsed(null); }} />
+          </label>
+          <button type="button" className={PRIMARY} disabled={!response.trim()} onClick={parse}>Read suggestions</button>
+        </div>
       </div>
-      <label className="block text-sm font-semibold">AI response
-        <textarea className={INPUT} rows={4} value={response} maxLength={40000} onChange={(event) => { setResponse(event.target.value); setError(''); setParsed(null); }} />
-      </label>
-      <button type="button" className={BUTTON} disabled={!response.trim()} onClick={parse}>Read suggestions</button>
       {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
       {parsed && <ul className="space-y-2">{parsed.map((item, index) => {
         const suggestion = item.title || item.description || item.suggestion;

@@ -1,5 +1,7 @@
-export const CARD = 'min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/5 dark:border-zinc-800 dark:bg-zinc-900';
-export const INPUT = 'mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-500 focus:border-teal-500 focus:outline-2 focus:outline-offset-1 focus:outline-teal-500 aria-invalid:border-rose-500 dark:border-zinc-700 dark:bg-zinc-950/70 dark:text-zinc-100 dark:placeholder:text-zinc-400';
-export const BUTTON = 'inline-flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-teal-400 hover:text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-500 disabled:cursor-default disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:text-teal-300';
-export const PRIMARY = 'inline-flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 disabled:cursor-default disabled:opacity-45 dark:bg-teal-500 dark:text-zinc-950 dark:hover:bg-teal-400';
-export const MUTED = 'text-sm leading-relaxed text-slate-600 dark:text-zinc-400';
+export const CARD = 'seo-card min-w-0';
+export const INPUT = 'seo-input mt-1.5 block w-full px-3 py-2.5 text-sm font-medium';
+const CONTROL = 'inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[.65rem] px-3.5 py-2 text-sm font-semibold disabled:cursor-default disabled:opacity-50';
+export const BUTTON = `seo-button ${CONTROL}`;
+export const PRIMARY = `seo-primary ${CONTROL}`;
+export const TAB = 'seo-tab inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold';
+export const MUTED = 'seo-muted text-sm leading-relaxed';

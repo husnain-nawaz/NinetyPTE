@@ -1,8 +1,8 @@
 import { useId } from 'react';
-import { AlignLeft, CodeXml, FolderOpen, Globe2, Search, Share2, SlidersHorizontal } from 'lucide-react';
+import { AlignLeft, CodeXml, FolderOpen, Globe2, Search, Share2, SlidersHorizontal, SquarePen } from 'lucide-react';
 import { IMAGE_PREVIEW_SIZES, SEO_ANALYSIS_LIMITS, SEO_INTENTS, SEO_JSON_LD_LIMIT, SEO_LIMITS, SEO_SCHEMA_TYPES } from '../../../backend/shared/pageSeo.js';
 import SeoSchemaTools from './SeoSchemaTools';
-import { BUTTON, CARD, INPUT, MUTED } from './seoStyles';
+import { BUTTON, CARD, INPUT, TAB } from './seoStyles';
 
 const SECTIONS = [
   { id: 'search', label: 'Search', Icon: Search },
@@ -25,7 +25,7 @@ function Field({ name, label, draft, onChange, placeholder, multiline = false, r
     <label className="block text-sm font-semibold">
       <span className="flex items-baseline justify-between gap-2">
         {label}
-        {recommended && <span className="font-normal tabular-nums text-xs text-slate-500 dark:text-zinc-400">{value.length} / {recommended} suggested</span>}
+        {recommended && <span className="seo-field-counter shrink-0 text-[11px] font-medium tabular-nums" data-over={value.length > recommended} title="Current length and suggested limit">{value.length} / {recommended}</span>}
       </span>
       <Input
         className={INPUT}
@@ -56,32 +56,35 @@ function Toggle({ label, help, name, draft, onChange }) {
   );
 }
 
-export default function SeoFields({ section, onSection, draft, onChange, onPatch, defaults, head, path, heading, readOnly, invalid, onPickImage }) {
+export default function SeoFields({ section, onSection, draft, onChange, onPatch, defaults, head, path, heading, readOnly, disabled, invalid, onPickImage }) {
   const fields = { draft, onChange };
   const analysis = { draft: draft.analysis || {}, onChange: (field, value) => onChange('analysis', { ...draft.analysis, [field]: value }) };
   return (
     <section aria-labelledby="seo-editor-title" className={CARD}>
-      <div className="flex items-baseline justify-between gap-3 px-4 pt-4 sm:px-5">
-        <h2 id="seo-editor-title" className="text-base font-extrabold tracking-tight">Page settings</h2>
-        {readOnly && <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">View only</span>}
-      </div>
-      <div role="group" aria-label="SEO settings sections" className="mt-2 flex flex-wrap gap-1 border-b border-slate-200 px-3 pb-2 dark:border-zinc-800 sm:px-4">
-        {SECTIONS.map(({ id, label, Icon }) => (
-          <button key={id} type="button" aria-pressed={section === id} onClick={() => onSection(id)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 aria-pressed:bg-teal-50 aria-pressed:text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:aria-pressed:bg-teal-950/60 dark:aria-pressed:text-teal-200">
-            <Icon aria-hidden="true" className="size-4" /> {label}
-          </button>
-        ))}
+      <div className="space-y-3 px-4 pt-4 sm:px-5">
+        <div className="seo-section-header">
+          <div className="seo-section-label"><span className="seo-section-icon"><SquarePen aria-hidden="true" /></span><h2 id="seo-editor-title" className="seo-section-title">Page settings</h2></div>
+          {readOnly && <span className="seo-muted text-xs font-semibold">View only</span>}
+        </div>
+        <div role="group" aria-label="SEO settings sections" className="seo-editor-tabs">
+          {SECTIONS.map(({ id, label, Icon }) => (
+            <button key={id} type="button" aria-pressed={section === id} onClick={() => onSection(id)} className={TAB}>
+              <Icon aria-hidden="true" className="size-4" /> {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <fieldset disabled={readOnly} className="min-w-0 space-y-4 p-4 sm:p-5">
+      <fieldset disabled={readOnly || disabled} className="min-w-0 space-y-5 p-4 sm:p-5">
         {section === 'search' && (
           <>
-            <Field {...fields} name="title" label="SEO title" recommended={60} placeholder={defaults.title} />
-            {heading && !readOnly && <button type="button" className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-teal-800 hover:underline dark:text-teal-300" onClick={() => onChange('title', heading.slice(0, SEO_LIMITS.title))}><AlignLeft aria-hidden="true" className="size-3.5" /> Use page heading</button>}
+            <div className="space-y-1.5">
+              <Field {...fields} name="title" label="SEO title" recommended={60} placeholder={defaults.title} />
+              {heading && !readOnly && <button type="button" className="seo-link inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold hover:underline" onClick={() => onChange('title', heading.slice(0, SEO_LIMITS.title))}><AlignLeft aria-hidden="true" className="size-3.5" /> Use page heading</button>}
+            </div>
             <Field {...fields} name="description" label="Meta description" recommended={160} multiline placeholder={defaults.description} />
-            <Field {...fields} name="focusKeyphrase" label="Focus keyphrase" placeholder="e.g. PTE Core speaking practice" />
-            <p className={MUTED}>The focus keyphrase guides the on-page audit.</p>
+            <div className="space-y-1.5"><Field {...fields} name="focusKeyphrase" label="Focus keyphrase" placeholder="e.g. PTE Core speaking practice" />
+              <p className="seo-muted text-xs">Used to evaluate keyword coverage in the page audit.</p></div>
           </>
         )}
         {section === 'social' && (

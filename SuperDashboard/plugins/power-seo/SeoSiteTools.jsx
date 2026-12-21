@@ -93,8 +93,8 @@ export default function SeoSiteTools({ groups, onDirty }) {
       <div className="grid gap-3 sm:grid-cols-2">
         {FILES.map(({ href, title, Icon, description }) => (
           <section key={href} className={`${CARD} flex flex-col items-start gap-3 p-4 sm:p-5`}>
-            <span className="grid size-9 place-items-center rounded-xl bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-300"><Icon aria-hidden="true" className="size-4" /></span>
-            <div className="flex-1"><h2 className="font-extrabold">{title}</h2><p className={`${MUTED} mt-1`}>{description}</p></div>
+            <div className="seo-section-label"><span className="seo-section-icon"><Icon aria-hidden="true" /></span><div><h2 className="seo-section-title">{title}</h2><p className="seo-muted mt-0.5 font-mono text-xs">{href}</p></div></div>
+            <p className={`${MUTED} flex-1`}>{description}</p>
             <div className="flex flex-wrap gap-2">
               <a href={href} target="_blank" rel="noreferrer" className={BUTTON}>Open {title}<ArrowUpRight aria-hidden="true" className="size-4" /></a>
               {href === '/sitemap.xml' && <button type="button" className={BUTTON} disabled={sitemap?.pending} onClick={checkSitemap}>{sitemap?.pending ? 'Checking…' : 'Validate URLs'}</button>}
@@ -109,11 +109,9 @@ export default function SeoSiteTools({ groups, onDirty }) {
         ))}
       </div>
       <form className={`${CARD} space-y-4 p-4 sm:p-5`} onSubmit={save}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 font-extrabold"><GitBranch aria-hidden="true" className="size-4 text-teal-700 dark:text-teal-300" /> URL redirects</h2>
-            <p className={`${MUTED} mt-1`}>Send an old landing page, blog post, or website URL to a published page.</p>
-          </div>
+        <div className="seo-section-header">
+          <div className="seo-section-label"><span className="seo-section-icon"><GitBranch aria-hidden="true" /></span><div><h2 className="seo-section-title">URL redirects</h2>
+            <p className="seo-muted mt-0.5 text-xs">Send an old landing page, blog post, or website URL to a published page.</p></div></div>
           {result?.canEdit && <button type="button" disabled={pending || rules.length >= SEO_REDIRECT_LIMIT} className={BUTTON}
             onClick={() => {
               setRules((current) => [...current, { id: crypto.randomUUID(), from: '', to: '', status: 301 }]);
@@ -122,11 +120,11 @@ export default function SeoSiteTools({ groups, onDirty }) {
         </div>
         {!result && <p role="status" className={MUTED}>Loading redirects…</p>}
         {result?.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{result.error} <button type="button" className="cursor-pointer font-semibold underline" onClick={reload}>Retry</button></p>}
-        {result?.rules && rules.length === 0 && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-zinc-950 dark:text-zinc-400">No redirects configured.</p>}
+        {result?.rules && rules.length === 0 && <p className="seo-subtle seo-divider seo-muted rounded-xl border border-dashed p-4 text-center text-sm">No redirects configured.</p>}
         {rules.length > 0 && (
           <ul className="space-y-2">
             {rules.map(({ id, from, to, status }, index) => (
-              <li key={id} className="grid items-end gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_9rem_auto] dark:border-zinc-800 dark:bg-zinc-950/60">
+              <li key={id} className="seo-subtle seo-divider grid items-end gap-2 rounded-xl border p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_9rem_auto]">
                 <label className="text-xs font-semibold">Source path<input required disabled={!result.canEdit || pending} maxLength={191} className={INPUT} value={from} placeholder="/landing/old-page" onChange={(event) => updateRule(id, { from: event.target.value })} /></label>
                 <label className="text-xs font-semibold">Destination<select required={status !== 410} disabled={!result.canEdit || pending || status === 410} className={INPUT} value={status === 410 ? '' : to} onChange={(event) => updateRule(id, { to: event.target.value })}>
                   <option value="">Choose a published page</option>

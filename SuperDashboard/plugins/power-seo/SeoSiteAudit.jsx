@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Download, Play, Square } from 'lucide-react';
+import { Download, Files, Gauge, Play, ScanSearch, Square, Unlink } from 'lucide-react';
 import { generateImageSitemap } from '@power-seo/images';
 import PublicPagePreview from './PublicPagePreview';
 import { downloadSeoFile } from './seoFiles';
 import { readSeoSnapshot } from './seoInspection';
-import { BUTTON, CARD, INPUT, MUTED, PRIMARY } from './seoStyles';
+import { BUTTON, CARD, INPUT, PRIMARY } from './seoStyles';
 
 const BATCH_SIZE = 3;
 
@@ -53,30 +53,33 @@ export default function SeoSiteAudit({ pages, groups, crawl, onStart, onCancel, 
   return (
     <div className="space-y-4">
       <section className={`${CARD} space-y-4 p-4 sm:p-5`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h2 className="text-lg font-extrabold">Site-wide audit</h2><p className={MUTED}>Audit published pages and map links found in their main content.</p></div>
+        <div className="seo-section-header">
+          <div className="seo-section-label"><span className="seo-section-icon"><ScanSearch aria-hidden="true" /></span><div><h2 className="seo-section-title">Site-wide audit</h2><p className="seo-muted mt-0.5 text-xs">Scan published pages and inspect the links between them.</p></div></div>
           {active ? <button type="button" className={BUTTON} onClick={onCancel}><Square aria-hidden="true" className="size-4" /> Stop scan</button>
             : <button type="button" className={PRIMARY} onClick={() => onStart(targets)} disabled={!targets.length || crawl?.starting}><Play aria-hidden="true" className="size-4" />{crawl?.starting ? 'Preparing scan…' : 'Scan published pages'}</button>}
         </div>
-        <label className="block max-w-sm text-sm font-semibold">Pages to scan
-          <select className={INPUT} value={scope} disabled={active || crawl?.starting} onChange={(event) => setScope(event.target.value)}>
-            <option value="">All published pages</option>
-            {groups.filter((group) => group.pages.some(({ status }) => status === 'published')).map(({ label }) => <option key={label} value={label}>{label}</option>)}
-          </select>
-        </label>
+        <div className="seo-subtle seo-divider flex flex-wrap items-end justify-between gap-3 rounded-xl border p-3.5 sm:px-4">
+          <label className="block w-full max-w-sm text-sm font-semibold">Pages to scan
+            <select className={INPUT} value={scope} disabled={active || crawl?.starting} onChange={(event) => setScope(event.target.value)}>
+              <option value="">All published pages</option>
+              {groups.filter((group) => group.pages.some(({ status }) => status === 'published')).map(({ label }) => <option key={label} value={label}>{label}</option>)}
+            </select>
+          </label>
+          {!crawl?.total && <p className="seo-muted text-sm">{targets.length} {targets.length === 1 ? 'page' : 'pages'} in scope</p>}
+          {Boolean(crawl?.total) && (
+            <div className="w-full max-w-sm space-y-2">
+              <p role="status" className="seo-muted text-xs font-semibold">{Object.keys(crawl.outcomes).length} of {crawl.total} pages checked{crawl.cancelled ? ' (scan stopped)' : ''}{crawl.skipped ? ` · ${crawl.skipped} redirect sources skipped` : ''}</p>
+              <progress className="block h-2 w-full accent-[var(--seo-accent)]" aria-label="Scan progress" value={Object.keys(crawl.outcomes).length} max={crawl.total} />
+            </div>
+          )}
+        </div>
         {crawl?.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{crawl.error}</p>}
-        {Boolean(crawl?.total) && (
-          <div className="space-y-1.5">
-            <p role="status" className={MUTED}>{Object.keys(crawl.outcomes).length} of {crawl.total} pages checked{crawl.cancelled ? ' (scan stopped)' : ''}{crawl.skipped ? ` · ${crawl.skipped} redirect sources skipped` : ''}</p>
-            <progress className="block w-full accent-teal-700" aria-label="Scan progress" value={Object.keys(crawl.outcomes).length} max={crawl.total} />
-          </div>
-        )}
         {!active && report && (
           <>
             <div className="grid gap-2 sm:grid-cols-3">
               {[
-                ['Technical score', `${report.audit.score}/100`], ['Pages analyzed', report.audit.totalPages], ['Orphan candidates', report.orphans.length],
-              ].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-950"><p className="text-xs text-slate-600 dark:text-zinc-400">{label}</p><p className="text-xl font-extrabold">{value}</p></div>)}
+                ['Technical score', `${report.audit.score}/100`, Gauge], ['Pages analyzed', report.audit.totalPages, Files], ['Orphan candidates', report.orphans.length, Unlink],
+              ].map(([label, value, Icon]) => <div key={label} className="seo-divider flex items-center gap-3 rounded-xl border p-3"><span className="seo-section-icon"><Icon aria-hidden="true" /></span><div><p className="seo-muted text-xs">{label}</p><p className="text-xl font-extrabold tabular-nums">{value}</p></div></div>)}
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={BUTTON} onClick={exportReport}><Download aria-hidden="true" className="size-4" /> Export audit</button>
@@ -88,13 +91,13 @@ export default function SeoSiteAudit({ pages, groups, crawl, onStart, onCancel, 
                 <ul className="mt-2 space-y-1.5 text-xs">{report.audit.topIssues.map(({ id, title, description }) => <li key={id}><strong>{title}</strong> · {description}</li>)}</ul>
               </details>
             )}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            <div className="seo-divider overflow-x-auto rounded-xl border">
+              <table className="seo-data-table w-full text-left text-sm">
                 <thead className="text-xs text-slate-600 dark:text-zinc-400"><tr><th className="px-2 py-2">Page</th><th className="px-2 py-2">Score</th><th className="px-2 py-2">Inbound links</th><th className="px-2 py-2">Relative link equity</th><th className="px-2 py-2">Link status</th></tr></thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
                   {[...pageResults].sort((left, right) => left.score - right.score).map(({ url, score }) => (
                     <tr key={url}>
-                      <td className="px-2 py-2"><button type="button" onClick={() => onOpenPage(tablePath(url))} className="cursor-pointer break-all text-left font-semibold text-teal-800 hover:underline dark:text-teal-300">{tablePath(url)}</button></td>
+                      <td className="px-2 py-2"><button type="button" onClick={() => onOpenPage(tablePath(url))} className="seo-link cursor-pointer break-all text-left font-semibold hover:underline">{tablePath(url)}</button></td>
                       <td className="px-2 py-2 tabular-nums">{score}/100</td>
                       <td className="px-2 py-2 tabular-nums"><button type="button" onClick={() => setInspectUrl(url)} aria-label={`Inspect links for ${tablePath(url)}`} aria-pressed={inspectUrl === url} className="cursor-pointer rounded px-2 py-1 hover:bg-teal-50 aria-pressed:bg-teal-50 dark:hover:bg-teal-950 dark:aria-pressed:bg-teal-950">{equityByPage.get(url)?.inboundCount ?? 0}</button></td>
                       <td className="px-2 py-2 tabular-nums">{(equityByPage.get(url)?.score ?? 0).toFixed(2)}</td><td className="px-2 py-2">{orphanUrls.has(url) ? 'Possible orphan' : '—'}</td>
