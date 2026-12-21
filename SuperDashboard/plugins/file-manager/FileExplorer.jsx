@@ -57,7 +57,7 @@ export default function FileExplorer({ page, collection, darkMode, className, on
 
   useLayoutEffect(() => {
     filesRef.current.scrollTop = 0;
-  }, [loading, mode, bulkMode]);
+  }, [loading, mode]);
 
   const connectPreview = useCallback((api) => {
     api.intercept('show-preview', ({ mode: open }) => {
@@ -69,10 +69,18 @@ export default function FileExplorer({ page, collection, darkMode, className, on
   }, [onPreview]);
 
   useEffect(() => {
-    if (!hasFiles || bulkMode) return;
+    if (!hasFiles) return;
     const { key, order } = SORTS[sort];
     apiRef.current?.exec('sort-files', { key, order });
-  }, [sort, hasFiles, darkMode, mode, bulkMode]);
+  }, [sort, hasFiles, darkMode, mode]);
+
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!bulkMode || !api) return;
+    const tag = 'file-manager-bulk-selection';
+    api.intercept('select-file', () => false, { tag });
+    return () => api.detach(tag);
+  }, [bulkMode, darkMode, hasFiles]);
 
   const syncSort = ({ key, order }) => {
     const match = Object.entries(SORTS).find(([, option]) => option.key === key && option.order === order);
@@ -124,13 +132,13 @@ export default function FileExplorer({ page, collection, darkMode, className, on
           <select aria-label="Sort files" value={sort} onChange={(event) => changeFilters({ sort: event.target.value })} className="h-9 cursor-pointer rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-900">
             {Object.entries(SORTS).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
           </select>
-          {!bulkMode && <div role="group" aria-label="File view" className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-950">
+          <div role="group" aria-label="File view" className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-950">
             {VIEWS.map(({ id, label, Icon }) => (
               <button key={id} type="button" aria-pressed={mode === id} aria-label={label} title={label} onClick={() => setMode(id)} className="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:text-teal-700 aria-pressed:bg-teal-100 aria-pressed:text-teal-800 dark:text-zinc-400 dark:hover:text-teal-300 dark:aria-pressed:bg-teal-950 dark:aria-pressed:text-teal-200">
                 <Icon aria-hidden="true" className="size-4" />
               </button>
             ))}
-          </div>}
+          </div>
           {allowBulkDownload && <button type="button" aria-pressed={bulkMode} onClick={() => setBulkMode((previous) => !previous)}
             className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-teal-800 hover:border-teal-500 aria-pressed:border-teal-500 aria-pressed:bg-teal-50 dark:border-zinc-700 dark:text-teal-300 dark:aria-pressed:bg-teal-950">
             <Download aria-hidden="true" className="size-3.5" /> Bulk download
@@ -169,7 +177,9 @@ export default function FileExplorer({ page, collection, darkMode, className, on
         </div>
       )}
 
-      <div className={`flex min-h-0 flex-1 flex-col ${bulkMode ? '' : 'xl:grid xl:grid-cols-[minmax(0,1fr)_230px] xl:grid-rows-[minmax(0,1fr)]'}`}>
+      {bulkMode && <BulkFileDownload files={matching} loading={loading} filesRef={filesRef} />}
+
+      <div className="flex min-h-0 flex-1 flex-col xl:grid xl:grid-cols-[minmax(0,1fr)_230px] xl:grid-rows-[minmax(0,1fr)]">
         <div
           ref={filesRef}
           role="region"
@@ -177,9 +187,9 @@ export default function FileExplorer({ page, collection, darkMode, className, on
           tabIndex={0}
           className="media-picker-files relative order-last min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-slate-50/60 [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal-600 xl:order-first dark:bg-zinc-950/55"
         >
-          {bulkMode ? <BulkFileDownload files={matching} loading={loading} /> : hasFiles ? (
+          {hasFiles ? (
             <div
-              className={`media-explorer ${mode === 'table' ? 'media-explorer-table' : 'media-explorer-grid'} ${darkMode ? 'media-explorer-dark' : ''}`}
+              className={`media-explorer ${mode === 'table' ? 'media-explorer-table' : 'media-explorer-grid'} ${darkMode ? 'media-explorer-dark' : ''} ${bulkMode ? 'media-explorer-bulk' : ''}`}
             >
               <Theme fonts={false}>
                 <Filemanager
@@ -220,7 +230,7 @@ export default function FileExplorer({ page, collection, darkMode, className, on
             </div>
           )}
         </div>
-        {!bulkMode && <FileDetails key={selected?.assetId || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} onDelete={onDelete} selection={selection} loadFileDetails={loadFileDetails} showQuestionUsage={showQuestionUsage} />}
+        <FileDetails key={selected?.assetId || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} onDelete={onDelete} selection={selection} loadFileDetails={loadFileDetails} showQuestionUsage={showQuestionUsage} />
       </div>
       <div className="shrink-0">
           <TablePagination

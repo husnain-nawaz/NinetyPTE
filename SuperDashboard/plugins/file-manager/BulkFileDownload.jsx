@@ -1,12 +1,63 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Archive, LoaderCircle } from 'lucide-react';
 import { MAX_BULK_DOWNLOAD_FILES, MIN_BULK_DOWNLOAD_FILES } from '../../../backend/shared/mediaDownload.js';
-import FileExplorerSkeleton from './FileExplorerSkeleton';
-import { downloadMediaArchive, formatMediaSize, MEDIA_TYPES } from './fileManagerMedia';
+import { downloadMediaArchive } from './fileManagerMedia';
 
 const ACTION = 'cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-teal-500 disabled:cursor-default disabled:opacity-50 dark:border-zinc-700';
+const FILE_ITEM = '.wx-cards .wx-item[data-id], .wx-list .wx-row[data-id]';
 
-export default function BulkFileDownload({ files, loading }) {
+function BulkFileCheckboxes({ filesRef, files, selected, pending, onToggle }) {
+  const [targets, setTargets] = useState([]);
+  const fileByItem = useMemo(() => new Map(files.map((file) => [`:${file.id}`, file])), [files]);
+
+  useEffect(() => {
+    const explorer = filesRef.current;
+
+    // The file manager owns its cards and virtualized rows. Attach controls to the items it renders.
+    function readTargets() {
+      const next = [...explorer.querySelectorAll(FILE_ITEM)].flatMap((item) => {
+        const itemId = item.dataset.id;
+        const target = item.matches('.wx-row') ? item.querySelector('.wx-name-cell') : item;
+        return target && fileByItem.has(itemId) ? [{ itemId, target }] : [];
+      });
+      setTargets((previous) => previous.length === next.length && previous.every(({ itemId, target }, index) =>
+        itemId === next[index].itemId && target === next[index].target) ? previous : next);
+    }
+
+    function selectItem(event) {
+      if (!(event.target instanceof Element) || event.defaultPrevented ||
+          event.target.closest('input, button, [data-action-id], [role="menuitem"]')) return;
+      const item = event.target.closest(FILE_ITEM);
+      const file = fileByItem.get(item?.dataset.id);
+      if (file) onToggle(file.assetId);
+    }
+
+    const observer = new MutationObserver(readTargets);
+    observer.observe(explorer, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-id'] });
+    explorer.addEventListener('click', selectItem);
+    readTargets();
+    return () => {
+      observer.disconnect();
+      explorer.removeEventListener('click', selectItem);
+    };
+  }, [fileByItem, filesRef, onToggle]);
+
+  const full = selected.size >= MAX_BULK_DOWNLOAD_FILES;
+  return targets.map(({ itemId, target }) => {
+    const file = fileByItem.get(itemId);
+    if (!file) return null;
+    const checked = selected.has(file.assetId);
+    return createPortal(
+      <input type="checkbox" className="media-bulk-checkbox" aria-label={`Select ${file.name}`} checked={checked}
+        disabled={pending || (full && !checked)} onChange={() => onToggle(file.assetId)} />,
+      target,
+      file.assetId,
+    );
+  });
+}
+
+export default function BulkFileDownload({ files, loading, filesRef }) {
   const [selected, setSelected] = useState(() => new Set());
   const [feedback, setFeedback] = useState(null);
   const [pending, setPending] = useState(false);
@@ -16,7 +67,8 @@ export default function BulkFileDownload({ files, loading }) {
 
   useEffect(() => () => request.current?.abort(), []);
 
-  function toggle(assetId) {
+  const toggle = useCallback((assetId) => {
+    if (request.current) return;
     setSelected((previous) => {
       const next = new Set(previous);
       if (next.has(assetId)) next.delete(assetId);
@@ -24,7 +76,7 @@ export default function BulkFileDownload({ files, loading }) {
       return next;
     });
     setFeedback(null);
-  }
+  }, []);
 
   function selectPage() {
     setSelected((previous) => {
@@ -57,7 +109,7 @@ export default function BulkFileDownload({ files, loading }) {
 
   return (
     <>
-      <div className="sticky top-0 z-10 space-y-2 border-b border-slate-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="shrink-0 space-y-2 border-b border-slate-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p aria-live="polite" className="text-sm font-bold tabular-nums">{selected.size} / {MAX_BULK_DOWNLOAD_FILES} selected</p>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -74,25 +126,7 @@ export default function BulkFileDownload({ files, loading }) {
         {feedback?.error ? <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{feedback.error}</p>
           : <p role="status" className="text-xs text-slate-600 dark:text-zinc-400">{feedback?.message || `Choose ${MIN_BULK_DOWNLOAD_FILES} to ${MAX_BULK_DOWNLOAD_FILES} files across pages.`}</p>}
       </div>
-      {loading ? <FileExplorerSkeleton mode="table" /> : files.length ? (
-        <ul aria-label="Files available to select" className="divide-y divide-slate-200/80 dark:divide-zinc-800">
-          {files.map(({ assetId, name, size, purpose }) => {
-            const checked = selected.has(assetId);
-            return (
-              <li key={assetId}>
-                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 px-4 py-2 text-sm has-checked:bg-teal-50 has-disabled:cursor-default dark:has-checked:bg-teal-950/45">
-                  <input type="checkbox" className="size-4 shrink-0 accent-teal-700" checked={checked}
-                    disabled={pending || (full && !checked)} onChange={() => toggle(assetId)} />
-                  <span className="min-w-0 flex-1 break-words font-semibold">{name}</span>
-                  <span aria-hidden="true" className="shrink-0 text-xs tabular-nums text-slate-500 dark:text-zinc-400">
-                    <span className="hidden sm:inline">{MEDIA_TYPES[purpose]?.label} · </span>{formatMediaSize(size)}
-                  </span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
-      ) : <p className="px-4 py-6 text-center text-sm text-slate-600 dark:text-zinc-400">No files on this page.</p>}
+      <BulkFileCheckboxes filesRef={filesRef} files={files} selected={selected} pending={pending} onToggle={toggle} />
     </>
   );
 }
