@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown } from 'lucide-react';
 import { toDatetimeLocalValue } from '../../frontend/src/promotions/promoPresets';
-import AdminCalendar, { parseCalendarDay } from './AdminCalendar';
+import AdminCalendar from './AdminCalendar';
+import { parseCalendarDay } from './adminCalendarDates';
 
 const VALUE_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const INPUT_CLASS = 'mt-1 block min-w-0 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-medium text-slate-900 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:scheme-dark';

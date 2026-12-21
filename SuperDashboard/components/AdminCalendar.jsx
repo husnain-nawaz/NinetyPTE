@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { toDatetimeLocalValue } from '../../frontend/src/promotions/promoPresets';
+import { dayKey } from './adminCalendarDates';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_OFFSETS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
@@ -8,14 +9,7 @@ const MONTH_LABEL = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'n
 const DAY_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
 const ICON_BUTTON = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-zinc-800';
 
-const dayKey = (day) => day.toISOString().slice(0, 10);
 const afterDays = (day, count) => new Date(day.getTime() + count * 86_400_000);
-
-export function parseCalendarDay(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const day = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(day.getTime()) && day.getUTCFullYear() > 0 && dayKey(day) === value ? day : null;
-}
 
 function monthStart(day, offset = 0) {
   const firstDay = new Date(day);
