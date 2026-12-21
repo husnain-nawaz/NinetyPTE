@@ -12,7 +12,7 @@ const FileExplorer = lazy(() => import('./FileExplorer'));
 
 export default function FileManagerBrowser({
   collection, darkMode, onUpload, onOpenQuestion, selection, canDelete: allowDelete, children,
-  fillHeight = false, showSummary = false, advanced = false, folderId, activeFolder, onRefresh, refreshVersion = 0,
+  fillHeight = false, showSummary = false, allowBulkDownload = false, advanced = false, folderId, activeFolder, onRefresh, refreshVersion = 0,
 }) {
   const user = useStoredAuthUser();
   const canDelete = hasDashboardPermission(user, 'file-manager.delete') && allowDelete !== false;
@@ -60,6 +60,7 @@ export default function FileManagerBrowser({
         onQuestionUsage={setAttachmentFile}
         onDelete={canDelete ? setDeleteFile : undefined}
         selection={selection}
+        allowBulkDownload={allowBulkDownload && !selection}
         folderEmptyMessage={activeFolder?.parent && (activeFolder.children.length
           ? 'Open a subfolder to see its files.' : 'No files in this folder.')}
       />

@@ -1,4 +1,5 @@
 import { fetchManagedMedia } from '../../services/superAdminApi';
+import { MEDIA_ARCHIVE_NAME } from '../../../backend/shared/mediaDownload.js';
 
 const MEDIA_FILE_URL = /^\/api\/media\/file\/[a-z0-9_-]{6,96}$/i;
 export const MEDIA_TYPES = {
@@ -106,4 +107,20 @@ export function downloadMedia(file) {
   link.href = file.url;
   link.download = file.name;
   link.click();
+}
+
+export async function downloadMediaArchive(ids, signal) {
+  const query = new URLSearchParams({ ids: [...ids].join(',') });
+  const url = `/api/media/library/download?${query}`;
+  // Check with the same cookie session the browser will use for the ZIP download.
+  const response = await fetch(url, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', signal });
+  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/zip')) {
+    const errors = {
+      401: 'Sign in again to download files.',
+      403: 'Bulk downloads require File Manager access.',
+      404: 'One or more selected files are unavailable. Refresh the list and try again.',
+    };
+    throw new Error(errors[response.status] || 'Could not prepare the ZIP. Try again.');
+  }
+  if (!signal.aborted) downloadMedia({ url, name: MEDIA_ARCHIVE_NAME });
 }

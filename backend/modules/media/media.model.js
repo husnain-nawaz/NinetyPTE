@@ -125,6 +125,17 @@ export async function listLibraryStorageAssets(userId, includeGradingMedia) {
   ]).getRawMany();
 }
 
+export async function listLibraryDownloadAssets(userId, ids, includeGradingMedia) {
+  await ensureMediaLibrarySchema();
+  const source = await getDataSource('media');
+  return listableMedia(source, userId, undefined, includeGradingMedia)
+    .andWhere('media.id IN (:...ids)', { ids })
+    .select([
+      'media.id AS id', 'media.asset_key AS assetKey', 'media.file_url AS fileUrl', 'media.original_name AS originalName',
+      'media.storage_provider AS storageProvider', 'media.storage_path AS storagePath',
+    ]).getRawMany();
+}
+
 export async function listLibraryMedia(userId, {
   purpose, search, beforeId, mimeType, days, sort, includeStorage = false, includeGradingMedia = false, page = 1, pageSize = 30,
   assetId, assetIds, browser = false, usage = 'all', countsOnly = false, summaryOnly = false, questionReferences,

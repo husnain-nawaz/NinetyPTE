@@ -35,6 +35,7 @@ export default function FileManagerPanel({
         darkMode={darkMode}
         onUpload={openUpload}
         canDelete={canDelete}
+        allowBulkDownload
         showSummary
         advanced={advanced}
         folderId={folderId}

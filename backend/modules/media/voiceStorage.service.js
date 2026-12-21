@@ -272,19 +272,24 @@ async function resolveLocalMediaFile(relative, assetKey, roots, { strict = false
   return null;
 }
 
+export async function resolveManagedMediaLocation({ storageProvider, storagePath, assetKey }) {
+  const registeredPath = registeredMediaPath(storagePath, assetKey);
+  const mediaPath = isManagedPath(registeredPath) ? registeredPath : null;
+  const file = storageProvider === 'local' ? await resolveLocalMediaFile(mediaPath, assetKey, managedStorageRoots) : null;
+  return { mediaPath, localFile: file && isManagedPath(file.relativePath) ? file : null };
+}
+
 export async function inspectManagedMediaStorage(assets) {
-  const inspected = await Promise.all(assets.map(async ({ storageProvider, storagePath, assetKey, ...asset }) => {
-    const registeredPath = registeredMediaPath(storagePath, assetKey);
-    const mediaPath = isManagedPath(registeredPath) ? registeredPath : null;
-    const localFile = storageProvider === 'local' ? await resolveLocalMediaFile(mediaPath, assetKey, managedStorageRoots) : null;
-    const localStorage = localFile && isManagedPath(localFile.relativePath) ? {
+  const inspected = await Promise.all(assets.map(async ({ storageProvider, storagePath, ...asset }) => {
+    const { mediaPath, localFile } = await resolveManagedMediaLocation({ storageProvider, storagePath, assetKey: asset.assetKey });
+    const localStorage = localFile ? {
       source: localFile.root === MEDIA_STORAGE_ROOT ? 'media-storage' : 'legacy-filesystem',
       status: 'available',
       relativePath: localFile.relativePath,
       byteSize: localFile.stat.size,
       modifiedAt: localFile.stat.mtime.toISOString(),
     } : null;
-    return { asset: { ...asset, assetKey }, localStorage, mediaPath, storageProvider };
+    return { asset, localStorage, mediaPath, storageProvider };
   }));
 
   const unresolved = inspected.filter(({ localStorage }) => !localStorage);

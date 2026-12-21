@@ -24,7 +24,8 @@
     "msedge-tts": "^2.1.1",
     "mysql2": "3.26.4",
     "typeorm": "1.1.4",
-    "typesense": "^3.3.0"
+    "typesense": "^3.3.0",
+    "yazl": "3.3.1"
   },
   "overrides": {
     "form-data": "^4.0.7"

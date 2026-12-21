@@ -1,6 +1,7 @@
 import { json, Router } from 'express';
 import { requireStudentPortal, requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { isGradingMediaKey } from './managedMediaReference.js';
+import { downloadMediaLibraryArchive } from './mediaArchive.js';
 import {
   createMediaMetadata,
   deleteMediaLibraryFile,
@@ -22,6 +23,7 @@ function protectGradingMedia(req, res, next) {
 }
 
 mediaRouter.get('/library', requireLibraryAccess, getMediaLibrary);
+mediaRouter.get('/library/download', requireDashboardPermission('file-manager'), downloadMediaLibraryArchive);
 mediaRouter.delete('/library/:id', requireDashboardPermission('file-manager.delete'), deleteMediaLibraryFile);
 mediaRouter.get('/', requireStudentPortal, getUserMediaList);
 mediaRouter.get('/file/:assetKey', protectGradingMedia, streamMediaBlob);
