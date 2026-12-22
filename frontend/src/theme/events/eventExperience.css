@@ -26,6 +26,27 @@ html[data-event-theme] :is(
   background-image: var(--event-pattern), radial-gradient(ellipse at top right, var(--event-tint), transparent 42rem);
 }
 
+html[data-event-theme] [data-event-student-home] {
+  --event-artwork-inset: 4rem;
+}
+
+/* Put the event art behind the existing dashboard content. */
+html[data-event-theme] :is([data-event-admin-main], [data-event-student-home]) {
+  --event-artwork-height: clamp(8.25rem, 20vw, 19rem);
+  --event-artwork-width: calc(var(--event-artwork-height) * 2.7);
+  --event-artwork-placement: right top var(--event-artwork-inset, 0rem) / var(--event-artwork-width) var(--event-artwork-height) no-repeat;
+  background:
+    linear-gradient(
+      90deg,
+      var(--event-canvas),
+      color-mix(in srgb, var(--event-canvas) 73%, transparent) 35%,
+      color-mix(in srgb, var(--event-canvas) 38%, transparent)
+    ) var(--event-artwork-placement),
+    linear-gradient(0deg, var(--event-canvas), transparent 75%) var(--event-artwork-placement),
+    var(--event-artwork) var(--event-artwork-placement),
+    var(--event-canvas);
+}
+
 /* The existing homepage hero keeps its text, mockups, and slanted backdrop. */
 html[data-event-theme] [data-event-hero-art] {
   --event-thread: color-mix(in srgb, var(--event-detail) 11%, transparent);
@@ -75,7 +96,7 @@ html[data-event-theme="event-black-friday"] [data-event-hero-action]:hover {
 }
 
 html[data-event-theme="event-black-friday"] :is(
-  [data-event-hero-art], [data-event-nav="student"], [data-event-nav="admin"], [data-event-nav="business"]
+  [data-event-hero-art], [data-event-nav], [data-event-footer], [data-event-admin-main], [data-event-student-home]
 ) {
   background-blend-mode: normal, normal, luminosity, normal;
 }
@@ -101,7 +122,16 @@ html[data-event-theme="event-black-friday"] [data-event-auth-art] {
 
 html[data-event-theme] [data-event-nav="public"] {
   --event-thread: color-mix(in srgb, var(--event-detail) 12%, transparent);
-  background: var(--event-pattern), linear-gradient(115deg, var(--event-ink), var(--theme-navbar-via));
+  background:
+    var(--event-pattern),
+    linear-gradient(
+      100deg,
+      var(--event-ink) 25%,
+      color-mix(in srgb, var(--theme-navbar-via) 94%, transparent) 62%,
+      color-mix(in srgb, var(--event-ink) 69%, transparent)
+    ),
+    var(--event-artwork) right var(--event-artwork-position) / min(74vw, 49rem) auto no-repeat,
+    var(--event-ink);
   box-shadow: inset 0 -2px var(--event-trim), 0 2px 8px var(--event-shadow);
 }
 
@@ -178,7 +208,16 @@ html[data-event-theme] [data-event-admin-sidebar] [aria-current="page"] :is(svg,
 html[data-event-theme] [data-event-footer] {
   --event-thread: color-mix(in srgb, var(--event-detail) 9%, transparent);
   border-color: var(--event-trim);
-  background: var(--event-pattern), linear-gradient(127deg, var(--event-ink), color-mix(in srgb, var(--event-ink) 74%, var(--theme-navbar-via)));
+  background:
+    var(--event-pattern),
+    linear-gradient(
+      110deg,
+      var(--event-ink) 30%,
+      color-mix(in srgb, var(--event-ink) 90%, transparent) 63%,
+      color-mix(in srgb, var(--event-ink) 80%, transparent)
+    ),
+    var(--event-artwork) right center / min(100%, 69rem) auto no-repeat,
+    var(--event-ink);
   box-shadow: inset 0 2px var(--event-trim);
   color: #fff;
 }

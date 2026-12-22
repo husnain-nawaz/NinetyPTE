@@ -391,7 +391,7 @@ export default function SuperDashboard() {
           } : undefined}
         />
 
-        <main data-event-admin-main data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
+        <main data-event-admin-main={editorActive ? undefined : ''} data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
           questionBankActive ? 'lg:[scrollbar-gutter:stable]' : ''
         }`}>
           <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `super-admin-panel-enter mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'} ${

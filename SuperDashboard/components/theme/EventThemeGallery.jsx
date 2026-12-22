@@ -1,16 +1,11 @@
-import { CalendarClock, Check, Eye, EyeOff, Flame, Gift, Ghost, Lamp, MoonStar, PartyPopper, Sparkles, Zap } from 'lucide-react';
+import { CalendarClock, Check, Eye, EyeOff } from 'lucide-react';
 import { EVENT_THEME_PRESETS } from '../../../frontend/src/theme';
 
-const eventIcons = {
-  'event-new-year': PartyPopper,
-  'event-lunar-new-year': Lamp,
-  'event-ramadan': MoonStar,
-  'event-eid': Gift,
-  'event-diwali': Flame,
-  'event-halloween': Ghost,
-  'event-christmas': Sparkles,
-  'event-black-friday': Zap,
-};
+const artwork = import.meta.glob('../../../frontend/src/theme/events/*/artwork.webp', {
+  eager: true,
+  import: 'default',
+  query: '?url&no-inline',
+});
 
 const actionClass = 'inline-flex min-h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary disabled:cursor-default disabled:opacity-50';
 const secondaryAction = `${actionClass} border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800`;
@@ -24,8 +19,8 @@ export default function EventThemeGallery({ activeId, previewId, busy, onPreview
       </div>
       <div className="grid grid-cols-1 gap-4 @min-[32rem]:grid-cols-2 @min-[55rem]:grid-cols-4">
         {EVENT_THEME_PRESETS.map((preset) => {
-          const [ink, brand, detail] = preset.swatches;
-          const Icon = eventIcons[preset.id];
+          const [ink] = preset.swatches;
+          const artworkUrl = artwork[`../../../frontend/src/theme/events/${preset.id.slice('event-'.length)}/artwork.webp`];
           const active = activeId === preset.id;
           const previewing = previewId === preset.id;
           const PreviewIcon = previewing ? EyeOff : Eye;
@@ -37,13 +32,17 @@ export default function EventThemeGallery({ activeId, previewId, busy, onPreview
             >
               <div
                 aria-hidden="true"
-                className="relative isolate flex h-23 items-center justify-between overflow-hidden px-4"
-                style={{ background: `linear-gradient(118deg, ${ink} 15%, ${brand})`, color: detail }}
+                className="relative isolate aspect-[2/1] shrink-0 overflow-hidden"
+                style={{ backgroundColor: ink }}
               >
-                <span className="absolute -top-12 -right-7 size-44 rotate-45 rounded-[34px] border border-current opacity-30" />
-                <span className="absolute -top-9 -right-4 size-36 rotate-45 rounded-3xl border border-current opacity-35" />
-                <Icon className="relative size-9" strokeWidth={1.35} />
-                <div className="relative flex gap-1.5 rounded-full border border-white/25 bg-black/30 p-1.5">
+                <img
+                  src={artworkUrl}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className={`absolute inset-0 size-full object-cover object-right ${preset.id === 'event-black-friday' ? 'grayscale' : ''}`}
+                />
+                <div className="absolute bottom-2.5 left-2.5 flex gap-1.5 rounded-full border border-white/30 bg-black/55 p-1.5">
                   {preset.swatches.map((color) => <span key={color} className="size-3 rounded-full border border-white/40" style={{ backgroundColor: color }} />)}
                 </div>
               </div>
