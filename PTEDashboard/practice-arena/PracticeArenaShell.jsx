@@ -172,6 +172,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [activeBottomTab, setActiveBottomTab] = useState('my-score');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [myScoresByQuestion, setMyScoresByQuestion] = useState({});
+  const [sampleVisit, setSampleVisit] = useState({ key: null, submission: null });
   const historyResetRef = useRef(false);
   const submitTimerRef = useRef(null);
   const startedAtRef = useRef(null);
@@ -199,20 +200,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
   }, [attemptKey]);
   const currentMyScores = activeQuestion ? myScoresByQuestion[activeQuestion.id] || [] : [];
-  const latestAttempt = hasAiSample
-    ? currentMyScores.find((attempt) => attempt.track === practiceTrack && attempt.taskSlug === taskMeta.slug)
-    : null;
-  const latestResponse = hasSpeakingSample ? latestAttempt?.detectedTranscript : latestAttempt?.writing?.responseText;
-  const aiSampleKey = hasAiSample && activeQuestion
-    ? JSON.stringify([
-      taskKey,
-      activeQuestion.id,
-      latestAttempt?.evaluationId,
-      activeQuestion.contentSnippet,
-      activeQuestion.transcriptText,
-      isDescribeImage ? activeQuestion.imageUrl : undefined,
-    ])
-    : undefined;
+  const sampleVisitKey = hasAiSample && activeQuestion ? JSON.stringify([taskKey, activeQuestion.id]) : null;
+  if (sampleVisit.key !== sampleVisitKey) {
+    setSampleVisit({ key: sampleVisitKey, submission: null });
+  }
+  const sampleSubmission = sampleVisit.key === sampleVisitKey ? sampleVisit.submission : null;
+  const aiSampleKey = sampleVisitKey ? `${sampleVisitKey}:${sampleSubmission?.evaluationId ?? ''}` : undefined;
   const questionVideoUrl = taskMeta.hasOptionalQuestionVisuals ? activeQuestion?.videoUrl : '';
   const questionVideoKey = questionVideoUrl ? `${activeQuestion.id}:${attemptNumber}:${questionVideoUrl}` : null;
   const waitingForQuestionVideo = Boolean(questionVideoKey && questionVideoKey !== completedQuestionVideo);
@@ -695,6 +688,17 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         [activeQuestion.id]: [newAttempt, ...(prev[activeQuestion.id] || [])],
       }));
 
+      if (sampleVisitKey && scored.evaluationId) {
+        const studentResponse = hasSpeakingSample ? newAttempt.detectedTranscript : newAttempt.writing?.responseText;
+        setSampleVisit((current) => current === sampleVisit ? {
+          ...current,
+          submission: {
+            evaluationId: scored.evaluationId,
+            studentResponse: typeof studentResponse === 'string' ? studentResponse.trim() : '',
+          },
+        } : current);
+      }
+
       setSubmittedScoreModal(buildModalPayload(taskMeta, activeQuestion, newAttempt));
       recordTodayPracticeAttempt(isCoreMode ? 'core' : 'academic', taskMeta.code);
     } catch (err) {
@@ -932,8 +936,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             taskSlug: taskMeta.slug,
             questionId: activeQuestion.id,
             questionTitle: activeQuestion.title,
-            evaluationId: latestAttempt?.evaluationId,
-            studentResponse: typeof latestResponse === 'string' ? latestResponse.trim() : '',
+            ...sampleSubmission,
           } : undefined}
           onShuffle={handleShuffleQuestion}
           onPrev={() =>

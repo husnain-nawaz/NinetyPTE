@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import AiSampleResponseModal from './AiSampleResponseModal';
+import { fetchPracticeSampleResponse } from './services/aiScoringApi';
 import QuestionScriptPanel, { QuestionScriptButton } from '../shared/QuestionScriptPanel';
 
 const DIFFICULTY_OPTIONS = [
@@ -55,6 +56,31 @@ export default function QuestionFooterControls({
   const [headsetHelpOpen, setHeadsetHelpOpen] = useState(false);
   const [scriptOpen, setScriptOpen] = useState(false);
   const [aiSampleOpen, setAiSampleOpen] = useState(false);
+  const [aiSampleResult, setAiSampleResult] = useState(null);
+  const sampleRequestRef = useRef(null);
+
+  useEffect(() => () => sampleRequestRef.current?.abort(), []);
+
+  const loadAiSample = async () => {
+    if (!aiSample?.evaluationId || !aiSample.studentResponse || sampleRequestRef.current) return;
+    const controller = new AbortController();
+    sampleRequestRef.current = controller;
+    setAiSampleResult(null);
+    try {
+      const { track, skill, taskSlug, questionId, evaluationId } = aiSample;
+      const sample = await fetchPracticeSampleResponse({ track, skill, taskSlug, questionId, evaluationId, signal: controller.signal });
+      if (!controller.signal.aborted) setAiSampleResult({ sample });
+    } catch (error) {
+      if (!controller.signal.aborted) setAiSampleResult({ error: error.message });
+    } finally {
+      if (sampleRequestRef.current === controller) sampleRequestRef.current = null;
+    }
+  };
+
+  const openAiSample = () => {
+    setAiSampleOpen(true);
+    if (!aiSampleResult) void loadAiSample();
+  };
 
   const pageChoices = Array.from({ length: Math.min(totalCount, 20) }, (_, idx) => idx);
   const hasStructuredShortAnswer = Array.isArray(answerValues) && answerValues.length > 0;
@@ -164,7 +190,7 @@ export default function QuestionFooterControls({
           {aiSample && (
             <button
               type="button"
-              onClick={() => setAiSampleOpen(true)}
+              onClick={openAiSample}
               aria-haspopup="dialog"
               disabled={isSubmitting}
               className={`${ACTION_BUTTON_CLASS} border-transparent bg-[#237b7d] text-white enabled:hover:bg-[#1a6668]`}
@@ -283,7 +309,14 @@ export default function QuestionFooterControls({
         </section>
       )}
 
-      {aiSampleOpen && aiSample && <AiSampleResponseModal {...aiSample} onClose={() => setAiSampleOpen(false)} />}
+      {aiSampleOpen && aiSample && (
+        <AiSampleResponseModal
+          {...aiSample}
+          result={aiSampleResult}
+          onRetry={loadAiSample}
+          onClose={() => setAiSampleOpen(false)}
+        />
+      )}
 
       {/* Row 3: Scoring Info & Headset Tip */}
       {showScoringTips && <div className="relative space-y-1.5 pt-1 text-sm text-slate-500">

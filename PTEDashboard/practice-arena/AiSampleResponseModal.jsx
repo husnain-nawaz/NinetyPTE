@@ -1,31 +1,15 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Loader2, Sparkles, X } from 'lucide-react';
-import { fetchPracticeSampleResponse } from './services/aiScoringApi';
 
-export default function AiSampleResponseModal({ track, skill, taskSlug, questionId, questionTitle, evaluationId, studentResponse, onClose }) {
+export default function AiSampleResponseModal({ skill, questionTitle, evaluationId, studentResponse, result, onRetry, onClose }) {
   const dialogRef = useRef(null);
   const titleId = useId();
-  const [result, setResult] = useState(null);
-  const [retry, setRetry] = useState(0);
   const canGenerate = Boolean(evaluationId && studentResponse);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog.open) dialog.showModal();
   }, []);
-
-  useEffect(() => {
-    if (!canGenerate) return;
-    const request = new AbortController();
-    fetchPracticeSampleResponse({ track, skill, taskSlug, questionId, evaluationId, signal: request.signal })
-      .then((sample) => {
-        if (!request.signal.aborted) setResult({ sample });
-      })
-      .catch((error) => {
-        if (!request.signal.aborted) setResult({ error: error.message });
-      });
-    return () => request.abort();
-  }, [canGenerate, evaluationId, questionId, retry, skill, taskSlug, track]);
 
   return (
     <dialog
@@ -54,7 +38,7 @@ export default function AiSampleResponseModal({ track, skill, taskSlug, question
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               {evaluationId && skill === 'speaking'
                 ? 'No speech was detected in your latest answer. Record and submit a new response to generate a sample.'
-                : 'Submit an answer to generate a sample based on your response.'}
+                : 'Submit an answer on this visit to generate an AI sample.'}
             </p>
           )}
           {canGenerate && !result && (
@@ -66,7 +50,7 @@ export default function AiSampleResponseModal({ track, skill, taskSlug, question
           {result?.error && (
             <div role="alert" className="space-y-3 text-sm">
               <p>{result.error}</p>
-              <button type="button" onClick={() => { setResult(null); setRetry((value) => value + 1); }}
+              <button type="button" onClick={onRetry}
                 className="cursor-pointer rounded-full bg-teal-700 px-4 py-2 font-semibold text-white hover:bg-teal-800">
                 Try again
               </button>
