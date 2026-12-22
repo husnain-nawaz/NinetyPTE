@@ -12,7 +12,7 @@ import {
   isStemlessListeningChoice,
 } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getParagraphLabel, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
-import { isListeningTypedBlanks, readTypedBlanksQuestion } from '../../backend/modules/question-bank/typedBlanks.js';
+import { buildTypedBlanksTranscript, isListeningTypedBlanks, readTypedBlanksQuestion } from '../../backend/modules/question-bank/typedBlanks.js';
 
 export function getPracticeChoiceContent(task, question) {
   const { skill, slug, singleChoice } = task;
@@ -29,11 +29,15 @@ export function getPracticeChoiceContent(task, question) {
   return { options, stem };
 }
 
-function blankPassage(question, text, ids = passageBlankIds(text)) {
+function blankPassage(question, { text, answers, blanks }) {
+  const ids = passageBlankIds(text);
   const document = text === question.contentSnippet && question.promptDocument &&
     countFormattedBlankMarkers(question.promptDocument) === ids.length
     ? question.promptDocument : null;
-  return { text, document, blankNumbers: new Map(ids.map((id, index) => [id, index + 1])) };
+  const blankAnswers = new Map(blanks
+    ? blanks.map(({ id, answer }) => [String(id), answer])
+    : ids.map((id, index) => [id, answers[index]]));
+  return { text, document, blankAnswers };
 }
 
 export function getPracticeQuestionText(task, question, reorderSource) {
@@ -49,7 +53,8 @@ export function getPracticeQuestionText(task, question, reorderSource) {
     if (options.length) sections.push({ title, options });
   };
   const addTranscript = (passageText) => {
-    if (transcriptText?.trim() && transcriptText.trim() !== passageText?.trim()) {
+    const normalize = text => text?.replace(/\s+/g, ' ').trim();
+    if (normalize(transcriptText) && normalize(transcriptText) !== normalize(passageText)) {
       addPassage('Audio script', { text: transcriptText, document: modelAnswer?.transcriptDocument });
     }
   };
@@ -66,19 +71,13 @@ export function getPracticeQuestionText(task, question, reorderSource) {
     addPassage('Question', { text: stem || task.instruction });
     addOptions('Answer options', (options || []).map(({ id, label }) => ({ label: id, text: label })));
   } else if (hasDropdownBlanks) {
-    const { text, blanks } = readDropdownQuestion(contentSnippet, modelAnswer);
-    addPassage('Passage', blankPassage(question, text, blanks.map(({ id }) => id)));
-    blanks.forEach(({ options }, index) => {
-      addOptions(`Blank ${index + 1} choices`, options.map(text => ({ text })));
-    });
+    addPassage('Passage', blankPassage(question, readDropdownQuestion(contentSnippet, modelAnswer)));
   } else if (hasDragDropBlanks) {
-    const { text, choices } = readDragDropQuestion(contentSnippet, modelAnswer);
-    addPassage('Passage', blankPassage(question, text));
-    addOptions('Word bank', [...choices].sort((a, b) => a.localeCompare(b)).map(text => ({ text })));
+    addPassage('Passage', blankPassage(question, readDragDropQuestion(contentSnippet, modelAnswer)));
   } else if (isListeningTypedBlanks(skill, slug)) {
-    const { text } = readTypedBlanksQuestion(contentSnippet, modelAnswer);
-    addPassage('Passage', blankPassage(question, text));
-    addTranscript(text);
+    const blanks = readTypedBlanksQuestion(contentSnippet, modelAnswer);
+    addPassage('Passage', blankPassage(question, blanks));
+    addTranscript(buildTypedBlanksTranscript(blanks.text, blanks.answers));
   } else {
     return null;
   }

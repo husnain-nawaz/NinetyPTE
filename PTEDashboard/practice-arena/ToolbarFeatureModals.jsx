@@ -1,6 +1,6 @@
 import { speakWord, stopPronunciation } from './services/pronunciation';
 import { lookupDictionaryWord } from './services/practiceApi';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -544,7 +544,7 @@ export function ExamCentreNoiseModal({
 }
 
 export function DictionaryPassage({ passage, onLookupWord, className, emptyMessage }) {
-  const { text, document, sections, blankNumbers } = passage || {};
+  const { text, document, sections, blankAnswers } = passage || {};
   if (sections?.length) {
     return (
       <div className={`space-y-5 ${className || ''}`}>
@@ -570,37 +570,36 @@ export function DictionaryPassage({ passage, onLookupWord, className, emptyMessa
   }
   if (!text && !document) return <p className={className}>{emptyMessage}</p>;
 
+  const renderWords = value => value.split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) => (
+    index % 2 ? (
+      <button
+        key={index}
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`Look up ${part}`}
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          onLookupWord(part.replaceAll('\u2019', "'"));
+        }}
+        className="cursor-pointer rounded-sm hover:bg-teal-50 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:hover:bg-teal-950 dark:hover:text-teal-200"
+      >
+        {part}
+      </button>
+    ) : part
+  ));
+
   return (
     <QuestionPassage
       text={text}
       document={document}
       className={className}
-      renderText={(value) => value.split(/(\[\[[1-9]\d*\]\]|\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) => {
-        if (index % 2 === 0) return part;
-        if (part.startsWith('[[')) {
-          const number = blankNumbers?.get(part.slice(2, -2));
-          return number ? (
-            <span key={index} className="mx-0.5 inline-flex items-center rounded border border-teal-200 bg-teal-50 px-1.5 text-sm font-semibold text-teal-800 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-200">
-              Blank {number}
-            </span>
-          ) : part;
-        }
-        return (
-          <button
-            key={index}
-            type="button"
-            aria-haspopup="dialog"
-            aria-label={`Look up ${part}`}
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              onLookupWord(part.replaceAll('\u2019', "'"));
-            }}
-            className="cursor-pointer rounded-sm hover:bg-teal-50 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:hover:bg-teal-950 dark:hover:text-teal-200"
-          >
-            {part}
-          </button>
-        );
-      })}
+      renderText={blankAnswers ? value => value.split(/(\[\[[1-9]\d*\]\])/g).map((part, index) => {
+        if (index % 2 === 0) return <Fragment key={index}>{renderWords(part)}</Fragment>;
+        const answer = blankAnswers.get(part.slice(2, -2));
+        return typeof answer === 'string' && answer.trim()
+          ? <strong key={index} className="font-bold">{renderWords(answer)}</strong>
+          : '____';
+      }) : renderWords}
     />
   );
 }
