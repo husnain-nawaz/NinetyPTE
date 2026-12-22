@@ -5,8 +5,8 @@ export const DEFAULT_THEME = {
   isDefault: true,
   isTemplate: false,
   tokens: {
-    primary: '#4f46e5',
-    primaryHover: '#4338ca',
+    primary: '#140178',
+    primaryHover: '#110166',
     secondary: '#1e1b4b',
     accentSoft: '#eef2ff',
     navbarFrom: '#1e1b4b',
@@ -122,6 +122,15 @@ export function createDefaultSiteThemeConfig() {
 
 export function resolveLegacySiteThemeDefault(config) {
   // The old seed has no save timestamp. Keep Ocean Cyan when it was explicitly saved.
-  if (config?.activeThemeId !== 'ocean-cyan' || config.updatedAt) return config;
-  return { ...config, activeThemeId: DEFAULT_THEME.id, activeTokens: { ...DEFAULT_THEME.tokens } };
+  if (config?.activeThemeId === 'ocean-cyan' && !config.updatedAt) {
+    return { ...config, activeThemeId: DEFAULT_THEME.id, activeTokens: { ...DEFAULT_THEME.tokens } };
+  }
+  return upgradeRoyalSapphirePalette(config);
+}
+
+export function upgradeRoyalSapphirePalette(config) {
+  if (config?.activeThemeId !== DEFAULT_THEME.id || config.activeTokens?.primary?.toLowerCase?.() !== '#4f46e5') return config;
+  const activeTokens = { ...config.activeTokens, primary: DEFAULT_THEME.tokens.primary };
+  if (activeTokens.primaryHover?.toLowerCase?.() === '#4338ca') activeTokens.primaryHover = DEFAULT_THEME.tokens.primaryHover;
+  return { ...config, activeTokens };
 }

@@ -2,7 +2,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
-import { createDefaultSiteThemeConfig, DEFAULT_THEME, PREBUILT_THEME_TEMPLATES, resolveLegacySiteThemeDefault } from '../../shared/siteThemeDefaults.js';
+import { createDefaultSiteThemeConfig, DEFAULT_THEME, PREBUILT_THEME_TEMPLATES, resolveLegacySiteThemeDefault, upgradeRoyalSapphirePalette } from '../../shared/siteThemeDefaults.js';
 import { validateThemeSchedules } from '../../shared/themeSchedules.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
@@ -78,6 +78,21 @@ export async function ensureUiControlsTable() {
         .updateEntity(false).execute()
     )
   );
+
+  await source.transaction(async (manager) => {
+    const controls = manager.getRepository('ui_controls');
+    const row = await controls.findOne({ where: { control_key: 'site_theme' }, lock: { mode: 'pessimistic_write' } });
+    const current = parseJsonColumn(row?.config_json, {});
+    const upgraded = upgradeRoyalSapphirePalette(current);
+    if (upgraded === current) return;
+    await controls.update(row.id, {
+      config_json: serializeJsonParam({
+        ...upgraded,
+        revision: (current.revision ?? 0) + 1,
+        updatedAt: new Date().toISOString(),
+      }),
+    });
+  });
 }
 
 function normalizeControlRow(row) {
