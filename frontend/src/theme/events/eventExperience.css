@@ -6,7 +6,7 @@ html[data-event-theme] {
   --event-border: color-mix(in srgb, var(--theme-primary) 23%, var(--event-surface));
   --event-thread: color-mix(in srgb, var(--theme-primary) 5%, transparent);
   --event-shadow: color-mix(in srgb, var(--event-ink) 17%, transparent);
-  --event-trim: color-mix(in srgb, var(--event-detail) 77%, var(--event-ink));
+  --event-trim: color-mix(in srgb, var(--event-accent) 77%, var(--event-ink));
 }
 
 html[data-event-theme].dark {
@@ -43,7 +43,7 @@ html[data-event-theme] [data-event-hero-art] {
 }
 
 html[data-event-theme] [data-event-hero-glow] {
-  background-color: color-mix(in srgb, var(--event-detail) 10%, transparent);
+  background-color: color-mix(in srgb, var(--event-accent) 10%, transparent);
 }
 
 html[data-event-theme] [data-event-hero] h1 {
@@ -62,6 +62,26 @@ html[data-event-theme] [data-event-hero-action] {
 
 html[data-event-theme] [data-event-hero-action]:hover {
   background-color: color-mix(in srgb, var(--event-detail) 79%, white);
+}
+
+html[data-event-theme="event-black-friday"] [data-event-hero-action] {
+  background-color: var(--theme-primary);
+  color: var(--theme-on-primary);
+}
+
+html[data-event-theme="event-black-friday"] [data-event-hero-action]:hover {
+  background-color: var(--theme-primary-hover);
+  color: var(--theme-on-primary-hover);
+}
+
+html[data-event-theme="event-black-friday"] :is(
+  [data-event-hero-art], [data-event-nav="student"], [data-event-nav="admin"], [data-event-nav="business"]
+) {
+  background-blend-mode: normal, normal, luminosity, normal;
+}
+
+html[data-event-theme="event-black-friday"] [data-event-auth-art] {
+  background-blend-mode: normal, luminosity, normal;
 }
 
 @media (max-width: 63.99rem) {
@@ -176,8 +196,8 @@ html[data-event-theme] [data-event-footer] :is(a, button):hover {
 }
 
 html[data-event-theme].dark :is(
-  .text-theme-primary, .text-theme-secondary, .text-cyan-600, .text-cyan-700,
-  .text-teal-600, .text-teal-700, .text-sky-600, .text-sky-700
+  .text-theme-primary, .text-theme-secondary, .text-cyan-500, .text-cyan-600, .text-cyan-700,
+  .text-teal-500, .text-teal-600, .text-teal-700, .text-sky-500, .text-sky-600, .text-sky-700
 ):not([class*="dark:text-"], [class*="text-transparent"]) {
   color: var(--theme-primary-ink);
 }

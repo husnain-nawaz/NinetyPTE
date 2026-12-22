@@ -1,4 +1,5 @@
 import './eventExperience.css';
+import { EVENT_THEME_PRESETS } from '../../../../backend/shared/eventThemePresets.js';
 
 const patterns = {
   stars: 'radial-gradient(circle at 5px 5px, var(--event-thread) 1px, transparent 1.7px) 0 0 / 19px 19px',
@@ -8,17 +9,19 @@ const patterns = {
   diagonal: 'repeating-linear-gradient(135deg, transparent 0 11px, var(--event-thread) 11px 12px, transparent 12px 22px)',
 };
 
-export function createEventDesign(artwork, scene, {
-  brand, light, dark, detail, radius, pattern, artworkPosition, scenePosition,
+export function createEventDesign(id, artwork, scene, {
+  brand, light, dark, radius, pattern, artworkPosition, scenePosition,
 }) {
+  const { swatches: [ink, primary, detail, accent = detail] } = EVENT_THEME_PRESETS.find((preset) => preset.id === id);
+
   return {
     tokens: {
-      primary: brand.primary,
+      primary,
       primaryHover: brand.hover,
-      secondary: brand.ink,
+      secondary: ink,
       accentSoft: light.soft,
-      navbarFrom: brand.ink,
-      navbarVia: brand.primary,
+      navbarFrom: ink,
+      navbarVia: primary,
       navbarTo: brand.gradient,
       lightBg: light.canvas,
       lightSurface: light.surface,
@@ -36,8 +39,9 @@ export function createEventDesign(artwork, scene, {
       '--event-scene': `url("${scene}")`,
       '--event-artwork-position': artworkPosition,
       '--event-scene-position': scenePosition,
-      '--event-ink': brand.ink,
+      '--event-ink': ink,
       '--event-detail': detail,
+      '--event-accent': accent,
       '--event-radius': radius,
       '--event-pattern': patterns[pattern],
     },

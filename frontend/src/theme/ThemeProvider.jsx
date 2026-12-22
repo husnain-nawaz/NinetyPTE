@@ -38,7 +38,7 @@ export default function ThemeProvider({ children }) {
   const lastFetchedAtRef = useRef(0);
   const lastRevisionRef = useRef(-1);
 
-  const activeTheme = useMemo(
+  const storedTheme = useMemo(
     () => resolveActiveThemeObject(siteThemeConfig),
     [siteThemeConfig]
   );
@@ -48,16 +48,18 @@ export default function ThemeProvider({ children }) {
   const scheduledTheme = activeSchedule && (
     getBuiltinThemeById(activeSchedule.themeId) || customThemes.find((theme) => theme.id === activeSchedule.themeId)
   );
-  const selectedTheme = previewTheme || scheduledTheme || activeTheme;
+  const selectedTheme = previewTheme || scheduledTheme || storedTheme;
   const eventId = selectedTheme.isEventPreset ? selectedTheme.id : null;
   const selectedEventDesign = eventId && eventDesignState?.id === eventId ? eventDesignState : null;
   const eventDesignStatus = eventId ? selectedEventDesign?.status || 'loading' : null;
   const effectiveTheme = useMemo(() => {
     if (!eventId) return selectedTheme;
     const design = selectedEventDesign?.design;
-    if (!design) return selectedTheme.tokens ? selectedTheme : activeTheme;
-    return { ...selectedTheme, tokens: selectedTheme.tokens || design.tokens, eventDesign: design };
-  }, [activeTheme, eventId, selectedEventDesign, selectedTheme]);
+    if (!design) return selectedTheme.tokens ? selectedTheme : storedTheme;
+    // The saved palette provides initial colors while the current preset loads.
+    return { ...selectedTheme, tokens: design.tokens, eventDesign: design };
+  }, [eventId, selectedEventDesign, selectedTheme, storedTheme]);
+  const activeTheme = effectiveTheme.id === storedTheme.id && effectiveTheme.eventDesign ? effectiveTheme : storedTheme;
 
   useEffect(() => {
     if (!eventId) return;

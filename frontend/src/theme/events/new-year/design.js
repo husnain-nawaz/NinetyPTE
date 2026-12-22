@@ -2,15 +2,14 @@ import artwork from './artwork.webp?no-inline';
 import scene from './scene.webp?no-inline';
 import { createEventDesign } from '../eventDesign';
 
-export default createEventDesign(artwork, scene, {
+export default createEventDesign('event-new-year', artwork, scene, {
   scenePosition: '58% 39%',
-  brand: { primary: '#244788', hover: '#1a346a', ink: '#102040', gradient: '#2b5295' },
-  light: { canvas: '#f3f6fc', surface: '#fcfdff', soft: '#e9effc' },
+  brand: { hover: '#684411', gradient: '#9c7436' },
+  light: { canvas: '#f9f6ed', surface: '#fffdf7', soft: '#f5edda' },
   dark: {
-    canvas: '#090f1f', surface: '#111b30', elevated: '#1b2842', border: '#32486d',
-    text: '#f3f6ff', muted: '#a8b8d5', primary: '#335cb1', hover: '#365eb6', accent: '#b7ccff',
+    canvas: '#101014', surface: '#19191f', elevated: '#26252b', border: '#473e31',
+    text: '#fff9ee', muted: '#ccc2ad', primary: '#895a21', hover: '#78501c', accent: '#f2d691',
   },
-  detail: '#f2cf80',
   radius: '22px',
   pattern: 'stars',
   artworkPosition: '62%',

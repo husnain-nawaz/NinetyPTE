@@ -2,15 +2,14 @@ import artwork from './artwork.webp?no-inline';
 import scene from './scene.webp?no-inline';
 import { createEventDesign } from '../eventDesign';
 
-export default createEventDesign(artwork, scene, {
+export default createEventDesign('event-eid', artwork, scene, {
   scenePosition: '65% 50%',
-  brand: { primary: '#0e6971', hover: '#0e525a', ink: '#153d40', gradient: '#317983' },
-  light: { canvas: '#f5f7ef', surface: '#fffdf6', soft: '#e6efe6' },
+  brand: { hover: '#305337', gradient: '#58815b' },
+  light: { canvas: '#f7f8ef', surface: '#fffdf6', soft: '#ebf1dc' },
   dark: {
-    canvas: '#0b1819', surface: '#12272a', elevated: '#1c3739', border: '#315357',
-    text: '#f8f7ec', muted: '#b3cdcb', primary: '#12727b', hover: '#16767e', accent: '#a9e0df',
+    canvas: '#101912', surface: '#1a2a1e', elevated: '#25382a', border: '#405847',
+    text: '#f9fbef', muted: '#c2d3c1', primary: '#3f6c49', hover: '#345d3d', accent: '#bfe3bb',
   },
-  detail: '#f6dda8',
   radius: '28px',
   pattern: 'arches',
   artworkPosition: '68%',

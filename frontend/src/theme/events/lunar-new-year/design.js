@@ -2,15 +2,14 @@ import artwork from './artwork.webp?no-inline';
 import scene from './scene.webp?no-inline';
 import { createEventDesign } from '../eventDesign';
 
-export default createEventDesign(artwork, scene, {
+export default createEventDesign('event-lunar-new-year', artwork, scene, {
   scenePosition: '64% 46%',
-  brand: { primary: '#a32b31', hover: '#82252c', ink: '#411521', gradient: '#9d3438' },
-  light: { canvas: '#fff4ed', surface: '#fffbf7', soft: '#ffede3' },
+  brand: { hover: '#851818', gradient: '#b52b24' },
+  light: { canvas: '#fff4e8', surface: '#fffcf4', soft: '#f9e5d3' },
   dark: {
-    canvas: '#190d13', surface: '#29141d', elevated: '#3b1c29', border: '#654051',
-    text: '#fff4e9', muted: '#dab6be', primary: '#ac353d', hover: '#b23840', accent: '#ffbac0',
+    canvas: '#1b0d10', surface: '#2c1317', elevated: '#3c1b20', border: '#693238',
+    text: '#fff4e0', muted: '#dcbeb1', primary: '#aa2826', hover: '#982321', accent: '#ffc083',
   },
-  detail: '#f5cf7d',
   radius: '16px',
   pattern: 'lattice',
   artworkPosition: '66%',
