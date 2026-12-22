@@ -544,7 +544,30 @@ export function ExamCentreNoiseModal({
 }
 
 export function DictionaryPassage({ passage, onLookupWord, className, emptyMessage }) {
-  const { text, document } = passage || {};
+  const { text, document, sections, blankNumbers } = passage || {};
+  if (sections?.length) {
+    return (
+      <div className={`space-y-5 ${className || ''}`}>
+        {sections.map(({ title, passage, options }) => (
+          <section key={title} className="space-y-2">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100">{title}</h3>
+            {passage ? (
+              <DictionaryPassage passage={passage} onLookupWord={onLookupWord} />
+            ) : (
+              <ul className="space-y-1.5">
+                {options.map(({ label, text }, index) => (
+                  <li key={index} className="flex min-w-0 items-baseline gap-2.5 rounded-lg border border-slate-200 px-3 py-1.5 dark:border-zinc-700">
+                    {label && <span className="shrink-0 rounded bg-teal-50 px-1.5 py-0.5 text-xs font-bold text-teal-800 dark:bg-teal-950 dark:text-teal-200">{label}</span>}
+                    <DictionaryPassage passage={{ text }} onLookupWord={onLookupWord} className="min-w-0" />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ))}
+      </div>
+    );
+  }
   if (!text && !document) return <p className={className}>{emptyMessage}</p>;
 
   return (
@@ -552,8 +575,17 @@ export function DictionaryPassage({ passage, onLookupWord, className, emptyMessa
       text={text}
       document={document}
       className={className}
-      renderText={(value) => value.split(/(\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) => (
-        index % 2 ? (
+      renderText={(value) => value.split(/(\[\[[1-9]\d*\]\]|\p{L}+(?:['\u2019-]\p{L}+)*)/u).map((part, index) => {
+        if (index % 2 === 0) return part;
+        if (part.startsWith('[[')) {
+          const number = blankNumbers?.get(part.slice(2, -2));
+          return number ? (
+            <span key={index} className="mx-0.5 inline-flex items-center rounded border border-teal-200 bg-teal-50 px-1.5 text-sm font-semibold text-teal-800 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-200">
+              Blank {number}
+            </span>
+          ) : part;
+        }
+        return (
           <button
             key={index}
             type="button"
@@ -567,8 +599,8 @@ export function DictionaryPassage({ passage, onLookupWord, className, emptyMessa
           >
             {part}
           </button>
-        ) : part
-      ))}
+        );
+      })}
     />
   );
 }

@@ -10,7 +10,6 @@ import {
 } from '../../backend/modules/question-bank/highlightIncorrect.js';
 import { isWriteFromDictationTask } from '../../backend/modules/question-bank/writeFromDictation.js';
 import {
-  getListeningChoiceStem,
   isListeningChoiceWithStem,
   isListeningMultipleChoice,
   isReadingChoice,
@@ -27,6 +26,7 @@ import DragDropBlankPassage from './DragDropBlankPassage';
 import TypedBlankPassage from './TypedBlankPassage';
 import MultipleChoiceOptions from './MultipleChoiceOptions';
 import ReorderParagraphBoards from './ReorderParagraphBoards';
+import { getPracticeChoiceContent } from './practiceQuestionText';
 import {
   loadProfileVolumePct,
   resolveQuestionPromptAudioUrl,
@@ -160,15 +160,7 @@ export default function TaskResponseInputs({
   const resolvedListeningAudio = taskMeta.hasAudioPrompt
     ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
     : '';
-  const effectiveMcqOptions = Array.isArray(customAnswer.mcqOptions)
-    ? customAnswer.mcqOptions
-    : listeningChoiceWithStem ? undefined : taskMeta.mcqOptions;
-  const choiceInstruction = taskMeta.singleChoice ? 'Select the correct answer' : 'Select all correct answers';
-  const choiceStem = isStemlessChoice
-    ? ''
-    : listeningChoiceWithStem
-      ? getListeningChoiceStem(customAnswer, activeQuestion.contentSnippet) || choiceInstruction
-      : customAnswer.stem || (readingChoice ? choiceInstruction : '');
+  const { options: effectiveMcqOptions, stem: choiceStem } = getPracticeChoiceContent(taskMeta, activeQuestion);
   const dragDrop = isDragDrop && isQuestionReady ? readDragDropQuestion(activeQuestion.contentSnippet || '', customAnswer) : null;
   const typedBlanks = isTypedBlanks && isQuestionReady
     ? readTypedBlanksQuestion(activeQuestion.contentSnippet || taskMeta.promptText || '', customAnswer)

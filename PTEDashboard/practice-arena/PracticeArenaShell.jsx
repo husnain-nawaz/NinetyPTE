@@ -35,6 +35,7 @@ import {
 import { recordTodayPracticeAttempt } from '../shared/history/practiceHistoryData';
 import { emitPortalNotification } from '../shared/notificationsData';
 import TranslateModal from './TranslateModal';
+import { getPracticeQuestionText } from './practiceQuestionText';
 import { evaluateQuestionReadiness, resolvePracticeTask } from './practiceTaskCatalog';
 import {
   fetchTaskEvaluationsGrouped,
@@ -224,6 +225,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     ? JSON.stringify([taskKey, activeQuestion.id, attemptNumber, reorderParagraphs]) : null;
   const currentReorderAttempt = reorderAttempt?.key === reorderKey ? reorderAttempt : null;
   const reorderSource = currentReorderAttempt?.source;
+  const questionReference = useMemo(
+    () => getPracticeQuestionText(taskMeta, activeQuestion, reorderSource),
+    [taskMeta, activeQuestion, reorderSource],
+  );
   const reorderAnswerOrder = showAnswer && reorderSource
     ? getCorrectParagraphIds(reorderSource).map((id) => getParagraphLabel(reorderSource.findIndex((paragraph) => paragraph.id === id)))
     : undefined;
@@ -889,7 +894,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           canShowAnswer={canShowAnswer && !isSpokenSummary && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt)) && (!isDragDrop || questionReadiness.ready)}
           answerOrder={reorderAnswerOrder}
           script={(listeningChoiceWithStem || isStemlessChoice) && activeQuestion.transcriptText?.trim()
-            ? resolveQuestionScript(activeQuestion, activeQuestion.transcriptText, activeQuestion.transcriptText.trim())
+            ? questionReference
             : isSpokenSummary
             ? resolveQuestionScript(activeQuestion, undefined, activeQuestion.transcriptText?.trim() || undefined)
             : hasSpeakingSample && !isSituation && !isDescribeImage ? resolveQuestionScript(activeQuestion) : undefined}
@@ -981,13 +986,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       {dictionaryWord !== null && activeQuestion && (
         <DictionaryModal
           initialWord={dictionaryWord}
-          passage={resolveQuestionScript(
+          passage={questionReference ?? resolveQuestionScript(
             activeQuestion,
             ((taskMeta.skill === 'speaking' || (taskMeta.hasAudioPrompt && !isHiw)) && activeQuestion.transcriptText?.trim()
               ? activeQuestion.transcriptText
               : '') ||
-              (isTypedBlanks ? (activeQuestion.contentSnippet || '').replace(/\[\[[1-9]\d*\]\]/g, '____') : activeQuestion.contentSnippet) ||
-              taskMeta.promptText
+              activeQuestion.contentSnippet || taskMeta.promptText
           )}
           onClose={() => setDictionaryWord(null)}
           onAddToVocabBank={(word) => {
