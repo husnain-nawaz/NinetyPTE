@@ -12,7 +12,7 @@ export default function Footer() {
         {/* ===================================================================== */}
         {/* Main 4-Column Footer Grid matching PDF Screenshots                    */}
         {/* ===================================================================== */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
+        <div data-event-footer-grid className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
           
           {/* ------------------------------------------------------------------- */}
           {/* Column 1: Brand Logo, Language, Global Addresses, Socials, Stores    */}

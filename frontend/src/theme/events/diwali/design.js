@@ -1,7 +1,13 @@
 import artwork from './artwork.webp?no-inline';
+import scene from './scene.webp?no-inline';
 import { createEventDesign } from '../eventDesign';
 
-export default createEventDesign(artwork, {
+export default createEventDesign(artwork, scene, {
+  layout: 'rangoli',
+  headline: "Light the way to your next PTE goal.",
+  introduction: "Make this Diwali a fresh start. Build confidence across all four skills with practice tasks, scored mock tests, and feedback.",
+  greeting: "Light up your practice.",
+  leadSection: 'features',
   brand: { primary: '#9a2a61', hover: '#7a214d', ink: '#4e1941', gradient: '#953c70' },
   light: { canvas: '#fcf0f5', surface: '#fffafd', soft: '#f9e4ef' },
   dark: {

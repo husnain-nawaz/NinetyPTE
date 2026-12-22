@@ -7,10 +7,9 @@ export default function HeroSection() {
   const currentUser = useStoredAuthUser();
   const dashboardPath = getDashboardHomePath(currentUser);
   return (
-    <section data-event-hero className="relative overflow-hidden pt-4 pb-28 lg:pb-36">
+    <section className="relative overflow-hidden pt-4 pb-28 lg:pb-36">
       {/* Background Slanted Gradient Mesh */}
       <div 
-        data-event-hero-backdrop
         className="absolute inset-0 z-0 bg-gradient-to-br from-[#6832db] via-[#4d40c6] to-[#01c4cb]"
         style={{
           clipPath: 'polygon(0 0, 100% 0, 100% 86%, 0 100%)'
@@ -18,8 +17,8 @@ export default function HeroSection() {
       />
 
       {/* Decorative ambient blurred radial spots */}
-      <div data-event-hero-glow className="absolute top-10 left-10 w-96 h-96 rounded-full bg-fuchsia-500/20 blur-3xl pointer-events-none z-0" />
-      <div data-event-hero-glow className="absolute top-40 right-20 w-[500px] h-[500px] rounded-full bg-cyan-300/20 blur-3xl pointer-events-none z-0" />
+      <div className="absolute top-10 left-10 w-96 h-96 rounded-full bg-fuchsia-500/20 blur-3xl pointer-events-none z-0" />
+      <div className="absolute top-40 right-20 w-[500px] h-[500px] rounded-full bg-cyan-300/20 blur-3xl pointer-events-none z-0" />
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -37,7 +36,6 @@ export default function HeroSection() {
             <div>
               {currentUser ? (
                 <Link
-                  data-event-hero-action
                   to={dashboardPath}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-cyan-400 hover:bg-cyan-300 text-slate-900 font-extrabold text-xs tracking-wide shadow-lg shadow-cyan-500/30 transition transform hover:-translate-y-0.5"
                 >
@@ -46,7 +44,6 @@ export default function HeroSection() {
                 </Link>
               ) : (
                 <Link
-                  data-event-hero-action
                   to="/signup"
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-cyan-400 hover:bg-cyan-300 text-slate-900 font-extrabold text-xs tracking-wide shadow-lg shadow-cyan-500/30 transition transform hover:-translate-y-0.5"
                 >

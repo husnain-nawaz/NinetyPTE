@@ -2,6 +2,7 @@ import { BookOpen, Cpu, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool,
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { DEFAULT_THEME, useTheme } from '../../frontend/src/theme';
+import EventThemeSurface from '../../frontend/src/theme/EventThemeSurface';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
 const ICONS = {
@@ -33,7 +34,7 @@ export default function SuperOverviewPanel({
   onSelectTheme,
 }) {
   const { promotions, promotionsLoading, promotionsAvailable } = usePromotions();
-  const { activeTheme } = useTheme();
+  const { activeTheme, effectiveTheme } = useTheme();
   const activePromoCount = (promotions || []).filter((item) => item.enabled).length;
   const sumRows = (rows = []) => rows.reduce((acc, r) => acc + Number(r.total || 0), 0);
   const totalAcad = summaryCounts ? sumRows(summaryCounts.academic) : null;
@@ -47,17 +48,22 @@ export default function SuperOverviewPanel({
     : 'rounded-2xl border border-slate-200 bg-white p-5';
 
   return (
-    <div className="space-y-6">
+    <div data-event-admin-overview className="space-y-6">
+      <EventThemeSurface
+        surface="Workspace"
+        title="Super Admin Control Center"
+        subtitle="Manage the Academic and Core question banks, media, and AI scoring."
+      />
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        {!effectiveTheme.eventDesign && <div>
           <h1 className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             Super Admin Control Center
           </h1>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             Manage Academic & Core sample practice questions, audio files, and Gemini AI scoring from dedicated databases.
           </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+        </div>}
+        <div data-event-admin-shortcuts className="flex flex-wrap gap-2">
           {SHORTCUTS.filter(({ id }) => canUse(id)).map(({ id, Icon, label }) => (
               <button
                 key={id}
@@ -72,7 +78,7 @@ export default function SuperOverviewPanel({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div data-event-admin-metrics className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className={cardClass}>
           <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Academic Bank</p>
           <p className={`text-2xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
@@ -142,7 +148,7 @@ export default function SuperOverviewPanel({
               {activeTheme?.name || DEFAULT_THEME.name}
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-              3 pre-built templates, custom color studio &amp; site-wide Dark Mode palette.
+              Built-in and event presets, custom themes &amp; site-wide appearance.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 shrink-0 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">

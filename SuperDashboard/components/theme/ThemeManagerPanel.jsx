@@ -25,6 +25,8 @@ import {
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
 import { loadEventThemeDesign } from '../../../frontend/src/theme/eventThemeLoader';
+import EventThemeSurface from '../../../frontend/src/theme/EventThemeSurface';
+import { EVENT_THEME_PREVIEW_PARAM } from '../../../frontend/src/theme/EventThemeRoutePreview';
 import useSuccessNotice from '../useSuccessNotice';
 import EventThemeGallery from './EventThemeGallery';
 import ThemeSchedulesPanel from './ThemeSchedulesPanel';
@@ -437,6 +439,13 @@ export default function ThemeManagerPanel({ darkMode }) {
       </div>
 
       {!builderOpen && feedback}
+
+      {previewTheme?.isEventPreset && eventDesignStatus === 'ready' && (
+        <EventThemeSurface surface="Workspace" title="Event layout preview" preview>
+          <a className="event-action event-action--primary" href={`/?${EVENT_THEME_PREVIEW_PARAM}=${previewTheme.id}`} target="_blank" rel="noopener">Preview public homepage</a>
+          <a className="event-action event-action--outline" href={`/v1/core/dashboard?${EVENT_THEME_PREVIEW_PARAM}=${previewTheme.id}`} target="_blank" rel="noopener">Preview student dashboard</a>
+        </EventThemeSurface>
+      )}
 
       {/* Website Dark Mode Behavior Control */}
       <div className={cardClass}>

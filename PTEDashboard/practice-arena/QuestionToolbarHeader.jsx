@@ -51,7 +51,7 @@ export default function QuestionToolbarHeader({
   const activeColorMeta = BOOKMARK_COLORS.find((c) => c.id === activeQuestion.bookmarkColor);
 
   return (
-    <div className="space-y-3.5 relative">
+    <div data-event-question-toolbar className="space-y-3.5 relative">
       {/* Row 1: Task Title + 4 Utility Icon Buttons */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-theme-primary/65 pb-3">
         <div className="flex items-center gap-3">

@@ -160,12 +160,12 @@ export default function DashboardHomeMain({
   const currentFaqs = data.guideFaqs[activeGuideTab] || [];
 
   return (
-    <div className="space-y-5">
+    <div data-event-dashboard-content className="space-y-5">
       {/* Admin-managed Promotional Offer Banners */}
       <DashboardPromoSlot placement="dashboard-banner" />
 
       {/* 1. Pill Switcher + Search Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div data-event-dashboard-filters className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="inline-flex rounded-full border border-slate-200 bg-white p-1 shadow-2xs self-start">
           <Link
             to={isCoreMode ? '/v1/core/dashboard' : '/dashboard'}
@@ -195,7 +195,7 @@ export default function DashboardHomeMain({
       </div>
 
       {/* 2. Top 5 Question Bank Donut Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
+      <div data-event-dashboard-stats className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
         {liveTopSummaryStats.map((stat) => (
           <button
             key={stat.key}

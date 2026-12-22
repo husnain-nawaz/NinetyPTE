@@ -1,7 +1,13 @@
 import artwork from './artwork.webp?no-inline';
+import scene from './scene.webp?no-inline';
 import { createEventDesign } from '../eventDesign';
 
-export default createEventDesign(artwork, {
+export default createEventDesign(artwork, scene, {
+  layout: 'graphite',
+  headline: "Get serious about your PTE prep.",
+  introduction: "Compare Academic and Core, explore practice tools, and find the plan that fits your study goals.",
+  greeting: "Focus on your next score.",
+  leadSection: 'products',
   brand: { primary: '#263db2', hover: '#1c2e92', ink: '#121824', gradient: '#314bbc' },
   light: { canvas: '#f1f3fb', surface: '#fafbff', soft: '#e5eafd' },
   dark: {

@@ -626,7 +626,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     isReorder;
 
   return (
-    <div className="min-h-screen bg-[#f8fbfd] text-slate-800 flex flex-col font-sans relative">
+    <div data-event-practice className="min-h-screen bg-[#f8fbfd] text-slate-800 flex flex-col font-sans relative">
       <PTEDashboardHeader />
 
       <QuestionBankSidebarDrawer

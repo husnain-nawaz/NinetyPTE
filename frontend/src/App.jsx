@@ -6,7 +6,8 @@ import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
 import ScrollRestoration from './components/common/ScrollRestoration';
 import Navbar from './components/navbar/Navbar';
 import Footer from './components/landing/Footer';
-import EventThemeBanner from './theme/EventThemeBanner';
+import { EventPublicPageFrame } from './theme/EventThemeSurface';
+import EventThemeRoutePreview, { EVENT_THEME_PREVIEW_PARAM } from './theme/EventThemeRoutePreview';
 import FloatingWidgets from './components/landing/FloatingWidgets';
 import LandingPage from './pages/LandingPage';
 import PricingPage from './pages/PricingPage';
@@ -164,18 +165,23 @@ function AppContent() {
     location.pathname.startsWith('/super-dashboard') ||
     location.pathname.startsWith('/superadmin');
   const hideChrome = basePagePreview || isAuthPage || isLegalPage || location.pathname === ACCOUNT_RESTRICTED_PATH || (isDashboard && !landingPagePath);
+  const homePage = location.pathname === '/';
+  const allowEventPreview = homePage || location.pathname === '/dashboard' || location.pathname === '/v1/core/dashboard';
+  const eventPreviewId = allowEventPreview ? previewParams.get(EVENT_THEME_PREVIEW_PARAM) : null;
 
   return (
     <div
       data-event-public={hideChrome ? undefined : ''}
+      data-event-public-home={!hideChrome && homePage ? '' : undefined}
+      data-event-auth={isAuthPage ? '' : undefined}
       data-event-student={hideChrome && isDashboard && !/^\/super(?:-dashboard|admin)/.test(location.pathname) ? '' : undefined}
       className={`${basePagePreview ? '' : 'min-h-screen '}bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between`}
     >
       <ScrollRestoration />
+      {eventPreviewId && <EventThemeRoutePreview presetId={eventPreviewId} />}
       
       {/* Top Navbar (hidden on dedicated auth and minimal legal pages) */}
       {!hideChrome && <Navbar />}
-      {!hideChrome && <EventThemeBanner />}
 
       {!hideChrome && !auditPreview && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-8 pt-4 empty:hidden">
@@ -185,6 +191,7 @@ function AppContent() {
 
       {/* Dynamic Route View */}
       <main className={basePagePreview ? 'flex-1 [&>.min-h-screen]:min-h-0' : 'flex-1'} inert={basePagePreview || undefined}>
+        <EventPublicPageFrame enabled={!hideChrome && !homePage && !auditPreview}>
         <Suspense fallback={<CyanBarsLoader fullScreen />}>
           <Routes>
           <Route path={ACCOUNT_RESTRICTED_PATH} element={<AccountRestrictedPage />} />
@@ -1069,6 +1076,7 @@ function AppContent() {
           </Routes>
         </Suspense>
         {publicPagePath && !basePagePreview && <PublishedPageSections key={publicPagePath} path={publicPagePath} auditPreview={auditPreview} />}
+        </EventPublicPageFrame>
       </main>
 
       {/* Comprehensive Site Footer (hidden on dedicated auth and minimal legal pages) */}

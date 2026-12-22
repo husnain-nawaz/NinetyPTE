@@ -165,7 +165,7 @@ export default function SuperAdminSidebar({
   );
 
   const renderNavigation = (compact, drawer) => (
-    <div className={`flex min-h-0 min-w-0 flex-col ${
+    <div data-event-admin-navigation className={`flex min-h-0 min-w-0 flex-col ${
       drawer || editorActive ? 'h-full' : 'sticky top-16 h-[calc(100dvh-4rem)]'
     }`}>
       <div
@@ -333,6 +333,7 @@ export default function SuperAdminSidebar({
   return (
     <>
       <aside
+        data-event-admin-sidebar
         className={`hidden shrink-0 overflow-clip border-r transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex lg:flex-col ${
           compactRail ? 'w-16' : 'w-72'
         } ${
@@ -346,6 +347,7 @@ export default function SuperAdminSidebar({
         <div data-page-scroll-lock={editorActive ? 'always' : 'mobile'} className={`fixed inset-x-0 top-0 z-50 flex h-dvh ${editorActive ? '' : 'lg:hidden'}`}>
           <div className="super-admin-drawer-backdrop-enter absolute inset-0 bg-black/50" onClick={onCloseDrawer} />
           <aside
+            data-event-admin-sidebar
             className={`super-admin-mobile-navigation-enter relative z-10 w-72 max-w-[85vw] h-full border-r shadow-2xl ${
               darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
             }`}

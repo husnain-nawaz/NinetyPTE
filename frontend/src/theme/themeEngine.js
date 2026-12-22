@@ -126,8 +126,13 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
 
   root.dataset.themeId = themeId;
   root.toggleAttribute('data-royal-sapphire-dark', Boolean(royalDarkBrand && useDarkBrand));
-  if (eventDesign) root.dataset.eventTheme = themeId;
-  else delete root.dataset.eventTheme;
+  if (eventDesign) {
+    root.dataset.eventTheme = themeId;
+    root.dataset.eventLayout = eventDesign.layout;
+  } else {
+    delete root.dataset.eventTheme;
+    delete root.dataset.eventLayout;
+  }
   if (isCustomBrand) {
     root.dataset.customTheme = 'true';
   } else {

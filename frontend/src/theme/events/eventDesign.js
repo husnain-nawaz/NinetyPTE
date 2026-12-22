@@ -1,4 +1,8 @@
 import './eventExperience.css';
+import './eventLayouts.css';
+import './eventWorkspace.css';
+import EventLandingPage from './EventLandingPage';
+import { EventInterior, EventWorkspace } from './EventSurfaces';
 
 const patterns = {
   stars: 'radial-gradient(circle at 5px 5px, var(--event-thread) 1px, transparent 1.7px) 0 0 / 19px 19px',
@@ -8,9 +12,21 @@ const patterns = {
   diagonal: 'repeating-linear-gradient(135deg, transparent 0 11px, var(--event-thread) 11px 12px, transparent 12px 22px)',
 };
 
-export function createEventDesign(artwork, { brand, light, dark, detail, radius, typography, pattern, artworkPosition }) {
+export function createEventDesign(artwork, scene, {
+  layout, headline, introduction, greeting, leadSection,
+  brand, light, dark, detail, radius, typography, pattern, artworkPosition,
+}) {
   return {
     artwork,
+    scene,
+    layout,
+    headline,
+    introduction,
+    greeting,
+    leadSection,
+    LandingPage: EventLandingPage,
+    Interior: EventInterior,
+    Workspace: EventWorkspace,
     tokens: {
       primary: brand.primary,
       primaryHover: brand.hover,
@@ -32,6 +48,7 @@ export function createEventDesign(artwork, { brand, light, dark, detail, radius,
     darkBrand: { primary: dark.primary, primaryHover: dark.hover },
     styles: {
       '--event-artwork': `url("${artwork}")`,
+      '--event-scene': `url("${scene}")`,
       '--event-artwork-position': artworkPosition,
       '--event-ink': brand.ink,
       '--event-detail': detail,

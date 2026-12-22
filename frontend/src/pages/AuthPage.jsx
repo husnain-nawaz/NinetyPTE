@@ -156,12 +156,12 @@ export default function AuthPage({ initialMode = 'signin' }) {
       {/* ========================================================================= */}
       {/* Main Content Split: Form on Left, Dark Visual Card on Right              */}
       {/* ========================================================================= */}
-      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-8 py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+      <div data-event-auth-layout className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-8 py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
         
         {/* ----------------------------------------------------------------------- */}
         {/* LEFT COLUMN: AUTH FORM                                                  */}
         {/* ----------------------------------------------------------------------- */}
-        <div className="lg:col-span-6 max-w-md w-full mx-auto space-y-6">
+        <div data-event-auth-form className="lg:col-span-6 max-w-md w-full mx-auto space-y-6">
           
           {/* Top Brand Logo */}
           <Link to="/" className="inline-flex items-center gap-1.5 group">
@@ -462,7 +462,7 @@ export default function AuthPage({ initialMode = 'signin' }) {
         {/* ----------------------------------------------------------------------- */}
         {/* RIGHT COLUMN: DARK HERO CARD WITH DASHBOARD PREVIEW                     */}
         {/* ----------------------------------------------------------------------- */}
-        <div className="lg:col-span-6 h-full min-h-[520px] bg-gradient-to-br from-[#0a2f42] via-[#072433] to-[#04151f] rounded-[36px] p-8 sm:p-10 text-white shadow-2xl relative overflow-hidden flex flex-col justify-between">
+        <div data-event-auth-art className="lg:col-span-6 h-full min-h-[520px] bg-gradient-to-br from-[#0a2f42] via-[#072433] to-[#04151f] rounded-[36px] p-8 sm:p-10 text-white shadow-2xl relative overflow-hidden flex flex-col justify-between">
           
           {/* Subtle background glow */}
           <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -568,7 +568,7 @@ export default function AuthPage({ initialMode = 'signin' }) {
       {/* ========================================================================= */}
       {/* Bottom Minimalist Auth Footer matching Reference                          */}
       {/* ========================================================================= */}
-      <footer className="border-t border-slate-200 py-6 px-4 sm:px-8 text-xs text-slate-500">
+      <footer data-event-footer className="border-t border-slate-200 py-6 px-4 sm:px-8 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           
           <div className="flex items-center gap-2">

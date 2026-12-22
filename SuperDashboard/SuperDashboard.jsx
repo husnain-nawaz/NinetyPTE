@@ -8,7 +8,7 @@ import { isPortalRestricted } from '../backend/shared/accountAccess.js';
 import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
-import EventThemeBanner from '../frontend/src/theme/EventThemeBanner';
+import EventThemeMark from '../frontend/src/theme/EventThemeMark';
 import { clearUserSession, isSuperAdmin } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
 import AiScoringPanel from './components/AiScoringPanel';
@@ -282,6 +282,7 @@ export default function SuperDashboard() {
   return (
     <div
       data-event-admin
+      data-event-admin-view={activeView}
       className={`flex flex-col transition-colors ${dashboardHeight} ${
         darkMode ? 'bg-[#090b0f] text-zinc-100' : 'bg-slate-50 text-slate-800'
       }`}
@@ -289,6 +290,7 @@ export default function SuperDashboard() {
       {/* Super Admin Topbar */}
       <header
         data-event-header
+        data-event-nav="admin"
         data-super-admin-topbar={editorActive ? undefined : ''}
         className={`${editorActive ? 'hidden' : 'flex lg:sticky lg:top-0 lg:z-30'} shrink-0 flex-col justify-between gap-2.5 border-b px-3 py-2.5 shadow-xs transition-colors sm:px-6 md:h-16 md:flex-row md:items-center ${
           darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
@@ -315,6 +317,7 @@ export default function SuperDashboard() {
             <ShieldCheck aria-hidden="true" className="size-3.5 text-cyan-400" />
             {superAdmin ? 'Super Admin' : 'Staff Dashboard'}
           </span>
+          <EventThemeMark />
         </div>
 
         <div role="group" aria-label="Dashboard actions" className="relative z-20 flex flex-wrap items-center justify-end gap-1 sm:gap-2.5">
@@ -362,9 +365,7 @@ export default function SuperDashboard() {
         </div>
       </header>
 
-      {!editorActive && <EventThemeBanner compact />}
-
-      <div className="flex flex-1 min-h-0">
+      <div data-event-admin-layout className="flex flex-1 min-h-0">
         <SuperAdminSidebar
           darkMode={darkMode}
           canUse={canUse}
@@ -393,7 +394,7 @@ export default function SuperDashboard() {
           } : undefined}
         />
 
-        <main data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
+        <main data-event-admin-main data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
           questionBankActive ? 'lg:[scrollbar-gutter:stable]' : ''
         }`}>
           <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `super-admin-panel-enter mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'} ${
