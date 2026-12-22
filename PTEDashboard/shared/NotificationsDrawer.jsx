@@ -52,7 +52,7 @@ export default function NotificationsDrawer({
         isOpen ? 'visible' : 'invisible motion-safe:transition-[visibility] motion-safe:duration-300'
       }`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={isOpen || undefined}
       aria-label="Notifications"
     >
       <div
@@ -209,7 +209,7 @@ export default function NotificationsDrawer({
       </aside>
 
       <ConfirmDeleteModal
-        open={Boolean(confirmTarget)}
+        open={isOpen && Boolean(confirmTarget)}
         title={confirmTarget?.mode === 'all' ? 'Delete All Notifications?' : 'Delete Notification?'}
         message={
           confirmTarget?.mode === 'all'
