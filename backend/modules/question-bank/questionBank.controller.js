@@ -3,7 +3,7 @@ import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
 import { saveMediaFileToSsdStorage } from '../media/voiceStorage.service.js';
 import { withQuestionMediaAssets } from '../media/media.model.js';
 import { questionUploadTarget } from '../media/mediaUploadTargets.js';
-import { invalidateMediaStorageIndex } from '../media/mediaStorageFolders.js';
+import { invalidateMediaStorageIndex, invalidateQuestionMediaFolders } from '../media/mediaStorageFolders.js';
 import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
 import {
   ensureQuestionBankTables,
@@ -235,6 +235,7 @@ const inheritCoreLinks = (draft) => asyncHandler(async (req, res) => {
   const codes = [...new Map(questionCodes.map((code) => [code.trim().toLowerCase(), code.trim()])).values()];
   await ensureQuestionBankTables();
   const { changes, ...result } = await inheritAcademicQuestionsInCore(codes, { draft });
+  if (result.linked) invalidateQuestionMediaFolders();
   await publishQuestionBankUpdates(changes);
   void refreshQuestionSearch(changes);
   return sendSuccess(res, result, 'Core question inheritance saved');
@@ -248,6 +249,7 @@ async function persistQuestion(res, track, question) {
   const { changes, ...saved } = await withQuestionMediaAssets({ ...question, track }, () => question.publishToBoth === true
     ? upsertQuestionInBothTracks(track, question)
     : upsertQuestionInTrack(track, question));
+  invalidateQuestionMediaFolders();
   await publishQuestionBankUpdates(changes);
   void refreshQuestionSearch(changes);
   return sendSuccess(res, saved, saved.isActive ? 'Question published' : 'Draft saved', 201);
@@ -488,6 +490,7 @@ export const removeTrackQuestion = asyncHandler(async (req, res) => {
     return sendError(res, 'Question not found.', 404);
   }
   const { kind, changes } = recycled;
+  invalidateQuestionMediaFolders();
   await publishQuestionBankUpdates(changes);
   void refreshQuestionSearch(changes);
   return sendSuccess(res, { deleted: true, kind, id, track }, 'Question moved to the Recycle Bin');
@@ -501,6 +504,7 @@ export const unlinkCoreTrackQuestion = asyncHandler(async (req, res) => {
   await ensureQuestionBankTables();
   const result = await unlinkCoreQuestion(questionCode.trim());
   if (!result) return sendError(res, 'This question has no active Core link to unlink.', 404);
+  invalidateQuestionMediaFolders();
   await publishQuestionBankUpdates(result.changes);
   void refreshQuestionSearch(result.changes);
   return sendSuccess(res, { unlinked: true }, 'Core link moved to the Recycle Bin');
@@ -535,6 +539,7 @@ const changeRecycledQuestion = (restore) => asyncHandler(async (req, res) => {
   await ensureQuestionBankTables();
   const result = await updateRecycledQuestion({ track, kind, entryId, restore });
   if (!result) return sendError(res, 'This entry is no longer in the Recycle Bin.', 404);
+  invalidateQuestionMediaFolders();
   await publishQuestionBankUpdates(result.changes);
   void refreshQuestionSearch(result.changes);
   return sendSuccess(res, { id: entryId }, restore ? 'Question restored' : 'Entry permanently removed');

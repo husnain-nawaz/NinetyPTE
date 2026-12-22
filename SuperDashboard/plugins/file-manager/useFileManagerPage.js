@@ -3,7 +3,7 @@ import { fetchFileManagerPage, fetchFileManagerUsageCounts } from './fileManager
 
 export const FILE_PAGE_SIZES = [12, 24, 48];
 
-export default function useFileManagerPage({ purpose, folder, uploadScope, canReadUsage, refreshVersion, enabled = true, recycled = false }) {
+export default function useFileManagerPage({ purpose, folder, uploadScope, canReadUsage, includeTrackUsage, refreshVersion, enabled = true, recycled = false }) {
   const [filters, setFilters] = useState({ query: '', sort: 'newest', usage: 'all' });
   const [navigation, setNavigation] = useState(null);
   const [pageSize, setPageSize] = useState(FILE_PAGE_SIZES[0]);
@@ -30,7 +30,7 @@ export default function useFileManagerPage({ purpose, folder, uploadScope, canRe
   useEffect(() => {
     if (!enabled || search !== settledSearch) return;
     const request = new AbortController();
-    fetchFileManagerPage({ purpose, folder, scope: uploadScope, recycled, page, pageSize, sort, search, usage, signal: request.signal }).then((data) => {
+    fetchFileManagerPage({ purpose, folder, scope: uploadScope, recycled, includeTrackUsage, page, pageSize, sort, search, usage, signal: request.signal }).then((data) => {
       if (request.signal.aborted) return;
       setResult({ key: pageKey, collectionKey, usageKey, data });
       if (data.usageCounts) setUsageResult({ key: usageKey, counts: data.usageCounts });
@@ -38,7 +38,7 @@ export default function useFileManagerPage({ purpose, folder, uploadScope, canRe
       if (!request.signal.aborted) setResult({ key: pageKey, error: error.message || (recycled ? 'Could not load the Recycle Bin.' : 'Could not load media files.') });
     });
     return () => request.abort();
-  }, [enabled, recycled, purpose, folder, uploadScope, page, pageSize, sort, search, settledSearch, usage, pageKey, usageKey, collectionKey]);
+  }, [enabled, recycled, purpose, folder, uploadScope, includeTrackUsage, page, pageSize, sort, search, settledSearch, usage, pageKey, usageKey, collectionKey]);
 
   const readyForUsage = enabled && canReadUsage && result?.usageKey === usageKey && usage === 'all';
   useEffect(() => {

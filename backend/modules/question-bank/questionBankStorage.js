@@ -18,7 +18,7 @@ export function questionInRecycleBin(track) {
 export function restrictQuestionTasksToTrack(query, track, options) {
   const unavailableTaskKeys = getUnavailableQuestionTaskKeys(track, options);
   if (!unavailableTaskKeys.length) return query;
-  return query.andWhere("CONCAT(q.skill, '/', q.task_slug) NOT IN (:...unavailableTaskKeys)", {
+  return query.andWhere("CONVERT(CONCAT(q.skill, '/', q.task_slug) USING utf8mb4) COLLATE utf8mb4_unicode_ci NOT IN (:...unavailableTaskKeys)", {
     unavailableTaskKeys,
   });
 }

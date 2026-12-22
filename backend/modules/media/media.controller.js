@@ -4,8 +4,9 @@ import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.
 import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
 import { listQuestionAttachments, listQuestionMediaReferences } from '../question-bank/questionBank.model.js';
 import { isGradingMediaKey } from './managedMediaReference.js';
-import { describeMediaStorageFolders, getMediaStorageIndex, invalidateMediaStorageIndex } from './mediaStorageFolders.js';
+import { describeMediaStorageFolders, getMediaFileUsage, getMediaStorageIndex, invalidateMediaStorageIndex } from './mediaStorageFolders.js';
 import { questionUploadTarget } from './mediaUploadTargets.js';
+import { describeQuestionFileUsage } from './questionMediaUsage.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
   ensureMediaLibrarySchema,
@@ -152,7 +153,7 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     ? await getMediaStorageIndex(ownerId, includeGradingMedia, storageFolders && req.query.refreshStorage === 'true')
     : null;
   if (storageFolders) return sendSuccess(res, describeMediaStorageFolders(index), 'Loaded media storage folders');
-  const assetIds = index?.folders.get(folder)?.assetIds;
+  const assetIds = index ? [...(index.folders.get(folder)?.assetIds ?? [])] : undefined;
   const questionReferences = !summaryOnly && (usage !== 'all' || countsOnly)
     ? await listQuestionMediaReferences(purpose === 'general' ? '' : purpose) : undefined;
   const result = await listLibraryMedia(ownerId, {
@@ -171,6 +172,11 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   if (countsOnly) return sendSuccess(res, result, 'Loaded question usage counts');
   if (summaryOnly) return sendSuccess(res, result, 'Loaded media library summary');
   if (includeStorage) result.items = await inspectManagedMediaStorage(result.items);
+  if (req.query.includeTrackUsage === 'true' && canBrowseLibrary && result.items.length) {
+    const usage = index?.usage ?? await getMediaFileUsage(ownerId, includeGradingMedia);
+    const module = /^\/media-storage\/question-media\/([^/]+\/[^/]+)(?:\/|$)/.exec(folder)?.[1];
+    result.items = result.items.map((item) => ({ ...item, trackUsage: describeQuestionFileUsage(usage.get(Number(item.id)), module) }));
+  }
   if (req.query.includeQuestionUsage === 'true' && canBrowseLibrary) {
     const usage = await listQuestionAttachments(result.items).catch(() => null);
     result.items = result.items.map((item) => ({

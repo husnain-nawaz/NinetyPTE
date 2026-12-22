@@ -30,7 +30,10 @@ export default function FileManagerBrowser({
   const [recycleNotice, setRecycleNotice] = useState(null);
   const folder = advanced && folderId !== '/' ? folderId : undefined;
   const purpose = collection.id === 'all' ? undefined : collection.id;
-  const filesPage = useFileManagerPage({ purpose, folder, uploadScope: scope, canReadUsage, refreshVersion, enabled: !recycled });
+  const filesPage = useFileManagerPage({
+    purpose, folder, uploadScope: scope, canReadUsage, includeTrackUsage: showSummary && canReadUsage,
+    refreshVersion, enabled: !recycled,
+  });
   const binPage = useFileManagerPage({ recycled: true, enabled: recycled, refreshVersion });
   const page = recycled ? binPage : filesPage;
   const { hasLoadedPage, revision } = filesPage;

@@ -29,6 +29,7 @@ function toFile(asset, id, name) {
     purpose: asset.purpose,
     mimeType: asset.mimeType,
     questionAttachments: Array.isArray(asset.questionAttachments) ? asset.questionAttachments : null,
+    trackUsage: asset.trackUsage,
     purging: Boolean(Number(asset.purging)),
   };
 }
@@ -92,6 +93,14 @@ function toUniqueFiles(assets) {
 export function questionUsageStatus(file) {
   if (!Array.isArray(file.questionAttachments)) return 'unknown';
   return file.questionAttachments.length ? 'attached' : 'unattached';
+}
+
+export function fileTrackLabel(usage) {
+  if (!usage?.tracks?.length) return '';
+  if (usage.relationship === 'linked') return 'Linked';
+  if (usage.relationship === 'shared') return 'Shared';
+  if (usage.tracks.length === 2) return 'Academic + Core';
+  return usage.tracks[0] === 'academic' ? 'Academic' : 'Core';
 }
 
 export function formatMediaSize(bytes) {

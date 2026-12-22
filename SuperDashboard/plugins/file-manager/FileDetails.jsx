@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileManagerDialog from './FileManagerDialog';
-import { downloadMedia, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
+import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
 import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
 
 const MEDIA_INFO = {
@@ -55,6 +55,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   const usage = questionUsageStatus(file);
   const attachmentCount = file.questionAttachments?.length || 0;
   const tracks = new Set(file.questionAttachments?.flatMap((question) => question.tracks.map(({ id }) => id)));
+  const trackLabel = fileTrackLabel(file.trackUsage);
   const selectButton = selection && (
     <button
       type="button"
@@ -94,6 +95,11 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
           <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
             {label} · {formatMediaSize(file.size)}
           </p>
+          {trackLabel && (
+            <p className="mt-1 text-xs font-semibold text-teal-700 dark:text-teal-300">
+              {trackLabel}{file.trackUsage.relationship && ' · PTE Academic + PTE Core'}
+            </p>
+          )}
         </div>
         {selectButton}
       </div>

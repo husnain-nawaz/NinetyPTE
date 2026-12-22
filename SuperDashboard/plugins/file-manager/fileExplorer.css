@@ -242,6 +242,34 @@
   overscroll-behavior: contain;
 }
 
+.media-track-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border: 1px solid var(--media-border);
+  border-radius: 5px;
+  background: var(--media-surface);
+  color: var(--media-accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.media-explorer .wx-cards .media-track-badge {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 5px;
+  inset-inline-end: 5px;
+}
+
+.media-explorer .wx-name-cell .media-track-badge {
+  margin-inline-start: 6px;
+}
+
 .media-explorer-bulk :is(.wx-cards .wx-item, .wx-list .wx-row[data-id]) {
   cursor: pointer;
 }

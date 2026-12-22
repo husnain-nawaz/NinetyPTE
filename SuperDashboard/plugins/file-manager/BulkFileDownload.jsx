@@ -3,27 +3,14 @@ import { createPortal } from 'react-dom';
 import { Archive, LoaderCircle } from 'lucide-react';
 import { MAX_BULK_DOWNLOAD_FILES, MIN_BULK_DOWNLOAD_FILES } from '../../../backend/shared/mediaDownload.js';
 import { downloadMediaArchive } from './fileManagerMedia';
+import { FILE_ITEM } from './useFileManagerItems';
 
 const ACTION = 'cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-teal-500 disabled:cursor-default disabled:opacity-50 dark:border-zinc-700';
-const FILE_ITEM = '.wx-cards .wx-item[data-id], .wx-list .wx-row[data-id]';
-
-function BulkFileCheckboxes({ filesRef, files, selected, pending, onToggle }) {
-  const [targets, setTargets] = useState([]);
+function BulkFileCheckboxes({ filesRef, files, targets, selected, pending, onToggle }) {
   const fileByItem = useMemo(() => new Map(files.map((file) => [`:${file.id}`, file])), [files]);
 
   useEffect(() => {
     const explorer = filesRef.current;
-
-    // The file manager owns its cards and virtualized rows. Attach controls to the items it renders.
-    function readTargets() {
-      const next = [...explorer.querySelectorAll(FILE_ITEM)].flatMap((item) => {
-        const itemId = item.dataset.id;
-        const target = item.matches('.wx-row') ? item.querySelector('.wx-name-cell') : item;
-        return target && fileByItem.has(itemId) ? [{ itemId, target }] : [];
-      });
-      setTargets((previous) => previous.length === next.length && previous.every(({ itemId, target }, index) =>
-        itemId === next[index].itemId && target === next[index].target) ? previous : next);
-    }
 
     function selectItem(event) {
       if (!(event.target instanceof Element) || event.defaultPrevented ||
@@ -33,12 +20,8 @@ function BulkFileCheckboxes({ filesRef, files, selected, pending, onToggle }) {
       if (file) onToggle(file.assetId);
     }
 
-    const observer = new MutationObserver(readTargets);
-    observer.observe(explorer, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-id'] });
     explorer.addEventListener('click', selectItem);
-    readTargets();
     return () => {
-      observer.disconnect();
       explorer.removeEventListener('click', selectItem);
     };
   }, [fileByItem, filesRef, onToggle]);
@@ -57,7 +40,7 @@ function BulkFileCheckboxes({ filesRef, files, selected, pending, onToggle }) {
   });
 }
 
-export default function BulkFileDownload({ files, loading, filesRef }) {
+export default function BulkFileDownload({ files, loading, filesRef, targets }) {
   const [selected, setSelected] = useState(() => new Set());
   const [feedback, setFeedback] = useState(null);
   const [pending, setPending] = useState(false);
@@ -126,7 +109,7 @@ export default function BulkFileDownload({ files, loading, filesRef }) {
         {feedback?.error ? <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{feedback.error}</p>
           : <p role="status" className="text-xs text-slate-600 dark:text-zinc-400">{feedback?.message || `Choose ${MIN_BULK_DOWNLOAD_FILES} to ${MAX_BULK_DOWNLOAD_FILES} files across pages.`}</p>}
       </div>
-      <BulkFileCheckboxes filesRef={filesRef} files={files} selected={selected} pending={pending} onToggle={toggle} />
+      <BulkFileCheckboxes filesRef={filesRef} files={files} targets={targets} selected={selected} pending={pending} onToggle={toggle} />
     </>
   );
 }

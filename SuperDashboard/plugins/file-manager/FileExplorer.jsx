@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Download, FolderOpen, Grid2X2, List, RefreshCw, Search, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Download, FolderOpen, Grid2X2, Link2, List, RefreshCw, Search, X } from 'lucide-react';
 import { Filemanager, Willow, WillowDark, getMenuOptions } from '@svar-ui/react-filemanager';
 import '@svar-ui/react-filemanager/all.css';
 import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -7,7 +8,8 @@ import { TablePagination } from '../../components/PaginatedTable';
 import BulkFileDownload from './BulkFileDownload';
 import FileDetails from './FileDetails';
 import FileExplorerSkeleton from './FileExplorerSkeleton';
-import { downloadMedia } from './fileManagerMedia';
+import { downloadMedia, fileTrackLabel } from './fileManagerMedia';
+import useFileManagerItems from './useFileManagerItems';
 import { FILE_PAGE_SIZES } from './useFileManagerPage';
 
 const VIEWS = [
@@ -58,6 +60,11 @@ export default function FileExplorer({
   const counts = page.counts ?? { [usageFilter]: total };
   const selected = selectedFile?.recycled === recycled && matching.find((file) => file.assetId === selectedFile?.id);
   const hasFiles = matching.length > 0;
+  const trackLabels = new Map(matching.flatMap((file) => {
+    const label = fileTrackLabel(file.trackUsage);
+    return label ? [[`:${file.id}`, { label, both: file.trackUsage.tracks.length === 2 }]] : [];
+  }));
+  const targets = useFileManagerItems(filesRef, Boolean(bulkMode || trackLabels.size));
 
   useLayoutEffect(() => {
     filesRef.current.scrollTop = 0;
@@ -188,7 +195,17 @@ export default function FileExplorer({
         </p>
       )}
 
-      {bulkMode && <BulkFileDownload files={matching} loading={loading} filesRef={filesRef} />}
+      {bulkMode && <BulkFileDownload files={matching} loading={loading} filesRef={filesRef} targets={targets} />}
+
+      {targets.map(({ itemId, target }) => {
+        const usage = trackLabels.get(itemId);
+        return usage && createPortal(
+          <span className="media-track-badge">
+            {usage.both && <Link2 aria-hidden="true" className="size-3 shrink-0" />}
+            {usage.label}
+          </span>, target, itemId,
+        );
+      })}
 
       <div className="flex min-h-0 flex-1 flex-col xl:grid xl:grid-cols-[minmax(0,1fr)_230px] xl:grid-rows-[minmax(0,1fr)]">
         <div
