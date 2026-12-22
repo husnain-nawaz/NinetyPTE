@@ -9,13 +9,13 @@ const fieldClass = 'mt-1 block min-w-0 w-full rounded-xl border border-slate-200
 
 export const scheduleTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-export default function ThemeScheduleEditor({ schedule, themes, onSubmit, onClose }) {
+export default function ThemeScheduleEditor({ schedule, preset, themes, onSubmit, onClose }) {
   const titleId = useId();
   const dialogRef = useRef(null);
   const [draft, setDraft] = useState(() => ({
     id: schedule?.id || crypto.randomUUID(),
-    name: schedule?.name || '',
-    themeId: schedule?.themeId || themes[0].id,
+    name: schedule?.name || preset?.name || '',
+    themeId: schedule?.themeId || preset?.id || themes[0].id,
     countries: schedule?.countries || [],
     startsAt: toDatetimeLocalValue(schedule?.startsAt),
     endsAt: toDatetimeLocalValue(schedule?.endsAt),

@@ -24,7 +24,9 @@ import {
 } from '../../../frontend/src/theme';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
+import { loadEventThemeDesign } from '../../../frontend/src/theme/eventThemeLoader';
 import useSuccessNotice from '../useSuccessNotice';
+import EventThemeGallery from './EventThemeGallery';
 import ThemeSchedulesPanel from './ThemeSchedulesPanel';
 import ThemeTemplateCard from './ThemeTemplateCard';
 
@@ -94,6 +96,7 @@ export default function ThemeManagerPanel({ darkMode }) {
     siteThemeConfig,
     activeTheme,
     previewTheme,
+    eventDesignStatus,
     themeLoading,
     themeSaving,
     setPreviewTheme,
@@ -108,6 +111,8 @@ export default function ThemeManagerPanel({ darkMode }) {
   const [draftDescription, setDraftDescription] = useState('Custom brand light & dark theme');
   const [draftTokens, setDraftTokens] = useState(() => ({ ...activeTheme.tokens }));
   const [pendingChange, setPendingChange] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const [scheduleEditor, setScheduleEditor] = useState(null);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -121,7 +126,7 @@ export default function ThemeManagerPanel({ darkMode }) {
     return () => builder.close();
   }, [builderOpen]);
 
-  const themeBusy = themeLoading || themeSaving;
+  const themeBusy = themeLoading || themeSaving || confirming;
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'
     : 'rounded-2xl border border-slate-200 bg-white p-5';
@@ -138,12 +143,15 @@ export default function ThemeManagerPanel({ darkMode }) {
 
   const confirmChange = async () => {
     if (!pendingChange || themeBusy) return;
+    setConfirming(true);
     clearAlerts();
     try {
       await pendingChange.run(siteThemeConfig);
       setPendingChange(null);
     } catch (error) {
       setErrorMessage(error.message || 'Failed to save website theme settings.');
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -153,7 +161,8 @@ export default function ThemeManagerPanel({ darkMode }) {
     itemLabel: theme.name,
     confirmLabel: 'Apply Theme',
     run: async (config) => {
-      const activeTokens = { ...DEFAULT_THEME_TOKENS, ...theme.tokens };
+      const tokens = theme.isEventPreset ? (await loadEventThemeDesign(theme.id)).tokens : theme.tokens;
+      const activeTokens = { ...DEFAULT_THEME_TOKENS, ...tokens };
       await saveWebsiteTheme({ ...config, activeThemeId: theme.id, activeTokens });
       setDraftTokens(activeTokens);
       setStatusMessage(`Applied "${theme.name}" across the website.`);
@@ -370,7 +379,11 @@ export default function ThemeManagerPanel({ darkMode }) {
     >
       {!errorMessage && !previewTheme && <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
       <span className="min-w-0 break-words">
-        {errorMessage || (previewTheme ? `Previewing "${previewTheme.name}" on this page.` : statusMessage)}
+        {errorMessage || (previewTheme && eventDesignStatus === 'error'
+          ? `Could not load "${previewTheme.name}". Stop the preview and try again.`
+          : previewTheme && eventDesignStatus === 'loading'
+            ? `Loading "${previewTheme.name}" preview…`
+            : previewTheme ? `Previewing "${previewTheme.name}" on this page.` : statusMessage)}
       </span>
     </p>
   );
@@ -474,6 +487,18 @@ export default function ThemeManagerPanel({ darkMode }) {
         </div>
       </div>
 
+      <EventThemeGallery
+        activeId={activeTheme.id}
+        previewId={previewTheme?.id}
+        busy={themeBusy}
+        onPreview={(preset) => {
+          clearAlerts();
+          setPreviewTheme(previewTheme?.id === preset.id ? null : preset);
+        }}
+        onApply={handleApplyTheme}
+        onSchedule={(preset) => setScheduleEditor({ preset })}
+      />
+
       {/* Default + 3 Pre-Built Template Themes */}
       <div className={cardClass}>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
@@ -549,7 +574,7 @@ export default function ThemeManagerPanel({ darkMode }) {
         </div>
       )}
 
-      <ThemeSchedulesPanel onRequestChange={requestChange} onStatus={setStatusMessage} />
+      <ThemeSchedulesPanel editor={scheduleEditor} onEditorChange={setScheduleEditor} onRequestChange={requestChange} onStatus={setStatusMessage} />
 
       {builderOpen && (
         <dialog
@@ -823,7 +848,7 @@ export default function ThemeManagerPanel({ darkMode }) {
         primary={!pendingChange?.destructive}
         busyLabel="Saving..."
         darkMode={darkMode}
-        busy={themeSaving}
+        busy={confirming || themeSaving}
         onCancel={() => setPendingChange(null)}
         onConfirm={confirmChange}
       />

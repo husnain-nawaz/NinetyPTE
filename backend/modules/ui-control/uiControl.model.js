@@ -3,6 +3,7 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { createDefaultSiteThemeConfig, DEFAULT_THEME, PREBUILT_THEME_TEMPLATES, resolveLegacySiteThemeDefault, upgradeRoyalSapphirePalette } from '../../shared/siteThemeDefaults.js';
+import { EVENT_THEME_PRESETS } from '../../shared/eventThemePresets.js';
 import { validateThemeSchedules } from '../../shared/themeSchedules.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
@@ -187,7 +188,9 @@ export async function saveSiteThemeControl({ config, eventSchedules, expectedRev
       throw Object.assign(new Error('Theme settings changed in another session. Review the latest settings before trying again.'), { statusCode: 409 });
     }
 
-    const themeIds = new Set([DEFAULT_THEME.id, ...PREBUILT_THEME_TEMPLATES.map(({ id }) => id), ...config.customThemes.map(({ id }) => id)]);
+    const themeIds = new Set(
+      [DEFAULT_THEME, ...PREBUILT_THEME_TEMPLATES, ...EVENT_THEME_PRESETS, ...config.customThemes].map(({ id }) => id)
+    );
     const next = {
       ...config,
       revision: revision + 1,

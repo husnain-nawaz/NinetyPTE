@@ -1,0 +1,162 @@
+html[data-event-theme] {
+  --event-canvas: var(--theme-light-bg);
+  --event-surface: var(--theme-light-surface);
+  --event-tint: color-mix(in srgb, var(--theme-primary) 11%, var(--event-surface));
+  --event-border: color-mix(in srgb, var(--theme-primary) 20%, var(--event-surface));
+  --event-thread: color-mix(in srgb, var(--event-ink) 10%, transparent);
+  --event-shadow: color-mix(in srgb, var(--event-ink) 11%, transparent);
+}
+
+html[data-event-theme].dark {
+  --event-canvas: var(--theme-dark-canvas);
+  --event-surface: var(--theme-dark-surface);
+  --event-tint: color-mix(in srgb, var(--theme-dark-accent) 9%, var(--event-surface));
+  --event-border: color-mix(in srgb, var(--theme-dark-accent) 20%, var(--theme-dark-border));
+  --event-thread: color-mix(in srgb, var(--theme-dark-accent) 12%, transparent);
+  --event-shadow: #0005;
+}
+
+html[data-event-theme] :is([data-event-public], [data-event-student], [data-event-admin], [data-event-admin] > div > main) {
+  background-color: var(--event-canvas);
+  background-image: radial-gradient(ellipse at top right, var(--event-tint), transparent 68%);
+  background-repeat: no-repeat;
+  background-size: 100% 33rem;
+}
+
+html[data-event-theme] [data-event-header] {
+  border-bottom: 1px solid var(--event-border);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--event-detail) 58%, transparent);
+}
+
+html[data-event-theme] :is([data-event-footer], [data-event-admin] > div > aside) {
+  border-color: var(--event-border);
+  background-color: var(--event-surface);
+  background-image: linear-gradient(165deg, var(--event-tint), transparent 22rem);
+}
+
+html[data-event-theme] [data-event-footer] {
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--event-detail) 56%, transparent);
+}
+
+html[data-event-theme] [data-event-hero-backdrop] {
+  --event-thread: color-mix(in srgb, var(--event-detail) 17%, transparent);
+  background:
+    var(--event-pattern),
+    radial-gradient(ellipse at 95% 15%, var(--theme-navbar-to), transparent 68%),
+    linear-gradient(135deg, var(--event-ink) 24%, var(--theme-navbar-via));
+}
+
+html[data-event-theme] [data-event-hero] h1 {
+  font-family: var(--event-title-font);
+}
+
+html[data-event-theme] [data-event-hero] h1 span {
+  text-decoration-color: var(--event-detail);
+}
+
+html[data-event-theme] [data-event-hero-glow] {
+  background-color: color-mix(in srgb, var(--event-detail) 14%, transparent);
+}
+
+html[data-event-theme] [data-event-hero-action] {
+  color: var(--event-ink);
+  background-color: var(--event-detail);
+  border-radius: calc(var(--event-radius) * 0.65);
+  box-shadow: 0 8px 25px -10px var(--event-ink);
+}
+
+html[data-event-theme] [data-event-hero-action]:hover {
+  background-color: color-mix(in srgb, var(--event-detail) 82%, white);
+}
+
+html[data-event-theme] :is([data-event-public], [data-event-admin] > div > main, [data-event-student]) :is(
+  article.rounded-2xl.border, article.rounded-3xl.border, section.rounded-2xl.border,
+  section.rounded-3xl.border, div.rounded-2xl.border.bg-white, div.rounded-3xl.border.bg-white
+) {
+  border-color: var(--event-border);
+  border-radius: var(--event-radius);
+  box-shadow: 0 8px 26px -18px var(--event-shadow);
+}
+
+html[data-event-theme] [data-event-public] :is(h1, h2):not(.sr-only) {
+  text-wrap: balance;
+}
+
+html[data-event-theme].dark :is(
+  .text-theme-primary, .text-theme-secondary, .text-cyan-600, .text-cyan-700,
+  .text-teal-600, .text-teal-700, .text-sky-600, .text-sky-700
+):not([class*="dark:text-"], [class*="text-transparent"]) {
+  color: var(--theme-primary-ink);
+}
+
+html[data-event-theme] .event-theme-banner {
+  flex-shrink: 0;
+  padding: clamp(0.65rem, 2vw, 1.2rem) clamp(0.75rem, 4vw, 3.25rem);
+  background: var(--event-pattern), linear-gradient(130deg, var(--event-surface), var(--event-tint));
+  border-bottom: 1px solid var(--event-border);
+}
+
+html[data-event-theme] .event-theme-banner__frame {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.6rem, 2vw, 1.4rem);
+  max-width: 92rem;
+  min-height: clamp(5.3rem, 12vw, 10.4rem);
+  margin-inline: auto;
+  padding: clamp(0.8rem, 3.2vw, 2rem);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--event-detail) 68%, var(--event-ink));
+  border-radius: var(--event-radius);
+  background:
+    linear-gradient(90deg, var(--event-ink) 0%, color-mix(in srgb, var(--event-ink) 87%, transparent) 23%, transparent 80%),
+    var(--event-artwork) right var(--event-artwork-position) / cover no-repeat,
+    var(--event-ink);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--event-detail) 16%, transparent), 0 10px 25px -18px var(--event-ink);
+  color: #fff;
+}
+
+.event-theme-banner__title {
+  max-width: 18ch;
+  font: 750 clamp(1.55rem, 4.7vw, 3.8rem) / 1.05 var(--event-title-font);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  text-shadow: 0 2px 12px #0008;
+}
+
+.event-theme-banner__frame::before {
+  flex: 0 0 auto;
+  width: clamp(0.55rem, 1.2vw, 1rem);
+  aspect-ratio: 1;
+  border: 1px solid var(--event-detail);
+  background: color-mix(in srgb, var(--event-detail) 30%, transparent);
+  transform: rotate(45deg);
+  content: '';
+}
+
+html[data-event-theme] .event-theme-banner--compact {
+  padding-block: 0.5rem;
+}
+
+html[data-event-theme] .event-theme-banner.event-theme-banner--compact .event-theme-banner__frame {
+  min-height: 2.65rem;
+  padding: 0.5rem 1rem;
+}
+
+.event-theme-banner--compact .event-theme-banner__frame::before {
+  width: 0.42rem;
+}
+
+.event-theme-banner--compact .event-theme-banner__title {
+  max-width: none;
+  font-size: clamp(1rem, 2.5vw, 1.4rem);
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 40rem) {
+  html[data-event-theme] .event-theme-banner__frame {
+    background:
+      linear-gradient(90deg, var(--event-ink), color-mix(in srgb, var(--event-ink) 72%, transparent) 48%, transparent 115%),
+      var(--event-artwork) right var(--event-artwork-position) / cover no-repeat,
+      var(--event-ink);
+  }
+}

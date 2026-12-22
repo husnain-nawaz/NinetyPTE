@@ -1,6 +1,7 @@
 import { createDefaultSiteThemeConfig, DEFAULT_THEME, OCEAN_CYAN_THEME, PREBUILT_THEME_TEMPLATES } from '../../../backend/shared/siteThemeDefaults.js';
+import { EVENT_THEME_PRESETS } from '../../../backend/shared/eventThemePresets.js';
 
-export { createDefaultSiteThemeConfig, DEFAULT_THEME, OCEAN_CYAN_THEME, PREBUILT_THEME_TEMPLATES };
+export { createDefaultSiteThemeConfig, DEFAULT_THEME, EVENT_THEME_PRESETS, OCEAN_CYAN_THEME, PREBUILT_THEME_TEMPLATES };
 export const DEFAULT_THEME_TOKENS = DEFAULT_THEME.tokens;
 
 export function getRoyalSapphireDarkBrand(themeId, tokens) {
@@ -38,7 +39,9 @@ export function sanitizeThemeTokens(rawTokens = {}, fallback = DEFAULT_THEME_TOK
 
 export function getBuiltinThemeById(themeId) {
   if (themeId === DEFAULT_THEME.id) return DEFAULT_THEME;
-  return PREBUILT_THEME_TEMPLATES.find((item) => item.id === themeId) || null;
+  return PREBUILT_THEME_TEMPLATES.find((item) => item.id === themeId)
+    || EVENT_THEME_PRESETS.find((item) => item.id === themeId)
+    || null;
 }
 
 export function normalizeSiteThemeConfig(raw = {}) {
@@ -94,6 +97,7 @@ export function resolveActiveThemeObject(config) {
     description: builtin?.description || customMatch?.description || 'Custom Super Admin theme',
     isDefault: normalized.activeThemeId === DEFAULT_THEME.id,
     isTemplate: Boolean(builtin?.isTemplate),
+    isEventPreset: Boolean(builtin?.isEventPreset),
     isCustom: Boolean(customMatch) || (!builtin),
     tokens: normalized.activeTokens,
   };

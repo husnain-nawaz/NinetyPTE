@@ -28,6 +28,7 @@ import LogoutConfirmModal from './profile/LogoutConfirmModal';
 import NotificationsDrawer from './NotificationsDrawer';
 import { INITIAL_NOTIFICATIONS } from './notificationsData';
 import { usePortal } from './portalContext';
+import EventThemeBanner from '../../frontend/src/theme/EventThemeBanner';
 
 const EXAM_TRACK_OPTIONS = [
   { id: 'academic', label: 'PTE A / UKVI' },
@@ -164,6 +165,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
 
         {/* Main Portal Header */}
         <header
+          data-event-header
           className={`relative border-b px-4 sm:px-6 lg:px-8 transition-colors ${
             darkMode
               ? 'bg-[#0d0f12] border-zinc-800 text-zinc-200'
@@ -614,6 +616,8 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
           </div>
         )}
       </div>
+
+      <EventThemeBanner compact />
 
       <NotificationsDrawer
         isOpen={notifOpen}

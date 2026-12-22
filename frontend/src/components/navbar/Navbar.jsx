@@ -40,7 +40,7 @@ export default function Navbar() {
   // =========================================================================
   if (isBusiness) {
     return (
-      <nav className="relative z-50 bg-white text-slate-800 px-4 sm:px-8 py-3.5 border-b border-slate-100 shadow-xs">
+      <nav data-event-header className="relative z-50 bg-white text-slate-800 px-4 sm:px-8 py-3.5 border-b border-slate-100 shadow-xs">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           
           {/* Left Side: Brand Logo + Business Nav Links */}
@@ -202,7 +202,7 @@ export default function Navbar() {
   // Right: Headset in White Circle | White 文A | Log in > | Start Free Trial >
   // =========================================================================
   return (
-    <nav className="relative z-50 bg-gradient-to-r from-[#1e40af] via-[#0284c7] to-[#06b6d4] text-white px-4 sm:px-8 py-3.5 shadow-sm">
+    <nav data-event-header className="relative z-50 bg-gradient-to-r from-[#1e40af] via-[#0284c7] to-[#06b6d4] text-white px-4 sm:px-8 py-3.5 shadow-sm">
       <div className="max-w-7xl mx-auto flex items-center justify-between">
         
         {/* Left Side: Brand Logo + Nav Links */}

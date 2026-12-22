@@ -6,7 +6,7 @@ import {
 
 export default function Footer() {
   return (
-    <footer className="bg-white border-t border-slate-200 text-slate-600 text-xs pt-16 pb-12 font-sans">
+    <footer data-event-footer className="bg-white border-t border-slate-200 text-slate-600 text-xs pt-16 pb-12 font-sans">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 space-y-12">
         
         {/* ===================================================================== */}

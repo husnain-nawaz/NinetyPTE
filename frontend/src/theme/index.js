@@ -12,6 +12,7 @@ export {
   createDefaultSiteThemeConfig,
   DEFAULT_THEME,
   DEFAULT_THEME_TOKENS,
+  EVENT_THEME_PRESETS,
   getBuiltinThemeById,
   normalizeHexColor,
   normalizeSiteThemeConfig,

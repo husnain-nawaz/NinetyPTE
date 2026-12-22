@@ -3,6 +3,7 @@ import { resolveLegacySiteThemeDefault } from '../../../backend/shared/siteTheme
 import { getActiveThemeSchedule } from '../../../backend/shared/themeSchedules.js';
 import { usePromotions } from '../promotions/promoContext';
 import { fetchSiteTheme, saveSiteTheme } from './themeApi';
+import { loadEventThemeDesign } from './eventThemeLoader';
 import { ThemeContext } from './themeContext';
 import {
   applyThemeToDocument,
@@ -30,6 +31,7 @@ export default function ThemeProvider({ children }) {
   const { regionalThemeCountry } = usePromotions();
   const [siteThemeConfig, setSiteThemeConfig] = useState(readInitialConfig);
   const [previewTheme, setPreviewTheme] = useState(null);
+  const [eventDesignState, setEventDesignState] = useState(null);
   const [themeLoading, setThemeLoading] = useState(true);
   const [themeSaving, setThemeSaving] = useState(false);
   const [scheduleTime, setScheduleTime] = useState(Date.now);
@@ -46,7 +48,30 @@ export default function ThemeProvider({ children }) {
   const scheduledTheme = activeSchedule && (
     getBuiltinThemeById(activeSchedule.themeId) || customThemes.find((theme) => theme.id === activeSchedule.themeId)
   );
-  const effectiveTheme = previewTheme || scheduledTheme || activeTheme;
+  const selectedTheme = previewTheme || scheduledTheme || activeTheme;
+  const eventId = selectedTheme.isEventPreset ? selectedTheme.id : null;
+  const selectedEventDesign = eventId && eventDesignState?.id === eventId ? eventDesignState : null;
+  const eventDesignStatus = eventId ? selectedEventDesign?.status || 'loading' : null;
+  const effectiveTheme = useMemo(() => {
+    if (!eventId) return selectedTheme;
+    const design = selectedEventDesign?.design;
+    if (!design) return selectedTheme.tokens ? selectedTheme : activeTheme;
+    return { ...selectedTheme, tokens: selectedTheme.tokens || design.tokens, eventDesign: design };
+  }, [activeTheme, eventId, selectedEventDesign, selectedTheme]);
+
+  useEffect(() => {
+    if (!eventId) return;
+    let current = true;
+    loadEventThemeDesign(eventId).then(
+      (design) => {
+        if (current) setEventDesignState({ id: eventId, status: 'ready', design });
+      },
+      () => {
+        if (current) setEventDesignState({ id: eventId, status: 'error' });
+      }
+    );
+    return () => { current = false; };
+  }, [eventId]);
 
   useLayoutEffect(() => {
     applyThemeToDocument(effectiveTheme);
@@ -151,6 +176,7 @@ export default function ThemeProvider({ children }) {
       activeTheme,
       effectiveTheme,
       previewTheme,
+      eventDesignStatus,
       themeLoading,
       themeSaving,
       scheduleTime,
@@ -163,6 +189,7 @@ export default function ThemeProvider({ children }) {
       activeTheme,
       effectiveTheme,
       previewTheme,
+      eventDesignStatus,
       themeLoading,
       themeSaving,
       scheduleTime,

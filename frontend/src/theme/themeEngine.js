@@ -4,7 +4,8 @@ export const SITE_THEME_CACHE_KEY = 'ninetypte_site_theme_v1';
 
 const TAILWIND_SCALE_KEYS = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
 const appearanceFrames = new WeakMap();
-const royalSapphireThemes = new WeakMap();
+const darkBrandThemes = new WeakMap();
+const eventStyles = new WeakMap();
 
 function hexToRgb(hex) {
   const clean = normalizeHexColor(hex, '#00c2cb').slice(1);
@@ -73,12 +74,25 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
   if (!root) return;
   const themeId = themeLike?.id || DEFAULT_THEME.id;
   const baseTokens = { ...DEFAULT_THEME_TOKENS, ...(themeLike?.tokens || {}) };
-  const darkBrand = getRoyalSapphireDarkBrand(themeId, baseTokens);
+  const royalDarkBrand = getRoyalSapphireDarkBrand(themeId, baseTokens);
+  const eventDesign = themeLike?.eventDesign;
+  const darkBrand = royalDarkBrand || eventDesign?.darkBrand;
   const useDarkBrand = Boolean(darkBrand && root.classList.contains('dark'));
   const tokens = useDarkBrand ? { ...baseTokens, ...darkBrand } : baseTokens;
 
-  if (darkBrand) royalSapphireThemes.set(root, themeLike || DEFAULT_THEME);
-  else royalSapphireThemes.delete(root);
+  if (darkBrand) darkBrandThemes.set(root, themeLike || DEFAULT_THEME);
+  else darkBrandThemes.delete(root);
+
+  const previousEventStyles = eventStyles.get(root);
+  if (previousEventStyles !== eventDesign?.styles) {
+    for (const name of Object.keys(previousEventStyles || {})) root.style.removeProperty(name);
+    if (eventDesign) {
+      for (const [name, value] of Object.entries(eventDesign.styles)) root.style.setProperty(name, value);
+      eventStyles.set(root, eventDesign.styles);
+    } else {
+      eventStyles.delete(root);
+    }
+  }
 
   const primaryRgb = hexToRgb(tokens.primary);
   const secondaryRgb = hexToRgb(tokens.secondary);
@@ -111,7 +125,9 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
   const isCustomDark = themeId !== OCEAN_CYAN_THEME.id || tokensDifferFromOceanCyan(tokens, darkKeys);
 
   root.dataset.themeId = themeId;
-  root.toggleAttribute('data-royal-sapphire-dark', useDarkBrand);
+  root.toggleAttribute('data-royal-sapphire-dark', Boolean(royalDarkBrand && useDarkBrand));
+  if (eventDesign) root.dataset.eventTheme = themeId;
+  else delete root.dataset.eventTheme;
   if (isCustomBrand) {
     root.dataset.customTheme = 'true';
   } else {
@@ -203,8 +219,8 @@ export function applyAppearanceToDocument(isDark, targetDocument = globalThis.do
   }
   root.classList.toggle('dark', nextDark);
   root.style.colorScheme = isDark ? 'dark' : 'light';
-  const royalTheme = royalSapphireThemes.get(root);
-  if (changed && royalTheme) applyThemeToDocument(royalTheme, targetDocument);
+  const darkBrandTheme = darkBrandThemes.get(root);
+  if (changed && darkBrandTheme) applyThemeToDocument(darkBrandTheme, targetDocument);
 }
 
 export function readCachedSiteTheme() {

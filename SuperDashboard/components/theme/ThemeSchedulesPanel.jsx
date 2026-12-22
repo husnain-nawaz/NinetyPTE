@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarClock, Pause, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { findThemeScheduleConflict, getThemeScheduleConflictMessage, getThemeScheduleStatus, validateThemeSchedules } from '../../../backend/shared/themeSchedules.js';
-import { DEFAULT_THEME, PREBUILT_THEME_TEMPLATES, useTheme } from '../../../frontend/src/theme';
+import { DEFAULT_THEME, EVENT_THEME_PRESETS, PREBUILT_THEME_TEMPLATES, useTheme } from '../../../frontend/src/theme';
 import { notify } from '../../../frontend/src/notifications';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
 import ThemeScheduleEditor, { scheduleTimeZone } from './ThemeScheduleEditor';
@@ -16,13 +16,12 @@ const statusStyles = {
 const cellClass = 'px-4 py-3.5';
 const actionClass = 'inline-grid size-8 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:cursor-default disabled:opacity-50';
 
-export default function ThemeSchedulesPanel({ onRequestChange, onStatus }) {
+export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestChange, onStatus }) {
   const { siteThemeConfig, scheduleTime, themeLoading, themeSaving, saveWebsiteTheme } = useTheme();
   const { eventSchedules, customThemes } = siteThemeConfig;
-  const themes = [DEFAULT_THEME, ...PREBUILT_THEME_TEMPLATES, ...customThemes];
+  const themes = [DEFAULT_THEME, ...PREBUILT_THEME_TEMPLATES, ...EVENT_THEME_PRESETS, ...customThemes];
   const themeById = new Map(themes.map((theme) => [theme.id, theme]));
   const busy = themeLoading || themeSaving;
-  const [editor, setEditor] = useState(null);
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
   const rows = eventSchedules
@@ -94,7 +93,7 @@ export default function ThemeSchedulesPanel({ onRequestChange, onStatus }) {
           </h2>
           <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">Show a theme in selected countries for a set time. Dates are shown in {scheduleTimeZone}.</p>
         </div>
-        <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => setEditor({ schedule: null })} className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-2 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50">
+        <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => onEditorChange({ schedule: null })} className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-2 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50">
           <Plus aria-hidden="true" className="size-4" /> Schedule Theme
         </button>
       </header>
@@ -125,7 +124,7 @@ export default function ThemeSchedulesPanel({ onRequestChange, onStatus }) {
                   <th scope="row" className={`${cellClass} max-w-44 wrap-break-word font-extrabold text-slate-900 dark:text-zinc-100`}>{row.name}</th>
                   <td className={cellClass}>
                     <span className="flex items-center gap-2 font-semibold">
-                      {row.theme && <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: row.theme.tokens.primary }} aria-hidden="true" />}
+                      {row.theme && <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: row.theme.tokens?.primary || row.theme.swatches?.[1] }} aria-hidden="true" />}
                       {row.theme?.name || 'Theme unavailable'}
                     </span>
                   </td>
@@ -142,7 +141,7 @@ export default function ThemeSchedulesPanel({ onRequestChange, onStatus }) {
                   <td className={cellClass}><span className={`rounded-full px-2.5 py-1 font-bold ${statusStyles[row.status]}`}>{row.status}</span></td>
                   <td className={cellClass}>
                     <div className="flex justify-end gap-1">
-                      <button type="button" className={actionClass} disabled={busy} aria-haspopup="dialog" aria-label={`Edit ${row.name}`} title="Edit schedule" onClick={() => setEditor({ schedule })}><Pencil aria-hidden="true" className="size-4" /></button>
+                      <button type="button" className={actionClass} disabled={busy} aria-haspopup="dialog" aria-label={`Edit ${row.name}`} title="Edit schedule" onClick={() => onEditorChange({ schedule })}><Pencil aria-hidden="true" className="size-4" /></button>
                       <button type="button" className={actionClass} disabled={busy} aria-haspopup="dialog" aria-label={`${row.enabled ? 'Pause' : 'Enable'} ${row.name}`} title={row.enabled ? 'Pause schedule' : 'Enable schedule'} onClick={() => requestSaveSchedule({ ...schedule, enabled: !schedule.enabled }, schedule, { toggle: true })}>
                         {row.enabled ? <Pause aria-hidden="true" className="size-4" /> : <Play aria-hidden="true" className="size-4" />}
                       </button>
@@ -162,7 +161,7 @@ export default function ThemeSchedulesPanel({ onRequestChange, onStatus }) {
         </p>
       )}
 
-      {editor && <ThemeScheduleEditor schedule={editor.schedule} themes={themes} onSubmit={submitSchedule} onClose={() => setEditor(null)} />}
+      {editor && <ThemeScheduleEditor schedule={editor.schedule} preset={editor.preset} themes={themes} onSubmit={submitSchedule} onClose={() => onEditorChange(null)} />}
     </section>
   );
 }

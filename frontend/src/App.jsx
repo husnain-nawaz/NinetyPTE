@@ -6,6 +6,7 @@ import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
 import ScrollRestoration from './components/common/ScrollRestoration';
 import Navbar from './components/navbar/Navbar';
 import Footer from './components/landing/Footer';
+import EventThemeBanner from './theme/EventThemeBanner';
 import FloatingWidgets from './components/landing/FloatingWidgets';
 import LandingPage from './pages/LandingPage';
 import PricingPage from './pages/PricingPage';
@@ -165,11 +166,16 @@ function AppContent() {
   const hideChrome = basePagePreview || isAuthPage || isLegalPage || location.pathname === ACCOUNT_RESTRICTED_PATH || (isDashboard && !landingPagePath);
 
   return (
-    <div className={`${basePagePreview ? '' : 'min-h-screen '}bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between`}>
+    <div
+      data-event-public={hideChrome ? undefined : ''}
+      data-event-student={hideChrome && isDashboard && !/^\/super(?:-dashboard|admin)/.test(location.pathname) ? '' : undefined}
+      className={`${basePagePreview ? '' : 'min-h-screen '}bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between`}
+    >
       <ScrollRestoration />
       
       {/* Top Navbar (hidden on dedicated auth and minimal legal pages) */}
       {!hideChrome && <Navbar />}
+      {!hideChrome && <EventThemeBanner />}
 
       {!hideChrome && !auditPreview && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-8 pt-4 empty:hidden">
