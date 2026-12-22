@@ -30,6 +30,7 @@
     "axios": "^1.21.1",
     "chart.js": "^4.6.3",
     "clsx": "^2.1.1",
+    "countries-and-timezones": "^3.13.0",
     "lucide-react": "^1.77.0",
     "ninetypte": "file:..",
     "pitchy": "^4.1.0",

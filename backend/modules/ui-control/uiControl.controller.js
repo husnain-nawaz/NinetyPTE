@@ -6,6 +6,7 @@ import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
   findUiControlByKey,
   listUiControls,
+  saveSiteThemeControl,
   upsertUiControl,
 } from './uiControl.model.js';
 
@@ -187,14 +188,17 @@ function sanitizePromotionsPayload(config = {}) {
  * PUT /api/ui-control/:controlKey — creates or updates a real-time UI control row.
  */
 export const saveUiControlByKey = asyncHandler(async (req, res) => {
+  const controlKey = req.params.controlKey.toLowerCase();
+  if (!/^[a-z0-9_-]+$/.test(controlKey)) return sendError(res, 'Invalid UI control key.', 400);
   const { featureGroup, label, isEnabled, config } = req.body || {};
   const rawConfig = config && typeof config === 'object' ? config : {};
-  const sanitizedConfig = req.params.controlKey === 'site_theme'
+  const isTheme = controlKey === 'site_theme';
+  const sanitizedConfig = isTheme
     ? sanitizeSiteThemePayload(rawConfig)
-    : req.params.controlKey === 'site_promotions'
+    : controlKey === 'site_promotions'
       ? sanitizePromotionsPayload(rawConfig)
       : rawConfig;
-  if (req.params.controlKey === 'site_promotions') {
+  if (controlKey === 'site_promotions') {
     const announcements = sanitizedConfig.promotions.filter((promo) => promo.placement === 'top-bar');
     if (announcements.some((promo) => !promo.description)) {
       return sendError(res, 'Enter a message for each announcement bar.', 400);
@@ -214,24 +218,27 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
     }
   }
   const resolvedGroup = featureGroup || (
-    req.params.controlKey === 'site_theme'
+    isTheme
       ? 'theme'
-      : req.params.controlKey === 'site_promotions'
+      : controlKey === 'site_promotions'
         ? 'promotions'
         : 'general'
   );
-  const updated = await upsertUiControl({
-    controlKey: req.params.controlKey,
+  const control = {
+    controlKey,
     featureGroup: resolvedGroup,
-    label: label || req.params.controlKey,
+    label: label || controlKey,
     isEnabled: isEnabled !== undefined ? Boolean(isEnabled) : true,
     config: sanitizedConfig,
-  });
+  };
+  const updated = isTheme
+    ? await saveSiteThemeControl({ ...control, eventSchedules: rawConfig.eventSchedules, expectedRevision: rawConfig.revision ?? 0 })
+    : await upsertUiControl(control);
   writeAdminAuditLog({
     adminUserId: req.user?.id || null,
     action: 'upsert_ui_control',
     targetType: 'ui_controls',
-    targetKey: req.params.controlKey,
+    targetKey: controlKey,
     details: { featureGroup: featureGroup || 'general', isEnabled: updated?.isEnabled },
     ipAddress: req.ip,
   }).catch(() => {});

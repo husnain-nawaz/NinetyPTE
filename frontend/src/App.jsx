@@ -1085,15 +1085,15 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <ThemeProvider>
-        <NotificationProvider>
-          <PromotionsProvider>
+      <PromotionsProvider>
+        <ThemeProvider>
+          <NotificationProvider>
             <PortalProvider>
               <AppContent />
             </PortalProvider>
-          </PromotionsProvider>
-        </NotificationProvider>
-      </ThemeProvider>
+          </NotificationProvider>
+        </ThemeProvider>
+      </PromotionsProvider>
     </BrowserRouter>
   );
 }

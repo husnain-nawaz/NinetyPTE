@@ -46,7 +46,7 @@ export async function saveSiteTheme(siteThemeConfig) {
 
   const payload = await res.json().catch(() => null);
   if (!res.ok || payload?.success === false) {
-    throw new Error(payload?.message || `Failed to save website theme (${res.status})`);
+    throw Object.assign(new Error(payload?.message || `Failed to save website theme (${res.status})`), { status: res.status });
   }
 
   return normalizeSiteThemeConfig(payload?.data?.config || normalized);

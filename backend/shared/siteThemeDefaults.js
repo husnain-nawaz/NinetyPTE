@@ -24,6 +24,89 @@ export const DEFAULT_THEME = {
   },
 };
 
+const oceanCyanTokens = {
+  primary: '#00c2cb',
+  primaryHover: '#00a8b5',
+  secondary: '#0b4a7b',
+  accentSoft: '#e6f9f8',
+  navbarFrom: '#1e40af',
+  navbarVia: '#0284c7',
+  navbarTo: '#06b6d4',
+  lightBg: '#f8fafc',
+  lightSurface: '#ffffff',
+  darkCanvas: '#090b0f',
+  darkSurface: '#14171c',
+  darkElevated: '#181c23',
+  darkBorder: '#252b37',
+  darkText: '#f1f5f9',
+  darkMutedText: '#94a3b8',
+  darkAccent: '#38bdf8',
+};
+
+export const OCEAN_CYAN_THEME = {
+  id: 'ocean-cyan',
+  name: 'Ocean Cyan',
+  description: 'Signature NinetyPTE aqua cyan with deep navy contrast and charcoal dark mode.',
+  isTemplate: true,
+  tokens: oceanCyanTokens,
+};
+
+/**
+ * 3 pre-built theme templates available directly inside Super Admin.
+ * Each template coordinates both Light Mode and Dark Mode across the entire website.
+ */
+export const PREBUILT_THEME_TEMPLATES = [
+  OCEAN_CYAN_THEME,
+  {
+    id: 'emerald-mint',
+    name: 'Emerald Forest',
+    description: 'Fresh emerald buttons and jade highlights with deep obsidian forest dark surfaces.',
+    isTemplate: true,
+    tokens: {
+      primary: '#10b981',
+      primaryHover: '#059669',
+      secondary: '#064e3b',
+      accentSoft: '#ecfdf5',
+      navbarFrom: '#064e3b',
+      navbarVia: '#047857',
+      navbarTo: '#14b8a6',
+      lightBg: '#f4fbf8',
+      lightSurface: '#ffffff',
+      darkCanvas: '#070d0b',
+      darkSurface: '#0f1a16',
+      darkElevated: '#152520',
+      darkBorder: '#233c34',
+      darkText: '#f0fdf4',
+      darkMutedText: '#94a3b8',
+      darkAccent: '#34d399',
+    },
+  },
+  {
+    id: 'sunset-coral',
+    name: 'Sunset Coral',
+    description: 'Energetic coral-amber palette with rich espresso-dark surfaces and warm highlights.',
+    isTemplate: true,
+    tokens: {
+      primary: '#f97316',
+      primaryHover: '#ea580c',
+      secondary: '#7c2d12',
+      accentSoft: '#fff7ed',
+      navbarFrom: '#7c2d12',
+      navbarVia: '#c2410c',
+      navbarTo: '#f59e0b',
+      lightBg: '#fdfaf7',
+      lightSurface: '#ffffff',
+      darkCanvas: '#110a08',
+      darkSurface: '#1b120f',
+      darkElevated: '#251915',
+      darkBorder: '#3c2922',
+      darkText: '#fff7ed',
+      darkMutedText: '#cbd5e1',
+      darkAccent: '#fb923c',
+    },
+  },
+];
+
 export function createDefaultSiteThemeConfig() {
   return {
     activeThemeId: DEFAULT_THEME.id,
@@ -31,6 +114,8 @@ export function createDefaultSiteThemeConfig() {
     modeRevision: 1,
     activeTokens: { ...DEFAULT_THEME.tokens },
     customThemes: [],
+    eventSchedules: [],
+    revision: 0,
     updatedAt: null,
   };
 }

@@ -2,7 +2,8 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
-import { createDefaultSiteThemeConfig, resolveLegacySiteThemeDefault } from '../../shared/siteThemeDefaults.js';
+import { createDefaultSiteThemeConfig, DEFAULT_THEME, PREBUILT_THEME_TEMPLATES, resolveLegacySiteThemeDefault } from '../../shared/siteThemeDefaults.js';
+import { validateThemeSchedules } from '../../shared/themeSchedules.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
   promotions: [],
@@ -122,7 +123,7 @@ export async function findUiControlByKey(controlKey) {
     .getRawMany();
   if (!rows[0] && (controlKey === 'site_theme' || controlKey === 'site_promotions')) {
     const isTheme = controlKey === 'site_theme';
-    await upsertUiControl({
+    await writeUiControl(source, {
       controlKey,
       featureGroup: isTheme ? 'theme' : 'promotions',
       label: isTheme
@@ -130,26 +131,55 @@ export async function findUiControlByKey(controlKey) {
         : 'Website Promotional Banners & Popup Modals',
       isEnabled: true,
       config: isTheme ? DEFAULT_SITE_THEME_CONFIG : DEFAULT_SITE_PROMOTIONS_CONFIG,
-    });
+    }).orIgnore().updateEntity(false).execute();
     return findUiControlByKey(controlKey);
   }
   return normalizeControlRow(rows[0]);
 }
 
-/**
- * Creates or updates a UI control record in real time.
- */
-export async function upsertUiControl({ controlKey, featureGroup = 'general', label, isEnabled = true, config = {} }) {
-  const source = await getDataSource('admin');
-  await source.createQueryBuilder().insert().into('ui_controls')
+function writeUiControl(source, { controlKey, featureGroup = 'general', label, isEnabled = true, config = {} }) {
+  return source.createQueryBuilder().insert().into('ui_controls')
     .values(scalarFields({
       control_key: controlKey,
       feature_group: featureGroup,
       label: label || controlKey,
       is_enabled: isEnabled ? 1 : 0,
       config_json: serializeJsonParam(config, {}),
-    }))
+    }));
+}
+
+/** Creates or updates a UI control record. */
+export async function upsertUiControl(control) {
+  const source = await getDataSource('admin');
+  await writeUiControl(source, control)
     .orUpdate(['feature_group', 'label', 'is_enabled', 'config_json'])
     .updateEntity(false).execute();
-  return findUiControlByKey(controlKey);
+  return findUiControlByKey(control.controlKey);
+}
+
+/** Serializes theme edits so simultaneous saves cannot overwrite or overlap schedules. */
+export async function saveSiteThemeControl({ config, eventSchedules, expectedRevision, featureGroup, label, isEnabled }) {
+  const controlKey = 'site_theme';
+  await findUiControlByKey(controlKey);
+  const source = await getDataSource('admin');
+
+  return source.transaction(async (manager) => {
+    const controls = manager.getRepository('ui_controls');
+    const row = await controls.findOne({ where: { control_key: controlKey }, lock: { mode: 'pessimistic_write' } });
+    const previous = parseJsonColumn(row.config_json, {}) || {};
+    const revision = previous.revision ?? 0;
+    if (revision !== expectedRevision) {
+      throw Object.assign(new Error('Theme settings changed in another session. Review the latest settings before trying again.'), { statusCode: 409 });
+    }
+
+    const themeIds = new Set([DEFAULT_THEME.id, ...PREBUILT_THEME_TEMPLATES.map(({ id }) => id), ...config.customThemes.map(({ id }) => id)]);
+    const next = {
+      ...config,
+      revision: revision + 1,
+      eventSchedules: validateThemeSchedules(eventSchedules === undefined ? previous.eventSchedules ?? [] : eventSchedules, themeIds),
+    };
+    await controls.update(row.id, { feature_group: featureGroup, label, is_enabled: isEnabled ? 1 : 0, config_json: serializeJsonParam(next) });
+    const saved = await controls.findOneBy({ id: row.id });
+    return { id: row.id, controlKey, featureGroup, label, isEnabled, config: next, updatedAt: saved.updated_at };
+  });
 }

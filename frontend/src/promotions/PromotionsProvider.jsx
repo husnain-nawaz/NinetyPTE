@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { inferCountryFromTimeZone } from '../utils/countryRegions';
 import { fetchSitePromotions, fetchVisitorCountry, saveSitePromotions } from './promoApi';
 import { PromotionsContext } from './promoContext';
 import {
@@ -58,6 +59,7 @@ export default function PromotionsProvider({ children }) {
   const promotionsLoading = !promotionsAvailable && !initialLoadFinished;
   const [visitorCountry, setVisitorCountry] = useState(() => inferClientCountryCode());
   const [announcementCountry, setAnnouncementCountry] = useState(null);
+  const [regionalThemeCountry, setRegionalThemeCountry] = useState(null);
   const [promotionsSaving, setPromotionsSaving] = useState(false);
   const [dismissedIds, setDismissedIds] = useState(loadInitialDismissals);
   const lastFetchedAtRef = useRef(0);
@@ -94,6 +96,7 @@ export default function PromotionsProvider({ children }) {
       if (controller.signal.aborted) return;
       if (edgeCountry) setVisitorCountry(edgeCountry);
       setAnnouncementCountry(edgeCountry || inferClientCountryCode({ allowLanguageFallback: false }));
+      setRegionalThemeCountry(edgeCountry || inferCountryFromTimeZone());
     });
 
     const onVisible = () => {
@@ -163,6 +166,7 @@ export default function PromotionsProvider({ children }) {
       promotionsLoading,
       visitorCountry,
       announcementCountry,
+      regionalThemeCountry,
       promotionsSaving,
       dismissedIds,
       dismissPromotion,
@@ -175,6 +179,7 @@ export default function PromotionsProvider({ children }) {
       promotionsLoading,
       visitorCountry,
       announcementCountry,
+      regionalThemeCountry,
       promotionsSaving,
       dismissedIds,
       dismissPromotion,

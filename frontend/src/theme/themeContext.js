@@ -11,6 +11,7 @@ export const ThemeContext = createContext({
   previewTheme: null,
   themeLoading: true,
   themeSaving: false,
+  scheduleTime: 0,
   setPreviewTheme: () => {},
   saveWebsiteTheme: async () => {},
   refreshWebsiteTheme: async () => {},

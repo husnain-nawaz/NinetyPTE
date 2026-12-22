@@ -25,6 +25,7 @@ import {
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
 import useSuccessNotice from '../useSuccessNotice';
+import ThemeSchedulesPanel from './ThemeSchedulesPanel';
 import ThemeTemplateCard from './ThemeTemplateCard';
 
 const LIGHT_TOKEN_FIELDS = [
@@ -547,6 +548,8 @@ export default function ThemeManagerPanel({ darkMode }) {
           </div>
         </div>
       )}
+
+      <ThemeSchedulesPanel onRequestChange={requestChange} onStatus={setStatusMessage} />
 
       {builderOpen && (
         <dialog

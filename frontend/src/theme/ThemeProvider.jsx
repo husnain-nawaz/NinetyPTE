@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { resolveLegacySiteThemeDefault } from '../../../backend/shared/siteThemeDefaults.js';
+import { getActiveThemeSchedule } from '../../../backend/shared/themeSchedules.js';
+import { usePromotions } from '../promotions/promoContext';
 import { fetchSiteTheme, saveSiteTheme } from './themeApi';
 import { ThemeContext } from './themeContext';
 import {
@@ -10,6 +12,7 @@ import {
 } from './themeEngine';
 import {
   createDefaultSiteThemeConfig,
+  getBuiltinThemeById,
   normalizeSiteThemeConfig,
   resolveActiveThemeObject,
 } from './themePresets';
@@ -24,22 +27,52 @@ function readInitialConfig() {
  * stored in MySQL (`ui_controls` -> `site_theme`).
  */
 export default function ThemeProvider({ children }) {
+  const { regionalThemeCountry } = usePromotions();
   const [siteThemeConfig, setSiteThemeConfig] = useState(readInitialConfig);
   const [previewTheme, setPreviewTheme] = useState(null);
   const [themeLoading, setThemeLoading] = useState(true);
   const [themeSaving, setThemeSaving] = useState(false);
+  const [scheduleTime, setScheduleTime] = useState(Date.now);
   const lastFetchedAtRef = useRef(0);
+  const lastRevisionRef = useRef(-1);
 
   const activeTheme = useMemo(
     () => resolveActiveThemeObject(siteThemeConfig),
     [siteThemeConfig]
   );
 
-  const effectiveTheme = previewTheme || activeTheme;
+  const { eventSchedules, customThemes } = siteThemeConfig;
+  const activeSchedule = getActiveThemeSchedule(eventSchedules, regionalThemeCountry, scheduleTime);
+  const scheduledTheme = activeSchedule && (
+    getBuiltinThemeById(activeSchedule.themeId) || customThemes.find((theme) => theme.id === activeSchedule.themeId)
+  );
+  const effectiveTheme = previewTheme || scheduledTheme || activeTheme;
 
   useLayoutEffect(() => {
     applyThemeToDocument(effectiveTheme);
   }, [effectiveTheme]);
+
+  useEffect(() => {
+    let nextChange = Infinity;
+    for (const schedule of eventSchedules) {
+      if (!schedule.enabled) continue;
+      for (const boundary of [Date.parse(schedule.startsAt), Date.parse(schedule.endsAt)]) {
+        if (boundary > scheduleTime && boundary < nextChange) nextChange = boundary;
+      }
+    }
+    if (!Number.isFinite(nextChange)) return;
+
+    const timer = window.setTimeout(() => setScheduleTime(Date.now()), Math.min(2_147_483_647, Math.max(0, nextChange - Date.now())));
+    return () => window.clearTimeout(timer);
+  }, [eventSchedules, scheduleTime]);
+
+  const acceptConfig = useCallback((config) => {
+    if (config.revision < lastRevisionRef.current) return false;
+    lastRevisionRef.current = config.revision;
+    setSiteThemeConfig(config);
+    setScheduleTime(Date.now());
+    return true;
+  }, []);
 
   const refreshWebsiteTheme = useCallback(async ({ signal, force = false } = {}) => {
     const now = Date.now();
@@ -48,8 +81,7 @@ export default function ThemeProvider({ children }) {
     try {
       const serverConfig = await fetchSiteTheme({ signal });
       if (signal?.aborted) return;
-      setSiteThemeConfig(serverConfig);
-      writeCachedSiteTheme(serverConfig);
+      if (acceptConfig(serverConfig)) writeCachedSiteTheme(serverConfig);
     } catch {
       // Fallback safely to cached or default theme if API is unreachable
     } finally {
@@ -57,25 +89,18 @@ export default function ThemeProvider({ children }) {
         setThemeLoading(false);
       }
     }
-  }, []);
+  }, [acceptConfig]);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchSiteTheme({ signal: controller.signal })
-      .then((serverConfig) => {
-        if (controller.signal.aborted) return;
-        lastFetchedAtRef.current = Date.now();
-        setSiteThemeConfig(serverConfig);
-        writeCachedSiteTheme(serverConfig);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setThemeLoading(false);
-      });
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) refreshWebsiteTheme({ signal: controller.signal, force: true });
+    });
 
     const handleFocusRefresh = () => {
       if (!document.visibilityState || document.visibilityState === 'visible') {
-        refreshWebsiteTheme();
+        setScheduleTime(Date.now());
+        refreshWebsiteTheme({ signal: controller.signal });
       }
     };
 
@@ -83,7 +108,7 @@ export default function ThemeProvider({ children }) {
       if (event.key === SITE_THEME_CACHE_KEY && event.newValue) {
         try {
           const parsed = normalizeSiteThemeConfig(resolveLegacySiteThemeDefault(JSON.parse(event.newValue)));
-          setSiteThemeConfig(parsed);
+          acceptConfig(parsed);
         } catch {
           // Ignore malformed storage payload
         }
@@ -93,14 +118,16 @@ export default function ThemeProvider({ children }) {
     window.addEventListener('focus', handleFocusRefresh);
     document.addEventListener('visibilitychange', handleFocusRefresh);
     window.addEventListener('storage', handleStorageSync);
+    const refreshTimer = window.setInterval(handleFocusRefresh, 60_000);
 
     return () => {
       controller.abort();
+      window.clearInterval(refreshTimer);
       window.removeEventListener('focus', handleFocusRefresh);
       document.removeEventListener('visibilitychange', handleFocusRefresh);
       window.removeEventListener('storage', handleStorageSync);
     };
-  }, [refreshWebsiteTheme]);
+  }, [acceptConfig, refreshWebsiteTheme]);
 
   const saveWebsiteTheme = useCallback(async (nextConfig) => {
     setThemeSaving(true);
@@ -108,13 +135,15 @@ export default function ThemeProvider({ children }) {
       const saved = await saveSiteTheme(nextConfig);
       lastFetchedAtRef.current = Date.now();
       setPreviewTheme(null);
-      setSiteThemeConfig(saved);
-      writeCachedSiteTheme(saved);
+      if (acceptConfig(saved)) writeCachedSiteTheme(saved);
       return saved;
+    } catch (error) {
+      if (error.status === 409) await refreshWebsiteTheme({ force: true });
+      throw error;
     } finally {
       setThemeSaving(false);
     }
-  }, []);
+  }, [acceptConfig, refreshWebsiteTheme]);
 
   const contextValue = useMemo(
     () => ({
@@ -124,6 +153,7 @@ export default function ThemeProvider({ children }) {
       previewTheme,
       themeLoading,
       themeSaving,
+      scheduleTime,
       setPreviewTheme,
       saveWebsiteTheme,
       refreshWebsiteTheme,
@@ -135,6 +165,7 @@ export default function ThemeProvider({ children }) {
       previewTheme,
       themeLoading,
       themeSaving,
+      scheduleTime,
       saveWebsiteTheme,
       refreshWebsiteTheme,
     ]
