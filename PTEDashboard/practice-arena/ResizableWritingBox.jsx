@@ -58,12 +58,14 @@ export default function ResizableWritingBox({
   };
 
   return (
-    <div
-      ref={boxRef}
-      className={`relative flex min-w-0 flex-col ${disabled ? '' : 'pb-7'} ${className}`}
-      style={{ height, minHeight, maxHeight: height == null ? initialMaxHeight : MAX_HEIGHT }}
-    >
-      {children}
+    <div className="min-w-0">
+      <div
+        ref={boxRef}
+        className={`relative flex min-w-0 flex-col overflow-hidden ${className}`}
+        style={{ height, minHeight, maxHeight: height == null ? initialMaxHeight : MAX_HEIGHT }}
+      >
+        {children}
+      </div>
       {!disabled && (
         <div
           role="separator"
@@ -79,7 +81,7 @@ export default function ResizableWritingBox({
           onPointerMove={handleDrag}
           onLostPointerCapture={endDrag}
           onKeyDown={handleKeyDown}
-          className="absolute -bottom-[0.5px] left-1/2 z-10 flex h-7 w-8 -translate-x-1/2 translate-y-1/2 touch-none cursor-row-resize select-none items-center justify-center rounded-md bg-inherit text-slate-500 hover:bg-teal-50 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:hover:bg-teal-950"
+          className="mx-auto flex h-6 w-8 touch-none cursor-row-resize select-none items-center justify-center rounded-b-md text-slate-500 hover:bg-teal-50 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:hover:bg-teal-950"
         >
           <Menu aria-hidden="true" className="size-4" strokeWidth={1.5} />
         </div>
