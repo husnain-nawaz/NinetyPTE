@@ -673,7 +673,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             </p>
           </div>
         ) : (
-        <div key={activeQuestion.id} data-practice-question={activeQuestion.id} className="space-y-5 translate-y-0 opacity-100 transition-[opacity,translate] duration-200 ease-out motion-safe:starting:translate-y-1 motion-safe:starting:opacity-70 motion-reduce:transition-none">
+        <div key={activeQuestion.id} data-practice-question={activeQuestion.id} className="space-y-5 opacity-100 transition-[opacity,translate] duration-200 ease-out motion-safe:starting:translate-y-1 motion-safe:starting:opacity-70 motion-reduce:transition-none">
           <QuestionToolbarHeader
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}

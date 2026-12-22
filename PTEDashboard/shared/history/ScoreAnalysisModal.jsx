@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronDown,
   Check,
@@ -459,6 +460,7 @@ function WritingScoreReview({ scoreLabels, row }) {
  */
 export default function ScoreAnalysisModal({ taskMeta, row, onClose, children }) {
   const titleId = useId();
+  const closeButtonRef = useRef(null);
   const [dictationTab, setDictationTab] = useState('your');
   const [showFeedbackPanel, setShowFeedbackPanel] = useState(Boolean(row.aiFeedbackComment));
   const modalTitle = 'AI Score';
@@ -467,15 +469,22 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
     questionMedia?.audioUrl || questionMedia?.imageUrl || questionMedia?.videoUrl;
 
   useEffect(() => () => stopPronunciation(), []);
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    closeButtonRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
 
   const handleClose = () => {
     stopPronunciation();
     onClose?.();
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/55 p-4 backdrop-blur-xs sm:py-8"
+      className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs sm:py-8"
       onClick={handleClose}
     >
       <div
@@ -484,6 +493,11 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.stopPropagation();
+          handleClose();
+        }}
       >
         {/* Modal Header */}
         <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 bg-[#38c6bd] px-5 py-3 text-white">
@@ -498,6 +512,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
           </div>
 
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={handleClose}
             aria-label="Close modal"
@@ -508,7 +523,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
         </div>
 
         {/* Body by Task Variant */}
-        <div key={row.id || row.qid} className="min-h-0 space-y-4 overflow-y-auto p-5 sm:p-6">
+        <div key={row.id || row.qid} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
           {taskMeta.modalType === 'speaking' && (
             <>
               <ScoreOverview labels={taskMeta.scoreLabels} scores={row.scores} enablingSkills={row.enablingSkills} />
@@ -898,6 +913,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
