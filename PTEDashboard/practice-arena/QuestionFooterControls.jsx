@@ -42,7 +42,6 @@ export default function QuestionFooterControls({
   onOpenTranslate,
   onToggleAnswer,
   aiSample,
-  savedSamples,
   onOpenPracticeHistory,
   onShuffle,
   onPrev,
@@ -54,12 +53,8 @@ export default function QuestionFooterControls({
   const scriptPanelId = useId();
   const [jumpMenuOpen, setJumpMenuOpen] = useState(false);
   const [headsetHelpOpen, setHeadsetHelpOpen] = useState(false);
-  const [openPanel, setOpenPanel] = useState(null);
+  const [scriptOpen, setScriptOpen] = useState(false);
   const [aiSampleOpen, setAiSampleOpen] = useState(false);
-  const [sampleIndex, setSampleIndex] = useState(0);
-  const activeSampleIndex = Math.min(sampleIndex, Math.max(0, (savedSamples?.length || 0) - 1));
-  const scriptOpen = openPanel === 'script';
-  const sampleOpen = openPanel === 'sample';
 
   const pageChoices = Array.from({ length: Math.min(totalCount, 20) }, (_, idx) => idx);
   const hasStructuredShortAnswer = Array.isArray(answerValues) && answerValues.length > 0;
@@ -124,8 +119,7 @@ export default function QuestionFooterControls({
           <button
             type="button"
             onClick={() => {
-              setOpenPanel(null);
-              setSampleIndex(0);
+              setScriptOpen(false);
               onRedo();
             }}
             className={`${ACTION_BUTTON_CLASS} border-slate-500 bg-white text-slate-700 hover:bg-slate-50`}
@@ -155,7 +149,7 @@ export default function QuestionFooterControls({
               className={ACTION_BUTTON_CLASS}
               expanded={scriptOpen}
               panelId={scriptPanelId}
-              onToggle={() => setOpenPanel(scriptOpen ? null : 'script')}
+              onToggle={() => setScriptOpen((open) => !open)}
             />
           )}
           {onOpenTranslate && (
@@ -165,21 +159,6 @@ export default function QuestionFooterControls({
               className={`${ACTION_BUTTON_CLASS} border-orange-300 bg-white text-orange-800 hover:bg-orange-50`}
             >
               Translate
-            </button>
-          )}
-          {savedSamples && (
-            <button
-              type="button"
-              onClick={() => setOpenPanel(sampleOpen ? null : 'sample')}
-              aria-expanded={sampleOpen}
-              aria-controls={sampleOpen ? 'practice-sample-response' : undefined}
-              className={`${ACTION_BUTTON_CLASS} border-teal-400 bg-white text-teal-700 hover:bg-teal-50`}
-            >
-              <Sparkles aria-hidden="true" className="size-4" />
-              Sample Response
-              <span aria-hidden="true" className={`inline-flex w-9 items-center rounded-full p-0.5 ${sampleOpen ? 'justify-end bg-teal-500' : 'bg-slate-300'}`}>
-                <span className="size-4 rounded-full bg-white shadow-sm" />
-              </span>
             </button>
           )}
           {aiSample && (
@@ -301,32 +280,6 @@ export default function QuestionFooterControls({
               {answerText}
             </p>
           )}
-        </section>
-      )}
-
-      {sampleOpen && savedSamples && (
-        <section
-          id="practice-sample-response"
-          aria-labelledby="practice-sample-response-title"
-          className="overflow-hidden rounded-2xl border border-teal-300 bg-white text-slate-900"
-        >
-          <header className="grid items-center gap-2 border-b border-teal-200 bg-teal-50/60 px-4 py-3 sm:grid-cols-[1fr_auto_1fr]">
-            <h2 id="practice-sample-response-title" className="text-center text-lg font-semibold sm:col-start-2">Sample Response</h2>
-            {savedSamples.length > 1 && (
-              <div className="flex items-center justify-center gap-2 sm:justify-self-end">
-                <button type="button" aria-label="Previous sample" disabled={activeSampleIndex === 0}
-                  className="rounded-full bg-teal-600 p-2 text-white disabled:bg-slate-400"
-                  onClick={() => setSampleIndex(activeSampleIndex - 1)}><ChevronLeft className="size-4" /></button>
-                <span aria-live="polite" className="rounded-full border border-teal-400 px-4 py-1 text-teal-700">{activeSampleIndex + 1}/{savedSamples.length}</span>
-                <button type="button" aria-label="Next sample" disabled={activeSampleIndex === savedSamples.length - 1}
-                  className="rounded-full bg-teal-600 p-2 text-white disabled:bg-slate-400"
-                  onClick={() => setSampleIndex(activeSampleIndex + 1)}><ChevronRight className="size-4" /></button>
-              </div>
-            )}
-          </header>
-          <p key={activeSampleIndex} tabIndex={0} className="max-h-[28rem] overflow-y-auto whitespace-pre-wrap break-words px-4 py-5 leading-7 [scrollbar-color:#5cbab5_transparent] sm:px-6">
-            {savedSamples[activeSampleIndex] || 'No sample responses have been added for this essay yet.'}
-          </p>
         </section>
       )}
 

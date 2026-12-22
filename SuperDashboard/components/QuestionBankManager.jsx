@@ -46,6 +46,7 @@ import {
   isWriteEssayTask,
 } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getEssaySamples, MAX_ESSAY_SAMPLES } from '../../backend/modules/question-bank/essaySamples.js';
+import { getScoringRule } from '../../backend/shared/scoring/index.js';
 import { DESCRIBE_IMAGE_CATEGORIES, getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -388,7 +389,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
   const hiwTokens = isHighlightIncorrect ? tokenizeHiwPassage(form.promptText) : [];
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
-  const hasAiSample = Boolean(taskMeta.supportsAiSample);
+  const hasAiSample = Boolean(getScoringRule(saveTrack, skill, taskSlug)?.sample);
   const hasTrackSamples = !hasAiSample && supportsTrackSampleAnswers(skill, taskSlug);
   const audioScript = isSituation
     ? form.promptText
@@ -1370,7 +1371,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
             </div>
           )}
 
-          {isWriteEssay && (
+          {isWriteEssay && !hasAiSample && (
             <fieldset className="space-y-3">
               <legend className={labelClass}>Sample responses for students (optional)</legend>
               <div className="flex flex-wrap items-center gap-3">

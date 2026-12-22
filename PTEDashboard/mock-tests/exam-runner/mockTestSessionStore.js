@@ -1,4 +1,5 @@
 import { checkWrittenSummaryForm, getWrittenSummaryTraits } from '../../../backend/shared/writtenSummary.js';
+import { checkResponseForm, getScoreTraits, getScoringRule } from '../../../backend/shared/scoring/index.js';
 import {
   buildTaskQuestionList,
   resolvePracticeTask,
@@ -609,6 +610,7 @@ function buildSpeechTokensForItem(promptText, isAttempted, code) {
 function buildQuestionScoreResult(item, ans, diffBase, writingStyle, track) {
   const { taskMeta, question, skillGroup } = item;
   const code = taskMeta?.code || 'RA';
+  const rule = getScoringRule(track, taskMeta?.skill, taskMeta?.slug);
   const promptText = question?.contentSnippet || taskMeta?.promptText || '';
   const hasBlank = Object.values(ans?.blankSelections || {}).some((v) => String(v || '').trim());
   const isAttempted = Boolean(
@@ -801,10 +803,11 @@ function buildQuestionScoreResult(item, ans, diffBase, writingStyle, track) {
     }
 
     const isEmail = code === 'WEM';
-    const minW = isEmail ? 50 : 120;
-    const maxW = isEmail ? 120 : 380;
-    const validForm = wordCount >= minW && wordCount <= maxW;
-    const wScore = validForm ? Math.min(89, Math.max(55, diffBase + seed - 2)) : 0;
+    const form = checkResponseForm(responseText, rule.form);
+    const wScore = form.score > 0 ? Math.min(89, Math.max(55, diffBase + seed - 2)) : 0;
+    const enablingRows = getScoreTraits(rule).map(({ key, label, max }) => ({
+      label, max, score: key === 'form' ? form.score : Math.round(wScore * max / 90),
+    }));
 
     return {
       id: question?.id || String(700000 + item.index),
@@ -815,28 +818,14 @@ function buildQuestionScoreResult(item, ans, diffBase, writingStyle, track) {
       promptText,
       isAttempted: wordCount > 0,
       skillPills: [{ key: 'W', score: wScore, max: 90 }],
-      enablingRows: [
-        { label: 'Content', score: validForm ? 5 : 0, max: 6 },
-        { label: 'General Linguistic Range', score: validForm ? 5 : 0, max: 6 },
-        { label: 'Grammar', score: validForm ? 2 : 0, max: 2 },
-        { label: 'Development, Structure & Coherence', score: validForm ? 5 : 0, max: 6 },
-        { label: 'Spelling', score: validForm ? 2 : 0, max: 2 },
-        { label: 'Vocabulary Range', score: validForm ? 2 : 0, max: 2 },
-        { label: 'Form', score: validForm ? 2 : 0, max: 2 },
-      ],
+      enablingRows,
       modalVariant: 'writing-ai-score',
       writingMeta: {
         responseText,
         wordCount,
         timeSpent: '00:39',
         englishVariant,
-        suggestionsText: isEmail
-          ? validForm
-            ? 'Form: Well-structured email meeting the 50-120 words target.'
-            : 'Form: Your email response has to stay within 50 - 120 words to score in enabling skills.'
-          : validForm
-            ? 'Form: Balanced academic essay within the recommended 200-300 words target range.'
-            : 'Form: Your response has to be within the word limit of 200-300 words. Essays with fewer than 120 words or more than 380 words will not receive a score in any of the enabling skills.',
+        suggestionsText: form.feedback,
       },
     };
   }
@@ -846,9 +835,14 @@ function buildQuestionScoreResult(item, ans, diffBase, writingStyle, track) {
     if (code === 'SST') {
       const responseText = ans?.responseText?.trim() || '';
       const wordCount = responseText ? responseText.split(/\s+/).length : 0;
-      const validForm = wordCount >= 40 && wordCount <= 100;
-      const lScore = validForm ? Math.min(89, Math.max(55, diffBase + seed - 2)) : 0;
-      const wScore = validForm ? Math.max(50, lScore - 3) : 0;
+      const form = checkResponseForm(responseText, rule.form);
+      const estimated = Math.min(89, Math.max(55, diffBase + seed - 2));
+      const enablingRows = getScoreTraits(rule).map(({ key, label, max }) => ({
+        label, max, score: key === 'form' ? form.score : form.score ? Math.round(estimated * max / 90) : 0,
+      }));
+      const maxPoints = enablingRows.reduce((sum, trait) => sum + trait.max, 0);
+      const lScore = form.score ? Math.round(estimated - 90 * (rule.form.points - form.score) / maxPoints) : 0;
+      const wScore = form.score ? Math.max(0, lScore - 3) : 0;
       return {
         id: question?.id || String(1300000 + item.index),
         code,
@@ -862,13 +856,7 @@ function buildQuestionScoreResult(item, ans, diffBase, writingStyle, track) {
           { key: 'L', score: lScore, max: 90 },
           { key: 'W', score: wScore, max: 90 },
         ],
-        enablingRows: [
-          { label: 'Content', score: validForm ? 3 : 0, max: 4 },
-          { label: 'Grammar', score: validForm ? 2 : 0, max: 2 },
-          { label: 'Spelling', score: validForm ? 2 : 0, max: 2 },
-          { label: 'Vocabulary Range', score: validForm ? 2 : 0, max: 2 },
-          { label: 'Form', score: validForm ? 2 : 0, max: 2 },
-        ],
+        enablingRows,
         modalVariant: 'sst-ai-score',
         writingMeta: {
           responseText,
@@ -876,9 +864,7 @@ function buildQuestionScoreResult(item, ans, diffBase, writingStyle, track) {
           timeSpent: '01:56',
           audioDuration: '01:06',
           englishVariant,
-          suggestionsText: validForm
-            ? 'Form: Well-paced summary within the target word limit.'
-            : 'Form: Your response has to be within the word limit of 50-70 words. Summaries with fewer than 40 words or more than 100 words will not receive a score in any of the enabling skills.',
+          suggestionsText: form.feedback,
         },
       };
     }
@@ -1074,7 +1060,10 @@ function buildQuestionScoreResult(item, ans, diffBase, writingStyle, track) {
     skillPills = [{ key: 'L', score: isAttempted ? 1 : 0, max: 1 }];
   }
 
-  const enablingRows = [
+  const traits = getScoreTraits(rule);
+  const enablingRows = traits.length ? traits.map(({ label, max }) => ({
+    label, max, score: Math.round(baseVal * max / 90),
+  })) : [
     { label: 'Content', score: isAttempted ? Math.min(90, baseVal + 2) : 0, max: 90 },
     { label: 'Fluency', score: isAttempted ? Math.max(45, baseVal - 2) : 0, max: 90 },
     { label: 'Pronunciation', score: isAttempted ? baseVal : 0, max: 90 },
@@ -1147,6 +1136,8 @@ export function buildMockAttemptScore(testItem, session, trackLabel, isCore = fa
   const questionResults = queue.map((item) => {
     const ans = session?.answersByIndex?.[item.index];
     const raw = buildQuestionScoreResult(item, ans, diffBase, session?.writingStyle, track);
+    const rule = getScoringRule(track, item.taskMeta?.skill, item.taskMeta?.slug);
+    const skillPills = rule?.skills.map((key) => raw.skillPills.find((pill) => pill.key === key) ?? { ...raw.skillPills[0], key });
     const timeSpentSeconds =
       Number(ans?.timeSpentSeconds) > 0
         ? Number(ans.timeSpentSeconds)
@@ -1154,6 +1145,7 @@ export function buildMockAttemptScore(testItem, session, trackLabel, isCore = fa
     const formattedTime = formatMMSS(timeSpentSeconds);
     return {
       ...raw,
+      skillPills: skillPills ?? raw.skillPills,
       timeSpentSeconds,
       writingMeta: raw.writingMeta ? { ...raw.writingMeta, timeSpent: formattedTime } : undefined,
       analysisData: raw.analysisData ? { ...raw.analysisData, timeSpent: formattedTime } : undefined,
@@ -1164,27 +1156,16 @@ export function buildMockAttemptScore(testItem, session, trackLabel, isCore = fa
   });
 
   const avgSkillFromResults = (skill) => {
-    const items = questionResults.filter((r) => r.skillGroup === skill);
-    if (items.length === 0) return null;
-    const sum = items.reduce((acc, r) => {
-      const p = r.skillPills?.[0];
-      if (!p || !p.max) return acc;
-      return acc + Math.round((p.score / p.max) * 90);
-    }, 0);
-    return Math.max(10, Math.round(sum / items.length));
+    const key = skill[0];
+    const contributions = questionResults.flatMap((item) => item.skillPills.filter((pill) => pill.key === key && pill.max > 0));
+    if (!contributions.length) return null;
+    const sum = contributions.reduce((total, pill) => total + Math.round(pill.score * 90 / pill.max), 0);
+    return Math.max(10, Math.round(sum / contributions.length));
   };
 
   const isSectional = testItem.mode === 'sectional' || testItem.mode === 'timed';
   const targetSkill = testItem.skill || 'Speaking';
-  const computeSectionalTarget = () => {
-    const initialKey = targetSkill[0];
-    const sum = questionResults.reduce((acc, r) => {
-      const match = r.skillPills?.find((p) => p.key === initialKey) || r.skillPills?.[0];
-      if (!match || !match.max) return acc;
-      return acc + Math.round((match.score / match.max) * 90);
-    }, 0);
-    return questionResults.length ? Math.max(10, Math.round(sum / questionResults.length)) : 12;
-  };
+  const computeSectionalTarget = () => avgSkillFromResults(targetSkill) ?? 12;
 
   const speaking = isSectional
     ? targetSkill === 'Speaking'

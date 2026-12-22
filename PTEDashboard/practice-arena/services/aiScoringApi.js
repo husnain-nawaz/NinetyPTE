@@ -53,10 +53,10 @@ export function submitAttemptForScoring(payload) {
   });
 }
 
-export async function fetchSpeakingSampleResponse({ track, taskSlug, questionId, evaluationId, signal }) {
+export async function fetchPracticeSampleResponse({ track, skill, taskSlug, questionId, evaluationId, signal }) {
   const result = await authFetchJson('/api/ai-eval/sample-response', {
     method: 'POST',
-    body: JSON.stringify({ track, taskSlug, questionId, evaluationId }),
+    body: JSON.stringify({ track, skill, taskSlug, questionId, evaluationId }),
     signal,
   });
   if (typeof result?.sampleResponse !== 'string' || !result.sampleResponse.trim()) {
@@ -141,6 +141,8 @@ export function mapStoredEvaluations(rawRows = []) {
       writing: ev.breakdown?.writing,
       writtenSummary: ev.breakdown?.writtenSummary,
       spokenSummary: ev.breakdown?.spokenSummary,
+      rubricTraits: ev.breakdown?.rubricTraits,
+      scoredSkills: ev.breakdown?.scoredSkills,
       dropdownReview: ev.breakdown?.dropdownReview,
       reorderReview,
       dragDropReview,

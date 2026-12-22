@@ -32,17 +32,18 @@ import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
   countTodayUserAiEvaluations,
   ensureAiEvaluationTables,
-  findPracticeSpeakingAttempt,
+  findPracticeAttemptForSample,
   getPrivateAiConfig,
   saveAiEvaluation,
   savePrivateAiConfig,
 } from './aiEvaluation.model.js';
 import { getWrittenSummaryTraits } from '../../shared/writtenSummary.js';
+import { checkResponseForm, getScoreTraits, getScoringRule } from '../../shared/scoring/index.js';
 import {
   analyzeQuickDiagnosticWithGemini,
   analyzeWordPronunciationWithGemini,
   evaluateWithGemini,
-  generateSpeakingSampleWithGemini,
+  generatePracticeSampleWithGemini,
   getGeminiProviderStatus,
 } from './providers/gemini.provider.js';
 import {
@@ -61,15 +62,9 @@ import {
 import { buildSpokenSummaryScore, prepareSpokenSummary } from './scorers/spokenSummaryScorer.js';
 
 const AI_SCORED_LISTENING_TASKS = new Set(['summarize-spoken-text']);
-const SAMPLE_RESPONSE_GUIDANCE = new Map([
-  ['describe-image', 'Introduce the image, describe its main features with accurate supporting details, and close with the main takeaway. Base any numbers or comparisons on what is visible.'],
-  ['retell-lecture', 'Retell the central idea and the key supporting points in your own words.'],
-  ['summarize-group-discussion', 'Give a concise paraphrase of the topic, the speakers’ main contributions, how their views relate, and any stated outcome.'],
-  ['respond-to-a-situation', 'Speak directly to the person in the scenario. Address the requirements using the appropriate level of formality.'],
-]);
 const pendingSampleResponses = new Map();
 
-async function resolveSampleImagePart(imageUrl) {
+async function resolveQuestionImagePart(imageUrl) {
   const assetKey = /^\/api\/media\/file\/([a-z0-9_-]{6,96})\/?$/i.exec(imageUrl)?.[1];
   if (!assetKey) {
     const url = URL.canParse(imageUrl) ? new URL(imageUrl) : null;
@@ -87,9 +82,9 @@ async function resolveSampleImagePart(imageUrl) {
   return image?.length ? { inlineData: { mimeType, data: image.toString('base64') } } : null;
 }
 
-export async function getPracticeSpeakingSample(userId, { track, taskSlug, questionId, evaluationId }) {
-  const guidance = SAMPLE_RESPONSE_GUIDANCE.get(taskSlug);
-  if (!guidance || !['academic', 'core'].includes(track) || typeof questionId !== 'string' || !questionId) {
+export async function getPracticeSample(userId, { track, skill = 'speaking', taskSlug, questionId, evaluationId }) {
+  const rule = getScoringRule(track, skill, taskSlug);
+  if (!rule?.sample || typeof questionId !== 'string' || !questionId) {
     throw Object.assign(new Error('Select a supported practice question to get a sample response.'), { statusCode: 400 });
   }
   if (!['number', 'string'].includes(typeof evaluationId) || !/^\d+$/.test(String(evaluationId)) ||
@@ -97,25 +92,25 @@ export async function getPracticeSpeakingSample(userId, { track, taskSlug, quest
     throw Object.assign(new Error('Submit an answer before requesting an AI sample.'), { statusCode: 400 });
   }
 
-  const question = await findActivePracticeQuestion({ track, skill: 'speaking', taskSlug, questionId });
+  const question = await findActivePracticeQuestion({ track, skill, taskSlug, questionId });
   if (!question) {
     throw Object.assign(new Error('This practice question is no longer available.'), { statusCode: 404 });
   }
   const attemptId = Number(evaluationId);
   await ensureAiEvaluationTables();
-  const attempt = await findPracticeSpeakingAttempt(userId, {
-    evaluationId: attemptId, track, taskSlug, questionCode: question.questionCode,
+  const attempt = await findPracticeAttemptForSample(userId, {
+    evaluationId: attemptId, track, skill, taskSlug, questionCode: question.questionCode,
   });
   if (!attempt) {
     throw Object.assign(new Error('This submitted answer is unavailable for this question.'), { statusCode: 404 });
   }
-  const detectedTranscript = attempt.breakdown?.detectedTranscript;
-  const studentResponse = typeof detectedTranscript === 'string' ? detectedTranscript.trim().slice(0, 12000) : '';
+  const savedResponse = skill === 'speaking' ? attempt.breakdown?.detectedTranscript : attempt.breakdown?.writing?.responseText;
+  const studentResponse = typeof savedResponse === 'string' ? savedResponse.trim().slice(0, 12000) : '';
   if (!studentResponse) {
-    throw Object.assign(new Error('No speech was detected in this answer. Record and submit a new response to generate a sample.'), { statusCode: 422 });
+    throw Object.assign(new Error('This attempt has no usable response. Submit a new answer to generate a sample.'), { statusCode: 422 });
   }
 
-  const promptText = question.promptText?.trim().slice(0, 12000) || '';
+  const promptText = (isWriteEssayTask(skill, taskSlug) ? getEssayQuestionText(question) : question.promptText)?.trim().slice(0, 12000) || '';
   const savedTranscript = question.transcriptText?.trim().slice(0, 12000) || '';
   const isDescribeImage = taskSlug === 'describe-image';
   const imageUrl = isDescribeImage ? question.imageUrl?.trim() || '' : '';
@@ -127,13 +122,13 @@ export async function getPracticeSpeakingSample(userId, { track, taskSlug, quest
   if (pendingSampleResponses.has(key)) return pendingSampleResponses.get(key);
 
   const request = (async () => {
-    const imagePart = isDescribeImage ? await resolveSampleImagePart(imageUrl) : undefined;
+    const imagePart = isDescribeImage ? await resolveQuestionImagePart(imageUrl) : undefined;
     if (isDescribeImage && !imagePart) {
       throw Object.assign(new Error('A supported question image is needed to generate a sample response.'), { statusCode: 422 });
     }
     const config = await getPrivateAiConfig();
-    return generateSpeakingSampleWithGemini({
-      guidance,
+    return generatePracticeSampleWithGemini({
+      rule,
       track,
       promptText,
       transcriptText,
@@ -192,9 +187,11 @@ function requiresAiModel(skill, taskSlug) {
 export async function scoreAndPersistAttempt(user, body = {}) {
   await ensureAiEvaluationTables();
 
-  const track = body.track === 'core' ? 'core' : 'academic';
+  const track = body.track;
   const skill = String(body.skill || 'speaking').toLowerCase();
   const taskSlug = String(body.taskSlug || 'read-aloud').toLowerCase();
+  const rule = getScoringRule(track, skill, taskSlug);
+  if (!rule) throw Object.assign(new Error('Choose a valid PTE track and task for scoring.'), { statusCode: 400 });
   const sourceType = body.sourceType === 'mock' ? 'mock' : 'practice';
   const isPracticeWriting = sourceType === 'practice' && skill === 'writing';
   const isPracticeSpokenSummary = sourceType === 'practice' && skill === 'listening' && taskSlug === 'summarize-spoken-text';
@@ -211,7 +208,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const listeningChoiceWithStem = isPracticeMcq && isListeningChoiceWithStem(skill, taskSlug);
   const stemlessListeningChoice = isPracticeMcq && isStemlessListeningChoice(skill, taskSlug);
   const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
-  const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeEssay ||
+  const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeWriting ||
     isPracticeDropdown || isPracticeDragDrop || isPracticeTypedBlanks || isPracticeHiw || isPracticeWfd || isPracticeMcq || isPracticeReorder;
   const question = usesQuestionBank
     ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
@@ -273,9 +270,9 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     throw error;
   }
   const promptText = dropdown?.text ?? (isPracticeEssay ? getEssayQuestionText(question)
-    : isPracticeMcq ? question.promptText || '' : isPracticeSpeaking || isPracticeSpokenSummary ? '' : String(body.promptText || ''));
-  if (isPracticeEssay && !promptText) {
-    const error = new Error('This essay needs a saved question before it can be scored.');
+    : isPracticeMcq || isPracticeWriting ? question.promptText || '' : isPracticeSpeaking || isPracticeSpokenSummary ? '' : String(body.promptText || ''));
+  if (isPracticeWriting && !promptText.trim()) {
+    const error = new Error('This task needs a saved question before it can be scored.');
     error.statusCode = 422;
     throw error;
   }
@@ -303,11 +300,15 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     throw error;
   }
   const acceptedAnswers = taskSlug === 'answer-short-question' ? extractAcceptedShortAnswers(modelAnswer) : [];
+  if (isPracticeSpeaking && rule.spoken?.mode === 'short' && !acceptedAnswers.length) {
+    throw Object.assign(new Error('This question needs a saved accepted answer before it can be scored.'), { statusCode: 422 });
+  }
   const response = body.response || {};
   const responseText = isPracticeSpeaking ? '' : String(response.responseText ?? '');
   const spokenSummary = isPracticeSpokenSummary
     ? prepareSpokenSummary({ track, referenceTranscript: spokenSummaryTranscript, responseText })
     : null;
+  const writingForm = isPracticeWriting && rule.form ? checkResponseForm(responseText, rule.form) : null;
 
   let evaluated = null;
   let storedVoice = null;
@@ -387,6 +388,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
           usedAiQuota: false,
         };
       }
+    } else if (writingForm?.score === 0) {
+      evaluated = {
+        overallScore: 0, contentScore: 0, grammarScore: 0, spellingScore: 0, vocabularyScore: 0,
+        feedbackSummary: writingForm.feedback, modelVersion: 'deterministic-writing-form', usedAiQuota: false,
+        breakdown: { rubricTraits: getScoreTraits(rule).map((trait) => ({ ...trait, score: 0 })) },
+      };
     } else {
       evaluated = precheckWritingAttempt({
         responseText,
@@ -409,6 +416,11 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         throw err;
       }
 
+      const imagePart = isPracticeSpeaking && taskSlug === 'describe-image'
+        ? await resolveQuestionImagePart(question.imageUrl || '') : undefined;
+      if (isPracticeSpeaking && taskSlug === 'describe-image' && !imagePart) {
+        throw Object.assign(new Error('This Describe Image question needs a supported image for scoring.'), { statusCode: 422 });
+      }
       evaluated = await evaluateWithGemini({
         track,
         skill,
@@ -424,6 +436,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
         durationSeconds: response.durationSeconds,
         scoreWrittenSummary,
         spokenSummary,
+        imagePart,
         apiKeyOverride: activeRuntimeCfg.apiKey,
         modelOverride: activeRuntimeCfg.model,
       });
@@ -456,10 +469,12 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       evaluated = calibrateSpeakingScoresWithCoverage({
         skill,
         taskSlug,
+        rule,
         evaluated,
         detectedTranscript,
         coverageRatio,
         totalRefWords: wordStats?.total || 0,
+        referenceText: tokenReferenceText,
         scoreFromPassage,
         acceptedAnswers,
       });
@@ -496,6 +511,8 @@ export async function scoreAndPersistAttempt(user, body = {}) {
       };
     }
   }
+
+  evaluated.breakdown = { ...evaluated.breakdown, scoredSkills: rule.skills };
 
   const recordingUrl = storedVoice?.fileUrl || null;
   const saved = await saveAiEvaluation(user.id, {

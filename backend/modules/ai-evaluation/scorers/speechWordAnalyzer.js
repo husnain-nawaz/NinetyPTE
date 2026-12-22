@@ -338,106 +338,61 @@ export function buildSpeechTokensAndStats({
   };
 }
 
-/**
- * Combines scripted passage coverage with fluency and pronunciation.
- */
+function editCount(expected, spoken) {
+  let previous = spoken.map((_, index) => index + 1);
+  previous.unshift(0);
+  expected.forEach((word, row) => {
+    const current = [row + 1];
+    spoken.forEach((answer, column) => {
+      current.push(Math.min(current[column] + 1, previous[column + 1] + 1, previous[column] + Number(word !== answer)));
+    });
+    previous = current;
+  });
+  return previous[spoken.length];
+}
+
 export function calibrateSpeakingScoresWithCoverage({
-  skill,
-  taskSlug,
-  evaluated,
-  detectedTranscript = '',
-  coverageRatio = 1,
-  totalRefWords = 0,
-  scoreFromPassage = false,
-  acceptedAnswers = [],
+  skill, rule, evaluated, detectedTranscript = '', coverageRatio = 0, referenceText = '', acceptedAnswers = [],
 }) {
-  if (skill !== 'speaking') return evaluated;
-  const { transcript: strictEnglishText } = sanitizeStrictEnglishTranscript(detectedTranscript);
-  const wordsSpoken = strictEnglishText
-    .split(/\s+/)
-    .filter(normalizeToken).length;
+  if (skill !== 'speaking' || !rule?.spoken) return evaluated;
+  const { mode, content, label = 'Content' } = rule.spoken;
+  if (mode === 'extended') return evaluated;
 
-  if (wordsSpoken === 0 || (scoreFromPassage && coverageRatio === 0)) {
-    return {
-      ...evaluated,
-      overallScore: 0,
-      contentScore: 0,
-      pronunciationScore: 0,
-      fluencyScore: 0,
-    };
-  }
-
-  if (taskSlug === 'answer-short-question' && Array.isArray(acceptedAnswers) && acceptedAnswers.length > 0) {
-    const { matched, matchedAnswer } = matchShortQuestionAnswer(detectedTranscript, acceptedAnswers);
-    const pron = Math.max(0, Math.min(90, Math.round(Number(evaluated.pronunciationScore) || 78)));
-    const fluency = Math.max(0, Math.min(90, Math.round(Number(evaluated.fluencyScore) || 78)));
-    if (matched) {
-      const strongPron = Math.max(70, pron);
-      const strongFluency = Math.max(70, fluency);
-      const overall = Math.round(90 * 0.5 + strongPron * 0.25 + strongFluency * 0.25);
-      return {
-        ...evaluated,
-        contentScore: 90,
-        pronunciationScore: strongPron,
-        fluencyScore: strongFluency,
-        overallScore: Math.max(80, Math.min(90, overall)),
-        feedbackSummary: `Correct answer! Your response matched "${matchedAnswer}".`,
-        matchedAnswer,
-      };
+  const { transcript } = sanitizeStrictEnglishTranscript(detectedTranscript);
+  const words = (value) => value.split(/\s+/u).map(normalizeToken).filter(Boolean);
+  const spoken = words(transcript);
+  const expected = words(referenceText);
+  const traits = [];
+  let feedbackSummary = evaluated.feedbackSummary;
+  if (mode === 'short') {
+    const { matched, matchedAnswer } = matchShortQuestionAnswer(transcript, acceptedAnswers);
+    traits.push({ key: 'content', label, score: Number(matched), max: content });
+    if (spoken.length && acceptedAnswers.length) {
+      feedbackSummary = matched ? 'Correct answer: ' + matchedAnswer : 'Expected answer: ' + acceptedAnswers.join(' / ');
     }
-    return {
-      ...evaluated,
-      contentScore: 0,
-      pronunciationScore: Math.min(pron, 65),
-      fluencyScore: Math.min(fluency, 65),
-      overallScore: 10,
-      feedbackSummary: `Expected accepted answer: ${acceptedAnswers.join(' / ')}. Your speech did not match any accepted answer.`,
-      matchedAnswer: null,
-    };
+  } else {
+    const contiguous = Number(Boolean(expected.length && (' ' + spoken.join(' ') + ' ').includes(' ' + expected.join(' ') + ' ')));
+    const max = mode === 'read' ? Math.max(1, expected.length) : content;
+    const wordScore = mode === 'read'
+      ? Math.max(0, expected.length - editCount(expected, spoken))
+      : contiguous ? 3 : coverageRatio >= 0.5 ? 2 : coverageRatio > 0 ? 1 : 0;
+    const oralPoints = (score) => spoken.length && wordScore > 0 ? Math.round(Math.max(0, Math.min(90, Number(score) || 0)) * 5 / 90) : 0;
+    traits.push({ key: 'content', label, score: wordScore, max });
+    traits.push({ key: 'pronunciation', label: 'Pronunciation', score: oralPoints(evaluated.pronunciationScore), max: 5 });
+    traits.push({ key: 'fluency', label: 'Oral Fluency', score: oralPoints(evaluated.fluencyScore), max: 5 });
   }
 
-  if (!isScriptedSpeakingTask(taskSlug) || totalRefWords <= 0) {
-    return evaluated;
-  }
-
-  const matchedCount = Math.round(coverageRatio * totalRefWords);
-  const offScriptWords = Math.max(0, wordsSpoken - matchedCount);
-  const offScriptPenalty = Math.min(18, Math.round((offScriptWords / Math.max(1, totalRefWords)) * 20));
-
-  const coverageScore = Math.round(coverageRatio * 90) - offScriptPenalty;
-  const contentCap = Math.max(8, coverageScore);
-  const contentScore = scoreFromPassage
-    ? Math.max(0, coverageScore)
-    : Math.min(evaluated.contentScore ?? contentCap, contentCap);
-
-  let skillCeiling = 90;
-  if (coverageRatio < 0.3) {
-    skillCeiling = Math.round(14 + coverageRatio * 60);
-  } else if (coverageRatio < 0.7) {
-    skillCeiling = Math.round(24 + coverageRatio * 80);
-  }
-
-  const pronunciationScore = Math.min(
-    evaluated.pronunciationScore ?? skillCeiling,
-    skillCeiling
-  );
-  const fluencyScore = Math.min(
-    evaluated.fluencyScore ?? skillCeiling,
-    skillCeiling
-  );
-
-  const calibratedOverall = Math.round(
-    contentScore * 0.4 + pronunciationScore * 0.3 + fluencyScore * 0.3
-  );
-
+  const [contentTrait, pronunciation, fluency] = traits;
+  const normalize = (trait) => trait ? Math.round(trait.score * 90 / trait.max) : null;
   return {
     ...evaluated,
-    contentScore,
-    pronunciationScore,
-    fluencyScore,
-    overallScore: scoreFromPassage
-      ? calibratedOverall
-      : Math.max(0, Math.min(90, Math.min(evaluated.overallScore, calibratedOverall))),
+    overallScore: Math.round(traits.reduce((sum, trait) => sum + trait.score, 0) * 90 / traits.reduce((sum, trait) => sum + trait.max, 0)),
+    contentScore: normalize(contentTrait),
+    pronunciationScore: normalize(pronunciation),
+    fluencyScore: normalize(fluency),
+    vocabularyScore: mode === 'short' ? normalize(contentTrait) : evaluated.vocabularyScore,
+    feedbackSummary,
+    breakdown: { ...evaluated.breakdown, rubricTraits: traits },
   };
 }
 

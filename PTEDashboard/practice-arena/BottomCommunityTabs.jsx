@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { getStoredUser } from '../../frontend/src/utils/auth';
+import { scoringSkillNames } from '../../backend/shared/scoring/index.js';
 import { isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
 import { isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
@@ -179,6 +180,8 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const dictationReview = scoreItem.dictationReview;
   const reorderReview = scoreItem.reorderReview;
   const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : isSpokenSummary ? 'Listening' : 'Score';
+  const scoreLabels = scoreItem.scoredSkills?.map((key) => scoringSkillNames[key]) ??
+    (isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel]);
   const isGroupDiscussion = taskMeta.slug === 'summarize-group-discussion';
   const showQuestionMedia = taskMeta.hasOptionalQuestionVisuals;
   const writingQuestion = hasWrittenResponse ? scoreItem.writing?.questionText ||
@@ -199,7 +202,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       skill: taskMeta.skill,
       buttonLabel: taskMeta.hasDropdownBlanks || taskMeta.hasDragDropBlanks || isMcq || taskMeta.slug === REORDER_TASK ? 'Score' : 'AI Score',
       modalType: isSpeaking ? 'speaking' : hasWrittenResponse ? 'writing' : isMcq ? 'choice' : isWriteFromDictationTask(taskMeta.skill, taskMeta.slug) ? 'dictation' : 'objective',
-      scoreLabels: isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel],
+      scoreLabels,
     },
     row: {
       id: scoreItem.id,
@@ -226,11 +229,11 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       ...(blankReview && {
         questionPassage: blankReview.passage,
         ...(blankReview.audioUrl && { questionAudioUrl: blankReview.audioUrl }),
-        scoreCards: [{
-          label: taskMeta.skill === 'listening' ? 'Listening' : 'Reading',
+        scoreCards: (scoreItem.scoredSkills?.length ? scoreLabels : [taskMeta.skill === 'listening' ? 'Listening' : 'Reading']).map((label) => ({
+          label,
           score: blankReview.score ?? blankResponses.filter(r => r.correct ?? (r.selected === r.answer)).length,
           max: blankReview.max ?? blankResponses.length,
-        }],
+        })),
         correctList: blankResponses.map(r => r.answer),
         userList: blankResponses.map(r => ({
           word: r.selected || 'Unanswered',
@@ -304,12 +307,11 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       audioMimeType: scoreItem.audioMimeType || 'audio/webm',
       waveformBars: scoreItem.waveformBars || null,
       isSilent: Boolean(scoreItem.isSilent || (scoreItem.score <= 0 && !scoreItem.detectedTranscript)),
-      scores: {
-        [scoreLabel]: scoreItem.score,
-        ...(isWrittenSummary && { Reading: scoreItem.writtenSummary?.readingScore ?? null }),
-      },
+      scores: Object.fromEntries(scoreLabels.map((label) => [label,
+        isWrittenSummary && label === 'Reading' ? scoreItem.writtenSummary?.readingScore ?? null : scoreItem.score,
+      ])),
       enablingSkills:
-        isSpeaking
+        scoreItem.rubricTraits ?? (isSpeaking
           ? [
               { label: 'Content', score: scoreItem.content },
               { label: 'Fluency', score: scoreItem.fluency },
@@ -320,7 +322,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
               ...(scoreItem.grammar != null ? [{ label: 'Grammar', score: scoreItem.grammar }] : []),
               ...(scoreItem.vocabulary != null ? [{ label: 'Vocabulary', score: scoreItem.vocabulary }] : []),
               ...(hasWrittenResponse && !isWrittenSummary && scoreItem.spelling != null ? [{ label: 'Spelling', score: scoreItem.spelling }] : []),
-            ],
+            ]),
       speechTokens: tokens,
       wordStats,
     },

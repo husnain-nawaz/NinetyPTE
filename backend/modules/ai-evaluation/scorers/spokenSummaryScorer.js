@@ -1,23 +1,9 @@
+import { checkResponseForm, getScoreTraits, getScoringRule } from '../../../shared/scoring/index.js';
+
 export const SPOKEN_SUMMARY_ORIGINALITY = ['summary', 'mostly_copied', 'template_dominated'];
 
 const COPY_FEEDBACK = 'Too much of your response repeats the recording word for word. Combine the main ideas into a shorter summary using your own phrasing.';
 const TEMPLATE_FEEDBACK = 'Generic template wording takes up too much of your response. Replace it with specific ideas and relationships from the recording.';
-
-function getForm(text, track) {
-  const wordCount = text ? text.split(/\s+/).length : 0;
-  const [minimum, fullMin, fullMax, maximum] = track === 'core' ? [5, 20, 30, 40] : [40, 50, 70, 100];
-  const target = `Aim for ${fullMin}–${fullMax} words.`;
-  if (wordCount < minimum || wordCount > maximum) {
-    return { score: 0, feedback: `You wrote ${wordCount} words. A response needs ${minimum}–${maximum} words to earn credit. ${target}` };
-  }
-  const allCaps = text === text.toUpperCase() && text !== text.toLowerCase();
-  const onlyList = text.split(/\r?\n/).filter(line => line.trim()).every(line => /^\s*(?:[-*•▪]|\d+[.)])\s+/.test(line));
-  if (allCaps || onlyList || !/[.!?]/.test(text)) {
-    return { score: 0, feedback: 'Write a punctuated summary in sentences with standard capitalization.' };
-  }
-  const score = wordCount >= fullMin && wordCount <= fullMax ? 2 : 1;
-  return { score, feedback: score === 2 ? `Your summary meets the ${fullMin}–${fullMax} word target.` : `You wrote ${wordCount} words. ${target}` };
-}
 
 function tokenize(text) {
   return text.normalize('NFKC').toLowerCase().replaceAll('’', "'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) || [];
@@ -46,17 +32,13 @@ function isMostlyVerbatim(transcript, summary) {
 
 export function prepareSpokenSummary({ track, referenceTranscript, responseText }) {
   const text = responseText.trim();
-  const form = getForm(text, track);
+  const rule = getScoringRule(track, 'listening', 'summarize-spoken-text');
+  const form = checkResponseForm(text, rule.form);
   const reason = form.score === 0 ? 'invalid_form' : isMostlyVerbatim(referenceTranscript, text) ? 'mostly_copied' : null;
   return {
     reason,
     form,
-    modelTraits: [
-      { key: 'content', label: 'Content', max: track === 'core' ? 2 : 4 },
-      { key: 'grammar', label: 'Grammar', max: 2 },
-      { key: 'vocabulary', label: 'Vocabulary', max: 2 },
-      { key: 'spelling', label: 'Spelling', max: 2 },
-    ],
+    modelTraits: getScoreTraits(rule).filter(({ key }) => key !== 'form'),
   };
 }
 

@@ -47,7 +47,9 @@ export default function PortalProvider({ children }) {
   const trackParam = pathname === '/dashboard' || pathname.startsWith('/v1/')
     ? new URLSearchParams(search).get(PORTAL_TRACK_PARAM)
     : null;
-  const linkedMode = trackParam === 'academic' || trackParam === 'core' ? trackParam : null;
+  const scoringRoute = /^\/v1\/(core\/)?(?:practice|mock-test|mock-tests)(?:\/|$)/.exec(pathname);
+  const explicitTrack = trackParam === 'academic' || trackParam === 'core' ? trackParam : null;
+  const linkedMode = scoringRoute?.[1] ? 'core' : explicitTrack ?? (scoringRoute ? 'academic' : null);
   const [savedMode, setModeState] = useState(() => linkedMode ?? readInitialMode());
   const portalMode = linkedMode ?? savedMode;
   const [savedAppearance, setSavedAppearance] = useState(readSavedAppearance);

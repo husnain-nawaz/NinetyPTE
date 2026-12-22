@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Loader2, Sparkles, X } from 'lucide-react';
-import { fetchSpeakingSampleResponse } from './services/aiScoringApi';
+import { fetchPracticeSampleResponse } from './services/aiScoringApi';
 
-export default function AiSampleResponseModal({ track, taskSlug, questionId, questionTitle, evaluationId, studentResponse, onClose }) {
+export default function AiSampleResponseModal({ track, skill, taskSlug, questionId, questionTitle, evaluationId, studentResponse, onClose }) {
   const dialogRef = useRef(null);
   const titleId = useId();
   const [result, setResult] = useState(null);
@@ -17,7 +17,7 @@ export default function AiSampleResponseModal({ track, taskSlug, questionId, que
   useEffect(() => {
     if (!canGenerate) return;
     const request = new AbortController();
-    fetchSpeakingSampleResponse({ track, taskSlug, questionId, evaluationId, signal: request.signal })
+    fetchPracticeSampleResponse({ track, skill, taskSlug, questionId, evaluationId, signal: request.signal })
       .then((sample) => {
         if (!request.signal.aborted) setResult({ sample });
       })
@@ -25,7 +25,7 @@ export default function AiSampleResponseModal({ track, taskSlug, questionId, que
         if (!request.signal.aborted) setResult({ error: error.message });
       });
     return () => request.abort();
-  }, [canGenerate, evaluationId, questionId, retry, taskSlug, track]);
+  }, [canGenerate, evaluationId, questionId, retry, skill, taskSlug, track]);
 
   return (
     <dialog
@@ -52,9 +52,9 @@ export default function AiSampleResponseModal({ track, taskSlug, questionId, que
         <div className="space-y-4 px-5 py-5 sm:px-6">
           {!canGenerate && (
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              {evaluationId
+              {evaluationId && skill === 'speaking'
                 ? 'No speech was detected in your latest answer. Record and submit a new response to generate a sample.'
-                : 'Record and submit an answer to generate a sample based on your response.'}
+                : 'Submit an answer to generate a sample based on your response.'}
             </p>
           )}
           {canGenerate && !result && (

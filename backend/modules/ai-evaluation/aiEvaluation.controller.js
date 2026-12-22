@@ -9,7 +9,7 @@ import {
 import {
   evaluateQuickAudioCheck,
   getAiScoringStatusForUser,
-  getPracticeSpeakingSample,
+  getPracticeSample,
   getWordPronunciationDetail,
   scoreAndPersistAttempt,
   updateAdminAiSettings,
@@ -58,7 +58,7 @@ export const evaluatePracticeAttempt = asyncHandler(async (req, res) => {
 });
 
 export const generatePracticeSampleResponse = asyncHandler(async (req, res) => {
-  const sampleResponse = await getPracticeSpeakingSample(req.user.id, req.body || {});
+  const sampleResponse = await getPracticeSample(req.user.id, req.body || {});
   return sendSuccess(res, { sampleResponse });
 });
 
