@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Eye,
@@ -11,6 +11,7 @@ import {
   Save,
   Sun,
   Wand2,
+  X,
 } from 'lucide-react';
 import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import {
@@ -98,6 +99,9 @@ export default function ThemeManagerPanel({ darkMode }) {
     saveWebsiteTheme,
   } = useTheme();
 
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const builderRef = useRef(null);
+  const builderHeadingRef = useRef(null);
   const [editingCustomId, setEditingCustomId] = useState(null);
   const [draftName, setDraftName] = useState('My Custom Theme');
   const [draftDescription, setDraftDescription] = useState('Custom brand light & dark theme');
@@ -107,6 +111,14 @@ export default function ThemeManagerPanel({ darkMode }) {
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => () => setPreviewTheme(null), [setPreviewTheme]);
+
+  useLayoutEffect(() => {
+    if (!builderOpen) return;
+    const builder = builderRef.current;
+    builder.showModal();
+    builderHeadingRef.current?.focus({ preventScroll: true });
+    return () => builder.close();
+  }, [builderOpen]);
 
   const themeBusy = themeLoading || themeSaving;
   const cardClass = darkMode
@@ -184,41 +196,41 @@ export default function ThemeManagerPanel({ darkMode }) {
 
   const handleLoadIntoBuilder = (theme) => {
     clearAlerts();
+    setPreviewTheme(null);
     const isCustom = Boolean(theme.isCustom);
     setEditingCustomId(isCustom ? theme.id : null);
     setDraftName(isCustom ? theme.name : `${theme.name} Custom`);
     setDraftDescription(theme.description || 'Custom website palette');
     setDraftTokens({ ...DEFAULT_THEME_TOKENS, ...theme.tokens });
-    document.getElementById('custom-theme-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setBuilderOpen(true);
   };
 
   const handleStartNewCustom = () => {
     clearAlerts();
+    setPreviewTheme(null);
     setEditingCustomId(null);
     setDraftName(`Custom Theme ${(siteThemeConfig.customThemes?.length || 0) + 1}`);
     setDraftDescription('Custom light & dark theme');
     setDraftTokens({ ...activeTheme.tokens });
-    document.getElementById('custom-theme-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setBuilderOpen(true);
+  };
+
+  const closeBuilder = () => {
+    builderRef.current?.close();
+    setPreviewTheme(null);
+    setBuilderOpen(false);
   };
 
   const updateDraftToken = (key, rawValue) => {
-    setDraftTokens((prev) => {
-      const next = { ...prev, [key]: rawValue };
-      if (key === 'primary' && /^#[0-9a-f]{6}$/i.test(rawValue)) {
-        if (prev.primaryHover === mixHex(prev.primary, '#000000', 0.85) || prev.primaryHover === DEFAULT_THEME_TOKENS.primaryHover) {
-          next.primaryHover = mixHex(rawValue, '#000000', 0.85);
-        }
-        next.accentSoft = mixHex(rawValue, '#ffffff', 0.1);
+    const next = { ...draftTokens, [key]: rawValue };
+    if (key === 'primary' && /^#[0-9a-f]{6}$/i.test(rawValue)) {
+      if (draftTokens.primaryHover === mixHex(draftTokens.primary, '#000000', 0.85) || draftTokens.primaryHover === DEFAULT_THEME_TOKENS.primaryHover) {
+        next.primaryHover = mixHex(rawValue, '#000000', 0.85);
       }
-      if (previewTheme) {
-        setPreviewTheme({
-          id: editingCustomId || 'preview-custom',
-          name: draftName || 'Preview Theme',
-          tokens: sanitizeDraftTokens(next),
-        });
-      }
-      return next;
-    });
+      next.accentSoft = mixHex(rawValue, '#ffffff', 0.1);
+    }
+    setDraftTokens(next);
+    if (previewTheme) setPreviewTheme({ ...previewTheme, tokens: sanitizeDraftTokens(next) });
   };
 
   const sanitizeDraftTokens = (tokensObj = draftTokens) => {
@@ -344,6 +356,23 @@ export default function ThemeManagerPanel({ darkMode }) {
   };
 
   const previewTokens = sanitizeDraftTokens();
+  const feedback = (statusMessage || errorMessage || previewTheme) && (
+    <p
+      role="status"
+      className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+        errorMessage
+          ? 'border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+          : previewTheme
+            ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+            : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+      }`}
+    >
+      {!errorMessage && !previewTheme && <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
+      <span className="min-w-0 break-words">
+        {errorMessage || (previewTheme ? `Previewing "${previewTheme.name}" on this page.` : statusMessage)}
+      </span>
+    </p>
+  );
 
   return (
     <section aria-labelledby="theme-heading" className="space-y-6">
@@ -393,36 +422,7 @@ export default function ThemeManagerPanel({ darkMode }) {
         </div>
       </div>
 
-      {/* Feedback Banner */}
-      {(statusMessage || errorMessage || previewTheme) && (
-        <div
-          role="status"
-          className={`rounded-xl border px-4 py-3 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 ${
-            errorMessage
-              ? 'border-rose-500/40 bg-rose-500/10 text-rose-500'
-              : previewTheme
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-500'
-                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
-          }`}
-        >
-          <span className="inline-flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            {errorMessage ||
-              (previewTheme
-                ? `Live previewing "${previewTheme.name}" right now — click "Save & Apply Permanently" below to store in database.`
-                : statusMessage)}
-          </span>
-          {previewTheme && (
-            <button
-              type="button"
-              onClick={() => setPreviewTheme(null)}
-              className="underline font-bold cursor-pointer"
-            >
-              Exit Preview
-            </button>
-          )}
-        </div>
-      )}
+      {!builderOpen && feedback}
 
       {/* Website Dark Mode Behavior Control */}
       <div className={cardClass}>
@@ -486,11 +486,13 @@ export default function ThemeManagerPanel({ darkMode }) {
           </div>
           <button
             type="button"
+            aria-haspopup="dialog"
+            disabled={themeBusy}
             onClick={handleStartNewCustom}
-            className="inline-flex items-center gap-1.5 self-start px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-1.5 self-start px-3 py-1.5 rounded-xl bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover text-xs font-bold cursor-pointer disabled:opacity-50"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Create Own Theme</span>
+            <span>Create Your Own Theme</span>
           </button>
         </div>
 
@@ -546,245 +548,262 @@ export default function ThemeManagerPanel({ darkMode }) {
         </div>
       )}
 
-      {/* Custom Theme Creator */}
-      <div id="custom-theme-builder" className={cardClass}>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
-          <div>
+      {builderOpen && (
+        <dialog
+          ref={builderRef}
+          aria-labelledby="custom-theme-builder-heading"
+          className="fixed inset-0 m-auto max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl open:flex backdrop:bg-slate-950/60 sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)] dark:border-zinc-700 dark:bg-[#14171c] dark:text-zinc-100"
+          onCancel={(event) => {
+            event.preventDefault();
+            closeBuilder();
+          }}
+        >
+          <header className="relative flex shrink-0 flex-col gap-2.5 border-b border-slate-200 px-4 py-3 pr-14 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:pr-16 dark:border-zinc-700">
             <div className="flex items-center gap-2">
-              <Wand2 className="w-4 h-4 text-cyan-500" />
-              <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              <Wand2 className="h-4 w-4 shrink-0 text-theme-primary dark:text-theme-dark-accent" aria-hidden="true" />
+              <h2 id="custom-theme-builder-heading" ref={builderHeadingRef} tabIndex={-1} className="text-base font-black outline-none">
                 {editingCustomId ? 'Edit Custom Theme' : 'Create Your Own Theme'}
               </h2>
             </div>
-            <p className={`text-xs mt-0.5 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-              Design custom colors for both Light Mode and Dark Mode, preview live, and save permanently to MySQL.
-            </p>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {editingCustomId && (
+            <div className="flex flex-wrap items-center gap-2">
+              {editingCustomId && (
+                <button
+                  type="button"
+                  onClick={handleStartNewCustom}
+                  className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                    darkMode ? 'border-zinc-700 text-zinc-300' : 'border-slate-200 text-slate-600'
+                  }`}
+                >
+                  New Blank Theme
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleStartNewCustom}
-                className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
-                  darkMode ? 'border-zinc-700 text-zinc-300' : 'border-slate-200 text-slate-600'
+                aria-pressed={Boolean(previewTheme)}
+                onClick={handleToggleLivePreview}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  previewTheme
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-500'
+                    : darkMode
+                      ? 'border-zinc-700 bg-[#181c23] text-zinc-200 hover:border-cyan-400'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'
                 }`}
               >
-                New Blank Theme
+                {previewTheme ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{previewTheme ? 'Stop Live Preview' : 'Preview on This Page'}</span>
               </button>
-            )}
+            </div>
             <button
               type="button"
-              onClick={handleToggleLivePreview}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                previewTheme
-                  ? 'border-amber-500 bg-amber-500/15 text-amber-500'
-                  : darkMode
-                    ? 'border-zinc-700 bg-[#181c23] text-zinc-200 hover:border-cyan-400'
-                    : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'
-              }`}
+              aria-label="Close theme builder"
+              onClick={closeBuilder}
+              className="absolute right-3 top-2.5 inline-grid size-8 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 sm:right-4 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
             >
-              {previewTheme ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              <span>{previewTheme ? 'Stop Live Preview' : 'Preview Live on Site'}</span>
+              <X className="size-4" aria-hidden="true" />
             </button>
-          </div>
-        </div>
+          </header>
 
-        {/* Name & Description */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-          <label className="space-y-1">
-            <span className={`block text-[11px] font-bold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-              Theme Name
-            </span>
-            <input
-              type="text"
-              value={draftName}
-              maxLength={60}
-              onChange={(e) => setDraftName(e.target.value)}
-              placeholder="e.g. Midnight Indigo Pro"
-              className={`w-full rounded-xl border px-3 py-2 text-xs font-semibold ${
-                darkMode
-                  ? 'border-zinc-700 bg-[#181c23] text-white'
-                  : 'border-slate-200 bg-slate-50 text-slate-900'
-              }`}
-            />
-          </label>
-          <label className="space-y-1">
-            <span className={`block text-[11px] font-bold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-              Description (Optional)
-            </span>
-            <input
-              type="text"
-              value={draftDescription}
-              maxLength={140}
-              onChange={(e) => setDraftDescription(e.target.value)}
-              placeholder="Brand colors for institute / student portal"
-              className={`w-full rounded-xl border px-3 py-2 text-xs ${
-                darkMode
-                  ? 'border-zinc-700 bg-[#181c23] text-white'
-                  : 'border-slate-200 bg-slate-50 text-slate-900'
-              }`}
-            />
-          </label>
-        </div>
-
-        {/* Color Pickers Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-5">
-          <div className="space-y-2.5">
-            <h3 className={`text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
-              darkMode ? 'text-cyan-400' : 'text-cyan-700'
-            }`}>
-              <Sun className="w-3.5 h-3.5" />
-              <span>Light Mode &amp; Brand Colors</span>
-            </h3>
-            <div className="space-y-2">
-              {LIGHT_TOKEN_FIELDS.map(renderColorInput)}
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <h3 className={`text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
-              darkMode ? 'text-cyan-400' : 'text-cyan-700'
-            }`}>
-              <Moon className="w-3.5 h-3.5" />
-              <span>Dark Mode Colors (Site-Wide)</span>
-            </h3>
-            <div className="space-y-2">
-              {DARK_TOKEN_FIELDS.map(renderColorInput)}
-            </div>
-          </div>
-        </div>
-
-        {/* Live Light + Dark Mockup Comparison */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
-          {/* Light Mockup */}
-          <div
-            className="rounded-2xl border border-slate-200 p-4 space-y-3"
-            style={{ backgroundColor: previewTokens.lightBg }}
-          >
-            <div
-              className="rounded-xl px-3.5 py-2.5 text-white flex items-center justify-between text-xs font-extrabold"
-              style={{
-                background: `linear-gradient(90deg, ${previewTokens.navbarFrom}, ${previewTokens.navbarVia}, ${previewTokens.navbarTo})`,
-              }}
-            >
-              <span>ninetypte</span>
-              <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full">Light Mode Preview</span>
-            </div>
-            <div
-              className="rounded-xl border border-slate-200/80 p-3.5 space-y-2.5"
-              style={{ backgroundColor: previewTokens.lightSurface }}
-            >
-              <p className="text-xs font-extrabold" style={{ color: previewTokens.secondary }}>
-                PTE Academic &amp; Core Dashboard
-              </p>
-              <div className="flex items-center gap-2">
-                <span
-                  className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
-                  style={{ backgroundColor: previewTokens.primary }}
-                >
-                  Primary Button
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5">
+            {/* Name & Description */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+              <label className="space-y-1">
+                <span className={`block text-[11px] font-bold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                  Theme Name
                 </span>
-                <span
-                  className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
-                  style={{ backgroundColor: previewTokens.primaryHover }}
-                >
-                  Hover State
+                <input
+                  type="text"
+                  value={draftName}
+                  maxLength={60}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  placeholder="e.g. Midnight Indigo Pro"
+                  className={`w-full rounded-xl border px-3 py-2 text-xs font-semibold ${
+                    darkMode
+                      ? 'border-zinc-700 bg-[#181c23] text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-900'
+                  }`}
+                />
+              </label>
+              <label className="space-y-1">
+                <span className={`block text-[11px] font-bold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                  Description (Optional)
                 </span>
+                <input
+                  type="text"
+                  value={draftDescription}
+                  maxLength={140}
+                  onChange={(e) => setDraftDescription(e.target.value)}
+                  placeholder="Brand colors for institute / student portal"
+                  className={`w-full rounded-xl border px-3 py-2 text-xs ${
+                    darkMode
+                      ? 'border-zinc-700 bg-[#181c23] text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-900'
+                  }`}
+                />
+              </label>
+            </div>
+
+            {/* Color Pickers Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-5">
+              <div className="space-y-2.5">
+                <h3 className={`text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
+                  darkMode ? 'text-cyan-400' : 'text-cyan-700'
+                }`}>
+                  <Sun className="w-3.5 h-3.5" />
+                  <span>Light Mode &amp; Brand Colors</span>
+                </h3>
+                <div className="space-y-2">
+                  {LIGHT_TOKEN_FIELDS.map(renderColorInput)}
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <h3 className={`text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
+                  darkMode ? 'text-cyan-400' : 'text-cyan-700'
+                }`}>
+                  <Moon className="w-3.5 h-3.5" />
+                  <span>Dark Mode Colors (Site-Wide)</span>
+                </h3>
+                <div className="space-y-2">
+                  {DARK_TOKEN_FIELDS.map(renderColorInput)}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Dark Mockup */}
-          <div
-            className="rounded-2xl border p-4 space-y-3"
-            style={{
-              backgroundColor: previewTokens.darkCanvas,
-              borderColor: previewTokens.darkBorder,
-            }}
-          >
-            <div
-              className="rounded-xl px-3.5 py-2 text-xs font-extrabold flex items-center justify-between border"
-              style={{
-                backgroundColor: previewTokens.darkSurface,
-                borderColor: previewTokens.darkBorder,
-                color: previewTokens.darkText,
-              }}
-            >
-              <span>
-                ninety<span style={{ color: previewTokens.primary }}>pte</span>
-              </span>
-              <span
-                className="text-[10px] px-2 py-0.5 rounded-full border"
+            {/* Live Light + Dark Mockup Comparison */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Light Mockup */}
+              <div
+                className="rounded-2xl border border-slate-200 p-4 space-y-3"
+                style={{ backgroundColor: previewTokens.lightBg }}
+              >
+                <div
+                  className="rounded-xl px-3.5 py-2.5 text-white flex items-center justify-between text-xs font-extrabold"
+                  style={{
+                    background: `linear-gradient(90deg, ${previewTokens.navbarFrom}, ${previewTokens.navbarVia}, ${previewTokens.navbarTo})`,
+                  }}
+                >
+                  <span>ninetypte</span>
+                  <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full">Light Mode Preview</span>
+                </div>
+                <div
+                  className="rounded-xl border border-slate-200/80 p-3.5 space-y-2.5"
+                  style={{ backgroundColor: previewTokens.lightSurface }}
+                >
+                  <p className="text-xs font-extrabold" style={{ color: previewTokens.secondary }}>
+                    PTE Academic &amp; Core Dashboard
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+                      style={{ backgroundColor: previewTokens.primary }}
+                    >
+                      Primary Button
+                    </span>
+                    <span
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+                      style={{ backgroundColor: previewTokens.primaryHover }}
+                    >
+                      Hover State
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Dark Mockup */}
+              <div
+                className="rounded-2xl border p-4 space-y-3"
                 style={{
+                  backgroundColor: previewTokens.darkCanvas,
                   borderColor: previewTokens.darkBorder,
-                  color: previewTokens.darkAccent,
-                  backgroundColor: previewTokens.darkElevated,
                 }}
               >
-                Dark Mode Preview
-              </span>
-            </div>
-            <div
-              className="rounded-xl border p-3.5 space-y-2.5"
-              style={{
-                backgroundColor: previewTokens.darkSurface,
-                borderColor: previewTokens.darkBorder,
-              }}
-            >
-              <p className="text-xs font-extrabold" style={{ color: previewTokens.darkText }}>
-                Dark Surface Card &amp;{' '}
-                <span style={{ color: previewTokens.darkAccent }}>Highlighted Link</span>
-              </p>
-              <div className="flex items-center gap-2">
-                <span
-                  className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
-                  style={{ backgroundColor: previewTokens.primary }}
-                >
-                  Primary Action
-                </span>
-                <span
-                  className="px-3 py-1.5 rounded-lg text-[11px] font-semibold border"
+                <div
+                  className="rounded-xl px-3.5 py-2 text-xs font-extrabold flex items-center justify-between border"
                   style={{
-                    backgroundColor: previewTokens.darkElevated,
+                    backgroundColor: previewTokens.darkSurface,
                     borderColor: previewTokens.darkBorder,
                     color: previewTokens.darkText,
                   }}
                 >
-                  Input Field
-                </span>
+                  <span>
+                    ninety<span style={{ color: previewTokens.primary }}>pte</span>
+                  </span>
+                  <span
+                    className="text-[10px] px-2 py-0.5 rounded-full border"
+                    style={{
+                      borderColor: previewTokens.darkBorder,
+                      color: previewTokens.darkAccent,
+                      backgroundColor: previewTokens.darkElevated,
+                    }}
+                  >
+                    Dark Mode Preview
+                  </span>
+                </div>
+                <div
+                  className="rounded-xl border p-3.5 space-y-2.5"
+                  style={{
+                    backgroundColor: previewTokens.darkSurface,
+                    borderColor: previewTokens.darkBorder,
+                  }}
+                >
+                  <p className="text-xs font-extrabold" style={{ color: previewTokens.darkText }}>
+                    Dark Surface Card &amp;{' '}
+                    <span style={{ color: previewTokens.darkAccent }}>Highlighted Link</span>
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+                      style={{ backgroundColor: previewTokens.primary }}
+                    >
+                      Primary Action
+                    </span>
+                    <span
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-semibold border"
+                      style={{
+                        backgroundColor: previewTokens.darkElevated,
+                        borderColor: previewTokens.darkBorder,
+                        color: previewTokens.darkText,
+                      }}
+                    >
+                      Input Field
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Save Actions */}
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <button
-            type="button"
-            disabled={themeBusy}
-            onClick={() => handleSaveCustomTheme(false)}
-            className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
-              darkMode
-                ? 'border-zinc-700 text-zinc-200 hover:border-cyan-400'
-                : 'border-slate-200 text-slate-700 hover:border-cyan-400'
-            }`}
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>Save to Library Only</span>
-          </button>
+          <footer className="shrink-0 space-y-2.5 border-t border-slate-200 px-4 py-3 sm:px-5 dark:border-zinc-700">
+            {feedback}
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={themeBusy}
+                onClick={() => handleSaveCustomTheme(false)}
+                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+                  darkMode
+                    ? 'border-zinc-700 text-zinc-200 hover:border-cyan-400'
+                    : 'border-slate-200 text-slate-700 hover:border-cyan-400'
+                }`}
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save to Library Only</span>
+              </button>
 
-          <button
-            type="button"
-            disabled={themeBusy}
-            onClick={() => handleSaveCustomTheme(true)}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{themeSaving ? 'Saving...' : 'Save & Apply Permanently'}</span>
-          </button>
-        </div>
-      </div>
+              <button
+                type="button"
+                disabled={themeBusy}
+                onClick={() => handleSaveCustomTheme(true)}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{themeSaving ? 'Saving...' : 'Save & Apply Permanently'}</span>
+              </button>
+            </div>
+          </footer>
+        </dialog>
+      )}
       <ConfirmDeleteModal
         native
         open={Boolean(pendingChange)}

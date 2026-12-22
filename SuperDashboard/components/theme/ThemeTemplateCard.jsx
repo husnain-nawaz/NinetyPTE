@@ -133,8 +133,9 @@ export default function ThemeTemplateCard({
         <button
           type="button"
           disabled={busy}
+          aria-haspopup="dialog"
           onClick={() => onCustomize(theme)}
-          title="Load into Custom Theme Creator"
+          title="Open in the custom theme builder"
           className={`inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
             darkMode
               ? 'border-zinc-700 text-zinc-300 hover:border-cyan-400 hover:text-cyan-300'
