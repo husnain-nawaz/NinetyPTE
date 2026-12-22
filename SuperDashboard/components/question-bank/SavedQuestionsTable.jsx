@@ -122,11 +122,12 @@ export default function SavedQuestionsTable({
           <div className="flex flex-wrap items-center gap-2">
             <div role="group" aria-label="Question views" className="flex flex-wrap gap-2">
               {QUESTION_VIEWS.map(({ id, label, icon: Icon, description }) => (
-                <button key={id} type="button" title={description} aria-pressed={questionView === id} className={toggleClass} onClick={() => {
+                <button key={id} type="button" title={description} aria-pressed={questionView === id} className={`${toggleClass} max-sm:size-11 max-sm:justify-center max-sm:p-0`} onClick={() => {
                   if (questionCode && questionView !== id) onClearQuestionCode();
                   onFilterChange('questionView', questionView === id ? '' : id);
                 }}>
-                  <Icon aria-hidden="true" className="size-3.5" /> {label}
+                  <Icon aria-hidden="true" className="size-4 sm:size-3.5" />
+                  <span className="sr-only sm:not-sr-only">{label}</span>
                 </button>
               ))}
             </div>
