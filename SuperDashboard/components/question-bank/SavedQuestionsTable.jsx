@@ -14,6 +14,11 @@ const FILTERS = [
   { key: 'status', label: 'Status', options: [['', 'All statuses'], ['draft', 'Draft'], ['active', 'Published']] },
   { key: 'prediction', label: 'Prediction', options: [['', 'All questions'], ['prediction', 'Predictions'], ['standard', 'Non-predictions']] },
 ];
+const QUESTION_VIEWS = [
+  { id: 'duplicates', label: 'Duplicates', icon: Copy, description: 'Questions with matching content', empty: 'No duplicate questions match this view.' },
+  { id: 'linked', label: 'Linked', icon: Link2, description: 'Questions linked across Academic and Core', empty: 'No linked questions match this view.' },
+  { id: 'unlinked', label: 'Unique', icon: Unlink2, description: 'Questions in only one track', empty: 'No unlinked questions match this view.' },
+];
 const cardClass = 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-[#14171c]';
 const controlClass = 'block w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-cyan-500 dark:border-zinc-700 dark:bg-[#0d0f12]';
 const actionClass = 'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700';
@@ -103,9 +108,10 @@ export default function SavedQuestionsTable({
   const [selectedQuestion, setSelectedQuestion] = useState(null);
   const { items, data, loading, error, pageNumber, pageSize, changePage, changePageSize, refresh } = page;
   const focusedQuestion = items.find((item) => item.questionCode === questionCode);
-  const { dateOrder, dateFrom, dateThrough, duplicatesOnly, ...otherFilters } = filters;
+  const { dateOrder, dateFrom, dateThrough, questionView, ...otherFilters } = filters;
   const hasDateRange = Boolean(dateFrom || dateThrough);
-  const hasFilters = dateOrder !== 'newest' || hasDateRange || duplicatesOnly || Object.values(otherFilters).some(Boolean);
+  const hasFilters = dateOrder !== 'newest' || hasDateRange || questionView || Object.values(otherFilters).some(Boolean);
+  const emptyMessage = QUESTION_VIEWS.find(({ id }) => id === questionView)?.empty || 'No questions match this view.';
   const colSpan = COLUMNS.length;
 
   return (
@@ -114,12 +120,16 @@ export default function SavedQuestionsTable({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="saved-questions-heading" className="text-sm font-extrabold">Saved {QUESTION_TRACK_LABELS[track]} Questions</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" aria-pressed={duplicatesOnly} className={toggleClass} onClick={() => {
-              if (questionCode && !duplicatesOnly) onClearQuestionCode();
-              onFilterChange('duplicatesOnly', !duplicatesOnly);
-            }}>
-              <Copy aria-hidden="true" className="size-3.5" /> Duplicates
-            </button>
+            <div role="group" aria-label="Question views" className="flex flex-wrap gap-2">
+              {QUESTION_VIEWS.map(({ id, label, icon: Icon, description }) => (
+                <button key={id} type="button" title={description} aria-pressed={questionView === id} className={toggleClass} onClick={() => {
+                  if (questionCode && questionView !== id) onClearQuestionCode();
+                  onFilterChange('questionView', questionView === id ? '' : id);
+                }}>
+                  <Icon aria-hidden="true" className="size-3.5" /> {label}
+                </button>
+              ))}
+            </div>
             <button type="button" onClick={onOpenRecycleBin} className={actionClass}>
               <Trash2 aria-hidden="true" className="size-3.5" /> Recycle Bin
             </button>
@@ -169,7 +179,7 @@ export default function SavedQuestionsTable({
             ) : !items.length ? (
               <tr>
                 <td colSpan={colSpan} className="px-4 py-10 text-center text-slate-500 dark:text-zinc-400">
-                  {error ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{error}</span> : duplicatesOnly ? 'No duplicate questions match this view.' : 'No questions match this view.'}
+                  {error ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{error}</span> : emptyMessage}
                 </td>
               </tr>
             ) : items.map((item) => {

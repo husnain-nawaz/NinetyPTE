@@ -183,20 +183,95 @@ export async function listQuestionSearchRows({ track, skill, taskSlug }, { quest
   return (await readTrackRows(queries, limit)).rows;
 }
 
+function selectTrackFields(query) {
+  query.addSelect('q.core_link_draft', 'coreLinkDraft');
+  if (sharedQuestionTable) query.addSelect('q.published_tracks', 'publishedTracks');
+  else query.addSelect('q.core_inherited', 'coreInherited');
+  return query.addSelect(questionInRecycleBin('academic'), 'academicRecycled')
+    .addSelect(questionInRecycleBin('core'), 'coreRecycled');
+}
+
 function questionQuery(manager, includeTracks, includeId = true) {
-  const query = selectQuestionFields(manager, questionFields).addSelect('q.core_link_draft', 'coreLinkDraft');
+  const query = selectQuestionFields(manager, questionFields);
   if (includeId) query.addSelect('q.id', 'id');
-  if (sharedQuestionTable && includeTracks) query.addSelect('q.published_tracks', 'publishedTracks');
-  if (!sharedQuestionTable && includeTracks) query.addSelect('q.core_inherited', 'coreInherited');
-  if (includeTracks) {
-    query.addSelect(questionInRecycleBin('academic'), 'academicRecycled');
-    query.addSelect(questionInRecycleBin('core'), 'coreRecycled');
-  }
+  if (includeTracks) return selectTrackFields(query);
+  query.addSelect('q.core_link_draft', 'coreLinkDraft');
   return query;
 }
 
 function questionIdentity({ questionCode, skill, taskSlug }) {
   return JSON.stringify([questionCode.toLowerCase(), skill, taskSlug]);
+}
+
+async function resolveQuestionMembership(track, rows) {
+  const pending = [];
+  const memberships = rows.map((row) => {
+    const { skill, taskSlug, publishedTracks, coreInherited, coreLinkDraft, academicRecycled, coreRecycled } = row;
+    if (!supportsBothQuestionTracks(skill, taskSlug)) return { tracks: [track] };
+
+    const membership = {};
+    if (sharedQuestionTable) {
+      membership.tracks = (VALID_TRACKS.has(publishedTracks) && !Number(coreLinkDraft) ? [publishedTracks] : [...VALID_TRACKS])
+        .filter((target) => !Number(target === 'core' ? coreRecycled : academicRecycled));
+    }
+    if ((coreInherited || Number(coreLinkDraft)) && !Number(coreRecycled)) {
+      membership.inheritedByCore = true;
+      if (!sharedQuestionTable) membership.tracks = ['academic', 'core'];
+      if (Number(coreLinkDraft)) membership.coreLinkDraft = true;
+    }
+    if (Number(coreRecycled)) membership.coreInRecycleBin = true;
+    if (!membership.tracks) pending.push({ row, membership });
+    return membership;
+  });
+  if (!pending.length) return memberships;
+
+  const otherTrack = track === 'core' ? 'academic' : 'core';
+  const source = await getDataSource(bankKey(otherTrack));
+  const matches = await source.getRepository(Questions).createQueryBuilder('q')
+    .select('q.question_code', 'questionCode')
+    .addSelect('q.skill', 'skill')
+    .addSelect('q.task_slug', 'taskSlug')
+    .addSelect(questionInRecycleBin(otherTrack), 'recycled')
+    .where('q.question_code IN (:...codes)', { codes: [...new Set(pending.map(({ row }) => row.questionCode))] })
+    .getRawMany();
+  const byIdentity = new Map(matches.map((question) => [questionIdentity(question), question]));
+  for (const { row, membership } of pending) {
+    const other = byIdentity.get(questionIdentity(row));
+    membership.tracks = other && !Number(other.recycled) ? ['academic', 'core'] : [track];
+    if (track === 'academic' && Number(other?.recycled)) membership.coreInRecycleBin = true;
+  }
+  return memberships;
+}
+
+async function filterByQuestionMembership(queries, track, linkStatus) {
+  // Read membership fields only, so filtering can account for links across separate databases before paging.
+  const blocks = await Promise.all(queries.map(async (query, sourceIndex) => {
+    const rows = await selectTrackFields(query.clone()
+      .select('q.id', 'sourceId')
+      .addSelect('q.question_code', 'questionCode')
+      .addSelect('q.skill', 'skill')
+      .addSelect('q.task_slug', 'taskSlug'))
+      .orderBy().getRawMany();
+    return rows.map((row) => ({ ...row, sourceIndex }));
+  }));
+  const candidates = blocks.flat();
+  const memberships = await resolveQuestionMembership(track, candidates);
+  const linkedIdsBySource = queries.map(() => []);
+  memberships.forEach(({ tracks }, index) => {
+    if (tracks.length === 2) {
+      const { sourceIndex, sourceId } = candidates[index];
+      linkedIdsBySource[sourceIndex].push(sourceId);
+    }
+  });
+  const linkedOnly = linkStatus === 'linked';
+  for (const [index, query] of queries.entries()) {
+    const linkedIds = linkedIdsBySource[index];
+    if (linkedIds.length) {
+      query.andWhere(linkedOnly ? 'q.id IN (:...linkedIds)' : 'q.id NOT IN (:...linkedIds)', { linkedIds });
+    } else if (linkedOnly) {
+      query.andWhere('1 = 0');
+    }
+  }
 }
 
 export function ensureQuestionBankTables() {
@@ -223,6 +298,7 @@ export async function listQuestionsByTrack({
   status,
   prediction,
   duplicatesOnly = false,
+  linkStatus,
   dateOrder,
   createdFrom,
   createdBefore,
@@ -270,55 +346,36 @@ export async function listQuestionsByTrack({
     if (Number.isSafeInteger(cursor) && cursor > 0) query.andWhere(`${id} < :cursor`, { cursor });
     return query;
   }, { includeCoreDraftLinks });
+  if (includeTracks && linkStatus) {
+    if (skill && taskSlug && !supportsBothQuestionTracks(skill, taskSlug)) {
+      if (linkStatus === 'linked') {
+        for (const query of queries) query.andWhere('1 = 0');
+      }
+    } else {
+      await filterByQuestionMembership(queries, safeTrack, linkStatus);
+    }
+  }
   if (dateDirection) {
     for (const query of queries) query.orderBy(createdTimestampSql, dateDirection).addOrderBy('q.id', dateDirection);
   }
   const batchSize = Math.min(Math.max(Math.trunc(Number(limit) || 100), 1), 300);
   const { rows, pagination } = await readTrackRows(queries, batchSize, paging, dateDirection);
+  const memberships = includeTracks ? await resolveQuestionMembership(safeTrack, rows) : [];
 
-  const questions = rows.map(({ publishedTracks, coreInherited, coreLinkDraft, academicRecycled, coreRecycled, createdTimestamp, ...row }) => {
-    const question = {
-      ...row,
-      ...(createdTimestamp != null && { createdAt: new Date(Number(createdTimestamp) * 1000).toISOString() }),
-      track: safeTrack,
-      isPrediction: Boolean(row.isPrediction),
-      isActive: Boolean(row.isActive) && !(safeTrack === 'core' && Number(coreLinkDraft)),
-      modelAnswer: includeTracks ? parseJsonColumn(row.modelAnswer, null) : readModelAnswer(row.modelAnswer, safeTrack, row.skill, row.taskSlug),
-      promptDocument: parseJsonColumn(row.promptDocument, null),
-      ...(duplicateCounts && { duplicateCount: duplicateCounts.get(String(row.id)) }),
-    };
-    if (!includeTracks) return question;
-    if (!supportsBothQuestionTracks(row.skill, row.taskSlug)) return { ...question, tracks: [safeTrack] };
-    if (sharedQuestionTable) {
-      question.tracks = (VALID_TRACKS.has(publishedTracks) && !Number(coreLinkDraft) ? [publishedTracks] : [...VALID_TRACKS])
-        .filter((target) => !Number(target === 'core' ? coreRecycled : academicRecycled));
-    }
-    if ((coreInherited || Number(coreLinkDraft)) && !Number(coreRecycled)) {
-      question.inheritedByCore = true;
-      if (!sharedQuestionTable) question.tracks = ['academic', 'core'];
-      if (Number(coreLinkDraft)) question.coreLinkDraft = true;
-    }
-    if (Number(coreRecycled)) question.coreInRecycleBin = true;
-    return question;
-  });
-  const unlinked = includeTracks && !sharedQuestionTable ? questions.filter(({ tracks }) => !tracks) : [];
-  if (unlinked.length) {
-    const otherTrack = safeTrack === 'core' ? 'academic' : 'core';
-    const source = await getDataSource(bankKey(otherTrack));
-    const query = source.createQueryBuilder()
-      .select('q.question_code', 'questionCode')
-      .addSelect('q.skill', 'skill')
-      .addSelect('q.task_slug', 'taskSlug')
-      .addSelect(questionInRecycleBin(otherTrack), 'recycled')
-      .from('questions', 'q')
-      .where('q.question_code IN (:...codes)', { codes: unlinked.map(({ questionCode }) => questionCode) });
-    const matches = new Map((await query.getRawMany()).map((question) => [questionIdentity(question), question]));
-    for (const question of unlinked) {
-      const other = matches.get(questionIdentity(question));
-      question.tracks = other && !Number(other.recycled) ? ['academic', 'core'] : [safeTrack];
-      if (safeTrack === 'academic' && Number(other?.recycled)) question.coreInRecycleBin = true;
-    }
-  }
+  const questions = rows.map(({
+    publishedTracks: _publishedTracks, coreInherited: _coreInherited, coreLinkDraft,
+    academicRecycled: _academicRecycled, coreRecycled: _coreRecycled, createdTimestamp, ...row
+  }, index) => ({
+    ...row,
+    ...(createdTimestamp != null && { createdAt: new Date(Number(createdTimestamp) * 1000).toISOString() }),
+    track: safeTrack,
+    isPrediction: Boolean(row.isPrediction),
+    isActive: Boolean(row.isActive) && !(safeTrack === 'core' && Number(coreLinkDraft)),
+    modelAnswer: includeTracks ? parseJsonColumn(row.modelAnswer, null) : readModelAnswer(row.modelAnswer, safeTrack, row.skill, row.taskSlug),
+    promptDocument: parseJsonColumn(row.promptDocument, null),
+    ...(duplicateCounts && { duplicateCount: duplicateCounts.get(String(row.id)) }),
+    ...memberships[index],
+  }));
   return pagination ? { items: questions, ...pagination } : questions;
 }
 

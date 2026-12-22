@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { fetchTrackQuestions } from '../../services/superAdminApi';
 
 export default function useSavedQuestions({
-  track, skill, taskSlug, questionCode, search, difficulty, status, prediction, duplicatesOnly, dateOrder, dateFrom, dateThrough,
+  track, skill, taskSlug, questionCode, search, difficulty, status, prediction, questionView, dateOrder, dateFrom, dateThrough,
 }) {
   const filters = useMemo(() => ({
-    track, skill, taskSlug, questionCode, search, difficulty, status, prediction, duplicatesOnly, dateOrder, dateFrom, dateThrough,
-  }), [track, skill, taskSlug, questionCode, search, difficulty, status, prediction, duplicatesOnly, dateOrder, dateFrom, dateThrough]);
+    track, skill, taskSlug, questionCode, search, difficulty, status, prediction,
+    duplicatesOnly: questionView === 'duplicates',
+    linkStatus: questionView === 'duplicates' ? undefined : questionView,
+    dateOrder, dateFrom, dateThrough,
+  }), [track, skill, taskSlug, questionCode, search, difficulty, status, prediction, questionView, dateOrder, dateFrom, dateThrough]);
   const filterKey = JSON.stringify(filters);
   const [selection, setSelection] = useState({ filterKey, page: 1, pageSize: 10, revision: 0 });
   const [result, setResult] = useState(null);

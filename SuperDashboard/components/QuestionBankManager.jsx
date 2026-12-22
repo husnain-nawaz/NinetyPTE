@@ -140,7 +140,7 @@ function updateReorderAnswer(form, value) {
 }
 
 const EMPTY_FILTERS = {
-  search: '', difficulty: '', status: '', prediction: '', duplicatesOnly: false,
+  search: '', difficulty: '', status: '', prediction: '', questionView: '',
   dateOrder: 'newest', dateFrom: '', dateThrough: '',
 };
 
