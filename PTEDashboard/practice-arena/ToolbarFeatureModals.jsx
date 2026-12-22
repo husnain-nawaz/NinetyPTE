@@ -544,7 +544,7 @@ export function ExamCentreNoiseModal({
 }
 
 export function DictionaryPassage({ passage, onLookupWord, className, emptyMessage }) {
-  const { text, document, sections, blankAnswers } = passage || {};
+  const { text, document, sections, blankAnswers, segments } = passage || {};
   if (sections?.length) {
     return (
       <div className={`space-y-5 ${className || ''}`}>
@@ -587,19 +587,28 @@ export function DictionaryPassage({ passage, onLookupWord, className, emptyMessa
       </button>
     ) : part
   ));
+  const renderSegment = ({ text, bold }, index) => bold ? (
+    <strong key={index} className="font-bold">{renderWords(text)}</strong>
+  ) : <Fragment key={index}>{renderWords(text)}</Fragment>;
+  let renderText = renderWords;
+  if (segments) {
+    renderText = () => segments.map(renderSegment);
+  } else if (blankAnswers) {
+    renderText = value => value.split(/(\[\[[1-9]\d*\]\])/g).map((part, index) => {
+      if (index % 2 === 0) return renderSegment({ text: part }, index);
+      const answer = blankAnswers.get(part.slice(2, -2));
+      return typeof answer === 'string' && answer.trim()
+        ? renderSegment({ text: answer, bold: true }, index)
+        : '____';
+    });
+  }
 
   return (
     <QuestionPassage
       text={text}
       document={document}
       className={className}
-      renderText={blankAnswers ? value => value.split(/(\[\[[1-9]\d*\]\])/g).map((part, index) => {
-        if (index % 2 === 0) return <Fragment key={index}>{renderWords(part)}</Fragment>;
-        const answer = blankAnswers.get(part.slice(2, -2));
-        return typeof answer === 'string' && answer.trim()
-          ? <strong key={index} className="font-bold">{renderWords(answer)}</strong>
-          : '____';
-      }) : renderWords}
+      renderText={renderText}
     />
   );
 }

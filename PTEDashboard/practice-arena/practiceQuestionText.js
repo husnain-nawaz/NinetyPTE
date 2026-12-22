@@ -4,6 +4,7 @@ import {
   readDropdownQuestion,
 } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import { readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
+import { isHighlightIncorrectTask, readHighlightIncorrectQuestion, splitHiwToken } from '../../backend/modules/question-bank/highlightIncorrect.js';
 import {
   getListeningChoiceStem,
   isListeningChoiceWithStem,
@@ -38,6 +39,29 @@ function blankPassage(question, { text, answers, blanks }) {
     ? blanks.map(({ id, answer }) => [String(id), answer])
     : ids.map((id, index) => [id, answers[index]]));
   return { text, document, blankAnswers };
+}
+
+function correctedHiwPassage(prompt, model) {
+  const { text, targets } = readHighlightIncorrectQuestion(prompt, model);
+  const replacements = new Map(targets.map(({ index, right }) => [index, right]));
+  const segments = [];
+  let index = 0;
+  let offset = 0;
+  for (const match of text.matchAll(/\S+/g)) {
+    const right = replacements.get(index++);
+    if (!right) continue;
+    const [token] = match;
+    const { prefix, suffix } = splitHiwToken(token);
+    const corrected = splitHiwToken(right);
+    segments.push(
+      { text: text.slice(offset, match.index) + (prefix || corrected.prefix) },
+      { text: corrected.word, bold: true },
+      { text: suffix || corrected.suffix },
+    );
+    offset = match.index + token.length;
+  }
+  segments.push({ text: text.slice(offset) });
+  return { text, segments };
 }
 
 export function getPracticeQuestionText(task, question, reorderSource) {
@@ -78,6 +102,8 @@ export function getPracticeQuestionText(task, question, reorderSource) {
     const blanks = readTypedBlanksQuestion(contentSnippet, modelAnswer);
     addPassage('Passage', blankPassage(question, blanks));
     addTranscript(buildTypedBlanksTranscript(blanks.text, blanks.answers));
+  } else if (isHighlightIncorrectTask(skill, slug)) {
+    addPassage('Passage', correctedHiwPassage(contentSnippet, modelAnswer));
   } else {
     return null;
   }
