@@ -1,4 +1,5 @@
-import { normalizeRichTextLink } from '../../backend/modules/question-bank/questionPassage.js';
+import { useMemo } from 'react';
+import { normalizePassageDocument, normalizeRichTextLink, passagePlainText } from '../../backend/modules/question-bank/questionPassage.js';
 
 const markTags = new Map([
   ['bold', 'strong'],
@@ -57,9 +58,14 @@ export function PassageContent({ document, renderText = (value) => value }) {
 }
 
 export default function QuestionPassage({ text, document, renderText = (value) => value, className = '' }) {
-  return document ? (
+  const formatted = useMemo(() => {
+    const normalized = normalizePassageDocument(document);
+    return passagePlainText(normalized).trim() ? normalized : null;
+  }, [document]);
+
+  return formatted ? (
     <div className={`space-y-3 whitespace-pre-wrap break-words ${className}`}>
-      <PassageContent document={document} renderText={renderText} />
+      <PassageContent document={formatted} renderText={renderText} />
     </div>
   ) : (
     <p className={`whitespace-pre-wrap break-words ${className}`}>{renderText(text || '')}</p>

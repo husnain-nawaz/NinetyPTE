@@ -615,7 +615,12 @@ export async function findActivePracticeQuestion({ track, skill, taskSlug, quest
       .limit(2).getRawMany();
   }))).flat();
   const match = matches.find((row) => row.questionCode.toLowerCase() === questionId.toLowerCase()) ?? matches[0];
-  return match ? { ...match, modelAnswer: readModelAnswer(match.modelAnswer, track, skill, taskSlug) } : null;
+  if (!match) return null;
+  return {
+    ...match,
+    ...(includeDetails && { promptDocument: parseJsonColumn(match.promptDocument, null) }),
+    modelAnswer: readModelAnswer(match.modelAnswer, track, skill, taskSlug),
+  };
 }
 
 function activeQuestionScopes(track, question) {
