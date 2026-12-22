@@ -182,6 +182,8 @@ function createEmptyFormState() {
     incorrectWordsCsv: '',
     shortAnswersText: '',
     sampleAnswer: '',
+    coreSampleAnswer: '',
+    spokenSummaryMetadata: {},
     sampleResponses: [],
   };
 }
@@ -618,6 +620,17 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         ? { ...voiceMeta, ...(sentence && { referenceSentence: sentence }) }
         : null;
     }
+    if (isSpokenSummary) {
+      const sampleAnswer = form.sampleAnswer.trim();
+      const coreSampleAnswer = saveTrack === 'academic' ? form.coreSampleAnswer.trim() : '';
+      const modelAnswer = {
+        ...form.spokenSummaryMetadata,
+        ...voiceMeta,
+        ...(sampleAnswer && { sampleAnswer }),
+        ...(coreSampleAnswer && { coreSampleAnswer }),
+      };
+      return Object.keys(modelAnswer).length ? modelAnswer : null;
+    }
     if (isWriteEssay || form.sampleAnswer.trim() || Object.keys(voiceMeta).length) {
       return {
         ...voiceMeta,
@@ -818,6 +831,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     setStatusMessage('');
     setPassageEditorRevision((revision) => revision + 1);
     const ma = item.modelAnswer || {};
+    const { sampleAnswer, coreSampleAnswer, voiceAgent, ...spokenSummaryMetadata } = ma;
     const isDraft = item.isActive === false;
     const dropdown = isDropdown ? readDropdownQuestion(item.promptText || '', ma) : null;
     const dragDrop = isDragDrop ? readDragDropQuestion(item.promptText || '', ma) : null;
@@ -863,8 +877,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         : item.transcriptText || (hasRichAudioTranscript && (!listeningChoiceWithStem || (ma.stem && item.promptText !== ma.stem)) ? item.promptText || '' : ''),
       transcriptDocument: ma.transcriptDocument || (hasRichAudioTranscript && !item.transcriptText && (!listeningChoiceWithStem || (ma.stem && item.promptText !== ma.stem)) ? item.promptDocument || null : null),
       audioUrl: item.audioUrl || '',
-      audioMode: !listeningMultipleChoice && ma.voiceAgent ? 'ai-agent' : 'upload',
-      voiceAgent: ma.voiceAgent || 'female-uk',
+      audioMode: !listeningMultipleChoice && voiceAgent ? 'ai-agent' : 'upload',
+      voiceAgent: voiceAgent || 'female-uk',
       imageUrl: item.imageUrl || '',
       imageType: item.imageType ?? '',
       videoUrl: item.videoUrl || '',
@@ -883,8 +897,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         : '',
       shortAnswersText: Array.isArray(ma.acceptedAnswers) && ma.acceptedAnswers.length
         ? ma.acceptedAnswers.join(', ')
-        : ma.sampleAnswer || '',
-      sampleAnswer: ma.sampleAnswer || '',
+        : sampleAnswer || '',
+      sampleAnswer: sampleAnswer || '',
+      coreSampleAnswer: isSpokenSummary && typeof coreSampleAnswer === 'string' ? coreSampleAnswer : '',
+      spokenSummaryMetadata: isSpokenSummary ? spokenSummaryMetadata : {},
       sampleResponses: getEssaySamples(ma.sampleResponses),
     });
   };
@@ -1317,15 +1333,31 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
           </div>}
 
           {isSpokenSummary && (
-            <div>
-              <label htmlFor="qb-spoken-summary-sample" className={labelClass}>Sample summary (optional)</label>
-              <textarea
-                id="qb-spoken-summary-sample"
-                rows={3}
-                value={form.sampleAnswer}
-                onChange={(event) => setForm((prev) => ({ ...prev, sampleAnswer: event.target.value }))}
-                className={inputClass}
-              />
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="qb-spoken-summary-sample" className={labelClass}>
+                  {saveTrack === 'academic' ? 'PTE Academic sample summary (optional)' : 'PTE Core sample summary (optional)'}
+                </label>
+                <textarea
+                  id="qb-spoken-summary-sample"
+                  rows={3}
+                  value={form.sampleAnswer}
+                  onChange={(event) => setForm((prev) => ({ ...prev, sampleAnswer: event.target.value }))}
+                  className={inputClass}
+                />
+              </div>
+              {saveTrack === 'academic' && (
+                <div>
+                  <label htmlFor="qb-spoken-summary-core-sample" className={labelClass}>Sample summary for PTE Core when linked (optional)</label>
+                  <textarea
+                    id="qb-spoken-summary-core-sample"
+                    rows={3}
+                    value={form.coreSampleAnswer}
+                    onChange={(event) => setForm((prev) => ({ ...prev, coreSampleAnswer: event.target.value }))}
+                    className={inputClass}
+                  />
+                </div>
+              )}
             </div>
           )}
 

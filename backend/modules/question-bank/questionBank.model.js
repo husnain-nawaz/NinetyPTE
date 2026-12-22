@@ -8,7 +8,7 @@ import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID, parseQuestionRefer
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { supportsBothQuestionTracks } from './questionTracks.js';
 import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
-import { bankKey, questionInRecycleBin, sharedQuestionTable, trackQueries, visibleInTrack } from './questionBankStorage.js';
+import { bankKey, questionInRecycleBin, sharedQuestionTable, trackQueries } from './questionBankStorage.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
 const QUESTION_MEDIA_COLUMNS = {
@@ -26,6 +26,15 @@ const questionFields = [
   'model_answer_json AS modelAnswer', 'difficulty', 'is_prediction AS isPrediction',
   'prediction_month AS predictionMonth', 'is_active AS isActive', 'created_at AS createdAt',
 ];
+
+function readModelAnswer(value, track, skill, taskSlug) {
+  const answer = parseJsonColumn(value, null);
+  if (track === 'core' && skill === 'listening' && taskSlug === 'summarize-spoken-text' &&
+      typeof answer?.coreSampleAnswer === 'string' && answer.coreSampleAnswer.trim()) {
+    return { ...answer, sampleAnswer: answer.coreSampleAnswer };
+  }
+  return answer;
+}
 
 function applyTaskScope(query, { skill, taskSlug }) {
   if (skill) query.andWhere('q.skill = :skill', scalarFields({ skill }));
@@ -249,7 +258,7 @@ export async function listQuestionsByTrack({
       track: safeTrack,
       isPrediction: Boolean(row.isPrediction),
       isActive: Boolean(row.isActive) && !(safeTrack === 'core' && Number(coreLinkDraft)),
-      modelAnswer: parseJsonColumn(row.modelAnswer, null),
+      modelAnswer: readModelAnswer(row.modelAnswer, safeTrack, row.skill, row.taskSlug),
       promptDocument: parseJsonColumn(row.promptDocument, null),
       ...(duplicateCounts && { duplicateCount: duplicateCounts.get(String(row.id)) }),
     };
@@ -412,10 +421,8 @@ export async function findActivePracticeQuestion({ track, skill, taskSlug, quest
     return query.andWhere(match, { questionId, id });
   });
   const matches = (await Promise.all(queries.map((query) => query.limit(numeric ? 2 : 1).getRawMany()))).flat();
-  const byCode = matches.find((row) => row.questionCode.toLowerCase() === questionId.toLowerCase());
-  if (byCode) return { ...byCode, modelAnswer: parseJsonColumn(byCode.modelAnswer, null) };
-  const byId = matches[0];
-  return byId ? { ...byId, modelAnswer: parseJsonColumn(byId.modelAnswer, null) } : null;
+  const match = matches.find((row) => row.questionCode.toLowerCase() === questionId.toLowerCase()) ?? matches[0];
+  return match ? { ...match, modelAnswer: readModelAnswer(match.modelAnswer, track, skill, taskSlug) } : null;
 }
 
 function activeQuestionScopes(track, question) {
