@@ -1,10 +1,11 @@
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
-import { ensureQuestionBankTables, findActivePracticeQuestion, listPracticeQuestionIndex, listQuestionsByTrack } from './questionBank.model.js';
+import { ensureQuestionBankTables, findActivePracticeQuestion, listPracticeContent, listPracticeQuestionIndex, listQuestionsByTrack } from './questionBank.model.js';
 import { getQuestionBankRevision } from './questionBankUpdates.js';
 
 const indexCache = new Map();
 const questionCache = new Map();
+const contentCache = new Map();
 const cacheLifetimeMs = 60_000;
 const compress = promisify(gzip);
 
@@ -50,4 +51,10 @@ export async function readPracticeQuestion(scope, reference) {
     return first ?? null;
   });
   return { data, revision };
+}
+
+export async function readPracticeContent(scope, options) {
+  const revision = await getQuestionBankRevision(scope).catch(() => null);
+  const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug, options.codes || options.query]);
+  return readCached(contentCache, key, revision, 128, () => listPracticeContent(scope, options));
 }

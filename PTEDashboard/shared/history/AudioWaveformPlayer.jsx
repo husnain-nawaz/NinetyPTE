@@ -72,6 +72,7 @@ export default function AudioWaveformPlayer({
   speechText = '',
   seedKey = '',
   compact = false,
+  preload = 'auto',
   smoothReviewProgress = false,
 }) {
   const [playing, setPlaying] = useState(false);
@@ -520,7 +521,7 @@ export default function AudioWaveformPlayer({
           }}
           onSeeked={event => syncPlayhead(event.currentTarget)}
           onRateChange={event => syncPlayhead(event.currentTarget)}
-          preload="auto"
+          preload={preload}
           data-practice-recording=""
           onPlay={(event) => {
             stopPronunciation();

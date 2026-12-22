@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import CyanBarsLoader from '../shared/CyanBarsLoader';
 import { formatMMSS } from '../shared/formatMMSS';
 import PTEDashboardHeader from '../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
@@ -37,11 +36,7 @@ import { emitPortalNotification } from '../shared/notificationsData';
 import TranslateModal from './TranslateModal';
 import { getPracticeQuestionText } from './practiceQuestionText';
 import { evaluateQuestionReadiness, resolvePracticeTask } from './practiceTaskCatalog';
-import {
-  fetchTaskEvaluationsGrouped,
-  mapStoredEvaluations,
-  submitAttemptForScoring,
-} from './services/aiScoringApi';
+import { submitAttemptForScoring } from './services/aiScoringApi';
 import { toFriendlyUserError } from './services/userFacingError';
 import {
   loadProfileVolumePct,
@@ -51,6 +46,7 @@ import {
 } from './services/pronunciation';
 import { createVoiceRecorderController, REPEAT_SENTENCE_SECONDS } from './services/audioRecorder';
 import usePracticeQuestionBank from './usePracticeQuestionBank';
+import usePracticeScores from './usePracticeScores';
 
 const DEFAULT_PREP_SECONDS = 34;
 const DEFAULT_AUDIO_PROMPT_PREP_SECONDS = 3;
@@ -103,9 +99,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const practiceTrack = isCoreMode ? 'core' : 'academic';
   const taskKey = `${practiceTrack}:${taskMeta.skill}:${taskMeta.slug}`;
   const {
-    rows: dbQuestions, question: dbQuestion, isCatalogLoading, isQuestionLoading: isInitialHydrating,
-    catalogFailed, questionFailed: questionLoadFailed, selectQuestion, retryQuestions: retryQuestionLoad,
-  } = usePracticeQuestionBank({ track: practiceTrack, skill: taskMeta.skill, taskSlug: taskMeta.slug, requestedQuestionId });
+    rows: dbQuestions, question: dbQuestion, catalogRevision, isCatalogLoading, isQuestionLoading: isInitialHydrating,
+    catalogFailed, questionFailed: questionLoadFailed, selectQuestion, retryCatalog, retryQuestion,
+  } = usePracticeQuestionBank({ track: practiceTrack, skill: taskMeta.skill, taskSlug: taskMeta.slug, requestedQuestionId, drawerOpen });
+  const {
+    setScoresByQuestion: setMyScoresByQuestion, practicedCount, currentScores: currentMyScores,
+    isLoading: scoresLoading, failed: scoresFailed, retryScores, resetScores,
+  } = usePracticeScores({ track: practiceTrack, skill: taskMeta.skill, taskSlug: taskMeta.slug, questionId: dbQuestion?.id, drawerOpen });
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const isDescribeImage = taskMeta.slug === 'describe-image';
   const isWriteEssay = taskMeta.slug === 'write-essay';
@@ -169,9 +169,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const [activeBottomTab, setActiveBottomTab] = useState('my-score');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [myScoresByQuestion, setMyScoresByQuestion] = useState({});
   const [sampleVisit, setSampleVisit] = useState({ key: null, submission: null });
-  const historyResetRef = useRef(false);
   const submitTimerRef = useRef(null);
   const startedAtRef = useRef(null);
   const communityTabsRef = useRef(null);
@@ -184,23 +182,22 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     () => (dbQuestions ?? (dbQuestion ? [dbQuestion] : [])).map(q => ({
       ...q,
       ...questionsById[q.id],
-      practicedCount: myScoresByQuestion[q.id]?.length || 0,
+      practicedCount: practicedCount(q.id),
     })),
-    [dbQuestions, dbQuestion, questionsById, myScoresByQuestion]
+    [dbQuestions, dbQuestion, questionsById, practicedCount]
   );
 
   const activeQuestion = useMemo(() => dbQuestion ? {
     ...dbQuestion,
     ...questionsById[dbQuestion.id],
-    practicedCount: myScoresByQuestion[dbQuestion.id]?.length || 0,
-  } : null, [dbQuestion, questionsById, myScoresByQuestion]);
+    practicedCount: practicedCount(dbQuestion.id),
+  } : null, [dbQuestion, questionsById, practicedCount]);
   const attemptKey = `${taskKey}:${activeQuestion?.id}:${attemptNumber}`;
   const startAttemptTimer = useCallback(() => {
     if (startedAtRef.current?.attemptKey !== attemptKey) {
       startedAtRef.current = { attemptKey, time: performance.now() };
     }
   }, [attemptKey]);
-  const currentMyScores = activeQuestion ? myScoresByQuestion[activeQuestion.id] || [] : [];
   const sampleVisitKey = hasAiSample && activeQuestion ? JSON.stringify([taskKey, activeQuestion.id]) : null;
   if (sampleVisit.key !== sampleVisitKey) {
     setSampleVisit({ key: sampleVisitKey, submission: null });
@@ -336,29 +333,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   }, [recorderState, recordDurationSeconds]);
 
   useEffect(() => {
-    let active = true;
-    const track = isCoreMode ? 'core' : 'academic';
-    fetchTaskEvaluationsGrouped({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug })
-      .then((groupedHistory) => {
-        if (!active || historyResetRef.current) return;
-        setMyScoresByQuestion((scores) => {
-          const mergedScores = { ...scores };
-          for (const [qid, rows] of Object.entries(groupedHistory)) {
-            const currentScores = scores[qid] || [];
-            const currentIds = new Set(currentScores.map(({ id }) => id));
-            const history = mapStoredEvaluations(rows).filter(({ id }) => !currentIds.has(id));
-            mergedScores[qid] = [...currentScores, ...history];
-          }
-          return mergedScores;
-        });
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [isCoreMode, taskMeta.skill, taskMeta.slug]);
-
-  useEffect(() => {
     return () => {
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
       voiceRecorderRef.current?.abort();
@@ -416,8 +390,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       resetMap[q.id] = { bookmarked: false };
     }
     setQuestionsById(resetMap);
-    historyResetRef.current = true;
-    setMyScoresByQuestion({});
+    resetScores();
     resetInputsForNewQuestion(questions[0]);
   };
 
@@ -698,20 +671,30 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           setHasEnteredQuestion(true);
         }}
         taskMeta={taskMeta}
+        track={practiceTrack}
+        catalogRevision={catalogRevision}
         questions={catalogFailed && !dbQuestions?.length ? [] : questions}
         activeQuestionId={activeQuestion?.id}
         onSelectQuestion={resetInputsForNewQuestion}
         onToggleBookmark={handleToggleBookmark}
         onResetPractice={handleResetPractice}
         questionLoadFailed={catalogFailed}
-        onRetryQuestionLoad={retryQuestionLoad}
+        onRetryQuestionLoad={retryCatalog}
       />
 
       <main inert={drawerOpen} aria-busy={isInitialHydrating} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {isInitialHydrating ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-3">
-            <CyanBarsLoader />
-            <p className="text-xs font-semibold text-slate-500">Loading {taskMeta.title} questions...</p>
+          <div className="space-y-5 opacity-100 transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none" data-practice-loading>
+            <p role="status" className="sr-only">Loading {taskMeta.title} question</p>
+            <div aria-hidden="true" className="space-y-4">
+              <div className="h-9 w-52 max-w-full rounded-lg bg-slate-200 dark:bg-zinc-800 motion-safe:animate-pulse" />
+              <div className="h-11 rounded-xl bg-teal-100 dark:bg-teal-950/50 motion-safe:animate-pulse" />
+              <div className="min-h-64 space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-zinc-700 dark:bg-[#1a1f27] motion-safe:animate-pulse">
+                <div className="h-3 w-3/4 rounded-full bg-slate-200 dark:bg-zinc-800" />
+                <div className="h-3 w-1/2 rounded-full bg-slate-200 dark:bg-zinc-800" />
+                <div className="mt-7 h-28 rounded-xl bg-slate-100 dark:bg-zinc-800/70" />
+              </div>
+            </div>
           </div>
         ) : !activeQuestion ? (
           <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1a1f27] p-8 sm:p-12 text-center space-y-3 shadow-2xs">
@@ -725,12 +708,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
               {questionLoadFailed
-                ? 'Open the question bank to try again.'
+                ? 'Try loading this question again or choose another from the question bank.'
                 : `Questions saved in Super Admin for ${taskMeta.title} will appear here.`}
             </p>
+            {questionLoadFailed && <button type="button" onClick={retryQuestion} className="rounded-lg border border-cyan-300 px-3 py-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300">Try again</button>}
           </div>
         ) : (
-        <div className="space-y-5 opacity-100 transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none">
+        <div key={activeQuestion.id} data-practice-question={activeQuestion.id} className="space-y-5 translate-y-0 opacity-100 transition-[opacity,translate] duration-200 ease-out motion-safe:starting:translate-y-1 motion-safe:starting:opacity-70 motion-reduce:transition-none">
           <QuestionToolbarHeader
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
@@ -792,7 +776,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             startedAtRef={startedAtRef}
             onStartAttempt={startAttemptTimer}
             questionActive={!drawerOpen}
-            practicedCount={currentMyScores.length}
+            practicedCount={activeQuestion.practicedCount}
             attemptNumber={attemptNumber}
             taskMeta={taskMeta}
             activeQuestion={activeQuestion}
@@ -818,7 +802,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
         <QuestionFooterControls
           key={aiSampleKey ?? (listeningChoiceWithStem || isStemlessChoice ? `footer:${attemptKey}` : `${taskKey}:${activeQuestion.id}`)}
-          onOpenPracticeHistory={(isSpokenSummary || isWriteEssay) && currentMyScores.length > 0 ? () => {
+          onOpenPracticeHistory={(isSpokenSummary || isWriteEssay) && activeQuestion.practicedCount > 0 ? () => {
             setActiveBottomTab('my-score');
             communityTabsRef.current?.scrollIntoView({ block: 'start' });
           } : undefined}
@@ -900,6 +884,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           taskMeta={taskMeta}
           activeQuestion={activeQuestion}
           myScores={currentMyScores}
+          myScoresLoading={scoresLoading}
+          myScoresFailed={scoresFailed}
+          onRetryMyScores={retryScores}
           onDeleteMyScore={handleDeleteScore}
           onToggleLikeScore={handleToggleLikeScore}
         />

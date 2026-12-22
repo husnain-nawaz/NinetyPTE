@@ -103,6 +103,17 @@ export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug }) {
   return grouped;
 }
 
+export async function fetchPracticeAttempts({ track, skill, taskSlug, questionId, signal }) {
+  const params = new URLSearchParams({ track, skill, taskSlug, questionId });
+  return mapStoredEvaluations(await authFetchJson(`/api/ai-eval?${params}`, { signal }));
+}
+
+export async function fetchPracticeCounts({ track, skill, taskSlug, signal }) {
+  const params = new URLSearchParams({ track, skill, taskSlug, summary: 'counts' });
+  const rows = await authFetchJson(`/api/ai-eval?${params}`, { signal });
+  return Object.fromEntries(rows.map(({ questionId, count }) => [questionId, count]));
+}
+
 export function mapStoredEvaluations(rawRows = []) {
   return rawRows.map((ev) => {
     const dt = ev.createdAt ? new Date(ev.createdAt) : new Date();

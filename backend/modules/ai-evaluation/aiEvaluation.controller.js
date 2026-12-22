@@ -2,6 +2,7 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import {
   ensureAiEvaluationTables,
   listUserAiEvaluations,
+  listUserPracticeCounts,
   listCommunityScores,
   setCommunityScoreShared,
   saveAiEvaluation,
@@ -16,7 +17,20 @@ import {
 } from './aiScoring.service.js';
 
 export const getUserEvaluations = asyncHandler(async (req, res) => {
+  const { track, skill, taskSlug, questionId, summary } = req.query;
+  if ((summary !== undefined || questionId !== undefined) && (
+    !['academic', 'core'].includes(track) || !['speaking', 'writing', 'reading', 'listening'].includes(skill) ||
+    typeof taskSlug !== 'string' || !/^[a-z0-9-]{1,80}$/.test(taskSlug) ||
+    (summary !== undefined && (summary !== 'counts' || questionId !== undefined)) ||
+    (questionId !== undefined && (typeof questionId !== 'string' || !questionId.trim() || questionId.length > 80))
+  )) {
+    return sendError(res, 'Choose a practice task and a valid attempt filter.', 400);
+  }
+  res.setHeader('Cache-Control', 'private, no-store');
   await ensureAiEvaluationTables();
+  if (summary === 'counts') {
+    return sendSuccess(res, await listUserPracticeCounts(req.user.id, { track, skill, taskSlug }));
+  }
   const rows = await listUserAiEvaluations(req.user.id, req.query);
   return sendSuccess(res, rows, 'Loaded AI scoring evaluations');
 });

@@ -72,7 +72,23 @@ export async function savePrivateAiConfig({ geminiApiKey, geminiModel, freeDaily
   return getPrivateAiConfig();
 }
 
-export async function listUserAiEvaluations(userId, { track, skill, taskSlug } = {}) {
+function limitToPracticeTask(query, { track, skill, taskSlug }) {
+  return query.andWhere("e.track = :track AND e.skill = :skill AND e.task_slug = :taskSlug AND e.source_type = 'practice'",
+    { track, skill, taskSlug });
+}
+
+export async function listUserPracticeCounts(userId, scope) {
+  const source = await getDataSource('aiEval');
+  const query = source.getRepository('ai_evaluations').createQueryBuilder('e')
+    .select('e.source_ref_id', 'questionId')
+    .addSelect('COUNT(*)', 'count')
+    .where('e.user_id = :userId', scalarFields({ userId }))
+    .groupBy('e.source_ref_id');
+  const rows = await limitToPracticeTask(query, scope).getRawMany();
+  return rows.map(({ questionId, count }) => ({ questionId, count: Number(count) }));
+}
+
+export async function listUserAiEvaluations(userId, { track, skill, taskSlug, questionId } = {}) {
   const source = await getDataSource('aiEval');
   const scoped = [track, skill, taskSlug].every(value => typeof value === 'string' && value.length > 0);
   const query = source.createQueryBuilder()
@@ -90,7 +106,8 @@ export async function listUserAiEvaluations(userId, { track, skill, taskSlug } =
     .where('user_id = :userId', scalarFields({ userId }))
     .orderBy('e.id', 'DESC');
   if (scoped) {
-    query.andWhere("track = :track AND skill = :skill AND task_slug = :taskSlug AND source_type = 'practice'", { track, skill, taskSlug });
+    limitToPracticeTask(query, { track, skill, taskSlug });
+    if (questionId) query.andWhere('e.source_ref_id = :questionId', scalarFields({ questionId }));
   } else {
     query.limit(100);
   }

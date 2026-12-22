@@ -18,7 +18,6 @@ import {
   speakWord,
   stopPronunciation,
   availableAccents,
-  warmPronunciation,
   resolveQuestionPromptAudioUrl,
   loadProfileVolumePct,
   saveProfileVolumePct,
@@ -113,6 +112,7 @@ export default function SpeakingRecorderPanel({
     taskMeta.hasAudioPrompt && !questionHasOnlyVideo
       ? resolveQuestionPromptAudioUrl(activeQuestion, taskMeta)
       : '';
+  const showModelReading = ((!taskMeta.hasAudioPrompt && !taskMeta.hasImagePrompt) || showAnswer) && (isQuestionReady || showAnswer);
 
   useEffect(() => {
     if (questionHasOnlyVideo) {
@@ -121,6 +121,7 @@ export default function SpeakingRecorderPanel({
   }, [questionHasOnlyVideo, onPromptWaitingChange]);
 
   useEffect(() => {
+    if (!showModelReading) return;
     const request = new AbortController();
     let cloudIds = [];
     const refresh = () => setVoiceOptions(availableAccents(cloudIds));
@@ -140,7 +141,7 @@ export default function SpeakingRecorderPanel({
       window.speechSynthesis?.removeEventListener('voiceschanged', refresh);
       stopReadingRef.current?.();
     };
-  }, []);
+  }, [showModelReading]);
 
   useEffect(() => {
     if (selectedVoice) selectAccent(selectedVoice);
@@ -169,19 +170,6 @@ export default function SpeakingRecorderPanel({
   useEffect(() => () => {
     stopReadingRef.current?.();
   }, [promptContent]);
-
-  // Pre-warm the selected neural voice so clicking Play starts speaking right away.
-  useEffect(() => {
-    if (!promptContent || !selectedVoice?.cloud || activeQuestion.audioUrl || questionHasOnlyVideo) return undefined;
-    const request = new AbortController();
-    const timer = setTimeout(() => {
-      warmPronunciation(promptContent, selectedVoice, request.signal);
-    }, 350);
-    return () => {
-      clearTimeout(timer);
-      request.abort();
-    };
-  }, [promptContent, selectedVoice, activeQuestion.audioUrl, questionHasOnlyVideo]);
 
   const stopReading = () => stopReadingRef.current?.();
 

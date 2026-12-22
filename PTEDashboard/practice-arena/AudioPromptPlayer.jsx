@@ -103,6 +103,7 @@ export default function AudioPromptPlayer({
         playDisabled={compact && pauseTrigger}
         pausePreview={pauseTrigger}
         startSpeechPreview={autoPlay && !audioSrc && !cancelAutoPlay && !pauseTrigger}
+        preload={autoPlay && !cancelAutoPlay && !pauseTrigger && countdownLeft <= 1 ? 'auto' : 'none'}
         mediaRef={audioRef}
         volume={volumePct}
         onVolumeChange={onVolumeChange}

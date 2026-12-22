@@ -404,6 +404,9 @@ export default function BottomCommunityTabs({
   taskMeta,
   activeQuestion,
   myScores,
+  myScoresLoading,
+  myScoresFailed,
+  onRetryMyScores,
   onDeleteMyScore,
   onToggleLikeScore,
 }) {
@@ -688,7 +691,13 @@ export default function BottomCommunityTabs({
               <p className="text-xs text-slate-500">{sharesAnswerScores ? 'Checking your answers…' : 'Generating AI Score breakdown...'}</p>
             </div>
           ) : myScores.length === 0 ? (
-            <p className="py-2 text-center text-xs text-slate-600">No Record Available</p>
+            myScoresLoading ? (
+              <div role="status" className="mx-auto my-2 h-4 w-36 rounded-full bg-slate-200 dark:bg-zinc-700 motion-safe:animate-pulse">
+                <span className="sr-only">Loading your attempts</span>
+              </div>
+            ) : myScoresFailed ? (
+              <button type="button" onClick={onRetryMyScores} className="mx-auto block py-2 text-xs font-semibold text-cyan-700 underline dark:text-cyan-300">Retry loading your attempts</button>
+            ) : <p className="py-2 text-center text-xs text-slate-600">No Record Available</p>
           ) : (
             <div className="space-y-5">
               <ScoreFilters tierFilter={myTier} sort={mySort} onSort={setMySort} showTiers={!sharesAnswerScores}

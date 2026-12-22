@@ -124,25 +124,6 @@ export function selectAccent(option) {
   if (option) selected = option;
 }
 
-/**
- * Warms server-side neural TTS audio cache in the background for instant Play response.
- */
-export async function warmPronunciation(text, option = selected, signal) {
-  const trimmed = String(text || '').trim();
-  if (!trimmed || !option?.cloud || trimmed.length > 2500) return;
-  const token = getAuthToken();
-  await fetch('/api/practice/pronunciation/warm', {
-    method: 'POST',
-    credentials: 'include',
-    signal,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token && { Authorization: `Bearer ${token}` }),
-    },
-    body: JSON.stringify({ text: trimmed, voice: option.id }),
-  }).catch(() => {});
-}
-
 export function speakWord(text, option = selected, volume = 1, onFinish, onStart) {
   return playPronunciation(text, option, volume, onFinish, onStart);
 }

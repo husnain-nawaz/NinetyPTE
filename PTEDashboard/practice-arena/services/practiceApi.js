@@ -62,9 +62,11 @@ function mapPracticeQuestion(item, { skill, taskSlug }, includeDetails = true) {
   };
 }
 
-async function readPracticeResource(path, { track, skill, taskSlug, signal }, reference) {
+async function readPracticeResource(path, { track, skill, taskSlug, signal }, filters = {}) {
   const params = new URLSearchParams({ skill, taskType: taskSlug });
-  if (reference) params.set('reference', reference);
+  for (const [key, value] of Object.entries(filters)) {
+    for (const item of [].concat(value)) if (item) params.append(key, item);
+  }
   const response = await fetch(`/api/questions/${encodeURIComponent(track)}/${path}?${params}`, {
     credentials: 'include', headers: sessionHeaders(), signal,
   });
@@ -80,8 +82,21 @@ export async function fetchPracticeIndex(scope) {
 }
 
 export async function fetchPracticeQuestion(scope, reference = '') {
-  const { data, revision } = await readPracticeResource('practice-question', scope, reference);
+  const { data, revision } = await readPracticeResource('practice-question', scope, { reference });
   return { question: data ? mapPracticeQuestion(data, scope) : null, revision };
+}
+
+export async function fetchPracticeContent(scope, codes) {
+  const { data } = await readPracticeResource('practice-content', scope, { code: codes });
+  return new Map(data.map((item) => [
+    item.questionCode,
+    isWriteEssayTask(scope.skill, scope.taskSlug) ? getEssayQuestionText(item) : item.promptText || '',
+  ]));
+}
+
+export async function findPracticeContentMatches(scope, query) {
+  const { data } = await readPracticeResource('practice-content', scope, { q: query });
+  return new Set(data);
 }
 
 /**

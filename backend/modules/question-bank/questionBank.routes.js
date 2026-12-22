@@ -6,6 +6,7 @@ import {
   getAdminTrackQuestions,
   getPracticeIndex,
   getPracticeQuestion,
+  getPracticeContent,
   getQuestionSummary,
   getTrackRecycleBin,
   getTrackQuestions,
@@ -32,6 +33,7 @@ questionBankRouter.delete('/:track/recycle-bin/:kind/:id', requireDashboardPermi
 questionBankRouter.get('/:track/updates', requireStudentPortal, streamTrackQuestionUpdates);
 questionBankRouter.get('/:track/practice-index', requireStudentPortal, getPracticeIndex);
 questionBankRouter.get('/:track/practice-question', requireStudentPortal, getPracticeQuestion);
+questionBankRouter.get('/:track/practice-content', requireStudentPortal, getPracticeContent);
 questionBankRouter.get('/:track/search', requireStudentPortal, searchTrackQuestions);
 questionBankRouter.get('/:track', requireStudentPortal, getTrackQuestions);
 questionBankRouter.post('/core/inherit', requireDashboardPermission('questions'), inheritCoreQuestions);

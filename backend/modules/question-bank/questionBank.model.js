@@ -42,7 +42,7 @@ const questionColumns = {
   createdAt: 'created_at',
 };
 const questionFields = Object.keys(questionColumns);
-const practiceIndexFields = ['questionCode', 'title', 'difficulty', 'isPrediction', 'imageType', 'promptText'];
+const practiceIndexFields = ['questionCode', 'title', 'difficulty', 'isPrediction', 'imageType'];
 const scoringQuestionFields = ['questionCode', 'title', 'promptText', 'transcriptText', 'audioUrl', 'imageUrl', 'modelAnswer'];
 
 function selectQuestionFields(manager, fields) {
@@ -496,6 +496,18 @@ export async function listPracticeQuestionIndex({ track, skill, taskSlug }) {
       'mediaKind',
     ));
   return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
+}
+
+export async function listPracticeContent({ track, skill, taskSlug }, { codes, query }) {
+  await ensureQuestionBankTables();
+  const fields = codes ? ['questionCode', 'promptText'] : ['questionCode'];
+  const sources = await trackQueries(track, (manager) => {
+    const selection = activePracticeQuery(manager, fields, skill, taskSlug);
+    if (codes) return selection.andWhere('q.question_code IN (:...codes)', { codes });
+    return selection.andWhere('LOCATE(CAST(:query AS BINARY), CAST(LOWER(q.prompt_text) AS BINARY)) > 0', { query });
+  });
+  const rows = (await Promise.all(sources.map((source) => source.getRawMany()))).flat();
+  return codes ? rows : rows.map(({ questionCode }) => questionCode);
 }
 
 export async function findActivePracticeQuestion({ track, skill, taskSlug, questionId, includeDetails = false }) {

@@ -50,7 +50,7 @@ import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
 import { extractAcceptedShortAnswers } from '../ai-evaluation/scorers/speechWordAnalyzer.js';
 import { getQuestionBankRevision, publishQuestionBankUpdates, streamQuestionBankUpdates } from './questionBankUpdates.js';
 import { refreshQuestionSearch, searchPracticeQuestions } from './questionSearch.service.js';
-import { readPracticeIndex, readPracticeQuestion } from './practiceQuestionReads.js';
+import { readPracticeContent, readPracticeIndex, readPracticeQuestion } from './practiceQuestionReads.js';
 import { PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../shared/practiceTasksMeta.js';
 
 const SEARCHABLE_TASKS = new Set(PRACTICE_SKILL_GROUPS.flatMap(({ skill, tasks }) => tasks.map(({ slug }) => `${skill}/${slug}`)));
@@ -234,6 +234,21 @@ export const getPracticeQuestion = asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   if (revision !== null) res.setHeader('X-Question-Bank-Revision', revision);
   return sendSuccess(res, data);
+});
+
+export const getPracticeContent = asyncHandler(async (req, res) => {
+  const scope = getQuestionUpdateScope(req);
+  const { code, q } = req.query;
+  const codes = code === undefined ? null : [].concat(code);
+  const valid = codes
+    ? q === undefined && codes.length > 0 && codes.length <= 40 && codes.every((value) => typeof value === 'string' && value.length > 0 && value.length <= 64)
+    : typeof q === 'string' && q.trim().length > 0 && q.length <= 150;
+  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) || !valid) {
+    return sendError(res, 'Choose a valid practice task and content request.', 400);
+  }
+  res.setHeader('Cache-Control', 'no-store, private');
+  const options = codes ? { codes: [...new Set(codes)].sort() } : { query: q.trim().toLowerCase() };
+  return sendSuccess(res, await readPracticeContent(scope, options));
 });
 
 export const searchTrackQuestions = asyncHandler(async (req, res) => {
