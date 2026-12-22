@@ -685,8 +685,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
       <main inert={drawerOpen} aria-busy={isInitialHydrating} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {isInitialHydrating ? (
-          <div data-practice-loading>
-            <CyanBarsLoader className="min-h-64" />
+          <div data-practice-loading className="pointer-events-none fixed inset-0 grid place-items-center">
+            <CyanBarsLoader />
           </div>
         ) : !activeQuestion ? (
           <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1a1f27] p-8 sm:p-12 text-center space-y-3 shadow-2xs">
