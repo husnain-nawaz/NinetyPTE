@@ -3,6 +3,21 @@ import { createDefaultSiteThemeConfig, DEFAULT_THEME, OCEAN_CYAN_THEME, PREBUILT
 export { createDefaultSiteThemeConfig, DEFAULT_THEME, OCEAN_CYAN_THEME, PREBUILT_THEME_TEMPLATES };
 export const DEFAULT_THEME_TOKENS = DEFAULT_THEME.tokens;
 
+export function getRoyalSapphireDarkBrand(themeId, tokens) {
+  if (themeId !== DEFAULT_THEME.id || tokens.primary !== DEFAULT_THEME_TOKENS.primary) return null;
+
+  const { darkBrand } = DEFAULT_THEME;
+  return {
+    primary: darkBrand.primary,
+    primaryHover: tokens.primaryHover === DEFAULT_THEME_TOKENS.primaryHover ? darkBrand.primaryHover : tokens.primaryHover,
+    ...(tokens.secondary === DEFAULT_THEME_TOKENS.secondary && {
+      secondary: darkBrand.secondary,
+      secondaryHover: darkBrand.secondaryHover,
+    }),
+    darkAccent: tokens.darkAccent === DEFAULT_THEME_TOKENS.darkAccent ? darkBrand.darkAccent : tokens.darkAccent,
+  };
+}
+
 export const VALID_APPEARANCE_MODES = ['user-light', 'user-dark', 'force-dark', 'force-light'];
 
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;

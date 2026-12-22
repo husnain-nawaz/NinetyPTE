@@ -1,9 +1,10 @@
-import { DEFAULT_THEME, DEFAULT_THEME_TOKENS, normalizeHexColor, OCEAN_CYAN_THEME } from './themePresets';
+import { DEFAULT_THEME, DEFAULT_THEME_TOKENS, getRoyalSapphireDarkBrand, normalizeHexColor, OCEAN_CYAN_THEME } from './themePresets';
 
 export const SITE_THEME_CACHE_KEY = 'ninetypte_site_theme_v1';
 
 const TAILWIND_SCALE_KEYS = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
 const appearanceFrames = new WeakMap();
+const royalSapphireThemes = new WeakMap();
 
 function hexToRgb(hex) {
   const clean = normalizeHexColor(hex, '#00c2cb').slice(1);
@@ -71,13 +72,19 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
   const root = targetDocument?.documentElement;
   if (!root) return;
   const themeId = themeLike?.id || DEFAULT_THEME.id;
-  const tokens = { ...DEFAULT_THEME_TOKENS, ...(themeLike?.tokens || {}) };
+  const baseTokens = { ...DEFAULT_THEME_TOKENS, ...(themeLike?.tokens || {}) };
+  const darkBrand = getRoyalSapphireDarkBrand(themeId, baseTokens);
+  const useDarkBrand = Boolean(darkBrand && root.classList.contains('dark'));
+  const tokens = useDarkBrand ? { ...baseTokens, ...darkBrand } : baseTokens;
+
+  if (darkBrand) royalSapphireThemes.set(root, themeLike || DEFAULT_THEME);
+  else royalSapphireThemes.delete(root);
 
   const primaryRgb = hexToRgb(tokens.primary);
   const secondaryRgb = hexToRgb(tokens.secondary);
   const darkAccentRgb = hexToRgb(tokens.darkAccent);
   const scale = buildShadeScale(tokens.primary, tokens.primaryHover, tokens.darkAccent);
-  const deepScale = buildShadeScale(tokens.secondary, mixHex(tokens.secondary, '#000000', 0.86));
+  const secondaryHover = (useDarkBrand && darkBrand.secondaryHover) || mixHex(tokens.secondary, '#000000', 0.86);
 
   const lightBrandKeys = [
     'primary',
@@ -104,6 +111,7 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
   const isCustomDark = themeId !== OCEAN_CYAN_THEME.id || tokensDifferFromOceanCyan(tokens, darkKeys);
 
   root.dataset.themeId = themeId;
+  root.toggleAttribute('data-royal-sapphire-dark', useDarkBrand);
   if (isCustomBrand) {
     root.dataset.customTheme = 'true';
   } else {
@@ -119,6 +127,7 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
   const vars = {
     '--theme-primary': tokens.primary,
     '--theme-primary-hover': tokens.primaryHover,
+    '--theme-primary-ink': useDarkBrand ? tokens.darkAccent : tokens.primary,
     '--theme-on-primary': contrastingText(primaryRgb),
     '--theme-on-primary-hover': contrastingText(hexToRgb(tokens.primaryHover)),
     '--theme-primary-soft': scale[50],
@@ -126,9 +135,9 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
     '--theme-primary-light': scale[400],
     '--theme-primary-rgb': `${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}`,
     '--theme-secondary': tokens.secondary,
-    '--theme-secondary-hover': deepScale[600],
+    '--theme-secondary-hover': secondaryHover,
     '--theme-on-secondary': contrastingText(secondaryRgb),
-    '--theme-on-secondary-hover': contrastingText(hexToRgb(deepScale[600])),
+    '--theme-on-secondary-hover': contrastingText(hexToRgb(secondaryHover)),
     '--theme-secondary-rgb': `${secondaryRgb.r}, ${secondaryRgb.g}, ${secondaryRgb.b}`,
     '--theme-accent-soft': tokens.accentSoft,
     '--theme-navbar-from': tokens.navbarFrom,
@@ -178,8 +187,9 @@ export function applyAppearanceToDocument(isDark, targetDocument = globalThis.do
   const root = targetDocument?.documentElement;
   if (!root) return;
   const nextDark = Boolean(isDark);
+  const changed = root.classList.contains('dark') !== nextDark;
   const view = targetDocument.defaultView;
-  if (root.classList.contains('dark') !== nextDark && view) {
+  if (changed && view) {
     // Commit the new palette before individual components can animate their colors.
     const frame = appearanceFrames.get(root);
     if (frame !== undefined) view.cancelAnimationFrame(frame);
@@ -193,6 +203,8 @@ export function applyAppearanceToDocument(isDark, targetDocument = globalThis.do
   }
   root.classList.toggle('dark', nextDark);
   root.style.colorScheme = isDark ? 'dark' : 'light';
+  const royalTheme = royalSapphireThemes.get(root);
+  if (changed && royalTheme) applyThemeToDocument(royalTheme, targetDocument);
 }
 
 export function readCachedSiteTheme() {

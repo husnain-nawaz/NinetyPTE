@@ -4,6 +4,13 @@ export const DEFAULT_THEME = {
   description: 'Deep indigo ink paired with electric violet accents and midnight navy dark mode.',
   isDefault: true,
   isTemplate: false,
+  darkBrand: {
+    primary: '#6959dd',
+    primaryHover: '#7062e3',
+    secondary: '#6069b4',
+    secondaryHover: '#686eb8',
+    darkAccent: '#a69cff',
+  },
   tokens: {
     primary: '#140178',
     primaryHover: '#110166',

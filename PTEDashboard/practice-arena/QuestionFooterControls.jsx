@@ -19,8 +19,8 @@ const DIFFICULTY_OPTIONS = [
 ];
 
 const ACTION_BUTTON_CLASS = 'inline-flex items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 sm:px-5 sm:text-base';
-const PRIMARY_ACTION_CLASS = 'border-theme-primary bg-theme-primary text-theme-on-primary enabled:hover:bg-theme-primary-hover enabled:hover:text-theme-on-primary-hover';
-const OUTLINED_ACTION_CLASS = 'border-theme-primary/55 bg-white text-theme-secondary hover:bg-theme-accent-soft dark:text-theme-dark-accent dark:hover:bg-theme-primary/15';
+const PRIMARY_ACTION_CLASS = 'border-theme-primary bg-theme-primary text-theme-on-primary enabled:hover:bg-theme-primary-hover enabled:hover:text-theme-on-primary-hover dark:disabled:border-theme-primary/40 dark:disabled:bg-theme-primary/20 dark:disabled:text-theme-dark-accent dark:disabled:opacity-100';
+const OUTLINED_ACTION_CLASS = 'border-theme-primary/55 bg-white text-theme-secondary hover:bg-theme-accent-soft dark:bg-theme-primary/12 dark:text-theme-dark-accent dark:hover:bg-theme-primary/20';
 
 /**
  * Shared difficulty poll, Submit/Redo/Translate/Answer action row,

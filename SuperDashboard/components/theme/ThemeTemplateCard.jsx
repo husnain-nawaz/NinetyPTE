@@ -1,4 +1,5 @@
 import { Check, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { getRoyalSapphireDarkBrand } from '../../../frontend/src/theme/themePresets';
 
 /**
  * Miniature dual Light + Dark preview card for built-in templates and saved custom themes.
@@ -14,6 +15,7 @@ export default function ThemeTemplateCard({
   onDelete,
 }) {
   const tokens = theme.tokens || {};
+  const darkBrand = getRoyalSapphireDarkBrand(theme.id, tokens);
 
   return (
     <div
@@ -72,9 +74,9 @@ export default function ThemeTemplateCard({
                 borderColor: tokens.darkBorder || '#252b37',
               }}
             >
-              <div className="h-1.5 w-10 rounded-full" style={{ backgroundColor: tokens.darkAccent }} />
+              <div className="h-1.5 w-10 rounded-full" style={{ backgroundColor: darkBrand?.darkAccent ?? tokens.darkAccent }} />
               <div className="flex items-center justify-between gap-1">
-                <span className="h-2.5 w-8 rounded-full" style={{ backgroundColor: tokens.primary }} />
+                <span className="h-2.5 w-8 rounded-full" style={{ backgroundColor: darkBrand?.primary ?? tokens.primary }} />
                 <span className="text-[8px] font-bold" style={{ color: tokens.darkMutedText || '#94a3b8' }}>
                   Dark
                 </span>
