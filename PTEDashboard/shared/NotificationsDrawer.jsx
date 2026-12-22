@@ -19,10 +19,12 @@ export default function NotificationsDrawer({
   const [filterTab, setFilterTab] = useState('all');
   const [confirmTarget, setConfirmTarget] = useState(null);
   const closeButtonRef = useRef(null);
+  const listRef = useRef(null);
 
   useLayoutEffect(() => {
     if (!isOpen) return;
     const opener = document.activeElement;
+    if (listRef.current) listRef.current.scrollTop = 0;
     closeButtonRef.current?.focus({ preventScroll: true });
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
@@ -38,8 +40,6 @@ export default function NotificationsDrawer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, confirmTarget, onClose]);
 
-  if (!isOpen) return null;
-
   const visibleItems =
     filterTab === 'unread'
       ? notifications.filter((item) => item.unread)
@@ -47,15 +47,25 @@ export default function NotificationsDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-[1px]"
-      onClick={onClose}
+      inert={!isOpen}
+      className={`fixed inset-0 z-50 flex justify-end overflow-clip ${
+        isOpen ? 'visible' : 'invisible motion-safe:transition-[visibility] motion-safe:duration-300'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label="Notifications"
     >
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className={`absolute inset-0 bg-slate-900/45 backdrop-blur-[1px] motion-safe:transition-opacity motion-safe:duration-300 ${
+          isOpen ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
       <aside
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[430px] sm:max-w-[460px] h-full bg-white dark:bg-[#14171c] dark:text-zinc-100 dark:border-l dark:border-zinc-800 shadow-2xl flex flex-col"
+        className={`relative flex h-full w-full max-w-[430px] flex-col bg-white shadow-2xl sm:max-w-[460px] dark:border-l dark:border-zinc-800 dark:bg-[#14171c] dark:text-zinc-100 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isOpen ? 'translate-x-0' : 'translate-x-full'
+        }`}
       >
         <div className="flex shrink-0 items-center justify-between px-6 pt-5 pb-3.5">
           <h2 className="text-lg sm:text-xl font-extrabold text-[#47d1c6]">
@@ -118,7 +128,7 @@ export default function NotificationsDrawer({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-4">
+        <div ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-4">
           {visibleItems.length > 0 ? (
             visibleItems.map((item) => (
               <div
