@@ -34,6 +34,7 @@ import './superDashboardMotion.css';
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
+const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
 const DASHBOARD_VIEWS = new Set(DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : []));
 
 function readNotifReadAt() {
@@ -65,7 +66,7 @@ export default function SuperDashboard() {
   const { portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const user = useStoredAuthUser();
   const superAdmin = isSuperAdmin(user);
-  const canUse = useCallback((permission) => permission === 'roles' || permission === 'profile'
+  const canUse = useCallback((permission) => SUPER_ADMIN_VIEWS.has(permission)
     ? superAdmin
     : hasDashboardPermission(user, permission), [user, superAdmin]);
   const canSeeNotifications = canUse('notifications');
@@ -80,7 +81,7 @@ export default function SuperDashboard() {
   const requestedPage = getPublicCmsPagePath(searchParams.get('page'));
   const canOpenRequestedView = requestedView === 'puck-editor' && !superAdmin
     ? (requestedPage ? canEditDashboardPage(user, Boolean(getBlogPagePath(requestedPage))) : canUse('puck-editor'))
-    : (DASHBOARD_VIEWS.has(requestedView) || requestedView === 'roles' || requestedView === 'profile') && canUse(requestedView);
+    : (DASHBOARD_VIEWS.has(requestedView) || SUPER_ADMIN_VIEWS.has(requestedView)) && canUse(requestedView);
   const fallbackView = DASHBOARD_PERMISSIONS.find(({ view }) => view && canUse(view))?.view;
   const activeView = canOpenRequestedView ? requestedView : fallbackView;
   const questionBankActive = activeView === 'questions';

@@ -1,4 +1,4 @@
-import { DEFAULT_THEME, DEFAULT_THEME_TOKENS, normalizeHexColor } from './themePresets';
+import { DEFAULT_THEME, DEFAULT_THEME_TOKENS, normalizeHexColor, OCEAN_CYAN_THEME } from './themePresets';
 
 export const SITE_THEME_CACHE_KEY = 'ninetypte_site_theme_v1';
 
@@ -56,9 +56,10 @@ function buildShadeScale(baseHex, hoverHex, darkAccentHex) {
   };
 }
 
-function tokensDifferFromDefault(tokens, keys) {
+function tokensDifferFromOceanCyan(tokens, keys) {
+  const baseline = OCEAN_CYAN_THEME.tokens;
   return keys.some(
-    (key) => normalizeHexColor(tokens?.[key], DEFAULT_THEME_TOKENS[key]) !== DEFAULT_THEME_TOKENS[key]
+    (key) => normalizeHexColor(tokens?.[key], baseline[key]) !== baseline[key]
   );
 }
 
@@ -99,8 +100,8 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
     'darkAccent',
   ];
 
-  const isCustomBrand = themeId !== DEFAULT_THEME.id || tokensDifferFromDefault(tokens, lightBrandKeys);
-  const isCustomDark = themeId !== DEFAULT_THEME.id || tokensDifferFromDefault(tokens, darkKeys);
+  const isCustomBrand = themeId !== OCEAN_CYAN_THEME.id || tokensDifferFromOceanCyan(tokens, lightBrandKeys);
+  const isCustomDark = themeId !== OCEAN_CYAN_THEME.id || tokensDifferFromOceanCyan(tokens, darkKeys);
 
   root.dataset.themeId = themeId;
   if (isCustomBrand) {

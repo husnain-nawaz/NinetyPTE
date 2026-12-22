@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { resolveLegacySiteThemeDefault } from '../../../backend/shared/siteThemeDefaults.js';
 import { fetchSiteTheme, saveSiteTheme } from './themeApi';
 import { ThemeContext } from './themeContext';
 import {
@@ -15,7 +16,7 @@ import {
 
 function readInitialConfig() {
   const cached = readCachedSiteTheme();
-  return cached ? normalizeSiteThemeConfig(cached) : createDefaultSiteThemeConfig();
+  return cached ? normalizeSiteThemeConfig(resolveLegacySiteThemeDefault(cached)) : createDefaultSiteThemeConfig();
 }
 
 /**
@@ -81,7 +82,7 @@ export default function ThemeProvider({ children }) {
     const handleStorageSync = (event) => {
       if (event.key === SITE_THEME_CACHE_KEY && event.newValue) {
         try {
-          const parsed = normalizeSiteThemeConfig(JSON.parse(event.newValue));
+          const parsed = normalizeSiteThemeConfig(resolveLegacySiteThemeDefault(JSON.parse(event.newValue)));
           setSiteThemeConfig(parsed);
         } catch {
           // Ignore malformed storage payload

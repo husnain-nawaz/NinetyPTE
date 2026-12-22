@@ -4,7 +4,7 @@
  * a pre-template or custom theme stored in the database.
  * ============================================================================ */
 
-/* Light canvas & surface customization (only when non-default theme active) */
+/* Apply palette overrides when the active theme differs from the original Ocean Cyan styles. */
 html[data-custom-theme="true"]:not(.dark) body {
   background-color: var(--theme-light-bg);
 }

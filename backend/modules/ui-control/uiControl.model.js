@@ -2,36 +2,14 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { createDefaultSiteThemeConfig, resolveLegacySiteThemeDefault } from '../../shared/siteThemeDefaults.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
   promotions: [],
   updatedAt: null,
 };
 
-const DEFAULT_SITE_THEME_CONFIG = {
-  activeThemeId: 'ocean-cyan',
-  appearanceMode: 'user-light',
-  modeRevision: 1,
-  activeTokens: {
-    primary: '#00c2cb',
-    primaryHover: '#00a8b5',
-    secondary: '#0b4a7b',
-    accentSoft: '#e6f9f8',
-    navbarFrom: '#1e40af',
-    navbarVia: '#0284c7',
-    navbarTo: '#06b6d4',
-    lightBg: '#f8fafc',
-    lightSurface: '#ffffff',
-    darkCanvas: '#090b0f',
-    darkSurface: '#14171c',
-    darkElevated: '#181c23',
-    darkBorder: '#252b37',
-    darkText: '#f1f5f9',
-    darkMutedText: '#94a3b8',
-    darkAccent: '#38bdf8',
-  },
-  customThemes: [],
-};
+const DEFAULT_SITE_THEME_CONFIG = createDefaultSiteThemeConfig();
 
 /**
  * Ensures `ui_controls` and `admin_announcements` exist in the Admin DB and seeds baseline toggles.
@@ -103,9 +81,10 @@ export async function ensureUiControlsTable() {
 
 function normalizeControlRow(row) {
   if (!row) return null;
+  const config = parseJsonColumn(row.config, {});
   return {
     ...row,
-    config: parseJsonColumn(row.config, {}),
+    config: row.controlKey === 'site_theme' ? resolveLegacySiteThemeDefault(config) : config,
     isEnabled: Boolean(row.isEnabled),
   };
 }

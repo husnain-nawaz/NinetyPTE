@@ -29,7 +29,7 @@
         }
         document.documentElement.classList.toggle('dark', useDarkTheme);
         document.documentElement.style.colorScheme = useDarkTheme ? 'dark' : 'light';
-        if (cachedTheme && cachedTheme.activeTokens) {
+        if (cachedTheme && cachedTheme.activeTokens && (cachedTheme.activeThemeId !== 'ocean-cyan' || cachedTheme.updatedAt)) {
           var rootStyle = document.documentElement.style;
           var tk = cachedTheme.activeTokens;
           if (cachedTheme.activeThemeId && cachedTheme.activeThemeId !== 'ocean-cyan') {

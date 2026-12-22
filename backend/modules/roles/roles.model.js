@@ -42,7 +42,8 @@ export async function withSessionDashboardPermissions(user) {
 
 export async function listDashboardRoles() {
   const source = await getRoleSource();
-  return source.getRepository(DashboardRole).find({ order: { name: 'ASC' } });
+  const roles = await source.getRepository(DashboardRole).find({ order: { name: 'ASC' } });
+  return roles.map((role) => ({ ...role, permissions: role.permissions.filter(isDashboardPermission) }));
 }
 
 export async function saveDashboardRole(id, details) {

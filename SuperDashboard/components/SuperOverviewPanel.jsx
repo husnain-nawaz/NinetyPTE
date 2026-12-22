@@ -1,7 +1,7 @@
 import { BookOpen, Cpu, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
-import { useTheme } from '../../frontend/src/theme';
+import { DEFAULT_THEME, useTheme } from '../../frontend/src/theme';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
 const ICONS = {
@@ -139,7 +139,7 @@ export default function SuperOverviewPanel({
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase text-cyan-500">Website Theme &amp; Dark Mode</p>
             <p className={`text-base font-black mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {activeTheme?.name || 'Ocean Cyan (Default)'}
+              {activeTheme?.name || DEFAULT_THEME.name}
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               3 pre-built templates, custom color studio &amp; site-wide Dark Mode palette.

@@ -92,6 +92,7 @@ export default function ThemeManagerPanel({ darkMode }) {
     siteThemeConfig,
     activeTheme,
     previewTheme,
+    themeLoading,
     themeSaving,
     setPreviewTheme,
     saveWebsiteTheme,
@@ -101,12 +102,13 @@ export default function ThemeManagerPanel({ darkMode }) {
   const [draftName, setDraftName] = useState('My Custom Theme');
   const [draftDescription, setDraftDescription] = useState('Custom brand light & dark theme');
   const [draftTokens, setDraftTokens] = useState(() => ({ ...activeTheme.tokens }));
-  const [pendingDeleteTheme, setPendingDeleteTheme] = useState(null);
+  const [pendingChange, setPendingChange] = useState(null);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => () => setPreviewTheme(null), [setPreviewTheme]);
 
+  const themeBusy = themeLoading || themeSaving;
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'
     : 'rounded-2xl border border-slate-200 bg-white p-5';
@@ -116,45 +118,75 @@ export default function ThemeManagerPanel({ darkMode }) {
     setErrorMessage('');
   };
 
-  const handleApplyTheme = async (theme) => {
+  const requestChange = (change) => {
+    clearAlerts();
+    setPendingChange(change);
+  };
+
+  const confirmChange = async () => {
+    if (!pendingChange || themeBusy) return;
     clearAlerts();
     try {
-      await saveWebsiteTheme({
-        ...siteThemeConfig,
-        activeThemeId: theme.id,
-        activeTokens: { ...DEFAULT_THEME_TOKENS, ...theme.tokens },
-      });
-      setDraftTokens({ ...DEFAULT_THEME_TOKENS, ...theme.tokens });
-      setStatusMessage(`Applied "${theme.name}" and saved permanently to the database.`);
-      notify.updated(`Applied "${theme.name}" theme website-wide.`, { recordAdmin: true, section: 'Theme' });
-    } catch (err) {
-      setErrorMessage(err.message || 'Failed to save theme.');
-      notify.error(err.message || 'Failed to save theme.');
+      await pendingChange.run(siteThemeConfig);
+      setPendingChange(null);
+    } catch (error) {
+      setErrorMessage(error.message || 'Failed to save website theme settings.');
     }
   };
 
-  const handleAppearanceModeChange = async (modeId) => {
-    clearAlerts();
-    try {
+  const handleApplyTheme = (theme) => requestChange({
+    title: 'Apply Website Theme?',
+    message: 'This will apply the theme across the website for all visitors.',
+    itemLabel: theme.name,
+    confirmLabel: 'Apply Theme',
+    run: async (config) => {
+      const activeTokens = { ...DEFAULT_THEME_TOKENS, ...theme.tokens };
+      await saveWebsiteTheme({ ...config, activeThemeId: theme.id, activeTokens });
+      setDraftTokens(activeTokens);
+      setStatusMessage(`Applied "${theme.name}" across the website.`);
+      notify.updated(`Applied "${theme.name}" theme website-wide.`, { recordAdmin: true, section: 'Theme' });
+    },
+  });
+
+  const handleAppearanceModeChange = (modeId, title) => requestChange({
+    title: 'Change Website Appearance?',
+    message: 'This will update the light and dark mode settings for all visitors.',
+    itemLabel: title,
+    confirmLabel: 'Change Appearance',
+    run: async (config) => {
       await saveWebsiteTheme({
-        ...siteThemeConfig,
+        ...config,
         appearanceMode: modeId,
-        modeRevision: (Number(siteThemeConfig.modeRevision) || 1) + 1,
+        modeRevision: config.modeRevision + 1,
       });
-      const label = APPEARANCE_OPTIONS.find((opt) => opt.id === modeId)?.title || modeId;
-      setStatusMessage(`Website Dark Mode setting updated to "${label}" and saved in database.`);
-      notify.updated(`Site-wide dark mode set to "${label}".`, { recordAdmin: true, section: 'Theme' });
-    } catch (err) {
-      setErrorMessage(err.message || 'Failed to update appearance mode.');
-      notify.error(err.message || 'Failed to update appearance mode.');
-    }
-  };
+      setStatusMessage(`Website appearance updated to "${title}".`);
+      notify.updated(`Site-wide dark mode set to "${title}".`, { recordAdmin: true, section: 'Theme' });
+    },
+  });
+
+  const handleResetTheme = () => requestChange({
+    title: 'Reset to the Default Theme?',
+    message: `This will restore ${DEFAULT_THEME.name} and Default Light across the website.`,
+    confirmLabel: 'Reset Default',
+    run: async (config) => {
+      await saveWebsiteTheme({
+        ...config,
+        activeThemeId: DEFAULT_THEME.id,
+        activeTokens: { ...DEFAULT_THEME_TOKENS },
+        appearanceMode: 'user-light',
+        modeRevision: config.modeRevision + 1,
+      });
+      setDraftTokens({ ...DEFAULT_THEME_TOKENS });
+      setStatusMessage(`Restored ${DEFAULT_THEME.name} and Default Light.`);
+      notify.updated(`Restored the ${DEFAULT_THEME.name} default theme.`, { recordAdmin: true, section: 'Theme' });
+    },
+  });
 
   const handleLoadIntoBuilder = (theme) => {
     clearAlerts();
     const isCustom = Boolean(theme.isCustom);
     setEditingCustomId(isCustom ? theme.id : null);
-    setDraftName(isCustom ? theme.name : `${theme.name.replace(/\s*\(Default\)\s*/i, '')} Custom`);
+    setDraftName(isCustom ? theme.name : `${theme.name} Custom`);
     setDraftDescription(theme.description || 'Custom website palette');
     setDraftTokens({ ...DEFAULT_THEME_TOKENS, ...theme.tokens });
     document.getElementById('custom-theme-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -210,59 +242,60 @@ export default function ThemeManagerPanel({ darkMode }) {
     });
   };
 
-  const handleSaveCustomTheme = async ({ applyImmediately = true } = {}) => {
-    clearAlerts();
+  const handleSaveCustomTheme = (applyImmediately) => {
     const cleanName = draftName.trim() || 'Custom Theme';
     const cleanTokens = sanitizeDraftTokens();
     const targetId = editingCustomId || createSlugId(cleanName);
-    const existingList = Array.isArray(siteThemeConfig.customThemes) ? siteThemeConfig.customThemes : [];
+    requestChange({
+      title: applyImmediately ? 'Save and Apply Custom Theme?' : 'Save Custom Theme?',
+      message: applyImmediately
+        ? 'This will save the custom theme and apply it across the website for all visitors.'
+        : 'This will save the custom theme to the library. Choose Apply Theme on its card to use it across the website.',
+      itemLabel: cleanName,
+      confirmLabel: applyImmediately ? 'Save and Apply' : 'Save to Library',
+      run: async (config) => {
+        const existingList = config.customThemes;
+        const updating = existingList.some((item) => item.id === targetId);
+        const nextEntry = {
+          id: targetId,
+          name: cleanName,
+          description: draftDescription.trim() || 'Custom Light & Dark website theme',
+          isCustom: true,
+          tokens: cleanTokens,
+          updatedAt: new Date().toISOString(),
+        };
+        const customThemes = updating
+          ? existingList.map((item) => (item.id === targetId ? nextEntry : item))
+          : [nextEntry, ...existingList];
 
-    const nextEntry = {
-      id: targetId,
-      name: cleanName,
-      description: draftDescription.trim() || 'Custom Light & Dark website theme',
-      isCustom: true,
-      tokens: cleanTokens,
-      updatedAt: new Date().toISOString(),
-    };
-
-    const nextCustomThemes = existingList.some((item) => item.id === targetId)
-      ? existingList.map((item) => (item.id === targetId ? nextEntry : item))
-      : [nextEntry, ...existingList];
-
-    try {
-      await saveWebsiteTheme({
-        ...siteThemeConfig,
-        customThemes: nextCustomThemes,
-        ...(applyImmediately ? { activeThemeId: targetId, activeTokens: cleanTokens } : {}),
-      });
-      setEditingCustomId(targetId);
-      setDraftTokens(cleanTokens);
-      setStatusMessage(
-        applyImmediately
-          ? `Saved "${cleanName}" and applied it across the entire website.`
-          : `Saved "${cleanName}" to your custom themes library.`
-      );
-      if (existingList.some((item) => item.id === targetId)) {
-        notify.updated(`Updated custom theme "${cleanName}".`, { recordAdmin: true, section: 'Theme' });
-      } else {
-        notify.created(`Created custom theme "${cleanName}".`, { recordAdmin: true, section: 'Theme' });
-      }
-    } catch (err) {
-      setErrorMessage(err.message || 'Failed to save custom theme.');
-      notify.error(err.message || 'Failed to save custom theme.');
-    }
+        await saveWebsiteTheme({
+          ...config,
+          customThemes,
+          ...(applyImmediately ? { activeThemeId: targetId, activeTokens: cleanTokens } : {}),
+        });
+        setEditingCustomId(targetId);
+        setDraftTokens(cleanTokens);
+        setStatusMessage(applyImmediately
+          ? `Saved "${cleanName}" and applied it across the website.`
+          : `Saved "${cleanName}" to the custom themes library.`);
+        const activity = { recordAdmin: true, section: 'Theme' };
+        if (updating) notify.updated(`Updated custom theme "${cleanName}".`, activity);
+        else notify.created(`Created custom theme "${cleanName}".`, activity);
+      },
+    });
   };
 
-  const handleDeleteCustomTheme = async (theme) => {
-    clearAlerts();
-    const nextCustomThemes = (siteThemeConfig.customThemes || []).filter((item) => item.id !== theme.id);
-    const deletingActive = siteThemeConfig.activeThemeId === theme.id;
-
-    try {
+  const handleDeleteCustomTheme = (theme) => requestChange({
+    title: 'Delete Custom Theme?',
+    message: `This will permanently delete the custom theme. If it is active, the website will switch to ${DEFAULT_THEME.name}.`,
+    itemLabel: theme.name,
+    confirmLabel: 'Delete Theme',
+    destructive: true,
+    run: async (config) => {
+      const deletingActive = config.activeThemeId === theme.id;
       await saveWebsiteTheme({
-        ...siteThemeConfig,
-        customThemes: nextCustomThemes,
+        ...config,
+        customThemes: config.customThemes.filter((item) => item.id !== theme.id),
         ...(deletingActive
           ? { activeThemeId: DEFAULT_THEME.id, activeTokens: { ...DEFAULT_THEME_TOKENS } }
           : {}),
@@ -270,11 +303,8 @@ export default function ThemeManagerPanel({ darkMode }) {
       if (editingCustomId === theme.id) setEditingCustomId(null);
       setStatusMessage(`Deleted custom theme "${theme.name}".`);
       notify.deleted(`Deleted custom theme "${theme.name}".`, { recordAdmin: true, section: 'Theme' });
-    } catch (err) {
-      setErrorMessage(err.message || 'Failed to delete custom theme.');
-      notify.error(err.message || 'Failed to delete custom theme.');
-    }
-  };
+    },
+  });
 
   const renderColorInput = ({ key, label, hint }) => {
     const validColor = normalizeHexColor(draftTokens[key], DEFAULT_THEME_TOKENS[key]);
@@ -349,19 +379,8 @@ export default function ThemeManagerPanel({ darkMode }) {
 
           <button
             type="button"
-            disabled={themeSaving || (activeTheme.id === DEFAULT_THEME.id && siteThemeConfig.appearanceMode === 'user-light')}
-            onClick={() =>
-              saveWebsiteTheme({
-                ...siteThemeConfig,
-                activeThemeId: DEFAULT_THEME.id,
-                appearanceMode: 'user-light',
-                modeRevision: (Number(siteThemeConfig.modeRevision) || 1) + 1,
-                activeTokens: { ...DEFAULT_THEME_TOKENS },
-              }).then(() => {
-                setDraftTokens({ ...DEFAULT_THEME_TOKENS });
-                setStatusMessage('Restored original NinetyPTE Ocean Cyan theme cleanly.');
-              }).catch((err) => setErrorMessage(err.message))
-            }
+            disabled={themeBusy || (activeTheme.id === DEFAULT_THEME.id && siteThemeConfig.appearanceMode === 'user-light')}
+            onClick={handleResetTheme}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-45 ${
               darkMode
                 ? 'border-zinc-700 text-zinc-300 hover:border-cyan-400'
@@ -428,8 +447,9 @@ export default function ThemeManagerPanel({ darkMode }) {
               <button
                 key={id}
                 type="button"
-                disabled={themeSaving}
-                onClick={() => handleAppearanceModeChange(id)}
+                disabled={themeBusy || selected}
+                aria-pressed={selected}
+                onClick={() => handleAppearanceModeChange(id, title)}
                 className={`rounded-xl border p-3.5 text-left transition cursor-pointer ${
                   selected
                     ? 'border-cyan-500 bg-cyan-500/10 ring-2 ring-cyan-500/15'
@@ -458,10 +478,10 @@ export default function ThemeManagerPanel({ darkMode }) {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
           <div>
             <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              Pre-Built Theme Templates (3 Templates + Default)
+              Built-in Themes
             </h2>
             <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-              One click applies both Light Mode and Dark Mode palettes permanently across the website.
+              Applying a theme updates both light and dark palettes across the website after confirmation.
             </p>
           </div>
           <button
@@ -477,10 +497,10 @@ export default function ThemeManagerPanel({ darkMode }) {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           <ThemeTemplateCard
             theme={DEFAULT_THEME}
-            badgeLabel="Original"
+            badgeLabel="Default"
             isActive={activeTheme.id === DEFAULT_THEME.id}
             darkMode={darkMode}
-            busy={themeSaving}
+            busy={themeBusy}
             onApply={handleApplyTheme}
             onCustomize={handleLoadIntoBuilder}
           />
@@ -491,7 +511,7 @@ export default function ThemeManagerPanel({ darkMode }) {
               badgeLabel={`Template ${idx + 1}`}
               isActive={activeTheme.id === template.id}
               darkMode={darkMode}
-              busy={themeSaving}
+              busy={themeBusy}
               onApply={handleApplyTheme}
               onCustomize={handleLoadIntoBuilder}
             />
@@ -516,10 +536,10 @@ export default function ThemeManagerPanel({ darkMode }) {
                 badgeLabel="Custom"
                 isActive={activeTheme.id === customTheme.id}
                 darkMode={darkMode}
-                busy={themeSaving}
+                busy={themeBusy}
                 onApply={handleApplyTheme}
                 onCustomize={handleLoadIntoBuilder}
-                onDelete={(theme) => setPendingDeleteTheme(theme)}
+                onDelete={handleDeleteCustomTheme}
               />
             ))}
           </div>
@@ -742,8 +762,8 @@ export default function ThemeManagerPanel({ darkMode }) {
         <div className="flex flex-wrap items-center justify-end gap-3">
           <button
             type="button"
-            disabled={themeSaving}
-            onClick={() => handleSaveCustomTheme({ applyImmediately: false })}
+            disabled={themeBusy}
+            onClick={() => handleSaveCustomTheme(false)}
             className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
               darkMode
                 ? 'border-zinc-700 text-zinc-200 hover:border-cyan-400'
@@ -756,8 +776,8 @@ export default function ThemeManagerPanel({ darkMode }) {
 
           <button
             type="button"
-            disabled={themeSaving}
-            onClick={() => handleSaveCustomTheme({ applyImmediately: true })}
+            disabled={themeBusy}
+            onClick={() => handleSaveCustomTheme(true)}
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
           >
             <CheckCircle2 className="w-4 h-4" />
@@ -766,19 +786,24 @@ export default function ThemeManagerPanel({ darkMode }) {
         </div>
       </div>
       <ConfirmDeleteModal
-        open={Boolean(pendingDeleteTheme)}
-        title="Delete Custom Theme?"
-        message="Are you sure you want to permanently delete this custom theme from the database?"
-        itemLabel={pendingDeleteTheme?.name || ''}
+        native
+        open={Boolean(pendingChange)}
+        title={pendingChange?.title}
+        message={(
+          <>
+            {pendingChange?.message}
+            {errorMessage && <span className="mt-2 block text-rose-600 dark:text-rose-400" role="alert">{errorMessage}</span>}
+          </>
+        )}
+        itemLabel={pendingChange?.itemLabel}
+        confirmLabel={pendingChange?.confirmLabel}
+        confirmIcon={pendingChange?.destructive ? undefined : CheckCircle2}
+        primary={!pendingChange?.destructive}
+        busyLabel="Saving..."
         darkMode={darkMode}
         busy={themeSaving}
-        onCancel={() => setPendingDeleteTheme(null)}
-        onConfirm={async () => {
-          if (!pendingDeleteTheme) return;
-          const target = pendingDeleteTheme;
-          await handleDeleteCustomTheme(target);
-          setPendingDeleteTheme(null);
-        }}
+        onCancel={() => setPendingChange(null)}
+        onConfirm={confirmChange}
       />
     </section>
   );

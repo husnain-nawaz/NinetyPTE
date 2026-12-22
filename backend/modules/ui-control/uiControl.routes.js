@@ -12,11 +12,9 @@ const uiControlRouter = Router();
 uiControlRouter.get('/visitor-geo', getVisitorGeoInfo);
 uiControlRouter.get('/', getAllUiControls);
 uiControlRouter.get('/:controlKey', getUiControlByKey);
-const requireTheme = requireDashboardPermission('theme');
 const requirePromotions = requireDashboardPermission('promotions');
 
 uiControlRouter.put('/:controlKey', (req, res, next) => {
-  if (req.params.controlKey === 'site_theme') return requireTheme(req, res, next);
   if (req.params.controlKey === 'site_promotions') return requirePromotions(req, res, next);
   return requireSuperAdmin(req, res, next);
 }, saveUiControlByKey);

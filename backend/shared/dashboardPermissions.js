@@ -7,7 +7,6 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'blog', label: 'Blog', description: 'Create, edit, schedule, publish, and remove blog posts.', view: 'blog' },
   { id: 'ai-scoring', label: 'AI Scoring', description: 'Change AI scoring settings and run scoring tests.', view: 'ai-scoring' },
   { id: 'promotions', label: 'Promotions', description: 'Manage promotional modals, banners, and announcements.', view: 'promotions' },
-  { id: 'theme', label: 'Theme', description: 'Change the website theme and appearance settings.', view: 'theme' },
   { id: 'puck-editor', label: 'Puck Editor', description: 'Open the editor to edit, publish, or clear public and landing pages.', view: 'puck-editor' },
   { id: 'file-manager', label: 'File Manager', description: 'Browse and upload shared dashboard media.', view: 'file-manager' },
   { id: 'file-manager.delete', label: 'Delete media', description: 'Remove shared media. Requires File Manager access.' },

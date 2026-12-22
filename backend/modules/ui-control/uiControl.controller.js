@@ -1,6 +1,7 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { normalizeAnnouncementBarStyle } from '../../shared/announcementBarStyles.js';
 import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../shared/announcementMessage.js';
+import { DEFAULT_THEME } from '../../shared/siteThemeDefaults.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
   findUiControlByKey,
@@ -81,7 +82,7 @@ function sanitizeSiteThemePayload(config = {}) {
   return {
     activeThemeId: typeof config.activeThemeId === 'string' && config.activeThemeId.trim()
       ? config.activeThemeId.trim().slice(0, 64)
-      : 'ocean-cyan',
+      : DEFAULT_THEME.id,
     appearanceMode: VALID_APPEARANCE_MODES.has(config.appearanceMode) ? config.appearanceMode : 'user-light',
     modeRevision: Number.isFinite(Number(config.modeRevision)) && Number(config.modeRevision) > 0
       ? Math.floor(Number(config.modeRevision))

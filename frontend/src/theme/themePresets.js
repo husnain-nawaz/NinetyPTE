@@ -1,4 +1,9 @@
-export const DEFAULT_THEME_TOKENS = {
+import { createDefaultSiteThemeConfig, DEFAULT_THEME } from '../../../backend/shared/siteThemeDefaults.js';
+
+export { createDefaultSiteThemeConfig, DEFAULT_THEME };
+export const DEFAULT_THEME_TOKENS = DEFAULT_THEME.tokens;
+
+const oceanCyanTokens = {
   primary: '#00c2cb',
   primaryHover: '#00a8b5',
   secondary: '#0b4a7b',
@@ -17,13 +22,12 @@ export const DEFAULT_THEME_TOKENS = {
   darkAccent: '#38bdf8',
 };
 
-export const DEFAULT_THEME = {
+export const OCEAN_CYAN_THEME = {
   id: 'ocean-cyan',
-  name: 'Ocean Cyan (Default)',
+  name: 'Ocean Cyan',
   description: 'Signature NinetyPTE aqua cyan with deep navy contrast and charcoal dark mode.',
-  isDefault: true,
-  isTemplate: false,
-  tokens: { ...DEFAULT_THEME_TOKENS },
+  isTemplate: true,
+  tokens: oceanCyanTokens,
 };
 
 /**
@@ -31,30 +35,7 @@ export const DEFAULT_THEME = {
  * Each template coordinates both Light Mode and Dark Mode across the entire website.
  */
 export const PREBUILT_THEME_TEMPLATES = [
-  {
-    id: 'royal-sapphire',
-    name: 'Royal Sapphire',
-    description: 'Deep indigo ink paired with electric violet accents and midnight navy dark mode.',
-    isTemplate: true,
-    tokens: {
-      primary: '#4f46e5',
-      primaryHover: '#4338ca',
-      secondary: '#1e1b4b',
-      accentSoft: '#eef2ff',
-      navbarFrom: '#1e1b4b',
-      navbarVia: '#3730a3',
-      navbarTo: '#0ea5e9',
-      lightBg: '#f6f7fb',
-      lightSurface: '#ffffff',
-      darkCanvas: '#080b14',
-      darkSurface: '#101526',
-      darkElevated: '#171e34',
-      darkBorder: '#283354',
-      darkText: '#f8fafc',
-      darkMutedText: '#94a3b8',
-      darkAccent: '#818cf8',
-    },
-  },
+  OCEAN_CYAN_THEME,
   {
     id: 'emerald-mint',
     name: 'Emerald Forest',
@@ -126,17 +107,6 @@ export function sanitizeThemeTokens(rawTokens = {}, fallback = DEFAULT_THEME_TOK
 export function getBuiltinThemeById(themeId) {
   if (themeId === DEFAULT_THEME.id) return DEFAULT_THEME;
   return PREBUILT_THEME_TEMPLATES.find((item) => item.id === themeId) || null;
-}
-
-export function createDefaultSiteThemeConfig() {
-  return {
-    activeThemeId: DEFAULT_THEME.id,
-    appearanceMode: 'user-light',
-    modeRevision: 1,
-    activeTokens: { ...DEFAULT_THEME_TOKENS },
-    customThemes: [],
-    updatedAt: null,
-  };
 }
 
 export function normalizeSiteThemeConfig(raw = {}) {
