@@ -95,7 +95,8 @@ export async function purgeOwnedLibraryMedia(userId, id, includeGradingMedia, { 
     await removeFile(asset);
     await manager.delete('media_assets', { id });
     try {
-      await manager.query('DELETE FROM media_blobs WHERE asset_key = ?', [asset.assetKey]);
+      await manager.createQueryBuilder().delete().from('media_blobs')
+        .where('asset_key = :assetKey', { assetKey: asset.assetKey }).execute();
     } catch (error) {
       if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
     }

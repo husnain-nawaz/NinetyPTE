@@ -25,14 +25,22 @@ export async function questionBankStorageSnapshot() {
   const banks = sharedQuestionTable ? ['qAcad'] : ['qAcad', 'qCore'];
   return Promise.all(banks.map(async (bank) => {
     const source = await getDataSource(bank);
-    const columns = await source.query(
-      "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'questions' ORDER BY ORDINAL_POSITION",
-    );
+    const columns = await source.createQueryBuilder()
+      .select('col.COLUMN_NAME', 'name')
+      .from('information_schema.COLUMNS', 'col')
+      .where('col.TABLE_SCHEMA = DATABASE()')
+      .andWhere('col.TABLE_NAME = :tableName', { tableName: 'questions' })
+      .orderBy('col.ORDINAL_POSITION', 'ASC')
+      .getRawMany();
     if (!columns.some(({ name }) => name === 'id') || columns.some(({ name }) => !/^[a-z0-9_]+$/i.test(name))) {
       throw new Error(`Unable to verify the ${bank} question schema.`);
     }
-    const names = columns.map(({ name }) => `q.\`${name}\``).join(',');
-    const rows = await source.query(`SELECT SHA2(JSON_ARRAY(${names}), 256) AS fingerprint FROM questions q ORDER BY q.id`);
+    const names = columns.map(({ name }) => `q.${source.driver.escape(name)}`).join(',');
+    const rows = await source.createQueryBuilder()
+      .select(`SHA2(JSON_ARRAY(${names}), 256)`, 'fingerprint')
+      .from('questions', 'q')
+      .orderBy('q.id', 'ASC')
+      .getRawMany();
     return { bank, records: rows.length, digest: digestRecords([...columns, ...rows]) };
   }));
 }
@@ -265,13 +273,17 @@ export async function switchQuestionMediaLayout(plan, storageRoot, destination, 
     });
     for (let offset = 0; offset < changes.length; offset += 300) {
       const batch = changes.slice(offset, offset + 300);
-      const cases = batch.map(() => 'WHEN ? THEN ?').join(' ');
-      const placeholders = batch.map(() => '?').join(',');
-      const result = await manager.query(
-        `UPDATE media_assets SET storage_path = CASE id ${cases} ELSE storage_path END WHERE owner_user_id = ? AND id IN (${placeholders})`,
-        [...batch.flatMap((row) => [row.id, destination ? row.to : row.from]), plan.ownerId, ...batch.map(({ id }) => id)],
-      );
-      if (Number(result.affectedRows) !== batch.length) throw new Error('Unexpected affected media row count.');
+      const parameters = { ownerId: plan.ownerId, ids: batch.map(({ id }) => id) };
+      const cases = batch.map((row, index) => {
+        parameters[`id${index}`] = row.id;
+        parameters[`path${index}`] = destination ? row.to : row.from;
+        return `WHEN :id${index} THEN :path${index}`;
+      }).join(' ');
+      const result = await manager.getRepository('media_assets').createQueryBuilder().update()
+        .set({ storage_path: () => `CASE id ${cases} ELSE storage_path END` })
+        .where('owner_user_id = :ownerId AND id IN (:...ids)', parameters)
+        .updateEntity(false).execute();
+      if (result.affected !== batch.length) throw new Error('Unexpected affected media row count.');
     }
     await assertRegistered(manager, plan, destination);
   });

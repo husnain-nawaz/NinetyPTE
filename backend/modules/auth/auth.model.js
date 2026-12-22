@@ -322,21 +322,21 @@ export async function listAdminUsers({
     .limit(safePageSize)
     .getRawAndEntities();
 
-  const source = await getDataSource('auth');
-  const [summaryRow] = await source.query(
-    `SELECT
-       COUNT(*) AS totalUsers,
-       SUM(last_login_at IS NOT NULL) AS loggedInUsers,
-       SUM(last_login_at >= ?) AS activeLast24h,
-       SUM(last_login_at >= ?) AS activeLast7d,
-       SUM(last_login_at >= ?) AS activeLast30d,
-       SUM(role = 'student' AND NOT EXISTS (
-         SELECT 1 FROM dashboard_role_assignments assignment WHERE assignment.user_id = users.id
-       )) AS students,
-       SUM(role = 'superadmin') AS admins
-     FROM users WHERE account_deleted_at IS NULL`,
-    [activityCutoff('24h'), activityCutoff('7d'), activityCutoff('30d')],
-  );
+  const summaryRow = await users.createQueryBuilder('user')
+    .select('COUNT(*)', 'totalUsers')
+    .addSelect('SUM(user.lastLoginAt IS NOT NULL)', 'loggedInUsers')
+    .addSelect('SUM(user.lastLoginAt >= :cutoff24h)', 'activeLast24h')
+    .addSelect('SUM(user.lastLoginAt >= :cutoff7d)', 'activeLast7d')
+    .addSelect('SUM(user.lastLoginAt >= :cutoff30d)', 'activeLast30d')
+    .addSelect(`SUM(user.role = 'student' AND NOT ${STAFF_ACCOUNT})`, 'students')
+    .addSelect("SUM(user.role = 'superadmin')", 'admins')
+    .where('user.deletedAt IS NULL')
+    .setParameters({
+      cutoff24h: activityCutoff('24h'),
+      cutoff7d: activityCutoff('7d'),
+      cutoff30d: activityCutoff('30d'),
+    })
+    .getRawOne();
 
   return {
     items: rows.map((row, index) => ({
