@@ -19,6 +19,8 @@ const DIFFICULTY_OPTIONS = [
 ];
 
 const ACTION_BUTTON_CLASS = 'inline-flex items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 sm:px-5 sm:text-base';
+const PRIMARY_ACTION_CLASS = 'border-theme-primary bg-theme-primary text-theme-on-primary enabled:hover:bg-theme-primary-hover enabled:hover:text-theme-on-primary-hover';
+const OUTLINED_ACTION_CLASS = 'border-theme-primary/55 bg-white text-theme-secondary hover:bg-theme-accent-soft dark:text-theme-dark-accent dark:hover:bg-theme-primary/15';
 
 /**
  * Shared difficulty poll, Submit/Redo/Translate/Answer action row,
@@ -87,8 +89,8 @@ export default function QuestionFooterControls({
   const hasAnswerOrder = Boolean(answerOrder?.length);
   const hasAnswerContent = Boolean(answerText || answerQuestionText || hasStructuredShortAnswer || hasAnswerOrder);
   const answerButtonClasses = showAnswer
-    ? 'border-green-700 bg-green-700 text-white hover:bg-green-800'
-    : 'border-green-400 bg-white text-green-700 hover:bg-green-50';
+    ? PRIMARY_ACTION_CLASS
+    : OUTLINED_ACTION_CLASS;
 
   return (
     <div className="space-y-4 pt-1">
@@ -126,11 +128,7 @@ export default function QuestionFooterControls({
             disabled={isSubmitting || submitDisabled}
             title={submitTitle || undefined}
             onClick={onSubmit}
-            className={`${ACTION_BUTTON_CLASS} ${
-              isSubmitting
-                ? 'border-red-700 bg-red-700 text-white'
-                : 'border-red-400 bg-white text-red-700 hover:bg-rose-50 disabled:hover:bg-white'
-            }`}
+            className={`${ACTION_BUTTON_CLASS} ${PRIMARY_ACTION_CLASS}`}
           >
             {isSubmitting ? (
               <>
@@ -182,7 +180,7 @@ export default function QuestionFooterControls({
             <button
               type="button"
               onClick={onOpenTranslate}
-              className={`${ACTION_BUTTON_CLASS} border-orange-300 bg-white text-orange-800 hover:bg-orange-50`}
+              className={`${ACTION_BUTTON_CLASS} ${OUTLINED_ACTION_CLASS}`}
             >
               Translate
             </button>
@@ -193,7 +191,7 @@ export default function QuestionFooterControls({
               onClick={openAiSample}
               aria-haspopup="dialog"
               disabled={isSubmitting}
-              className={`${ACTION_BUTTON_CLASS} border-transparent bg-[#237b7d] text-white enabled:hover:bg-[#1a6668]`}
+              className={`${ACTION_BUTTON_CLASS} ${PRIMARY_ACTION_CLASS}`}
             >
               <Sparkles aria-hidden="true" className="size-4" />
               AI Sample Response
@@ -209,7 +207,7 @@ export default function QuestionFooterControls({
             disabled={totalCount <= 1}
             title="Shuffle random question"
             aria-label="Jump to random question"
-            className="w-8 h-8 rounded-full bg-slate-300 dark:bg-zinc-700 enabled:hover:bg-slate-400 dark:enabled:hover:bg-zinc-600 text-white flex items-center justify-center transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-8 h-8 rounded-full bg-theme-accent-soft text-theme-secondary dark:bg-theme-primary/15 dark:text-theme-dark-accent enabled:hover:bg-theme-primary/25 flex items-center justify-center transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Shuffle className="w-3.5 h-3.5" />
           </button>
@@ -219,12 +217,12 @@ export default function QuestionFooterControls({
             onClick={onPrev}
             disabled={currentIndex <= 0}
             aria-label="Previous question"
-            className="w-8 h-8 rounded-full bg-slate-700 hover:bg-slate-800 disabled:opacity-40 text-white flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-full bg-theme-secondary text-theme-on-secondary hover:bg-theme-secondary-hover hover:text-theme-on-secondary-hover disabled:opacity-40 flex items-center justify-center transition cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <div className="inline-flex items-center rounded-full bg-practice-accent p-0.5 text-xs font-bold text-white shadow-2xs relative">
+          <div className="inline-flex items-center rounded-full bg-theme-primary p-0.5 text-xs font-bold text-theme-on-primary shadow-2xs relative">
             <button
               type="button"
               onClick={() => setJumpMenuOpen((prev) => !prev)}
@@ -246,8 +244,8 @@ export default function QuestionFooterControls({
                       onJumpToIndex(idx);
                       setJumpMenuOpen(false);
                     }}
-                    className={`block w-full px-3 py-1.5 text-left text-xs hover:bg-cyan-50 cursor-pointer ${
-                      idx === currentIndex ? 'bg-[#ebfbfa] text-[#1db3a8] font-bold' : ''
+                    className={`block w-full px-3 py-1.5 text-left text-xs hover:bg-theme-accent-soft dark:hover:bg-theme-primary/15 cursor-pointer ${
+                      idx === currentIndex ? 'bg-theme-accent-soft text-theme-secondary font-bold dark:bg-theme-primary/15 dark:text-theme-dark-accent' : ''
                     }`}
                   >
                     {idx + 1}
@@ -262,7 +260,7 @@ export default function QuestionFooterControls({
             onClick={onNext}
             disabled={currentIndex >= totalCount - 1}
             aria-label="Next question"
-            className="w-8 h-8 rounded-full bg-practice-accent hover:bg-[#179b91] disabled:opacity-40 text-white flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-40 flex items-center justify-center transition cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

@@ -62,7 +62,7 @@ export default function SpeakingMicRecorderBox({
         />
       ) : (
         <div
-          className={`relative flex min-h-[188px] flex-col justify-end rounded-xl bg-[#fcf3ee] px-4 pb-6 pt-8 text-slate-950 dark:bg-[#352920] dark:text-white sm:px-6 ${!isQuestionReady ? 'opacity-65' : ''}`}
+          className={`relative flex min-h-[188px] flex-col justify-end rounded-xl bg-theme-accent-soft px-4 pb-6 pt-8 text-slate-950 dark:bg-theme-primary/15 dark:text-white sm:px-6 ${!isQuestionReady ? 'opacity-65' : ''}`}
         >
           {!isQuestionReady ? (
             <span className="self-center inline-flex items-center gap-2 text-sm sm:text-base font-semibold text-amber-700 dark:text-amber-300">
@@ -93,7 +93,7 @@ export default function SpeakingMicRecorderBox({
               onClick={toggleRecording}
               disabled={recordButtonDisabled}
               aria-label={isInRecordingPhase ? 'Stop recording' : 'Start recording'}
-              className={`flex size-12 shrink-0 items-center justify-center rounded-full bg-[#ef945d] text-white enabled:cursor-pointer disabled:cursor-default sm:size-14 ${
+              className={`flex size-12 shrink-0 items-center justify-center rounded-full bg-theme-primary text-theme-on-primary enabled:cursor-pointer enabled:hover:bg-theme-primary-hover enabled:hover:text-theme-on-primary-hover disabled:cursor-default sm:size-14 ${
                 !isQuestionReady ? 'opacity-50' : ''
               } ${panelClickable ? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2' : ''}`}
             >
@@ -110,12 +110,12 @@ export default function SpeakingMicRecorderBox({
                 <span>{formatTimer(recordElapsed)}</span>
                 <span>{formatTimer(totalRecordSeconds)}</span>
               </div>
-              <div className="h-3.5 overflow-hidden rounded-full bg-[#e3dad5]">
+              <div className="h-3.5 overflow-hidden rounded-full bg-theme-primary/20">
                 <div
                   className="h-full"
                   style={{
                     width: `${Math.min(100, Math.max(0, (recordElapsed / totalRecordSeconds) * 100))}%`,
-                    background: 'repeating-linear-gradient(45deg,#13c9c8 0 13px,#37d5d2 13px 26px)',
+                    background: 'repeating-linear-gradient(45deg, var(--theme-primary) 0 13px, var(--theme-primary-hover) 13px 26px)',
                   }}
                 />
               </div>

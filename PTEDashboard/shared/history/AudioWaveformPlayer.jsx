@@ -596,7 +596,7 @@ export default function AudioWaveformPlayer({
             disabled={playDisabled || loadingPlayback}
             aria-busy={loadingPlayback}
             aria-label={loadingPlayback ? "Loading recording" : `${playing ? 'Pause' : 'Play'} ${audioLabel}`}
-            className={`rounded-full text-white flex items-center justify-center shrink-0 transition enabled:cursor-pointer disabled:opacity-50 ${compact ? 'size-9 bg-[#ef945d] hover:bg-[#e5864e]' : 'size-8 bg-[#45d0c7] hover:bg-[#32b9b0]'}`}
+            className={`rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover flex items-center justify-center shrink-0 transition enabled:cursor-pointer disabled:opacity-50 ${compact ? 'size-9' : 'size-8'}`}
           >
             {loadingPlayback ? <Loader2 className="size-4 animate-spin" /> : playing || timedPlaying ? <Pause className="size-3.5 fill-current" /> : <Play className="size-4 ml-0.5 fill-current" />}
           </button>
@@ -647,7 +647,7 @@ export default function AudioWaveformPlayer({
               disabled={!allowScrub}
               aria-expanded={speedMenuOpen}
               onClick={() => setSpeedMenuOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded-full bg-[#45d0c7] hover:bg-[#32b9b0] px-2.5 py-1 text-xs font-bold text-white cursor-pointer disabled:opacity-50 transition"
+              className="inline-flex items-center gap-1 rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover px-2.5 py-1 text-xs font-bold cursor-pointer disabled:opacity-50 transition"
             >
               <span>{speed}</span>
               {speedMenuOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}

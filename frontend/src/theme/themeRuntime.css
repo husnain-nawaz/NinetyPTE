@@ -11,12 +11,20 @@ html[data-custom-theme="true"]:not(.dark) body {
 
 html[data-custom-theme="true"]:not(.dark) .bg-slate-50:not([class*="dark:bg-"]),
 html[data-custom-theme="true"]:not(.dark) .bg-\[\#f5f7fb\]:not([class*="dark:bg-"]),
-html[data-custom-theme="true"]:not(.dark) .bg-\[\#f8fafc\]:not([class*="dark:bg-"]) {
+html[data-custom-theme="true"]:not(.dark) .bg-\[\#f8fafc\],
+html[data-custom-theme="true"]:not(.dark) .bg-\[\#f8fbfd\],
+html[data-custom-theme="true"]:not(.dark) .bg-\[\#f4f8fc\],
+html[data-custom-theme="true"]:not(.dark) .bg-\[\#f3f9fc\] {
   background-color: var(--theme-light-bg);
 }
 
-html[data-custom-theme="true"]:not(.dark) .bg-white:not([class*="dark:bg-"]) {
+html[data-custom-theme="true"]:not(.dark) .bg-white {
   background-color: var(--theme-light-surface);
+}
+
+html[data-custom-theme="true"]:not(.dark) :is(.bg-\[\#e3f4f6\], .bg-\[\#e6f7f6\], .bg-\[\#ebfbfa\], .bg-\[\#ebfaf9\], .bg-\[\#eef7fc\], .bg-\[\#e1f7f6\], .bg-\[\#f1fcfb\], .bg-\[\#f4fdfc\], .bg-\[\#f6fcfc\]),
+html[data-custom-theme="true"]:not(.dark) :is(.hover\:bg-\[\#e1f1fa\], .hover\:bg-\[\#effbfa\], .hover\:bg-\[\#f4fdfc\]):hover {
+  background-color: var(--theme-accent-soft);
 }
 
 /* Brand Primary Solid Backgrounds (#00c2cb / #00c5cd / #2ac0cb / #00b4c6 / #1db3a8 / #38c6bd / #3dc8c1 / #45d0c7 / #4bd5cc / #00a8bd) */
@@ -25,6 +33,7 @@ html[data-custom-theme="true"] .bg-\[\#00c5cd\],
 html[data-custom-theme="true"] .bg-\[\#00b4c6\],
 html[data-custom-theme="true"] .bg-\[\#00a8bd\],
 html[data-custom-theme="true"] .bg-\[\#2ac0cb\],
+html[data-custom-theme="true"] .bg-\[\#2cc9ba\],
 html[data-custom-theme="true"] .bg-\[\#1db3a8\],
 html[data-custom-theme="true"] .bg-\[\#38c6bd\],
 html[data-custom-theme="true"] .bg-\[\#3dc8c1\],
@@ -37,6 +46,8 @@ html[data-custom-theme="true"] .group:hover .group-hover\:bg-\[\#00c5cd\] {
 html[data-custom-theme="true"] .bg-\[\#00a8b5\],
 html[data-custom-theme="true"] .hover\:bg-\[\#00a8b5\]:hover,
 html[data-custom-theme="true"] .hover\:bg-\[\#00b2ba\]:hover,
+html[data-custom-theme="true"] .hover\:bg-\[\#179b91\]:hover,
+html[data-custom-theme="true"] .hover\:bg-\[\#32b9b0\]:hover,
 html[data-custom-theme="true"] .hover\:bg-\[\#38c6bd\]:hover {
   background-color: var(--theme-primary-hover);
 }
@@ -68,6 +79,11 @@ html[data-custom-theme="true"] .text-\[\#00a8b5\],
 html[data-custom-theme="true"] .text-\[\#1db3a8\],
 html[data-custom-theme="true"] .text-\[\#1ea7a1\],
 html[data-custom-theme="true"] .text-\[\#2ac0cb\],
+html[data-custom-theme="true"] .text-\[\#2cc9ba\],
+html[data-custom-theme="true"] .text-\[\#28b5ac\],
+html[data-custom-theme="true"] .text-\[\#15a39b\],
+html[data-custom-theme="true"] .text-\[\#15978d\],
+html[data-custom-theme="true"] .text-\[\#41c9cd\],
 html[data-custom-theme="true"] .text-\[\#38c6bd\],
 html[data-custom-theme="true"] .text-\[\#3dc8c1\],
 html[data-custom-theme="true"] .text-\[\#3ee4f0\],
@@ -77,6 +93,8 @@ html[data-custom-theme="true"] .hover\:text-\[\#00b4c6\]:hover,
 html[data-custom-theme="true"] .hover\:text-\[\#00a8bd\]:hover,
 html[data-custom-theme="true"] .hover\:text-\[\#1db3a8\]:hover,
 html[data-custom-theme="true"] .hover\:text-\[\#1ea7a1\]:hover,
+html[data-custom-theme="true"] .hover\:text-\[\#1fb3a5\]:hover,
+html[data-custom-theme="true"] .hover\:text-\[\#28b5ac\]:hover,
 html[data-custom-theme="true"] .hover\:text-\[\#3dc8c1\]:hover,
 html[data-custom-theme="true"] .group:hover .group-hover\:text-\[\#00a8bd\],
 html[data-custom-theme="true"].dark .group:hover .dark\:group-hover\:text-\[\#4bd5cc\] {
@@ -122,6 +140,22 @@ html[data-custom-theme="true"] .focus-within\:border-\[\#38c6bd\]:focus-within {
 
 html[data-custom-theme="true"] .border-l-\[\#00c2cb\] {
   border-left-color: var(--theme-primary);
+}
+
+html[data-custom-theme="true"] :is(.border-\[\#8ce2dc\], .border-\[\#b4ece8\], .border-\[\#bceee9\], .border-\[\#45d0d2\], .border-\[\#48c9cc\], .border-\[\#41c9cd\], .border-\[\#86ded8\]) {
+  border-color: color-mix(in srgb, var(--theme-primary) 45%, transparent);
+}
+
+html[data-custom-theme="true"] .border-t-\[\#2cc9ba\] {
+  border-top-color: var(--theme-primary);
+}
+
+html[data-custom-theme="true"].dark :is(.border-\[\#8ce2dc\], .border-\[\#48c9cc\]):is(.dark\:border-teal-700, .dark\:border-teal-800, .dark\:border-teal-900) {
+  border-color: color-mix(in srgb, var(--theme-dark-accent) 38%, var(--theme-dark-border));
+}
+
+html[data-custom-theme="true"] .border-l-\[\#00b4c6\]\/40 {
+  border-left-color: color-mix(in srgb, var(--theme-primary) 40%, transparent);
 }
 
 html[data-custom-theme="true"] .border-\[\#00c5cd\]\/30 {
@@ -180,6 +214,7 @@ html[data-custom-theme="true"]:not(.dark) .text-\[\#0c4a7e\],
 html[data-custom-theme="true"]:not(.dark) .text-\[\#0d5488\],
 html[data-custom-theme="true"]:not(.dark) .text-\[\#0f3554\],
 html[data-custom-theme="true"]:not(.dark) .text-\[\#005a9c\],
+html[data-custom-theme="true"]:not(.dark) .text-\[\#087c8c\],
 html[data-custom-theme="true"]:not(.dark) .hover\:text-\[\#0c4a7e\]:hover,
 html[data-custom-theme="true"]:not(.dark) .group:hover .group-hover\:text-\[\#0b4a7b\] {
   color: var(--theme-secondary);
@@ -193,6 +228,9 @@ html[data-custom-theme="true"] .bg-\[\#0d5488\],
 html[data-custom-theme="true"] .bg-\[\#005a9c\],
 html[data-custom-theme="true"] .hover\:bg-\[\#0b4a7b\]:hover {
   background-color: var(--theme-secondary);
+}
+html[data-custom-theme="true"] .hover\:bg-\[\#093e66\]:hover {
+  background-color: var(--theme-secondary-hover);
 }
 html[data-custom-theme="true"] .bg-\[\#0b4a7b\]\/70 {
   background-color: color-mix(in srgb, var(--theme-secondary) 70%, transparent);
@@ -243,7 +281,9 @@ html.dark[data-custom-dark="true"],
 html.dark[data-custom-dark="true"] body,
 html.dark[data-custom-dark="true"] #root,
 html.dark[data-custom-dark="true"] .bg-\[\#090b0f\],
+html.dark[data-custom-dark="true"] .bg-\[\#0a0c0e\],
 html.dark[data-custom-dark="true"] .dark\:bg-\[\#0b0e14\],
+html.dark[data-custom-dark="true"] .dark\:bg-\[\#0d1016\],
 html.dark[data-custom-dark="true"] .dark\:bg-\[\#0d131d\],
 html.dark[data-custom-dark="true"] .dark\:bg-zinc-950 {
   background-color: var(--theme-dark-canvas);

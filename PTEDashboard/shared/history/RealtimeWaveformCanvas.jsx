@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { useTheme } from '../../../frontend/src/theme/themeContext';
 
 const CLOCK_DRIFT_LIMIT_MS = 120;
 
@@ -10,6 +11,7 @@ export default function RealtimeWaveformCanvas({
   onScrubStart,
   onScrubEnd,
 }) {
+  const playedColor = useTheme().effectiveTheme.tokens.primary;
   const canvasRef = useRef(null);
   const playedRef = useRef(null);
   const dragPointer = useRef(null);
@@ -128,7 +130,7 @@ export default function RealtimeWaveformCanvas({
       if (!color) return;
       color.drawImage(canvas, 0, 0);
       color.globalCompositeOperation = 'source-in';
-      color.fillStyle = '#ff9259';
+      color.fillStyle = playedColor;
       color.fillRect(0, 0, played.width, played.height);
     }
 
@@ -136,7 +138,7 @@ export default function RealtimeWaveformCanvas({
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [samples, height]);
+  }, [samples, height, playedColor]);
 
   function seek(event) {
     const rect = event.currentTarget.getBoundingClientRect();

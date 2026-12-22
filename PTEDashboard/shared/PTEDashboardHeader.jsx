@@ -287,8 +287,8 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                   aria-label="Switch exam dashboard"
                   className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-[13px] font-semibold transition cursor-pointer ${
                     darkMode
-                      ? 'bg-[#1a1f28] hover:bg-[#232a36] text-zinc-100 border border-zinc-700/80'
-                      : 'bg-[#eef7fc] hover:bg-[#e1f1fa] text-[#0c4a7e]'
+                      ? 'bg-[#1a1f28] dark:hover:bg-zinc-800 text-zinc-100 border border-zinc-700/80'
+                      : 'bg-theme-accent-soft hover:bg-theme-primary/15 text-theme-secondary'
                   }`}
                 >
                   <span>{activeTrackLabel}</span>
@@ -313,9 +313,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                           onClick={() => handleSelectTrack(option.id)}
                           className={`block w-full px-4 py-2.5 text-center text-xs sm:text-[13px] transition cursor-pointer ${
                             selected
-                              ? darkMode
-                                ? 'bg-[#1a3339] font-semibold text-cyan-300'
-                                : 'bg-[#e1f7f6] font-semibold text-slate-900'
+                              ? 'bg-theme-accent-soft font-semibold text-theme-secondary dark:bg-theme-primary/15 dark:text-theme-dark-accent'
                               : darkMode
                                 ? 'text-zinc-300 hover:bg-zinc-800'
                                 : 'text-slate-700 hover:bg-slate-50'

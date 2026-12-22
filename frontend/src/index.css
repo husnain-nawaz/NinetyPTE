@@ -7,6 +7,18 @@
 @theme {
   --color-practice-accent: #1db3a8;
 }
+@theme inline {
+  --color-theme-primary: var(--theme-primary, #00c2cb);
+  --color-theme-primary-hover: var(--theme-primary-hover, #00a8b5);
+  --color-theme-on-primary: var(--theme-on-primary, #000);
+  --color-theme-on-primary-hover: var(--theme-on-primary-hover, #000);
+  --color-theme-secondary: var(--theme-secondary, #0b4a7b);
+  --color-theme-secondary-hover: var(--theme-secondary-hover, #093e66);
+  --color-theme-on-secondary: var(--theme-on-secondary, #fff);
+  --color-theme-on-secondary-hover: var(--theme-on-secondary-hover, #fff);
+  --color-theme-accent-soft: var(--theme-accent-soft, #e6f9f8);
+  --color-theme-dark-accent: var(--theme-dark-accent, #38bdf8);
+}
 @custom-variant dark (&:where(.dark, .dark *));
 
 .scroll-restoration-placeholder {

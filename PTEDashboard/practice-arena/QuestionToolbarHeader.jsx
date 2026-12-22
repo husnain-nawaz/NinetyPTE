@@ -21,6 +21,7 @@ const BOOKMARK_COLORS = [
   { id: 'blue', label: 'Blue', swatch: '#2563eb' },
   { id: 'green', label: 'Green', swatch: '#65d000' },
 ];
+const taskToolClass = 'w-8 h-8 rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover flex items-center justify-center transition shadow-2xs';
 
 /**
  * Shared top task header, action toolbar, instruction banner, and teal active question bar
@@ -50,17 +51,16 @@ export default function QuestionToolbarHeader({
   const activeColorMeta = BOOKMARK_COLORS.find((c) => c.id === activeQuestion.bookmarkColor);
 
   return (
-    <div className="space-y-3.5 relative" style={{ '--task-accent': taskMeta.badgeColor }}>
+    <div className="space-y-3.5 relative">
       {/* Row 1: Task Title + 4 Utility Icon Buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--task-accent) pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-theme-primary/65 pb-3">
         <div className="flex items-center gap-3">
           <span
-            className="w-9 h-9 rounded-full text-white text-xs font-extrabold flex items-center justify-center shadow-2xs shrink-0"
-            style={{ backgroundColor: taskMeta.badgeColor }}
+            className="w-9 h-9 rounded-full bg-theme-primary text-theme-on-primary text-xs font-extrabold flex items-center justify-center shadow-2xs shrink-0"
           >
             {taskMeta.code}
           </span>
-          <h1 className="text-base sm:text-lg font-extrabold text-[color-mix(in_srgb,var(--task-accent),#15334b_35%)]">
+          <h1 className="text-base sm:text-lg font-extrabold text-theme-secondary dark:text-theme-dark-accent">
             {taskMeta.title}
           </h1>
         </div>
@@ -70,7 +70,7 @@ export default function QuestionToolbarHeader({
             to={analyticsPath}
             title="Performance Analytics"
             aria-label="Open performance analytics"
-            className="w-8 h-8 rounded-full bg-(--task-accent) hover:brightness-90 text-white flex items-center justify-center transition shadow-2xs"
+            className={taskToolClass}
           >
             <BarChart2 className="w-4 h-4" />
           </Link>
@@ -78,7 +78,7 @@ export default function QuestionToolbarHeader({
             to={historyPath}
             title="Practice History"
             aria-label="Open practice history"
-            className="w-8 h-8 rounded-full bg-(--task-accent) hover:brightness-90 text-white flex items-center justify-center transition shadow-2xs"
+            className={taskToolClass}
           >
             <TrendingUp className="w-4 h-4" />
           </Link>
@@ -86,7 +86,7 @@ export default function QuestionToolbarHeader({
             to={videosPath}
             title="Strategy Videos"
             aria-label="Watch task strategy video"
-            className="w-8 h-8 rounded-full bg-(--task-accent) hover:brightness-90 text-white flex items-center justify-center transition shadow-2xs"
+            className={taskToolClass}
           >
             <PlaySquare className="w-4 h-4" />
           </Link>
@@ -95,7 +95,7 @@ export default function QuestionToolbarHeader({
             onClick={() => setInfoOpen((prev) => !prev)}
             title="Task Scoring & Timing Tips"
             aria-label="Toggle task tips"
-            className="w-8 h-8 rounded-full bg-(--task-accent) hover:brightness-90 text-white flex items-center justify-center transition shadow-2xs cursor-pointer"
+            className={`${taskToolClass} cursor-pointer`}
           >
             <Info className="w-4 h-4" />
           </button>
@@ -112,8 +112,8 @@ export default function QuestionToolbarHeader({
       {/* Row 2: Task Instruction Text */}
       <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">{taskMeta.instruction}</p>
 
-      {/* Row 3: Teal Question Title Bar */}
-      <div className="rounded-xl bg-practice-accent text-white px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 relative shadow-2xs">
+      {/* Row 3: Question title bar */}
+      <div className="rounded-xl bg-theme-primary text-theme-on-primary px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 relative shadow-2xs">
         <div className="flex min-w-0 flex-[1_1_14rem] flex-wrap items-center gap-2">
           <span title={questionTitle || undefined} className="min-w-0 truncate text-xs font-bold tracking-tight sm:text-sm">
             {[formatQuestionReference(activeQuestion), questionTitle].filter(Boolean).join(' | ')}
@@ -127,7 +127,7 @@ export default function QuestionToolbarHeader({
             onClick={onOpenMicModal}
             title="Choose a microphone"
             aria-label="Choose a microphone"
-            className="w-7 h-7 rounded-full border border-white/50 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
+            className="w-7 h-7 rounded-full border border-current/50 hover:bg-white/20 flex items-center justify-center transition cursor-pointer"
           >
             <Mic className="w-3.5 h-3.5" />
           </button>}
@@ -137,7 +137,7 @@ export default function QuestionToolbarHeader({
             onClick={onOpenNoiseModal}
             title="Exam Centre Noise settings"
             aria-label="Open Exam Centre Noise settings"
-            className="inline-flex items-center gap-1 rounded-full bg-white/15 hover:bg-white/25 px-2.5 py-1 text-white transition cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-full bg-white/15 hover:bg-white/25 px-2.5 py-1 transition cursor-pointer"
           >
             <Volume2 className="w-3.5 h-3.5" />
             <span className="text-[10px] font-extrabold">{noiseEnabled ? 'On' : 'Off'}</span>
@@ -149,7 +149,7 @@ export default function QuestionToolbarHeader({
               onClick={onOpenDictionary}
               title="Open word dictionary"
               aria-label="Open word dictionary"
-              className="w-7 h-7 rounded-lg border border-white/60 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
+              className="w-7 h-7 rounded-lg border border-current/60 hover:bg-white/20 flex items-center justify-center transition cursor-pointer"
             >
               <Type className="w-3.5 h-3.5" />
             </button>
@@ -160,7 +160,7 @@ export default function QuestionToolbarHeader({
             onClick={onOpenNoteModal}
             title="Personal study note"
             aria-label="Open personal note"
-            className="w-7 h-7 rounded-lg hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
+            className="w-7 h-7 rounded-lg hover:bg-white/20 flex items-center justify-center transition cursor-pointer"
           >
             <StickyNote className="w-4 h-4" />
           </button>
@@ -172,7 +172,7 @@ export default function QuestionToolbarHeader({
               onClick={() => setBookmarkMenuOpen((p) => !p)}
               aria-label="Bookmark question"
               className="w-7 h-7 rounded-lg hover:bg-white/20 flex items-center justify-center transition cursor-pointer"
-              style={{ color: activeColorMeta ? activeColorMeta.swatch : '#ffffff' }}
+              style={activeColorMeta ? { color: activeColorMeta.swatch } : undefined}
             >
               <Bookmark
                 className="w-4 h-4"
@@ -181,7 +181,7 @@ export default function QuestionToolbarHeader({
             </button>
 
             {bookmarkMenuOpen && (
-              <div className="absolute right-0 top-9 z-30 w-36 rounded-xl bg-[#dff7f6] border border-[#b4ece8] p-1.5 shadow-xl text-slate-800 space-y-0.5">
+              <div className="absolute right-0 top-9 z-30 w-36 rounded-xl bg-theme-accent-soft dark:bg-zinc-900 border border-theme-primary/30 p-1.5 shadow-xl text-slate-800 space-y-0.5">
                 {BOOKMARK_COLORS.map((color) => (
                   <button
                     key={color.id}
@@ -207,7 +207,7 @@ export default function QuestionToolbarHeader({
           <button
             type="button"
             onClick={onOpenAppearedModal}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/60 bg-white/10 hover:bg-white/20 px-3 py-1 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-current/60 bg-white/10 hover:bg-white/20 px-3 py-1 transition cursor-pointer"
           >
             <Users className="w-3 h-3" />
             <span>Appeared ({activeQuestion.appearedCount || 0})</span>

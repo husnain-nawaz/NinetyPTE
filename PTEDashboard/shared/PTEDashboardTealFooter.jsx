@@ -9,7 +9,7 @@ export default function PTEDashboardTealFooter() {
   const contactPath = portalMode === 'core' ? '/v1/core/contact' : '/v1/contact';
 
   return (
-    <footer className="bg-[#38c6bd] text-white px-6 py-5 mt-8">
+    <footer className="bg-theme-primary text-theme-on-primary px-6 py-5 mt-8">
       <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm font-medium">
         <div className="flex flex-wrap items-center justify-center gap-6">
           <Link to={contactPath} className="hover:underline">
@@ -29,7 +29,7 @@ export default function PTEDashboardTealFooter() {
           </Link>
         </div>
 
-        <p className="text-xs sm:text-[13px] font-medium text-white/95">
+        <p className="text-xs sm:text-[13px] font-medium opacity-95">
           All rights reserved &copy; NinetyPTE Education, 2026
         </p>
       </div>

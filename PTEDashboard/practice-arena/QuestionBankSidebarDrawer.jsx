@@ -19,7 +19,7 @@ import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 import { fetchPracticeContent, fetchPracticePage, fetchPracticeReferences, loadPracticeUntilReady } from './services/practiceApi';
 
 const PAGE_SIZE = 10;
-const drawerHandleClass = 'h-14 w-11 place-items-center rounded-l-full border-r-4 border-cyan-400 bg-sky-800 text-white shadow-md transition-colors hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:h-16 sm:w-12';
+const drawerHandleClass = 'h-14 w-11 place-items-center rounded-l-full border-r-4 border-theme-primary bg-theme-secondary text-theme-on-secondary shadow-md transition-colors hover:bg-theme-secondary-hover hover:text-theme-on-secondary-hover focus-visible:outline-2 focus-visible:outline-offset-[-5px] sm:h-16 sm:w-12';
 
 function visiblePageNumbers(page, total) {
   if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
@@ -251,8 +251,7 @@ export default function QuestionBankSidebarDrawer({
         <div className="px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <span
-              className="w-8 h-8 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center shrink-0"
-              style={{ backgroundColor: taskMeta.badgeColor }}
+              className="w-8 h-8 rounded-full bg-theme-primary text-theme-on-primary text-[11px] font-extrabold flex items-center justify-center shrink-0"
             >
               {taskMeta.code}
             </span>
@@ -297,7 +296,7 @@ export default function QuestionBankSidebarDrawer({
                     setPracticeStatus(opt.id);
                     goToPage(1);
                   }}
-                  className="rounded border-slate-300 text-[#00b4c6] focus:ring-[#00b4c6]"
+                  className="rounded border-slate-300 accent-theme-primary focus-visible:outline-theme-primary"
                 />
                 <span>{opt.label}</span>
               </label>
@@ -341,7 +340,7 @@ export default function QuestionBankSidebarDrawer({
                 aria-label="Search practice questions"
                 className="w-44 sm:w-48 rounded-full border border-slate-200 bg-white pl-3.5 pr-9 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-[#00b4c6]"
               />
-              <span className="absolute right-0.5 w-7 h-7 rounded-full bg-[#00b4c6] text-white flex items-center justify-center pointer-events-none">
+              <span className="absolute right-0.5 w-7 h-7 rounded-full bg-theme-primary text-theme-on-primary flex items-center justify-center pointer-events-none">
                 <Search className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -351,13 +350,7 @@ export default function QuestionBankSidebarDrawer({
                 type="button"
                 onClick={handleDownload}
                 disabled={!page?.total || downloadStatus === 'loading'}
-                className={`rounded-full text-white px-4 py-1.5 text-xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50 ${
-                  taskMeta.skill === 'reading'
-                    ? 'bg-[#84cc16] hover:bg-[#65a30d]'
-                    : taskMeta.skill === 'listening'
-                      ? 'bg-[#0e7490] hover:bg-[#0c5d73]'
-                      : 'bg-[#eb8c44] hover:bg-[#d97736]'
-                }`}
+                className="rounded-full bg-theme-primary text-theme-on-primary px-4 py-1.5 text-xs font-bold shadow-2xs transition cursor-pointer hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50"
               >
                 {downloadStatus === 'loading' ? 'Preparing download…' : downloadStatus === 'failed' ? 'Retry download' : 'Download Material'}
               </button>
@@ -367,13 +360,7 @@ export default function QuestionBankSidebarDrawer({
 
         {showContinueBanner && visibleContinueQuestion && (
           <div
-            className={`mx-5 sm:mx-6 mb-3 rounded-xl border px-4 py-2.5 flex items-center justify-between gap-3 ${
-              taskMeta.skill === 'reading'
-                ? 'bg-[#f0fdf4] border-[#bbf7d0]'
-                : taskMeta.skill === 'listening'
-                  ? 'bg-[#f0f9ff] border-[#bae6fd]'
-                  : 'bg-[#fff8ef] border-[#fed7aa]'
-            }`}
+            className="mx-5 sm:mx-6 mb-3 rounded-xl border border-theme-primary/30 bg-theme-accent-soft px-4 py-2.5 flex items-center justify-between gap-3 dark:bg-theme-primary/15"
           >
             <button
               type="button"
@@ -386,13 +373,7 @@ export default function QuestionBankSidebarDrawer({
               <span className="text-slate-500 font-medium">Continue from</span>
               <span className="text-slate-300">|</span>
               <span
-                className={`font-bold ${
-                  taskMeta.skill === 'reading'
-                    ? 'text-[#16a34a]'
-                    : taskMeta.skill === 'listening'
-                      ? 'text-[#0284c7]'
-                      : 'text-[#ea580c]'
-                }`}
+                className="font-bold text-theme-secondary dark:text-theme-dark-accent"
               >
                 {formatQuestionReference(visibleContinueQuestion)} {visibleContinueQuestion.title}
               </span>
@@ -737,7 +718,7 @@ export default function QuestionBankSidebarDrawer({
                   }}
                   className={`rounded-xl border px-4 py-2.5 cursor-pointer transition-colors space-y-1.5 ${
                     isSelected
-                      ? 'border-[#00b4c6] bg-[#f4fbfc]'
+                      ? 'border-theme-primary bg-theme-accent-soft dark:bg-theme-primary/15'
                       : 'border-slate-200/80 bg-white hover:border-[#00b4c6]/60'
                   }`}
                 >
@@ -822,7 +803,7 @@ export default function QuestionBankSidebarDrawer({
               disabled={safePage === 1}
               onClick={() => goToPage(safePage - 1)}
               aria-label="Previous page"
-              className="p-1.5 rounded text-slate-400 hover:text-[#0c4a7e] disabled:opacity-40 cursor-pointer"
+              className="p-1.5 rounded text-slate-400 hover:text-theme-secondary dark:hover:text-theme-dark-accent disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -841,7 +822,7 @@ export default function QuestionBankSidebarDrawer({
                   aria-current={isActive ? 'page' : undefined}
                   className={`min-w-6 h-7 rounded-md px-0.5 font-bold transition cursor-pointer sm:min-w-7 sm:px-1 ${
                     isActive
-                      ? 'bg-[#00b4c6] text-white shadow-2xs'
+                      ? 'bg-theme-primary text-theme-on-primary shadow-2xs'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
@@ -855,7 +836,7 @@ export default function QuestionBankSidebarDrawer({
               disabled={safePage >= displayTotalPages}
               onClick={() => goToPage(safePage + 1)}
               aria-label="Next page"
-              className="p-1.5 rounded text-slate-500 hover:text-[#0c4a7e] disabled:opacity-40 cursor-pointer"
+              className="p-1.5 rounded text-slate-500 hover:text-theme-secondary dark:hover:text-theme-dark-accent disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -878,11 +859,11 @@ export default function QuestionBankSidebarDrawer({
               onChange={(e) => setGoToPageInput(e.target.value)}
               onFocus={(e) => e.currentTarget.select()}
               aria-label="Go to page number"
-              className="w-14 rounded-lg border border-slate-200 px-2.5 py-1 text-center text-slate-700 focus:outline-none focus:border-[#00b4c6]"
+              className="w-14 rounded-lg border border-slate-200 px-2.5 py-1 text-center text-slate-700 focus:outline-none focus:border-theme-primary dark:border-(--theme-dark-border) dark:bg-zinc-900 dark:text-zinc-200 dark:focus:border-theme-primary"
             />
             <span>/ {displayTotalPages}</span>
             <button type="submit" aria-label="Go to page" disabled={!canJump}
-              className="rounded-md bg-[#00b4c6] px-2.5 py-1 font-bold text-white enabled:cursor-pointer hover:bg-cyan-700 disabled:opacity-40">
+              className="rounded-md bg-theme-primary px-2.5 py-1 font-bold text-theme-on-primary enabled:cursor-pointer hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-40">
               Go
             </button>
           </form>

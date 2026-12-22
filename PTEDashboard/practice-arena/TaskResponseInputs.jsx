@@ -486,7 +486,7 @@ export default function TaskResponseInputs({
                     key={action}
                     type="button"
                     onClick={() => handleClipboard(action)}
-                    className="rounded-full bg-[#1db3a8] hover:bg-[#179b91] px-4 py-1 text-sm font-bold text-white transition cursor-pointer"
+                    className="rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover px-4 py-1 text-sm font-bold transition cursor-pointer"
                   >
                     {action}
                   </button>

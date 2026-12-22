@@ -167,7 +167,7 @@ export default function DragDropBlankPassage({ question, promptDocument, selecti
       </div>
       {drag && createPortal(
         <span data-practice-word-drag-preview aria-hidden="true"
-          className={`${wordClass} pointer-events-none fixed z-60 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 border-teal-600 bg-teal-700 text-white shadow-lg wrap-anywhere`}
+          className={`${wordClass} pointer-events-none fixed z-60 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 border-theme-primary-hover bg-theme-primary text-theme-on-primary shadow-lg wrap-anywhere`}
           style={{ left: drag.x, top: drag.y }}>
           {drag.word}
         </span>, document.body,

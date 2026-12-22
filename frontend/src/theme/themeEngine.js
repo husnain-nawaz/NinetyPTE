@@ -20,6 +20,15 @@ function rgbToHex({ r, g, b }) {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
+function contrastingText({ r, g, b }) {
+  const [red, green, blue] = [r, g, b].map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return luminance > 0.179 ? '#000000' : '#ffffff';
+}
+
 export function mixHex(hexA, hexB, weightA = 0.5) {
   const a = hexToRgb(hexA);
   const b = hexToRgb(hexB);
@@ -109,12 +118,16 @@ export function applyThemeToDocument(themeLike, targetDocument = globalThis.docu
   const vars = {
     '--theme-primary': tokens.primary,
     '--theme-primary-hover': tokens.primaryHover,
+    '--theme-on-primary': contrastingText(primaryRgb),
+    '--theme-on-primary-hover': contrastingText(hexToRgb(tokens.primaryHover)),
     '--theme-primary-soft': scale[50],
     '--theme-primary-mid': scale[300],
     '--theme-primary-light': scale[400],
     '--theme-primary-rgb': `${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}`,
     '--theme-secondary': tokens.secondary,
     '--theme-secondary-hover': deepScale[600],
+    '--theme-on-secondary': contrastingText(secondaryRgb),
+    '--theme-on-secondary-hover': contrastingText(hexToRgb(deepScale[600])),
     '--theme-secondary-rgb': `${secondaryRgb.r}, ${secondaryRgb.g}, ${secondaryRgb.b}`,
     '--theme-accent-soft': tokens.accentSoft,
     '--theme-navbar-from': tokens.navbarFrom,
