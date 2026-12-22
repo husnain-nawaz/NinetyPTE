@@ -13,19 +13,20 @@ import {
   X,
 } from 'lucide-react';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
-import { formatQuestionReference, getQuestionReference, parseQuestionReference } from '../../backend/shared/questionReference.js';
+import { formatQuestionReference } from '../../backend/shared/questionReference.js';
+import { getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
-import { fetchPracticeContent, findPracticeContentMatches } from './services/practiceApi';
+import { fetchPracticeContent, fetchPracticePage, fetchPracticeReferences } from './services/practiceApi';
 
 const PAGE_SIZE = 10;
 const drawerHandleClass = 'h-14 w-11 place-items-center rounded-l-full border-r-4 border-cyan-400 bg-sky-800 text-white shadow-md transition-colors hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:h-16 sm:w-12';
 
-function downloadTaskMaterial(taskMeta, questions, content) {
+function downloadTaskMaterial(taskMeta, questions, total, content) {
   const lines = [
     `NinetyPTE Question Bank — ${taskMeta.title} (${taskMeta.code})`,
-    `Total Listed Questions: ${questions.length}`,
+    `Total Listed Questions: ${total}`,
     '',
-    ...questions.slice(0, 40).map(
+    ...questions.map(
       (q, i) => {
         const snippet = content.get(q.id) || q.contentSnippet;
         return `${i + 1}. ${formatQuestionReference(q)} — ${q.title}${q.difficulty ? ` [${q.difficulty}]` : ''} (Appeared ${q.appearedCount}x)${snippet ? ` :: ${snippet}` : ''}`;
@@ -50,19 +51,20 @@ function downloadTaskMaterial(taskMeta, questions, content) {
  */
 export default function QuestionBankSidebarDrawer({
   isOpen,
-  isLoading,
   onOpen,
   onClose,
   taskMeta,
   track,
   catalogRevision,
-  questions,
+  questionsById,
+  practicedCount,
+  practiceOverrides,
+  practiceReset,
   activeQuestionId,
+  onPageLoaded,
   onSelectQuestion,
   onToggleBookmark,
   onResetPractice,
-  questionLoadFailed,
-  onRetryQuestionLoad,
 }) {
   const drawerId = useId();
   const [practiceStatus, setPracticeStatus] = useState('all'); // 'all' | 'practiced' | 'not_practiced'
@@ -83,32 +85,35 @@ export default function QuestionBankSidebarDrawer({
   const [sortMode, setSortMode] = useState('newest'); // 'newest' | 'oldest' | 'appeared'
   const [currentPage, setCurrentPage] = useState(1);
   const [goToPageInput, setGoToPageInput] = useState('');
-  const [searchResult, setSearchResult] = useState(null);
+  const [settledSearch, setSettledSearch] = useState('');
+  const [pageResult, setPageResult] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const [continueQuestion, setContinueQuestion] = useState(null);
   const [preview, setPreview] = useState(null);
   const [downloadStatus, setDownloadStatus] = useState('');
   const scope = useMemo(() => ({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug }), [track, taskMeta.skill, taskMeta.slug]);
-  const searchQuery = searchInput.trim().toLowerCase().replace(/^#/, '');
-  const exactReference = Boolean(parseQuestionReference(searchQuery)?.taskKeys.length);
-  const contentSearch = exactReference ? '' : searchQuery;
-  const searchKey = JSON.stringify([catalogRevision, contentSearch]);
-  const activeSearch = searchResult?.key === searchKey ? searchResult : null;
-  const isSearching = Boolean(contentSearch && !activeSearch);
+  const searchQuery = searchInput.trim().replace(/^#/, '').toLowerCase();
+  const isSearching = Boolean(searchQuery && searchQuery !== settledSearch);
 
   useEffect(() => {
-    if (!isOpen || isLoading || !contentSearch || searchResult?.key === searchKey) return;
+    if (!isSearching) return;
+    const timer = setTimeout(() => setSettledSearch(searchQuery), 220);
+    return () => clearTimeout(timer);
+  }, [isSearching, searchQuery]);
+
+  const continueId = taskMeta.continueItem?.id;
+  const hasContinueResult = continueQuestion?.requestedRevision === catalogRevision || continueQuestion?.revision === catalogRevision;
+  const visibleContinueQuestion = hasContinueResult ? continueQuestion?.question : null;
+  useEffect(() => {
+    if (!isOpen || !showContinueBanner || !continueId || hasContinueResult) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      findPracticeContentMatches({ ...scope, signal: controller.signal }, contentSearch).then((codes) => {
-        if (!controller.signal.aborted) setSearchResult({ key: searchKey, codes });
-      }).catch(() => {
-        if (!controller.signal.aborted) setSearchResult({ key: searchKey, failed: true });
-      });
-    }, 220);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [isOpen, isLoading, scope, contentSearch, searchKey, searchResult?.key]);
+    fetchPracticeReferences({ ...scope, signal: controller.signal }, [String(continueId)]).then(({ rows, revision }) => {
+      if (!controller.signal.aborted) {
+        setContinueQuestion({ requestedRevision: catalogRevision, revision, question: rows.find(({ id }) => id === String(continueId)) });
+      }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [scope, isOpen, showContinueBanner, continueId, catalogRevision, hasContinueResult]);
 
   const hasActiveFilter =
     practiceStatus !== 'all' ||
@@ -120,68 +125,57 @@ export default function QuestionBankSidebarDrawer({
     questionTypeFilter !== 'all' ||
     Boolean(searchInput.trim());
 
-  const filteredQuestions = useMemo(() => {
-    const matched = questions.filter((q) => {
-      if (practiceStatus === 'practiced' && q.practicedCount === 0) return false;
-      if (practiceStatus === 'not_practiced' && q.practicedCount > 0) return false;
-      if (predictionOnly && !q.prediction && !q.newPrediction) return false;
-      if (bookmarkFilter === 'bookmarked' && !q.bookmarked) return false;
-      if (bookmarkFilter === 'unbookmarked' && q.bookmarked) return false;
-      if (levelFilter !== 'all' && q.difficulty !== levelFilter) return false;
-      if (priorityFilter === 'new' && !q.isNew) return false;
-      if (priorityFilter === 'new_prediction' && !q.newPrediction) return false;
-      if (categoryFilter !== 'all' && q.imageType !== categoryFilter) return false;
-      if (questionTypeFilter !== 'all' && q.questionType !== questionTypeFilter) return false;
-      if (!searchQuery) return true;
-      const reference = getQuestionReference(q).toLowerCase();
-      if (exactReference) return reference === searchQuery;
-      if (
-        !q.title.toLowerCase().includes(searchQuery) &&
-        !q.id.toLowerCase().includes(searchQuery) &&
-        !reference.includes(searchQuery) &&
-        !activeSearch?.codes?.has(q.id)
-      ) {
-        return false;
+  const questionFlags = Object.entries(questionsById);
+  const mediaTypes = getOptionalQuestionMediaTypes(scope.skill, scope.taskSlug);
+  const mediaKind = Object.keys(mediaTypes ?? {}).find((kind) => mediaTypes[kind] === questionTypeFilter);
+  const filterByPractice = practiceStatus !== 'all';
+  const pageKey = JSON.stringify({
+    page: currentPage,
+    pageSize: PAGE_SIZE,
+    sort: sortMode,
+    difficulty: levelFilter === 'all' ? '' : levelFilter === 'Difficult' ? 'hard' : levelFilter.toLowerCase(),
+    mediaKind: mediaKind ?? '',
+    category: categoryFilter === 'all' ? '' : categoryFilter,
+    query: searchQuery,
+    prediction: predictionOnly || priorityFilter === 'new_prediction',
+    predictedCodes: predictionOnly && priorityFilter !== 'new_prediction' ? questionFlags.filter(([, flags]) => flags.prediction).map(([id]) => id) : [],
+    bookmarkStatus: bookmarkFilter === 'all' ? '' : bookmarkFilter,
+    bookmarkCodes: bookmarkFilter === 'all' ? [] : questionFlags.filter(([, flags]) => flags.bookmarked).map(([id]) => id),
+    appeared: sortMode === 'appeared' ? questionFlags.filter(([, flags]) => flags.appearedCount !== undefined).map(([id, flags]) => [id, flags.appearedCount]) : [],
+    practiceStatus: filterByPractice ? practiceStatus : '',
+    practiceOverrides: filterByPractice ? practiceOverrides : [],
+    practiceReset,
+  });
+  const pageIsSettled = pageResult?.key === pageKey && pageResult.retry === retry &&
+    (pageResult.requestedRevision === catalogRevision || pageResult.data?.revision === catalogRevision);
+  const isLoading = isSearching || !pageIsSettled;
+  const page = isLoading ? null : pageResult.data;
+  const displayTotalPages = pageResult?.totalPages ?? 1;
+  const safePage = page?.page ?? Math.min(currentPage, displayTotalPages);
+  const pageRows = page?.rows ?? [];
+
+  useEffect(() => {
+    if (!isOpen || isSearching || pageIsSettled) return;
+    const controller = new AbortController();
+    setPageResult((previous) => previous ? { totalPages: previous.totalPages } : null);
+    fetchPracticePage({ ...scope, signal: controller.signal }, JSON.parse(pageKey)).then((data) => {
+      if (!controller.signal.aborted) {
+        setPageResult({ key: pageKey, retry, requestedRevision: catalogRevision, data, totalPages: data.totalPages });
+        onPageLoaded(data.revision);
       }
-      return true;
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        setPageResult((previous) => ({ key: pageKey, retry, requestedRevision: catalogRevision, totalPages: previous?.totalPages, data: null }));
+      }
     });
+    return () => controller.abort();
+  }, [isOpen, isSearching, pageIsSettled, pageKey, catalogRevision, retry, scope, onPageLoaded]);
 
-    const sorted = [...matched];
-    if (sortMode === 'oldest') {
-      sorted.sort((a, b) => Number(a.dbId ?? a.id) - Number(b.dbId ?? b.id));
-    } else if (sortMode === 'appeared') {
-      sorted.sort((a, b) => b.appearedCount - a.appearedCount);
-    }
-    return sorted;
-  }, [
-    bookmarkFilter,
-    categoryFilter,
-    levelFilter,
-    practiceStatus,
-    predictionOnly,
-    priorityFilter,
-    questionTypeFilter,
-    questions,
-    searchQuery,
-    exactReference,
-    activeSearch,
-    sortMode,
-  ]);
-
-  const displayTotalQuestions = filteredQuestions.length;
-  const displayTotalPages = Math.max(1, Math.ceil(displayTotalQuestions / PAGE_SIZE));
-  const actualPagesAvailable = Math.max(1, Math.ceil(filteredQuestions.length / PAGE_SIZE));
-  const safePage = Math.min(Math.max(1, currentPage), actualPagesAvailable);
-
-  const pageRows = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredQuestions.slice(start, start + PAGE_SIZE);
-  }, [filteredQuestions, safePage]);
-  const previewKey = JSON.stringify([catalogRevision, pageRows.map(({ id }) => id)]);
+  const previewKey = JSON.stringify([page?.revision, pageRows.map(({ id }) => id)]);
   const visiblePreview = preview?.key === previewKey ? preview : null;
 
   useEffect(() => {
-    if (!isOpen || !displayContent || isLoading || isSearching || preview?.key === previewKey) return;
+    if (!isOpen || !displayContent || isLoading || preview?.key === previewKey) return;
     const [, codes] = JSON.parse(previewKey);
     if (!codes.length) return;
     const controller = new AbortController();
@@ -191,13 +185,15 @@ export default function QuestionBankSidebarDrawer({
       if (!controller.signal.aborted) setPreview({ key: previewKey, failed: true });
     });
     return () => controller.abort();
-  }, [isOpen, displayContent, isLoading, isSearching, scope, previewKey, preview?.key]);
+  }, [isOpen, displayContent, isLoading, scope, previewKey, preview?.key]);
 
   async function handleDownload() {
     setDownloadStatus('loading');
     try {
-      const content = await fetchPracticeContent(scope, filteredQuestions.slice(0, 40).map(({ id }) => id));
-      downloadTaskMaterial(taskMeta, filteredQuestions, content);
+      const { rows, total } = await fetchPracticePage(scope, { ...JSON.parse(pageKey), page: 1, pageSize: 40 });
+      const questions = rows.map((row) => ({ ...row, ...questionsById[row.id] }));
+      const content = questions.length ? await fetchPracticeContent(scope, questions.map(({ id }) => id)) : new Map();
+      downloadTaskMaterial(taskMeta, questions, total, content);
       setDownloadStatus('');
     } catch {
       setDownloadStatus('failed');
@@ -206,13 +202,10 @@ export default function QuestionBankSidebarDrawer({
 
   const sortLabel =
     sortMode === 'newest' ? 'New to old' : sortMode === 'oldest' ? 'Old to new' : 'Most appeared';
-  const continueQuestion = taskMeta.continueItem &&
-    questions.find((q) => String(q.id) === String(taskMeta.continueItem.id));
-
   const handleApplyPageJump = () => {
     const parsed = Number.parseInt(goToPageInput, 10);
     if (!Number.isNaN(parsed)) {
-      setCurrentPage(Math.min(Math.max(1, parsed), actualPagesAvailable));
+      setCurrentPage(Math.min(Math.max(1, parsed), displayTotalPages));
     }
     setGoToPageInput('');
   };
@@ -270,7 +263,7 @@ export default function QuestionBankSidebarDrawer({
             <button
               type="button"
               onClick={onResetPractice}
-              disabled={!questions.length}
+              disabled={isLoading || !page || (!page.total && !hasActiveFilter)}
               className="rounded-lg border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-50 transition cursor-pointer disabled:opacity-40"
             >
               Reset Practice
@@ -339,6 +332,7 @@ export default function QuestionBankSidebarDrawer({
                 maxLength={150}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
+                  if (!e.target.value.trim().replace(/^#/, '')) setSettledSearch('');
                   setCurrentPage(1);
                 }}
                 placeholder="Content / Title / Number"
@@ -354,7 +348,7 @@ export default function QuestionBankSidebarDrawer({
               <button
                 type="button"
                 onClick={handleDownload}
-                disabled={!filteredQuestions.length || isSearching || downloadStatus === 'loading'}
+                disabled={!page?.total || downloadStatus === 'loading'}
                 className={`rounded-full text-white px-4 py-1.5 text-xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50 ${
                   taskMeta.skill === 'reading'
                     ? 'bg-[#84cc16] hover:bg-[#65a30d]'
@@ -369,8 +363,7 @@ export default function QuestionBankSidebarDrawer({
           </div>
         </div>
 
-        {/* Continue Banner (only when that question exists in database questions) */}
-        {showContinueBanner && continueQuestion && (
+        {showContinueBanner && visibleContinueQuestion && (
           <div
             className={`mx-5 sm:mx-6 mb-3 rounded-xl border px-4 py-2.5 flex items-center justify-between gap-3 ${
               taskMeta.skill === 'reading'
@@ -383,7 +376,7 @@ export default function QuestionBankSidebarDrawer({
             <button
               type="button"
               onClick={() => {
-                onSelectQuestion(continueQuestion);
+                onSelectQuestion(visibleContinueQuestion);
                 onClose();
               }}
               className="flex flex-wrap items-center gap-2 text-left text-xs cursor-pointer"
@@ -399,7 +392,7 @@ export default function QuestionBankSidebarDrawer({
                       : 'text-[#ea580c]'
                 }`}
               >
-                {formatQuestionReference(continueQuestion)} {continueQuestion.title}
+                {formatQuestionReference(visibleContinueQuestion)} {visibleContinueQuestion.title}
               </span>
               <span className="text-slate-400">Click to continue the previous practice list</span>
             </button>
@@ -694,7 +687,7 @@ export default function QuestionBankSidebarDrawer({
 
             <div className="text-right leading-tight">
               <p className="min-h-4 font-extrabold text-[#0c4a7e] text-xs">
-                {isLoading || isSearching ? <span role="status" className="sr-only">Loading questions…</span> : `${displayTotalQuestions} Questions`}
+                {isLoading ? <span role="status" className="sr-only">Loading questions…</span> : page && `${page.total} Questions`}
               </p>
               <p className="text-[10.5px] text-slate-400">({sortLabel})</p>
             </div>
@@ -702,24 +695,29 @@ export default function QuestionBankSidebarDrawer({
         </div>
 
         {/* Question List */}
-        <div key={safePage} aria-busy={isLoading || isSearching} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-3 space-y-2.5">
-          {activeSearch?.failed && (
-            <button type="button" onClick={() => setSearchResult(null)} className="text-xs font-semibold text-cyan-700 underline">Retry content search</button>
-          )}
+        <div key={safePage} aria-busy={isLoading} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-3 space-y-2.5">
           {displayContent && visiblePreview?.failed && (
             <button type="button" onClick={() => setPreview(null)} className="text-xs font-semibold text-cyan-700 underline">Retry previews</button>
           )}
-          {isLoading || (isSearching && !pageRows.length) ? (
+          {isLoading ? (
             <div aria-hidden="true" className="space-y-2.5">
-              {[1, 2, 3, 4, 5, 6].map((row) => (
-                <div key={row} className="flex h-12 items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 px-4 dark:border-zinc-800 dark:bg-zinc-900">
-                  <Shimmer className="h-2.5 w-12" />
-                  <Shimmer className="h-3 w-2/5" />
+              {Array.from({ length: PAGE_SIZE }, (_, row) => (
+                <div key={row} style={{ '--practice-row-delay': `${row * -70}ms` }}
+                  className="practice-drawer-skeleton relative flex min-h-11 flex-wrap items-center justify-between gap-2.5 overflow-hidden rounded-xl border border-slate-100 bg-slate-50 px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="flex w-full items-center gap-3 sm:w-1/2">
+                    <span className="h-2.5 w-12 rounded bg-slate-200/80 dark:bg-zinc-700" />
+                    <span className="h-3 w-2/5 rounded bg-slate-200/80 dark:bg-zinc-700" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="h-4 w-14 rounded bg-slate-200/80 dark:bg-zinc-700" />
+                    <span className="h-4 w-16 rounded bg-slate-200/80 dark:bg-zinc-700" />
+                  </div>
                 </div>
               ))}
             </div>
           ) : pageRows.length > 0 ? (
-            pageRows.map((q, rowIndex) => {
+            pageRows.map((row) => {
+              const q = { ...row, ...questionsById[row.id], practicedCount: practicedCount(row.id, row.practicedCount) };
               const isSelected = activeQuestionId === q.id;
               const snippet = visiblePreview?.content?.get(q.id) || q.contentSnippet;
               return (
@@ -738,8 +736,7 @@ export default function QuestionBankSidebarDrawer({
                       onClose();
                     }
                   }}
-                  style={{ '--practice-row-delay': `${rowIndex * 24}ms` }}
-                  className={`practice-drawer-question relative isolate overflow-hidden rounded-xl border px-4 py-2.5 cursor-pointer transition-colors space-y-1.5 ${
+                  className={`rounded-xl border px-4 py-2.5 cursor-pointer transition-colors space-y-1.5 ${
                     isSelected
                       ? 'border-[#00b4c6] bg-[#f4fbfc]'
                       : 'border-slate-200/80 bg-white hover:border-[#00b4c6]/60'
@@ -809,19 +806,19 @@ export default function QuestionBankSidebarDrawer({
             })
           ) : (
             <div className="py-12 text-center text-xs text-slate-500" role="status">
-              {questions.length > 0 ? (
-                'No practice questions match your selected filters.'
-              ) : questionLoadFailed ? (
+              {!page ? (
                 <>
                   <p>Could not load questions.</p>
                   <button
                     type="button"
-                    onClick={onRetryQuestionLoad}
+                    onClick={() => setRetry((value) => value + 1)}
                     className="mt-3 rounded-lg border border-cyan-300 px-3 py-1.5 font-semibold text-cyan-700 hover:bg-cyan-50 cursor-pointer"
                   >
                     Try again
                   </button>
                 </>
+              ) : hasActiveFilter ? (
+                'No practice questions match your selected filters.'
               ) : (
                 'No questions have been added for this task yet.'
               )}
@@ -835,7 +832,7 @@ export default function QuestionBankSidebarDrawer({
             <button
               type="button"
               disabled={safePage === 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onClick={() => setCurrentPage(safePage - 1)}
               aria-label="Previous page"
               className="p-1.5 rounded text-slate-400 hover:text-[#0c4a7e] disabled:opacity-40 cursor-pointer"
             >
@@ -849,7 +846,8 @@ export default function QuestionBankSidebarDrawer({
                 <button
                   key={pageNum}
                   type="button"
-                  onClick={() => setCurrentPage(Math.min(pageNum, actualPagesAvailable))}
+                  onClick={() => setCurrentPage(pageNum)}
+                  aria-current={isActive ? 'page' : undefined}
                   className={`w-7 h-7 rounded-md font-bold transition cursor-pointer ${
                     isActive
                       ? 'bg-[#00b4c6] text-white shadow-2xs'
@@ -866,7 +864,8 @@ export default function QuestionBankSidebarDrawer({
                 {displayTotalPages > 6 && <span className="px-1 text-slate-400">......</span>}
                 <button
                   type="button"
-                  onClick={() => setCurrentPage(actualPagesAvailable)}
+                  onClick={() => setCurrentPage(displayTotalPages)}
+                  aria-current={safePage === displayTotalPages ? 'page' : undefined}
                   className="px-1.5 h-7 rounded-md font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
                 >
                   {displayTotalPages}
@@ -876,8 +875,8 @@ export default function QuestionBankSidebarDrawer({
 
             <button
               type="button"
-              disabled={safePage >= actualPagesAvailable}
-              onClick={() => setCurrentPage((p) => Math.min(actualPagesAvailable, p + 1))}
+              disabled={safePage >= displayTotalPages}
+              onClick={() => setCurrentPage(safePage + 1)}
               aria-label="Next page"
               className="p-1.5 rounded text-slate-500 hover:text-[#0c4a7e] disabled:opacity-40 cursor-pointer"
             >

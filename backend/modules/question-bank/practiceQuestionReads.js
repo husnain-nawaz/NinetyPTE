@@ -1,13 +1,14 @@
-import { promisify } from 'node:util';
-import { gzip } from 'node:zlib';
-import { ensureQuestionBankTables, findActivePracticeQuestion, listPracticeContent, listPracticeQuestionIndex, listQuestionsByTrack } from './questionBank.model.js';
+import {
+  ensureQuestionBankTables, findActivePracticeQuestion, getPracticeQuestionPosition,
+  listPracticeContent, listPracticeQuestionIndex, listPracticeQuestionPage, listQuestionsByTrack,
+} from './questionBank.model.js';
 import { getQuestionBankRevision } from './questionBankUpdates.js';
 
 const indexCache = new Map();
+const pageCache = new Map();
 const questionCache = new Map();
 const contentCache = new Map();
 const cacheLifetimeMs = 60_000;
-const compress = promisify(gzip);
 
 function readCached(cache, key, revision, capacity, load) {
   if (revision === null) return load();
@@ -29,32 +30,43 @@ function readCached(cache, key, revision, capacity, load) {
   return result;
 }
 
-export async function readPracticeIndex(scope) {
+export async function readPracticeIndex(scope, references) {
   const revision = await getQuestionBankRevision(scope).catch(() => null);
-  const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug]);
-  const body = await readCached(indexCache, key, revision, 64, async () => {
-    const data = await listPracticeQuestionIndex(scope);
-    const json = Buffer.from(JSON.stringify({ success: true, message: 'OK', data }));
-    const compressed = json.length >= 1024 ? await compress(json) : null;
-    return { json, compressed };
-  });
-  return { ...body, revision };
-}
-
-export async function readPracticeQuestion(scope, reference) {
-  const revision = await getQuestionBankRevision(scope).catch(() => null);
-  const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug, reference]);
-  const data = await readCached(questionCache, key, revision, 512, async () => {
-    if (reference) return findActivePracticeQuestion({ ...scope, questionId: reference, includeDetails: true });
-    await ensureQuestionBankTables();
-    const [first] = await listQuestionsByTrack({ ...scope, limit: 1 });
-    return first ?? null;
-  });
+  const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug, references]);
+  const data = await readCached(indexCache, key, revision, 128, () => listPracticeQuestionIndex(scope, references));
   return { data, revision };
 }
 
-export async function readPracticeContent(scope, options) {
+export async function readPracticePage(scope, options) {
   const revision = await getQuestionBankRevision(scope).catch(() => null);
-  const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug, options.codes || options.query]);
-  return readCached(contentCache, key, revision, 128, () => listPracticeContent(scope, options));
+  const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug, options]);
+  const data = await readCached(pageCache, key, revision, 512, () => listPracticeQuestionPage(scope, options));
+  return { data, revision };
+}
+
+export async function readPracticeQuestion(scope, { reference, position, navigation }) {
+  const revision = await getQuestionBankRevision(scope).catch(() => null);
+  const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug, reference, position, navigation]);
+  const result = await readCached(questionCache, key, revision, 512, async () => {
+    if (reference) {
+      const data = await findActivePracticeQuestion({ ...scope, questionId: reference, includeDetails: true });
+      if (!data) return null;
+      const location = navigation ? await getPracticeQuestionPosition(scope, data.id) : null;
+      return { data, location };
+    }
+    await ensureQuestionBankTables();
+    if (position || navigation) {
+      const { items, page, total } = await listQuestionsByTrack({ ...scope, paging: { page: position || 1, pageSize: 1 } });
+      return items.length ? { data: items[0], location: { position: page, total } } : null;
+    }
+    const [first] = await listQuestionsByTrack({ ...scope, limit: 1 });
+    return first ? { data: first, location: null } : null;
+  });
+  return { data: result?.data ?? null, location: result?.location ?? null, revision };
+}
+
+export async function readPracticeContent(scope, codes) {
+  const revision = await getQuestionBankRevision(scope).catch(() => null);
+  const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug, codes]);
+  return readCached(contentCache, key, revision, 128, () => listPracticeContent(scope, codes));
 }

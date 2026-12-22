@@ -50,7 +50,8 @@ import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
 import { extractAcceptedShortAnswers } from '../ai-evaluation/scorers/speechWordAnalyzer.js';
 import { getQuestionBankRevision, publishQuestionBankUpdates, streamQuestionBankUpdates } from './questionBankUpdates.js';
 import { refreshQuestionSearch, searchPracticeQuestions } from './questionSearch.service.js';
-import { readPracticeContent, readPracticeIndex, readPracticeQuestion } from './practiceQuestionReads.js';
+import { readPracticeContent, readPracticeIndex, readPracticePage, readPracticeQuestion } from './practiceQuestionReads.js';
+import { ensureAiEvaluationTables, listUserPracticeCounts } from '../ai-evaluation/aiEvaluation.model.js';
 import { PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../shared/practiceTasksMeta.js';
 
 const SEARCHABLE_TASKS = new Set(PRACTICE_SKILL_GROUPS.flatMap(({ skill, tasks }) => tasks.map(({ slug }) => `${skill}/${slug}`)));
@@ -208,47 +209,110 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
 export const getTrackQuestions = trackQuestionsHandler(false);
 export const getAdminTrackQuestions = trackQuestionsHandler(true);
 
+function isPracticeCode(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 64;
+}
+
+function uniqueCodes(values) {
+  return [...new Set(values)].sort();
+}
+
 export const getPracticeIndex = asyncHandler(async (req, res) => {
   const scope = getQuestionUpdateScope(req);
-  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`)) {
-    return sendError(res, 'Choose a valid practice task.', 400);
+  const references = [].concat(req.query.reference ?? []);
+  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) ||
+      !references.length || references.length > 10 || !references.every(isPracticeCode)) {
+    return sendError(res, 'Choose a practice task and up to 10 question references.', 400);
   }
-  const { json, compressed, revision } = await readPracticeIndex(scope);
-  res.setHeader('Cache-Control', 'no-store, private');
-  if (revision !== null) res.setHeader('X-Question-Bank-Revision', revision);
-  res.vary('Accept-Encoding');
-  if (compressed && req.acceptsEncodings('gzip', 'identity') === 'gzip') {
-    res.setHeader('Content-Encoding', 'gzip');
-    return res.type('application/json').send(compressed);
-  }
-  return res.type('application/json').send(json);
-});
-
-export const getPracticeQuestion = asyncHandler(async (req, res) => {
-  const scope = getQuestionUpdateScope(req);
-  const { reference = '' } = req.query;
-  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) || typeof reference !== 'string' || reference.length > 65) {
-    return sendError(res, 'Choose a valid practice task and question reference.', 400);
-  }
-  const { data, revision } = await readPracticeQuestion(scope, reference.trim().replace(/^#/, ''));
+  const { data, revision } = await readPracticeIndex(scope, uniqueCodes(references));
   res.setHeader('Cache-Control', 'no-store, private');
   if (revision !== null) res.setHeader('X-Question-Bank-Revision', revision);
   return sendSuccess(res, data);
 });
 
+function isPracticeCountsList(entries) {
+  return Array.isArray(entries) && entries.length <= 2000 && entries.every((entry) =>
+    Array.isArray(entry) && entry.length === 2 && isPracticeCode(entry[0]) &&
+    Number.isSafeInteger(entry[1]) && entry[1] >= 0);
+}
+
+export const getPracticePage = asyncHandler(async (req, res) => {
+  const scope = getQuestionUpdateScope(req);
+  const {
+    page = 1, pageSize = 10, sort = 'newest', difficulty = '', mediaKind = '', category = '', query = '',
+    prediction = false, predictedCodes = [], bookmarkStatus = '', bookmarkCodes = [], appeared = [],
+    practiceStatus = '', practiceOverrides = [], practiceReset = false,
+  } = req.body ?? {};
+  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) ||
+      !Number.isSafeInteger(page) || page < 1 || ![10, 40].includes(pageSize) || (pageSize === 40 && page !== 1) ||
+      !['newest', 'oldest', 'appeared'].includes(sort) || !['', 'easy', 'medium', 'hard'].includes(difficulty) ||
+      !['', 'audio', 'image', 'video'].includes(mediaKind) || typeof category !== 'string' || category.length > 32 ||
+      typeof query !== 'string' || query.length > 150 || typeof prediction !== 'boolean' || typeof practiceReset !== 'boolean' ||
+      !['', 'bookmarked', 'unbookmarked'].includes(bookmarkStatus) || !['', 'practiced', 'not_practiced'].includes(practiceStatus) ||
+      ![predictedCodes, bookmarkCodes].every((codes) => Array.isArray(codes) && codes.length <= 2000 && codes.every(isPracticeCode)) ||
+      !isPracticeCountsList(appeared) || !isPracticeCountsList(practiceOverrides)) {
+    return sendError(res, 'Choose a valid practice page and filters.', 400);
+  }
+
+  const getCounts = async (codes) => {
+    if (practiceReset || codes?.length === 0) return [];
+    await ensureAiEvaluationTables();
+    return listUserPracticeCounts(req.user.id, scope, codes);
+  };
+  const counts = new Map();
+  const overrides = new Map(practiceOverrides);
+  if (practiceStatus) {
+    for (const { questionId, count } of await getCounts()) counts.set(questionId, count);
+    for (const [questionId, count] of overrides) counts.set(questionId, count);
+  }
+  const { data, revision } = await readPracticePage(scope, {
+    page, pageSize, sort, difficulty, mediaKind, category, query: query.trim().replace(/^#/, '').toLowerCase(),
+    prediction, predictedCodes: prediction ? uniqueCodes(predictedCodes) : [],
+    bookmarkStatus, bookmarkCodes: bookmarkStatus ? uniqueCodes(bookmarkCodes) : [],
+    appeared: sort === 'appeared' ? [...new Map(appeared)].filter(([, count]) => count !== 1).sort() : [],
+    practiceStatus, practicedCodes: [...counts].filter(([, count]) => count > 0).map(([id]) => id).sort(),
+  });
+  if (!practiceStatus && pageSize === 10) {
+    for (const { questionId, count } of await getCounts(data.rows.map(({ questionCode }) => questionCode)).catch(() => [])) {
+      counts.set(questionId, count);
+    }
+  }
+  const rows = data.rows.map((row) => ({ ...row, practicedCount: overrides.get(row.questionCode) ?? counts.get(row.questionCode) ?? 0 }));
+  res.setHeader('Cache-Control', 'no-store, private');
+  if (revision !== null) res.setHeader('X-Question-Bank-Revision', revision);
+  return sendSuccess(res, { ...data, rows });
+});
+
+export const getPracticeQuestion = asyncHandler(async (req, res) => {
+  const scope = getQuestionUpdateScope(req);
+  const { reference = '', position, navigation } = req.query;
+  const positionNumber = position === undefined ? null : Number(position);
+  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) || typeof reference !== 'string' || reference.length > 65 ||
+      (position !== undefined && (reference || typeof position !== 'string' || !Number.isSafeInteger(positionNumber) || positionNumber < 1)) ||
+      (navigation !== undefined && navigation !== '1')) {
+    return sendError(res, 'Choose a valid practice task and question reference.', 400);
+  }
+  const { data, location, revision } = await readPracticeQuestion(scope, {
+    reference: reference.trim().replace(/^#/, ''), position: positionNumber, navigation: navigation === '1',
+  });
+  res.setHeader('Cache-Control', 'no-store, private');
+  if (revision !== null) res.setHeader('X-Question-Bank-Revision', revision);
+  if (location) {
+    res.setHeader('X-Practice-Position', location.position);
+    res.setHeader('X-Practice-Total', location.total);
+  }
+  return sendSuccess(res, data);
+});
+
 export const getPracticeContent = asyncHandler(async (req, res) => {
   const scope = getQuestionUpdateScope(req);
-  const { code, q } = req.query;
-  const codes = code === undefined ? null : [].concat(code);
-  const valid = codes
-    ? q === undefined && codes.length > 0 && codes.length <= 40 && codes.every((value) => typeof value === 'string' && value.length > 0 && value.length <= 64)
-    : typeof q === 'string' && q.trim().length > 0 && q.length <= 150;
-  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) || !valid) {
+  const codes = [].concat(req.query.code ?? []);
+  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) ||
+      !codes.length || codes.length > 40 || !codes.every(isPracticeCode)) {
     return sendError(res, 'Choose a valid practice task and content request.', 400);
   }
   res.setHeader('Cache-Control', 'no-store, private');
-  const options = codes ? { codes: [...new Set(codes)].sort() } : { query: q.trim().toLowerCase() };
-  return sendSuccess(res, await readPracticeContent(scope, options));
+  return sendSuccess(res, await readPracticeContent(scope, uniqueCodes(codes)));
 });
 
 export const searchTrackQuestions = asyncHandler(async (req, res) => {

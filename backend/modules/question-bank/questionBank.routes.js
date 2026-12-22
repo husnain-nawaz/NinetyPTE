@@ -5,6 +5,7 @@ import {
   generateQuestionAgentAudio,
   getAdminTrackQuestions,
   getPracticeIndex,
+  getPracticePage,
   getPracticeQuestion,
   getPracticeContent,
   getQuestionSummary,
@@ -32,6 +33,7 @@ questionBankRouter.post('/:track/recycle-bin/:kind/:id/restore', requireDashboar
 questionBankRouter.delete('/:track/recycle-bin/:kind/:id', requireDashboardPermission('questions.delete'), purgeTrackQuestion);
 questionBankRouter.get('/:track/updates', requireStudentPortal, streamTrackQuestionUpdates);
 questionBankRouter.get('/:track/practice-index', requireStudentPortal, getPracticeIndex);
+questionBankRouter.post('/:track/practice-page', requireStudentPortal, getPracticePage);
 questionBankRouter.get('/:track/practice-question', requireStudentPortal, getPracticeQuestion);
 questionBankRouter.get('/:track/practice-content', requireStudentPortal, getPracticeContent);
 questionBankRouter.get('/:track/search', requireStudentPortal, searchTrackQuestions);

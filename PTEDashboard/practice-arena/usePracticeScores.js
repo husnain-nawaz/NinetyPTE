@@ -1,27 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchPracticeAttempts, fetchPracticeCounts } from './services/aiScoringApi';
+import { fetchPracticeAttempts } from './services/aiScoringApi';
 
 export default function usePracticeScores({ track, skill, taskSlug, questionId, drawerOpen }) {
   const scope = useMemo(() => ({ track, skill, taskSlug }), [track, skill, taskSlug]);
   const [scoresByQuestion, setScoresByQuestion] = useState({});
-  const [counts, setCounts] = useState(null);
   const [loaded, setLoaded] = useState({});
   const [failedQuestion, setFailedQuestion] = useState(null);
   const [retry, setRetry] = useState(0);
   const resetRef = useRef(false);
-  const countsLoaded = counts !== null;
   const attemptsLoaded = Boolean(questionId && Object.hasOwn(loaded, questionId));
-
-  useEffect(() => {
-    if (!drawerOpen || countsLoaded || resetRef.current) return;
-    const controller = new AbortController();
-    fetchPracticeCounts({ ...scope, signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted && !resetRef.current) setCounts(result);
-    }).catch(() => {
-      // Counts are supplementary. A later visit can retry without blocking the question list.
-    });
-    return () => controller.abort();
-  }, [scope, countsLoaded, drawerOpen]);
 
   useEffect(() => {
     if (drawerOpen || !questionId || attemptsLoaded || resetRef.current) return;
@@ -41,15 +28,18 @@ export default function usePracticeScores({ track, skill, taskSlug, questionId, 
     return () => controller.abort();
   }, [scope, drawerOpen, questionId, attemptsLoaded, retry]);
 
-  const practicedCount = useCallback((id) => {
+  const practicedCount = useCallback((id, storedCount = 0) => {
     const localCount = Object.hasOwn(scoresByQuestion, id) ? scoresByQuestion[id].length : 0;
-    const storedCount = counts && Object.hasOwn(counts, id) ? counts[id] : 0;
     return Object.hasOwn(loaded, id) ? localCount : Math.max(localCount, storedCount);
-  }, [scoresByQuestion, counts, loaded]);
+  }, [scoresByQuestion, loaded]);
+  const practiceOverrides = useMemo(() => Object.entries(scoresByQuestion).map(([id, scores]) => [id, scores.length]),
+    [scoresByQuestion]);
 
   return {
     setScoresByQuestion,
     practicedCount,
+    practiceOverrides,
+    practiceReset: resetRef.current,
     currentScores: Object.hasOwn(scoresByQuestion, questionId) ? scoresByQuestion[questionId] : [],
     isLoading: Boolean(questionId && !drawerOpen && !attemptsLoaded && !resetRef.current && failedQuestion !== questionId),
     failed: Boolean(questionId && failedQuestion === questionId && !resetRef.current),
@@ -59,7 +49,6 @@ export default function usePracticeScores({ track, skill, taskSlug, questionId, 
     },
     resetScores: () => {
       resetRef.current = true;
-      setCounts({});
       setScoresByQuestion({});
     },
   };

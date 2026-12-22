@@ -5,7 +5,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
-import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID, parseQuestionReference } from '../../shared/questionReference.js';
+import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID, getQuestionReference, parseQuestionReference } from '../../shared/questionReference.js';
 import { Questions } from './questionBank.entities.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { supportsBothQuestionTracks, supportsTrackSampleAnswers } from './questionTracks.js';
@@ -488,26 +488,110 @@ function activePracticeQuery(manager, fields, skill, taskSlug) {
   return selectQuestionFields(manager, fields).where(scalarFields({ skill, task_slug: taskSlug, is_active: 1 }));
 }
 
-export async function listPracticeQuestionIndex({ track, skill, taskSlug }) {
+const practiceMediaKind = "CASE WHEN NULLIF(TRIM(q.video_url), '') IS NOT NULL THEN 'video' WHEN NULLIF(TRIM(q.image_url), '') IS NOT NULL THEN 'image' ELSE 'audio' END";
+
+function practiceIndexQuery(manager, skill, taskSlug) {
+  return activePracticeQuery(manager, practiceIndexFields, skill, taskSlug).addSelect(practiceMediaKind, 'mediaKind');
+}
+
+export async function listPracticeQuestionIndex({ track, skill, taskSlug }, references) {
   await ensureQuestionBankTables();
-  const queries = await trackQueries(track, (manager) => activePracticeQuery(manager, practiceIndexFields, skill, taskSlug)
-    .addSelect(
-      "CASE WHEN NULLIF(TRIM(q.video_url), '') IS NOT NULL THEN 'video' WHEN NULLIF(TRIM(q.image_url), '') IS NOT NULL THEN 'image' ELSE 'audio' END",
-      'mediaKind',
-    ));
+  const ids = references.map((reference) => parseQuestionReference(reference))
+    .filter((reference) => reference && (!reference.taskKeys.length || reference.taskKeys.includes(`${skill}/${taskSlug}`)))
+    .map(({ id }) => id);
+  const queries = await trackQueries(track, (manager, id) => practiceIndexQuery(manager, skill, taskSlug)
+    .andWhere(new Brackets((where) => {
+      where.where('q.question_code IN (:...references)', { references });
+      if (ids.length) where.orWhere(`${id} IN (:...ids)`, { ids });
+    })));
   return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
 }
 
-export async function listPracticeContent({ track, skill, taskSlug }, { codes, query }) {
-  await ensureQuestionBankTables();
-  const fields = codes ? ['questionCode', 'promptText'] : ['questionCode'];
-  const sources = await trackQueries(track, (manager) => {
-    const selection = activePracticeQuery(manager, fields, skill, taskSlug);
-    if (codes) return selection.andWhere('q.question_code IN (:...codes)', { codes });
-    return selection.andWhere('LOCATE(CAST(:query AS BINARY), CAST(LOWER(q.prompt_text) AS BINARY)) > 0', { query });
+function filterByQuestionCodes(query, codes, exclude = false) {
+  if (codes.length) query.andWhere(exclude ? 'q.question_code NOT IN (:...codes)' : 'q.question_code IN (:...codes)', { codes });
+  else if (!exclude) query.andWhere('1 = 0');
+}
+
+function orderByPracticeAppearance(queries, appeared) {
+  if (!appeared.length) return queries;
+  const overriddenCodes = appeared.map(([code]) => code);
+  const groups = new Map([[1, overriddenCodes]]);
+  for (const [code, count] of appeared) {
+    if (!groups.has(count)) groups.set(count, []);
+    groups.get(count).push(code);
+  }
+  // Questions share a default count of one. Page through each count in descending order, keeping the usual ID order within it.
+  return [...groups.keys()].sort((left, right) => right - left).flatMap((count) => {
+    const appearanceCodes = groups.get(count);
+    const condition = count === 1 ? 'NOT IN' : 'IN';
+    return queries.map((selection) => selection.clone().andWhere(`q.question_code ${condition} (:...appearanceCodes)`, { appearanceCodes }));
   });
-  const rows = (await Promise.all(sources.map((source) => source.getRawMany()))).flat();
-  return codes ? rows : rows.map(({ questionCode }) => questionCode);
+}
+
+export async function listPracticeQuestionPage({ track, skill, taskSlug }, {
+  page, pageSize, sort, difficulty, mediaKind, category, query, prediction, predictedCodes, bookmarkStatus,
+  bookmarkCodes, appeared, practiceStatus, practicedCodes,
+}) {
+  await ensureQuestionBankTables();
+  const parsed = query ? parseQuestionReference(query) : null;
+  const exact = Boolean(parsed?.taskKeys.length);
+  const matchesScope = parsed?.taskKeys.includes(`${skill}/${taskSlug}`);
+  const displayPrefix = getQuestionReference({ id: 1, skill, taskSlug }).slice(0, -1).toLowerCase();
+  const queries = await trackQueries(track, (manager, id) => {
+    const selection = practiceIndexQuery(manager, skill, taskSlug);
+    if (difficulty) selection.andWhere('q.difficulty = :difficulty', { difficulty });
+    if (mediaKind) selection.andWhere(`(${practiceMediaKind}) = :mediaKind`, { mediaKind });
+    if (category) selection.andWhere('q.image_type = :category', { category });
+    if (bookmarkStatus) filterByQuestionCodes(selection, bookmarkCodes, bookmarkStatus === 'unbookmarked');
+    if (practiceStatus) {
+      if (practicedCodes.length) {
+        selection.andWhere(practiceStatus === 'not_practiced' ? 'q.question_code NOT IN (:...practicedCodes)' : 'q.question_code IN (:...practicedCodes)', { practicedCodes });
+      } else if (practiceStatus === 'practiced') selection.andWhere('1 = 0');
+    }
+    if (prediction) selection.andWhere(new Brackets((where) => {
+      where.where('q.is_prediction = 1');
+      if (predictedCodes.length) where.orWhere('q.question_code IN (:...predictedCodes)', { predictedCodes });
+    }));
+    if (exact) {
+      if (matchesScope && query === `${displayPrefix}${parsed.id}`) selection.andWhere(`${id} = :exactId`, { exactId: parsed.id });
+      else selection.andWhere('1 = 0');
+    } else if (query) {
+      selection.andWhere(`(
+        LOCATE(CAST(:searchText AS BINARY), CAST(LOWER(q.title) AS BINARY)) > 0
+        OR LOCATE(CAST(:searchText AS BINARY), CAST(LOWER(q.question_code) AS BINARY)) > 0
+        OR LOCATE(CAST(:searchText AS BINARY), CAST(LOWER(q.prompt_text) AS BINARY)) > 0
+        OR LOCATE(:searchText, CONCAT(:displayPrefix, ${id})) > 0
+      )`, { searchText: query, displayPrefix });
+    }
+    return selection;
+  });
+  if (sort === 'oldest') {
+    queries.reverse();
+    for (const selection of queries) selection.orderBy('q.id', 'ASC');
+  }
+  const ordered = sort === 'appeared' ? orderByPracticeAppearance(queries, appeared) : queries;
+  const { rows, pagination } = await readTrackRows(ordered, pageSize, { page, pageSize });
+  return { rows, ...pagination };
+}
+
+export async function getPracticeQuestionPosition({ track, skill, taskSlug }, questionId) {
+  const sources = await questionTrackQueries(track, (manager) => activePracticeQuery(manager, [], skill, taskSlug));
+  const counts = await Promise.all(sources.map(({ query, inherited }) => query
+    .select('COUNT(*)', 'total')
+    .addSelect('SUM(q.id > :sourceId)', 'before')
+    .setParameter('sourceId', Number(questionId) - (inherited ? CORE_INHERITED_ID_OFFSET : 0))
+    .orderBy().getRawOne()));
+  return {
+    position: counts.reduce((total, row) => total + Number(row.before), 1),
+    total: counts.reduce((total, row) => total + Number(row.total), 0),
+  };
+}
+
+export async function listPracticeContent({ track, skill, taskSlug }, codes) {
+  await ensureQuestionBankTables();
+  const sources = await trackQueries(track, (manager) => activePracticeQuery(manager, ['questionCode', 'promptText'], skill, taskSlug)
+    .andWhere('q.question_code IN (:...codes)', { codes }));
+  return (await Promise.all(sources.map((source) => source.getRawMany()))).flat();
 }
 
 export async function findActivePracticeQuestion({ track, skill, taskSlug, questionId, includeDetails = false }) {

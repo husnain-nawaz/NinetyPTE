@@ -19,7 +19,7 @@ import { usePortal } from '../portalContext';
 import ScoreAnalysisModal from './ScoreAnalysisModal';
 import { buildModalPayload } from '../../practice-arena/BottomCommunityTabs';
 import { fetchTaskEvaluationsGrouped, mapStoredEvaluations } from '../../practice-arena/services/aiScoringApi';
-import { fetchPracticeIndex, fetchPracticeQuestion } from '../../practice-arena/services/practiceApi';
+import { fetchPracticeQuestion, fetchPracticeReferences } from '../../practice-arena/services/practiceApi';
 import { resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog';
 import {
   getPracticeHistoryOverview,
@@ -62,15 +62,13 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
     const taskSlug = { RA: 'read-aloud', RS: 'repeat-sentence', DI: 'describe-image', RTS: 'respond-to-a-situation' }[catalogTask.code];
     const options = { track: activeTrack, skill: 'speaking', taskSlug };
     const meta = resolvePracticeTask('speaking', taskSlug, isCoreMode);
-    Promise.all([fetchTaskEvaluationsGrouped(options), fetchPracticeIndex({ ...options, signal: controller.signal }).catch(() => ({ rows: [] }))])
-      .then(([grouped, dynamic]) => {
+    fetchTaskEvaluationsGrouped({ ...options, signal: controller.signal })
+      .then((grouped) => {
         if (controller.signal.aborted) return;
-        const questions = new Map(dynamic.rows.flatMap(q => [[String(q.id), q], [String(q.dbId), q]]));
         const rows = Object.entries(grouped).flatMap(([qid, entries]) => {
           const attempts = mapStoredEvaluations(entries.filter(e => !e.sourceType || e.sourceType === 'practice'));
           return attempts.map(attempt => {
-            const question = questions.get(qid) || { id: qid, title: catalogTask.title };
-            const { row } = buildModalPayload(meta, question, attempt);
+            const { row } = buildModalPayload(meta, { id: qid, title: catalogTask.title }, attempt);
             return { ...row, sortTime: attempt.sortTime, detectedTranscript: attempt.detectedTranscript, lookup: qid, attempt, options, meta,
               badges: [{ skill: 'S', value: `${attempt.score}/90` }], practicedCount: attempts.length };
           });
@@ -114,6 +112,25 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
   const safePage = Math.min(currentPage, totalPages);
   const startIdx = (safePage - 1) * ROWS_PER_PAGE;
   const visibleRows = taskMeta.rows.slice(startIdx, startIdx + ROWS_PER_PAGE);
+  const [questionReferences, setQuestionReferences] = useState(null);
+  const visibleScope = visibleRows[0]?.options;
+  const referencesKey = visibleScope ? JSON.stringify([...new Set(visibleRows.map(({ lookup }) => lookup))]) : '';
+  useEffect(() => {
+    if (!referencesKey) return;
+    const controller = new AbortController();
+    fetchPracticeReferences({ ...visibleScope, signal: controller.signal }, JSON.parse(referencesKey)).then(({ rows: questions }) => {
+      if (controller.signal.aborted) return;
+      const byId = new Map(questions.flatMap((question) => [[String(question.dbId), question], [question.id, question]]));
+      setQuestionReferences({ scope: visibleScope, key: referencesKey, byId });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [visibleScope, referencesKey]);
+  const visibleQuestions = questionReferences?.scope === visibleScope && questionReferences?.key === referencesKey
+    ? questionReferences.byId : null;
+  const rowsWithQuestions = visibleRows.map((entry) => {
+    const question = visibleQuestions?.get(entry.lookup);
+    return question ? { ...entry, ...buildModalPayload(entry.meta, question, entry.attempt).row } : entry;
+  });
 
   const theme = TASK_BADGE_THEMES[taskMeta.skill] || TASK_BADGE_THEMES.speaking;
   const HeaderIcon = TASK_HEADER_ICONS[taskMeta.skill] || Mic;
@@ -187,7 +204,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
           </div>
 
           <div className="space-y-2.5">
-            {visibleRows.map((row) => (
+            {rowsWithQuestions.map((row) => (
               <div
                 key={row.id}
                 className="rounded-xl border border-slate-100 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:border-[#9be5de] transition"

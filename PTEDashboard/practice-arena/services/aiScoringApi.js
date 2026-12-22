@@ -88,9 +88,9 @@ export function runQuickAudioCheck(payload) {
 /**
  * Loads past AI-scored attempts for a given task grouped by questionId from `u340392193_npte_ai_eval`.
  */
-export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug }) {
+export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug, signal }) {
   const params = new URLSearchParams({ track, skill, taskSlug });
-  const rows = await authFetchJson(`/api/ai-eval?${params}`).catch(() => []);
+  const rows = await authFetchJson(`/api/ai-eval?${params}`, { signal }).catch(() => []);
   if (!Array.isArray(rows)) return {};
   const grouped = {};
   for (const r of rows) {
@@ -106,12 +106,6 @@ export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug }) {
 export async function fetchPracticeAttempts({ track, skill, taskSlug, questionId, signal }) {
   const params = new URLSearchParams({ track, skill, taskSlug, questionId });
   return mapStoredEvaluations(await authFetchJson(`/api/ai-eval?${params}`, { signal }));
-}
-
-export async function fetchPracticeCounts({ track, skill, taskSlug, signal }) {
-  const params = new URLSearchParams({ track, skill, taskSlug, summary: 'counts' });
-  const rows = await authFetchJson(`/api/ai-eval?${params}`, { signal });
-  return Object.fromEntries(rows.map(({ questionId, count }) => [questionId, count]));
 }
 
 export function mapStoredEvaluations(rawRows = []) {

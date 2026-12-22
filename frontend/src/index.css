@@ -78,13 +78,13 @@ html.dark[data-scroll-restoring] .scroll-restoration-placeholder {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .practice-drawer-question::after {
+  .practice-drawer-skeleton::after {
     content: "";
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: linear-gradient(105deg, transparent 24%, color-mix(in srgb, var(--color-practice-accent) 18%, transparent) 50%, transparent 76%);
-    animation: practice-drawer-sweep 620ms ease-in-out var(--practice-row-delay, 0ms) both;
+    background: linear-gradient(105deg, transparent 24%, color-mix(in srgb, var(--color-practice-accent, #00b4c6) 18%, transparent) 50%, transparent 76%);
+    animation: practice-drawer-sweep 1.65s linear var(--practice-row-delay, 0ms) infinite;
   }
 }
 

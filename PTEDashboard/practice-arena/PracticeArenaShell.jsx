@@ -100,11 +100,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const practiceTrack = isCoreMode ? 'core' : 'academic';
   const taskKey = `${practiceTrack}:${taskMeta.skill}:${taskMeta.slug}`;
   const {
-    rows: dbQuestions, question: dbQuestion, catalogRevision, isCatalogLoading, isQuestionLoading: isInitialHydrating,
-    catalogFailed, questionFailed: questionLoadFailed, selectQuestion, retryCatalog, retryQuestion,
+    question: dbQuestion, position: questionPosition, total: totalQuestions, catalogRevision,
+    isQuestionLoading: isInitialHydrating, questionFailed: questionLoadFailed, markPageLoaded, selectQuestion, selectPosition, retryQuestion,
   } = usePracticeQuestionBank({ track: practiceTrack, skill: taskMeta.skill, taskSlug: taskMeta.slug, requestedQuestionId, drawerOpen });
   const {
-    setScoresByQuestion: setMyScoresByQuestion, practicedCount, currentScores: currentMyScores,
+    setScoresByQuestion: setMyScoresByQuestion, practicedCount, practiceOverrides, practiceReset, currentScores: currentMyScores,
     isLoading: scoresLoading, failed: scoresFailed, retryScores, resetScores,
   } = usePracticeScores({ track: practiceTrack, skill: taskMeta.skill, taskSlug: taskMeta.slug, questionId: dbQuestion?.id, drawerOpen });
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
@@ -179,15 +179,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const startRecordingRef = useRef(null);
   const stopRecordingRef = useRef(null);
 
-  const questions = useMemo(
-    () => (dbQuestions ?? (dbQuestion ? [dbQuestion] : [])).map(q => ({
-      ...q,
-      ...questionsById[q.id],
-      practicedCount: practicedCount(q.id),
-    })),
-    [dbQuestions, dbQuestion, questionsById, practicedCount]
-  );
-
   const activeQuestion = useMemo(() => dbQuestion ? {
     ...dbQuestion,
     ...questionsById[dbQuestion.id],
@@ -208,9 +199,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const questionVideoUrl = taskMeta.hasOptionalQuestionVisuals ? activeQuestion?.videoUrl : '';
   const questionVideoKey = questionVideoUrl ? `${activeQuestion.id}:${attemptNumber}:${questionVideoUrl}` : null;
   const waitingForQuestionVideo = Boolean(questionVideoKey && questionVideoKey !== completedQuestionVideo);
-  const currentIndex = activeQuestion
-    ? Math.max(0, questions.findIndex((q) => q.id === activeQuestion.id))
-    : -1;
+  const currentIndex = questionPosition - 1;
 
   const questionReadiness = useMemo(
     () => evaluateQuestionReadiness(taskMeta, activeQuestion),
@@ -341,10 +330,12 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     };
   }, []);
 
-  const resetInputsForNewQuestion = (targetQuestion) => {
-    const isRedo = !targetQuestion;
+  const resetInputsForNewQuestion = (targetQuestion, position) => {
+    const isRedo = !targetQuestion && position === undefined;
     startedAtRef.current = null;
-    const repeatQuestion = isRedo || ((isReorder || isSpokenSummary) && targetQuestion.id === activeQuestion?.id);
+    const repeatQuestion = isRedo || ((isReorder || isSpokenSummary) && (
+      targetQuestion ? targetQuestion.id === activeQuestion?.id : position === questionPosition
+    ));
     setAttemptNumber(number => repeatQuestion ? number + 1 : 0);
     voiceRecorderRef.current?.abort();
     voiceRecorderRef.current = null;
@@ -364,14 +355,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     setHighlightedWords([]);
     setShowAnswer(false);
     setDifficultyVote('');
-    if (targetQuestion) {
-      selectQuestion(targetQuestion.id);
-    }
+    if (targetQuestion) selectQuestion(targetQuestion.id);
+    else if (position !== undefined && position !== questionPosition) selectPosition(position);
   };
 
   const handleToggleBookmark = (questionId, colorId = 'red') => {
     setQuestionsById((prev) => {
-      const target = questions.find((q) => q.id === questionId);
+      const target = prev[questionId];
       const isClearing =
         colorId ? target?.bookmarkColor === colorId && target?.bookmarked : target?.bookmarked;
       return {
@@ -386,13 +376,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   };
 
   const handleResetPractice = () => {
-    const resetMap = {};
-    for (const q of questions) {
-      resetMap[q.id] = { bookmarked: false };
-    }
-    setQuestionsById(resetMap);
+    setQuestionsById({});
     resetScores();
-    resetInputsForNewQuestion(questions[0]);
+    resetInputsForNewQuestion(null, 1);
   };
 
   const handleStartRecording = async () => {
@@ -644,9 +630,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   };
 
   const handleShuffleQuestion = () => {
-    if (questions.length <= 1) return;
-    const offset = 1 + Math.floor(Math.random() * (questions.length - 1));
-    resetInputsForNewQuestion(questions[(currentIndex + offset) % questions.length]);
+    if (totalQuestions <= 1) return;
+    const offset = 1 + Math.floor(Math.random() * (totalQuestions - 1));
+    resetInputsForNewQuestion(null, ((currentIndex + offset) % totalQuestions) + 1);
   };
 
   const canShowAnswer =
@@ -665,7 +651,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       <QuestionBankSidebarDrawer
         key={`${taskMeta.skill}-${taskMeta.slug}`}
         isOpen={drawerOpen}
-        isLoading={isCatalogLoading}
         onOpen={() => setDrawerOpen(true)}
         onClose={() => {
           setDrawerOpen(false);
@@ -674,13 +659,15 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         taskMeta={taskMeta}
         track={practiceTrack}
         catalogRevision={catalogRevision}
-        questions={catalogFailed && !dbQuestions?.length ? [] : questions}
+        questionsById={questionsById}
+        practicedCount={practicedCount}
+        practiceOverrides={practiceOverrides}
+        practiceReset={practiceReset}
         activeQuestionId={activeQuestion?.id}
+        onPageLoaded={markPageLoaded}
         onSelectQuestion={resetInputsForNewQuestion}
         onToggleBookmark={handleToggleBookmark}
         onResetPractice={handleResetPractice}
-        questionLoadFailed={catalogFailed}
-        onRetryQuestionLoad={retryCatalog}
       />
 
       <main inert={drawerOpen} aria-busy={isInitialHydrating} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
@@ -848,16 +835,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             ...sampleSubmission,
           } : undefined}
           onShuffle={handleShuffleQuestion}
-          onPrev={() =>
-            currentIndex > 0 && resetInputsForNewQuestion(questions[currentIndex - 1])
-          }
-          onNext={() =>
-            currentIndex < questions.length - 1 &&
-            resetInputsForNewQuestion(questions[currentIndex + 1])
-          }
+          onPrev={() => questionPosition > 1 && resetInputsForNewQuestion(null, questionPosition - 1)}
+          onNext={() => questionPosition < totalQuestions && resetInputsForNewQuestion(null, questionPosition + 1)}
           currentIndex={currentIndex}
-          totalCount={questions.length}
-          onJumpToIndex={(idx) => resetInputsForNewQuestion(questions[idx])}
+          totalCount={totalQuestions}
+          onJumpToIndex={(idx) => resetInputsForNewQuestion(null, idx + 1)}
         />
 
         <BottomCommunityTabs

@@ -44,7 +44,7 @@ function mapPracticeQuestion(item, { skill, taskSlug }, includeDetails = true) {
     newPrediction: Boolean(item.isPrediction),
     isNew: true,
     fromDatabase: true,
-    practicedCount: 0,
+    practicedCount: item.practicedCount ?? 0,
     appearedCount: 1,
     contentSnippet: isWriteEssay ? getEssayQuestionText(item) : item.promptText || '',
     imageType: item.imageType ?? null,
@@ -72,18 +72,41 @@ async function readPracticeResource(path, { track, skill, taskSlug, signal }, fi
   });
   if (!response.ok) throw new Error('Unable to load practice questions right now.');
   const body = await response.json();
-  return { data: body.data, revision: response.headers.get('X-Question-Bank-Revision') };
+  return { data: body.data, headers: response.headers };
 }
 
-export async function fetchPracticeIndex(scope) {
-  const { data, revision } = await readPracticeResource('practice-index', scope);
+export async function fetchPracticeReferences(scope, references) {
+  const { data, headers } = await readPracticeResource('practice-index', scope, { reference: references });
   if (!Array.isArray(data)) throw new Error('Unable to load practice questions right now.');
-  return { rows: data.map((item) => mapPracticeQuestion(item, scope, false)), revision };
+  return { rows: data.map((item) => mapPracticeQuestion(item, scope, false)), revision: headers.get('X-Question-Bank-Revision') };
 }
 
-export async function fetchPracticeQuestion(scope, reference = '') {
-  const { data, revision } = await readPracticeResource('practice-question', scope, { reference });
-  return { question: data ? mapPracticeQuestion(data, scope) : null, revision };
+export async function fetchPracticePage({ track, skill, taskSlug, signal }, options) {
+  const params = new URLSearchParams({ skill, taskType: taskSlug });
+  const response = await fetch(`/api/questions/${encodeURIComponent(track)}/practice-page?${params}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...sessionHeaders() },
+    signal,
+    body: JSON.stringify(options),
+  });
+  if (!response.ok) throw new Error('Unable to load this page of practice questions.');
+  const { data } = await response.json();
+  return {
+    ...data,
+    rows: data.rows.map((item) => mapPracticeQuestion(item, { skill, taskSlug }, false)),
+    revision: response.headers.get('X-Question-Bank-Revision'),
+  };
+}
+
+export async function fetchPracticeQuestion(scope, reference = '', { position, navigation } = {}) {
+  const { data, headers } = await readPracticeResource('practice-question', scope, { reference, position, navigation: navigation ? '1' : undefined });
+  return {
+    question: data ? mapPracticeQuestion(data, scope) : null,
+    revision: headers.get('X-Question-Bank-Revision'),
+    position: Number(headers.get('X-Practice-Position')),
+    total: Number(headers.get('X-Practice-Total')),
+  };
 }
 
 export async function fetchPracticeContent(scope, codes) {
@@ -92,11 +115,6 @@ export async function fetchPracticeContent(scope, codes) {
     item.questionCode,
     isWriteEssayTask(scope.skill, scope.taskSlug) ? getEssayQuestionText(item) : item.promptText || '',
   ]));
-}
-
-export async function findPracticeContentMatches(scope, query) {
-  const { data } = await readPracticeResource('practice-content', scope, { q: query });
-  return new Set(data);
 }
 
 /**

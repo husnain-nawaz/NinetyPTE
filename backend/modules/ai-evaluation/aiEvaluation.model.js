@@ -77,13 +77,15 @@ function limitToPracticeTask(query, { track, skill, taskSlug }) {
     { track, skill, taskSlug });
 }
 
-export async function listUserPracticeCounts(userId, scope) {
+export async function listUserPracticeCounts(userId, scope, questionIds) {
+  if (questionIds?.length === 0) return [];
   const source = await getDataSource('aiEval');
   const query = source.getRepository('ai_evaluations').createQueryBuilder('e')
     .select('e.source_ref_id', 'questionId')
     .addSelect('COUNT(*)', 'count')
     .where('e.user_id = :userId', scalarFields({ userId }))
     .groupBy('e.source_ref_id');
+  if (questionIds) query.andWhere('e.source_ref_id IN (:...questionIds)', { questionIds });
   const rows = await limitToPracticeTask(query, scope).getRawMany();
   return rows.map(({ questionId, count }) => ({ questionId, count: Number(count) }));
 }
