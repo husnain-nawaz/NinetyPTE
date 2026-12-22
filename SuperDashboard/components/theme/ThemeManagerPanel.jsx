@@ -25,8 +25,7 @@ import {
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
 import { loadEventThemeDesign } from '../../../frontend/src/theme/eventThemeLoader';
-import EventThemeSurface from '../../../frontend/src/theme/EventThemeSurface';
-import { EVENT_THEME_PREVIEW_PARAM } from '../../../frontend/src/theme/EventThemeRoutePreview';
+import { EVENT_THEME_PREVIEW_PARAM } from '../../../frontend/src/theme/useEventRoutePreview';
 import useSuccessNotice from '../useSuccessNotice';
 import EventThemeGallery from './EventThemeGallery';
 import ThemeSchedulesPanel from './ThemeSchedulesPanel';
@@ -371,7 +370,7 @@ export default function ThemeManagerPanel({ darkMode }) {
   const feedback = (statusMessage || errorMessage || previewTheme) && (
     <p
       role="status"
-      className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+      className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
         errorMessage
           ? 'border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400'
           : previewTheme
@@ -387,6 +386,12 @@ export default function ThemeManagerPanel({ darkMode }) {
             ? `Loading "${previewTheme.name}" preview…`
             : previewTheme ? `Previewing "${previewTheme.name}" on this page.` : statusMessage)}
       </span>
+      {!errorMessage && previewTheme?.isEventPreset && eventDesignStatus === 'ready' && (
+        <span className="flex flex-wrap gap-x-3 gap-y-1">
+          <a className="underline underline-offset-2" href={`/?${EVENT_THEME_PREVIEW_PARAM}=${previewTheme.id}`} target="_blank" rel="noopener">Preview homepage</a>
+          <a className="underline underline-offset-2" href={`/v1/core/dashboard?${EVENT_THEME_PREVIEW_PARAM}=${previewTheme.id}`} target="_blank" rel="noopener">Preview student dashboard</a>
+        </span>
+      )}
     </p>
   );
 
@@ -439,13 +444,6 @@ export default function ThemeManagerPanel({ darkMode }) {
       </div>
 
       {!builderOpen && feedback}
-
-      {previewTheme?.isEventPreset && eventDesignStatus === 'ready' && (
-        <EventThemeSurface surface="Workspace" title="Event layout preview" preview>
-          <a className="event-action event-action--primary" href={`/?${EVENT_THEME_PREVIEW_PARAM}=${previewTheme.id}`} target="_blank" rel="noopener">Preview public homepage</a>
-          <a className="event-action event-action--outline" href={`/v1/core/dashboard?${EVENT_THEME_PREVIEW_PARAM}=${previewTheme.id}`} target="_blank" rel="noopener">Preview student dashboard</a>
-        </EventThemeSurface>
-      )}
 
       {/* Website Dark Mode Behavior Control */}
       <div className={cardClass}>

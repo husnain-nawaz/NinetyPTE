@@ -3,11 +3,7 @@ import scene from './scene.webp?no-inline';
 import { createEventDesign } from '../eventDesign';
 
 export default createEventDesign(artwork, scene, {
-  layout: 'arch',
-  headline: "Celebrate how far you’ve come.",
-  introduction: "Eid Mubarak. When you’re ready for the next milestone, keep preparing for PTE Academic and Core at your own pace.",
-  greeting: "Eid Mubarak. Your next milestone awaits.",
-  leadSection: 'stories',
+  scenePosition: '65% 50%',
   brand: { primary: '#0e6971', hover: '#0e525a', ink: '#153d40', gradient: '#317983' },
   light: { canvas: '#f5f7ef', surface: '#fffdf6', soft: '#e6efe6' },
   dark: {
@@ -16,7 +12,6 @@ export default createEventDesign(artwork, scene, {
   },
   detail: '#f6dda8',
   radius: '28px',
-  typography: 'serif',
   pattern: 'arches',
   artworkPosition: '68%',
 });

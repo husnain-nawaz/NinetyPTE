@@ -6,7 +6,6 @@ import LanguageDropdown from './LanguageDropdown';
 import { usePortal } from '../../../../PTEDashboard/shared/portalContext';
 import { useStoredAuthUser } from '../../hooks/useStoredAuthUser';
 import { canAccessSuperDashboard } from '../../utils/auth';
-import EventThemeMark from '../../theme/EventThemeMark';
 
 export default function Navbar() {
   const location = useLocation();
@@ -41,7 +40,7 @@ export default function Navbar() {
   // =========================================================================
   if (isBusiness) {
     return (
-      <nav data-event-header data-event-nav="business" className="relative z-50 bg-white text-slate-800 px-4 sm:px-8 py-3.5 border-b border-slate-100 shadow-xs">
+      <nav data-event-nav="business" className="relative z-50 bg-white text-slate-800 px-4 sm:px-8 py-3.5 border-b border-slate-100 shadow-xs">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           
           {/* Left Side: Brand Logo + Business Nav Links */}
@@ -203,8 +202,8 @@ export default function Navbar() {
   // Right: Headset in White Circle | White 文A | Log in > | Start Free Trial >
   // =========================================================================
   return (
-    <nav data-event-header data-event-nav="public" className="relative z-50 bg-gradient-to-r from-[#1e40af] via-[#0284c7] to-[#06b6d4] text-white px-4 sm:px-8 py-3.5 shadow-sm">
-      <div data-event-nav-inner className="max-w-7xl mx-auto flex items-center justify-between">
+    <nav data-event-nav="public" className="relative z-50 bg-gradient-to-r from-[#1e40af] via-[#0284c7] to-[#06b6d4] text-white px-4 sm:px-8 py-3.5 shadow-sm">
+      <div className="max-w-7xl mx-auto flex items-center justify-between">
         
         {/* Left Side: Brand Logo + Nav Links */}
         <div className="flex items-center gap-6 xl:gap-8">
@@ -214,10 +213,9 @@ export default function Navbar() {
             </span>
             <span className="w-2 h-2 rounded-full bg-cyan-300 mb-2"></span>
           </Link>
-          <EventThemeMark />
 
           {/* Desktop Nav Links: Strictly Products ⌄, Pricing, Business, Mobile App, PTE Voucher */}
-          <div data-event-nav-links className="hidden lg:flex items-center gap-5 xl:gap-7 text-sm font-semibold text-white">
+          <div className="hidden lg:flex items-center gap-5 xl:gap-7 text-sm font-semibold text-white">
             
             {/* Products Mega-Menu Dropdown */}
             <div 

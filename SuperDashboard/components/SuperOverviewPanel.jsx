@@ -2,7 +2,6 @@ import { BookOpen, Cpu, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool,
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { DEFAULT_THEME, useTheme } from '../../frontend/src/theme';
-import EventThemeSurface from '../../frontend/src/theme/EventThemeSurface';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 
 const ICONS = {
@@ -34,7 +33,7 @@ export default function SuperOverviewPanel({
   onSelectTheme,
 }) {
   const { promotions, promotionsLoading, promotionsAvailable } = usePromotions();
-  const { activeTheme, effectiveTheme } = useTheme();
+  const { activeTheme } = useTheme();
   const activePromoCount = (promotions || []).filter((item) => item.enabled).length;
   const sumRows = (rows = []) => rows.reduce((acc, r) => acc + Number(r.total || 0), 0);
   const totalAcad = summaryCounts ? sumRows(summaryCounts.academic) : null;
@@ -48,22 +47,17 @@ export default function SuperOverviewPanel({
     : 'rounded-2xl border border-slate-200 bg-white p-5';
 
   return (
-    <div data-event-admin-overview className="space-y-6">
-      <EventThemeSurface
-        surface="Workspace"
-        title="Super Admin Control Center"
-        subtitle="Manage the Academic and Core question banks, media, and AI scoring."
-      />
+    <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        {!effectiveTheme.eventDesign && <div>
+        <div>
           <h1 className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             Super Admin Control Center
           </h1>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             Manage Academic & Core sample practice questions, audio files, and Gemini AI scoring from dedicated databases.
           </p>
-        </div>}
-        <div data-event-admin-shortcuts className="flex flex-wrap gap-2">
+        </div>
+        <div className="flex flex-wrap gap-2">
           {SHORTCUTS.filter(({ id }) => canUse(id)).map(({ id, Icon, label }) => (
               <button
                 key={id}

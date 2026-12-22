@@ -156,12 +156,12 @@ export default function AuthPage({ initialMode = 'signin' }) {
       {/* ========================================================================= */}
       {/* Main Content Split: Form on Left, Dark Visual Card on Right              */}
       {/* ========================================================================= */}
-      <div data-event-auth-layout className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-8 py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-8 py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
         
         {/* ----------------------------------------------------------------------- */}
         {/* LEFT COLUMN: AUTH FORM                                                  */}
         {/* ----------------------------------------------------------------------- */}
-        <div data-event-auth-form className="lg:col-span-6 max-w-md w-full mx-auto space-y-6">
+        <div className="lg:col-span-6 max-w-md w-full mx-auto space-y-6">
           
           {/* Top Brand Logo */}
           <Link to="/" className="inline-flex items-center gap-1.5 group">

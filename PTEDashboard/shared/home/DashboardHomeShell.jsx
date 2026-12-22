@@ -6,8 +6,6 @@ import { fetchRealtimeAnalytics } from '../analytics/realtimeAnalyticsApi';
 import { usePortal } from '../portalContext';
 import DashboardHomeMain from './DashboardHomeMain';
 import DashboardHomeRightRail from './DashboardHomeRightRail';
-import EventThemeSurface from '../../../frontend/src/theme/EventThemeSurface';
-import { useTheme } from '../../../frontend/src/theme/themeContext';
 
 /**
  * Shared portal home layout orchestrator parameterized by track data
@@ -15,10 +13,7 @@ import { useTheme } from '../../../frontend/src/theme/themeContext';
  */
 export default function DashboardHomeShell({ data, showExpiryToast = false }) {
   const { portalMode, portalDarkMode: darkMode } = usePortal();
-  const { effectiveTheme } = useTheme();
   const isCoreMode = portalMode === 'core';
-  const trackName = isCoreMode ? 'PTE Core' : 'PTE Academic';
-  const portalBase = isCoreMode ? '/v1/core' : '/v1';
   const [expiryToastVisible, setExpiryToastVisible] = useState(showExpiryToast);
   const [activeVideo, setActiveVideo] = useState(null);
   const [showReferModal, setShowReferModal] = useState(false);
@@ -58,13 +53,9 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
     >
       <PTEDashboardHeader onOpenReferModal={() => setShowReferModal(true)} />
 
-      <main data-event-home-workspace className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <EventThemeSurface surface="Workspace" title={`Your ${trackName} workspace`} subtitle={effectiveTheme.eventDesign?.greeting}>
-          <Link className="event-action event-action--primary" to={`${portalBase}/practice/speaking`}>Start practice</Link>
-          <Link className="event-action event-action--outline" to={`${portalBase}/mock-test/mock-test-list`}>Mock tests</Link>
-        </EventThemeSurface>
-        <div data-event-home-layout className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div data-event-home-primary className="lg:col-span-8">
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-8">
             <DashboardHomeMain
               data={data}
               realtime={realtime}
@@ -75,7 +66,7 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
             />
           </div>
 
-          <div data-event-home-rail className="lg:col-span-4">
+          <div className="lg:col-span-4">
             <DashboardHomeRightRail
               data={data}
               realtime={realtime}

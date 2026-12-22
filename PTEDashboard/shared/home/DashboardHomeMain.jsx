@@ -165,7 +165,7 @@ export default function DashboardHomeMain({
       <DashboardPromoSlot placement="dashboard-banner" />
 
       {/* 1. Pill Switcher + Search Row */}
-      <div data-event-dashboard-filters className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="inline-flex rounded-full border border-slate-200 bg-white p-1 shadow-2xs self-start">
           <Link
             to={isCoreMode ? '/v1/core/dashboard' : '/dashboard'}

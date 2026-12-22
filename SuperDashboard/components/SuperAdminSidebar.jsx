@@ -165,7 +165,7 @@ export default function SuperAdminSidebar({
   );
 
   const renderNavigation = (compact, drawer) => (
-    <div data-event-admin-navigation className={`flex min-h-0 min-w-0 flex-col ${
+    <div className={`flex min-h-0 min-w-0 flex-col ${
       drawer || editorActive ? 'h-full' : 'sticky top-16 h-[calc(100dvh-4rem)]'
     }`}>
       <div

@@ -3,11 +3,7 @@ import scene from './scene.webp?no-inline';
 import { createEventDesign } from '../eventDesign';
 
 export default createEventDesign(artwork, scene, {
-  layout: 'courtyard',
-  headline: "Find your PTE study rhythm.",
-  introduction: "Make room for focused preparation this Ramadan. Choose a short practice session or work through a full mock test at your own pace.",
-  greeting: "Make time for meaningful progress.",
-  leadSection: 'features',
+  scenePosition: '62% 45%',
   brand: { primary: '#087456', hover: '#085d47', ink: '#0c342e', gradient: '#22725f' },
   light: { canvas: '#eef7f2', surface: '#fbfefa', soft: '#e0f2e8' },
   dark: {
@@ -16,7 +12,6 @@ export default createEventDesign(artwork, scene, {
   },
   detail: '#efcf8a',
   radius: '26px',
-  typography: 'serif',
   pattern: 'lattice',
   artworkPosition: '68%',
 });

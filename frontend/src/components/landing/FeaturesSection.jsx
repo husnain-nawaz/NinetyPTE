@@ -21,18 +21,18 @@ export default function FeaturesSection() {
 
   return (
     <section className="py-20 bg-white">
-      <div data-event-feature-grid className="max-w-7xl mx-auto px-4 sm:px-8 space-y-24">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 space-y-24">
         
         {/* Main Section Heading */}
-        <div data-event-feature-heading className="text-center max-w-3xl mx-auto">
+        <div className="text-center max-w-3xl mx-auto">
           <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight">
             Why NinetyPTE is the Best PTE <span className="text-cyan-500">Practice Platform</span> for Exam Success
           </h2>
         </div>
 
         {/* Feature 1: Instant AI Scoring */}
-        <div data-event-feature-card className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div data-event-feature-copy className="lg:col-span-6 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-6 space-y-4">
             <span className="text-xs font-bold tracking-wider uppercase text-cyan-600">
               Advanced Features of Our PTE Practice Test Online Platform
             </span>
@@ -85,7 +85,7 @@ export default function FeaturesSection() {
         </div>
 
         {/* Feature 2: Full-Length, Sectional & Custom Mock Tests */}
-        <div data-event-feature-card className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-6 order-2 lg:order-1 flex justify-center">
             <div className="w-full max-w-md bg-slate-50 rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
@@ -111,7 +111,7 @@ export default function FeaturesSection() {
             </div>
           </div>
 
-          <div data-event-feature-copy className="lg:col-span-6 order-1 lg:order-2 space-y-4">
+          <div className="lg:col-span-6 order-1 lg:order-2 space-y-4">
             <span className="text-xs font-bold tracking-wider uppercase text-cyan-600">
               Free PTE Practice Tests & Custom Mock Tests
             </span>
@@ -134,8 +134,8 @@ export default function FeaturesSection() {
         </div>
 
         {/* Feature 3: Detailed PTE Practice & Performance Analytics */}
-        <div data-event-feature-card className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div data-event-feature-copy className="lg:col-span-6 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-6 space-y-4">
             <span className="text-xs font-bold tracking-wider uppercase text-cyan-600">
               Track Your PTE Practice Progress with AI Analytics
             </span>
@@ -196,7 +196,7 @@ export default function FeaturesSection() {
         </div>
 
         {/* Feature 4 & 5: Mobile App & Additional Study Tools */}
-        <div data-event-feature-extra className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {/* Mobile App */}
           <div className="bg-slate-50 rounded-3xl p-8 border border-slate-200/80 space-y-4 flex flex-col justify-between">
             <div className="space-y-3">

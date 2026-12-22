@@ -3,11 +3,7 @@ import scene from './scene.webp?no-inline';
 import { createEventDesign } from '../eventDesign';
 
 export default createEventDesign(artwork, scene, {
-  layout: 'evergreen',
-  headline: "Give your PTE goals a head start.",
-  introduction: "Fit a little practice into the holidays. Pick up where you left off, try a mock test, or plan your next study session.",
-  greeting: "Make some time for your next goal.",
-  leadSection: 'stories',
+  scenePosition: '69% 45%',
   brand: { primary: '#1e6b4e', hover: '#18563f', ink: '#153b2d', gradient: '#5b2d46' },
   light: { canvas: '#f3f6ee', surface: '#fffdf9', soft: '#e7f1e8' },
   dark: {
@@ -16,7 +12,6 @@ export default createEventDesign(artwork, scene, {
   },
   detail: '#f1d297',
   radius: '20px',
-  typography: 'serif',
   pattern: 'stars',
   artworkPosition: '63%',
 });

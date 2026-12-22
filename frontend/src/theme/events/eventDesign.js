@@ -1,8 +1,4 @@
 import './eventExperience.css';
-import './eventLayouts.css';
-import './eventWorkspace.css';
-import EventLandingPage from './EventLandingPage';
-import { EventInterior, EventWorkspace } from './EventSurfaces';
 
 const patterns = {
   stars: 'radial-gradient(circle at 5px 5px, var(--event-thread) 1px, transparent 1.7px) 0 0 / 19px 19px',
@@ -13,20 +9,9 @@ const patterns = {
 };
 
 export function createEventDesign(artwork, scene, {
-  layout, headline, introduction, greeting, leadSection,
-  brand, light, dark, detail, radius, typography, pattern, artworkPosition,
+  brand, light, dark, detail, radius, pattern, artworkPosition, scenePosition,
 }) {
   return {
-    artwork,
-    scene,
-    layout,
-    headline,
-    introduction,
-    greeting,
-    leadSection,
-    LandingPage: EventLandingPage,
-    Interior: EventInterior,
-    Workspace: EventWorkspace,
     tokens: {
       primary: brand.primary,
       primaryHover: brand.hover,
@@ -50,13 +35,11 @@ export function createEventDesign(artwork, scene, {
       '--event-artwork': `url("${artwork}")`,
       '--event-scene': `url("${scene}")`,
       '--event-artwork-position': artworkPosition,
+      '--event-scene-position': scenePosition,
       '--event-ink': brand.ink,
       '--event-detail': detail,
       '--event-radius': radius,
       '--event-pattern': patterns[pattern],
-      '--event-title-font': typography === 'serif'
-        ? 'Georgia, Cambria, serif'
-        : 'system-ui, sans-serif',
     },
   };
 }
