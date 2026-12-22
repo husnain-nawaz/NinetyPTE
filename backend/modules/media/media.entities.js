@@ -16,6 +16,8 @@ export const MediaAssets = new EntitySchema({
     duration_ms: { type: 'int', unsigned: true, nullable: true },
     transcript_text: { type: 'longtext', nullable: true },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+    trashed_at: { type: 'datetime', nullable: true },
+    purge_started_at: { type: 'datetime', nullable: true },
   },
   indices: [
     { name: 'idx_media_owner', columns: ['owner_user_id', 'created_at'] },

@@ -14,6 +14,7 @@ import {
   listLegacyMediaBlobKeys,
   registerLibraryMedia,
   registerMediaAsset,
+  withLibraryAssetForRepair,
   withLibraryMediaPair,
 } from './media.model.js';
 
@@ -188,6 +189,7 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
     error.statusCode = 409;
     throw error;
   }
+  assertLibraryUploadAvailable(existing);
   if (!gradingOnly && !existing) {
     const candidates = await listLegacyLibraryMedia(userId, purpose, buffer.length);
     for (const candidate of candidates) {
@@ -199,32 +201,30 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
           return null;
         })
         : found.legacyBuffer;
-      if (stored?.equals(buffer)) return libraryUploadResult(found.meta, true);
+      if (stored?.equals(buffer)) {
+        assertLibraryUploadAvailable(found.meta);
+        return libraryUploadResult(found.meta, true);
+      }
     }
   }
 
   const stored = existing ? await resolveManagedMediaLocation(existing) : null;
   if (stored?.localFile) return finishLibraryUpload(existing, true);
-  if (existing && (existing.storageProvider !== 'local' || !stored.mediaPath)) {
-    throw Object.assign(new Error('The existing media storage location is unavailable.'), { statusCode: 409 });
-  }
-  const storagePath = stored?.mediaPath ?? libraryStoragePath(purpose, hash, gradingOnly);
-  const fullPath = path.join(MEDIA_STORAGE_ROOT, storagePath);
-
-  const tempPath = `${fullPath}.${crypto.randomUUID()}.tmp`;
-  await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
-  try {
-    await fs.promises.writeFile(tempPath, buffer, { flag: 'wx' });
-    // Each path is immutable once installed. Concurrent uploads may already have installed it.
-    await fs.promises.link(tempPath, fullPath).catch(async (error) => {
-      if (error.code === 'EEXIST') return;
-      if (!isUnsupportedHardLink(error)) throw error;
-      await fs.promises.rename(tempPath, fullPath);
+  if (existing) {
+    const repairedPath = await withLibraryAssetForRepair(userId, existing.id, async (asset) => {
+      assertLibraryUploadAvailable(asset);
+      const location = await resolveManagedMediaLocation(asset);
+      if (asset.storageProvider !== 'local' || !location.mediaPath) {
+        throw Object.assign(new Error('The existing media storage location is unavailable.'), { statusCode: 409 });
+      }
+      if (!location.localFile) await installLibraryFile(location.mediaPath, buffer);
+      return location.mediaPath;
     });
-  } finally {
-    await fs.promises.unlink(tempPath).catch(() => {});
+    if (!repairedPath) throw Object.assign(new Error('The file was removed. Try uploading it again.'), { statusCode: 409 });
+    return finishLibraryUpload({ ...existing, storagePath: repairedPath }, true);
   }
-  if (existing) return finishLibraryUpload(existing, true);
+  const storagePath = libraryStoragePath(purpose, hash, gradingOnly);
+  await installLibraryFile(storagePath, buffer);
 
   let saved;
   let reused = false;
@@ -249,6 +249,23 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
   return finishLibraryUpload(saved, reused);
 }
 
+async function installLibraryFile(storagePath, buffer) {
+  const fullPath = path.join(MEDIA_STORAGE_ROOT, storagePath);
+  const tempPath = `${fullPath}.${crypto.randomUUID()}.tmp`;
+  await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
+  try {
+    await fs.promises.writeFile(tempPath, buffer, { flag: 'wx' });
+    // Concurrent uploads may already have installed the same immutable file.
+    await fs.promises.link(tempPath, fullPath).catch(async (error) => {
+      if (error.code === 'EEXIST') return;
+      if (!isUnsupportedHardLink(error)) throw error;
+      await fs.promises.rename(tempPath, fullPath);
+    });
+  } finally {
+    await fs.promises.unlink(tempPath).catch(() => {});
+  }
+}
+
 function isSupportedVideo(buffer, mimeType) {
   if (mimeType === 'video/mp4') return buffer.length >= 12 && buffer.toString('ascii', 4, 8) === 'ftyp';
   return mimeType === 'video/webm' && buffer.length >= 4 && buffer.readUInt32BE(0) === 0x1a45dfa3;
@@ -259,7 +276,17 @@ function libraryUploadResult(asset, reused) {
   return { id, assetKey, fileUrl, storagePath, byteSize, mimeType, reused };
 }
 
+function assertLibraryUploadAvailable(asset) {
+  if (asset?.trashedAt) {
+    const message = asset.purgeStartedAt
+      ? 'Permanent deletion of this file is in progress. Finish deleting it before uploading it again.'
+      : 'This file is in the Recycle Bin. Restore it before uploading it again.';
+    throw Object.assign(new Error(message), { statusCode: 409 });
+  }
+}
+
 async function finishLibraryUpload(asset, reused) {
+  assertLibraryUploadAvailable(asset);
   try {
     await consolidateLibraryMediaPair(asset.assetKey, { apply: true });
   } catch (error) {
@@ -418,16 +445,17 @@ export async function inspectManagedMediaStorage(assets) {
   }));
 }
 
-export async function stageManagedMediaRemoval({ storageProvider, storagePath, assetKey }, staged) {
+export async function removeManagedMediaFiles({ storageProvider, storagePath, assetKey }) {
+  if (storageProvider !== 'local' || !storagePath) return;
   const relative = registeredMediaPath(storagePath, assetKey);
-  if (storageProvider !== 'local' || !isManagedPath(relative)) return;
-  // Keep the original bytes recoverable until the database commits the deletion.
+  if (!isManagedPath(relative)) throw new Error('The registered media storage path cannot be removed safely.');
   for (const root of managedStorageRoots) {
     const file = await resolveLocalMediaFile(relative, assetKey, [root], { strict: true });
-    if (!file || !isManagedPath(file.relativePath)) continue;
-    const backup = `${file.fullPath}.${crypto.randomUUID()}.deleted`;
-    await fs.promises.rename(file.fullPath, backup);
-    staged.push({ original: file.fullPath, backup });
+    if (!file) continue;
+    if (file.relativePath !== relative) throw new Error('The registered media storage path has changed.');
+    await fs.promises.unlink(file.fullPath).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
   }
 }
 
@@ -436,8 +464,8 @@ export async function stageManagedMediaRemoval({ storageProvider, storagePath, a
  * transparently migrating older pre-SSD `media_blobs` rows onto SSD on read if encountered.
  */
 export async function resolveStoredMediaFile(assetKey) {
-  await ensureMediaTables();
   const meta = await getMediaAssetByKey(assetKey);
+  if (meta?.purgeStartedAt) return null;
 
   if (meta?.storageProvider === 'local' && meta.storagePath) {
     const roots = new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);

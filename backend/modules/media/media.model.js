@@ -8,19 +8,17 @@ import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX, isGradingMediaKey, 
  * Ensures media asset metadata table exists in `u340392193_npte_media`.
  * Stores ONLY links (`file_url`), Hostinger SSD paths (`storage_path`), and metadata—never binary blobs.
  */
-export async function ensureMediaTables() {
-  await ensureTables('media', ['media_assets']);
-}
-
 let librarySchemaReady;
 
-export function ensureMediaLibrarySchema() {
-  librarySchemaReady ??= ensureMediaTables().catch((error) => {
+export function ensureMediaTables() {
+  librarySchemaReady ??= ensureTables('media', ['media_assets']).catch((error) => {
     librarySchemaReady = undefined;
     throw error;
   });
   return librarySchemaReady;
 }
+
+export const ensureMediaLibrarySchema = ensureMediaTables;
 
 function libraryQuery(source, userId, purpose) {
   const query = source.getRepository('media_assets').createQueryBuilder('media')
@@ -31,7 +29,7 @@ function libraryQuery(source, userId, purpose) {
   return query;
 }
 
-export async function deleteOwnedLibraryMedia(userId, id, prepare) {
+async function withLockedLibraryAsset(userId, id, includeGradingMedia, action) {
   await ensureMediaLibrarySchema();
   const source = await getDataSource('media');
   return source.transaction(async (manager) => {
@@ -40,20 +38,67 @@ export async function deleteOwnedLibraryMedia(userId, id, prepare) {
       .select([
         'media.id AS id', 'media.asset_key AS assetKey', 'media.file_url AS fileUrl', 'media.purpose AS purpose',
         'media.storage_provider AS storageProvider', 'media.storage_path AS storagePath',
+        'media.trashed_at AS trashedAt', 'media.purge_started_at AS purgeStartedAt',
       ]).getRawOne();
     if (!asset || !libraryAssetKey(asset.fileUrl) || asset.fileUrl !== `/api/media/file/${asset.assetKey}`) return null;
+    if (isGradingMediaKey(asset.assetKey) && !includeGradingMedia) {
+      throw Object.assign(new Error('Super Admin access is required to manage recycled grading media.'), { statusCode: 403 });
+    }
+    return action(manager, asset);
+  });
+}
 
-    const questionAttachments = await prepare(asset);
+export function trashOwnedLibraryMedia(userId, id, includeGradingMedia, findAttachments) {
+  return withLockedLibraryAsset(userId, id, includeGradingMedia, async (manager, asset) => {
+    if (!asset.trashedAt) {
+      const questionAttachments = await findAttachments(asset);
+      if (questionAttachments.length) return { questionAttachments };
+      await manager.update('media_assets', { id }, { trashed_at: () => 'CURRENT_TIMESTAMP' });
+    }
+    return { id };
+  });
+}
+
+export function restoreOwnedLibraryMedia(userId, id, includeGradingMedia) {
+  return withLockedLibraryAsset(userId, id, includeGradingMedia, async (manager, asset) => {
+    if (asset.purgeStartedAt) {
+      throw Object.assign(new Error('Permanent deletion has started. Retry permanent deletion to finish removing the file.'), { statusCode: 409 });
+    }
+    if (asset.trashedAt) await manager.update('media_assets', { id }, { trashed_at: null });
+    return { id };
+  });
+}
+
+export function withLibraryAssetForRepair(userId, id, repair) {
+  return withLockedLibraryAsset(userId, id, true, (manager, asset) => repair(asset));
+}
+
+export async function purgeOwnedLibraryMedia(userId, id, includeGradingMedia, { findAttachments, removeFile }) {
+  const marked = await withLockedLibraryAsset(userId, id, includeGradingMedia, async (manager, asset) => {
+    if (!asset.trashedAt) {
+      throw Object.assign(new Error('Move this file to the Recycle Bin before permanently deleting it.'), { statusCode: 409 });
+    }
+    const questionAttachments = await findAttachments(asset);
     if (questionAttachments.length) return { questionAttachments };
+    if (!asset.purgeStartedAt) {
+      await manager.update('media_assets', { id }, { purge_started_at: () => 'CURRENT_TIMESTAMP' });
+    }
+    return { id };
+  });
+  if (!marked?.id) return marked;
 
+  // Keep the row retryable if storage removal or database cleanup is interrupted.
+  await withLockedLibraryAsset(userId, id, includeGradingMedia, async (manager, asset) => {
+    if (!asset.purgeStartedAt) throw new Error('Permanent media deletion has not been started.');
+    await removeFile(asset);
     await manager.delete('media_assets', { id });
     try {
       await manager.query('DELETE FROM media_blobs WHERE asset_key = ?', [asset.assetKey]);
     } catch (error) {
       if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
     }
-    return { id };
   });
+  return marked;
 }
 
 export async function withQuestionMediaAssets({ audioUrl, imageUrl, videoUrl, mediaAssetId, isActive }, save) {
@@ -68,10 +113,20 @@ export async function withQuestionMediaAssets({ audioUrl, imageUrl, videoUrl, me
   return source.transaction(async (manager) => {
     // Save the question while holding the same media rows that deletion locks.
     const query = manager.getRepository('media_assets').createQueryBuilder('media')
-      .select(['media.id AS id', 'media.asset_key AS assetKey']).setLock('pessimistic_write');
+      .select(['media.id AS id', 'media.asset_key AS assetKey', 'media.purpose AS purpose', 'media.trashed_at AS trashedAt'])
+      .setLock('pessimistic_write');
     if (keys.length) query.where('media.asset_key IN (:...keys)', { keys });
     if (hasId) query.orWhere('media.id = :id', { id });
     const assets = await query.getRawMany();
+    const urlsByPurpose = { question_audio: audioUrl, image: imageUrl, video: videoUrl };
+    if (assets.some((asset) => {
+      if (!asset.trashedAt) return false;
+      const explicitUrl = urlsByPurpose[asset.purpose];
+      return keys.includes(asset.assetKey.toLowerCase()) ||
+        (Number(asset.id) === id && !(typeof explicitUrl === 'string' && explicitUrl.trim()));
+    })) {
+      throw Object.assign(new Error('Restore the media file from the Recycle Bin before attaching it.'), { statusCode: 409 });
+    }
     if (isActive && [...keys, ...assets.map(({ assetKey }) => assetKey)].some(isGradingMediaKey)) {
       throw Object.assign(new Error('Questions with protected grading media must remain drafts.'), { statusCode: 403 });
     }
@@ -106,8 +161,9 @@ const LIBRARY_SORTS = new Map([
   ['reverseName', [LIBRARY_NAME, 'DESC']],
 ]);
 
-function listableMedia(source, userId, purpose, includeGradingMedia) {
-  const query = libraryQuery(source, userId, purpose);
+function listableMedia(source, userId, purpose, includeGradingMedia, recycled = false) {
+  const query = libraryQuery(source, userId, purpose)
+    .andWhere(recycled ? 'media.trashed_at IS NOT NULL' : 'media.trashed_at IS NULL');
   if (!includeGradingMedia) {
     query.andWhere('LEFT(media.asset_key, :prefixSize) <> :gradingPrefix', {
       prefixSize: GRADING_MEDIA_KEY_PREFIX.length,
@@ -118,6 +174,7 @@ function listableMedia(source, userId, purpose, includeGradingMedia) {
 }
 
 export async function listLibraryStorageAssets(userId, includeGradingMedia) {
+  await ensureMediaLibrarySchema();
   const source = await getDataSource('media');
   return listableMedia(source, userId, undefined, includeGradingMedia).select([
     'media.id AS id', 'media.asset_key AS assetKey', 'media.purpose AS purpose',
@@ -148,10 +205,11 @@ export async function listQuestionArchiveMedia(ids, assetKeys) {
 
 export async function listLibraryMedia(userId, {
   purpose, search, beforeId, mimeType, days, sort, includeStorage = false, includeGradingMedia = false, page = 1, pageSize = 30,
-  assetId, assetIds, browser = false, usage = 'all', countsOnly = false, summaryOnly = false, questionReferences,
+  assetId, assetIds, browser = false, usage = 'all', countsOnly = false, summaryOnly = false, questionReferences, recycled = false,
 }) {
+  await ensureMediaLibrarySchema();
   const source = await getDataSource('media');
-  const query = listableMedia(source, userId, purpose, includeGradingMedia);
+  const query = listableMedia(source, userId, purpose, includeGradingMedia, recycled);
   if (assetIds) query.andWhere(assetIds.length ? 'media.id IN (:...folderAssetIds)' : '0 = 1', { folderAssetIds: assetIds });
   if (summaryOnly) {
     const rows = await query.select('media.purpose', 'purpose').addSelect('COUNT(*)', 'count')
@@ -202,12 +260,13 @@ export async function listLibraryMedia(userId, {
   ]);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const order = browser && sort === 'name' ? [LIBRARY_NAME, 'ASC'] : LIBRARY_SORTS.get(sort);
+  const order = recycled ? ['media.trashed_at', 'DESC'] : browser && sort === 'name' ? [LIBRARY_NAME, 'ASC'] : LIBRARY_SORTS.get(sort);
   if (order) query.orderBy(...order);
   const items = await query.select([
     'media.id AS id', 'media.asset_key AS assetKey', 'media.purpose AS purpose', 'media.file_url AS fileUrl',
     'media.original_name AS originalName', 'media.mime_type AS mimeType', 'media.byte_size AS byteSize',
     'media.created_at AS createdAt',
+    ...(recycled ? ['media.trashed_at AS trashedAt', 'media.purge_started_at IS NOT NULL AS purging'] : []),
     ...(!browser ? ['LEFT(media.transcript_text, 160) AS transcriptPreview'] : []),
     ...(includeStorage ? ['media.storage_provider AS storageProvider', 'media.storage_path AS storagePath'] : []),
   ]).addOrderBy('media.id', sort === 'oldest' ? 'ASC' : 'DESC')
@@ -255,12 +314,14 @@ export async function listLibraryMediaPairKeys(afterId, limit) {
 }
 
 export async function withLibraryMediaPair(keys, apply, check) {
+  await ensureMediaLibrarySchema();
   const source = await getDataSource('media');
   const select = (manager) => manager.createQueryBuilder().select([
     'media.asset_key AS assetKey', 'media.owner_user_id AS ownerUserId', 'media.purpose AS purpose',
     'media.file_url AS fileUrl', 'media.storage_provider AS storageProvider',
     'media.storage_path AS storagePath', 'media.byte_size AS byteSize',
-  ]).from('media_assets', 'media').where('media.asset_key IN (:...keys)', { keys }).orderBy('media.asset_key', 'ASC');
+  ]).from('media_assets', 'media').where('media.asset_key IN (:...keys)', { keys })
+    .andWhere('media.trashed_at IS NULL').orderBy('media.asset_key', 'ASC');
   const matches = await select(source.manager).getRawMany();
   if (!apply || matches.length !== keys.length) return check(matches);
 
@@ -269,6 +330,7 @@ export async function withLibraryMediaPair(keys, apply, check) {
 }
 
 export async function listUserMediaAssets(userId) {
+  await ensureMediaTables();
   const source = await getDataSource('media');
   const rows = await source.getRepository('media_assets').createQueryBuilder()
     .select([
@@ -277,7 +339,7 @@ export async function listUserMediaAssets(userId) {
       'storage_path AS storagePath', 'mime_type AS mimeType', 'byte_size AS byteSize',
       'duration_ms AS durationMs', 'transcript_text AS transcriptText', 'created_at AS createdAt',
     ])
-    .where('owner_user_id = :userId', scalarFields({ userId }))
+    .where('owner_user_id = :userId AND trashed_at IS NULL', scalarFields({ userId }))
     .orderBy('id', 'DESC')
     .limit(100)
     .getRawMany();
@@ -285,6 +347,7 @@ export async function listUserMediaAssets(userId) {
 }
 
 export async function getMediaAssetByKey(assetKey) {
+  await ensureMediaTables();
   const source = await getDataSource('media');
   const rows = await source.getRepository('media_assets').createQueryBuilder()
     .select([
@@ -292,6 +355,7 @@ export async function getMediaAssetByKey(assetKey) {
       'purpose', 'storage_provider AS storageProvider', 'file_url AS fileUrl',
       'storage_path AS storagePath', 'mime_type AS mimeType', 'byte_size AS byteSize',
       'duration_ms AS durationMs', 'transcript_text AS transcriptText',
+      'trashed_at AS trashedAt', 'purge_started_at AS purgeStartedAt',
     ])
     .where('asset_key = :assetKey', scalarFields({ assetKey }))
     .limit(1)

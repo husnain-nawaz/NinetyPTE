@@ -95,8 +95,17 @@ export function fetchManagedMedia({ signal, ...filters }) {
   return apiRequest(`/api/media/library?${params}`, { signal });
 }
 
-export function deleteManagedMedia(id) {
-  return apiRequest(`/api/media/library/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export function trashManagedMedia(id) {
+  return apiRequest(`/api/media/library/${encodeURIComponent(id)}/trash`, { method: 'POST' });
+}
+
+export function fetchMediaRecycleBin({ page, pageSize, signal }) {
+  return apiRequest(`/api/media/library/recycle-bin?${new URLSearchParams({ page, pageSize })}`, { signal });
+}
+
+export function updateMediaRecycleBin({ id, restore }) {
+  const path = `/api/media/library/recycle-bin/${encodeURIComponent(id)}`;
+  return apiRequest(restore ? `${path}/restore` : path, { method: restore ? 'POST' : 'DELETE' });
 }
 
 export function fetchAdminUsers({ signal, scope, ...filters } = {}) {

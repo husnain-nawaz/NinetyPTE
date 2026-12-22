@@ -7,18 +7,20 @@ import { isGradingMediaKey } from './managedMediaReference.js';
 import { describeMediaStorageFolders, getMediaStorageIndex, invalidateMediaStorageIndex } from './mediaStorageFolders.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
-  deleteOwnedLibraryMedia,
   ensureMediaLibrarySchema,
   ensureMediaTables,
   listLibraryMedia,
   listUserMediaAssets,
+  purgeOwnedLibraryMedia,
   registerMediaAsset,
+  restoreOwnedLibraryMedia,
+  trashOwnedLibraryMedia,
 } from './media.model.js';
 import {
   inspectManagedMediaStorage,
+  removeManagedMediaFiles,
   resolveStoredMediaFile,
   saveMediaFileToSsdStorage,
-  stageManagedMediaRemoval,
 } from './voiceStorage.service.js';
 
 function sendBufferWithRange(req, res, buffer, mimeType, cacheControl) {
@@ -173,47 +175,55 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   return sendSuccess(res, result, 'Loaded media library');
 });
 
-export const deleteMediaLibraryFile = asyncHandler(async (req, res) => {
+export const getMediaRecycleBin = asyncHandler(async (req, res) => {
+  const page = Number(req.query.page || 1);
+  const pageSize = Number(req.query.pageSize || 12);
+  if (!Number.isSafeInteger(page) || page < 1 || ![12, 24, 48].includes(pageSize)) {
+    return sendError(res, 'Invalid Recycle Bin page or page size.', 400);
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  const ownerId = await getDashboardMediaOwnerId(req.user);
+  const result = await listLibraryMedia(ownerId, {
+    page, pageSize, browser: true, recycled: true, includeGradingMedia: req.user.role === 'superadmin',
+  });
+  return sendSuccess(res, result, 'Loaded the File Manager Recycle Bin');
+});
+
+const changeMediaLibraryFile = (change, message) => asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1 || id > 0xffffffff) {
     return sendError(res, 'Invalid media file ID.', 400);
   }
 
   const ownerId = await getDashboardMediaOwnerId(req.user);
-  const staged = [];
-  let result;
-  try {
-    result = await deleteOwnedLibraryMedia(ownerId, id, async (asset) => {
-      if (isGradingMediaKey(asset.assetKey) && req.user.role !== 'superadmin') {
-        throw Object.assign(new Error('Super Admin access is required to delete grading media.'), { statusCode: 403 });
-      }
-      const usage = await listQuestionAttachments([asset]);
-      const questionAttachments = usage.get(id) || [];
-      if (!questionAttachments.length) await stageManagedMediaRemoval(asset, staged);
-      return questionAttachments;
-    });
-  } catch (error) {
-    for (const { original, backup } of staged) {
-      await fs.promises.rename(backup, original).catch((failure) => {
-        console.error(`Could not restore media file ${id}:`, failure.message);
-      });
-    }
-    throw error;
-  }
-
+  const result = await change(ownerId, id, req.user.role === 'superadmin');
   if (!result) return sendError(res, 'File Manager could not find this media file.', 404);
   if (result.questionAttachments) {
     return sendError(res, 'Detach the file from its questions before deleting it.', 409, result);
   }
 
   invalidateMediaStorageIndex(ownerId);
-  for (const { backup } of staged) {
-    await fs.promises.unlink(backup).catch((error) => {
-      if (error.code !== 'ENOENT') console.error(`Could not purge deleted media file ${id}:`, error.message);
-    });
-  }
-  return sendSuccess(res, result, 'Deleted media file');
+  return sendSuccess(res, result, message);
 });
+
+async function findMediaAttachments(asset) {
+  const usage = await listQuestionAttachments([asset]);
+  return usage.get(Number(asset.id)) || [];
+}
+
+export const trashMediaLibraryFile = changeMediaLibraryFile(
+  (ownerId, id, includeGradingMedia) => trashOwnedLibraryMedia(ownerId, id, includeGradingMedia, findMediaAttachments),
+  'Moved media file to the Recycle Bin',
+);
+
+export const restoreMediaLibraryFile = changeMediaLibraryFile(restoreOwnedLibraryMedia, 'Restored media file');
+
+export const purgeMediaLibraryFile = changeMediaLibraryFile(
+  (ownerId, id, includeGradingMedia) => purgeOwnedLibraryMedia(ownerId, id, includeGradingMedia, {
+    findAttachments: findMediaAttachments, removeFile: removeManagedMediaFiles,
+  }),
+  'Permanently deleted media file',
+);
 
 export const createMediaMetadata = asyncHandler(async (req, res) => {
   const { fileUrl, mimeType, transcriptText } = req.body || {};
@@ -281,7 +291,7 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
     const registeredMime = found.meta?.mimeType || '';
     const isVideo = found.meta?.purpose === 'video' && ['video/mp4', 'video/webm'].includes(registeredMime);
     const mimeType = isVideo || /^(?:audio|image)\/[a-z0-9.+-]+$/i.test(registeredMime) ? registeredMime : defaultMime;
-    const cacheControl = isVoiceRoute || gradingOnly ? 'private, no-store' : 'public, max-age=86400';
+    const cacheControl = isVoiceRoute || gradingOnly || found.meta?.trashedAt ? 'private, no-store' : 'public, max-age=86400';
     if (mimeType === 'image/svg+xml') {
       res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
     }

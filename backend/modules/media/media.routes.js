@@ -4,17 +4,21 @@ import { isGradingMediaKey } from './managedMediaReference.js';
 import { downloadMediaLibraryArchive } from './mediaArchive.js';
 import {
   createMediaMetadata,
-  deleteMediaLibraryFile,
   getMediaLibrary,
+  getMediaRecycleBin,
   getUserMediaList,
+  purgeMediaLibraryFile,
+  restoreMediaLibraryFile,
   streamMediaBlob,
   streamVoiceStorageFile,
+  trashMediaLibraryFile,
   uploadMediaBlob,
 } from './media.controller.js';
 
 const mediaRouter = Router();
 
 const requireLibraryAccess = requireDashboardPermission('file-manager', 'questions', 'pages', 'blog', 'puck-editor', 'promotions');
+const requireFileDeletion = requireDashboardPermission('file-manager.delete');
 
 function protectGradingMedia(req, res, next) {
   if (!isGradingMediaKey(req.params.assetKey)) return next();
@@ -24,7 +28,11 @@ function protectGradingMedia(req, res, next) {
 
 mediaRouter.get('/library', requireLibraryAccess, getMediaLibrary);
 mediaRouter.get('/library/download', requireDashboardPermission('file-manager'), downloadMediaLibraryArchive);
-mediaRouter.delete('/library/:id', requireDashboardPermission('file-manager.delete'), deleteMediaLibraryFile);
+mediaRouter.get('/library/recycle-bin', requireFileDeletion, getMediaRecycleBin);
+mediaRouter.post('/library/:id/trash', requireFileDeletion, trashMediaLibraryFile);
+mediaRouter.delete('/library/:id', requireFileDeletion, trashMediaLibraryFile);
+mediaRouter.post('/library/recycle-bin/:id/restore', requireFileDeletion, restoreMediaLibraryFile);
+mediaRouter.delete('/library/recycle-bin/:id', requireFileDeletion, purgeMediaLibraryFile);
 mediaRouter.get('/', requireStudentPortal, getUserMediaList);
 mediaRouter.get('/file/:assetKey', protectGradingMedia, streamMediaBlob);
 mediaRouter.get('/voice/:assetKey', requireStudentPortal, streamVoiceStorageFile);

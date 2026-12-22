@@ -7,7 +7,7 @@ const addedColumns = {
     'student_restricted', 'student_restricted_until', 'moderation_version', 'session_version',
     'profile_address', 'profile_photo_key', 'profile_photo'],
   questions: ['audio_url', 'image_url', 'image_type', 'video_url', 'prompt_document_json', 'published_tracks', 'core_inherited', 'core_link_draft'],
-  media_assets: ['storage_path', 'original_name'],
+  media_assets: ['storage_path', 'original_name', 'trashed_at', 'purge_started_at'],
   ai_evaluations: ['recording_url'],
 };
 
