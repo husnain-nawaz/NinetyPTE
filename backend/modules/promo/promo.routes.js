@@ -1,15 +1,37 @@
 import { Router } from 'express';
 import { readRecordPage } from '../../database/recordPages.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
   ensurePromoTables,
   getOrCreateReferralProfile,
+  saveAdminCoupon,
   submitInstituteLead,
   validatePromoCoupon,
 } from './promo.model.js';
 
 const promoRouter = Router();
+
+const saveCoupon = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const creating = req.method === 'POST';
+  const id = creating ? null : readCommerceRecordId(req.params.id);
+  if (!creating && !id) return sendError(res, 'Invalid discount code ID.');
+  const coupon = await saveAdminCoupon(req.body, id);
+  writeAdminAuditLog({
+    adminUserId: req.user.id,
+    action: creating ? 'create_discount_code' : 'update_discount_code',
+    targetType: 'promo_coupons',
+    targetKey: String(coupon.id),
+    ipAddress: req.ip,
+  }).catch(() => {});
+  return sendSuccess(res, coupon, 'Discount code saved.', creating ? 201 : 200);
+});
+
+promoRouter.post('/admin/coupons', requireSuperAdmin, saveCoupon);
+promoRouter.patch('/admin/coupons/:id', requireSuperAdmin, saveCoupon);
 
 promoRouter.get(
   '/admin/coupons',

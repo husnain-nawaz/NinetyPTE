@@ -42,6 +42,22 @@ export function fetchDiscountCodes({ page, pageSize, signal }) {
   return apiRequest(`/api/promo/admin/coupons?${params}`, { signal });
 }
 
+export function saveExamVoucherOrder(fields, id) {
+  const path = '/api/billing/admin/voucher-orders';
+  return apiRequest(id ? `${path}/${id}` : path, {
+    method: id ? 'PATCH' : 'POST',
+    body: JSON.stringify(fields),
+  });
+}
+
+export function saveDiscountCode(fields, id) {
+  const path = '/api/promo/admin/coupons';
+  return apiRequest(id ? `${path}/${id}` : path, {
+    method: id ? 'PATCH' : 'POST',
+    body: JSON.stringify(fields),
+  });
+}
+
 export function fetchTrackQuestions({
   track = 'academic', skill, taskSlug, questionCode, search, difficulty, status, prediction,
   duplicatesOnly, linkStatus, dateOrder, dateFrom, dateThrough, beforeId, limit = 200, page, pageSize, signal,
