@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { env } from '../../config/env.js';
 import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
@@ -33,6 +32,7 @@ import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import {
   countTodayUserAiEvaluations,
   ensureAiEvaluationTables,
+  findPracticeSpeakingAttempt,
   getPrivateAiConfig,
   saveAiEvaluation,
   savePrivateAiConfig,
@@ -67,7 +67,7 @@ const SAMPLE_RESPONSE_GUIDANCE = new Map([
   ['summarize-group-discussion', 'Give a concise paraphrase of the topic, the speakers’ main contributions, how their views relate, and any stated outcome.'],
   ['respond-to-a-situation', 'Speak directly to the person in the scenario. Address the requirements using the appropriate level of formality.'],
 ]);
-const sampleResponses = new Map();
+const pendingSampleResponses = new Map();
 
 async function resolveSampleImagePart(imageUrl) {
   const assetKey = /^\/api\/media\/file\/([a-z0-9_-]{6,96})\/?$/i.exec(imageUrl)?.[1];
@@ -87,15 +87,32 @@ async function resolveSampleImagePart(imageUrl) {
   return image?.length ? { inlineData: { mimeType, data: image.toString('base64') } } : null;
 }
 
-export async function getPracticeSpeakingSample({ track, taskSlug, questionId }) {
+export async function getPracticeSpeakingSample(userId, { track, taskSlug, questionId, evaluationId }) {
   const guidance = SAMPLE_RESPONSE_GUIDANCE.get(taskSlug);
   if (!guidance || !['academic', 'core'].includes(track) || typeof questionId !== 'string' || !questionId) {
     throw Object.assign(new Error('Select a supported practice question to get a sample response.'), { statusCode: 400 });
+  }
+  if (!['number', 'string'].includes(typeof evaluationId) || !/^\d+$/.test(String(evaluationId)) ||
+      Number(evaluationId) < 1 || Number(evaluationId) > 0xffffffff) {
+    throw Object.assign(new Error('Submit an answer before requesting an AI sample.'), { statusCode: 400 });
   }
 
   const question = await findActivePracticeQuestion({ track, skill: 'speaking', taskSlug, questionId });
   if (!question) {
     throw Object.assign(new Error('This practice question is no longer available.'), { statusCode: 404 });
+  }
+  const attemptId = Number(evaluationId);
+  await ensureAiEvaluationTables();
+  const attempt = await findPracticeSpeakingAttempt(userId, {
+    evaluationId: attemptId, track, taskSlug, questionCode: question.questionCode,
+  });
+  if (!attempt) {
+    throw Object.assign(new Error('This submitted answer is unavailable for this question.'), { statusCode: 404 });
+  }
+  const detectedTranscript = attempt.breakdown?.detectedTranscript;
+  const studentResponse = typeof detectedTranscript === 'string' ? detectedTranscript.trim().slice(0, 12000) : '';
+  if (!studentResponse) {
+    throw Object.assign(new Error('No speech was detected in this answer. Record and submit a new response to generate a sample.'), { statusCode: 422 });
   }
 
   const promptText = question.promptText?.trim().slice(0, 12000) || '';
@@ -106,8 +123,8 @@ export async function getPracticeSpeakingSample({ track, taskSlug, questionId })
     throw Object.assign(new Error('A passage or script is needed to generate a sample response for this question.'), { statusCode: 422 });
   }
   const transcriptText = savedTranscript === promptText ? '' : savedTranscript;
-  const key = createHash('sha256').update(JSON.stringify([taskSlug, promptText, transcriptText, imageUrl])).digest('hex');
-  if (sampleResponses.has(key)) return sampleResponses.get(key);
+  const key = JSON.stringify([userId, attemptId, promptText, transcriptText, imageUrl]);
+  if (pendingSampleResponses.has(key)) return pendingSampleResponses.get(key);
 
   const request = (async () => {
     const imagePart = isDescribeImage ? await resolveSampleImagePart(imageUrl) : undefined;
@@ -117,21 +134,21 @@ export async function getPracticeSpeakingSample({ track, taskSlug, questionId })
     const config = await getPrivateAiConfig();
     return generateSpeakingSampleWithGemini({
       guidance,
+      track,
       promptText,
       transcriptText,
+      studentResponse,
       imagePart,
       apiKey: config?.geminiApiKey?.trim() || undefined,
     });
   })().catch((error) => {
-    if (sampleResponses.get(key) === request) sampleResponses.delete(key);
     if (error.statusCode === 422) throw error;
     throw Object.assign(new Error('Could not generate a sample response.'), {
       statusCode: 503,
       userMessage: 'The AI sample response is temporarily unavailable. Please try again.',
     });
-  });
-  sampleResponses.set(key, request);
-  if (sampleResponses.size > 256) sampleResponses.delete(sampleResponses.keys().next().value);
+  }).finally(() => pendingSampleResponses.delete(key));
+  pendingSampleResponses.set(key, request);
   return request;
 }
 

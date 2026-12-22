@@ -388,7 +388,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
   const hiwTokens = isHighlightIncorrect ? tokenizeHiwPassage(form.promptText) : [];
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
-  const hasTrackSamples = supportsTrackSampleAnswers(skill, taskSlug);
+  const hasAiSample = Boolean(taskMeta.supportsAiSample);
+  const hasTrackSamples = !hasAiSample && supportsTrackSampleAnswers(skill, taskSlug);
   const audioScript = isSituation
     ? form.promptText
     : form.transcriptText ||
@@ -622,6 +623,10 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         ? { ...voiceMeta, ...(sentence && { referenceSentence: sentence }) }
         : null;
     }
+    if (hasAiSample) {
+      const modelAnswer = { ...form.sampleAnswerMetadata, ...voiceMeta };
+      return Object.keys(modelAnswer).length ? modelAnswer : null;
+    }
     if (hasTrackSamples) {
       const coreSampleAnswer = form.coreSampleAnswer.trim();
       const sampleAnswer = showAcademicSample ? form.academicSampleAnswer.trim() : coreSampleAnswer;
@@ -833,7 +838,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     setStatusMessage('');
     setPassageEditorRevision((revision) => revision + 1);
     const ma = item.modelAnswer || {};
-    const { sampleAnswer, coreSampleAnswer, voiceAgent, ...sampleAnswerMetadata } = ma;
+    const { voiceAgent, ...storedModelAnswer } = ma;
+    const { sampleAnswer, coreSampleAnswer, ...sampleAnswerMetadata } = storedModelAnswer;
     const itemTrack = item.track || track;
     const sharedSample = item.inheritedByCore || item.tracks?.length === 2;
     const legacyAcademicSample = itemTrack === 'academic' || sharedSample ? sampleAnswer : '';
@@ -907,7 +913,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       sampleAnswer: sampleAnswer || '',
       academicSampleAnswer: hasTrackSamples ? legacyAcademicSample || '' : '',
       coreSampleAnswer: hasTrackSamples ? (coreSampleAnswer === undefined ? legacyCoreSample : coreSampleAnswer) || '' : '',
-      sampleAnswerMetadata: hasTrackSamples ? sampleAnswerMetadata : {},
+      sampleAnswerMetadata: hasAiSample ? storedModelAnswer : hasTrackSamples ? sampleAnswerMetadata : {},
       sampleResponses: getEssaySamples(ma.sampleResponses),
     });
   };
@@ -1302,7 +1308,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
               </Suspense>
             </div>
           )}
-          {!hasChoiceStem && !isStemlessChoice && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && (taskMeta.supportsAudio || !hasTrackSamples) && <div>
+          {!hasChoiceStem && !isStemlessChoice && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && (taskMeta.supportsAudio || !(hasAiSample || hasTrackSamples)) && <div>
             <label className={labelClass}>
               {isShortAnswer
                 ? 'Spoken Question / Audio Script (used by AI Voice Agent & Question line under Answer)'

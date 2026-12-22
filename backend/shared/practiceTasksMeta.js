@@ -10,11 +10,11 @@ export const PRACTICE_SKILL_GROUPS = [
     tasks: [
       { slug: 'read-aloud', code: 'RA', title: 'Read Aloud', editorMode: 'prompt-only' },
       { slug: 'repeat-sentence', code: 'RS', title: 'Repeat Sentence', supportsAudio: true, editorMode: 'audio' },
-      { slug: 'describe-image', code: 'DI', title: 'Describe Image', supportsImage: true, editorMode: 'image' },
-      { slug: 'retell-lecture', code: 'RL', title: 'Retell Lecture', supportsAudio: true, editorMode: 'audio' },
+      { slug: 'describe-image', code: 'DI', title: 'Describe Image', supportsImage: true, supportsAiSample: true, editorMode: 'image' },
+      { slug: 'retell-lecture', code: 'RL', title: 'Retell Lecture', supportsAudio: true, supportsAiSample: true, editorMode: 'audio' },
       { slug: 'answer-short-question', code: 'ASQ', title: 'Answer Short Question', supportsAudio: true, editorMode: 'short-answer' },
-      { slug: 'summarize-group-discussion', code: 'SGD', title: 'Summarize Group Discussion', supportsAudio: true, editorMode: 'audio' },
-      { slug: 'respond-to-a-situation', code: 'RTS', title: 'Respond to a Situation', supportsAudio: true, editorMode: 'audio' },
+      { slug: 'summarize-group-discussion', code: 'SGD', title: 'Summarize Group Discussion', supportsAudio: true, supportsAiSample: true, editorMode: 'audio' },
+      { slug: 'respond-to-a-situation', code: 'RTS', title: 'Respond to a Situation', supportsAudio: true, supportsAiSample: true, editorMode: 'audio' },
     ],
   },
   {

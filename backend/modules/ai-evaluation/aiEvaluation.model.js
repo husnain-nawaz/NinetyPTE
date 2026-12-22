@@ -98,6 +98,18 @@ export async function listUserAiEvaluations(userId, { track, skill, taskSlug } =
   return rows.map((row) => ({ ...row, breakdown: parseJsonColumn(row.breakdown, null) }));
 }
 
+export async function findPracticeSpeakingAttempt(userId, { evaluationId, track, taskSlug, questionCode }) {
+  const source = await getDataSource('aiEval');
+  const row = await source.createQueryBuilder()
+    .select('e.breakdown_json', 'breakdown')
+    .from('ai_evaluations', 'e')
+    .where('e.id = :evaluationId AND e.user_id = :userId', scalarFields({ evaluationId, userId }))
+    .andWhere("e.source_type = 'practice' AND e.skill = 'speaking'")
+    .andWhere('e.track = :track AND e.task_slug = :taskSlug AND e.source_ref_id = :questionCode', { track, taskSlug, questionCode })
+    .getRawOne();
+  return row ? { breakdown: parseJsonColumn(row.breakdown, null) } : null;
+}
+
 export async function setCommunityScoreShared(user, evaluationId, shared) {
   const source = await getDataSource('aiEval');
   const attempt = await source.getRepository('ai_evaluations').createQueryBuilder()

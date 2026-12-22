@@ -53,11 +53,15 @@ export function submitAttemptForScoring(payload) {
   });
 }
 
-export async function fetchSpeakingSampleResponse({ track, taskSlug, questionId }) {
+export async function fetchSpeakingSampleResponse({ track, taskSlug, questionId, evaluationId, signal }) {
   const result = await authFetchJson('/api/ai-eval/sample-response', {
     method: 'POST',
-    body: JSON.stringify({ track, taskSlug, questionId }),
+    body: JSON.stringify({ track, taskSlug, questionId, evaluationId }),
+    signal,
   });
+  if (typeof result?.sampleResponse !== 'string' || !result.sampleResponse.trim()) {
+    throw new Error('The AI sample response is temporarily unavailable. Please try again.');
+  }
   return result.sampleResponse;
 }
 
@@ -123,6 +127,8 @@ export function mapStoredEvaluations(rawRows = []) {
       sortTime: dt.getTime(),
       author: ev.author,
       evaluationId: ev.id,
+      track: ev.track,
+      taskSlug: ev.taskSlug,
       communityShared: Boolean(ev.communityShared),
       score: overall,
       content: ev.contentScore != null ? Math.round(Number(ev.contentScore)) : overall,

@@ -9,6 +9,7 @@ import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { formatQuestionReference, getQuestionReference } from '../../backend/shared/questionReference.js';
+import { findPracticeTaskMeta } from '../../backend/shared/practiceTasksMeta.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
 import { supportsTrackSampleAnswers } from '../../backend/modules/question-bank/questionTracks.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
@@ -40,7 +41,6 @@ import { getPracticeQuestionText } from './practiceQuestionText';
 import { evaluateQuestionReadiness, resolvePracticeTask } from './practiceTaskCatalog';
 import {
   fetchTaskEvaluationsGrouped,
-  fetchSpeakingSampleResponse,
   mapStoredEvaluations,
   submitAttemptForScoring,
 } from './services/aiScoringApi';
@@ -57,7 +57,6 @@ import { fetchDynamicTaskQuestions, openPracticeQuestionUpdates } from './servic
 const DEFAULT_PREP_SECONDS = 34;
 const DEFAULT_AUDIO_PROMPT_PREP_SECONDS = 3;
 const DEFAULT_RECORD_SECONDS = 35;
-const SPEAKING_SAMPLE_TASKS = new Set(['describe-image', 'retell-lecture', 'summarize-group-discussion', 'respond-to-a-situation']);
 
 function shuffleParagraphs(paragraphs) {
   const correctIds = getCorrectParagraphIds(paragraphs);
@@ -108,7 +107,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [drawerOpen, setDrawerOpen] = useState(!requestedQuestionId);
   const [hasEnteredQuestion, setHasEnteredQuestion] = useState(Boolean(requestedQuestionId));
 
-  const taskKey = `${isCoreMode ? 'core' : 'academic'}:${taskMeta.skill}:${taskMeta.slug}`;
+  const practiceTrack = isCoreMode ? 'core' : 'academic';
+  const taskKey = `${practiceTrack}:${taskMeta.skill}:${taskMeta.slug}`;
   const isInitialHydrating = hydratedTaskKey !== taskKey;
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const isDescribeImage = taskMeta.slug === 'describe-image';
@@ -126,7 +126,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const hasPassageStatus = taskMeta.skill !== 'speaking';
   const isSituation = taskMeta.slug === 'respond-to-a-situation';
   const isShortAnswer = taskMeta.slug === 'answer-short-question';
-  const hasSpeakingSample = taskMeta.skill === 'speaking' && SPEAKING_SAMPLE_TASKS.has(taskMeta.slug);
+  const hasSpeakingSample = findPracticeTaskMeta(taskMeta.skill, taskMeta.slug).supportsAiSample === true;
 
   const recordDurationSeconds = RECORD_SECONDS_BY_TASK[taskMeta.slug] || DEFAULT_RECORD_SECONDS;
   const initialPrepSeconds = isSituation ? 10 : taskMeta.hasAudioPrompt
@@ -194,17 +194,23 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     questions.find((q) => q.id === selectedQuestion?.id) || questions[0] || null;
   const hasTrackSamples = supportsTrackSampleAnswers(taskMeta.skill, taskMeta.slug);
   const modelSample = activeQuestion?.modelAnswer?.sampleAnswer;
-  const savedSample = hasTrackSamples && typeof modelSample === 'string' ? modelSample.trim() : '';
+  const savedSample = !hasSpeakingSample && hasTrackSamples && typeof modelSample === 'string' ? modelSample.trim() : '';
   const attemptKey = `${taskKey}:${activeQuestion?.id}:${attemptNumber}`;
   const startAttemptTimer = useCallback(() => {
     if (startedAtRef.current?.attemptKey !== attemptKey) {
       startedAtRef.current = { attemptKey, time: performance.now() };
     }
   }, [attemptKey]);
+  const currentMyScores = activeQuestion ? myScoresByQuestion[activeQuestion.id] || [] : [];
+  const latestAttempt = hasSpeakingSample
+    ? currentMyScores.find((attempt) => attempt.track === practiceTrack && attempt.taskSlug === taskMeta.slug)
+    : null;
+  const latestTranscript = latestAttempt?.detectedTranscript;
   const speakingSampleKey = hasSpeakingSample && activeQuestion
     ? JSON.stringify([
       taskKey,
       activeQuestion.id,
+      latestAttempt?.evaluationId,
       activeQuestion.contentSnippet,
       activeQuestion.transcriptText,
       isDescribeImage ? activeQuestion.imageUrl : undefined,
@@ -216,8 +222,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const currentIndex = activeQuestion
     ? Math.max(0, questions.findIndex((q) => q.id === activeQuestion.id))
     : -1;
-
-  const currentMyScores = activeQuestion ? myScoresByQuestion[activeQuestion.id] || [] : [];
 
   const questionReadiness = useMemo(
     () => evaluateQuestionReadiness(taskMeta, activeQuestion),
@@ -611,7 +615,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       const scored = await submitAttemptForScoring({
         sourceType: 'practice',
         questionId: activeQuestion.id,
-        track: isCoreMode ? 'core' : 'academic',
+        track: practiceTrack,
         skill: taskMeta.skill,
         taskSlug: taskMeta.slug,
         taskTitle: taskMeta.title,
@@ -644,6 +648,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
       const newAttempt = {
         evaluationId: scored.evaluationId,
+        track: scored.track,
+        taskSlug: scored.taskSlug,
         id: scored.evaluationId ? `eval-${scored.evaluationId}` : `score-${Date.now()}`,
         timestamp: timeStr,
         score: scored.overallScore,
@@ -922,11 +928,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           onRedo={() => resetInputsForNewQuestion(null)}
           onOpenTranslate={isDescribeImage ? undefined : () => setTranslateOpen(true)}
           onToggleAnswer={() => setShowAnswer((prev) => !prev)}
-          onLoadSampleResponse={hasSpeakingSample && !savedSample ? () => fetchSpeakingSampleResponse({
-            track: isCoreMode ? 'core' : 'academic',
+          aiSample={hasSpeakingSample ? {
+            track: practiceTrack,
             taskSlug: taskMeta.slug,
             questionId: activeQuestion.id,
-          }) : undefined}
+            questionTitle: activeQuestion.title,
+            evaluationId: latestAttempt?.evaluationId,
+            studentResponse: typeof latestTranscript === 'string' ? latestTranscript.trim() : '',
+          } : undefined}
           onShuffle={handleShuffleQuestion}
           onPrev={() =>
             currentIndex > 0 && resetInputsForNewQuestion(questions[currentIndex - 1])

@@ -8,6 +8,7 @@ import {
   Shuffle,
   Sparkles,
 } from 'lucide-react';
+import AiSampleResponseModal from './AiSampleResponseModal';
 import QuestionScriptPanel, { QuestionScriptButton } from '../shared/QuestionScriptPanel';
 
 const DIFFICULTY_OPTIONS = [
@@ -40,7 +41,7 @@ export default function QuestionFooterControls({
   onRedo,
   onOpenTranslate,
   onToggleAnswer,
-  onLoadSampleResponse,
+  aiSample,
   savedSamples,
   onOpenPracticeHistory,
   onShuffle,
@@ -54,9 +55,7 @@ export default function QuestionFooterControls({
   const [jumpMenuOpen, setJumpMenuOpen] = useState(false);
   const [headsetHelpOpen, setHeadsetHelpOpen] = useState(false);
   const [openPanel, setOpenPanel] = useState(null);
-  const [sampleResponse, setSampleResponse] = useState('');
-  const [sampleLoading, setSampleLoading] = useState(false);
-  const [sampleError, setSampleError] = useState('');
+  const [aiSampleOpen, setAiSampleOpen] = useState(false);
   const [sampleIndex, setSampleIndex] = useState(0);
   const activeSampleIndex = Math.min(sampleIndex, Math.max(0, (savedSamples?.length || 0) - 1));
   const scriptOpen = openPanel === 'script';
@@ -69,23 +68,6 @@ export default function QuestionFooterControls({
   const answerButtonClasses = showAnswer
     ? 'border-green-700 bg-green-700 text-white hover:bg-green-800'
     : 'border-green-400 bg-white text-green-700 hover:bg-green-50';
-
-  const loadSample = async () => {
-    setSampleLoading(true);
-    setSampleError('');
-    try {
-      setSampleResponse(await onLoadSampleResponse());
-    } catch (error) {
-      setSampleError(error.message);
-    } finally {
-      setSampleLoading(false);
-    }
-  };
-
-  const toggleSample = () => {
-    setOpenPanel(sampleOpen ? null : 'sample');
-    if (!sampleOpen && onLoadSampleResponse && !sampleResponse && !sampleLoading && !sampleError) void loadSample();
-  };
 
   return (
     <div className="space-y-4 pt-1">
@@ -185,23 +167,31 @@ export default function QuestionFooterControls({
               Translate
             </button>
           )}
-          {(onLoadSampleResponse || savedSamples) && (
+          {savedSamples && (
             <button
               type="button"
-              onClick={toggleSample}
+              onClick={() => setOpenPanel(sampleOpen ? null : 'sample')}
               aria-expanded={sampleOpen}
               aria-controls={sampleOpen ? 'practice-sample-response' : undefined}
-              className={`${ACTION_BUTTON_CLASS} ${savedSamples
-                ? 'border-teal-400 bg-white text-teal-700 hover:bg-teal-50'
-                : 'border-transparent bg-[#237b7d] text-white hover:bg-[#1a6668] aria-expanded:bg-teal-800'}`}
+              className={`${ACTION_BUTTON_CLASS} border-teal-400 bg-white text-teal-700 hover:bg-teal-50`}
             >
               <Sparkles aria-hidden="true" className="size-4" />
-              {savedSamples ? 'Sample Response' : 'AI Sample Response'}
-              {savedSamples && (
-                <span aria-hidden="true" className={`inline-flex w-9 items-center rounded-full p-0.5 ${sampleOpen ? 'justify-end bg-teal-500' : 'bg-slate-300'}`}>
-                  <span className="size-4 rounded-full bg-white shadow-sm" />
-                </span>
-              )}
+              Sample Response
+              <span aria-hidden="true" className={`inline-flex w-9 items-center rounded-full p-0.5 ${sampleOpen ? 'justify-end bg-teal-500' : 'bg-slate-300'}`}>
+                <span className="size-4 rounded-full bg-white shadow-sm" />
+              </span>
+            </button>
+          )}
+          {aiSample && (
+            <button
+              type="button"
+              onClick={() => setAiSampleOpen(true)}
+              aria-haspopup="dialog"
+              disabled={isSubmitting}
+              className={`${ACTION_BUTTON_CLASS} border-transparent bg-[#237b7d] text-white enabled:hover:bg-[#1a6668]`}
+            >
+              <Sparkles aria-hidden="true" className="size-4" />
+              AI Sample Response
             </button>
           )}
         </div>
@@ -340,34 +330,7 @@ export default function QuestionFooterControls({
         </section>
       )}
 
-      {sampleOpen && onLoadSampleResponse && (
-        <section
-          id="practice-sample-response"
-          aria-labelledby="practice-sample-response-title"
-          className="rounded-2xl border border-[#45d0d2] bg-white text-slate-900"
-        >
-          <h2 id="practice-sample-response-title" className="border-b border-neutral-200 px-4 py-2 text-center font-semibold">
-            AI Sample Response
-          </h2>
-          <div className="space-y-2 px-4 py-4 sm:px-6" aria-live="polite">
-            {sampleLoading && (
-              <p className="flex items-center gap-2 text-sm text-slate-600">
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                Generating sample response…
-              </p>
-            )}
-            {sampleError && (
-              <>
-                <p className="text-sm text-slate-700">{sampleError}</p>
-                <button type="button" onClick={loadSample} className="cursor-pointer text-sm font-semibold text-teal-700 hover:underline">
-                  Try again
-                </button>
-              </>
-            )}
-            {sampleResponse && <p className="whitespace-pre-wrap break-words leading-relaxed">{sampleResponse}</p>}
-          </div>
-        </section>
-      )}
+      {aiSampleOpen && aiSample && <AiSampleResponseModal {...aiSample} onClose={() => setAiSampleOpen(false)} />}
 
       {/* Row 3: Scoring Info & Headset Tip */}
       {showScoringTips && <div className="relative space-y-1.5 pt-1 text-sm text-slate-500">
