@@ -21,6 +21,13 @@ import { fetchPracticeContent, fetchPracticePage, fetchPracticeReferences, loadP
 const PAGE_SIZE = 10;
 const drawerHandleClass = 'h-14 w-11 place-items-center rounded-l-full border-r-4 border-cyan-400 bg-sky-800 text-white shadow-md transition-colors hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:h-16 sm:w-12';
 
+function visiblePageNumbers(page, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+  if (page <= 4) return [1, 2, 3, 4, 5, 'later', total];
+  if (page >= total - 3) return [1, 'earlier', total - 4, total - 3, total - 2, total - 1, total];
+  return [1, 'earlier', page - 1, page, page + 1, 'later', total];
+}
+
 function downloadTaskMaterial(taskMeta, questions, total, content) {
   const lines = [
     `NinetyPTE Question Bank — ${taskMeta.title} (${taskMeta.code})`,
@@ -67,6 +74,7 @@ export default function QuestionBankSidebarDrawer({
   onResetPractice,
 }) {
   const drawerId = useId();
+  const pageInputId = useId();
   const [practiceStatus, setPracticeStatus] = useState('all'); // 'all' | 'practiced' | 'not_practiced'
   const [displayContent, setDisplayContent] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -84,7 +92,7 @@ export default function QuestionBankSidebarDrawer({
   const [questionTypeMenuOpen, setQuestionTypeMenuOpen] = useState(false);
   const [sortMode, setSortMode] = useState('newest'); // 'newest' | 'oldest' | 'appeared'
   const [currentPage, setCurrentPage] = useState(1);
-  const [goToPageInput, setGoToPageInput] = useState('');
+  const [goToPageInput, setGoToPageInput] = useState(null);
   const [settledSearch, setSettledSearch] = useState('');
   const [pageResult, setPageResult] = useState(null);
   const [continueQuestion, setContinueQuestion] = useState(null);
@@ -151,6 +159,9 @@ export default function QuestionBankSidebarDrawer({
   const page = isLoading ? null : pageResult.data;
   const displayTotalPages = pageResult?.totalPages ?? 1;
   const safePage = page?.page ?? Math.min(currentPage, displayTotalPages);
+  const jumpValue = goToPageInput ?? String(safePage);
+  const jumpPage = /^\d+$/.test(jumpValue.trim()) ? Number(jumpValue) : NaN;
+  const canJump = displayTotalPages > 1 && Number.isSafeInteger(jumpPage);
   const pageRows = page?.rows ?? [];
 
   useEffect(() => {
@@ -196,12 +207,9 @@ export default function QuestionBankSidebarDrawer({
 
   const sortLabel =
     sortMode === 'newest' ? 'New to old' : sortMode === 'oldest' ? 'Old to new' : 'Most appeared';
-  const handleApplyPageJump = () => {
-    const parsed = Number.parseInt(goToPageInput, 10);
-    if (!Number.isNaN(parsed)) {
-      setCurrentPage(Math.min(Math.max(1, parsed), displayTotalPages));
-    }
-    setGoToPageInput('');
+  const goToPage = (pageNumber) => {
+    setCurrentPage(pageNumber);
+    setGoToPageInput(null);
   };
 
   return (
@@ -287,7 +295,7 @@ export default function QuestionBankSidebarDrawer({
                   checked={practiceStatus === opt.id}
                   onChange={() => {
                     setPracticeStatus(opt.id);
-                    setCurrentPage(1);
+                    goToPage(1);
                   }}
                   className="rounded border-slate-300 text-[#00b4c6] focus:ring-[#00b4c6]"
                 />
@@ -327,7 +335,7 @@ export default function QuestionBankSidebarDrawer({
                 onChange={(e) => {
                   setSearchInput(e.target.value);
                   if (!e.target.value.trim().replace(/^#/, '')) setSettledSearch('');
-                  setCurrentPage(1);
+                  goToPage(1);
                 }}
                 placeholder="Content / Title / Number"
                 aria-label="Search practice questions"
@@ -422,7 +430,7 @@ export default function QuestionBankSidebarDrawer({
                 setCategoryFilter('all');
                 setQuestionTypeFilter('all');
                 setSearchInput('');
-                setCurrentPage(1);
+                goToPage(1);
               }}
               className={`font-semibold pb-0.5 cursor-pointer ${
                 !hasActiveFilter ? 'text-[#00b4c6]' : 'text-slate-600 hover:text-[#00b4c6]'
@@ -435,7 +443,7 @@ export default function QuestionBankSidebarDrawer({
               type="button"
               onClick={() => {
                 setPredictionOnly((prev) => !prev);
-                setCurrentPage(1);
+                goToPage(1);
               }}
               className={`font-semibold pb-0.5 cursor-pointer ${
                 predictionOnly ? 'text-[#00b4c6]' : 'text-slate-700 hover:text-[#00b4c6]'
@@ -474,7 +482,7 @@ export default function QuestionBankSidebarDrawer({
                       onClick={() => {
                         setBookmarkFilter(opt.id);
                         setBookmarkMenuOpen(false);
-                        setCurrentPage(1);
+                        goToPage(1);
                       }}
                       className={`block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-50 cursor-pointer ${
                         bookmarkFilter === opt.id ? 'text-[#00b4c6] font-bold' : 'text-slate-600'
@@ -513,7 +521,7 @@ export default function QuestionBankSidebarDrawer({
                       onClick={() => {
                         setLevelFilter(lvl);
                         setLevelMenuOpen(false);
-                        setCurrentPage(1);
+                        goToPage(1);
                       }}
                       className={`block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-50 cursor-pointer ${
                         levelFilter === lvl ? 'text-[#00b4c6] font-bold' : 'text-slate-600'
@@ -554,7 +562,7 @@ export default function QuestionBankSidebarDrawer({
                         onClick={() => {
                           setQuestionTypeFilter(qType);
                           setQuestionTypeMenuOpen(false);
-                          setCurrentPage(1);
+                          goToPage(1);
                         }}
                         className={`block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-50 cursor-pointer ${
                           questionTypeFilter === qType ? 'text-[#00b4c6] font-bold' : 'text-slate-600'
@@ -595,7 +603,7 @@ export default function QuestionBankSidebarDrawer({
                         onClick={() => {
                           setCategoryFilter(cat);
                           setCategoryMenuOpen(false);
-                          setCurrentPage(1);
+                          goToPage(1);
                         }}
                         className={`block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-50 cursor-pointer ${
                           categoryFilter === cat ? 'text-[#00b4c6] font-bold' : 'text-slate-600'
@@ -642,7 +650,7 @@ export default function QuestionBankSidebarDrawer({
                         onClick={() => {
                           setPriorityFilter(opt.id);
                           setPriorityMenuOpen(false);
-                          setCurrentPage(1);
+                          goToPage(1);
                         }}
                         className={`block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-50 cursor-pointer ${
                           priorityFilter === opt.id ? 'text-[#00b4c6] font-bold' : 'text-slate-600'
@@ -808,27 +816,30 @@ export default function QuestionBankSidebarDrawer({
 
         {/* Footer Pagination */}
         <div className="px-5 sm:px-6 py-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-1.5">
+          <nav aria-label="Question bank pages" className="flex items-center gap-0.5 sm:gap-1.5">
             <button
               type="button"
               disabled={safePage === 1}
-              onClick={() => setCurrentPage(safePage - 1)}
+              onClick={() => goToPage(safePage - 1)}
               aria-label="Previous page"
               className="p-1.5 rounded text-slate-400 hover:text-[#0c4a7e] disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
 
-            {[1, 2, 3, 4, 5].map((pageNum) => {
-              if (pageNum > displayTotalPages) return null;
+            {visiblePageNumbers(safePage, displayTotalPages).map((pageNum) => {
+              if (typeof pageNum !== 'number') {
+                return <span key={pageNum} aria-hidden="true" className="px-1 text-slate-400">…</span>;
+              }
               const isActive = safePage === pageNum;
               return (
                 <button
                   key={pageNum}
                   type="button"
-                  onClick={() => setCurrentPage(pageNum)}
+                  onClick={() => goToPage(pageNum)}
+                  aria-label={`Page ${pageNum}`}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`w-7 h-7 rounded-md font-bold transition cursor-pointer ${
+                  className={`min-w-6 h-7 rounded-md px-0.5 font-bold transition cursor-pointer sm:min-w-7 sm:px-1 ${
                     isActive
                       ? 'bg-[#00b4c6] text-white shadow-2xs'
                       : 'text-slate-600 hover:bg-slate-100'
@@ -839,49 +850,41 @@ export default function QuestionBankSidebarDrawer({
               );
             })}
 
-            {displayTotalPages > 5 && (
-              <>
-                {displayTotalPages > 6 && <span className="px-1 text-slate-400">......</span>}
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(displayTotalPages)}
-                  aria-current={safePage === displayTotalPages ? 'page' : undefined}
-                  className="px-1.5 h-7 rounded-md font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                >
-                  {displayTotalPages}
-                </button>
-              </>
-            )}
-
             <button
               type="button"
               disabled={safePage >= displayTotalPages}
-              onClick={() => setCurrentPage(safePage + 1)}
+              onClick={() => goToPage(safePage + 1)}
               aria-label="Next page"
               className="p-1.5 rounded text-slate-500 hover:text-[#0c4a7e] disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
-          </div>
+          </nav>
 
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              handleApplyPageJump();
+              if (canJump) goToPage(Math.min(Math.max(1, jumpPage), displayTotalPages));
             }}
             className="flex items-center gap-2 text-xs text-slate-500 font-semibold"
           >
-            <span>GO TO</span>
+            <label htmlFor={pageInputId}>Page</label>
             <input
+              id={pageInputId}
               type="text"
               inputMode="numeric"
-              value={goToPageInput}
+              enterKeyHint="go"
+              value={jumpValue}
               onChange={(e) => setGoToPageInput(e.target.value)}
-              onBlur={handleApplyPageJump}
+              onFocus={(e) => e.currentTarget.select()}
               aria-label="Go to page number"
               className="w-14 rounded-lg border border-slate-200 px-2.5 py-1 text-center text-slate-700 focus:outline-none focus:border-[#00b4c6]"
             />
             <span>/ {displayTotalPages}</span>
+            <button type="submit" aria-label="Go to page" disabled={!canJump}
+              className="rounded-md bg-[#00b4c6] px-2.5 py-1 font-bold text-white enabled:cursor-pointer hover:bg-cyan-700 disabled:opacity-40">
+              Go
+            </button>
           </form>
         </div>
       </div>
