@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
+  CalendarDays,
   CheckCircle2,
   Eye,
   EyeOff,
+  Layers,
   Lock,
   Moon,
   Palette,
@@ -78,6 +80,15 @@ const APPEARANCE_OPTIONS = [
   },
 ];
 
+const THEME_SECTIONS = [
+  { id: 'built-in', label: 'Built-in', Icon: Layers },
+  { id: 'events', label: 'Events', Icon: CalendarDays },
+  { id: 'custom', label: 'Custom', Icon: Wand2 },
+  { id: 'behavior', label: 'Site-wide Behavior', Icon: Moon },
+];
+
+const headerActionClass = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-theme-primary hover:text-theme-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-700 dark:bg-[#1a1f28] dark:text-zinc-200 dark:hover:text-theme-dark-accent';
+
 function createSlugId(name) {
   const base = String(name || 'custom-theme')
     .toLowerCase()
@@ -104,6 +115,8 @@ export default function ThemeManagerPanel({ darkMode }) {
     saveWebsiteTheme,
   } = useTheme();
 
+  const sectionId = useId();
+  const [activeSection, setActiveSection] = useState('built-in');
   const [builderOpen, setBuilderOpen] = useState(false);
   const builderRef = useRef(null);
   const builderHeadingRef = useRef(null);
@@ -131,6 +144,35 @@ export default function ThemeManagerPanel({ darkMode }) {
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'
     : 'rounded-2xl border border-slate-200 bg-white p-5';
+
+  const selectSection = (id) => {
+    if (activeSection === 'events' && id !== activeSection && previewTheme?.isEventPreset) {
+      setPreviewTheme(null);
+    }
+    setActiveSection(id);
+  };
+
+  const navigateSections = (event, index) => {
+    const count = THEME_SECTIONS.length;
+    const nextIndex = {
+      ArrowLeft: (index + count - 1) % count,
+      ArrowRight: (index + 1) % count,
+      Home: 0,
+      End: count - 1,
+    }[event.key];
+    if (typeof nextIndex !== 'number') return;
+    event.preventDefault();
+    event.currentTarget.parentElement.children[nextIndex].focus();
+    selectSection(THEME_SECTIONS[nextIndex].id);
+  };
+
+  const sectionPanel = (id) => ({
+    id: `${sectionId}-${id}-panel`,
+    role: 'tabpanel',
+    'aria-labelledby': `${sectionId}-${id}-tab`,
+    hidden: activeSection !== id,
+    tabIndex: 0,
+  });
 
   const clearAlerts = () => {
     setStatusMessage('');
@@ -397,56 +439,69 @@ export default function ThemeManagerPanel({ darkMode }) {
 
   return (
     <section aria-labelledby="theme-heading" className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
+      <div className="flex items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Palette className="w-5 h-5 text-cyan-500" />
+            <Palette className="size-5 shrink-0 text-theme-primary dark:text-theme-dark-accent" aria-hidden="true" />
             <h1 id="theme-heading" className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
               Website Theme &amp; Dark Mode Studio
             </h1>
           </div>
-          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            Customize light &amp; dark colors across the entire website — Landing Page, Student Portal, Practice Arena, Mock Tests, and Super Admin. Stored permanently in MySQL.
+          <p className={`mt-1 text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            Manage website themes, event presets, and light or dark mode.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             disabled={Boolean(appearanceLocked)}
             onClick={() => setPortalDarkMode((prev) => !prev)}
-            title={appearanceLocked ? 'Mode is currently locked below' : 'Toggle Dark Mode preview'}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
-              darkMode
-                ? 'border-zinc-700 bg-[#1a1f28] text-cyan-300 hover:border-cyan-400'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400 hover:text-cyan-700'
-            }`}
+            aria-label={darkMode ? 'Preview Light' : 'Preview Dark'}
+            title={appearanceLocked ? 'Appearance is locked in Site-wide Behavior' : darkMode ? 'Preview Light' : 'Preview Dark'}
+            className={headerActionClass}
           >
-            {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            <span>{darkMode ? 'Preview Light' : 'Preview Dark'}</span>
+            {darkMode ? <Sun aria-hidden="true" className="size-4" /> : <Moon aria-hidden="true" className="size-4" />}
           </button>
 
           <button
             type="button"
             disabled={themeBusy || (activeTheme.id === DEFAULT_THEME.id && siteThemeConfig.appearanceMode === 'user-light')}
             onClick={handleResetTheme}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-45 ${
-              darkMode
-                ? 'border-zinc-700 text-zinc-300 hover:border-cyan-400'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'
-            }`}
+            aria-label="Reset Default"
+            aria-haspopup="dialog"
+            title="Reset Default"
+            className={headerActionClass}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Default</span>
+            <RotateCcw aria-hidden="true" className="size-4" />
           </button>
         </div>
+      </div>
+
+      <div role="tablist" aria-label="Theme settings" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 sm:grid-cols-4 dark:border-zinc-800 dark:bg-zinc-900">
+        {THEME_SECTIONS.map(({ id, label, Icon }, index) => (
+          <button
+            key={id}
+            id={`${sectionId}-${id}-tab`}
+            type="button"
+            role="tab"
+            aria-selected={activeSection === id}
+            aria-controls={`${sectionId}-${id}-panel`}
+            tabIndex={activeSection === id ? 0 : -1}
+            onClick={() => selectSection(id)}
+            onKeyDown={(event) => navigateSections(event, index)}
+            className="flex min-h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-transparent px-2 py-1.5 text-center text-xs leading-tight font-bold text-slate-600 hover:bg-white/70 focus-visible:outline-2 focus-visible:outline-theme-primary aria-selected:border-slate-200 aria-selected:bg-white aria-selected:text-theme-primary aria-selected:shadow-xs dark:text-zinc-300 dark:hover:bg-zinc-800 dark:aria-selected:border-zinc-700 dark:aria-selected:bg-zinc-800 dark:aria-selected:text-theme-dark-accent"
+          >
+            <Icon className="size-4 shrink-0" aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
 
       {!builderOpen && feedback}
 
       {/* Website Dark Mode Behavior Control */}
-      <div className={cardClass}>
+      <div {...sectionPanel('behavior')} className={cardClass}>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
           <div>
             <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
@@ -494,39 +549,35 @@ export default function ThemeManagerPanel({ darkMode }) {
         </div>
       </div>
 
-      <EventThemeGallery
-        activeId={activeTheme.id}
-        previewId={previewTheme?.id}
-        busy={themeBusy}
-        onPreview={(preset) => {
-          clearAlerts();
-          setPreviewTheme(previewTheme?.id === preset.id ? null : preset);
-        }}
-        onApply={handleApplyTheme}
-        onSchedule={(preset) => setScheduleEditor({ preset })}
-      />
+      <div {...sectionPanel('events')} className="space-y-6">
+        <EventThemeGallery
+          activeId={activeTheme.id}
+          previewId={previewTheme?.id}
+          busy={themeBusy}
+          onPreview={(preset) => {
+            clearAlerts();
+            setPreviewTheme(previewTheme?.id === preset.id ? null : preset);
+          }}
+          onApply={handleApplyTheme}
+          onSchedule={(preset) => setScheduleEditor({ preset })}
+        />
+        <ThemeSchedulesPanel
+          editor={scheduleEditor}
+          onEditorChange={setScheduleEditor}
+          onRequestChange={requestChange}
+          onStatus={setStatusMessage}
+        />
+      </div>
 
       {/* Default + 3 Pre-Built Template Themes */}
-      <div className={cardClass}>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-          <div>
-            <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              Built-in Themes
-            </h2>
-            <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-              Applying a theme updates both light and dark palettes across the website after confirmation.
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            disabled={themeBusy}
-            onClick={handleStartNewCustom}
-            className="inline-flex items-center gap-1.5 self-start px-3 py-1.5 rounded-xl bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover text-xs font-bold cursor-pointer disabled:opacity-50"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create Your Own Theme</span>
-          </button>
+      <div {...sectionPanel('built-in')} className={cardClass}>
+        <div className="mb-4">
+          <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            Built-in Themes
+          </h2>
+          <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            Applying a theme updates both light and dark palettes across the website after confirmation.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -554,15 +605,23 @@ export default function ThemeManagerPanel({ darkMode }) {
         </div>
       </div>
 
-      {/* Saved Custom Themes Library */}
-      {(siteThemeConfig.customThemes || []).length > 0 && (
-        <div className={cardClass}>
-          <h2 className={`text-sm font-black mb-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            Your Saved Custom Themes ({siteThemeConfig.customThemes.length})
+      <div {...sectionPanel('custom')} className={cardClass}>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            Custom Themes ({siteThemeConfig.customThemes.length})
           </h2>
-          <p className={`text-xs mb-4 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            Custom themes stored in your database — apply, edit, or delete anytime.
-          </p>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            disabled={themeBusy}
+            onClick={handleStartNewCustom}
+            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-1.5 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50"
+          >
+            <Plus aria-hidden="true" className="size-3.5" />
+            <span>Create Your Own Theme</span>
+          </button>
+        </div>
+        {siteThemeConfig.customThemes.length ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {siteThemeConfig.customThemes.map((customTheme) => (
               <ThemeTemplateCard
@@ -578,10 +637,12 @@ export default function ThemeManagerPanel({ darkMode }) {
               />
             ))}
           </div>
-        </div>
-      )}
-
-      <ThemeSchedulesPanel editor={scheduleEditor} onEditorChange={setScheduleEditor} onRequestChange={requestChange} onStatus={setStatusMessage} />
+        ) : (
+          <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-600 dark:border-zinc-700 dark:text-zinc-400">
+            No custom themes saved yet.
+          </p>
+        )}
+      </div>
 
       {builderOpen && (
         <dialog
