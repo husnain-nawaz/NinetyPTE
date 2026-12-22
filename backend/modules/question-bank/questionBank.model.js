@@ -1,14 +1,16 @@
 import crypto from 'node:crypto';
+import { Brackets } from 'typeorm';
 import { libraryAssetKey } from '../media/managedMediaReference.js';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID, parseQuestionReference } from '../../shared/questionReference.js';
+import { Questions } from './questionBank.entities.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
 import { supportsBothQuestionTracks, supportsTrackSampleAnswers } from './questionTracks.js';
 import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
-import { bankKey, questionInRecycleBin, sharedQuestionTable, trackQueries } from './questionBankStorage.js';
+import { bankKey, questionInRecycleBin, questionTrackQueries, sharedQuestionTable, trackQueries } from './questionBankStorage.js';
 
 const VALID_TRACKS = new Set(['academic', 'core']);
 const QUESTION_MEDIA_COLUMNS = {
@@ -19,13 +21,35 @@ const QUESTION_MEDIA_COLUMNS = {
 
 let questionSchemaReady;
 
-const questionFields = [
-  'question_code AS questionCode', 'skill', 'task_slug AS taskSlug', 'title',
-  'prompt_text AS promptText', 'prompt_document_json AS promptDocument', 'transcript_text AS transcriptText',
-  'media_asset_id AS mediaAssetId', 'audio_url AS audioUrl', 'image_url AS imageUrl', 'image_type AS imageType', 'video_url AS videoUrl',
-  'model_answer_json AS modelAnswer', 'difficulty', 'is_prediction AS isPrediction',
-  'prediction_month AS predictionMonth', 'is_active AS isActive', 'created_at AS createdAt',
-];
+const questionColumns = {
+  questionCode: 'question_code',
+  skill: 'skill',
+  taskSlug: 'task_slug',
+  title: 'title',
+  promptText: 'prompt_text',
+  promptDocument: 'prompt_document_json',
+  transcriptText: 'transcript_text',
+  mediaAssetId: 'media_asset_id',
+  audioUrl: 'audio_url',
+  imageUrl: 'image_url',
+  imageType: 'image_type',
+  videoUrl: 'video_url',
+  modelAnswer: 'model_answer_json',
+  difficulty: 'difficulty',
+  isPrediction: 'is_prediction',
+  predictionMonth: 'prediction_month',
+  isActive: 'is_active',
+  createdAt: 'created_at',
+};
+const questionFields = Object.keys(questionColumns);
+const practiceIndexFields = ['questionCode', 'title', 'difficulty', 'isPrediction', 'imageType', 'promptText'];
+const scoringQuestionFields = ['questionCode', 'title', 'promptText', 'transcriptText', 'audioUrl', 'imageUrl', 'modelAnswer'];
+
+function selectQuestionFields(manager, fields) {
+  const query = manager.getRepository(Questions).createQueryBuilder('q').select([]);
+  for (const field of fields) query.addSelect(`q.${questionColumns[field]}`, field);
+  return query;
+}
 
 function readModelAnswer(value, track, skill, taskSlug) {
   const answer = parseJsonColumn(value, null);
@@ -160,7 +184,7 @@ export async function listQuestionSearchRows({ track, skill, taskSlug }, { quest
 }
 
 function questionQuery(manager, includeTracks, includeId = true) {
-  const query = manager.createQueryBuilder().select(questionFields).addSelect('q.core_link_draft', 'coreLinkDraft').from('questions', 'q');
+  const query = selectQuestionFields(manager, questionFields).addSelect('q.core_link_draft', 'coreLinkDraft');
   if (includeId) query.addSelect('q.id', 'id');
   if (sharedQuestionTable && includeTracks) query.addSelect('q.published_tracks', 'publishedTracks');
   if (!sharedQuestionTable && includeTracks) query.addSelect('q.core_inherited', 'coreInherited');
@@ -215,7 +239,7 @@ export async function listQuestionsByTrack({
   const queries = await trackQueries(safeTrack, (manager, id) => {
     const query = applyTaskScope(questionQuery(manager, includeTracks, false), { skill, taskSlug });
     if (includeTracks) query.addSelect(createdTimestampSql, 'createdTimestamp');
-    if (!includeInactive || status === 'active') query.andWhere('q.is_active = 1');
+    if (!includeInactive || status === 'active') query.andWhere({ is_active: 1 });
     else if (status === 'inactive' || status === 'draft') {
       query.andWhere(safeTrack === 'core' ? '(q.is_active = 0 OR q.core_link_draft = 1)' : 'q.is_active = 0');
     }
@@ -403,14 +427,17 @@ export async function listQuestionAttachments(assets) {
   return new Map([...attachments].map(([id, questions]) => [id, [...questions.values()]]));
 }
 
+function activePracticeQuery(manager, fields, skill, taskSlug) {
+  return selectQuestionFields(manager, fields).where(scalarFields({ skill, task_slug: taskSlug, is_active: 1 }));
+}
+
 export async function listPracticeQuestionIndex({ track, skill, taskSlug }) {
   await ensureQuestionBankTables();
-  const queries = await trackQueries(track, (manager) => applyTaskScope(manager.createQueryBuilder()
-    .select([
-      'q.question_code AS questionCode', 'q.title AS title', 'q.difficulty AS difficulty',
-      'q.is_prediction AS isPrediction', 'q.image_type AS imageType', 'q.prompt_text AS promptText',
-      "CASE WHEN NULLIF(TRIM(q.video_url), '') IS NOT NULL THEN 'video' WHEN NULLIF(TRIM(q.image_url), '') IS NOT NULL THEN 'image' ELSE 'audio' END AS mediaKind",
-    ]).from('questions', 'q').where('q.is_active = 1'), { skill, taskSlug }));
+  const queries = await trackQueries(track, (manager) => activePracticeQuery(manager, practiceIndexFields, skill, taskSlug)
+    .addSelect(
+      "CASE WHEN NULLIF(TRIM(q.video_url), '') IS NOT NULL THEN 'video' WHEN NULLIF(TRIM(q.image_url), '') IS NOT NULL THEN 'image' ELSE 'audio' END",
+      'mediaKind',
+    ));
   return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
 }
 
@@ -422,19 +449,18 @@ export async function findActivePracticeQuestion({ track, skill, taskSlug, quest
   const id = parsed?.id ?? Number(questionId);
   const numeric = (parsed ? !parsed.taskKeys.length || parsed.taskKeys.includes(`${skill}/${taskSlug}`) : /^\d+$/.test(questionId)) &&
     id > 0 && id <= MAX_QUESTION_REFERENCE_ID;
-  const queries = await trackQueries(track, (manager, idField) => {
-    const query = manager.createQueryBuilder()
-      .select(includeDetails ? questionFields : [
-        'q.question_code AS questionCode', 'q.title AS title', 'q.prompt_text AS promptText', 'q.transcript_text AS transcriptText',
-        'q.audio_url AS audioUrl', 'q.image_url AS imageUrl', 'q.model_answer_json AS modelAnswer',
-      ])
-      .from('questions', 'q')
-      .where('q.is_active = 1')
-      .andWhere('q.skill = :skill AND q.task_slug = :taskSlug', { skill, taskSlug });
-    const match = numeric ? `(q.question_code = :questionId OR ${idField} = :id)` : 'q.question_code = :questionId';
-    return query.andWhere(match, { questionId, id });
-  });
-  const matches = (await Promise.all(queries.map((query) => query.limit(numeric ? 2 : 1).getRawMany()))).flat();
+  const fields = includeDetails ? questionFields : scoringQuestionFields;
+  const sources = await questionTrackQueries(track, (manager) => activePracticeQuery(manager, fields, skill, taskSlug));
+  const codeFilter = scalarFields({ question_code: questionId });
+  const matches = (await Promise.all(sources.map(({ query, inherited }) => {
+    // Resolve the public Core ID before filtering so MySQL can look up the stored primary key.
+    const sourceId = inherited ? id - CORE_INHERITED_ID_OFFSET : id;
+    if (!numeric || sourceId < 0 || sourceId >= CORE_INHERITED_ID_OFFSET) {
+      return query.andWhere(codeFilter).limit(1).getRawMany();
+    }
+    return query.andWhere(new Brackets((where) => where.where(codeFilter).orWhere({ id: sourceId })))
+      .limit(2).getRawMany();
+  }))).flat();
   const match = matches.find((row) => row.questionCode.toLowerCase() === questionId.toLowerCase()) ?? matches[0];
   return match ? { ...match, modelAnswer: readModelAnswer(match.modelAnswer, track, skill, taskSlug) } : null;
 }
