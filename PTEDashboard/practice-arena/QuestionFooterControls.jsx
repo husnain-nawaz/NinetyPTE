@@ -41,7 +41,7 @@ export default function QuestionFooterControls({
   onOpenTranslate,
   onToggleAnswer,
   onLoadSampleResponse,
-  essaySamples,
+  savedSamples,
   onOpenPracticeHistory,
   onShuffle,
   onPrev,
@@ -57,8 +57,8 @@ export default function QuestionFooterControls({
   const [sampleResponse, setSampleResponse] = useState('');
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleError, setSampleError] = useState('');
-  const [essayIndex, setEssayIndex] = useState(0);
-  const activeEssayIndex = Math.min(essayIndex, Math.max(0, (essaySamples?.length || 0) - 1));
+  const [sampleIndex, setSampleIndex] = useState(0);
+  const activeSampleIndex = Math.min(sampleIndex, Math.max(0, (savedSamples?.length || 0) - 1));
   const scriptOpen = openPanel === 'script';
   const sampleOpen = openPanel === 'sample';
 
@@ -143,7 +143,7 @@ export default function QuestionFooterControls({
             type="button"
             onClick={() => {
               setOpenPanel(null);
-              setEssayIndex(0);
+              setSampleIndex(0);
               onRedo();
             }}
             className={`${ACTION_BUTTON_CLASS} border-slate-500 bg-white text-slate-700 hover:bg-slate-50`}
@@ -185,19 +185,19 @@ export default function QuestionFooterControls({
               Translate
             </button>
           )}
-          {(onLoadSampleResponse || essaySamples) && (
+          {(onLoadSampleResponse || savedSamples) && (
             <button
               type="button"
               onClick={toggleSample}
               aria-expanded={sampleOpen}
               aria-controls={sampleOpen ? 'practice-sample-response' : undefined}
-              className={`${ACTION_BUTTON_CLASS} ${essaySamples
+              className={`${ACTION_BUTTON_CLASS} ${savedSamples
                 ? 'border-teal-400 bg-white text-teal-700 hover:bg-teal-50'
                 : 'border-transparent bg-[#237b7d] text-white hover:bg-[#1a6668] aria-expanded:bg-teal-800'}`}
             >
               <Sparkles aria-hidden="true" className="size-4" />
-              {essaySamples ? 'Sample Response' : 'AI Sample Response'}
-              {essaySamples && (
+              {savedSamples ? 'Sample Response' : 'AI Sample Response'}
+              {savedSamples && (
                 <span aria-hidden="true" className={`inline-flex w-9 items-center rounded-full p-0.5 ${sampleOpen ? 'justify-end bg-teal-500' : 'bg-slate-300'}`}>
                   <span className="size-4 rounded-full bg-white shadow-sm" />
                 </span>
@@ -314,7 +314,7 @@ export default function QuestionFooterControls({
         </section>
       )}
 
-      {sampleOpen && essaySamples && (
+      {sampleOpen && savedSamples && (
         <section
           id="practice-sample-response"
           aria-labelledby="practice-sample-response-title"
@@ -322,20 +322,20 @@ export default function QuestionFooterControls({
         >
           <header className="grid items-center gap-2 border-b border-teal-200 bg-teal-50/60 px-4 py-3 sm:grid-cols-[1fr_auto_1fr]">
             <h2 id="practice-sample-response-title" className="text-center text-lg font-semibold sm:col-start-2">Sample Response</h2>
-            {essaySamples.length > 0 && (
+            {savedSamples.length > 1 && (
               <div className="flex items-center justify-center gap-2 sm:justify-self-end">
-                <button type="button" aria-label="Previous sample" disabled={activeEssayIndex === 0}
+                <button type="button" aria-label="Previous sample" disabled={activeSampleIndex === 0}
                   className="rounded-full bg-teal-600 p-2 text-white disabled:bg-slate-400"
-                  onClick={() => setEssayIndex(activeEssayIndex - 1)}><ChevronLeft className="size-4" /></button>
-                <span aria-live="polite" className="rounded-full border border-teal-400 px-4 py-1 text-teal-700">{activeEssayIndex + 1}/{essaySamples.length}</span>
-                <button type="button" aria-label="Next sample" disabled={activeEssayIndex === essaySamples.length - 1}
+                  onClick={() => setSampleIndex(activeSampleIndex - 1)}><ChevronLeft className="size-4" /></button>
+                <span aria-live="polite" className="rounded-full border border-teal-400 px-4 py-1 text-teal-700">{activeSampleIndex + 1}/{savedSamples.length}</span>
+                <button type="button" aria-label="Next sample" disabled={activeSampleIndex === savedSamples.length - 1}
                   className="rounded-full bg-teal-600 p-2 text-white disabled:bg-slate-400"
-                  onClick={() => setEssayIndex(activeEssayIndex + 1)}><ChevronRight className="size-4" /></button>
+                  onClick={() => setSampleIndex(activeSampleIndex + 1)}><ChevronRight className="size-4" /></button>
               </div>
             )}
           </header>
-          <p key={activeEssayIndex} tabIndex={0} className="max-h-[28rem] overflow-y-auto whitespace-pre-wrap break-words px-4 py-5 leading-7 [scrollbar-color:#5cbab5_transparent] sm:px-6">
-            {essaySamples[activeEssayIndex] || 'No sample responses have been added for this essay yet.'}
+          <p key={activeSampleIndex} tabIndex={0} className="max-h-[28rem] overflow-y-auto whitespace-pre-wrap break-words px-4 py-5 leading-7 [scrollbar-color:#5cbab5_transparent] sm:px-6">
+            {savedSamples[activeSampleIndex] || 'No sample responses have been added for this essay yet.'}
           </p>
         </section>
       )}
@@ -370,7 +370,7 @@ export default function QuestionFooterControls({
       )}
 
       {/* Row 3: Scoring Info & Headset Tip */}
-      {showScoringTips && !essaySamples && <div className="relative space-y-1.5 pt-1 text-sm text-slate-500">
+      {showScoringTips && <div className="relative space-y-1.5 pt-1 text-sm text-slate-500">
         <p className="flex items-center gap-2">
           <Info className="w-3.5 h-3.5 text-[#38c6bd] shrink-0" />
           <span>AI Scoring is available once you submit your response.</span>

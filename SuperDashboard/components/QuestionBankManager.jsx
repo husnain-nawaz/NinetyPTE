@@ -1,5 +1,5 @@
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
-import { getRequiredQuestionTrack, supportsBothQuestionTracks } from '../../backend/modules/question-bank/questionTracks.js';
+import { getRequiredQuestionTrack, supportsBothQuestionTracks, supportsTrackSampleAnswers } from '../../backend/modules/question-bank/questionTracks.js';
 import { dropdownQuestionError, passageBlankIds, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import { dragDropQuestionError, getDragDropDistractors, readDragDropQuestion } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import {
@@ -182,8 +182,9 @@ function createEmptyFormState() {
     incorrectWordsCsv: '',
     shortAnswersText: '',
     sampleAnswer: '',
+    academicSampleAnswer: '',
     coreSampleAnswer: '',
-    spokenSummaryMetadata: {},
+    sampleAnswerMetadata: {},
     sampleResponses: [],
   };
 }
@@ -387,7 +388,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
   const hiwTokens = isHighlightIncorrect ? tokenizeHiwPassage(form.promptText) : [];
   const isSituation = skill === 'speaking' && taskSlug === 'respond-to-a-situation';
   const isShortAnswer = skill === 'speaking' && taskSlug === 'answer-short-question';
-  const isSpokenSummary = skill === 'listening' && taskSlug === 'summarize-spoken-text';
+  const hasTrackSamples = supportsTrackSampleAnswers(skill, taskSlug);
   const audioScript = isSituation
     ? form.promptText
     : form.transcriptText ||
@@ -402,6 +403,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
   const publishToBoth = supportsBothTracks && !form.inheritedByCore && !form.coreInRecycleBin && (alreadyInBothTracks || form.publishToBoth);
+  const showAcademicSample = saveTrack === 'academic' || publishToBoth;
   const sharedMedia = publishToBoth || form.inheritedByCore;
   const mediaScope = `${skill}/${taskSlug}/${sharedMedia ? 'linked' : saveTrack}`;
   const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
@@ -620,14 +622,14 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         ? { ...voiceMeta, ...(sentence && { referenceSentence: sentence }) }
         : null;
     }
-    if (isSpokenSummary) {
-      const sampleAnswer = form.sampleAnswer.trim();
-      const coreSampleAnswer = saveTrack === 'academic' ? form.coreSampleAnswer.trim() : '';
+    if (hasTrackSamples) {
+      const coreSampleAnswer = form.coreSampleAnswer.trim();
+      const sampleAnswer = showAcademicSample ? form.academicSampleAnswer.trim() : coreSampleAnswer;
       const modelAnswer = {
-        ...form.spokenSummaryMetadata,
+        ...form.sampleAnswerMetadata,
         ...voiceMeta,
         ...(sampleAnswer && { sampleAnswer }),
-        ...(coreSampleAnswer && { coreSampleAnswer }),
+        ...(showAcademicSample && { coreSampleAnswer: coreSampleAnswer || null }),
       };
       return Object.keys(modelAnswer).length ? modelAnswer : null;
     }
@@ -831,7 +833,11 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     setStatusMessage('');
     setPassageEditorRevision((revision) => revision + 1);
     const ma = item.modelAnswer || {};
-    const { sampleAnswer, coreSampleAnswer, voiceAgent, ...spokenSummaryMetadata } = ma;
+    const { sampleAnswer, coreSampleAnswer, voiceAgent, ...sampleAnswerMetadata } = ma;
+    const itemTrack = item.track || track;
+    const sharedSample = item.inheritedByCore || item.tracks?.length === 2;
+    const legacyAcademicSample = itemTrack === 'academic' || sharedSample ? sampleAnswer : '';
+    const legacyCoreSample = itemTrack === 'core' || sharedSample ? sampleAnswer : '';
     const isDraft = item.isActive === false;
     const dropdown = isDropdown ? readDropdownQuestion(item.promptText || '', ma) : null;
     const dragDrop = isDragDrop ? readDragDropQuestion(item.promptText || '', ma) : null;
@@ -852,8 +858,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       ...createEmptyFormState(),
       id: item.id,
       questionCode: item.questionCode || '',
-      track: item.track || track,
-      tracks: item.tracks || [item.track || track],
+      track: itemTrack,
+      tracks: item.tracks || [itemTrack],
       inheritedByCore: Boolean(item.inheritedByCore),
       coreLinkDraft: Boolean(item.coreLinkDraft),
       coreInRecycleBin: Boolean(item.coreInRecycleBin),
@@ -899,8 +905,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         ? ma.acceptedAnswers.join(', ')
         : sampleAnswer || '',
       sampleAnswer: sampleAnswer || '',
-      coreSampleAnswer: isSpokenSummary && typeof coreSampleAnswer === 'string' ? coreSampleAnswer : '',
-      spokenSummaryMetadata: isSpokenSummary ? spokenSummaryMetadata : {},
+      academicSampleAnswer: hasTrackSamples ? legacyAcademicSample || '' : '',
+      coreSampleAnswer: hasTrackSamples ? (coreSampleAnswer === undefined ? legacyCoreSample : coreSampleAnswer) || '' : '',
+      sampleAnswerMetadata: hasTrackSamples ? sampleAnswerMetadata : {},
       sampleResponses: getEssaySamples(ma.sampleResponses),
     });
   };
@@ -1295,7 +1302,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
               </Suspense>
             </div>
           )}
-          {!hasChoiceStem && !isStemlessChoice && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && <div>
+          {!hasChoiceStem && !isStemlessChoice && !isSituation && !isWriteEssay && !isDropdown && !isDragDrop && (taskMeta.supportsAudio || !hasTrackSamples) && <div>
             <label className={labelClass}>
               {isShortAnswer
                 ? 'Spoken Question / Audio Script (used by AI Voice Agent & Question line under Answer)'
@@ -1332,32 +1339,28 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
             />
           </div>}
 
-          {isSpokenSummary && (
-            <div className="space-y-3">
-              <div>
-                <label htmlFor="qb-spoken-summary-sample" className={labelClass}>
-                  {saveTrack === 'academic' ? 'PTE Academic sample summary (optional)' : 'PTE Core sample summary (optional)'}
-                </label>
+          {hasTrackSamples && (
+            <div className={`grid gap-4 ${showAcademicSample ? 'sm:grid-cols-2' : ''}`}>
+              {showAcademicSample && <div>
+                <label htmlFor="qb-academic-sample-answer" className={labelClass}>PTE Academic sample answer (optional)</label>
                 <textarea
-                  id="qb-spoken-summary-sample"
-                  rows={3}
-                  value={form.sampleAnswer}
-                  onChange={(event) => setForm((prev) => ({ ...prev, sampleAnswer: event.target.value }))}
+                  id="qb-academic-sample-answer"
+                  rows={4}
+                  value={form.academicSampleAnswer}
+                  onChange={(event) => setForm((prev) => ({ ...prev, academicSampleAnswer: event.target.value }))}
+                  className={inputClass}
+                />
+              </div>}
+              <div>
+                <label htmlFor="qb-core-sample-answer" className={labelClass}>PTE Core sample answer (optional)</label>
+                <textarea
+                  id="qb-core-sample-answer"
+                  rows={4}
+                  value={form.coreSampleAnswer}
+                  onChange={(event) => setForm((prev) => ({ ...prev, coreSampleAnswer: event.target.value }))}
                   className={inputClass}
                 />
               </div>
-              {saveTrack === 'academic' && (
-                <div>
-                  <label htmlFor="qb-spoken-summary-core-sample" className={labelClass}>Sample summary for PTE Core when linked (optional)</label>
-                  <textarea
-                    id="qb-spoken-summary-core-sample"
-                    rows={3}
-                    value={form.coreSampleAnswer}
-                    onChange={(event) => setForm((prev) => ({ ...prev, coreSampleAnswer: event.target.value }))}
-                    className={inputClass}
-                  />
-                </div>
-              )}
             </div>
           )}
 

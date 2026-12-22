@@ -6,7 +6,7 @@ import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID, parseQuestionReference } from '../../shared/questionReference.js';
 import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
-import { supportsBothQuestionTracks } from './questionTracks.js';
+import { supportsBothQuestionTracks, supportsTrackSampleAnswers } from './questionTracks.js';
 import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
 import { bankKey, questionInRecycleBin, sharedQuestionTable, trackQueries } from './questionBankStorage.js';
 
@@ -29,11 +29,12 @@ const questionFields = [
 
 function readModelAnswer(value, track, skill, taskSlug) {
   const answer = parseJsonColumn(value, null);
-  if (track === 'core' && skill === 'listening' && taskSlug === 'summarize-spoken-text' &&
-      typeof answer?.coreSampleAnswer === 'string' && answer.coreSampleAnswer.trim()) {
-    return { ...answer, sampleAnswer: answer.coreSampleAnswer };
-  }
-  return answer;
+  if (!answer || !Object.hasOwn(answer, 'coreSampleAnswer') || !supportsTrackSampleAnswers(skill, taskSlug)) return answer;
+  const { sampleAnswer, coreSampleAnswer, ...otherAnswers } = answer;
+  const trackSample = track === 'core' ? coreSampleAnswer : sampleAnswer;
+  return typeof trackSample === 'string' && trackSample.trim()
+    ? { ...otherAnswers, sampleAnswer: trackSample }
+    : otherAnswers;
 }
 
 function applyTaskScope(query, { skill, taskSlug }) {
@@ -258,7 +259,7 @@ export async function listQuestionsByTrack({
       track: safeTrack,
       isPrediction: Boolean(row.isPrediction),
       isActive: Boolean(row.isActive) && !(safeTrack === 'core' && Number(coreLinkDraft)),
-      modelAnswer: readModelAnswer(row.modelAnswer, safeTrack, row.skill, row.taskSlug),
+      modelAnswer: includeTracks ? parseJsonColumn(row.modelAnswer, null) : readModelAnswer(row.modelAnswer, safeTrack, row.skill, row.taskSlug),
       promptDocument: parseJsonColumn(row.promptDocument, null),
       ...(duplicateCounts && { duplicateCount: duplicateCounts.get(String(row.id)) }),
     };

@@ -10,6 +10,7 @@ import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { formatQuestionReference, getQuestionReference } from '../../backend/shared/questionReference.js';
 import { getEssaySamples } from '../../backend/modules/question-bank/essaySamples.js';
+import { supportsTrackSampleAnswers } from '../../backend/modules/question-bank/questionTracks.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
 import { getHiwReview, isHighlightIncorrectTask } from '../../backend/modules/question-bank/highlightIncorrect.js';
@@ -191,6 +192,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const activeQuestion =
     questions.find((q) => q.id === selectedQuestion?.id) || questions[0] || null;
+  const hasTrackSamples = supportsTrackSampleAnswers(taskMeta.skill, taskMeta.slug);
+  const modelSample = activeQuestion?.modelAnswer?.sampleAnswer;
+  const savedSample = hasTrackSamples && typeof modelSample === 'string' ? modelSample.trim() : '';
   const attemptKey = `${taskKey}:${activeQuestion?.id}:${attemptNumber}`;
   const startAttemptTimer = useCallback(() => {
     if (startedAtRef.current?.attemptKey !== attemptKey) {
@@ -871,14 +875,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         )}
 
         <QuestionFooterControls
-          key={isSpokenSummary || listeningChoiceWithStem || isStemlessChoice ? `footer:${attemptKey}` : isWriteEssay ? `${taskKey}:${activeQuestion.id}` : speakingSampleKey}
-          essaySamples={isWriteEssay ? getEssaySamples(activeQuestion.modelAnswer?.sampleResponses) : undefined}
+          key={isSpokenSummary || listeningChoiceWithStem || isStemlessChoice ? `footer:${attemptKey}` : speakingSampleKey ?? `${taskKey}:${activeQuestion.id}`}
+          savedSamples={isWriteEssay ? getEssaySamples(activeQuestion.modelAnswer?.sampleResponses) : savedSample ? [savedSample] : undefined}
           onOpenPracticeHistory={(isSpokenSummary || isWriteEssay) && currentMyScores.length > 0 ? () => {
             setActiveBottomTab('my-score');
             communityTabsRef.current?.scrollIntoView({ block: 'start' });
           } : undefined}
           difficultyVote={difficultyVote}
-          showScoringTips={!taskMeta.hasDropdownBlanks && !isDragDrop && !isMcq && !isSpokenSummary}
+          showScoringTips={!taskMeta.hasDropdownBlanks && !isDragDrop && !isMcq && !isSpokenSummary && !isWriteEssay}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
           submitDisabled={recorderState === 'starting' || !questionReadiness.ready || !hasStudentResponse}
@@ -918,7 +922,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           onRedo={() => resetInputsForNewQuestion(null)}
           onOpenTranslate={isDescribeImage ? undefined : () => setTranslateOpen(true)}
           onToggleAnswer={() => setShowAnswer((prev) => !prev)}
-          onLoadSampleResponse={hasSpeakingSample ? () => fetchSpeakingSampleResponse({
+          onLoadSampleResponse={hasSpeakingSample && !savedSample ? () => fetchSpeakingSampleResponse({
             track: isCoreMode ? 'core' : 'academic',
             taskSlug: taskMeta.slug,
             questionId: activeQuestion.id,
