@@ -33,37 +33,41 @@ function fileMenuOptions(mode) {
 }
 
 function imagePreview(file) {
-  return file.purpose === 'image' ? file.url : null;
+  return file.purpose === 'image' && !file.purging ? file.url : null;
 }
 
-export default function FileExplorer({ page, collection, darkMode, className, onUpload, onPreview, onQuestionUsage, onDelete, selection, allowBulkDownload, folderEmptyMessage, loadFileDetails, showQuestionUsage }) {
+export default function FileExplorer({
+  page, collection, darkMode, className, onUpload, onPreview, onQuestionUsage, onDelete, onRestore,
+  selection, allowBulkDownload, folderEmptyMessage, loadFileDetails, showQuestionUsage, recycled, notice,
+}) {
   const apiRef = useRef(null);
   const filesRef = useRef(null);
   const [mode, setMode] = useState('cards');
-  const [bulkMode, setBulkMode] = useState(false);
-  const [selectedId, setSelectedId] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const bulkMode = allowBulkDownload && bulkOpen;
   const Theme = darkMode ? WillowDark : Willow;
   const { files, data, loading, error, filters: { query, sort, usage: usageFilter } } = page;
   const changeFilters = (change) => {
-    setSelectedId(null);
+    setSelectedFile(null);
     page.onFilterChange(change);
   };
   const hasFilters = Boolean(query.trim()) || usageFilter !== 'all';
   const matching = files || [];
   const total = data?.total;
   const counts = page.counts ?? { [usageFilter]: total };
-  const selected = matching.find((file) => file.assetId === selectedId);
+  const selected = selectedFile?.recycled === recycled && matching.find((file) => file.assetId === selectedFile?.id);
   const hasFiles = matching.length > 0;
 
   useLayoutEffect(() => {
     filesRef.current.scrollTop = 0;
-  }, [loading, mode]);
+  }, [loading, mode, recycled]);
 
   const connectPreview = useCallback((api) => {
     api.intercept('show-preview', ({ mode: open }) => {
       const { panels, activePanel } = api.getState();
       const file = api.getFile(panels[activePanel].selected.at(-1));
-      if (open && file?.url) onPreview(file);
+      if (open && file?.url && !file.purging) onPreview(file);
       return false;
     });
   }, [onPreview]);
@@ -72,7 +76,7 @@ export default function FileExplorer({ page, collection, darkMode, className, on
     if (!hasFiles) return;
     const { key, order } = SORTS[sort];
     apiRef.current?.exec('sort-files', { key, order });
-  }, [sort, hasFiles, darkMode, mode]);
+  }, [sort, hasFiles, darkMode, mode, recycled]);
 
   useEffect(() => {
     const api = apiRef.current;
@@ -91,12 +95,12 @@ export default function FileExplorer({ page, collection, darkMode, className, on
     const api = apiRef.current;
     const current = api?.getState();
     const path = current?.panels[current.activePanel]?.selected.at(-1);
-    setSelectedId(path ? api.getFile(path)?.assetId ?? null : null);
+    setSelectedFile(path ? { id: api.getFile(path)?.assetId, recycled } : null);
   };
 
   const handleFileAction = ({ id }, action) => {
     const file = matching.find((item) => item.id === id);
-    if (file) action(file);
+    if (file && !file.purging) action(file);
   };
 
   return (
@@ -139,7 +143,7 @@ export default function FileExplorer({ page, collection, darkMode, className, on
               </button>
             ))}
           </div>
-          {allowBulkDownload && <button type="button" aria-pressed={bulkMode} onClick={() => setBulkMode((previous) => !previous)}
+          {allowBulkDownload && <button type="button" aria-pressed={bulkMode} onClick={() => setBulkOpen((previous) => !previous)}
             className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-teal-800 hover:border-teal-500 aria-pressed:border-teal-500 aria-pressed:bg-teal-50 dark:border-zinc-700 dark:text-teal-300 dark:aria-pressed:bg-teal-950">
             <Download aria-hidden="true" className="size-3.5" /> Bulk download
           </button>}
@@ -176,6 +180,13 @@ export default function FileExplorer({ page, collection, darkMode, className, on
           <button type="button" onClick={page.refresh} className="cursor-pointer font-semibold underline">Retry</button>
         </div>
       )}
+      {notice && (
+        <p role={notice.error ? 'alert' : 'status'} className={`shrink-0 border-b px-5 py-2.5 text-sm ${notice.error
+          ? 'border-rose-500/25 bg-rose-50 text-rose-800 dark:bg-rose-950/45 dark:text-rose-200'
+          : 'border-teal-500/25 bg-teal-50 text-teal-800 dark:bg-teal-950/45 dark:text-teal-200'}`}>
+          {notice.text}
+        </p>
+      )}
 
       {bulkMode && <BulkFileDownload files={matching} loading={loading} filesRef={filesRef} />}
 
@@ -193,6 +204,7 @@ export default function FileExplorer({ page, collection, darkMode, className, on
             >
               <Theme fonts={false}>
                 <Filemanager
+                  key={recycled ? 'recycle-bin' : 'files'}
                   ref={apiRef}
                   init={connectPreview}
                   data={matching}
@@ -217,7 +229,7 @@ export default function FileExplorer({ page, collection, darkMode, className, on
                 <p className="font-bold">
                   {error ? 'Files unavailable' : hasFilters ? 'No matching files' : folderEmptyMessage || 'No files here yet'}
                 </p>
-                {!error && (hasFilters || !folderEmptyMessage) && (
+                {!error && (hasFilters || (!folderEmptyMessage && onUpload)) && (
                   <button
                     type="button"
                     onClick={hasFilters ? () => changeFilters({ query: '', usage: 'all' }) : onUpload}
@@ -230,11 +242,12 @@ export default function FileExplorer({ page, collection, darkMode, className, on
             </div>
           )}
         </div>
-        <FileDetails key={selected?.assetId || 'empty'} file={selected} onPreview={onPreview} onQuestionUsage={onQuestionUsage} onDelete={onDelete} selection={selection} loadFileDetails={loadFileDetails} showQuestionUsage={showQuestionUsage} />
+        <FileDetails key={selected?.assetId || 'empty'} file={selected || null} onPreview={onPreview} onQuestionUsage={onQuestionUsage}
+          onDelete={onDelete} onRestore={onRestore} recycled={recycled} selection={selection} loadFileDetails={loadFileDetails} showQuestionUsage={showQuestionUsage} />
       </div>
       <div className="shrink-0">
           <TablePagination
-            label="Media pages"
+            label={recycled ? 'Recycle Bin pages' : 'Media pages'}
             itemName="file"
             data={data}
             page={page.page}
@@ -243,8 +256,8 @@ export default function FileExplorer({ page, collection, darkMode, className, on
             pageSizeLabel="Files per page"
             loading={loading}
             error={error}
-            onPageChange={(number) => { setSelectedId(null); page.onPageChange(number); }}
-            onPageSizeChange={(size) => { setSelectedId(null); page.onPageSizeChange(size); }}
+            onPageChange={(number) => { setSelectedFile(null); page.onPageChange(number); }}
+            onPageSizeChange={(size) => { setSelectedFile(null); page.onPageSizeChange(size); }}
           />
       </div>
     </section>

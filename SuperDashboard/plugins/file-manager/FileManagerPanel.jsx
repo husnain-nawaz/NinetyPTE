@@ -5,7 +5,6 @@ import { questionUploadFolder } from '../../../backend/modules/media/mediaUpload
 import FileManagerBrowser from './FileManagerBrowser';
 import { FILE_COLLECTIONS, getFileCollection } from './fileManagerCollections';
 import { formatMediaSize } from './fileManagerMedia';
-import MediaRecycleBin from './MediaRecycleBin';
 import MediaUpload from './MediaUpload';
 import { FileDropOverlay, useFileDrop } from './fileDrop';
 
@@ -40,6 +39,7 @@ export default function FileManagerPanel({
         canDelete={canDelete}
         allowBulkDownload
         showSummary
+        recycled={showRecycleBin}
         advanced={advanced}
         folderId={folderId}
         activeFolder={activeFolder}
@@ -129,11 +129,9 @@ export default function FileManagerPanel({
                     </div>
                   </div>
                 </div>
-
-                <div className="mt-3 sm:mt-4">{explorer}</div>
-                {dragging && !showRecycleBin && <FileDropOverlay label="Drop files to upload" />}
               </div>
-              {showRecycleBin && <MediaRecycleBin darkMode={darkMode} onUpdate={refreshFiles} />}
+              <div className="mt-3 sm:mt-4">{explorer}</div>
+              {dragging && !showRecycleBin && <FileDropOverlay label="Drop files to upload" />}
             </section>
           );
         }}

@@ -1,4 +1,4 @@
-import { fetchManagedMedia } from '../../services/superAdminApi';
+import { fetchManagedMedia, fetchMediaRecycleBin } from '../../services/superAdminApi';
 import { MEDIA_ARCHIVE_NAME } from '../../../backend/shared/mediaDownload.js';
 
 const MEDIA_FILE_URL = /^\/api\/media\/file\/[a-z0-9_-]{6,96}$/i;
@@ -16,7 +16,8 @@ function displayName(asset) {
 }
 
 function toFile(asset, id, name) {
-  const date = asset.createdAt ? new Date(asset.createdAt) : null;
+  const timestamp = asset.trashedAt || asset.createdAt;
+  const date = timestamp ? new Date(timestamp) : null;
   return {
     id,
     assetId: asset.id,
@@ -28,6 +29,7 @@ function toFile(asset, id, name) {
     purpose: asset.purpose,
     mimeType: asset.mimeType,
     questionAttachments: Array.isArray(asset.questionAttachments) ? asset.questionAttachments : null,
+    purging: Boolean(Number(asset.purging)),
   };
 }
 
@@ -35,8 +37,8 @@ function managedFile(asset) {
   return Object.hasOwn(MEDIA_TYPES, asset.purpose) && MEDIA_FILE_URL.test(asset.fileUrl);
 }
 
-export async function fetchFileManagerPage(options) {
-  const page = await fetchManagedMedia({ view: 'browser', ...options });
+export async function fetchFileManagerPage({ recycled, ...options }) {
+  const page = recycled ? await fetchMediaRecycleBin(options) : await fetchManagedMedia({ view: 'browser', ...options });
   return { ...page, items: toUniqueFiles(page.items) };
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, Trash2 } from 'lucide-react';
+import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileManagerDialog from './FileManagerDialog';
 import { downloadMedia, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
@@ -12,9 +12,10 @@ const MEDIA_INFO = {
   resource: { label: 'File', Icon: File, look: 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300' },
 };
 const downloadClass = 'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold transition hover:border-teal-500 hover:text-teal-700 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:text-teal-300';
+const primaryFileActionClass = 'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800';
 const modifiedTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export default function FileDetails({ file: selectedFile, onPreview, onQuestionUsage, onDelete, selection, loadFileDetails, showQuestionUsage }) {
+export default function FileDetails({ file: selectedFile, onPreview, onQuestionUsage, onDelete, onRestore, recycled, selection, loadFileDetails, showQuestionUsage }) {
   const [copyStatus, setCopyStatus] = useState('');
   const [details, setDetails] = useState(undefined);
   const assetId = selectedFile?.assetId;
@@ -43,7 +44,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         <div className="mt-4 flex items-center gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 dark:border-zinc-700 dark:bg-zinc-950/60">
           <MousePointer2 aria-hidden="true" className="size-4 shrink-0 text-teal-600 dark:text-teal-400" />
           <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-            {selection ? 'Select a file to preview or use it.' : 'Select a file to preview or download it.'}
+            {recycled ? 'Select a file to restore or delete it.' : selection ? 'Select a file to preview or use it.' : 'Select a file to preview or download it.'}
           </p>
         </div>
       </aside>
@@ -80,10 +81,11 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         <button
           type="button"
           aria-label={`Preview ${file.name}`}
+          disabled={file.purging}
           onClick={() => onPreview(file)}
-          className={`grid size-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border border-slate-200 transition hover:border-teal-500 dark:border-zinc-700 xl:h-24 xl:w-full ${look}`}
+          className={`grid size-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border border-slate-200 transition hover:border-teal-500 disabled:cursor-default dark:border-zinc-700 xl:h-24 xl:w-full ${look}`}
         >
-          {file.purpose === 'image' ? (
+          {file.purpose === 'image' && !file.purging ? (
             <img src={file.url} alt="" className="h-full w-full object-contain p-1.5" />
           ) : <Icon aria-hidden="true" className="size-7 xl:size-10" />}
         </button>
@@ -95,8 +97,8 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         </div>
         {selectButton}
       </div>
-      <dl className="hidden rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50 xl:flex xl:justify-between xl:gap-3">
-        <dt className="text-slate-500 dark:text-zinc-400">Uploaded</dt>
+      <dl className={`${recycled ? 'flex' : 'hidden xl:flex'} justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50`}>
+        <dt className="text-slate-500 dark:text-zinc-400">{recycled ? 'Moved to bin' : 'Uploaded'}</dt>
         <dd className="text-right font-semibold">{formatMediaDate(file.date)}</dd>
       </dl>
       {file.storage && (
@@ -131,8 +133,8 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
           )}
         </dl>
       )}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => onPreview(file)} className={selection ? `${downloadClass} xl:w-full` : 'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 xl:w-full'}>
+      {!file.purging && <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => onPreview(file)} className={`${selection || recycled ? downloadClass : primaryFileActionClass} xl:w-full`}>
           <Eye aria-hidden="true" className="size-4" />
           Preview file
         </button>
@@ -144,7 +146,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
           <Link2 aria-hidden="true" className="size-4" />
           Copy link
         </button>
-      </div>
+      </div>}
       {copyStatus && <p role="status" className="text-xs text-slate-600 dark:text-zinc-300">{copyStatus}</p>}
       {showQuestionUsage && (loadingUsage ? (
         <LoadingSkeleton label="Loading question usage" className="rounded-xl border border-slate-200 px-3 py-2.5 dark:border-zinc-800">
@@ -174,6 +176,12 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
           <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
         </button>
       ))}
+      {onRestore && !file.purging && (
+        <button type="button" aria-haspopup="dialog" onClick={() => onRestore(file)} className={`${primaryFileActionClass} w-full`}>
+          <RotateCcw aria-hidden="true" className="size-4" /> Restore file
+        </button>
+      )}
+      {file.purging && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Permanent deletion started</p>}
       {onDelete && <button
         type="button"
         aria-haspopup="dialog"
@@ -182,7 +190,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60"
       >
         <Trash2 aria-hidden="true" className="size-4" />
-        Delete file
+        {file.purging ? 'Retry permanent delete' : recycled ? 'Delete permanently' : 'Delete file'}
       </button>}
     </aside>
   );

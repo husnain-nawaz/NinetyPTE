@@ -191,6 +191,8 @@ export const getMediaRecycleBin = asyncHandler(async (req, res) => {
   const ownerId = await getDashboardMediaOwnerId(req.user);
   const result = await listLibraryMedia(ownerId, {
     page, pageSize, browser: true, recycled: true, includeGradingMedia: req.user.role === 'superadmin',
+    sort: String(req.query.sort || ''),
+    search: String(req.query.search || '').trim().slice(0, 150),
   });
   return sendSuccess(res, result, 'Loaded the File Manager Recycle Bin');
 });

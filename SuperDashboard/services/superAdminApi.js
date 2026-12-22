@@ -100,8 +100,9 @@ export function trashManagedMedia(id) {
   return apiRequest(`/api/media/library/${encodeURIComponent(id)}/trash`, { method: 'POST' });
 }
 
-export function fetchMediaRecycleBin({ page, pageSize, signal }) {
-  return apiRequest(`/api/media/library/recycle-bin?${new URLSearchParams({ page, pageSize })}`, { signal });
+export function fetchMediaRecycleBin({ page, pageSize, sort, search, signal }) {
+  const params = new URLSearchParams({ page, pageSize, sort, search });
+  return apiRequest(`/api/media/library/recycle-bin?${params}`, { signal });
 }
 
 export function updateMediaRecycleBin({ id, restore }) {

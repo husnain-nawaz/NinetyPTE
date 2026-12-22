@@ -288,7 +288,10 @@ export async function listLibraryMedia(userId, {
   ]);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const order = recycled ? ['media.trashed_at', 'DESC'] : browser && sort === 'name' ? [LIBRARY_NAME, 'ASC'] : LIBRARY_SORTS.get(sort);
+  let order = browser && sort === 'name' ? [LIBRARY_NAME, 'ASC'] : LIBRARY_SORTS.get(sort);
+  if (recycled && (!order || sort === 'newest' || sort === 'oldest')) {
+    order = ['media.trashed_at', sort === 'oldest' ? 'ASC' : 'DESC'];
+  }
   if (order) query.orderBy(...order);
   const items = await query.select([
     'media.id AS id', 'media.asset_key AS assetKey', 'media.purpose AS purpose', 'media.file_url AS fileUrl',

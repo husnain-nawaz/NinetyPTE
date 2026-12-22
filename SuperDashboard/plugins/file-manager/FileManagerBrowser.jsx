@@ -1,6 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { RotateCcw, Trash2 } from 'lucide-react';
 import { hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
+import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
+import { updateMediaRecycleBin } from '../../services/superAdminApi';
 import { FilePreview } from './FileDetails';
 import FileExplorerSkeleton from './FileExplorerSkeleton';
 import MediaDeletionDialog from './MediaDeletionDialog';
@@ -13,6 +16,7 @@ const FileExplorer = lazy(() => import('./FileExplorer'));
 export default function FileManagerBrowser({
   collection, scope, darkMode, onUpload, onOpenQuestion, selection, canDelete: allowDelete, children,
   fillHeight = false, showSummary = false, allowBulkDownload = false, advanced = false, folderId, activeFolder, onRefresh, refreshVersion = 0,
+  recycled = false,
 }) {
   const user = useStoredAuthUser();
   const canDelete = hasDashboardPermission(user, 'file-manager.delete') && allowDelete !== false;
@@ -21,14 +25,42 @@ export default function FileManagerBrowser({
   const [attachmentFile, setAttachmentFile] = useState(null);
   const [deleteFile, setDeleteFile] = useState(null);
   const [summaryResult, setSummaryResult] = useState(null);
+  const [recycleAction, setRecycleAction] = useState(null);
+  const [recycleBusy, setRecycleBusy] = useState(false);
+  const [recycleNotice, setRecycleNotice] = useState(null);
   const folder = advanced && folderId !== '/' ? folderId : undefined;
   const purpose = collection.id === 'all' ? undefined : collection.id;
-  const page = useFileManagerPage({ purpose, folder, uploadScope: scope, canReadUsage, refreshVersion });
-  const { hasLoadedPage, revision } = page;
+  const filesPage = useFileManagerPage({ purpose, folder, uploadScope: scope, canReadUsage, refreshVersion, enabled: !recycled });
+  const binPage = useFileManagerPage({ recycled: true, enabled: recycled, refreshVersion });
+  const page = recycled ? binPage : filesPage;
+  const { hasLoadedPage, revision } = filesPage;
   const summaryKey = `${revision}:${refreshVersion}`;
   const refresh = () => {
     page.refresh();
     onRefresh?.();
+  };
+  const refreshAfterChange = () => {
+    filesPage.refresh();
+    binPage.refresh();
+    onRefresh?.();
+  };
+
+  const restoring = recycleAction?.restore;
+  const confirmRecycleAction = async () => {
+    if (!canDelete || !recycleAction || recycleBusy) return;
+    setRecycleBusy(true);
+    setRecycleNotice(null);
+    try {
+      await updateMediaRecycleBin({ id: recycleAction.file.assetId, restore: restoring });
+      setRecycleNotice({ text: restoring ? 'File restored to File Manager.' : 'File permanently deleted.' });
+      refreshAfterChange();
+    } catch (error) {
+      setRecycleNotice({ error: true, text: error.message || 'Could not update the Recycle Bin.' });
+      binPage.refresh();
+    } finally {
+      setRecycleAction(null);
+      setRecycleBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -49,19 +81,23 @@ export default function FileManagerBrowser({
   const explorer = (
     <Suspense fallback={<div className={explorerClassName}><FileExplorerSkeleton /></div>}>
       <FileExplorer
-        collection={collection}
+        collection={recycled ? { label: 'Recycle Bin' } : collection}
         page={{ ...page, refresh }}
         className={explorerClassName}
         darkMode={darkMode}
-        loadFileDetails={canReadUsage || advanced ? loadDetails : undefined}
-        showQuestionUsage={canReadUsage}
-        onUpload={onUpload}
+        loadFileDetails={!recycled && (canReadUsage || advanced) ? loadDetails : undefined}
+        showQuestionUsage={!recycled && canReadUsage}
+        onUpload={recycled ? undefined : onUpload}
         onPreview={setPreviewFile}
         onQuestionUsage={setAttachmentFile}
-        onDelete={canDelete ? setDeleteFile : undefined}
+        onDelete={!canDelete ? undefined : recycled
+          ? (file) => setRecycleAction({ file, restore: false }) : setDeleteFile}
+        onRestore={recycled && canDelete ? (file) => setRecycleAction({ file, restore: true }) : undefined}
         selection={selection}
-        allowBulkDownload={allowBulkDownload && !selection}
-        folderEmptyMessage={activeFolder?.parent && (activeFolder.children.length
+        allowBulkDownload={allowBulkDownload && !selection && !recycled}
+        recycled={recycled}
+        notice={recycled ? recycleNotice : null}
+        folderEmptyMessage={recycled ? 'The Recycle Bin is empty.' : activeFolder?.parent && (activeFolder.children.length
           ? 'Open a subfolder to see its files.' : 'No files in this folder.')}
       />
     </Suspense>
@@ -76,7 +112,15 @@ export default function FileManagerBrowser({
       })}
       {previewFile && <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />}
       {attachmentFile && <QuestionAttachmentsDialog file={attachmentFile} onClose={() => setAttachmentFile(null)} onOpenQuestion={onOpenQuestion} />}
-      {canDelete && deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={refresh} onRefresh={refresh} onOpenQuestion={onOpenQuestion} />}
+      {canDelete && deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={refreshAfterChange} onRefresh={refresh} onOpenQuestion={onOpenQuestion} />}
+      <ConfirmDeleteModal
+        native open={canDelete && Boolean(recycleAction)} darkMode={darkMode} primary={restoring}
+        title={restoring ? 'Restore file?' : 'Permanently delete file?'}
+        message={restoring ? 'Return this file to File Manager?' : 'Delete this file from storage? Existing links to the file will stop working.'}
+        itemLabel={recycleAction?.file.name} confirmLabel={restoring ? 'Restore file' : 'Delete permanently'}
+        confirmIcon={restoring ? RotateCcw : Trash2} busyLabel={restoring ? 'Restoring…' : 'Deleting…'}
+        busy={recycleBusy} onCancel={() => setRecycleAction(null)} onConfirm={confirmRecycleAction}
+      />
     </>
   );
 }
