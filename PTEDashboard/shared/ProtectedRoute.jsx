@@ -17,6 +17,7 @@ export default function ProtectedRoute({ children }) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
   if (isPortalRestricted(user, 'student')) return <Navigate to={getDashboardHomePath(user)} replace />;
+  if (/^\/v1\/(?:core\/)?practice\//.test(location.pathname)) return children;
 
   return (
     <PortalLoadGate refreshKey={portalMode}>

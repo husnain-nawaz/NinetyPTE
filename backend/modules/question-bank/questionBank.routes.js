@@ -4,6 +4,8 @@ import { downloadQuestionModuleArchive } from './export/questionArchive.js';
 import {
   generateQuestionAgentAudio,
   getAdminTrackQuestions,
+  getPracticeIndex,
+  getPracticeQuestion,
   getQuestionSummary,
   getTrackRecycleBin,
   getTrackQuestions,
@@ -28,6 +30,8 @@ questionBankRouter.get('/:track/recycle-bin', requireDashboardPermission('questi
 questionBankRouter.post('/:track/recycle-bin/:kind/:id/restore', requireDashboardPermission('questions.delete'), restoreTrackQuestion);
 questionBankRouter.delete('/:track/recycle-bin/:kind/:id', requireDashboardPermission('questions.delete'), purgeTrackQuestion);
 questionBankRouter.get('/:track/updates', requireStudentPortal, streamTrackQuestionUpdates);
+questionBankRouter.get('/:track/practice-index', requireStudentPortal, getPracticeIndex);
+questionBankRouter.get('/:track/practice-question', requireStudentPortal, getPracticeQuestion);
 questionBankRouter.get('/:track/search', requireStudentPortal, searchTrackQuestions);
 questionBankRouter.get('/:track', requireStudentPortal, getTrackQuestions);
 questionBankRouter.post('/core/inherit', requireDashboardPermission('questions'), inheritCoreQuestions);

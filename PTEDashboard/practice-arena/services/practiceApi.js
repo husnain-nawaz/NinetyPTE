@@ -28,76 +28,60 @@ export function openPracticeQuestionUpdates({ track, skill, taskSlug }) {
   return new EventSource(`/api/questions/${encodeURIComponent(track)}/updates?${params}`);
 }
 
-/**
- * Fetches Super Admin–created practice questions from dedicated Academic/Core databases
- * and maps them into the shape consumed by PracticeArenaShell components.
- */
-export async function fetchDynamicTaskQuestions({ track = 'academic', skill, taskSlug, allPages = false, signal, onRevision }) {
-  const safeTrack = track === 'core' ? 'core' : 'academic';
-  const pageSize = 100;
-  const params = new URLSearchParams({
-    skill: String(skill || 'speaking'),
-    taskType: String(taskSlug || 'read-aloud'),
-    limit: String(pageSize),
-  });
-
-  const rows = [];
-  let beforeId = Infinity;
-  for (;;) {
-    const res = await fetch(`/api/questions/${safeTrack}?${params.toString()}`, {
-      credentials: 'include',
-      headers: sessionHeaders(),
-      cache: 'no-store',
-      signal,
-    });
-    if (!res.ok) throw new Error('Unable to load practice questions right now.');
-    if (beforeId === Infinity) onRevision?.(res.headers.get('X-Question-Bank-Revision'));
-    const { data: page } = await res.json();
-    if (!Array.isArray(page)) throw new Error('Unable to load practice questions right now.');
-
-    const lastId = Number(page.at(-1)?.id);
-    if (lastId >= beforeId) break;
-    rows.push(...page);
-    if (!allPages || page.length < pageSize) break;
-    if (!Number.isSafeInteger(lastId) || lastId < 1) {
-      throw new Error('Unable to load practice questions right now.');
-    }
-    beforeId = lastId;
-    params.set('beforeId', String(beforeId));
-  }
-
-  return rows.map((item) => {
-    const mediaTypes = getOptionalQuestionMediaTypes(item.skill || skill, item.taskSlug);
-    const isWriteEssay = isWriteEssayTask(item.skill || skill, item.taskSlug || taskSlug);
-    return {
-      id: item.questionCode || String(item.id),
-      dbId: item.id,
-      questionCode: item.questionCode,
-      skill: item.skill || skill,
-      taskSlug: item.taskSlug || taskSlug,
-      title: item.title,
-      difficulty: DIFFICULTY_LABELS.get(item.difficulty) ?? null,
-      prediction: Boolean(item.isPrediction),
-      newPrediction: Boolean(item.isPrediction),
-      isNew: true,
-      fromDatabase: true,
-      practicedCount: 0,
-      appearedCount: 1,
-      contentSnippet: isWriteEssay ? getEssayQuestionText(item) : item.promptText || '',
+function mapPracticeQuestion(item, { skill, taskSlug }, includeDetails = true) {
+  const mediaTypes = getOptionalQuestionMediaTypes(item.skill || skill, item.taskSlug || taskSlug);
+  const isWriteEssay = isWriteEssayTask(item.skill || skill, item.taskSlug || taskSlug);
+  const mediaKind = item.mediaKind || (item.videoUrl ? 'video' : item.imageUrl ? 'image' : 'audio');
+  return {
+    id: item.questionCode || String(item.id),
+    dbId: item.id,
+    questionCode: item.questionCode,
+    skill: item.skill || skill,
+    taskSlug: item.taskSlug || taskSlug,
+    title: item.title,
+    difficulty: DIFFICULTY_LABELS.get(item.difficulty) ?? null,
+    prediction: Boolean(item.isPrediction),
+    newPrediction: Boolean(item.isPrediction),
+    isNew: true,
+    fromDatabase: true,
+    practicedCount: 0,
+    appearedCount: 1,
+    contentSnippet: isWriteEssay ? getEssayQuestionText(item) : item.promptText || '',
+    imageType: item.imageType ?? null,
+    ...(mediaTypes && { questionType: mediaTypes[mediaKind] }),
+    ...(includeDetails && {
       promptDocument: item.promptDocument || null,
       transcriptText: isWriteEssay ? '' : item.transcriptText || '',
       audioUrl: item.audioUrl || '',
       imageUrl: item.imageUrl || '',
-      imageType: item.imageType ?? null,
       videoUrl: item.videoUrl || '',
-      ...(mediaTypes && {
-        questionType: item.videoUrl ? mediaTypes.video : item.imageUrl ? mediaTypes.image : mediaTypes.audio,
-      }),
       voiceAgent: item.modelAnswer?.voiceAgent || '',
       modelAnswer: item.modelAnswer || null,
-      bookmarked: false,
-    };
+    }),
+    bookmarked: false,
+  };
+}
+
+async function readPracticeResource(path, { track, skill, taskSlug, signal }, reference) {
+  const params = new URLSearchParams({ skill, taskType: taskSlug });
+  if (reference) params.set('reference', reference);
+  const response = await fetch(`/api/questions/${encodeURIComponent(track)}/${path}?${params}`, {
+    credentials: 'include', headers: sessionHeaders(), signal,
   });
+  if (!response.ok) throw new Error('Unable to load practice questions right now.');
+  const body = await response.json();
+  return { data: body.data, revision: response.headers.get('X-Question-Bank-Revision') };
+}
+
+export async function fetchPracticeIndex(scope) {
+  const { data, revision } = await readPracticeResource('practice-index', scope);
+  if (!Array.isArray(data)) throw new Error('Unable to load practice questions right now.');
+  return { rows: data.map((item) => mapPracticeQuestion(item, scope, false)), revision };
+}
+
+export async function fetchPracticeQuestion(scope, reference = '') {
+  const { data, revision } = await readPracticeResource('practice-question', scope, reference);
+  return { question: data ? mapPracticeQuestion(data, scope) : null, revision };
 }
 
 /**

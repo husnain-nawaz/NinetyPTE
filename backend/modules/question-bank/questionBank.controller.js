@@ -50,6 +50,7 @@ import { getOptionalQuestionMediaTypes } from './questionVisuals.js';
 import { extractAcceptedShortAnswers } from '../ai-evaluation/scorers/speechWordAnalyzer.js';
 import { getQuestionBankRevision, publishQuestionBankUpdates, streamQuestionBankUpdates } from './questionBankUpdates.js';
 import { refreshQuestionSearch, searchPracticeQuestions } from './questionSearch.service.js';
+import { readPracticeIndex, readPracticeQuestion } from './practiceQuestionReads.js';
 import { PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../shared/practiceTasksMeta.js';
 
 const SEARCHABLE_TASKS = new Set(PRACTICE_SKILL_GROUPS.flatMap(({ skill, tasks }) => tasks.map(({ slug }) => `${skill}/${slug}`)));
@@ -204,6 +205,34 @@ const trackQuestionsHandler = (includeTracks) => asyncHandler(async (req, res) =
 
 export const getTrackQuestions = trackQuestionsHandler(false);
 export const getAdminTrackQuestions = trackQuestionsHandler(true);
+
+export const getPracticeIndex = asyncHandler(async (req, res) => {
+  const scope = getQuestionUpdateScope(req);
+  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`)) {
+    return sendError(res, 'Choose a valid practice task.', 400);
+  }
+  const { json, compressed, revision } = await readPracticeIndex(scope);
+  res.setHeader('Cache-Control', 'no-store, private');
+  if (revision !== null) res.setHeader('X-Question-Bank-Revision', revision);
+  res.vary('Accept-Encoding');
+  if (compressed && req.acceptsEncodings('gzip', 'identity') === 'gzip') {
+    res.setHeader('Content-Encoding', 'gzip');
+    return res.type('application/json').send(compressed);
+  }
+  return res.type('application/json').send(json);
+});
+
+export const getPracticeQuestion = asyncHandler(async (req, res) => {
+  const scope = getQuestionUpdateScope(req);
+  const { reference = '' } = req.query;
+  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) || typeof reference !== 'string' || reference.length > 65) {
+    return sendError(res, 'Choose a valid practice task and question reference.', 400);
+  }
+  const { data, revision } = await readPracticeQuestion(scope, reference.trim().replace(/^#/, ''));
+  res.setHeader('Cache-Control', 'no-store, private');
+  if (revision !== null) res.setHeader('X-Question-Bank-Revision', revision);
+  return sendSuccess(res, data);
+});
 
 export const searchTrackQuestions = asyncHandler(async (req, res) => {
   const scope = getQuestionUpdateScope(req);

@@ -8,7 +8,7 @@ import BottomCommunityTabs, { buildModalPayload } from './BottomCommunityTabs';
 import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
-import { formatQuestionReference, getQuestionReference } from '../../backend/shared/questionReference.js';
+import { formatQuestionReference } from '../../backend/shared/questionReference.js';
 import { getScoringRule } from '../../backend/shared/scoring/index.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
@@ -50,7 +50,7 @@ import {
   stopPronunciation,
 } from './services/pronunciation';
 import { createVoiceRecorderController, REPEAT_SENTENCE_SECONDS } from './services/audioRecorder';
-import { fetchDynamicTaskQuestions, openPracticeQuestionUpdates } from './services/practiceApi';
+import usePracticeQuestionBank from './usePracticeQuestionBank';
 
 const DEFAULT_PREP_SECONDS = 34;
 const DEFAULT_AUDIO_PROMPT_PREP_SECONDS = 3;
@@ -96,18 +96,16 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     [isCoreMode, skill, taskSlug]
   );
 
-  const [dbQuestions, setDbQuestions] = useState([]);
-  const [hydratedTaskKey, setHydratedTaskKey] = useState('');
-  const [questionLoadFailed, setQuestionLoadFailed] = useState(false);
-  const [questionLoadAttempt, setQuestionLoadAttempt] = useState(0);
   const [questionsById, setQuestionsById] = useState({});
-  const [selectedQuestion, setSelectedQuestion] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(!requestedQuestionId);
   const [hasEnteredQuestion, setHasEnteredQuestion] = useState(Boolean(requestedQuestionId));
 
   const practiceTrack = isCoreMode ? 'core' : 'academic';
   const taskKey = `${practiceTrack}:${taskMeta.skill}:${taskMeta.slug}`;
-  const isInitialHydrating = hydratedTaskKey !== taskKey;
+  const {
+    rows: dbQuestions, question: dbQuestion, isCatalogLoading, isQuestionLoading: isInitialHydrating,
+    catalogFailed, questionFailed: questionLoadFailed, selectQuestion, retryQuestions: retryQuestionLoad,
+  } = usePracticeQuestionBank({ track: practiceTrack, skill: taskMeta.skill, taskSlug: taskMeta.slug, requestedQuestionId });
   const isRepeatSentence = taskMeta.slug === 'repeat-sentence';
   const isDescribeImage = taskMeta.slug === 'describe-image';
   const isWriteEssay = taskMeta.slug === 'write-essay';
@@ -183,16 +181,19 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const stopRecordingRef = useRef(null);
 
   const questions = useMemo(
-    () => dbQuestions.map(q => ({
+    () => (dbQuestions ?? (dbQuestion ? [dbQuestion] : [])).map(q => ({
       ...q,
       ...questionsById[q.id],
       practicedCount: myScoresByQuestion[q.id]?.length || 0,
     })),
-    [dbQuestions, questionsById, myScoresByQuestion]
+    [dbQuestions, dbQuestion, questionsById, myScoresByQuestion]
   );
 
-  const activeQuestion =
-    questions.find((q) => q.id === selectedQuestion?.id) || questions[0] || null;
+  const activeQuestion = useMemo(() => dbQuestion ? {
+    ...dbQuestion,
+    ...questionsById[dbQuestion.id],
+    practicedCount: myScoresByQuestion[dbQuestion.id]?.length || 0,
+  } : null, [dbQuestion, questionsById, myScoresByQuestion]);
   const attemptKey = `${taskKey}:${activeQuestion?.id}:${attemptNumber}`;
   const startAttemptTimer = useCallback(() => {
     if (startedAtRef.current?.attemptKey !== attemptKey) {
@@ -335,69 +336,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   }, [recorderState, recordDurationSeconds]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    let loading = false;
-    let needsInitialSelection = true;
-    let loadedRevision = null;
-    let latestRevision = null;
-    const params = {
-      track: isCoreMode ? 'core' : 'academic',
-      skill: taskMeta.skill,
-      taskSlug: taskMeta.slug,
-      signal: controller.signal,
-    };
-    const loadQuestions = async () => {
-      if (loading || controller.signal.aborted) return;
-      loading = true;
-      const revisionAtStart = latestRevision;
-      let revision = null;
-      try {
-        const rows = await fetchDynamicTaskQuestions({
-          ...params,
-          allPages: true,
-          onRevision: (value) => { revision = value; },
-        });
-        if (controller.signal.aborted) return;
-        loadedRevision = revision;
-        setDbQuestions(rows);
-        setQuestionLoadFailed(false);
-        if (needsInitialSelection && rows.length) {
-          const reference = requestedQuestionId.replace(/^#/, '').toUpperCase();
-          const firstQuestion = rows.find((q) => q.id === requestedQuestionId) ||
-            rows.find((q) => String(q.dbId) === reference || getQuestionReference(q) === reference) || rows[0];
-          setSelectedQuestion(firstQuestion);
-          needsInitialSelection = false;
-        }
-      } catch {
-        if (!controller.signal.aborted) setQuestionLoadFailed(true);
-      } finally {
-        loading = false;
-        if (!controller.signal.aborted) setHydratedTaskKey(taskKey);
-        if (latestRevision !== revisionAtStart) refreshChangedQuestions();
-      }
-    };
-
-    const refreshChangedQuestions = () => {
-      if (!document.hidden && latestRevision && latestRevision !== loadedRevision) loadQuestions();
-    };
-
-    const updates = openPracticeQuestionUpdates(params);
-    updates?.addEventListener('message', ({ lastEventId }) => {
-      if (lastEventId === latestRevision) return;
-      latestRevision = lastEventId;
-      refreshChangedQuestions();
-    });
-    document.addEventListener('visibilitychange', refreshChangedQuestions);
-    loadQuestions();
-
-    return () => {
-      controller.abort();
-      updates?.close();
-      document.removeEventListener('visibilitychange', refreshChangedQuestions);
-    };
-  }, [taskKey, isCoreMode, taskMeta.skill, taskMeta.slug, requestedQuestionId, questionLoadAttempt]);
-
-  useEffect(() => {
     let active = true;
     const track = isCoreMode ? 'core' : 'academic';
     fetchTaskEvaluationsGrouped({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug })
@@ -419,11 +357,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       active = false;
     };
   }, [isCoreMode, taskMeta.skill, taskMeta.slug]);
-
-  const retryQuestionLoad = () => {
-    setHydratedTaskKey('');
-    setQuestionLoadAttempt((attempt) => attempt + 1);
-  };
 
   useEffect(() => {
     return () => {
@@ -457,7 +390,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     setShowAnswer(false);
     setDifficultyVote('');
     if (targetQuestion) {
-      setSelectedQuestion(targetQuestion);
+      selectQuestion(targetQuestion.id);
     }
   };
 
@@ -479,13 +412,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const handleResetPractice = () => {
     const resetMap = {};
-    for (const q of dbQuestions) {
+    for (const q of questions) {
       resetMap[q.id] = { bookmarked: false };
     }
     setQuestionsById(resetMap);
     historyResetRef.current = true;
     setMyScoresByQuestion({});
-    resetInputsForNewQuestion(dbQuestions[0]);
+    resetInputsForNewQuestion(questions[0]);
   };
 
   const handleStartRecording = async () => {
@@ -758,19 +691,19 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       <QuestionBankSidebarDrawer
         key={`${taskMeta.skill}-${taskMeta.slug}`}
         isOpen={drawerOpen}
-        isLoading={isInitialHydrating}
+        isLoading={isCatalogLoading}
         onOpen={() => setDrawerOpen(true)}
         onClose={() => {
           setDrawerOpen(false);
           setHasEnteredQuestion(true);
         }}
         taskMeta={taskMeta}
-        questions={questions}
+        questions={catalogFailed && !dbQuestions?.length ? [] : questions}
         activeQuestionId={activeQuestion?.id}
         onSelectQuestion={resetInputsForNewQuestion}
         onToggleBookmark={handleToggleBookmark}
         onResetPractice={handleResetPractice}
-        questionLoadFailed={questionLoadFailed}
+        questionLoadFailed={catalogFailed}
         onRetryQuestionLoad={retryQuestionLoad}
       />
 

@@ -403,15 +403,28 @@ export async function listQuestionAttachments(assets) {
   return new Map([...attachments].map(([id, questions]) => [id, [...questions.values()]]));
 }
 
-export async function findActivePracticeQuestion({ track, skill, taskSlug, questionId }) {
+export async function listPracticeQuestionIndex({ track, skill, taskSlug }) {
+  await ensureQuestionBankTables();
+  const queries = await trackQueries(track, (manager) => applyTaskScope(manager.createQueryBuilder()
+    .select([
+      'q.question_code AS questionCode', 'q.title AS title', 'q.difficulty AS difficulty',
+      'q.is_prediction AS isPrediction', 'q.image_type AS imageType', 'q.prompt_text AS promptText',
+      "CASE WHEN NULLIF(TRIM(q.video_url), '') IS NOT NULL THEN 'video' WHEN NULLIF(TRIM(q.image_url), '') IS NOT NULL THEN 'image' ELSE 'audio' END AS mediaKind",
+    ]).from('questions', 'q').where('q.is_active = 1'), { skill, taskSlug }));
+  return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
+}
+
+export async function findActivePracticeQuestion({ track, skill, taskSlug, questionId, includeDetails = false }) {
   if (!questionId || questionId.length > 64 || taskSlug.length > 80) return null;
 
   await ensureQuestionBankTables();
-  const id = Number(questionId);
-  const numeric = /^\d+$/.test(questionId) && id > 0 && id <= MAX_QUESTION_REFERENCE_ID;
+  const parsed = includeDetails ? parseQuestionReference(questionId) : null;
+  const id = parsed?.id ?? Number(questionId);
+  const numeric = (parsed ? !parsed.taskKeys.length || parsed.taskKeys.includes(`${skill}/${taskSlug}`) : /^\d+$/.test(questionId)) &&
+    id > 0 && id <= MAX_QUESTION_REFERENCE_ID;
   const queries = await trackQueries(track, (manager, idField) => {
     const query = manager.createQueryBuilder()
-      .select([
+      .select(includeDetails ? questionFields : [
         'q.question_code AS questionCode', 'q.title AS title', 'q.prompt_text AS promptText', 'q.transcript_text AS transcriptText',
         'q.audio_url AS audioUrl', 'q.image_url AS imageUrl', 'q.model_answer_json AS modelAnswer',
       ])

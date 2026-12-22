@@ -19,7 +19,7 @@ import { usePortal } from '../portalContext';
 import ScoreAnalysisModal from './ScoreAnalysisModal';
 import { buildModalPayload } from '../../practice-arena/BottomCommunityTabs';
 import { fetchTaskEvaluationsGrouped, mapStoredEvaluations } from '../../practice-arena/services/aiScoringApi';
-import { fetchDynamicTaskQuestions } from '../../practice-arena/services/practiceApi';
+import { fetchPracticeIndex, fetchPracticeQuestion } from '../../practice-arena/services/practiceApi';
 import { resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog';
 import {
   getPracticeHistoryOverview,
@@ -58,26 +58,26 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
   const [savedSection, setSavedSection] = useState(null);
   useEffect(() => {
     if (catalogTask.skill !== 'speaking') return;
-    let active = true;
+    const controller = new AbortController();
     const taskSlug = { RA: 'read-aloud', RS: 'repeat-sentence', DI: 'describe-image', RTS: 'respond-to-a-situation' }[catalogTask.code];
     const options = { track: activeTrack, skill: 'speaking', taskSlug };
     const meta = resolvePracticeTask('speaking', taskSlug, isCoreMode);
-    Promise.all([fetchTaskEvaluationsGrouped(options), fetchDynamicTaskQuestions({ ...options, allPages: true }).catch(() => [])])
+    Promise.all([fetchTaskEvaluationsGrouped(options), fetchPracticeIndex({ ...options, signal: controller.signal }).catch(() => ({ rows: [] }))])
       .then(([grouped, dynamic]) => {
-        if (!active) return;
-        const questions = new Map(dynamic.flatMap(q => [[String(q.id), q], [String(q.dbId), q]]));
+        if (controller.signal.aborted) return;
+        const questions = new Map(dynamic.rows.flatMap(q => [[String(q.id), q], [String(q.dbId), q]]));
         const rows = Object.entries(grouped).flatMap(([qid, entries]) => {
           const attempts = mapStoredEvaluations(entries.filter(e => !e.sourceType || e.sourceType === 'practice'));
           return attempts.map(attempt => {
             const question = questions.get(qid) || { id: qid, title: catalogTask.title };
             const { row } = buildModalPayload(meta, question, attempt);
-            return { ...row, sortTime: attempt.sortTime, detectedTranscript: attempt.detectedTranscript,
+            return { ...row, sortTime: attempt.sortTime, detectedTranscript: attempt.detectedTranscript, lookup: qid, attempt, options, meta,
               badges: [{ skill: 'S', value: `${attempt.score}/90` }], practicedCount: attempts.length };
           });
         }).sort((a, b) => b.sortTime - a.sortTime);
         setSavedSection({ track: activeTrack, code: catalogTask.code, rows });
       }).catch(() => {});
-    return () => { active = false; };
+    return () => controller.abort();
   }, [catalogTask, activeTrack, isCoreMode]);
   const savedRows = savedSection?.track === activeTrack && savedSection.code === catalogTask.code && savedSection.rows;
   const taskMeta = savedRows?.length ? { ...catalogTask, rows: savedRows, ansCount: savedRows.length,
@@ -86,6 +86,18 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
 
   const [pageByTask, setPageByTask] = useState({});
   const [selectedAttempt, setSelectedAttempt] = useState(null);
+  const [detailedAttempt, setDetailedAttempt] = useState(null);
+  useEffect(() => {
+    if (!selectedAttempt?.lookup) return;
+    const controller = new AbortController();
+    fetchPracticeQuestion({ ...selectedAttempt.options, signal: controller.signal }, selectedAttempt.lookup)
+      .then(({ question }) => {
+        if (controller.signal.aborted || !question) return;
+        const { row } = buildModalPayload(selectedAttempt.meta, question, selectedAttempt.attempt);
+        setDetailedAttempt({ source: selectedAttempt, row: { ...selectedAttempt, ...row } });
+      }).catch(() => {});
+    return () => controller.abort();
+  }, [selectedAttempt]);
 
   const scopeKey = `${activeTrack}:${taskMeta.code}`;
   const currentPage = pageByTask[scopeKey] || 1;
@@ -288,7 +300,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
         <ScoreAnalysisModal
           key={selectedAttempt.id}
           taskMeta={taskMeta}
-          row={selectedAttempt}
+          row={detailedAttempt?.source === selectedAttempt ? detailedAttempt.row : selectedAttempt}
           onClose={() => setSelectedAttempt(null)}
         />
       )}
