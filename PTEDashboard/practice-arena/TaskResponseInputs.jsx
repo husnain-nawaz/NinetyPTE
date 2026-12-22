@@ -211,7 +211,7 @@ export default function TaskResponseInputs({
         ? 'Type your summary here...'
         : `Enter your ${taskMeta.title} response here...`)}
       className={usesResponseEditor
-        ? 'block min-h-0 w-full flex-auto resize-none bg-transparent px-4 pt-4 pb-2 focus:outline-hidden'
+        ? 'block min-h-0 w-full flex-auto resize-none bg-transparent px-4 pt-4 pb-2 focus:outline-hidden dark:bg-transparent'
         : `w-full rounded-xl border p-4 text-xs sm:text-sm focus:outline-none focus:border-[#00b4c6] ${darkMode
           ? 'border-zinc-600 bg-[#1f1f1f] text-zinc-100 placeholder:text-zinc-500'
           : 'border-slate-200 bg-white text-slate-800'}`}
