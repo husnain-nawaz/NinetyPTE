@@ -37,16 +37,18 @@ export async function readPracticeIndex(scope, references) {
   return { data, revision };
 }
 
-export async function readPracticePage(scope, options) {
+export async function readPracticePage(scope, options, refresh = false) {
   const revision = await getQuestionBankRevision(scope).catch(() => null);
   const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug, options]);
+  if (refresh) pageCache.delete(key);
   const data = await readCached(pageCache, key, revision, 512, () => listPracticeQuestionPage(scope, options));
   return { data, revision };
 }
 
-export async function readPracticeQuestion(scope, { reference, position, navigation }) {
+export async function readPracticeQuestion(scope, { reference, position, navigation, refresh }) {
   const revision = await getQuestionBankRevision(scope).catch(() => null);
   const key = JSON.stringify([scope.track, scope.skill, scope.taskSlug, reference, position, navigation]);
+  if (refresh) questionCache.delete(key);
   const result = await readCached(questionCache, key, revision, 512, async () => {
     if (reference) {
       const data = await findActivePracticeQuestion({ ...scope, questionId: reference, includeDetails: true });

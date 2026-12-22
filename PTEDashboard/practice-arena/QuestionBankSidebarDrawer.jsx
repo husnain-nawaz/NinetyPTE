@@ -16,7 +16,7 @@ import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 import { formatQuestionReference } from '../../backend/shared/questionReference.js';
 import { getOptionalQuestionMediaTypes } from '../../backend/modules/question-bank/questionVisuals.js';
 import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
-import { fetchPracticeContent, fetchPracticePage, fetchPracticeReferences } from './services/practiceApi';
+import { fetchPracticeContent, fetchPracticePage, fetchPracticeReferences, loadPracticeUntilReady } from './services/practiceApi';
 
 const PAGE_SIZE = 10;
 const drawerHandleClass = 'h-14 w-11 place-items-center rounded-l-full border-r-4 border-cyan-400 bg-sky-800 text-white shadow-md transition-colors hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:h-16 sm:w-12';
@@ -87,7 +87,6 @@ export default function QuestionBankSidebarDrawer({
   const [goToPageInput, setGoToPageInput] = useState('');
   const [settledSearch, setSettledSearch] = useState('');
   const [pageResult, setPageResult] = useState(null);
-  const [retry, setRetry] = useState(0);
   const [continueQuestion, setContinueQuestion] = useState(null);
   const [preview, setPreview] = useState(null);
   const [downloadStatus, setDownloadStatus] = useState('');
@@ -146,7 +145,7 @@ export default function QuestionBankSidebarDrawer({
     practiceOverrides: filterByPractice ? practiceOverrides : [],
     practiceReset,
   });
-  const pageIsSettled = pageResult?.key === pageKey && pageResult.retry === retry &&
+  const pageIsSettled = pageResult?.key === pageKey &&
     (pageResult.requestedRevision === catalogRevision || pageResult.data?.revision === catalogRevision);
   const isLoading = isSearching || !pageIsSettled;
   const page = isLoading ? null : pageResult.data;
@@ -158,18 +157,15 @@ export default function QuestionBankSidebarDrawer({
     if (!isOpen || isSearching || pageIsSettled) return;
     const controller = new AbortController();
     setPageResult((previous) => previous ? { totalPages: previous.totalPages } : null);
-    fetchPracticePage({ ...scope, signal: controller.signal }, JSON.parse(pageKey)).then((data) => {
+    const pageOptions = JSON.parse(pageKey);
+    loadPracticeUntilReady((refresh) => fetchPracticePage({ ...scope, signal: controller.signal }, { ...pageOptions, refresh }), controller.signal).then((data) => {
       if (!controller.signal.aborted) {
-        setPageResult({ key: pageKey, retry, requestedRevision: catalogRevision, data, totalPages: data.totalPages });
+        setPageResult({ key: pageKey, requestedRevision: catalogRevision, data, totalPages: data.totalPages });
         onPageLoaded(data.revision);
-      }
-    }).catch(() => {
-      if (!controller.signal.aborted) {
-        setPageResult((previous) => ({ key: pageKey, retry, requestedRevision: catalogRevision, totalPages: previous?.totalPages, data: null }));
       }
     });
     return () => controller.abort();
-  }, [isOpen, isSearching, pageIsSettled, pageKey, catalogRevision, retry, scope, onPageLoaded]);
+  }, [isOpen, isSearching, pageIsSettled, pageKey, catalogRevision, scope, onPageLoaded]);
 
   const previewKey = JSON.stringify([page?.revision, pageRows.map(({ id }) => id)]);
   const visiblePreview = preview?.key === previewKey ? preview : null;
@@ -179,10 +175,8 @@ export default function QuestionBankSidebarDrawer({
     const [, codes] = JSON.parse(previewKey);
     if (!codes.length) return;
     const controller = new AbortController();
-    fetchPracticeContent({ ...scope, signal: controller.signal }, codes).then((content) => {
+    loadPracticeUntilReady(() => fetchPracticeContent({ ...scope, signal: controller.signal }, codes), controller.signal).then((content) => {
       if (!controller.signal.aborted) setPreview({ key: previewKey, content });
-    }).catch(() => {
-      if (!controller.signal.aborted) setPreview({ key: previewKey, failed: true });
     });
     return () => controller.abort();
   }, [isOpen, displayContent, isLoading, scope, previewKey, preview?.key]);
@@ -696,9 +690,6 @@ export default function QuestionBankSidebarDrawer({
 
         {/* Question List */}
         <div key={safePage} aria-busy={isLoading} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-3 space-y-2.5">
-          {displayContent && visiblePreview?.failed && (
-            <button type="button" onClick={() => setPreview(null)} className="text-xs font-semibold text-cyan-700 underline">Retry previews</button>
-          )}
           {isLoading ? (
             <div aria-hidden="true" className="space-y-2.5">
               {Array.from({ length: PAGE_SIZE }, (_, row) => (
@@ -806,18 +797,7 @@ export default function QuestionBankSidebarDrawer({
             })
           ) : (
             <div className="py-12 text-center text-xs text-slate-500" role="status">
-              {!page ? (
-                <>
-                  <p>Could not load questions.</p>
-                  <button
-                    type="button"
-                    onClick={() => setRetry((value) => value + 1)}
-                    className="mt-3 rounded-lg border border-cyan-300 px-3 py-1.5 font-semibold text-cyan-700 hover:bg-cyan-50 cursor-pointer"
-                  >
-                    Try again
-                  </button>
-                </>
-              ) : hasActiveFilter ? (
+              {hasActiveFilter ? (
                 'No practice questions match your selected filters.'
               ) : (
                 'No questions have been added for this task yet.'

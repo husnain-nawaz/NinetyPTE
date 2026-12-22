@@ -1,3 +1,5 @@
+import { parseJsonColumn } from '../../shared/jsonUtils.js';
+
 const inlineNodes = ['text', 'hardBreak'];
 const blockNodes = ['paragraph', 'heading', 'bulletList', 'orderedList'];
 const childrenByType = new Map([
@@ -73,6 +75,15 @@ export function passagePlainText(node) {
   if (node.type === 'hardBreak') return '\n';
   const separator = ['paragraph', 'heading'].includes(node.type) ? '' : '\n';
   return (node.content || []).map(passagePlainText).join(separator);
+}
+
+export function readPracticePassage(document, text) {
+  const normalized = normalizePassageDocument(parseJsonColumn(document));
+  const formattedText = passagePlainText(normalized).trim();
+  return {
+    promptDocument: formattedText ? normalized : null,
+    promptText: formattedText || (typeof text === 'string' ? text.trim() : ''),
+  };
 }
 
 export function plainPassageDocument(text = '') {

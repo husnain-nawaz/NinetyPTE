@@ -7,7 +7,7 @@ import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID, getQuestionReference, parseQuestionReference } from '../../shared/questionReference.js';
 import { Questions } from './questionBank.entities.js';
-import { normalizePassageDocument, passagePlainText } from './questionPassage.js';
+import { normalizePassageDocument, passagePlainText, readPracticePassage } from './questionPassage.js';
 import { supportsBothQuestionTracks, supportsTrackSampleAnswers } from './questionTracks.js';
 import { DESCRIBE_IMAGE_CATEGORIES } from './questionVisuals.js';
 import { bankKey, questionInRecycleBin, questionTrackQueries, sharedQuestionTable, trackQueries } from './questionBankStorage.js';
@@ -43,7 +43,7 @@ const questionColumns = {
 };
 const questionFields = Object.keys(questionColumns);
 const practiceIndexFields = ['questionCode', 'title', 'difficulty', 'isPrediction', 'imageType'];
-const scoringQuestionFields = ['questionCode', 'title', 'promptText', 'transcriptText', 'audioUrl', 'imageUrl', 'modelAnswer'];
+const scoringQuestionFields = ['questionCode', 'title', 'promptText', 'promptDocument', 'transcriptText', 'audioUrl', 'imageUrl', 'modelAnswer'];
 
 function selectQuestionFields(manager, fields) {
   const query = manager.getRepository(Questions).createQueryBuilder('q').select([]);
@@ -59,6 +59,16 @@ function readModelAnswer(value, track, skill, taskSlug) {
   return typeof trackSample === 'string' && trackSample.trim()
     ? { ...otherAnswers, sampleAnswer: trackSample }
     : otherAnswers;
+}
+
+function readQuestionContent(row, { track, skill = row.skill, taskSlug = row.taskSlug, includeTrackAnswers = false }) {
+  return {
+    ...row,
+    ...(includeTrackAnswers
+      ? { promptDocument: parseJsonColumn(row.promptDocument, null) }
+      : readPracticePassage(row.promptDocument, row.promptText)),
+    modelAnswer: includeTrackAnswers ? parseJsonColumn(row.modelAnswer, null) : readModelAnswer(row.modelAnswer, track, skill, taskSlug),
+  };
 }
 
 function applyTaskScope(query, { skill, taskSlug }) {
@@ -366,13 +376,11 @@ export async function listQuestionsByTrack({
     publishedTracks: _publishedTracks, coreInherited: _coreInherited, coreLinkDraft,
     academicRecycled: _academicRecycled, coreRecycled: _coreRecycled, createdTimestamp, ...row
   }, index) => ({
-    ...row,
+    ...readQuestionContent(row, { track: safeTrack, includeTrackAnswers: includeTracks }),
     ...(createdTimestamp != null && { createdAt: new Date(Number(createdTimestamp) * 1000).toISOString() }),
     track: safeTrack,
     isPrediction: Boolean(row.isPrediction),
     isActive: Boolean(row.isActive) && !(safeTrack === 'core' && Number(coreLinkDraft)),
-    modelAnswer: includeTracks ? parseJsonColumn(row.modelAnswer, null) : readModelAnswer(row.modelAnswer, safeTrack, row.skill, row.taskSlug),
-    promptDocument: parseJsonColumn(row.promptDocument, null),
     ...(duplicateCounts && { duplicateCount: duplicateCounts.get(String(row.id)) }),
     ...memberships[index],
   }));
@@ -615,12 +623,7 @@ export async function findActivePracticeQuestion({ track, skill, taskSlug, quest
       .limit(2).getRawMany();
   }))).flat();
   const match = matches.find((row) => row.questionCode.toLowerCase() === questionId.toLowerCase()) ?? matches[0];
-  if (!match) return null;
-  return {
-    ...match,
-    ...(includeDetails && { promptDocument: parseJsonColumn(match.promptDocument, null) }),
-    modelAnswer: readModelAnswer(match.modelAnswer, track, skill, taskSlug),
-  };
+  return match ? readQuestionContent(match, { track, skill, taskSlug }) : null;
 }
 
 function activeQuestionScopes(track, question) {

@@ -36,7 +36,7 @@ import { recordTodayPracticeAttempt } from '../shared/history/practiceHistoryDat
 import { emitPortalNotification } from '../shared/notificationsData';
 import TranslateModal from './TranslateModal';
 import { getPracticeQuestionText } from './practiceQuestionText';
-import { evaluateQuestionReadiness, resolvePracticeTask } from './practiceTaskCatalog';
+import { resolvePracticeTask } from './practiceTaskCatalog';
 import { submitAttemptForScoring } from './services/aiScoringApi';
 import { toFriendlyUserError } from './services/userFacingError';
 import {
@@ -101,7 +101,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const taskKey = `${practiceTrack}:${taskMeta.skill}:${taskMeta.slug}`;
   const {
     question: dbQuestion, position: questionPosition, total: totalQuestions, catalogRevision,
-    isQuestionLoading: isInitialHydrating, questionFailed: questionLoadFailed, markPageLoaded, selectQuestion, selectPosition, retryQuestion,
+    isQuestionLoading: isInitialHydrating, markPageLoaded, selectQuestion, selectPosition,
   } = usePracticeQuestionBank({ track: practiceTrack, skill: taskMeta.skill, taskSlug: taskMeta.slug, requestedQuestionId, drawerOpen });
   const {
     setScoresByQuestion: setMyScoresByQuestion, practicedCount, practiceOverrides, practiceReset, currentScores: currentMyScores,
@@ -201,13 +201,10 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const waitingForQuestionVideo = Boolean(questionVideoKey && questionVideoKey !== completedQuestionVideo);
   const currentIndex = questionPosition - 1;
 
-  const questionReadiness = useMemo(
-    () => evaluateQuestionReadiness(taskMeta, activeQuestion),
-    [taskMeta, activeQuestion]
-  );
+  const isQuestionReady = Boolean(activeQuestion);
   const modelAnswer = activeQuestion?.modelAnswer;
   const reorderParagraphs = useMemo(() => getReorderParagraphs(modelAnswer), [modelAnswer]);
-  const reorderKey = isReorder && questionReadiness.ready
+  const reorderKey = isReorder && isQuestionReady
     ? JSON.stringify([taskKey, activeQuestion.id, attemptNumber, reorderParagraphs]) : null;
   const currentReorderAttempt = reorderAttempt?.key === reorderKey ? reorderAttempt : null;
   const reorderSource = currentReorderAttempt?.source;
@@ -225,13 +222,13 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   }, [reorderKey, reorderParagraphs]);
 
   useEffect(() => {
-    if (hasAttemptTimer && !taskMeta.hasAudioPrompt && !drawerOpen && !isInitialHydrating && questionReadiness.ready) {
+    if (hasAttemptTimer && !taskMeta.hasAudioPrompt && !drawerOpen && isQuestionReady) {
       startAttemptTimer();
     }
-  }, [hasAttemptTimer, taskMeta.hasAudioPrompt, drawerOpen, isInitialHydrating, questionReadiness.ready, startAttemptTimer]);
+  }, [hasAttemptTimer, taskMeta.hasAudioPrompt, drawerOpen, isQuestionReady, startAttemptTimer]);
 
   const hasStudentResponse = useMemo(() => {
-    if (!questionReadiness.ready) return false;
+    if (!activeQuestion) return false;
     if (isReorder) return Boolean(currentReorderAttempt?.targetIds.length);
     if (taskMeta.skill === 'speaking') {
       return (
@@ -255,7 +252,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     return Boolean(responseText.trim());
   }, [
-    questionReadiness.ready,
     isReorder,
     currentReorderAttempt,
     taskMeta,
@@ -271,9 +267,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   // Start the recording countdown only when the question and its prompt are ready.
   useEffect(() => {
     if (
-      isInitialHydrating ||
       drawerOpen ||
-      !questionReadiness.ready ||
+      !isQuestionReady ||
       taskMeta.skill !== 'speaking' ||
       recorderState !== 'idle' ||
       !micAutoStart ||
@@ -289,7 +284,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     }
     const timer = setTimeout(() => setPrepSecondsLeft(prev => prev - 1), 1000);
     return () => clearTimeout(timer);
-  }, [isInitialHydrating, drawerOpen, questionReadiness.ready, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting, waitingForQuestionVideo]);
+  }, [drawerOpen, isQuestionReady, taskMeta.skill, recorderState, micAutoStart, prepSecondsLeft, promptAudioPlaying, promptAudioWaiting, waitingForQuestionVideo]);
 
   useEffect(() => {
     setPromptAudioPlaying(false);
@@ -382,14 +377,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   };
 
   const handleStartRecording = async () => {
-    if (!questionReadiness.ready) {
-      setBannerToastType('error');
-      setBannerToast(questionReadiness.reason);
-      clearTimeout(submitTimerRef.current);
-      submitTimerRef.current = setTimeout(() => setBannerToast(''), 4500);
-      return;
-    }
-    if (voiceRecorderRef.current) return;
+    if (!isQuestionReady || voiceRecorderRef.current) return;
     stopPronunciation();
     if (taskMeta.hasAudioPrompt || questionVideoKey) pauseAllPageAudioPlayers();
     const controller = createVoiceRecorderController(isRepeatSentence ? {
@@ -449,13 +437,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
   const handleSubmitAttempt = async () => {
     if (!activeQuestion || isSubmitting) return;
-    if (!questionReadiness.ready) {
-      setBannerToastType('error');
-      setBannerToast(questionReadiness.reason);
-      clearTimeout(submitTimerRef.current);
-      submitTimerRef.current = setTimeout(() => setBannerToast(''), 4500);
-      return;
-    }
     if (!hasStudentResponse) {
       setBannerToastType('error');
       setBannerToast(
@@ -672,9 +653,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
       <main inert={drawerOpen} aria-busy={isInitialHydrating} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {isInitialHydrating ? (
-          <div data-practice-loading className="pointer-events-none fixed inset-0 grid place-items-center">
-            <CyanBarsLoader />
-          </div>
+          !drawerOpen && (
+            <div data-practice-loading className="pointer-events-none fixed inset-0 grid place-items-center">
+              <CyanBarsLoader />
+            </div>
+          )
         ) : !activeQuestion ? (
           <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1a1f27] p-8 sm:p-12 text-center space-y-3 shadow-2xs">
             <div className="inline-flex items-center gap-2 rounded-full bg-[#e3f4f6] dark:bg-cyan-950 px-3 py-1 text-xs font-bold text-[#15978d] dark:text-cyan-300">
@@ -683,14 +666,11 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
               <span>{taskMeta.title}</span>
             </div>
             <h2 className="text-lg font-extrabold text-slate-800 dark:text-zinc-100">
-              {questionLoadFailed ? 'Could not load questions' : 'No questions added yet'}
+              No questions added yet
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
-              {questionLoadFailed
-                ? 'Try loading this question again or choose another from the question bank.'
-                : `Questions saved in Super Admin for ${taskMeta.title} will appear here.`}
+              There are no practice questions for this task yet.
             </p>
-            {questionLoadFailed && <button type="button" onClick={retryQuestion} className="rounded-lg border border-cyan-300 px-3 py-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300">Try again</button>}
           </div>
         ) : (
         <div key={activeQuestion.id} data-practice-question={activeQuestion.id} className="space-y-5 translate-y-0 opacity-100 transition-[opacity,translate] duration-200 ease-out motion-safe:starting:translate-y-1 motion-safe:starting:opacity-70 motion-reduce:transition-none">
@@ -746,8 +726,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             autoPlayPrompt={hasEnteredQuestion}
             volumePct={promptVolumePct}
             onVolumeChange={handleVolumeChange}
-            isQuestionReady={questionReadiness.ready}
-            restrictionReason={questionReadiness.reason}
           />
         ) : (
           <TaskResponseInputs
@@ -762,8 +740,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             showAnswer={showAnswer}
             volumePct={promptVolumePct}
             onVolumeChange={handleVolumeChange}
-            isQuestionReady={questionReadiness.ready}
-            restrictionReason={questionReadiness.reason}
             responseText={responseText}
             onChangeResponseText={setResponseText}
             blankSelections={blankSelections}
@@ -789,17 +765,15 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
           showScoringTips={!taskMeta.hasDropdownBlanks && !isDragDrop && !isMcq && !isSpokenSummary && !isWriteEssay}
           onVoteDifficulty={setDifficultyVote}
           isSubmitting={isSubmitting}
-          submitDisabled={recorderState === 'starting' || !questionReadiness.ready || !hasStudentResponse}
+          submitDisabled={recorderState === 'starting' || !hasStudentResponse}
           submitTitle={
-            !questionReadiness.ready
-              ? questionReadiness.reason
-              : !hasStudentResponse
-                ? taskMeta.skill === 'speaking'
-                  ? 'Record audio before submitting'
-                  : 'Complete your answer before submitting'
-                : ''
+            !hasStudentResponse
+              ? taskMeta.skill === 'speaking'
+                ? 'Record audio before submitting'
+                : 'Complete your answer before submitting'
+              : ''
           }
-          canShowAnswer={canShowAnswer && !isSpokenSummary && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt)) && (!isDragDrop || questionReadiness.ready)}
+          canShowAnswer={canShowAnswer && !isSpokenSummary && !hasSpeakingSample && (!isReorder || Boolean(currentReorderAttempt))}
           answerOrder={reorderAnswerOrder}
           script={(listeningChoiceWithStem || isStemlessChoice) && activeQuestion.transcriptText?.trim()
             ? questionReference

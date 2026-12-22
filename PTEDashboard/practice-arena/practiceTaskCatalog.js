@@ -17,11 +17,14 @@ import {
   writeFromDictationQuestionError,
 } from '../../backend/modules/question-bank/writeFromDictation.js';
 import {
+  getListeningChoiceStem,
   isListeningChoiceWithStem,
+  isReadingChoice,
   isStemlessListeningChoice,
   mcqOptionsError,
 } from '../../backend/modules/question-bank/mcqOptions.js';
 import { getReorderParagraphs, REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
+import { extractAcceptedShortAnswers } from '../../backend/modules/ai-evaluation/scorers/speechWordAnalyzer.js';
 
 const READ_ALOUD_RETURNING_BOOK_TEXT =
   'When returning a borrowed book, if there are missing pages, experts say transparency is key. Librarians and etiquette coaches note a recent rise in damaged book disputes, often caused by silent returns or unreported defects. "If something goes wrong, acknowledge it", says one Toronto librarian. "A simple apology and an offer to make it right prevent a small mistake from becoming a big misunderstanding".';
@@ -1097,39 +1100,33 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   }
   const hasTranscript = Boolean(String(question.transcriptText || '').trim());
   const hasAudioFile = Boolean(String(question.audioUrl || '').trim());
-  if (isListeningChoiceWithStem(taskMeta?.skill, taskMeta?.slug)) {
-    const singleChoice = taskMeta?.slug !== 'multiple-choice-multiple';
-    const reason = hasAudioFile
-      ? mcqOptionsError(question.modelAnswer?.mcqOptions, singleChoice, { requireLetterIds: true })
-      : 'This question needs an audio recording in the question bank.';
+  if (isReadingChoice(taskMeta?.skill, taskMeta?.slug)) {
+    const reason = !hasRealSnippet ? 'This question needs a reading passage.'
+      : typeof question.modelAnswer?.stem !== 'string' || !question.modelAnswer.stem.trim()
+        ? 'This question needs the text shown with its answer choices.'
+        : mcqOptionsError(question.modelAnswer?.mcqOptions, taskMeta.slug !== 'multiple-choice-multiple');
     return { ready: !reason, reason };
   }
-  if (isStemlessListeningChoice(taskMeta?.skill, taskMeta?.slug)) {
-    const reason = hasAudioFile
-      ? mcqOptionsError(question.modelAnswer?.mcqOptions, true, { requireLetterIds: true })
-      : 'This question needs an audio recording in the question bank.';
+  const listeningChoice = isListeningChoiceWithStem(taskMeta?.skill, taskMeta?.slug);
+  if (listeningChoice || isStemlessListeningChoice(taskMeta?.skill, taskMeta?.slug)) {
+    const reason = !hasAudioFile ? 'This question needs an audio recording in the question bank.'
+      : listeningChoice && !getListeningChoiceStem(question.modelAnswer, hasRealSnippet ? rawSnippet : '')
+        ? 'This question needs the text shown with its answer choices.'
+        : mcqOptionsError(question.modelAnswer?.mcqOptions, taskMeta.slug !== 'multiple-choice-multiple', { requireLetterIds: true });
     return { ready: !reason, reason };
   }
   if (isListeningTypedBlanks(taskMeta?.skill, taskMeta?.slug)) {
-    const typed = readTypedBlanksQuestion(rawSnippet || '', question.modelAnswer);
+    const typed = readTypedBlanksQuestion(hasRealSnippet ? rawSnippet : '', question.modelAnswer);
     const reason = !hasAudioFile
       ? 'This question needs an audio recording in the question bank.'
-      : hasRealSnippet
-        ? typedBlanksQuestionError(typed)
-        : typed.answers.length
-          ? ''
-          : 'This passage needs saved blanks and correct answers in the question bank.';
+      : typedBlanksQuestionError(typed);
     return { ready: !reason, reason };
   }
   if (isHighlightIncorrectTask(taskMeta?.skill, taskMeta?.slug)) {
-    const hiw = readHighlightIncorrectQuestion(rawSnippet || '', question.modelAnswer);
+    const hiw = readHighlightIncorrectQuestion(hasRealSnippet ? rawSnippet : '', question.modelAnswer);
     const reason = !hasAudioFile
       ? 'This question needs an audio recording in the question bank.'
-      : hasRealSnippet
-        ? highlightIncorrectQuestionError(hiw)
-        : hiw.incorrect.length
-          ? ''
-          : 'This question needs incorrect words marked in the question bank.';
+      : highlightIncorrectQuestionError(hiw);
     return { ready: !reason, reason };
   }
   if (isWriteFromDictationTask(taskMeta?.skill, taskMeta?.slug)) {
@@ -1145,14 +1142,6 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   }
   const hasImageFile = Boolean(String(question.imageUrl || '').trim());
   const hasQuestionVideo = Boolean(taskMeta?.hasOptionalQuestionVisuals && String(question.videoUrl || '').trim());
-  const hasStructuredModel = Boolean(
-    question.modelAnswer?.mcqOptions?.length ||
-      question.modelAnswer?.reorderParagraphs?.length ||
-      question.modelAnswer?.highlightIncorrectWords?.text ||
-      question.modelAnswer?.answers?.length ||
-      question.modelAnswer?.dragDropWordBank?.answers?.length
-  );
-
   if (taskMeta?.hasImagePrompt) {
     if (hasImageFile) return { ready: true, reason: '' };
     return {
@@ -1162,6 +1151,15 @@ export function evaluateQuestionReadiness(taskMeta, question) {
   }
 
   if (taskMeta?.hasAudioPrompt) {
+    if (taskMeta.slug === 'respond-to-a-situation' && !hasRealSnippet && !hasTranscript) {
+      return { ready: false, reason: 'This question needs the situation text.' };
+    }
+    if (['repeat-sentence', 'summarize-group-discussion', 'summarize-spoken-text'].includes(taskMeta.slug) && !hasRealSnippet && !hasTranscript) {
+      return { ready: false, reason: 'This question needs its saved script for scoring.' };
+    }
+    if (taskMeta.slug === 'answer-short-question' && !extractAcceptedShortAnswers(question.modelAnswer).length) {
+      return { ready: false, reason: 'This question needs a saved accepted answer.' };
+    }
     if (hasAudioFile || hasQuestionVideo || hasTranscript || hasRealSnippet) {
       return { ready: true, reason: '' };
     }
@@ -1171,7 +1169,7 @@ export function evaluateQuestionReadiness(taskMeta, question) {
     };
   }
 
-  if (hasTranscript || hasRealSnippet || hasStructuredModel) {
+  if (hasRealSnippet || (taskMeta?.skill === 'speaking' && hasTranscript)) {
     return { ready: true, reason: '' };
   }
   return {

@@ -1,8 +1,32 @@
-import { getOptionalQuestionMediaTypes } from '../../../backend/modules/question-bank/questionVisuals.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../../../backend/modules/question-bank/essayQuestion.js';
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { mapPracticeQuestion, readPracticeQuestionData } from './practiceQuestionData.js';
 
-const DIFFICULTY_LABELS = new Map([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult'], ['difficult', 'Difficult']]);
+const PRACTICE_REQUEST_TIMEOUT_MS = 15_000;
+
+export async function loadPracticeUntilReady(load, signal) {
+  let delay = 1_500;
+  let refresh = false;
+  while (!signal.aborted) {
+    try {
+      return await load(refresh);
+    } catch {
+      if (signal.aborted) break;
+      await new Promise((resolve) => {
+        const finish = () => {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, delay);
+        signal.addEventListener('abort', finish, { once: true });
+      });
+      refresh = true;
+      delay = Math.min(delay * 2, 30_000);
+    }
+  }
+  return null;
+}
 
 function sessionHeaders() {
   const token = getAuthToken();
@@ -28,38 +52,24 @@ export function openPracticeQuestionUpdates({ track, skill, taskSlug }) {
   return new EventSource(`/api/questions/${encodeURIComponent(track)}/updates?${params}`);
 }
 
-function mapPracticeQuestion(item, { skill, taskSlug }, includeDetails = true) {
-  const mediaTypes = getOptionalQuestionMediaTypes(item.skill || skill, item.taskSlug || taskSlug);
-  const isWriteEssay = isWriteEssayTask(item.skill || skill, item.taskSlug || taskSlug);
-  const mediaKind = item.mediaKind || (item.videoUrl ? 'video' : item.imageUrl ? 'image' : 'audio');
-  return {
-    id: item.questionCode || String(item.id),
-    dbId: item.id,
-    questionCode: item.questionCode,
-    skill: item.skill || skill,
-    taskSlug: item.taskSlug || taskSlug,
-    title: item.title,
-    difficulty: DIFFICULTY_LABELS.get(item.difficulty) ?? null,
-    prediction: Boolean(item.isPrediction),
-    newPrediction: Boolean(item.isPrediction),
-    isNew: true,
-    fromDatabase: true,
-    practicedCount: item.practicedCount ?? 0,
-    appearedCount: 1,
-    contentSnippet: isWriteEssay ? getEssayQuestionText(item) : item.promptText || '',
-    imageType: item.imageType ?? null,
-    ...(mediaTypes && { questionType: mediaTypes[mediaKind] }),
-    ...(includeDetails && {
-      promptDocument: item.promptDocument || null,
-      transcriptText: isWriteEssay ? '' : item.transcriptText || '',
-      audioUrl: item.audioUrl || '',
-      imageUrl: item.imageUrl || '',
-      videoUrl: item.videoUrl || '',
-      voiceAgent: item.modelAnswer?.voiceAgent || '',
-      modelAnswer: item.modelAnswer || null,
-    }),
-    bookmarked: false,
-  };
+async function fetchPracticeResource(url, { signal, ...options } = {}) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
+  const timeout = setTimeout(cancel, PRACTICE_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { credentials: 'include', cache: 'no-store', ...options, signal: controller.signal });
+    if (!response.ok) throw new Error('Unable to load practice questions right now.');
+    const body = await response.json();
+    if (body?.success !== true || !Object.hasOwn(body, 'data')) {
+      throw new Error('The practice response was incomplete.');
+    }
+    return { data: body.data, headers: response.headers };
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', cancel);
+  }
 }
 
 async function readPracticeResource(path, { track, skill, taskSlug, signal }, filters = {}) {
@@ -67,45 +77,52 @@ async function readPracticeResource(path, { track, skill, taskSlug, signal }, fi
   for (const [key, value] of Object.entries(filters)) {
     for (const item of [].concat(value)) if (item) params.append(key, item);
   }
-  const response = await fetch(`/api/questions/${encodeURIComponent(track)}/${path}?${params}`, {
-    credentials: 'include', headers: sessionHeaders(), signal,
-  });
-  if (!response.ok) throw new Error('Unable to load practice questions right now.');
-  const body = await response.json();
-  return { data: body.data, headers: response.headers };
+  return fetchPracticeResource(`/api/questions/${encodeURIComponent(track)}/${path}?${params}`, { headers: sessionHeaders(), signal });
 }
 
 export async function fetchPracticeReferences(scope, references) {
   const { data, headers } = await readPracticeResource('practice-index', scope, { reference: references });
   if (!Array.isArray(data)) throw new Error('Unable to load practice questions right now.');
-  return { rows: data.map((item) => mapPracticeQuestion(item, scope, false)), revision: headers.get('X-Question-Bank-Revision') };
+  return { rows: data.map((item) => mapPracticeQuestion(item, scope)), revision: headers.get('X-Question-Bank-Revision') };
 }
 
 export async function fetchPracticePage({ track, skill, taskSlug, signal }, options) {
   const params = new URLSearchParams({ skill, taskType: taskSlug });
-  const response = await fetch(`/api/questions/${encodeURIComponent(track)}/practice-page?${params}`, {
+  const { data, headers } = await fetchPracticeResource(`/api/questions/${encodeURIComponent(track)}/practice-page?${params}`, {
     method: 'POST',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...sessionHeaders() },
     signal,
     body: JSON.stringify(options),
   });
-  if (!response.ok) throw new Error('Unable to load this page of practice questions.');
-  const { data } = await response.json();
+  if (!Array.isArray(data?.rows) || !Number.isSafeInteger(data.total) || data.total < 0 ||
+      !Number.isSafeInteger(data.page) || !Number.isSafeInteger(data.totalPages) ||
+      data.page < 1 || data.page > data.totalPages || data.rows.length > options.pageSize ||
+      Boolean(data.rows.length) !== Boolean(data.total)) {
+    throw new Error('The practice page response was incomplete.');
+  }
   return {
     ...data,
-    rows: data.rows.map((item) => mapPracticeQuestion(item, { skill, taskSlug }, false)),
-    revision: response.headers.get('X-Question-Bank-Revision'),
+    rows: data.rows.map((item) => mapPracticeQuestion(item, { skill, taskSlug })),
+    revision: headers.get('X-Question-Bank-Revision'),
   };
 }
 
-export async function fetchPracticeQuestion(scope, reference = '', { position, navigation } = {}) {
-  const { data, headers } = await readPracticeResource('practice-question', scope, { reference, position, navigation: navigation ? '1' : undefined });
+export async function fetchPracticeQuestion(scope, reference = '', { position, navigation, refresh } = {}) {
+  const { data, headers } = await readPracticeResource('practice-question', scope, {
+    reference, position, navigation: navigation ? '1' : undefined, refresh: refresh ? '1' : undefined,
+  });
+  const question = readPracticeQuestionData(data, scope, reference);
+  const questionPosition = Number(headers.get('X-Practice-Position'));
+  const total = Number(headers.get('X-Practice-Total'));
+  if (question && (navigation || position) && (!Number.isSafeInteger(questionPosition) || !Number.isSafeInteger(total) ||
+      questionPosition < 1 || questionPosition > total || (position && questionPosition !== Math.min(position, total)))) {
+    throw new Error('The practice question position was incomplete.');
+  }
   return {
-    question: data ? mapPracticeQuestion(data, scope) : null,
+    question,
     revision: headers.get('X-Question-Bank-Revision'),
-    position: Number(headers.get('X-Practice-Position')),
-    total: Number(headers.get('X-Practice-Total')),
+    position: questionPosition,
+    total,
   };
 }
 
