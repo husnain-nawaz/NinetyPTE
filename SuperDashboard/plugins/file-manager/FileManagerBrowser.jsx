@@ -11,7 +11,7 @@ import useFileManagerPage from './useFileManagerPage';
 const FileExplorer = lazy(() => import('./FileExplorer'));
 
 export default function FileManagerBrowser({
-  collection, darkMode, onUpload, onOpenQuestion, selection, canDelete: allowDelete, children,
+  collection, scope, darkMode, onUpload, onOpenQuestion, selection, canDelete: allowDelete, children,
   fillHeight = false, showSummary = false, allowBulkDownload = false, advanced = false, folderId, activeFolder, onRefresh, refreshVersion = 0,
 }) {
   const user = useStoredAuthUser();
@@ -23,7 +23,7 @@ export default function FileManagerBrowser({
   const [summaryResult, setSummaryResult] = useState(null);
   const folder = advanced && folderId !== '/' ? folderId : undefined;
   const purpose = collection.id === 'all' ? undefined : collection.id;
-  const page = useFileManagerPage({ purpose, folder, canReadUsage, refreshVersion });
+  const page = useFileManagerPage({ purpose, folder, uploadScope: scope, canReadUsage, refreshVersion });
   const { hasLoadedPage, revision } = page;
   const summaryKey = `${revision}:${refreshVersion}`;
   const refresh = () => {

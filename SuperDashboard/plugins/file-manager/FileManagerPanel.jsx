@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { ArrowLeft, FolderOpen, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { questionUploadFolder } from '../../../backend/modules/media/mediaUploadTargets.js';
 import FileManagerBrowser from './FileManagerBrowser';
-import FileManagerDialog from './FileManagerDialog';
 import { FILE_COLLECTIONS, getFileCollection } from './fileManagerCollections';
 import { formatMediaSize } from './fileManagerMedia';
 import MediaRecycleBin from './MediaRecycleBin';
-import MediaUpload, { useMediaUpload } from './MediaUpload';
+import MediaUpload from './MediaUpload';
 import { FileDropOverlay, useFileDrop } from './fileDrop';
 
 export default function FileManagerPanel({
@@ -14,19 +14,18 @@ export default function FileManagerPanel({
 }) {
   const [basicCollection, setBasicCollection] = useState('all');
   const [recycleBinOpen, setRecycleBinOpen] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [upload, setUpload] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const showRecycleBin = canDelete && recycleBinOpen;
   const refreshFiles = () => {
     setRefreshVersion((version) => version + 1);
     onRefreshStorage?.();
   };
-  const { progress, summary: uploadSummary, uploadFiles, clearSummary } = useMediaUpload(refreshFiles);
-  const openUpload = () => { clearSummary(); setUploadOpen(true); };
-  const { dragging, handlers } = useFileDrop((dropped) => {
-    setUploadOpen(true);
-    uploadFiles(dropped);
-  }, Boolean(progress) || showRecycleBin);
+  const openUpload = (files = []) => setUpload({
+    files,
+    destination: advanced ? questionUploadFolder(folderId) : null,
+  });
+  const { dragging, handlers } = useFileDrop(openUpload, Boolean(upload) || showRecycleBin);
   const currentCollection = getFileCollection(advanced ? advancedCollection : basicCollection);
   const folderPath = [];
   for (let folder = activeFolder; folder?.parent; folder = folder.parent) folderPath.unshift(folder.label);
@@ -37,7 +36,7 @@ export default function FileManagerPanel({
       <FileManagerBrowser
         collection={currentCollection}
         darkMode={darkMode}
-        onUpload={openUpload}
+        onUpload={() => openUpload()}
         canDelete={canDelete}
         allowBulkDownload
         showSummary
@@ -88,7 +87,7 @@ export default function FileManagerPanel({
                         Advanced File Manager
                       </button>
                     )}
-                    {!showRecycleBin && <button type="button" onClick={openUpload} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#b5f5df] px-4 py-2.5 text-sm font-bold text-[#113d32] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
+                    {!showRecycleBin && <button type="button" onClick={() => openUpload()} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#b5f5df] px-4 py-2.5 text-sm font-bold text-[#113d32] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
                       <Upload aria-hidden="true" className="size-4" />
                       Upload files
                     </button>}
@@ -99,7 +98,7 @@ export default function FileManagerPanel({
               <div hidden={showRecycleBin}>
                 <div className="super-admin-file-collections -mx-1" inert={advanced}>
                   <div className="min-h-0 overflow-hidden">
-                    <div role="group" aria-label="File collections" className="grid grid-cols-2 gap-2.5 px-1 pt-3 sm:pt-4 md:grid-cols-4">
+                    <div role="group" aria-label="File collections" className="grid grid-cols-2 gap-2.5 px-1 pt-3 sm:grid-cols-3 sm:pt-4 lg:grid-cols-5">
                       {FILE_COLLECTIONS.map(({ id, label, Icon, accent }) => {
                         const count = id === 'all' ? total : counts && (counts[id] ?? 0);
                         return (
@@ -140,11 +139,7 @@ export default function FileManagerPanel({
         }}
       </FileManagerBrowser>
 
-      {uploadOpen && (
-        <FileManagerDialog title="Upload files" onClose={() => setUploadOpen(false)} busy={Boolean(progress)} onDropFiles={uploadFiles} dropLabel="Drop files to upload">
-          <MediaUpload progress={progress} summary={uploadSummary} uploadFiles={uploadFiles} />
-        </FileManagerDialog>
-      )}
+      {upload && <MediaUpload destination={upload.destination} initialFiles={upload.files} onComplete={refreshFiles} onClose={() => setUpload(null)} />}
     </>
   );
 }

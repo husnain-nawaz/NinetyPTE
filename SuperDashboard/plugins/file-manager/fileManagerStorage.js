@@ -15,7 +15,8 @@ export const STORAGE_PROVIDERS = {
 export function buildStorageTree(entries) {
   const folders = new Map(entries.map((entry) => [entry.id, {
     ...entry,
-    label: entry.id === '/' ? 'Storage sources' : entry.parentId === '/' ? STORAGE_SOURCES[entry.label] || entry.label : entry.label,
+    label: entry.id === '/' ? 'Storage sources' : entry.parentId === '/' ? STORAGE_SOURCES[entry.label] || entry.label
+      : entry.id === '/media-storage/general' ? 'General' : entry.label,
   }]));
   for (const folder of folders.values()) {
     folder.parent = folders.get(folder.parentId) || null;

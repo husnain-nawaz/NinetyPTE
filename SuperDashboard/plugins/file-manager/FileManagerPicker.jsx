@@ -4,7 +4,7 @@ import FileManagerBrowser from './FileManagerBrowser';
 import FileManagerDialog from './FileManagerDialog';
 import { MEDIA_TYPES } from './fileManagerMedia';
 
-export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect, onUpload, uploading, uploadError }) {
+export default function FileManagerPicker({ purpose, scope, darkMode, onClose, onSelect, onUpload, uploading, uploadError }) {
   const inputRef = useRef(null);
   const [dropError, setDropError] = useState('');
   const { label, accept } = MEDIA_TYPES[purpose];
@@ -21,6 +21,7 @@ export default function FileManagerPicker({ purpose, darkMode, onClose, onSelect
   return (
     <FileManagerBrowser
       collection={{ id: purpose, label: `${label} files` }}
+      scope={scope}
       darkMode={darkMode}
       fillHeight
       onUpload={() => inputRef.current?.click()}

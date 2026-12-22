@@ -6,6 +6,7 @@ export const MEDIA_TYPES = {
   image: { label: 'Image', accept: 'image/*' },
   question_audio: { label: 'Audio', accept: 'audio/*,.webm,.m4a,.opus' },
   video: { label: 'Video', accept: 'video/mp4,video/webm,.mp4,.webm' },
+  resource: { label: 'File' },
 };
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const sizeFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
@@ -39,8 +40,8 @@ export async function fetchFileManagerPage(options) {
   return { ...page, items: toUniqueFiles(page.items) };
 }
 
-export async function fetchFileManagerUsageCounts({ signal, purpose, folder, search }) {
-  const result = await fetchManagedMedia({ view: 'browser', purpose, folder, search, countsOnly: true, signal });
+export async function fetchFileManagerUsageCounts({ signal, purpose, folder, scope, search }) {
+  const result = await fetchManagedMedia({ view: 'browser', purpose, folder, scope, search, countsOnly: true, signal });
   return result.usageCounts;
 }
 

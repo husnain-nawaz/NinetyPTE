@@ -5,6 +5,7 @@ import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
 import { listQuestionAttachments, listQuestionMediaReferences } from '../question-bank/questionBank.model.js';
 import { isGradingMediaKey } from './managedMediaReference.js';
 import { describeMediaStorageFolders, getMediaStorageIndex, invalidateMediaStorageIndex } from './mediaStorageFolders.js';
+import { questionUploadTarget } from './mediaUploadTargets.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
   ensureMediaLibrarySchema,
@@ -108,14 +109,18 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   const pageSize = Number(req.query.pageSize || 30);
   const days = Number(req.query.days || 0);
   const mimeType = String(req.query.mimeType || '').toLowerCase();
-  if (purpose && !['question_audio', 'image', 'video'].includes(purpose)) {
-    return sendError(res, 'Select an image, audio or video filter.', 400);
+  if (purpose && !['question_audio', 'image', 'video', 'general', 'resource'].includes(purpose)) {
+    return sendError(res, 'Choose a valid File Manager collection.', 400);
   }
   const canBrowseLibrary = ['file-manager', 'questions'].some((permission) => hasDashboardPermission(req.user, permission));
   const canSelectPageMedia = ['pages', 'blog', 'puck-editor'].some((permission) => hasDashboardPermission(req.user, permission));
   const canSelectPromoImage = hasDashboardPermission(req.user, 'promotions') && purpose === 'image';
   if (!canBrowseLibrary && !canSelectPromoImage && !(canSelectPageMedia && ['image', 'video'].includes(purpose))) {
     return sendError(res, 'You do not have permission to browse this media.', 403);
+  }
+  const questionTarget = questionUploadTarget(req.query.scope);
+  if (req.query.scope !== undefined && (!canBrowseLibrary || !questionTarget?.purposes.includes(purpose))) {
+    return sendError(res, 'Choose a valid question media module, track and type.', 400);
   }
   if (!['all', 'attached', 'unattached'].includes(usage) || !Number.isSafeInteger(assetId) || assetId < 0 || assetId > 0xffffffff) {
     return sendError(res, 'Invalid file or question usage filter.', 400);
@@ -148,7 +153,8 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     : null;
   if (storageFolders) return sendSuccess(res, describeMediaStorageFolders(index), 'Loaded media storage folders');
   const assetIds = index?.folders.get(folder)?.assetIds;
-  const questionReferences = !summaryOnly && (usage !== 'all' || countsOnly) ? await listQuestionMediaReferences(purpose) : undefined;
+  const questionReferences = !summaryOnly && (usage !== 'all' || countsOnly)
+    ? await listQuestionMediaReferences(purpose === 'general' ? '' : purpose) : undefined;
   const result = await listLibraryMedia(ownerId, {
     purpose,
     beforeId,
@@ -160,7 +166,7 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     includeGradingMedia,
     sort: String(req.query.sort || ''),
     search: String(req.query.search || '').trim().slice(0, 150),
-    assetId, assetIds, browser, usage, countsOnly, summaryOnly, questionReferences,
+    assetId, assetIds, browser, usage, countsOnly, summaryOnly, questionReferences, questionTarget,
   });
   if (countsOnly) return sendSuccess(res, result, 'Loaded question usage counts');
   if (summaryOnly) return sendSuccess(res, result, 'Loaded media library summary');
@@ -248,8 +254,10 @@ export const createMediaMetadata = asyncHandler(async (req, res) => {
 
 export const uploadMediaBlob = asyncHandler(async (req, res) => {
   const canUploadAnyMedia = ['file-manager', 'questions'].some((permission) => hasDashboardPermission(req.user, permission));
-  if (!canUploadAnyMedia && req.body?.purpose !== 'image') {
-    return sendError(res, 'Promotions access allows image uploads only.', 403);
+  const canUploadWebsiteMedia = ['pages', 'blog', 'puck-editor', 'power-seo.edit'].some((permission) => hasDashboardPermission(req.user, permission));
+  const allowedWebsiteTypes = canUploadWebsiteMedia ? ['image', 'video'] : ['image'];
+  if (!canUploadAnyMedia && (req.body?.scope !== undefined || !allowedWebsiteTypes.includes(req.body?.purpose))) {
+    return sendError(res, 'Your dashboard access allows website media uploads to General only.', 403);
   }
   if (req.body?.gradingOnly === true && req.user.role !== 'superadmin') {
     return sendError(res, 'Super Admin access is required to upload grading media.', 403);
@@ -258,7 +266,9 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
     return sendError(res, 'dataBase64 is required to upload media.', 400);
   }
   const ownerId = await getDashboardMediaOwnerId(req.user);
-  const saved = await saveMediaFileToSsdStorage(ownerId, req.body);
+  const saved = await saveMediaFileToSsdStorage(ownerId, {
+    ...req.body, allowDownloadFallback: canUploadAnyMedia && req.body.allowDownloadFallback === true,
+  });
   invalidateMediaStorageIndex(ownerId);
   return sendSuccess(res, saved, saved.reused ? 'Reused existing library file' : 'Saved media to library', saved.reused ? 200 : 201);
 });
@@ -294,6 +304,10 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
     const cacheControl = isVoiceRoute || gradingOnly || found.meta?.trashedAt ? 'private, no-store' : 'public, max-age=86400';
     if (mimeType === 'image/svg+xml') {
       res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    }
+    if (found.meta?.purpose === 'resource') {
+      res.attachment(found.meta.originalName || assetKey);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
     }
     if (found.fullPath) {
       return streamFileWithRange(req, res, found.fullPath, mimeType, cacheControl);

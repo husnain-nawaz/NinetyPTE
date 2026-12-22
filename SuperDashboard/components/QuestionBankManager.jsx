@@ -400,6 +400,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
   const supportsBothTracks = supportsBothQuestionTracks(skill, taskSlug);
   const alreadyInBothTracks = form.tracks.length === 2;
   const publishToBoth = supportsBothTracks && !form.inheritedByCore && !form.coreInRecycleBin && (alreadyInBothTracks || form.publishToBoth);
+  const sharedMedia = publishToBoth || form.inheritedByCore;
+  const mediaScope = `${skill}/${taskSlug}/${sharedMedia ? 'linked' : saveTrack}`;
   const supportsOptionalVisuals = Boolean(getOptionalQuestionMediaTypes(skill, taskSlug));
   const visualPurposes = supportsOptionalVisuals ? ['image', 'video'] : taskMeta.supportsImage ? ['image'] : [];
 
@@ -478,7 +480,8 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     try {
       const uploaded = await uploadMediaFile(file, {
         purpose,
-        transcriptText: audioScript,
+        transcriptText: purpose === 'question_audio' ? audioScript : '',
+        scope: mediaScope,
       });
       attachMedia(uploaded, purpose);
       setMediaPicker(null);
@@ -494,7 +497,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
     if (!file) return;
     requestQuestionAction({
       title: 'Upload question media?',
-      message: 'Save this file in File Manager and attach it to the question?',
+      message: `Save this file in the ${taskMeta.title} folder for ${sharedMedia ? 'Linked Academic & Core' : TRACK_LABELS[saveTrack]} and attach it to the question?`,
       itemLabel: file.name,
       confirmLabel: 'Yes, Upload',
       busyLabel: 'Uploading…',
@@ -523,6 +526,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       const created = await generateQuestionVoiceAudio({
         text: scriptText,
         voiceId: form.voiceAgent || 'female-uk',
+        scope: mediaScope,
       });
       setForm((prev) => ({
         ...prev,
@@ -1896,6 +1900,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       {mediaPicker && (
         <FileManagerPicker
           purpose={mediaPicker}
+          scope={mediaScope}
           darkMode={darkMode}
           uploading={uploadingMedia}
           uploadError={errorMessage}

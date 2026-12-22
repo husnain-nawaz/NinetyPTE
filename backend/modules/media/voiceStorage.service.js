@@ -5,12 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX } from './managedMediaReference.js';
 import { isQuestionMediaStoragePath } from './questionMediaPaths.js';
+import { GENERAL_MEDIA_FOLDER, GENERAL_MEDIA_LIMIT, MEDIA_PURPOSE_LABELS, QUESTION_MEDIA_LIMIT, QUESTION_VIDEO_LIMIT, questionUploadTarget } from './mediaUploadTargets.js';
+import { isUploadedMediaFormat } from './mediaUploadFormats.js';
 import {
   ensureMediaLibrarySchema,
   ensureMediaTables,
   getLegacyMediaBlobByKey,
   getMediaAssetByKey,
-  listLegacyLibraryMedia,
   listLegacyMediaBlobKeys,
   registerLibraryMedia,
   registerMediaAsset,
@@ -22,8 +23,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const LEGACY_BACKEND_STORAGE_DIR = path.resolve(__dirname, '../../storage');
 export const LEGACY_VOICE_STORAGE_ROOT = path.join(LEGACY_BACKEND_STORAGE_DIR, 'voice-attempts');
 
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
-const MAX_VIDEO_UPLOAD_BYTES = 24 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = QUESTION_MEDIA_LIMIT;
+const MAX_VIDEO_UPLOAD_BYTES = QUESTION_VIDEO_LIMIT;
 const libraryFolders = { image: 'images', video: 'videos', question_audio: 'question-audio' };
 
 function libraryContentHash(ownerId, purpose, buffer) {
@@ -159,55 +160,55 @@ export async function saveUserVoiceAttemptFile(
 }
 
 /**
- * Persists uploaded and generated question media once per owner, type, and file content.
+ * Persists uploads once per owner, destination, media type, and file content.
  */
 export async function saveMediaFileToSsdStorage(userId, payload = {}) {
-  const isVideoUpload = payload.purpose === 'video' || String(payload.mimeType || '').toLowerCase().startsWith('video/');
-  const { buffer, mimeType: decodedMime } = decodeBase64Payload(
-    payload.dataBase64,
-    payload.mimeType || null,
-    isVideoUpload ? MAX_VIDEO_UPLOAD_BYTES : MAX_UPLOAD_BYTES
-  );
-  const mimeType = decodedMime.toLowerCase();
-  const purpose = payload.purpose || (mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'question_audio');
   const gradingOnly = payload.gradingOnly === true;
-  const validType = (purpose === 'image' && mimeType.startsWith('image/')) ||
-    (purpose === 'question_audio' && mimeType.startsWith('audio/')) ||
-    (purpose === 'video' && isSupportedVideo(buffer, mimeType));
-  if (!validType) {
-    const error = new Error('Choose an image, audio, or MP4/WebM video that matches the selected media type.');
-    error.statusCode = 400;
-    throw error;
+  const target = payload.scope === undefined ? null : questionUploadTarget(payload.scope);
+  if (payload.scope !== undefined && (!target || gradingOnly)) {
+    throw Object.assign(new Error('Choose a valid question module and track for this upload.'), { statusCode: 400 });
+  }
+  const general = !target && !gradingOnly;
+  const limit = general ? GENERAL_MEDIA_LIMIT - 1 : payload.purpose === 'video' ? MAX_VIDEO_UPLOAD_BYTES : MAX_UPLOAD_BYTES;
+  const { buffer, mimeType: decodedMime } = decodeBase64Payload(payload.dataBase64, payload.mimeType || null, limit);
+  const mimeType = decodedMime.toLowerCase();
+  const inferredPurpose = { image: 'image', audio: 'question_audio', video: 'video' }[mimeType.split('/')[0]];
+  const requestedPurpose = payload.purpose ?? inferredPurpose ?? 'resource';
+  const matchesType = gradingOnly ? validLegacyMedia(buffer, mimeType, requestedPurpose) : isUploadedMediaFormat(buffer, mimeType, requestedPurpose);
+  const purpose = general && payload.allowDownloadFallback === true && !matchesType ? 'resource' : requestedPurpose;
+  if (!Object.hasOwn(MEDIA_PURPOSE_LABELS, purpose) || (!general && purpose === 'resource')) {
+    throw Object.assign(new Error('Choose a supported upload type. Other files belong in General.'), { statusCode: 400 });
+  }
+  if (target && !target.purposes.includes(purpose)) {
+    const allowed = target.purposes.map((type) => MEDIA_PURPOSE_LABELS[type]).join(', ');
+    throw Object.assign(new Error(`${target.title} accepts ${allowed}. Choose a matching module or upload to General.`), { statusCode: 415 });
+  }
+  if (!matchesType && purpose !== 'resource') {
+    throw Object.assign(new Error('The file contents do not match the selected media type. Choose the correct file or destination.'), { statusCode: 415 });
   }
   await ensureMediaLibrarySchema();
 
-  const hash = libraryContentHash(userId, purpose, buffer);
-  const assetKey = (gradingOnly ? GRADING_MEDIA_KEY_PREFIX : REGULAR_MEDIA_KEY_PREFIX) + hash;
+  const folder = target?.folder ?? GENERAL_MEDIA_FOLDER;
+  const hash = libraryContentHash(userId, gradingOnly ? purpose : `${folder}/${purpose}`, buffer);
+  const assetKey = (gradingOnly ? GRADING_MEDIA_KEY_PREFIX : target ? 'qmedia_' : 'general_') + hash;
+  const storagePath = gradingOnly ? libraryStoragePath(purpose, hash, true) : `${folder}/${MEDIA_PURPOSE_LABELS[purpose]}/${assetKey}`;
   const existing = await getMediaAssetByKey(assetKey);
-  if (existing && (Number(existing.ownerUserId) !== Number(userId) || existing.purpose !== purpose)) {
+  if (existing && (Number(existing.ownerUserId) !== Number(userId) || existing.purpose !== purpose || existing.storagePath !== storagePath)) {
     const error = new Error('The library file could not be matched to this account.');
     error.statusCode = 409;
     throw error;
   }
   assertLibraryUploadAvailable(existing);
-  if (!gradingOnly && !existing) {
-    const candidates = await listLegacyLibraryMedia(userId, purpose, buffer.length);
-    for (const candidate of candidates) {
-      const found = await resolveStoredMediaFile(candidate.assetKey);
-      if (!found?.meta?.id) continue;
-      const stored = found.fullPath
-        ? await fs.promises.readFile(found.fullPath).catch((error) => {
-          if (error.code !== 'ENOENT') throw error;
-          return null;
-        })
-        : found.legacyBuffer;
-      if (stored?.equals(buffer)) {
-        assertLibraryUploadAvailable(found.meta);
-        return libraryUploadResult(found.meta, true);
-      }
+  if (target && !existing) {
+    const legacyKey = REGULAR_MEDIA_KEY_PREFIX + libraryContentHash(userId, purpose, buffer);
+    const legacy = await getMediaAssetByKey(legacyKey);
+    if (legacy?.storagePath === `${folder}/${MEDIA_PURPOSE_LABELS[purpose]}/${legacyKey}` &&
+        Number(legacy.ownerUserId) === Number(userId) && legacy.purpose === purpose) {
+      assertLibraryUploadAvailable(legacy);
+      const { localFile } = await resolveManagedMediaLocation(legacy);
+      if (localFile) return libraryUploadResult(legacy, true);
     }
   }
-
   const stored = existing ? await resolveManagedMediaLocation(existing) : null;
   if (stored?.localFile) return finishLibraryUpload(existing, true);
   if (existing) {
@@ -223,9 +224,6 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
     if (!repairedPath) throw Object.assign(new Error('The file was removed. Try uploading it again.'), { statusCode: 409 });
     return finishLibraryUpload({ ...existing, storagePath: repairedPath }, true);
   }
-  const storagePath = libraryStoragePath(purpose, hash, gradingOnly);
-  await installLibraryFile(storagePath, buffer);
-
   let saved;
   let reused = false;
   try {
@@ -234,12 +232,12 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
       purpose,
       fileUrl: `/api/media/file/${assetKey}`,
       storagePath,
-      mimeType,
+      mimeType: purpose === 'resource' ? 'application/octet-stream' : mimeType,
       byteSize: buffer.length,
       durationMs: payload.durationMs ?? null,
       transcriptText: payload.transcriptText || null,
-      originalName: String(payload.originalName || '').split(/[\\/]/).at(-1).trim().slice(0, 255) || null,
-    });
+      originalName: String(payload.originalName || '').split(/[\\/]/).at(-1).replace(/\p{Cc}/gu, '').trim().slice(0, 255) || null,
+    }, () => installLibraryFile(storagePath, buffer));
   } catch (error) {
     if (error.code !== 'ER_DUP_ENTRY') throw error;
     saved = await getMediaAssetByKey(assetKey);
@@ -266,7 +264,9 @@ async function installLibraryFile(storagePath, buffer) {
   }
 }
 
-function isSupportedVideo(buffer, mimeType) {
+function validLegacyMedia(buffer, mimeType, purpose) {
+  if (purpose === 'image') return mimeType.startsWith('image/');
+  if (purpose === 'question_audio') return mimeType.startsWith('audio/');
   if (mimeType === 'video/mp4') return buffer.length >= 12 && buffer.toString('ascii', 4, 8) === 'ftyp';
   return mimeType === 'video/webm' && buffer.length >= 4 && buffer.readUInt32BE(0) === 0x1a45dfa3;
 }

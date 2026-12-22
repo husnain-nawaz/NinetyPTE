@@ -6,7 +6,7 @@ export const MediaAssets = new EntitySchema({
     id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
     asset_key: { type: 'varchar', length: 96, unique: true },
     owner_user_id: { type: 'int', unsigned: true, nullable: true },
-    purpose: { type: 'enum', enum: ['question_audio', 'user_recording', 'video', 'image'], default: 'user_recording' },
+    purpose: { type: 'enum', enum: ['question_audio', 'user_recording', 'video', 'image', 'resource'], default: 'user_recording' },
     storage_provider: { type: 'enum', enum: ['local', 'r2', 's3', 'external'], default: 'local' },
     file_url: { type: 'varchar', length: 512 },
     storage_path: { type: 'varchar', length: 512, nullable: true },

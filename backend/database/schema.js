@@ -40,6 +40,16 @@ export async function ensureTables(dbKey, names) {
           if (error.code !== 'ER_DUP_FIELDNAME') throw error;
         }
       }
+      if (name === 'media_assets') {
+        const purposes = existing.findColumnByName('purpose').enum;
+        if (!purposes.includes('resource')) {
+          if (purposes.join(',') !== 'question_audio,user_recording,video,image') {
+            throw new Error('Unexpected media purpose enum. Review the existing media schema before adding resources.');
+          }
+          // Append the enum value in place. Keep the existing ordinals and default.
+          await runner.query("ALTER TABLE media_assets MODIFY purpose ENUM('question_audio','user_recording','video','image','resource') NOT NULL DEFAULT 'user_recording', ALGORITHM=INPLACE, LOCK=NONE");
+        }
+      }
       if (name === 'questions') {
         const difficulty = existing.findColumnByName('difficulty');
         if (!difficulty.isNullable || (difficulty.default != null && difficulty.default !== 'NULL')) {

@@ -2,6 +2,8 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
 import { saveMediaFileToSsdStorage } from '../media/voiceStorage.service.js';
 import { withQuestionMediaAssets } from '../media/media.model.js';
+import { questionUploadTarget } from '../media/mediaUploadTargets.js';
+import { invalidateMediaStorageIndex } from '../media/mediaStorageFolders.js';
 import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
 import {
   ensureQuestionBankTables,
@@ -85,6 +87,7 @@ export const getQuestionSummary = asyncHandler(async (_req, res) => {
 export const generateQuestionAgentAudio = asyncHandler(async (req, res) => {
   const text = String(req.body?.text || '').trim();
   const voiceId = String(req.body?.voiceId || 'female-uk').trim();
+  const scope = req.body?.scope;
 
   if (!text || text.length > 2500) {
     return sendError(res, 'Sentence or script text (1-2500 characters) is required.', 400);
@@ -92,19 +95,25 @@ export const generateQuestionAgentAudio = asyncHandler(async (req, res) => {
   if (!NEURAL_VOICE_MAP.has(voiceId)) {
     return sendError(res, 'Selected AI voice agent is unavailable.', 400);
   }
+  if (!questionUploadTarget(scope)?.purposes.includes('question_audio')) {
+    return sendError(res, 'Choose a question module and track that supports audio.', 400);
+  }
 
   const mp3Buffer = await synthesizeNeuralSpeech(text, voiceId);
   if (!mp3Buffer || !mp3Buffer.length) {
     return sendError(res, 'Unable to synthesize agent audio right now.', 503);
   }
 
-  const savedAsset = await saveMediaFileToSsdStorage(await getDashboardMediaOwnerId(req.user), {
+  const ownerId = await getDashboardMediaOwnerId(req.user);
+  const savedAsset = await saveMediaFileToSsdStorage(ownerId, {
     dataBase64: mp3Buffer.toString('base64'),
     mimeType: 'audio/mpeg',
     purpose: 'question_audio',
     originalName: `AI Voice - ${voiceId}.mp3`,
     transcriptText: text,
+    scope,
   });
+  invalidateMediaStorageIndex(ownerId);
 
   return sendSuccess(
     res,
@@ -236,7 +245,7 @@ export const inheritCoreDraftQuestions = inheritCoreLinks(true);
 
 async function persistQuestion(res, track, question) {
   await ensureQuestionBankTables();
-  const { changes, ...saved } = await withQuestionMediaAssets(question, () => question.publishToBoth === true
+  const { changes, ...saved } = await withQuestionMediaAssets({ ...question, track }, () => question.publishToBoth === true
     ? upsertQuestionInBothTracks(track, question)
     : upsertQuestionInTrack(track, question));
   await publishQuestionBankUpdates(changes);

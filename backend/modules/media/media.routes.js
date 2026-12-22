@@ -36,7 +36,7 @@ mediaRouter.delete('/library/recycle-bin/:id', requireFileDeletion, purgeMediaLi
 mediaRouter.get('/', requireStudentPortal, getUserMediaList);
 mediaRouter.get('/file/:assetKey', protectGradingMedia, streamMediaBlob);
 mediaRouter.get('/voice/:assetKey', requireStudentPortal, streamVoiceStorageFile);
-mediaRouter.post('/upload', requireDashboardPermission('file-manager', 'questions', 'promotions'), json({ limit: '34mb' }), uploadMediaBlob);
+mediaRouter.post('/upload', requireDashboardPermission('file-manager', 'questions', 'promotions', 'pages', 'blog', 'puck-editor', 'power-seo.edit'), json({ limit: '34mb' }), uploadMediaBlob);
 mediaRouter.post('/', requireStudentPortal, createMediaMetadata);
 
 export default mediaRouter;

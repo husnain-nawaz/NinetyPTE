@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AudioLines, Check, ChevronRight, Download, Eye, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, Trash2 } from 'lucide-react';
+import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, Trash2 } from 'lucide-react';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileManagerDialog from './FileManagerDialog';
 import { downloadMedia, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
@@ -9,6 +9,7 @@ const MEDIA_INFO = {
   image: { label: 'Image', Icon: FileImage, look: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300' },
   question_audio: { label: 'Audio', Icon: AudioLines, look: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' },
   video: { label: 'Video', Icon: Film, look: 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-300' },
+  resource: { label: 'File', Icon: File, look: 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300' },
 };
 const downloadClass = 'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold transition hover:border-teal-500 hover:text-teal-700 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:text-teal-300';
 const modifiedTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });

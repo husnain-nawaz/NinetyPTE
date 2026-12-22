@@ -3,7 +3,7 @@ import { fetchFileManagerPage, fetchFileManagerUsageCounts } from './fileManager
 
 export const FILE_PAGE_SIZES = [12, 24, 48];
 
-export default function useFileManagerPage({ purpose, folder, canReadUsage, refreshVersion }) {
+export default function useFileManagerPage({ purpose, folder, uploadScope, canReadUsage, refreshVersion }) {
   const [filters, setFilters] = useState({ query: '', sort: 'newest', usage: 'all' });
   const [navigation, setNavigation] = useState(null);
   const [pageSize, setPageSize] = useState(FILE_PAGE_SIZES[0]);
@@ -13,7 +13,7 @@ export default function useFileManagerPage({ purpose, folder, canReadUsage, refr
   const search = filters.query.trim().slice(0, 150);
   const [settledSearch, setSettledSearch] = useState(search);
   const { sort, usage } = filters;
-  const scope = JSON.stringify([purpose, folder]);
+  const scope = JSON.stringify([purpose, folder, uploadScope]);
   const page = navigation?.scope === scope ? navigation.page : 1;
   const setPage = (number) => setNavigation({ scope, page: number });
   const usageKey = JSON.stringify([scope, search, revision, refreshVersion]);
@@ -30,7 +30,7 @@ export default function useFileManagerPage({ purpose, folder, canReadUsage, refr
   useEffect(() => {
     if (search !== settledSearch) return;
     const request = new AbortController();
-    fetchFileManagerPage({ purpose, folder, page, pageSize, sort, search, usage, signal: request.signal }).then((data) => {
+    fetchFileManagerPage({ purpose, folder, scope: uploadScope, page, pageSize, sort, search, usage, signal: request.signal }).then((data) => {
       if (request.signal.aborted) return;
       setResult({ key: pageKey, collectionKey, usageKey, data });
       if (data.usageCounts) setUsageResult({ key: usageKey, counts: data.usageCounts });
@@ -38,19 +38,19 @@ export default function useFileManagerPage({ purpose, folder, canReadUsage, refr
       if (!request.signal.aborted) setResult({ key: pageKey, error: error.message || 'Could not load media files.' });
     });
     return () => request.abort();
-  }, [purpose, folder, page, pageSize, sort, search, settledSearch, usage, pageKey, usageKey, collectionKey]);
+  }, [purpose, folder, uploadScope, page, pageSize, sort, search, settledSearch, usage, pageKey, usageKey, collectionKey]);
 
   const readyForUsage = canReadUsage && result?.usageKey === usageKey && usage === 'all';
   useEffect(() => {
     if (!readyForUsage || currentUsage) return;
     const request = new AbortController();
-    fetchFileManagerUsageCounts({ purpose, folder, search, signal: request.signal }).then((data) => {
+    fetchFileManagerUsageCounts({ purpose, folder, scope: uploadScope, search, signal: request.signal }).then((data) => {
       if (!request.signal.aborted) setUsageResult({ key: usageKey, counts: data });
     }).catch(() => {
       if (!request.signal.aborted) setUsageResult({ key: usageKey, counts: null });
     });
     return () => request.abort();
-  }, [currentUsage, purpose, folder, search, readyForUsage, usageKey]);
+  }, [currentUsage, purpose, folder, uploadScope, search, readyForUsage, usageKey]);
 
   return {
     files: current?.data?.items ?? null,

@@ -1,5 +1,6 @@
 import { getAuthToken } from '../../frontend/src/utils/auth';
 import { questionDateBounds } from './questionDateBounds';
+import { GENERAL_MEDIA_LIMIT, QUESTION_MEDIA_LIMIT, QUESTION_VIDEO_LIMIT, questionUploadTarget } from '../../backend/modules/media/mediaUploadTargets.js';
 
 async function apiRequest(url, options = {}) {
   const token = getAuthToken();
@@ -167,29 +168,39 @@ const MIME_BY_EXTENSION = new Map(Object.entries({
   mp4: 'video/mp4', webm: 'video/webm', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac',
 }));
 
-export async function uploadMediaFile(file, { purpose, transcriptText = '' } = {}) {
+export async function uploadMediaFile(file, { purpose, transcriptText = '', scope } = {}) {
   const extension = file.name.toLowerCase().split('.').at(-1);
   const defaultMimeType = MIME_BY_EXTENSION.get(extension);
   const mimeType = purpose === 'question_audio' && extension === 'webm'
     ? 'audio/webm'
-    : /^(image|audio|video)\//i.test(file.type) ? file.type.toLowerCase() : defaultMimeType;
-  if (!mimeType) throw new Error('Choose a supported image, audio or video file.');
-  const mediaPurpose = mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'question_audio';
+    : /^(image|audio|video)\//i.test(file.type) ? file.type.toLowerCase() : defaultMimeType || 'application/octet-stream';
+  const types = { image: 'image', video: 'video', audio: 'question_audio' };
+  const mediaPurpose = types[mimeType.split('/')[0]] || 'resource';
   if (purpose && mediaPurpose !== purpose) {
-    throw new Error('Choose a file that matches the selected media type.');
+    throw new Error('This file does not match the selected media type. Choose a matching folder or General.');
   }
-  if (file.size > 8 * 1024 * 1024) throw new Error('The file exceeds the 8 MB limit.');
+  if (scope !== undefined) {
+    const target = questionUploadTarget(scope);
+    if (!target?.purposes.includes(mediaPurpose)) throw new Error('Choose a module that accepts this file type, or upload it to General.');
+    const limit = mediaPurpose === 'video' ? QUESTION_VIDEO_LIMIT : QUESTION_MEDIA_LIMIT;
+    if (file.size > limit) throw new Error(`This module allows up to ${limit / 1024 / 1024} MB per file.`);
+  } else if (file.size >= GENERAL_MEDIA_LIMIT) {
+    throw new Error('General accepts files smaller than 20 MB.');
+  }
   const dataBase64 = await fileToDataUrl(file);
   return apiRequest('/api/media/upload', {
     method: 'POST',
-    body: JSON.stringify({ dataBase64, mimeType, purpose: mediaPurpose, transcriptText, originalName: file.name }),
+    body: JSON.stringify({
+      dataBase64, mimeType, purpose: mediaPurpose, transcriptText, originalName: file.name, scope,
+      allowDownloadFallback: scope === undefined && !purpose,
+    }),
   });
 }
 
-export function generateQuestionVoiceAudio({ text, voiceId = 'female-uk' }) {
+export function generateQuestionVoiceAudio({ text, voiceId = 'female-uk', scope }) {
   return apiRequest('/api/questions/generate-audio', {
     method: 'POST',
-    body: JSON.stringify({ text, voiceId }),
+    body: JSON.stringify({ text, voiceId, scope }),
   });
 }
 
