@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import QuestionDifficultyBadge from './QuestionDifficultyBadge';
 import { formatQuestionReference, getQuestionReference, parseQuestionReference } from '../../backend/shared/questionReference.js';
+import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 import { fetchPracticeContent, findPracticeContentMatches } from './services/practiceApi';
 
 const PAGE_SIZE = 10;
@@ -701,7 +702,7 @@ export default function QuestionBankSidebarDrawer({
         </div>
 
         {/* Question List */}
-        <div aria-busy={isLoading || isSearching} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-3 space-y-2.5">
+        <div key={safePage} aria-busy={isLoading || isSearching} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-3 space-y-2.5">
           {activeSearch?.failed && (
             <button type="button" onClick={() => setSearchResult(null)} className="text-xs font-semibold text-cyan-700 underline">Retry content search</button>
           )}
@@ -710,14 +711,15 @@ export default function QuestionBankSidebarDrawer({
           )}
           {isLoading || (isSearching && !pageRows.length) ? (
             <div aria-hidden="true" className="space-y-2.5">
-              {[1, 2, 3].map((row) => (
-                <div key={row} className="flex h-12 items-center rounded-xl border border-slate-100 bg-slate-50 px-4">
-                  <div className="h-3 w-2/5 rounded-full bg-slate-200" />
+              {[1, 2, 3, 4, 5, 6].map((row) => (
+                <div key={row} className="flex h-12 items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 px-4 dark:border-zinc-800 dark:bg-zinc-900">
+                  <Shimmer className="h-2.5 w-12" />
+                  <Shimmer className="h-3 w-2/5" />
                 </div>
               ))}
             </div>
           ) : pageRows.length > 0 ? (
-            pageRows.map((q) => {
+            pageRows.map((q, rowIndex) => {
               const isSelected = activeQuestionId === q.id;
               const snippet = visiblePreview?.content?.get(q.id) || q.contentSnippet;
               return (
@@ -736,7 +738,8 @@ export default function QuestionBankSidebarDrawer({
                       onClose();
                     }
                   }}
-                  className={`rounded-xl border px-4 py-2.5 cursor-pointer transition space-y-1.5 ${
+                  style={{ '--practice-row-delay': `${rowIndex * 24}ms` }}
+                  className={`practice-drawer-question relative isolate overflow-hidden rounded-xl border px-4 py-2.5 cursor-pointer transition-colors space-y-1.5 ${
                     isSelected
                       ? 'border-[#00b4c6] bg-[#f4fbfc]'
                       : 'border-slate-200/80 bg-white hover:border-[#00b4c6]/60'
@@ -795,7 +798,7 @@ export default function QuestionBankSidebarDrawer({
                     </div>
                   </div>
 
-                  {displayContent && !visiblePreview && <div aria-hidden="true" className="h-2.5 w-2/3 rounded-full bg-slate-200 motion-safe:animate-pulse" />}
+                  {displayContent && !visiblePreview && <Shimmer className="h-2.5 w-2/3" />}
                   {displayContent && visiblePreview?.content && snippet && (
                     <p className="text-[11px] text-slate-500 pl-1 border-l-2 border-[#00b4c6]/40">
                       {snippet}
