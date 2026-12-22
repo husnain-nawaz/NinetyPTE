@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
 import { countryNames, countryOptions } from '../../../frontend/src/utils/countryRegions';
+import AdminDateTimeField from '../AdminDateTimeField';
 
 const dateFields = [{ key: 'startsAt', label: 'Starts' }, { key: 'endsAt', label: 'Ends' }];
 const fieldClass = 'mt-1 block min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-theme-primary dark:scheme-dark dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
@@ -42,6 +43,10 @@ export default function ThemeScheduleEditor({ schedule, themes, onSubmit, onClos
     event.preventDefault();
     const next = { ...draft, name: draft.name.trim() };
     for (const { key } of dateFields) {
+      if (!draft[key]) {
+        setError('Choose both the start and end dates and times.');
+        return;
+      }
       const date = new Date(draft[key]);
       if (toDatetimeLocalValue(date) !== draft[key] || !Number.isFinite(date.getTime())) {
         setError('Choose a valid start and end time in your time zone.');
@@ -109,10 +114,13 @@ export default function ThemeScheduleEditor({ schedule, themes, onSubmit, onClos
             <legend className="mb-1 text-xs font-semibold text-slate-600 dark:text-zinc-300">Times use {scheduleTimeZone}</legend>
             <div className="grid gap-3 sm:grid-cols-2">
               {dateFields.map(({ key, label }) => (
-                <label key={key} className="min-w-0 text-xs font-bold">
-                  {label}
-                  <input type="datetime-local" required className={fieldClass} value={draft[key]} onChange={(event) => update(key, event.target.value)} />
-                </label>
+                <AdminDateTimeField
+                  key={key}
+                  label={label}
+                  value={draft[key]}
+                  onChange={(value) => update(key, value)}
+                  required
+                />
               ))}
             </div>
           </fieldset>
