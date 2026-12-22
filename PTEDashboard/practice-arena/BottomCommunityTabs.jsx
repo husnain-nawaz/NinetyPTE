@@ -64,8 +64,8 @@ function ScoreFilters({ tierFilter, sort, onTier, onSort, showTiers = true }) {
               onClick={() => onTier(tier)}
               className={`rounded-full px-4 sm:px-5 py-1.5 text-sm sm:text-base font-semibold transition cursor-pointer ${
                 active
-                  ? 'border border-[#48bfc2] bg-[#48c7ca] text-white'
-                  : 'border border-slate-200 bg-transparent text-slate-600 hover:border-[#4bd5cc]'
+                  ? 'border border-theme-primary bg-theme-primary text-theme-on-primary'
+                  : 'border border-slate-200 bg-transparent text-slate-600 hover:border-theme-primary'
               }`}
             >
               {tier}
@@ -77,10 +77,11 @@ function ScoreFilters({ tierFilter, sort, onTier, onSort, showTiers = true }) {
       <div className="relative">
         <button
           type="button"
+          aria-expanded={sortMenuOpen}
           onClick={() => setSortMenuOpen((p) => !p)}
-          className="inline-flex items-center gap-2 rounded-full border border-[#8ce2dc] bg-white px-5 py-1.5 text-sm sm:text-base font-semibold text-slate-700 cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-full border border-theme-primary/45 bg-white px-5 py-1.5 text-sm sm:text-base font-semibold text-slate-700 hover:border-theme-primary cursor-pointer dark:border-theme-dark-accent/45 dark:hover:border-theme-dark-accent"
         >
-          <ArrowUpDown className="w-3.5 h-3.5 text-[#4bd5cc]" />
+          <ArrowUpDown className="w-3.5 h-3.5 text-theme-primary dark:text-theme-dark-accent" />
           <span>{COMMUNITY_SORT_OPTIONS.find(option => option.id === sort)?.pillLabel}</span>
           <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
         </button>
@@ -97,7 +98,7 @@ function ScoreFilters({ tierFilter, sort, onTier, onSort, showTiers = true }) {
                 }}
                 className={`block w-full px-4 py-2.5 text-left border-b last:border-b-0 border-slate-100 cursor-pointer ${
                   sort === opt.id
-                    ? 'font-bold text-[#0b4a7b]'
+                    ? 'bg-theme-accent-soft font-bold text-theme-secondary dark:bg-theme-primary/15 dark:text-theme-dark-accent'
                     : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
@@ -112,14 +113,16 @@ function ScoreFilters({ tierFilter, sort, onTier, onSort, showTiers = true }) {
 }
 
 const rowLayout = 'flex flex-wrap items-center gap-x-3 gap-y-2 md:grid md:grid-cols-[32%_auto_1fr]';
-const scoreCard = 'rounded-[10px] border border-[#58cdd0] bg-white px-3 py-2.5';
-const panel = 'rounded-xl bg-[#f6fcfc] px-3 py-5 sm:px-5 sm:py-6 space-y-5 dark:bg-[var(--theme-dark-muted)]';
-const moreButton = 'block mx-auto rounded-full bg-[#58cacc] hover:bg-[#39b9bc] px-9 py-2 text-base font-semibold text-white cursor-pointer';
+const scoreCard = 'rounded-[10px] border border-theme-primary/40 bg-white px-3 py-2.5 dark:border-theme-dark-accent/35';
+const panel = 'rounded-xl bg-theme-accent-soft px-3 py-5 sm:px-5 sm:py-6 space-y-5 dark:bg-theme-primary/10';
+const moreButton = 'block mx-auto rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover px-9 py-2 text-base font-semibold cursor-pointer';
+const scorePillClass = 'flex items-center gap-2 rounded-full border border-theme-primary/45 py-0.5 pl-1 pr-3 font-semibold tabular-nums text-theme-secondary dark:border-theme-dark-accent/45 dark:text-theme-dark-accent';
+const scoreBadgeClass = 'grid size-8 place-items-center rounded-full bg-theme-primary text-theme-on-primary';
 
 function ScoreIdentity({ name, timestamp, avatar }) {
   return (
     <div className="flex min-w-0 items-center gap-3 max-md:w-full">
-      <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#49c7c9] text-white">
+      <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-theme-primary text-theme-on-primary">
         {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : <User className="size-7" />}
       </span>
       <div className="min-w-0">
@@ -147,14 +150,14 @@ function ScoreButtons({ item, taskMeta, onOpen }) {
     <div className="flex shrink-0 flex-wrap items-center gap-2">
       {Array.isArray(multiCards) && multiCards.length ? (
         multiCards.map((sc) => (
-          <span key={sc.label} className="flex min-w-24 items-center gap-2 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-3 font-semibold tabular-nums text-teal-700">
-            <span className="grid size-8 place-items-center rounded-full bg-[#58cacc] text-white">{sc.label[0]}</span>
+          <span key={sc.label} className={`${scorePillClass} min-w-24`}>
+            <span className={scoreBadgeClass}>{sc.label[0]}</span>
             <span className="flex-1 text-center">{`${sc.score}/${sc.max}`}</span>
           </span>
         ))
       ) : (
-        <span className="flex min-w-28 items-center gap-2 rounded-full border border-[#58cdd0] py-0.5 pl-1 pr-3 font-semibold tabular-nums text-teal-700">
-          <span className="grid size-8 place-items-center rounded-full bg-[#58cacc] text-white">{skill[0].toUpperCase()}</span>
+        <span className={`${scorePillClass} min-w-28`}>
+          <span className={scoreBadgeClass}>{skill[0].toUpperCase()}</span>
           <span className="flex-1 text-center">{formatPracticeScore(item, taskMeta)}</span>
         </span>
       )}
@@ -663,6 +666,7 @@ export default function BottomCommunityTabs({
             <button
               key={tab.id}
               type="button"
+              aria-pressed={active}
               onClick={() => {
                 if (hasSharedScores && !active && tab.id === 'community-score') {
                   setFetchingScores(true);
@@ -672,8 +676,8 @@ export default function BottomCommunityTabs({
               }}
               className={`relative pb-2 transition cursor-pointer ${
                 active
-                  ? 'text-[#e48957] after:absolute after:bottom-0 after:left-1/2 after:h-0.5 after:w-9 after:-translate-x-1/2 after:bg-[#ef965f] after:block'
-                  : 'text-slate-800 hover:text-[#0b4a7b]'
+                  ? 'font-bold text-theme-secondary dark:text-theme-dark-accent after:absolute after:bottom-0 after:left-1/2 after:h-0.5 after:w-9 after:-translate-x-1/2 after:bg-theme-primary after:block'
+                  : 'text-slate-800 hover:text-theme-secondary dark:hover:text-theme-dark-accent'
               }`}
             >
               {tab.label}
@@ -797,7 +801,7 @@ export default function BottomCommunityTabs({
 
       {/* FORUM TAB */}
       {activeTab === 'forum' && (
-        <div className="rounded-2xl bg-[#effbfc] p-5 space-y-3">
+        <div className="rounded-2xl bg-theme-accent-soft p-5 space-y-3 dark:bg-theme-primary/10">
           <div className="flex justify-center pb-1">
             <button
               type="button"
@@ -806,7 +810,7 @@ export default function BottomCommunityTabs({
                 setCommentDraft('');
                 setCommentDialog({ mode: 'new-post' });
               }}
-              className="rounded-full bg-[#4bd5cc] hover:bg-[#38c6bd] px-7 py-1.5 text-xs font-bold text-white shadow-2xs transition cursor-pointer"
+              className="rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover px-7 py-1.5 text-xs font-bold shadow-2xs transition cursor-pointer"
             >
               Comment
             </button>
