@@ -16,6 +16,8 @@ import {
   PanelLeftOpen,
   PenTool,
   ShieldCheck,
+  Tags,
+  Ticket,
   Users,
   X,
 } from 'lucide-react';
@@ -39,6 +41,8 @@ const MAIN_LINKS = [
   { view: 'blog', label: 'Blog', Icon: Newspaper },
   { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu },
   { view: 'promotions', label: 'Promotions', Icon: Megaphone },
+  { view: 'vouchers', label: 'Vouchers', Icon: Ticket },
+  { view: 'discounts', label: 'Discounts', Icon: Tags },
   { view: 'theme', label: 'Theme', Icon: Palette },
 ];
 const PLUGIN_LINKS = Object.entries(DASHBOARD_PLUGINS).map(([view, { label, Icon }]) => ({ view, label, Icon }));

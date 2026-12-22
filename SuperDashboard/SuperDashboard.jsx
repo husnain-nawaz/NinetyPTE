@@ -11,6 +11,7 @@ import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, isSuperAdmin } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
 import AiScoringPanel from './components/AiScoringPanel';
+import CommerceRecordsPanel from './components/CommerceRecordsPanel';
 import DashboardProfileCard from './components/DashboardProfileCard';
 import DashboardToolbarAction from './components/DashboardToolbarAction';
 import QuestionBankManager from './components/QuestionBankManager';
@@ -34,7 +35,7 @@ import './superDashboardMotion.css';
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
-const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
+const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme', 'vouchers', 'discounts']);
 const DASHBOARD_VIEWS = new Set(DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : []));
 
 function readNotifReadAt() {
@@ -427,6 +428,8 @@ export default function SuperDashboard() {
             {activeView === 'blog' && <BlogPanel />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} />}
+
+            {(activeView === 'vouchers' || activeView === 'discounts') && <CommerceRecordsPanel view={activeView} />}
 
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 

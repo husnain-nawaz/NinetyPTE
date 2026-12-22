@@ -32,6 +32,16 @@ export function fetchQuestionSummary({ signal } = {}) {
   return apiRequest('/api/questions/summary', { signal });
 }
 
+export function fetchExamVoucherOrders({ page, pageSize, signal }) {
+  const params = new URLSearchParams({ page, pageSize });
+  return apiRequest(`/api/billing/admin/voucher-orders?${params}`, { signal });
+}
+
+export function fetchDiscountCodes({ page, pageSize, signal }) {
+  const params = new URLSearchParams({ page, pageSize });
+  return apiRequest(`/api/promo/admin/coupons?${params}`, { signal });
+}
+
 export function fetchTrackQuestions({
   track = 'academic', skill, taskSlug, questionCode, search, difficulty, status, prediction,
   duplicatesOnly, linkStatus, dateOrder, dateFrom, dateThrough, beforeId, limit = 200, page, pageSize, signal,

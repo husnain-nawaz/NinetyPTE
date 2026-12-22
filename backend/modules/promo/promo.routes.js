@@ -1,6 +1,7 @@
 import { Router } from 'express';
+import { readRecordPage } from '../../database/recordPages.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { requireStudentPortal } from '../auth/auth.middleware.js';
+import { requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
   ensurePromoTables,
   getOrCreateReferralProfile,
@@ -9,6 +10,18 @@ import {
 } from './promo.model.js';
 
 const promoRouter = Router();
+
+promoRouter.get(
+  '/admin/coupons',
+  requireSuperAdmin,
+  asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const coupons = await readRecordPage('promo', 'promo_coupons', [
+      'id', 'code', 'discount_type', 'discount_value', 'max_uses', 'used_count', 'expires_at', 'is_active',
+    ], req.query);
+    return sendSuccess(res, coupons);
+  })
+);
 
 promoRouter.get(
   '/referrals/me',

@@ -1,6 +1,7 @@
 import { Router } from 'express';
+import { readRecordPage } from '../../database/recordPages.js';
 import { asyncHandler, sendSuccess } from '../../shared/apiResponse.js';
-import { requireStudentPortal } from '../auth/auth.middleware.js';
+import { requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import {
   createPaymentOrder,
   ensureBillingTables,
@@ -9,6 +10,18 @@ import {
 } from './billing.model.js';
 
 const billingRouter = Router();
+
+billingRouter.get(
+  '/admin/voucher-orders',
+  requireSuperAdmin,
+  asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const orders = await readRecordPage('billing', 'exam_voucher_orders', [
+      'id', 'user_id', 'exam_type', 'country_code', 'status', 'created_at',
+    ], req.query);
+    return sendSuccess(res, orders);
+  })
+);
 
 billingRouter.get(
   '/plans',
