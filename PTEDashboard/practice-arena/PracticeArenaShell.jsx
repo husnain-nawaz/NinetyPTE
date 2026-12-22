@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import CyanBarsLoader from '../shared/CyanBarsLoader';
 import { formatMMSS } from '../shared/formatMMSS';
 import PTEDashboardHeader from '../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
@@ -684,17 +685,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
 
       <main inert={drawerOpen} aria-busy={isInitialHydrating} className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {isInitialHydrating ? (
-          <div className="space-y-5 opacity-100 transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none" data-practice-loading>
-            <p role="status" className="sr-only">Loading {taskMeta.title} question</p>
-            <div aria-hidden="true" className="space-y-4">
-              <div className="h-9 w-52 max-w-full rounded-lg bg-slate-200 dark:bg-zinc-800 motion-safe:animate-pulse" />
-              <div className="h-11 rounded-xl bg-teal-100 dark:bg-teal-950/50 motion-safe:animate-pulse" />
-              <div className="min-h-64 space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-zinc-700 dark:bg-[#1a1f27] motion-safe:animate-pulse">
-                <div className="h-3 w-3/4 rounded-full bg-slate-200 dark:bg-zinc-800" />
-                <div className="h-3 w-1/2 rounded-full bg-slate-200 dark:bg-zinc-800" />
-                <div className="mt-7 h-28 rounded-xl bg-slate-100 dark:bg-zinc-800/70" />
-              </div>
-            </div>
+          <div data-practice-loading>
+            <CyanBarsLoader className="min-h-64" />
           </div>
         ) : !activeQuestion ? (
           <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1a1f27] p-8 sm:p-12 text-center space-y-3 shadow-2xs">
