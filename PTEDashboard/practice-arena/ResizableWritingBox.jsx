@@ -58,7 +58,7 @@ export default function ResizableWritingBox({
   };
 
   return (
-    <div className="min-w-0">
+    <div className="relative min-w-0">
       <div
         ref={boxRef}
         className={`relative flex min-w-0 flex-col overflow-hidden ${className}`}
@@ -81,9 +81,9 @@ export default function ResizableWritingBox({
           onPointerMove={handleDrag}
           onLostPointerCapture={endDrag}
           onKeyDown={handleKeyDown}
-          className="mx-auto flex h-6 w-8 touch-none cursor-row-resize select-none items-center justify-center rounded-b-md text-slate-500 hover:bg-teal-50 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:hover:bg-teal-950"
+          className="absolute bottom-0 left-1/2 z-10 flex h-6 w-8 -translate-x-1/2 translate-y-1/2 touch-none cursor-row-resize select-none items-center justify-center rounded-md text-slate-500 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-slate-400 dark:hover:text-teal-300"
         >
-          <Menu aria-hidden="true" className="size-4" strokeWidth={1.5} />
+          <Menu aria-hidden="true" className="h-4 w-5 rounded-sm bg-white px-0.5 dark:bg-zinc-900" strokeWidth={1.5} />
         </div>
       )}
     </div>
