@@ -1,31 +1,13 @@
 import { useState } from 'react';
-import {
-  ArrowLeft,
-  Calendar,
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  Globe,
-  Image as ImageIcon,
-  Layers,
-  Palette,
-  Save,
-  Sparkles,
-  Timer,
-  Upload,
-} from 'lucide-react';
+import { CalendarDays, ChevronDown, FileText, Globe, Palette, Upload } from 'lucide-react';
 import {
   COMMON_PROMO_ROUTES,
   createPromoObject,
-  DashboardPromoBanner,
-  FloatingPromoCard,
-  PopupPromoModal,
   PROMO_CATEGORIES,
   PROMO_GRADIENT_PRESETS,
   PROMO_STARTER_TEMPLATES,
   PROMO_WEEKDAYS,
   PromoRemainingClockBadge,
-  RightRailPromoCard,
   WORLD_FESTIVAL_TEMPLATES,
 } from '../../../frontend/src/promotions';
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
@@ -34,144 +16,152 @@ import { notify } from '../../../frontend/src/notifications';
 import FileManagerPicker from '../../plugins/file-manager/FileManagerPicker';
 import AdminDateTimeField from '../AdminDateTimeField';
 import PromoCountryPicker from './PromoCountryPicker';
+import PromotionEditorLayout, { promotionInput, promotionSecondary } from './PromotionEditorLayout';
+import PromotionPreview from './PromotionPreview';
 import PromotionScheduleField from './PromotionScheduleField';
 
-const PLACEMENT_OPTIONS = [
-  { id: 'dashboard-banner', label: 'Dashboard Offer Banner', desc: 'Wide banner card inside Dashboard' },
-  { id: 'popup-modal', label: 'Center Popup Modal', desc: 'Overlay popup across site or pages' },
-  { id: 'floating-card', label: 'Floating Corner Popup', desc: 'Small popup in bottom corner' },
-  { id: 'right-rail-card', label: 'Right Sidebar Card', desc: 'Compact card in right rail' },
+const sections = [
+  { id: 'content', label: 'Content', Icon: FileText },
+  { id: 'design', label: 'Design', Icon: Palette },
+  { id: 'audience', label: 'Audience', Icon: Globe },
+  { id: 'schedule', label: 'Schedule', Icon: CalendarDays },
 ];
 
-const SCOPE_OPTIONS = [
-  { id: 'all', label: 'Anywhere (All Website Pages)' },
-  { id: 'dashboard', label: 'Student Dashboard Home' },
-  { id: 'landing', label: 'Marketing / Landing Pages' },
-  { id: 'practice', label: 'Practice & Mock Test Pages' },
-  { id: 'custom', label: 'Specific Website Page(s)' },
+const placements = {
+  'dashboard-banner': 'Dashboard banner',
+  'popup-modal': 'Popup modal',
+  'floating-card': 'Floating popup',
+  'right-rail-card': 'Sidebar card',
+};
+
+const pageScopes = {
+  all: 'All website pages',
+  dashboard: 'Student dashboard home',
+  landing: 'Marketing pages',
+  practice: 'Practice and mock tests',
+  custom: 'Specific pages',
+};
+
+const imageModes = {
+  'gift-art': 'Built-in gift artwork',
+  'side-image': 'Side image',
+  'top-cover': 'Cover image',
+  'full-banner-image': 'Full image banner',
+  none: 'Text only',
+};
+
+const colors = [
+  { key: 'bgFrom', label: 'Background start', fallback: '#04234d' },
+  { key: 'bgVia', label: 'Background middle', fallback: '#063d6e' },
+  { key: 'bgTo', label: 'Background end', fallback: '#0b6880' },
+  { key: 'highlightColor', label: 'Offer text', fallback: '#d946ef' },
+  { key: 'eyebrowColor', label: 'Badge text', fallback: '#22d3ee' },
+  { key: 'ctaBgColor', label: 'Button', fallback: '#d946ef', optional: true },
 ];
 
-const IMAGE_MODES = [
-  { id: 'gift-art', label: 'Gift Box Art (Built-in)' },
-  { id: 'side-image', label: 'Embedded Side Image' },
-  { id: 'top-cover', label: 'Top Cover Image (Popups)' },
-  { id: 'full-banner-image', label: 'Full Image Poster Banner' },
-  { id: 'none', label: 'Text Only (No Image)' },
+const quickDurations = [
+  { label: '6 hours', d: 0, h: 6, m: 0, s: 0 },
+  { label: '12 hours', d: 0, h: 12, m: 0, s: 0 },
+  { label: '24 hours', d: 1, h: 0, m: 0, s: 0 },
+  { label: '3 days', d: 3, h: 0, m: 0, s: 0 },
+  { label: '7 days', d: 7, h: 0, m: 0, s: 0 },
 ];
 
-const COLOR_FIELDS = [
-  { key: 'bgFrom', label: 'Bg Start', fallback: '#04234d' },
-  { key: 'bgVia', label: 'Bg Mid', fallback: '#063d6e' },
-  { key: 'bgTo', label: 'Bg End', fallback: '#0b6880' },
-  { key: 'highlightColor', label: 'Offer Text', fallback: '#d946ef' },
-  { key: 'eyebrowColor', label: 'Badge Text', fallback: '#22d3ee' },
-  { key: 'ctaBgColor', label: 'Button Color', fallback: '#d946ef', optional: true },
-];
+const insetClass = 'space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-900/60';
+const labelClass = 'block space-y-1.5 text-sm font-medium';
+const chipClass = 'cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold hover:border-cyan-600 focus-visible:outline-2 focus-visible:outline-cyan-600 aria-pressed:border-cyan-600 aria-pressed:bg-cyan-50 aria-pressed:text-cyan-800 dark:border-zinc-700 dark:bg-zinc-900 dark:aria-pressed:bg-cyan-400/10 dark:aria-pressed:text-cyan-200';
 
-/**
- * Clean guided studio for creating/editing promotions with world festival presets,
- * manual banner colors, per-country targeting, image embeds, live preview, and Cancel.
- */
-export default function PromoEditorView({
-  initialPromo,
-  isNew,
-  darkMode,
-  saving,
-  saveError,
-  onSave,
-  onCancel,
-}) {
+function ExtraOptions({ title, children }) {
+  return (
+    <details className={insetClass + ' group'}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-sm text-sm font-semibold focus-visible:outline-2 focus-visible:outline-cyan-600 [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+function getDurationParts(promo) {
+  if (!promo.countdownEndsAt) return { d: 0, h: Number(promo.rollingHours ?? 6), m: 0, s: 0 };
+  const seconds = Math.max(0, Math.floor((Date.parse(promo.countdownEndsAt) - Date.now()) / 1000));
+  return {
+    d: Math.floor(seconds / 86400),
+    h: Math.floor((seconds % 86400) / 3600),
+    m: Math.floor((seconds % 3600) / 60),
+    s: seconds % 60,
+  };
+}
+
+export default function PromoEditorView({ initialPromo, darkMode, saving, saveError, onSave, onCancel }) {
   const [draft, setDraft] = useState(() => createPromoObject(initialPromo || {}));
-  const [starterTab, setStarterTab] = useState('festivals'); // 'festivals' | 'general'
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [section, setSection] = useState('content');
+  const [starterTab, setStarterTab] = useState('festivals');
+  const [featureText, setFeatureText] = useState(() => draft.features.join(', '));
   const [customPathInput, setCustomPathInput] = useState('');
-  const [modalPreviewOpen, setModalPreviewOpen] = useState(false);
-  const [floatingPreviewOpen, setFloatingPreviewOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [mediaModalOpen, setMediaModalOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [durationParts, setDurationParts] = useState(() => {
-    if (initialPromo?.countdownEndsAt) {
-      const diff = Math.max(0, Math.floor((new Date(initialPromo.countdownEndsAt).getTime() - Date.now()) / 1000));
-      return {
-        d: Math.floor(diff / 86400),
-        h: Math.floor((diff % 86400) / 3600),
-        m: Math.floor((diff % 3600) / 60),
-        s: diff % 60,
-      };
-    }
-    return { d: 0, h: Number(initialPromo?.rollingHours ?? 6), m: 0, s: 0 };
+  const [durationParts, setDurationParts] = useState(() => getDurationParts(draft));
+
+  const showButtonLabel = draft.placement !== 'dashboard-banner' || draft.imageMode === 'full-banner-image';
+  const overlay = ['popup-modal', 'floating-card'].includes(draft.placement);
+  const templateChoices = starterTab === 'festivals' ? WORLD_FESTIVAL_TEMPLATES : PROMO_STARTER_TEMPLATES;
+  const updateDraft = (patch) => setDraft((previous) => ({ ...previous, ...patch }));
+  const bind = (key) => ({
+    value: draft[key] ?? '',
+    onChange: (event) => updateDraft({ [key]: event.target.value }),
+    className: promotionInput,
   });
 
-  const applyDurationTimer = (nextParts) => {
-    setDurationParts(nextParts);
-    const totalMs =
-      ((Number(nextParts.d) || 0) * 86400 +
-        (Number(nextParts.h) || 0) * 3600 +
-        (Number(nextParts.m) || 0) * 60 +
-        (Number(nextParts.s) || 0)) *
-      1000;
+  function applyStarterPreset(template) {
+    const next = createPromoObject({ ...template.promo, id: draft.id });
+    setDraft(next);
+    setFeatureText(next.features.join(', '));
+    setDurationParts(getDurationParts(next));
+  }
+
+  function toggleSelection(key, value) {
+    const selection = draft[key] || [];
+    updateDraft({ [key]: selection.includes(value) ? selection.filter((item) => item !== value) : [...selection, value] });
+  }
+
+  function addCustomPath() {
+    const path = customPathInput.trim();
+    if (!path) return;
+    const normalized = path.startsWith('/') ? path : '/' + path;
+    if (!draft.targetPaths.includes(normalized)) updateDraft({ targetPaths: [...draft.targetPaths, normalized] });
+    setCustomPathInput('');
+  }
+
+  function applyDurationTimer(parts) {
+    const { d, h, m, s } = parts;
+    const seconds = d * 86400 + h * 3600 + m * 60 + s;
+    setDurationParts({ d, h, m, s });
     updateDraft({
       showCountdown: true,
-      countdownEndsAt: totalMs > 0 ? new Date(Date.now() + totalMs).toISOString() : '',
+      countdownEndsAt: seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : '',
     });
-  };
+  }
 
-  const cardClass = darkMode
-    ? 'rounded-2xl border border-zinc-800 bg-[#14171c] p-5'
-    : 'rounded-2xl border border-slate-200 bg-white p-5';
+  function setImage(fileUrl) {
+    setDraft((previous) => ({
+      ...previous,
+      imageUrl: fileUrl,
+      imageMode: ['none', 'gift-art'].includes(previous.imageMode) ? 'side-image' : previous.imageMode,
+    }));
+  }
 
-  const inputClass = `w-full rounded-xl border px-3 py-2 text-xs font-medium ${
-    darkMode
-      ? 'border-zinc-700 bg-[#181c23] text-white placeholder:text-zinc-500'
-      : 'border-slate-200 bg-slate-50/70 text-slate-900 placeholder:text-slate-400'
-  }`;
-
-  const updateDraft = (patch) => setDraft((prev) => ({ ...prev, ...patch }));
-
-  const applyStarterPreset = (tpl) => {
-    setDraft(createPromoObject({ ...tpl.promo, id: draft.id }));
-  };
-
-  const toggleWeekday = (day) => {
-    const current = draft.scheduleDays || [];
-    updateDraft({
-      scheduleDays: current.includes(day)
-        ? current.filter((d) => d !== day)
-        : [...current, day],
-    });
-  };
-
-  const toggleTargetPath = (path) => {
-    const current = draft.targetPaths || [];
-    updateDraft({
-      targetPaths: current.includes(path)
-        ? current.filter((p) => p !== path)
-        : [...current, path],
-    });
-  };
-
-  const addCustomPath = () => {
-    const cleaned = customPathInput.trim();
-    if (!cleaned) return;
-    const normalized = cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
-    if (!(draft.targetPaths || []).includes(normalized)) {
-      updateDraft({ targetPaths: [...(draft.targetPaths || []), normalized] });
-    }
-    setCustomPathInput('');
-  };
-
-  const handleUploadImage = async (file) => {
-    if (!file) return;
+  async function handleUploadImage(file) {
+    if (!file) return false;
     setErrorMsg('');
     setUploadingImage(true);
     try {
       const uploaded = await uploadMediaFile(file, { purpose: 'image' });
       if (uploaded?.fileUrl) {
-        updateDraft({
-          imageUrl: uploaded.fileUrl,
-          imageMode: draft.imageMode === 'none' || draft.imageMode === 'gift-art' ? 'side-image' : draft.imageMode,
-        });
+        setImage(uploaded.fileUrl);
         notify.created('Uploaded promotional image to File Manager.', { recordAdmin: true, section: 'Promotions' });
         return true;
       }
@@ -182,838 +172,395 @@ export default function PromoEditorView({
       setUploadingImage(false);
     }
     return false;
-  };
-
-  const templateChoices = starterTab === 'festivals' ? WORLD_FESTIVAL_TEMPLATES : PROMO_STARTER_TEMPLATES;
+  }
 
   return (
-    <div className="space-y-5">
-      {/* Top Action Bar with Cancel */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
-              darkMode
-                ? 'border-zinc-700 bg-[#14171c] text-zinc-200 hover:border-cyan-400'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-            }`}
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Cancel</span>
-          </button>
-          <div>
-            <h2 className={`text-lg font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {isNew ? 'Create New Promotion' : `Edit: ${draft.name}`}
-            </h2>
-            <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-              Pick a world festival or start custom, customize colors manually, and preview before saving.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setModalPreviewOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Preview Popup</span>
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => onSave(createPromoObject({ ...draft, updatedAt: new Date().toISOString() }))}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saving ? 'Saving...' : isNew ? 'Save & Publish' : 'Save Changes'}</span>
-          </button>
-        </div>
-      </div>
-
-      {(errorMsg || saveError) && (
-        <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-500">
-          {errorMsg || saveError}
-        </div>
-      )}
-
-      {/* Ready World Festivals + General Offers Picker (on New Promotion) */}
-      {isNew && (
-        <div className={cardClass}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-            <div>
-              <p className={`text-xs font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                1. Ready-Made World Festivals &amp; Campaign Starters
-              </p>
-              <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                Click any festival to pre-fill colors, copy &amp; countries — or start blank for any local event.
-              </p>
+    <>
+      <PromotionEditorLayout
+        title={initialPromo ? 'Edit promotion' : 'New promotion'}
+        sections={sections}
+        section={section}
+        onSectionChange={setSection}
+        saving={saving}
+        saveDisabled={uploadingImage}
+        saveLabel={!initialPromo && draft.enabled ? 'Save and publish' : 'Save promotion'}
+        onSave={() => onSave(createPromoObject({ ...draft, updatedAt: new Date().toISOString() }))}
+        onCancel={onCancel}
+        error={errorMsg || saveError}
+        previewOpen={previewOpen}
+        onTogglePreview={() => setPreviewOpen(!previewOpen)}
+        preview={<PromotionPreview promo={draft} onClose={() => setPreviewOpen(false)} />}
+      >
+        {section === 'content' && (
+          <>
+            {!initialPromo && (
+              <ExtraOptions title="Start from a template">
+                <div role="group" aria-label="Template type" className="flex flex-wrap gap-2">
+                  <button type="button" aria-pressed={starterTab === 'festivals'} onClick={() => setStarterTab('festivals')} className={chipClass}>
+                    Festivals
+                  </button>
+                  <button type="button" aria-pressed={starterTab === 'general'} onClick={() => setStarterTab('general')} className={chipClass}>
+                    Offers and custom
+                  </button>
+                </div>
+                <div className="grid max-h-64 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
+                  {templateChoices.map((template) => (
+                    <button
+                      key={template.templateId}
+                      type="button"
+                      onClick={(event) => {
+                        applyStarterPreset(template);
+                        const disclosure = event.currentTarget.closest('details');
+                        disclosure.open = false;
+                        disclosure.querySelector('summary')?.focus();
+                      }}
+                      className={chipClass + ' space-y-1 p-3 text-left'}
+                    >
+                      <span className="block">{template.templateTitle}</span>
+                      <span className="block font-normal text-slate-600 dark:text-zinc-400">{template.templateSubtitle}</span>
+                    </button>
+                  ))}
+                </div>
+              </ExtraOptions>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className={labelClass}>
+                <span>Campaign name</span>
+                <input type="text" {...bind('name')} />
+              </label>
+              <label className={labelClass}>
+                <span>Placement</span>
+                <select {...bind('placement')}>
+                  {Object.entries(placements).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </label>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setStarterTab('festivals')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                  starterTab === 'festivals'
-                    ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
-                    : darkMode ? 'border-zinc-700 text-zinc-300' : 'border-slate-200 text-slate-600'
-                }`}
-              >
-                World Festivals ({WORLD_FESTIVAL_TEMPLATES.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setStarterTab('general')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                  starterTab === 'general'
-                    ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
-                    : darkMode ? 'border-zinc-700 text-zinc-300' : 'border-slate-200 text-slate-600'
-                }`}
-              >
-                Offers &amp; Blank Custom ({PROMO_STARTER_TEMPLATES.length})
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {templateChoices.map((tpl) => {
-              const selected = draft.name === tpl.promo.name;
-              return (
-                <button
-                  key={tpl.templateId}
-                  type="button"
-                  onClick={() => applyStarterPreset(tpl)}
-                  className={`rounded-xl border p-3 text-left transition cursor-pointer ${
-                    selected
-                      ? 'border-cyan-500 bg-cyan-500/10'
-                      : darkMode
-                        ? 'border-zinc-800 bg-[#181c23] hover:border-cyan-500/50'
-                        : 'border-slate-200 bg-slate-50/70 hover:border-cyan-400'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-extrabold truncate">
-                      <span
-                        className="h-3 w-3 rounded-full shrink-0 border border-white/30"
-                        style={{
-                          background: `linear-gradient(135deg, ${tpl.promo.bgFrom}, ${tpl.promo.bgTo})`,
-                        }}
-                      />
-                      <span className="truncate">{tpl.templateTitle}</span>
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-500 text-[10px] font-bold shrink-0">
-                      {tpl.badge}
-                    </span>
-                  </div>
-                  <p className={`text-[11px] mt-1 line-clamp-2 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                    {tpl.templateSubtitle}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Live Preview Strip */}
-      <div className={cardClass}>
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
-            <Eye className="w-4 h-4 text-cyan-500" />
-            <span>Live Preview</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setFloatingPreviewOpen((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
-              darkMode ? 'border-zinc-700 text-zinc-200' : 'border-slate-200 text-slate-700'
-            }`}
-          >
-            {floatingPreviewOpen ? 'Hide Corner Preview' : 'Preview Corner Toast'}
-          </button>
-        </div>
-        <div className={`rounded-2xl border p-3.5 ${darkMode ? 'border-zinc-800 bg-[#0b0e14]' : 'border-slate-200 bg-slate-100/70'}`}>
-          {draft.placement === 'right-rail-card' ? (
-            <div className="max-w-sm mx-auto">
-              <RightRailPromoCard promo={draft} isPreview />
-            </div>
-          ) : (
-            <DashboardPromoBanner promo={draft} isPreview />
-          )}
-        </div>
-      </div>
-
-      {/* Simple Core Fields + Direct Banner Color Controls */}
-      <div className={cardClass}>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h3 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            Promotion Details, Country &amp; Colors
-          </h3>
-          <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(draft.enabled)}
-              onChange={(e) => updateDraft({ enabled: e.target.checked })}
-              className="h-4 w-4 accent-cyan-500"
-            />
-            <span>Enabled (Live)</span>
-          </label>
-        </div>
-
-        {/* Display Modal Type */}
-        <div className="mb-4">
-          <span className="text-[11px] font-bold inline-flex items-center gap-1.5 mb-2">
-            <Layers className="w-3.5 h-3.5 text-cyan-500" />
-            <span>Modal / Display Type</span>
-          </span>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {PLACEMENT_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => updateDraft({ placement: opt.id })}
-                className={`rounded-xl border p-2.5 text-left transition cursor-pointer ${
-                  draft.placement === opt.id
-                    ? 'border-cyan-500 bg-cyan-500/10'
-                    : darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/70'
-                }`}
-              >
-                <p className={`text-xs font-extrabold ${draft.placement === opt.id ? 'text-cyan-500' : ''}`}>
-                  {opt.label}
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">{opt.desc}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Name, Category, Local/Custom Festival Label, Country Scope */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">Campaign Name</span>
-            <input
-              type="text"
-              value={draft.name}
-              onChange={(e) => updateDraft({ name: e.target.value })}
-              className={inputClass}
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">Promotion Category</span>
-            <select
-              value={draft.campaignCategory || 'limited-offer'}
-              onChange={(e) => updateDraft({ campaignCategory: e.target.value })}
-              className={inputClass}
-            >
-              {PROMO_CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>{c.label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">Festival / Local Event Label</span>
-            <input
-              type="text"
-              value={draft.festivalName || ''}
-              placeholder="e.g. Christmas, Pongal, Songkran"
-              onChange={(e) => updateDraft({ festivalName: e.target.value })}
-              className={inputClass}
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">Country Scope</span>
-            <select
-              value={draft.countryScope || 'all'}
-              onChange={(e) => updateDraft({ countryScope: e.target.value })}
-              className={inputClass}
-            >
-              <option value="all">All Countries (Global)</option>
-              <option value="specific">Specific Countries Only</option>
-            </select>
-          </label>
-        </div>
-
-        {/* Country Picker */}
-        {draft.countryScope === 'specific' && (
-          <div className="mb-4">
-            <PromoCountryPicker
-              countries={draft.targetCountries || []}
-              onChange={(targetCountries) => updateDraft({ targetCountries })}
-              darkMode={darkMode}
-              inputClass={inputClass}
-            >
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => updateDraft({ targetCountries: ['IN', 'NP', 'SG', 'MY'] })}
-                  className="px-2 py-1 rounded-lg bg-amber-500/15 text-amber-500 text-[10px] font-bold cursor-pointer"
-                >
-                  Diwali (IN, NP, SG, MY)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateDraft({ targetCountries: ['PK', 'AE', 'SA', 'BD', 'MY'] })}
-                  className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-500 text-[10px] font-bold cursor-pointer"
-                >
-                  Eid (PK, AE, SA, BD)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateDraft({ targetCountries: ['AU', 'GB', 'US', 'CA', 'NZ', 'IE'] })}
-                  className="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-500 text-[10px] font-bold cursor-pointer"
-                >
-                  Christmas / Western
-                </button>
+            <fieldset className="min-w-0">
+              <legend className="mb-2 text-sm font-semibold">Headline</legend>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className={labelClass}>
+                  <span className="text-xs text-slate-600 dark:text-zinc-400">Start</span>
+                  <input type="text" {...bind('headlinePrefix')} />
+                </label>
+                <label className={labelClass}>
+                  <span className="text-xs text-slate-600 dark:text-zinc-400">Highlighted text</span>
+                  <input type="text" {...bind('headlineHighlight')} />
+                </label>
+                <label className={labelClass}>
+                  <span className="text-xs text-slate-600 dark:text-zinc-400">End</span>
+                  <input type="text" {...bind('headlineSuffix')} />
+                </label>
               </div>
-            </PromoCountryPicker>
-          </div>
+            </fieldset>
+
+            <label className={labelClass}>
+              <span>Description</span>
+              <textarea rows={2} {...bind('description')} />
+            </label>
+            <div className={showButtonLabel ? 'grid gap-4 sm:grid-cols-2' : undefined}>
+              <label className={labelClass}>
+                <span>{draft.placement === 'dashboard-banner' ? 'Banner link' : 'Link URL'}</span>
+                <input type="text" {...bind('ctaUrl')} />
+              </label>
+              {showButtonLabel && (
+                <label className={labelClass}>
+                  <span>Button label</span>
+                  <input type="text" {...bind('ctaLabel')} />
+                </label>
+              )}
+            </div>
+
+            <ExtraOptions title="More content settings">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className={labelClass}>
+                  <span>Badge text</span>
+                  <input type="text" {...bind('eyebrow')} />
+                </label>
+                <label className={labelClass}>
+                  <span>Feature labels</span>
+                  <input type="text" value={featureText} placeholder="Separate labels with commas" className={promotionInput} onChange={(event) => {
+                    const value = event.target.value;
+                    setFeatureText(value);
+                    updateDraft({ features: value.split(',').map((item) => item.trim()).filter(Boolean).slice(0, 6) });
+                  }} />
+                </label>
+                <label className={labelClass}>
+                  <span>Category</span>
+                  <select {...bind('campaignCategory')}>
+                    {PROMO_CATEGORIES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <label className={labelClass}>
+                  <span>Festival or event name</span>
+                  <input type="text" {...bind('festivalName')} />
+                </label>
+              </div>
+            </ExtraOptions>
+          </>
         )}
 
-        {/* Headline & Copy */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">Eyebrow Badge</span>
-            <input
-              type="text"
-              value={draft.eyebrow}
-              onChange={(e) => updateDraft({ eyebrow: e.target.value })}
-              className={inputClass}
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">Headline Start</span>
-            <input
-              type="text"
-              value={draft.headlinePrefix}
-              onChange={(e) => updateDraft({ headlinePrefix: e.target.value })}
-              className={inputClass}
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">Highlight Offer</span>
-            <input
-              type="text"
-              value={draft.headlineHighlight}
-              onChange={(e) => updateDraft({ headlineHighlight: e.target.value })}
-              className={inputClass}
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">Headline End</span>
-            <input
-              type="text"
-              value={draft.headlineSuffix}
-              onChange={(e) => updateDraft({ headlineSuffix: e.target.value })}
-              className={inputClass}
-            />
-          </label>
-        </div>
-
-        <div className={`grid grid-cols-1 ${draft.placement === 'dashboard-banner' && draft.imageMode !== 'full-banner-image' ? '' : 'sm:grid-cols-2'} gap-3 mb-4`}>
-          {(draft.placement !== 'dashboard-banner' || draft.imageMode === 'full-banner-image') && (
-            <label className="space-y-1">
-              <span className="text-[11px] font-bold">Button Label</span>
-              <input
-                type="text"
-                value={draft.ctaLabel}
-                onChange={(e) => updateDraft({ ctaLabel: e.target.value })}
-                className={inputClass}
-              />
-            </label>
-          )}
-          <label className="space-y-1">
-            <span className="text-[11px] font-bold">
-              {draft.placement === 'dashboard-banner' ? 'Banner Click Link URL (whole banner clicks to this page)' : 'Link URL'}
-            </span>
-            <input
-              type="text"
-              value={draft.ctaUrl}
-              onChange={(e) => updateDraft({ ctaUrl: e.target.value })}
-              className={inputClass}
-            />
-          </label>
-        </div>
-
-        {/* Direct Promotional Timer & Live Remaining Clock */}
-        <div className={`rounded-xl border p-3.5 mb-4 space-y-3 ${
-          darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/70'
-        }`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
-                <Timer className="w-4 h-4 text-cyan-500" />
-                <span>Promotional Timer (Set Per Promotion)</span>
-              </span>
-              <PromoRemainingClockBadge promo={draft} darkMode={darkMode} />
-            </div>
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-bold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={Boolean(draft.showCountdown)}
-                onChange={(e) => updateDraft({ showCountdown: e.target.checked })}
-                className="h-3.5 w-3.5 accent-cyan-500"
-              />
-              <span>Show Countdown Clock</span>
-            </label>
-          </div>
-
-          {draft.showCountdown && (
+        {section === 'design' && (
+          <>
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 mr-1">Quick Duration:</span>
-                {[
-                  { label: '6 Hours', d: 0, h: 6, m: 0, s: 0 },
-                  { label: '12 Hours', d: 0, h: 12, m: 0, s: 0 },
-                  { label: '24 Hours', d: 1, h: 0, m: 0, s: 0 },
-                  { label: '3 Days', d: 3, h: 0, m: 0, s: 0 },
-                  { label: '7 Days', d: 7, h: 0, m: 0, s: 0 },
-                ].map((q) => (
+              <h3 className="text-sm font-semibold">Color theme</h3>
+              <div className="flex flex-wrap gap-2">
+                {PROMO_GRADIENT_PRESETS.map((preset) => (
                   <button
-                    key={q.label}
+                    key={preset.id}
                     type="button"
-                    onClick={() => applyDurationTimer({ d: q.d, h: q.h, m: q.m, s: q.s })}
-                    className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
-                      darkMode ? 'border-zinc-700 text-zinc-200 hover:border-cyan-400' : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'
-                    }`}
+                    aria-pressed={draft.gradientPreset === preset.id}
+                    onClick={() => updateDraft({
+                      gradientPreset: preset.id,
+                      bgFrom: preset.bgFrom,
+                      bgVia: preset.bgVia,
+                      bgTo: preset.bgTo,
+                      eyebrowColor: preset.eyebrowColor,
+                      highlightColor: preset.highlightColor,
+                      ctaBgColor: preset.ctaBgColor || '',
+                    })}
+                    style={{ background: 'linear-gradient(90deg, ' + preset.bgFrom + ', ' + preset.bgTo + ')' }}
+                    className="cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 aria-pressed:ring-2 aria-pressed:ring-cyan-600 aria-pressed:ring-offset-2 dark:ring-offset-zinc-900"
                   >
-                    {q.label}
+                    {preset.name}
                   </button>
                 ))}
               </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
-                {[
-                  { key: 'd', label: 'Days', max: 365 },
-                  { key: 'h', label: 'Hours', max: 23 },
-                  { key: 'm', label: 'Min', max: 59 },
-                  { key: 's', label: 'Sec', max: 59 },
-                ].map(({ key, label, max }) => (
-                  <label key={key} className="space-y-1">
-                    <span className="text-[10px] font-bold">{label}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={max}
-                      value={durationParts[key]}
-                      onChange={(e) => {
-                        const val = Math.max(0, Math.min(max, Number(e.target.value) || 0));
-                        applyDurationTimer({ ...durationParts, [key]: val });
-                      }}
-                      className={inputClass}
-                    />
-                  </label>
-                ))}
-                <AdminDateTimeField
-                  label="Or exact end date and time"
-                  value={toDatetimeLocalValue(draft.countdownEndsAt)}
-                  onChange={(value) => updateDraft({ countdownEndsAt: value ? new Date(value).toISOString() : '' })}
-                  className="col-span-2"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <label className="space-y-1">
-                  <span className="text-[10px] font-bold">Clock Heading</span>
-                  <input
-                    type="text"
-                    value={draft.countdownLabel}
-                    onChange={(e) => updateDraft({ countdownLabel: e.target.value })}
-                    placeholder="OFFER ENDS IN"
-                    className={inputClass}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] font-bold">Evergreen Rolling Hours (used only if End Date is cleared)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={720}
-                    value={draft.rollingHours}
-                    onChange={(e) =>
-                      updateDraft({
-                        rollingHours: Number(e.target.value) || 0,
-                        countdownEndsAt: '',
-                      })
-                    }
-                    className={inputClass}
-                  />
-                </label>
-              </div>
             </div>
-          )}
-        </div>
-
-        {/* Manual Banner & Modal Color Pickers (Directly Accessible!) */}
-        <div className={`rounded-xl border p-3.5 mb-4 space-y-3 ${
-          darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/70'
-        }`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
-              <Palette className="w-4 h-4 text-cyan-500" />
-              <span>Banner &amp; Modal Colors (Manual Customize or Preset)</span>
-            </span>
-            {draft.ctaBgColor && (
-              <button
-                type="button"
-                onClick={() => updateDraft({ ctaBgColor: '' })}
-                className="text-[11px] font-bold text-cyan-500 hover:underline cursor-pointer"
-              >
-                Reset Button to Glass
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {PROMO_GRADIENT_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() =>
-                  updateDraft({
-                    gradientPreset: preset.id,
-                    bgFrom: preset.bgFrom,
-                    bgVia: preset.bgVia,
-                    bgTo: preset.bgTo,
-                    eyebrowColor: preset.eyebrowColor,
-                    highlightColor: preset.highlightColor,
-                    ctaBgColor: preset.ctaBgColor || '',
-                  })
-                }
-                style={{ background: `linear-gradient(90deg, ${preset.bgFrom}, ${preset.bgTo})` }}
-                className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold text-white cursor-pointer ${
-                  draft.gradientPreset === preset.id ? 'ring-2 ring-cyan-400 border-white' : 'border-white/20 opacity-90 hover:opacity-100'
-                }`}
-              >
-                {preset.name}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-            {COLOR_FIELDS.map(({ key, label, fallback, optional }) => {
-              const currentHex = draft[key] || fallback;
-              return (
-                <div
-                  key={key}
-                  className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2 ${
-                    darkMode ? 'border-zinc-700 bg-[#14171c]' : 'border-slate-200 bg-white'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold truncate">{label}</p>
-                    <input
-                      type="text"
-                      value={draft[key] || (optional ? '' : fallback)}
-                      placeholder={optional ? 'Auto' : fallback}
-                      onChange={(e) => updateDraft({ [key]: e.target.value, gradientPreset: 'custom' })}
-                      className="w-16 bg-transparent text-[10px] font-mono uppercase focus:outline-none text-slate-500 dark:text-zinc-300"
-                    />
-                  </div>
-                  <input
-                    type="color"
-                    value={/^#[0-9a-f]{6}$/i.test(currentHex) ? currentHex : fallback}
-                    onChange={(e) => updateDraft({ [key]: e.target.value, gradientPreset: 'custom' })}
-                    aria-label={`${label} color`}
-                    className="h-7 w-7 shrink-0 cursor-pointer rounded border border-slate-300/60 bg-transparent p-0"
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Simple Image Embed Row */}
-        <div className={`rounded-xl border p-3.5 space-y-2.5 ${
-          darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/70'
-        }`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
-              <ImageIcon className="w-4 h-4 text-cyan-500" />
-              <span>Image Embed</span>
-            </span>
-            <div className="flex items-center gap-2">
-              <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-white text-[11px] font-bold cursor-pointer">
-                <Upload className="w-3 h-3" />
-                <span>{uploadingImage ? 'Uploading...' : 'Upload Image'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  disabled={uploadingImage}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    handleUploadImage(file);
-                  }}
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMsg('');
-                  setMediaModalOpen(true);
-                }}
-                disabled={uploadingImage}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                  darkMode ? 'border-zinc-700 text-zinc-200' : 'border-slate-200 bg-white text-slate-700'
-                }`}
-              >
-                Choose from File Manager
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <select
-              value={draft.imageMode}
-              onChange={(e) => updateDraft({ imageMode: e.target.value })}
-              aria-label="Image layout mode"
-              className={inputClass}
-            >
-              {IMAGE_MODES.map((m) => (
-                <option key={m.id} value={m.id}>{m.label}</option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={draft.imageUrl}
-              placeholder="Paste image URL or upload above"
-              onChange={(e) => updateDraft({ imageUrl: e.target.value })}
-              className={inputClass}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Collapsible Advanced Features */}
-      <div className={cardClass}>
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((prev) => !prev)}
-          aria-expanded={showAdvanced}
-          className="flex w-full items-center justify-between text-left cursor-pointer"
-        >
-          <div>
-            <p className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              Advanced Features (Website Pages, Friday/Timed Schedule &amp; Description)
-            </p>
-            <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-              Configure specific website pages, Friday/weekday schedules, active dates, feature pills, and popup timing.
-            </p>
-          </div>
-          {showAdvanced ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
-        </button>
-
-        {showAdvanced && (
-          <div className="mt-5 pt-5 border-t border-slate-200 dark:border-zinc-800 space-y-5">
-            {/* Description & Pills */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="space-y-1">
-                <span className="text-[11px] font-bold">Subtitle / Description</span>
-                <input
-                  type="text"
-                  value={draft.description}
-                  onChange={(e) => updateDraft({ description: e.target.value })}
-                  className={inputClass}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-[11px] font-bold">Feature Pills (Comma-separated)</span>
-                <input
-                  type="text"
-                  value={(draft.features || []).join(', ')}
-                  onChange={(e) =>
-                    updateDraft({
-                      features: e.target.value.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 6),
-                    })
-                  }
-                  className={inputClass}
-                />
-              </label>
-            </div>
-
-            {/* Schedule: Weekdays & Date Window */}
-            <div className={`rounded-xl border p-3.5 space-y-3 ${
-              darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/70'
-            }`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-cyan-500" />
-                  <span>Day-of-Week &amp; Temporary Schedule (Friday Sale, Weekend, Dates)</span>
-                </span>
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => updateDraft({ scheduleDays: [] })}
-                    className="px-2 py-1 rounded border border-slate-300/60 dark:border-zinc-700 text-[10px] font-bold cursor-pointer"
-                  >
-                    Every Day
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateDraft({ scheduleDays: [5] })}
-                    className="px-2 py-1 rounded bg-rose-500/15 text-rose-500 text-[10px] font-bold cursor-pointer"
-                  >
-                    Fridays Only
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateDraft({ scheduleDays: [5, 6, 0] })}
-                    className="px-2 py-1 rounded bg-indigo-500/15 text-indigo-400 text-[10px] font-bold cursor-pointer"
-                  >
-                    Weekend (Fri–Sun)
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {PROMO_WEEKDAYS.map((w) => {
-                  const active = (draft.scheduleDays || []).includes(w.day);
+            <ExtraOptions title="Custom colors">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {colors.map(({ key, label, fallback, optional }) => {
+                  const value = draft[key] || fallback;
                   return (
-                    <button
-                      key={w.day}
-                      type="button"
-                      onClick={() => toggleWeekday(w.day)}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                        active
-                          ? 'border-cyan-500 bg-cyan-500 text-white'
-                          : darkMode ? 'border-zinc-700 text-zinc-300' : 'border-slate-200 bg-white text-slate-700'
-                      }`}
-                    >
-                      {w.short}
-                    </button>
+                    <div key={key} className="flex items-end gap-2">
+                      <label className={labelClass + ' min-w-0 flex-1'}>
+                        <span>{label}</span>
+                        <input
+                          type="text"
+                          value={draft[key] || (optional ? '' : fallback)}
+                          placeholder={optional ? 'Auto' : fallback}
+                          onChange={(event) => updateDraft({ [key]: event.target.value, gradientPreset: 'custom' })}
+                          className={promotionInput + ' font-mono'}
+                        />
+                      </label>
+                      <input
+                        type="color"
+                        value={/^#[0-9a-f]{6}$/i.test(value) ? value : fallback}
+                        onChange={(event) => updateDraft({ [key]: event.target.value, gradientPreset: 'custom' })}
+                        aria-label={label + ' color picker'}
+                        className="size-10 shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-transparent p-1 dark:border-zinc-700"
+                      />
+                    </div>
                   );
                 })}
               </div>
-
-              <PromotionScheduleField startsAt={draft.startsAt} endsAt={draft.endsAt} onChange={updateDraft} />
-            </div>
-
-            {/* Website Page & Audience */}
-            <div className={`rounded-xl border p-3.5 space-y-3 ${
-              darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200 bg-slate-50/70'
-            }`}>
-              <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Globe className="w-4 h-4 text-cyan-500" />
-                <span>Website Page Targeting, Audience &amp; Popup Timing</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                <label className="space-y-1">
-                  <span className="text-[10px] font-bold">Pages</span>
-                  <select value={draft.targetScope} onChange={(e) => updateDraft({ targetScope: e.target.value })} className={inputClass}>
-                    {SCOPE_OPTIONS.map((o) => (
-                      <option key={o.id} value={o.id}>{o.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] font-bold">Audience</span>
-                  <select value={draft.audience} onChange={(e) => updateDraft({ audience: e.target.value })} className={inputClass}>
-                    <option value="all">All Visitors</option>
-                    <option value="logged-in">Logged-in Students</option>
-                    <option value="guests">Guests / New Joining</option>
-                  </select>
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] font-bold">Popup Delay (sec)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={60}
-                    value={draft.delaySeconds}
-                    onChange={(e) => updateDraft({ delaySeconds: Number(e.target.value) || 0 })}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] font-bold">Frequency</span>
-                  <select value={draft.frequency} onChange={(e) => updateDraft({ frequency: e.target.value })} className={inputClass}>
-                    <option value="always-per-load">Every Visit</option>
-                    <option value="once-per-session">Once Per Session</option>
-                    <option value="once-until-updated">Once Until Updated</option>
-                  </select>
-                </label>
-              </div>
-
-              {draft.targetScope === 'custom' && (
-                <div className="space-y-2 pt-1">
-                  <div className="flex flex-wrap gap-1.5">
-                    {COMMON_PROMO_ROUTES.map((route) => {
-                      const active = (draft.targetPaths || []).includes(route.path);
-                      return (
-                        <button
-                          key={route.path}
-                          type="button"
-                          onClick={() => toggleTargetPath(route.path)}
-                          className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
-                            active ? 'border-cyan-500 bg-cyan-500 text-white' : darkMode ? 'border-zinc-700 text-zinc-300' : 'border-slate-200 bg-white text-slate-700'
-                          }`}
-                        >
-                          {route.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={customPathInput}
-                      onChange={(e) => setCustomPathInput(e.target.value)}
-                      placeholder="/pricing or /v1/practice/*"
-                      className={inputClass}
-                    />
-                    <button type="button" onClick={addCustomPath} className="px-3 py-1.5 rounded-xl bg-cyan-500 text-white text-xs font-bold shrink-0 cursor-pointer">
-                      Add Path
-                    </button>
-                  </div>
-                </div>
+              {draft.ctaBgColor && (
+                <button type="button" onClick={() => updateDraft({ ctaBgColor: '' })} className={promotionSecondary}>Reset button color</button>
               )}
+            </ExtraOptions>
+            <div className={insetClass}>
+              <h3 className="text-sm font-semibold">Artwork</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className={labelClass}>
+                  <span>Image layout</span>
+                  <select {...bind('imageMode')}>
+                    {Object.entries(imageModes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <label className={labelClass}>
+                  <span>Image URL</span>
+                  <input type="text" {...bind('imageUrl')} />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <label className={promotionSecondary + ' focus-within:outline-2 focus-within:outline-cyan-600'}>
+                  <Upload aria-hidden="true" className="size-4" />
+                  <span>{uploadingImage ? 'Uploading…' : 'Upload image'}</span>
+                  <input type="file" accept="image/*" className="sr-only" disabled={uploadingImage} onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    handleUploadImage(file);
+                  }} />
+                </label>
+                <button type="button" disabled={uploadingImage} onClick={() => { setErrorMsg(''); setMediaModalOpen(true); }} className={promotionSecondary}>
+                  Choose from File Manager
+                </button>
+              </div>
             </div>
-          </div>
+          </>
         )}
-      </div>
 
-      {/* Bottom Save / Cancel Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-          <input
-            type="checkbox"
-            checked={Boolean(draft.dismissible)}
-            onChange={(e) => updateDraft({ dismissible: e.target.checked })}
-            className="h-4 w-4 accent-cyan-500"
-          />
-          <span>Allow visitor to close (&times;)</span>
-        </label>
+        {section === 'audience' && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className={labelClass}>
+                <span>Countries</span>
+                <select {...bind('countryScope')}>
+                  <option value="all">All countries</option>
+                  <option value="specific">Specific countries</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>Pages</span>
+                <select {...bind('targetScope')}>
+                  {Object.entries(pageScopes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>Visitors</span>
+                <select {...bind('audience')}>
+                  <option value="all">All visitors</option>
+                  <option value="logged-in">Logged-in students</option>
+                  <option value="guests">Guests</option>
+                </select>
+              </label>
+            </div>
+            {draft.countryScope === 'specific' && (
+              <PromoCountryPicker
+                countries={draft.targetCountries}
+                onChange={(targetCountries) => updateDraft({ targetCountries })}
+                darkMode={darkMode}
+                inputClass={promotionInput}
+              >
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => updateDraft({ targetCountries: ['IN', 'NP', 'SG', 'MY'] })} className={chipClass}>Diwali countries</button>
+                  <button type="button" onClick={() => updateDraft({ targetCountries: ['PK', 'AE', 'SA', 'BD', 'MY'] })} className={chipClass}>Eid countries</button>
+                  <button type="button" onClick={() => updateDraft({ targetCountries: ['AU', 'GB', 'US', 'CA', 'NZ', 'IE'] })} className={chipClass}>Christmas countries</button>
+                </div>
+              </PromoCountryPicker>
+            )}
+            {draft.targetScope === 'custom' && (
+              <div className={insetClass}>
+                <h3 className="text-sm font-semibold">Page paths</h3>
+                <div className="flex flex-wrap gap-2">
+                  {COMMON_PROMO_ROUTES.map(({ path, label }) => (
+                    <button key={path} type="button" aria-pressed={draft.targetPaths.includes(path)} onClick={() => toggleSelection('targetPaths', path)} className={chipClass}>
+                      {label}
+                    </button>
+                  ))}
+                  {draft.targetPaths.filter((path) => !COMMON_PROMO_ROUTES.some((route) => route.path === path)).map((path) => (
+                    <button key={path} type="button" aria-label={'Remove ' + path} onClick={() => toggleSelection('targetPaths', path)} className={chipClass + ' max-w-full break-all'}>
+                      {path} ×
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input aria-label="Custom page path" type="text" value={customPathInput} onChange={(event) => setCustomPathInput(event.target.value)} placeholder="/pricing" className={promotionInput} onKeyDown={(event) => {
+                    if (event.key === 'Enter') { event.preventDefault(); addCustomPath(); }
+                  }} />
+                  <button type="button" onClick={addCustomPath} disabled={!customPathInput.trim()} className={promotionSecondary + ' shrink-0'}>Add path</button>
+                </div>
+              </div>
+            )}
+            <ExtraOptions title="Display behavior">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {overlay && (
+                  <label className={labelClass}>
+                    <span>Popup delay in seconds</span>
+                    <input type="number" min={0} max={60} value={draft.delaySeconds} onChange={(event) => updateDraft({ delaySeconds: Number(event.target.value) || 0 })} className={promotionInput} />
+                  </label>
+                )}
+                <label className={labelClass}>
+                  <span>Frequency</span>
+                  <select {...bind('frequency')}>
+                    <option value="always-per-load">Every visit</option>
+                    <option value="once-per-session">Once per session</option>
+                    <option value="once-until-updated">Once until updated</option>
+                  </select>
+                </label>
+              </div>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" checked={Boolean(draft.dismissible)} onChange={(event) => updateDraft({ dismissible: event.target.checked })} className="size-4 accent-cyan-700" />
+                Allow visitors to close the promotion
+              </label>
+            </ExtraOptions>
+          </>
+        )}
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onCancel}
-            className={`px-4 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
-              darkMode ? 'border-zinc-700 text-zinc-300' : 'border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => onSave(createPromoObject({ ...draft, updatedAt: new Date().toISOString() }))}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : isNew ? 'Save & Publish Promotion' : 'Update Promotion'}</span>
-          </button>
-        </div>
-      </div>
-
-      {modalPreviewOpen && <PopupPromoModal promo={draft} isPreview onClose={() => setModalPreviewOpen(false)} />}
-      {floatingPreviewOpen && <FloatingPromoCard promo={draft} isPreview onDismiss={() => setFloatingPreviewOpen(false)} />}
+        {section === 'schedule' && (
+          <>
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={Boolean(draft.enabled)} onChange={(event) => updateDraft({ enabled: event.target.checked })} className="size-4 accent-cyan-700" />
+              Enable promotion
+            </label>
+            <div className="space-y-2">
+              <PromotionScheduleField startsAt={draft.startsAt} endsAt={draft.endsAt} onChange={updateDraft} />
+              <p className="text-xs text-slate-600 dark:text-zinc-400">Dates use your device’s time zone.</p>
+            </div>
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold">Days of the week</h3>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Schedule shortcuts">
+                <button type="button" aria-pressed={!draft.scheduleDays.length} onClick={() => updateDraft({ scheduleDays: [] })} className={chipClass}>Every day</button>
+                <button type="button" onClick={() => updateDraft({ scheduleDays: [5] })} className={chipClass}>Fridays only</button>
+                <button type="button" onClick={() => updateDraft({ scheduleDays: [5, 6, 0] })} className={chipClass}>Friday to Sunday</button>
+              </div>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Select specific days">
+                {PROMO_WEEKDAYS.map(({ day, short, label }) => (
+                  <button key={day} type="button" aria-label={label} aria-pressed={draft.scheduleDays.includes(day)} onClick={() => toggleSelection('scheduleDays', day)} className={chipClass}>{short}</button>
+                ))}
+              </div>
+            </div>
+            <ExtraOptions title="Countdown timer">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input type="checkbox" checked={Boolean(draft.showCountdown)} onChange={(event) => updateDraft({ showCountdown: event.target.checked })} className="size-4 accent-cyan-700" />
+                  Show countdown
+                </label>
+                <PromoRemainingClockBadge promo={draft} darkMode={darkMode} />
+              </div>
+              {draft.showCountdown && (
+                <>
+                  <div className="flex flex-wrap gap-2">
+                    {quickDurations.map((duration) => (
+                      <button key={duration.label} type="button" onClick={() => applyDurationTimer(duration)} className={chipClass}>{duration.label}</button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {[
+                      { key: 'd', label: 'Days', max: 365 },
+                      { key: 'h', label: 'Hours', max: 23 },
+                      { key: 'm', label: 'Minutes', max: 59 },
+                      { key: 's', label: 'Seconds', max: 59 },
+                    ].map(({ key, label, max }) => (
+                      <label key={key} className={labelClass}>
+                        <span>{label}</span>
+                        <input type="number" min={0} max={max} value={durationParts[key]} onChange={(event) => {
+                          const value = Math.max(0, Math.min(max, Number(event.target.value) || 0));
+                          applyDurationTimer({ ...durationParts, [key]: value });
+                        }} className={promotionInput} />
+                      </label>
+                    ))}
+                    <AdminDateTimeField
+                      label="Exact end date and time"
+                      value={toDatetimeLocalValue(draft.countdownEndsAt)}
+                      onChange={(value) => {
+                        const countdownEndsAt = value ? new Date(value).toISOString() : '';
+                        updateDraft({ countdownEndsAt });
+                        setDurationParts(getDurationParts({ ...draft, countdownEndsAt }));
+                      }}
+                      className="col-span-2"
+                    />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className={labelClass}>
+                      <span>Countdown label</span>
+                      <input type="text" {...bind('countdownLabel')} />
+                    </label>
+                    <label className={labelClass}>
+                      <span>Rolling hours without an end date</span>
+                      <input type="number" min={0} max={720} value={draft.rollingHours} onChange={(event) => {
+                        const rollingHours = Number(event.target.value) || 0;
+                        updateDraft({ rollingHours, countdownEndsAt: '' });
+                        setDurationParts(getDurationParts({ rollingHours }));
+                      }} className={promotionInput} />
+                    </label>
+                  </div>
+                </>
+              )}
+            </ExtraOptions>
+          </>
+        )}
+      </PromotionEditorLayout>
 
       {mediaModalOpen && (
         <FileManagerPicker
@@ -1026,14 +573,11 @@ export default function PromoEditorView({
             if (await handleUploadImage(file)) setMediaModalOpen(false);
           }}
           onSelect={({ fileUrl }) => {
-            updateDraft({
-              imageUrl: fileUrl,
-              imageMode: draft.imageMode === 'none' || draft.imageMode === 'gift-art' ? 'side-image' : draft.imageMode,
-            });
+            setImage(fileUrl);
             setMediaModalOpen(false);
           }}
         />
       )}
-    </div>
+    </>
   );
 }
