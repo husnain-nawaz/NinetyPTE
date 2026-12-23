@@ -14,6 +14,7 @@ import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import ScrollRestoration from '../../../frontend/src/components/common/ScrollRestoration';
 import { notify } from '../../../frontend/src/notifications';
+import RecycleBinToggle from '../../components/recycle-bin/RecycleBinToggle';
 import BlogScheduleDialog from './BlogScheduleDialog';
 import BuiltInPagePreview from './BuiltInPagePreview';
 import { formatBlogPublishTime } from './blogPublicationTime';
@@ -342,10 +343,8 @@ function PageEditor({
         </label>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {!blog && <button type="button" disabled={status.pending || clearing}
-            onClick={onOpenRecycleBin} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--puck-color-border)] px-2.5 text-xs font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)] disabled:opacity-60">
-            <Trash2 aria-hidden="true" className="size-3.5" /> Recycle Bin
-          </button>}
+          {!blog && <RecycleBinToggle disabled={status.pending || clearing} onClick={onOpenRecycleBin}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold disabled:opacity-60" />}
           <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
             <Layers className="size-3.5 text-cyan-700 dark:text-cyan-400" />
             <span>{page.data ? blockCount : '—'} {page.data && blockCount === 1 ? 'block' : 'blocks'}</span>

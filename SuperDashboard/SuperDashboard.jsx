@@ -33,6 +33,7 @@ import useFileManagerStorage from './plugins/file-manager/useFileManagerStorage'
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/superAdminApi';
 import './superDashboardMotion.css';
 import './superDashboardSelects.css';
+import './superDashboardActions.css';
 
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';

@@ -6,6 +6,7 @@ import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/sh
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import { supportsBothQuestionTracks } from '../../../backend/modules/question-bank/questionTracks.js';
 import { TablePagination, TableViewport } from '../PaginatedTable';
+import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import QuestionActionButton from './QuestionActionButton';
 import QuestionDateSort from './QuestionDateSort';
 
@@ -131,9 +132,7 @@ export default function SavedQuestionsTable({
                 </button>
               ))}
             </div>
-            <button type="button" onClick={onOpenRecycleBin} className={actionClass}>
-              <Trash2 aria-hidden="true" className="size-3.5" /> Recycle Bin
-            </button>
+            <RecycleBinToggle onClick={onOpenRecycleBin} className={actionClass} />
             <button type="button" onClick={onClearFilters} disabled={!hasFilters} className={actionClass}>Clear filters</button>
             <button type="button" onClick={() => { if (!loading) refresh(); }} aria-disabled={loading} className={`${actionClass} aria-disabled:cursor-default aria-disabled:opacity-50`}>
               <RefreshCw aria-hidden="true" className="size-3.5" /> Refresh

@@ -63,6 +63,7 @@ export default function QuestionActionButton({
     <>
       <button
         type="button"
+        data-apex-action={danger ? 'delete' : undefined}
         aria-label={accessibleLabel}
         aria-haspopup={popup}
         aria-disabled={Boolean(restrictedReason) || undefined}

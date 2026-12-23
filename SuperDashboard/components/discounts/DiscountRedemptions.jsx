@@ -249,7 +249,7 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
                     <td className="hidden px-3 py-3 @xl:table-cell">{sourceLabel[row.source_type]}<br /><span className={`break-all ${discountMuted}`}>{row.reference}</span></td>
                     <td className="hidden whitespace-nowrap px-3 py-3 tabular-nums @3xl:table-cell">{row.amount_saved == null ? '—' : `${row.currency} ${formatNumber(row.amount_saved)}`}</td>
                     <td className="px-3 py-3"><DiscountBadge status={row.voided_at ? 'Voided' : 'Confirmed'} /></td>
-                    {canRedeem && <td className="pr-3 py-3">{!row.voided_at && <button type="button" aria-label={`Void redemption #${row.id}`} title="Void redemption"
+                    {canRedeem && <td className="pr-3 py-3">{!row.voided_at && <button type="button" data-apex-action="delete" aria-label={`Void redemption #${row.id}`} title="Void redemption"
                       className="grid size-11 cursor-pointer place-items-center rounded-lg text-rose-700 hover:bg-rose-500/10 sm:size-8 dark:text-rose-300"
                       onClick={() => setVoidTarget(row)}><Undo2 aria-hidden="true" className="size-4" /></button>}</td>}
                   </tr>

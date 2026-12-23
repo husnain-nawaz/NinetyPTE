@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, RotateCcw, Trash2, Unlink2 } from 'lucide-react';
+import { Archive, RotateCcw, Trash2, Unlink2 } from 'lucide-react';
 import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { fetchQuestionRecycleBin, updateQuestionRecycleBin } from '../../services/superAdminApi';
 import { TablePagination, TableViewport } from '../PaginatedTable';
+import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import QuestionActionButton from './QuestionActionButton';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -66,12 +67,12 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
       <div className="space-y-3 border-b border-slate-200 p-4 dark:border-zinc-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 id="question-recycle-title" className="text-sm font-extrabold">Recycle Bin</h2>
+            <h2 id="question-recycle-title" className="flex items-center gap-1.5 text-sm font-extrabold">
+              <Archive aria-hidden="true" className="size-4 text-amber-800 dark:text-amber-300" /> Recycle Bin
+            </h2>
             <p className="text-xs text-slate-600 dark:text-zinc-400">{QUESTION_TRACK_LABELS[track]} · {taskTitle}</p>
           </div>
-          <button type="button" disabled={busy || Boolean(pendingAction)} onClick={onClose} className={buttonClass}>
-            <ArrowLeft aria-hidden="true" className="size-3.5" /> Back to questions
-          </button>
+          <RecycleBinToggle active backLabel="Back to questions" disabled={busy || Boolean(pendingAction)} onClick={onClose} className={buttonClass} />
         </div>
         <div role="group" aria-label="Recycle Bin status" className="flex gap-2">
           {['unlinked', 'deleted'].map((value) => (

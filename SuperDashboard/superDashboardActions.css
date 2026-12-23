@@ -1,0 +1,49 @@
+:where(body:has([data-event-admin], [data-puck-entry])) {
+  --apex-delete-text: #b91c1c;
+  --apex-delete-surface: #fef2f2;
+  --apex-delete-hover: #fee2e2;
+  --apex-delete-border: #fecaca;
+  --apex-recycle-text: #92400e;
+  --apex-recycle-surface: #fffbeb;
+  --apex-recycle-hover: #fef3c7;
+  --apex-recycle-border: #fcd34d;
+}
+
+:where(html.dark body:has([data-event-admin], [data-puck-entry])) {
+  --apex-delete-text: #fca5a5;
+  --apex-delete-surface: #3d1c22;
+  --apex-delete-hover: #54232a;
+  --apex-delete-border: #71343e;
+  --apex-recycle-text: #fcd34d;
+  --apex-recycle-surface: #342814;
+  --apex-recycle-hover: #483515;
+  --apex-recycle-border: #78541e;
+}
+
+:where(body:has([data-event-admin], [data-puck-entry])) :is(
+  [data-apex-action="delete"],
+  button:not([data-apex-action], .bg-rose-600, .bg-rose-700):is(:has(> svg.lucide-trash), [aria-label="Delete"])
+) {
+  color: var(--apex-delete-text);
+  background-color: var(--apex-delete-surface);
+  border-color: var(--apex-delete-border);
+  outline-color: var(--apex-delete-text);
+}
+
+:where(body:has([data-event-admin], [data-puck-entry])) :is(
+  [data-apex-action="delete"],
+  button:not([data-apex-action], .bg-rose-600, .bg-rose-700):is(:has(> svg.lucide-trash), [aria-label="Delete"])
+):hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--apex-delete-hover);
+}
+
+:where(body:has([data-event-admin], [data-puck-entry])) [data-apex-action="recycle-bin"] {
+  color: var(--apex-recycle-text);
+  background-color: var(--apex-recycle-surface);
+  border-color: var(--apex-recycle-border);
+  outline-color: var(--apex-recycle-text);
+}
+
+:where(body:has([data-event-admin], [data-puck-entry])) [data-apex-action="recycle-bin"]:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--apex-recycle-hover);
+}

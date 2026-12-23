@@ -62,13 +62,12 @@ function RowActions({ coupon, canManage, canRecycle, onEdit, onArchive, onStatus
     {!archived && canManage && onStatus && <button type="button" aria-haspopup="dialog" className={active ? discountButton : discountPrimary} onClick={() => onStatus(coupon)}>
       {active ? <Pause aria-hidden="true" className="size-4" /> : <Play aria-hidden="true" className="size-4" />}{active ? 'Pause' : 'Activate'}
     </button>}
-    {!archived && !coupon.system_key && canManage && <button type="button" title="Edit code" className={discountIconButton} onClick={() => onEdit(coupon)}>
-      <Pencil aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Edit code</span>
+    {!archived && !coupon.system_key && canManage && <button type="button" aria-label="Edit code" title="Edit code" className={discountIconButton} onClick={() => onEdit(coupon)}>
+      <Pencil aria-hidden="true" className="size-4" />
     </button>}
-    {!coupon.system_key && canRecycle && <button type="button" title={archiveLabel} className={discountIconButton} aria-haspopup="dialog"
+    {!coupon.system_key && canRecycle && <button type="button" data-apex-action={archived ? undefined : 'delete'} aria-label={archiveLabel} title={archiveLabel} className={discountIconButton} aria-haspopup="dialog"
       onClick={() => onArchive({ coupon, action: archived ? 'restore' : 'trash' })}>
       {archived ? <RotateCcw aria-hidden="true" className="size-4" /> : <Trash2 aria-hidden="true" className="size-4" />}
-      <span className="sr-only sm:not-sr-only">{archiveLabel}</span>
     </button>}
     {canRecycle && archived && <PermanentDeleteButton label={`discount ${coupon.code}`} onClick={() => onArchive({ coupon, action: 'purge' })} />}
   </div>;

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ArrowLeft, FolderOpen, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
+import { FolderOpen, SlidersHorizontal, Upload } from 'lucide-react';
 import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { questionUploadFolder } from '../../../backend/modules/media/mediaUploadTargets.js';
+import RecycleBinToggle from '../../components/recycle-bin/RecycleBinToggle';
 import FileManagerBrowser from './FileManagerBrowser';
 import { FILE_COLLECTIONS, getFileCollection } from './fileManagerCollections';
 import { formatMediaSize } from './fileManagerMedia';
@@ -76,10 +77,8 @@ export default function FileManagerPanel({
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {canDelete && (
-                      <button type="button" onClick={() => setRecycleBinOpen(open => !open)} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-teal-200/40 bg-white/10 px-3.5 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
-                        {showRecycleBin ? <ArrowLeft aria-hidden="true" className="size-4" /> : <Trash2 aria-hidden="true" className="size-4" />}
-                        {showRecycleBin ? 'Back to files' : 'Recycle Bin'}
-                      </button>
+                      <RecycleBinToggle active={showRecycleBin} backLabel="Back to files" onClick={() => setRecycleBinOpen(open => !open)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-4" />
                     )}
                     {!showRecycleBin && !advanced && (
                       <button type="button" onClick={onOpenAdvancedFiles} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-teal-200/40 bg-white/10 px-3.5 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
