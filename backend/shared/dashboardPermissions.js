@@ -12,6 +12,7 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'vouchers.manage', label: 'Issue and edit vouchers', group: 'Commerce', requires: 'vouchers', description: 'Create voucher orders and edit eligible existing orders.' },
   { id: 'discounts', label: 'View Discounts', group: 'Commerce', description: 'View current and archived coupon codes and usage.', view: 'discounts' },
   { id: 'discounts.manage', label: 'Create and edit discounts', group: 'Commerce', requires: 'discounts', description: 'Create and edit coupons and pause or enable them.' },
+  { id: 'discounts.redeem', label: 'Record discount redemptions', group: 'Commerce', requires: 'discounts', description: 'Record confirmed coupon uses and void incorrect records with a reason.' },
   { id: 'pages', label: 'Pages', group: 'Website content', description: 'Create landing pages, change their settings, and edit public website pages in Puck.', view: 'pages' },
   { id: 'blog', label: 'Blog', group: 'Website content', description: 'Create, edit, schedule, publish, and remove blog posts.', view: 'blog' },
   { id: 'puck-editor', label: 'Puck Editor', group: 'Website content', description: 'Open the editor to edit, publish, or clear public and landing pages.', view: 'puck-editor' },

@@ -13,7 +13,7 @@ const schema = {
   stats: ['daily_progress_stats'],
   billing: ['subscription_plans', 'user_subscriptions', 'payment_transactions', 'exam_voucher_orders'],
   notify: ['user_notifications', 'support_tickets'],
-  promo: ['referral_profiles', 'referral_events'],
+  promo: ['referral_profiles', 'referral_events', 'discount_redemptions'],
   logs: ['auth_security_logs', 'admin_audit_logs'],
 };
 const readiness = new Map();
@@ -83,6 +83,13 @@ const collections = new Map(Object.entries({
     domain: 'billing', table: 'exam_voucher_orders', date: 'r.created_at', permission: billing,
     fields: 'r.exam_type AS title, r.country_code AS country, r.discount_pkr AS discount, r.status, r.trashed_at AS archivedAt',
     detail: 'r.voucher_code AS code', search: ['r.exam_type', 'r.voucher_code'], filters: { status: ['pending', 'issued', 'used', 'cancelled'], visibility: archives.status },
+  },
+  'discount-redemptions': {
+    domain: 'promo', table: 'discount_redemptions', permission: billing, date: 'r.created_at',
+    search: ['r.coupon_code', 'r.reference', 'r.promotion_name'],
+    fields: "r.coupon_code AS title, r.promotion_name AS promotion, r.reference, r.amount_saved AS amount, r.currency, IF(r.voided_at IS NULL, 'confirmed', 'voided') AS status",
+    detail: 'r.redeemed_at AS redeemedAt, r.source_type AS type, r.payment_id AS paymentId, r.discount_type AS discountType, r.discount_value AS discountValue, r.total_limit AS totalLimit, r.per_user_limit AS perUserLimit, r.voided_at AS voidedAt, r.void_reason AS voidReason',
+    filters: { status: { confirmed: 'r.voided_at IS NULL', voided: 'r.voided_at IS NOT NULL' } },
   },
   tickets: {
     domain: 'notify', table: 'support_tickets', permission: support, date: 'r.created_at', search: ['r.subject', 'r.category'],

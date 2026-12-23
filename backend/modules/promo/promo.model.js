@@ -7,7 +7,7 @@ import { getDataSource } from '../../config/database.js';
  * Ensures referrals, promo coupons, and B2B institute sales lead tables exist in `u340392193_npte_promo`.
  */
 export async function ensurePromoTables() {
-  await ensureTables('promo', ['referral_profiles', 'referral_events', 'promo_coupons', 'institute_sales_leads']);
+  await ensureTables('promo', ['referral_profiles', 'referral_events', 'promo_coupons', 'discount_redemptions', 'institute_sales_leads']);
 }
 
 export async function getOrCreateReferralProfile(userId) {

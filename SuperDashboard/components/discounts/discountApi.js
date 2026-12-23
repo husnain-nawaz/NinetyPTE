@@ -3,9 +3,8 @@ import { changeCommerceTrash } from '../commerce/commerceRecycleApi';
 
 const discountPath = '/api/promo/admin/coupons';
 
-export function fetchDiscountCodes({ page, pageSize, trashed, signal }) {
-  const params = new URLSearchParams({ page, pageSize, trashed });
-  return apiRequest(`${discountPath}?${params}`, { signal });
+export function fetchDiscountWorkspace(resource, signal) {
+  return apiRequest(`/api/promo/admin/${resource}`, { signal });
 }
 
 export function saveDiscountCode(fields, id) {
@@ -17,6 +16,14 @@ export function saveDiscountCode(fields, id) {
 
 export function changeDiscountTrash(id, action) {
   return changeCommerceTrash(discountPath, id, action);
+}
+
+export function recordDiscountRedemption(id, body) {
+  return apiRequest(`${discountPath}/${id}/redemptions`, { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function voidDiscountRedemption(id, reason) {
+  return apiRequest(`/api/promo/admin/redemptions/${id}/void`, { method: 'PATCH', body: JSON.stringify({ reason }) });
 }
 
 export function fetchPromotionDiscounts({ signal } = {}) {

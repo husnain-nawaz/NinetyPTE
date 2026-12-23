@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
@@ -98,7 +99,7 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
   );
 }
 
-export default function PromotionsManagerPanel({ darkMode }) {
+export default function PromotionsManagerPanel({ darkMode, canSeeDiscounts }) {
   const { promotions, promotionsConfig, promotionsAvailable, promotionsLoading, promotionsSaving, saveWebsitePromotions, refreshWebsitePromotions } = usePromotions();
   const [editorState, setEditorState] = useState(null);
   const [group, setGroup] = useState('campaigns');
@@ -368,7 +369,10 @@ export default function PromotionsManagerPanel({ darkMode }) {
                         </p>
                         {promo.discountId && (
                           <p className="mt-0.5 truncate text-xs text-cyan-800 dark:text-cyan-300" title={discountCode}>
-                            {discountCode ? `Discount ${discountCode}` : 'Linked discount'}
+                            {canSeeDiscounts && linkedDiscount ? <Link className="font-semibold hover:underline"
+                              to={`?view=discounts&coupon=${linkedDiscount.id}&promotion=${encodeURIComponent(promo.id)}`}
+                              aria-label={`View discount redemptions for ${promo.name}`}>Discount {discountCode} · View uses</Link>
+                              : discountCode ? `Discount ${discountCode}` : 'Linked discount'}
                           </p>
                         )}
                       </div>

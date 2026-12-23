@@ -25,7 +25,6 @@ import PagesPanel from './components/pages/PagesPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
-import DiscountsPanel from './components/discounts/DiscountsPanel';
 import VouchersPanel from './components/vouchers/VouchersPanel';
 import { getPracticeSkillGroupsForTrack } from '../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from './plugins/dashboardPlugins';
@@ -39,6 +38,7 @@ const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
 const PaymentsPanel = lazy(() => import('./components/payments/PaymentsPanel'));
+const DiscountsPanel = lazy(() => import('./components/discounts/DiscountsPanel'));
 const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
 const DASHBOARD_VIEWS = new Set(DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : []));
 
@@ -433,7 +433,7 @@ export default function SuperDashboard() {
 
             {activeView === 'blog' && <BlogPanel />}
 
-            {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} />}
+            {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 
             {activeView === 'payments' && (
               <Suspense fallback={<p role="status" className="text-sm">Loading payments…</p>}>
@@ -443,7 +443,12 @@ export default function SuperDashboard() {
 
             {activeView === 'vouchers' && <VouchersPanel canManage={canUse('vouchers.manage')} canRecycle={superAdmin} />}
 
-            {activeView === 'discounts' && <DiscountsPanel canManage={canUse('discounts.manage')} canRecycle={superAdmin} />}
+            {activeView === 'discounts' && (
+              <Suspense fallback={<p role="status" className="text-sm">Loading discounts…</p>}>
+                <DiscountsPanel canManage={canUse('discounts.manage')} canRecycle={superAdmin} canRedeem={canUse('discounts.redeem')}
+                  canSeeUsers={canUse('users')} canSeeUserBilling={canUse('users.billing')} canSeePromotions={canUse('promotions')} />
+              </Suspense>
+            )}
 
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 

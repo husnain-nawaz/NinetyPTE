@@ -28,6 +28,7 @@ const views = {
     { id: 'subscriptions', label: 'Subscriptions', search: 'Plan code or #ID', filters: { status: ['active', 'scheduled', 'expired', 'cancelled'] } },
     { id: 'payments', label: 'Payments', search: 'Provider, reference, plan, or #ID', filters: { status: ['pending', 'paid', 'failed', 'refunded'], visibility: ['current', 'archived'] } },
     { id: 'vouchers', label: 'Exam vouchers', search: 'Exam, voucher code, or #ID', filters: { status: ['pending', 'issued', 'used', 'cancelled'], visibility: ['current', 'archived'] } },
+    { id: 'discount-redemptions', label: 'Discount history', search: 'Coupon, promotion, or reference', filters: { status: ['confirmed', 'voided'] } },
   ],
   support: [
     { id: 'tickets', label: 'Support tickets', search: 'Subject, category, or #ID', filters: { status: ticketStatuses } },
@@ -99,6 +100,7 @@ const fieldNames = {
   country: 'Country', code: 'Voucher code', sessionId: 'Mock session ID', actorId: 'Administrator / staff ID', client: 'Browser identification',
   referrerId: 'Referrer user ID', referredId: 'Invited user ID', addedRoles: 'Role IDs added', removedRoles: 'Role IDs removed',
   previousStatus: 'Previous status', newStatus: 'New status',
+  redeemedAt: 'Redeemed at', totalLimit: 'Total limit at recording', perUserLimit: 'Per-user limit at recording',
 };
 
 function titleFor(row, section) {
@@ -134,9 +136,9 @@ function displayField(key, value, row, section) {
 }
 
 function Status({ value }) {
-  const tone = ['paid', 'active', 'resolved', 'completed', 'issued', 'credited', 'read'].includes(value)
+  const tone = ['paid', 'active', 'resolved', 'completed', 'issued', 'credited', 'read', 'confirmed'].includes(value)
     ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-    : ['archived', 'failed', 'cancelled', 'expired', 'abandoned'].includes(value)
+    : ['archived', 'failed', 'cancelled', 'expired', 'abandoned', 'voided'].includes(value)
       ? 'bg-rose-500/10 text-rose-800 dark:text-rose-300'
       : 'bg-amber-500/10 text-amber-800 dark:text-amber-300';
   return <span className={`inline-flex w-fit rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>{label(value)}</span>;

@@ -1,15 +1,19 @@
 import { Router } from 'express';
-import { readRecordPage } from '../../database/recordPages.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
 import { requireDashboardPermission } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
-import { ensurePromoTables } from '../promo/promo.model.js';
+import {
+  getDiscountDetails, listDiscountCodes, listDiscountRedemptions, recordDiscountRedemption, voidDiscountRedemption,
+} from './discountRedemptions.model.js';
 import { readPromotionDiscounts, saveAdminCoupon, validatePromoCoupon } from './discounts.model.js';
 
 const discountsRouter = Router();
 const manageDiscounts = requireDashboardPermission('discounts.manage');
+const viewDiscounts = requireDashboardPermission('discounts');
+const recordRedemptions = requireDashboardPermission('discounts.redeem');
 
 const saveCoupon = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
@@ -42,17 +46,46 @@ discountsRouter.get(
   })
 );
 
-discountsRouter.get(
-  '/admin/coupons',
-  requireDashboardPermission('discounts'),
-  asyncHandler(async (req, res) => {
-    res.set('Cache-Control', 'private, no-store');
-    const coupons = await readRecordPage('promo', 'promo_coupons', [
-      'id', 'code', 'discount_type', 'discount_value', 'max_uses', 'used_count', 'expires_at', 'is_active',
-    ], req.query);
-    return sendSuccess(res, coupons);
-  })
-);
+discountsRouter.get('/admin/coupons', viewDiscounts, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await listDiscountCodes(req.query));
+}));
+
+discountsRouter.get('/admin/coupons/:id', viewDiscounts, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = readCommerceRecordId(req.params.id);
+  if (!id) return sendError(res, 'Invalid discount code ID.');
+  const coupon = await getDiscountDetails(id);
+  return coupon ? sendSuccess(res, coupon) : sendError(res, 'Discount code not found.', 404);
+}));
+
+discountsRouter.get('/admin/redemptions', viewDiscounts, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await listDiscountRedemptions(req.query, {
+    includeUsers: hasDashboardPermission(req.user, 'users'),
+    includeDeleted: req.user.role === 'superadmin',
+  }));
+}));
+
+discountsRouter.post('/admin/coupons/:id/redemptions', recordRedemptions, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = readCommerceRecordId(req.params.id);
+  if (!id) return sendError(res, 'Invalid discount code ID.');
+  const recorded = await recordDiscountRedemption(id, req.user.id, req.body || {});
+  writeAdminAuditLog({ adminUserId: req.user.id, action: 'record_discount_redemption',
+    targetType: 'discount_redemption', targetKey: String(recorded.id), details: recorded, ipAddress: req.ip }).catch(() => {});
+  return sendSuccess(res, recorded, 'Redemption recorded.', 201);
+}));
+
+discountsRouter.patch('/admin/redemptions/:id/void', recordRedemptions, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = readCommerceRecordId(req.params.id);
+  if (!id) return sendError(res, 'Invalid redemption ID.');
+  const record = await voidDiscountRedemption(id, req.user.id, req.body?.reason);
+  writeAdminAuditLog({ adminUserId: req.user.id, action: 'void_discount_redemption',
+    targetType: 'discount_redemption', targetKey: String(id), details: record, ipAddress: req.ip }).catch(() => {});
+  return sendSuccess(res, { id }, 'Redemption voided.');
+}));
 
 discountsRouter.post(
   '/coupons/validate',
@@ -61,7 +94,7 @@ discountsRouter.post(
     if (!code) {
       return sendError(res, 'Promo code is required.', 400);
     }
-    await ensurePromoTables();
+    res.set('Cache-Control', 'no-store');
     const coupon = await validatePromoCoupon(code);
     if (!coupon) {
       return sendError(res, 'Invalid or expired promo code.', 404);
