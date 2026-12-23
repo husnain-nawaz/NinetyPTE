@@ -120,6 +120,14 @@ export function deleteDashboardRole(id) {
   return apiRequest(`/api/roles/${id}`, { method: 'DELETE' });
 }
 
+export function fetchTrashedDashboardRoles({ signal }) {
+  return apiRequest('/api/roles/recycle-bin', { signal });
+}
+
+export function restoreDashboardRole(id) {
+  return apiRequest(`/api/roles/${id}/restore`, { method: 'POST' });
+}
+
 export function fetchDashboardRoleUsers(roleId, { search, page, signal }) {
   const query = new URLSearchParams({ search, page });
   return apiRequest(`/api/roles/${roleId}/users?${query}`, { signal });

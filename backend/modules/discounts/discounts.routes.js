@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { readRecordPage } from '../../database/recordPages.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
 import { requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { ensurePromoTables } from '../promo/promo.model.js';
@@ -27,6 +28,9 @@ const saveCoupon = asyncHandler(async (req, res) => {
 
 discountsRouter.post('/admin/coupons', requireSuperAdmin, saveCoupon);
 discountsRouter.patch('/admin/coupons/:id', requireSuperAdmin, saveCoupon);
+registerCommerceRecycleRoutes(discountsRouter, {
+  path: '/admin/coupons', dbKey: 'promo', table: 'promo_coupons', pauseOnTrash: { is_active: 0 },
+});
 
 discountsRouter.get(
   '/promotion-discounts',

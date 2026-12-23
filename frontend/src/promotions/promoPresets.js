@@ -740,6 +740,7 @@ export const WORLD_FESTIVAL_TEMPLATES = [
 export function createDefaultSitePromotionsConfig() {
   return {
     promotions: [],
+    revision: 0,
     updatedAt: null,
   };
 }
@@ -751,6 +752,7 @@ export function normalizePromotionsConfig(raw = {}) {
       .filter((item) => item && typeof item === 'object')
       .map((item, idx) => createPromoObject({ ...item, priority: Number(item.priority) || idx + 1 })),
     updatedAt: raw?.updatedAt || null,
+    revision: Number.isInteger(raw?.revision) ? raw.revision : 0,
   };
 }
 

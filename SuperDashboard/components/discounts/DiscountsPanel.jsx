@@ -1,7 +1,7 @@
 import { Tags } from 'lucide-react';
 import CommerceRecordsPanel from '../commerce/CommerceRecordsPanel';
 import { formatRecordDate, recordNumber } from '../commerce/recordDisplay';
-import { fetchDiscountCodes, saveDiscountCode } from './discountApi';
+import { changeDiscountTrash, fetchDiscountCodes, saveDiscountCode } from './discountApi';
 import DiscountEditor from './DiscountEditor';
 
 const definition = {
@@ -16,6 +16,10 @@ const definition = {
   empty: 'No discount codes yet.',
   read: fetchDiscountCodes,
   save: saveDiscountCode,
+  changeTrash: changeDiscountTrash,
+  recordLabel: (row) => row.code,
+  trashMessage: 'The discount will stop working and move to the Recycle Bin. Linked promotions will keep their discount selection.',
+  restoreMessage: 'This discount will return to the list paused. Enable it when it is ready to use.',
   columns: [
     ['Code', (row) => <code className="font-bold">{row.code}</code>],
     ['Discount', (row) => `${recordNumber.format(row.discount_value)}${row.discount_type === 'percent' ? '%' : ' fixed'}`],

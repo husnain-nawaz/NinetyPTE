@@ -13,6 +13,7 @@ import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import ScrollRestoration from '../../../frontend/src/components/common/ScrollRestoration';
 import { notify } from '../../../frontend/src/notifications';
+import RecycleBinDialog from '../../components/recycle-bin/RecycleBinDialog';
 import BlogScheduleDialog from './BlogScheduleDialog';
 import BuiltInPagePreview from './BuiltInPagePreview';
 import { formatBlogPublishTime } from './blogPublicationTime';
@@ -25,7 +26,9 @@ import usePuckPreviewTheme from './usePuckPreviewTheme';
 import {
   deletePuckPageSections,
   fetchPuckPage,
+  fetchTrashedPuckPages,
   publishPuckPage,
+  restorePuckPage,
 } from './puckPageApi';
 
 const EMPTY_PAGE = { root: { props: {} }, content: [] };
@@ -108,6 +111,7 @@ function PageEditor({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [pendingDraft, setPendingDraft] = useState(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [recycleOpen, setRecycleOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const publishing = useRef(false);
   const loadedSnapshotRef = useRef('');
@@ -238,7 +242,7 @@ function PageEditor({
   async function handleConfirmClearPage() {
     setClearing(true);
     try {
-      await deletePuckPageSections(path, pageRevision.current);
+      const { deleted } = await deletePuckPageSections(path, pageRevision.current);
       pageRevision.current = LEGACY_PUCK_REVISION;
       clearLocalDraft(path);
       loadedSnapshotRef.current = JSON.stringify(EMPTY_PAGE);
@@ -249,9 +253,9 @@ function PageEditor({
       setPage({ data: EMPTY_PAGE });
       setEditorRevision((prev) => prev + 1);
       setClearModalOpen(false);
-      setStatus({ message: 'Page cleared.' });
+      setStatus({ message: deleted ? 'Saved content moved to the Pages Recycle Bin.' : 'Page cleared.' });
       onRefreshPublishedList();
-      notify.deleted(`Cleared Puck sections for ${selectedTitle}`, {
+      if (deleted) notify.deleted(`Moved saved content for ${selectedTitle} to the Recycle Bin.`, {
         recordAdmin: true,
         section: 'Puck Editor',
       });
@@ -340,6 +344,10 @@ function PageEditor({
         </label>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {!blog && <button type="button" aria-haspopup="dialog" disabled={status.pending || clearing}
+            onClick={() => setRecycleOpen(true)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--puck-color-border)] px-2.5 text-xs font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)] disabled:opacity-60">
+            <Trash2 aria-hidden="true" className="size-3.5" /> Recycle Bin
+          </button>}
           <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
             <Layers className="size-3.5 text-cyan-700 dark:text-cyan-400" />
             <span>{page.data ? blockCount : '—'} {page.data && blockCount === 1 ? 'block' : 'blocks'}</span>
@@ -483,13 +491,19 @@ function PageEditor({
       <ConfirmDeleteModal
         open={clearModalOpen}
         title={standalone ? 'Delete Public Page?' : 'Clear Published Page?'}
-        message={standalone ? 'This will remove the page, its URL, and its saved or draft content.' : 'All custom Puck blocks, SEO settings, and the local draft for this page will be removed.'}
+        message={standalone ? 'This will take the page offline and move its saved content to the Pages Recycle Bin. Any unsaved local edits will be cleared.' : 'Saved Puck blocks and SEO settings will move to the Pages Recycle Bin. Any unsaved local edits will be cleared.'}
         itemLabel={`${selectedTitle} (${path})`}
-        confirmLabel={standalone ? 'Delete page' : 'Yes, Clear Page'}
+        confirmLabel={standalone ? 'Move to Recycle Bin' : 'Clear page'}
         busy={clearing}
         onConfirm={handleConfirmClearPage}
         onCancel={() => !clearing && setClearModalOpen(false)}
       />
+      {recycleOpen && <RecycleBinDialog title="Pages" read={fetchTrashedPuckPages} restore={restorePuckPage}
+        restoreMessage="The saved content and SEO settings will return to their original URL. Previously published content will be visible again."
+        onClose={() => setRecycleOpen(false)} onRestored={(restored) => {
+          onRefreshPublishedList();
+          if (restored.path === path && !dirty) setAttempt((value) => value + 1);
+        }} />}
     </>
   );
 }

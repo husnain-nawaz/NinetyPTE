@@ -13,6 +13,7 @@ export const PaymentTransactions = new EntitySchema({
     status: { type: 'enum', enum: ['pending', 'paid', 'failed', 'refunded'], default: 'pending' },
     metadata_json: { type: 'longtext', nullable: true },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+    trashed_at: { type: 'datetime', nullable: true },
   },
   indices: [
     { name: 'idx_tx_user', columns: ['user_id', 'created_at'] },

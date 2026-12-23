@@ -8,6 +8,17 @@ export const PuckPages = new EntitySchema({
   },
 });
 
+export const PuckPageRecycleBin = new EntitySchema({
+  name: 'puck_page_recycle_bin',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    path: { type: 'varchar', length: 191 },
+    name: { type: 'varchar', length: 191 },
+    data_json: { type: 'longtext' },
+    deleted_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+  },
+});
+
 export const SeoRedirectSettings = new EntitySchema({
   name: 'seo_redirect_settings',
   columns: {

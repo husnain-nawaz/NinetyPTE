@@ -57,7 +57,7 @@ export async function saveSitePromotions(promotionsConfig) {
 
   const payload = await res.json().catch(() => null);
   if (!res.ok || payload?.success === false) {
-    throw new Error(payload?.message || `Failed to save promotions (${res.status})`);
+    throw Object.assign(new Error(payload?.message || `Failed to save promotions (${res.status})`), { status: res.status });
   }
 
   return normalizePromotionsConfig(payload?.data?.config || normalized);

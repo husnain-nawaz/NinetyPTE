@@ -176,10 +176,13 @@ export default function PromotionsProvider({ children }) {
       setPromotionsConfig(saved);
       writeCachedPromotions(saved);
       return saved;
+    } catch (error) {
+      if (error.status === 409) await refreshWebsitePromotions({ force: true });
+      throw error;
     } finally {
       setPromotionsSaving(false);
     }
-  }, []);
+  }, [refreshWebsitePromotions]);
 
   const value = useMemo(
     () => ({

@@ -6,6 +6,7 @@ import { BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPermal
 import { normalizePageSeo } from '../../shared/pageSeo.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
 import { normalizeSeoRedirects } from '../../shared/seoRedirects.js';
+import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { getSeoRedirectSettings, saveSeoRedirectSettings } from './seoRedirects.model.js';
 import {
@@ -20,7 +21,9 @@ import {
   listSitemapPages,
   listStrategyVideos,
   listStudyTools,
+  listTrashedPuckPages,
   publishPuckPage,
+  restorePuckPage,
   savePageSeoSettings,
   updateLandingPage,
   upsertStudyToolItem,
@@ -196,7 +199,19 @@ cmsRouter.put('/puck-page', requirePublicPuckPage, requirePuckEditor, asyncHandl
 cmsRouter.delete('/puck-page', requirePublicPuckPage, requirePuckEditor, asyncHandler(async (req, res) => {
   const path = res.locals.cmsPagePath;
   const deleted = await deletePuckPage(path, req.query.revision);
-  return sendSuccess(res, { path, deleted }, deleted ? 'Published page sections cleared.' : 'No custom sections found.');
+  return sendSuccess(res, { path, deleted }, deleted ? 'Saved page content moved to the Recycle Bin.' : 'No custom sections found.');
+}));
+
+cmsRouter.get('/puck-pages/recycle-bin', requirePageEditor, asyncHandler(async (_req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await listTrashedPuckPages());
+}));
+
+cmsRouter.post('/puck-pages/recycle-bin/:id/restore', requirePageEditor, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = readCommerceRecordId(req.params.id);
+  if (!id) return sendError(res, 'Invalid page ID.');
+  return sendSuccess(res, { path: await restorePuckPage(id) }, 'Page restored.');
 }));
 
 cmsRouter.get(

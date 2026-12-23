@@ -15,6 +15,7 @@ const paymentColumns = [
   'plan.name AS planName', providerColumn + ' AS provider', 'payment.provider_ref AS providerReference',
   'payment.amount AS amount', currencyColumn + ' AS currency', 'payment.status AS status',
   'UNIX_TIMESTAMP(payment.created_at) AS createdAtEpoch',
+  'payment.trashed_at AS trashedAt',
 ];
 const recordedMethods = new Map([
   ['card', 'Card'], ['credit_card', 'Credit card'], ['debit_card', 'Debit card'],
@@ -137,12 +138,14 @@ const periodFormats = { day: '%Y-%m-%d', month: '%Y-%m', year: '%Y' };
 
 export async function listAdminPayments(query = {}) {
   const filters = readFilters(query);
+  const trashed = query.trashed === 'true';
   await ensurePaymentTables();
   const [source, customerId] = await Promise.all([getDataSource('billing'), findSearchedCustomer(filters.search)]);
   const report = await source.transaction('REPEATABLE READ', async (manager) => {
     await manager.query("SET time_zone = '+00:00'");
     const base = manager.getRepository('payment_transactions').createQueryBuilder('payment');
     const scoped = filterPayments(base.clone(), filters, customerId);
+    if (trashed) scoped.andWhere('payment.trashed_at IS NOT NULL');
     const sources = await scoped.clone().select(providerColumn, 'provider')
       .addSelect('COUNT(*)', 'count')
       .groupBy(providerColumn).orderBy('count', 'DESC').addOrderBy('provider', 'ASC')
@@ -153,16 +156,18 @@ export async function listAdminPayments(query = {}) {
       .addSelect('payment.status', 'status').addSelect('COUNT(*)', 'count').addSelect('SUM(payment.amount)', 'amount')
       .addSelect('MIN(payment.created_at)', 'firstAt').addSelect('MAX(payment.created_at)', 'lastAt')
       .groupBy(currencyColumn).addGroupBy('payment.status').getRawMany();
-    const total = summary.reduce((count, row) => count + Number(row.count), 0);
+    const listed = filtered.clone();
+    if (!trashed) listed.andWhere('payment.trashed_at IS NULL');
+    const total = await listed.getCount();
     const totalPages = Math.max(1, Math.ceil(total / filters.pageSize));
     const page = Math.min(filters.page, totalPages);
     const period = reportingPeriod(summary);
     const bucket = "DATE_FORMAT(payment.created_at, '" + periodFormats[period] + "')";
-    const trend = total ? await filtered.clone().select(bucket, 'period')
+    const trend = !trashed && summary.length ? await filtered.clone().select(bucket, 'period')
       .addSelect('payment.status', 'status').addSelect(currencyColumn, 'currency')
       .addSelect('COUNT(*)', 'count').addSelect('SUM(payment.amount)', 'amount')
       .groupBy(bucket).addGroupBy('payment.status').addGroupBy(currencyColumn).orderBy('period', 'ASC').getRawMany() : [];
-    const items = total ? await filtered.clone().leftJoin('subscription_plans', 'plan', 'plan.plan_code = payment.plan_code')
+    const items = total ? await listed.leftJoin('subscription_plans', 'plan', 'plan.plan_code = payment.plan_code')
       .select(paymentColumns)
       .orderBy('payment.created_at', 'DESC').addOrderBy('payment.id', 'DESC')
       .offset((page - 1) * filters.pageSize).limit(filters.pageSize).getRawMany() : [];

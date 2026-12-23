@@ -1,4 +1,4 @@
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
@@ -37,8 +37,9 @@ export async function saveAdminCoupon(payload, id = null) {
   await ensureTables('promo', ['promo_coupons']);
   const coupons = (await getDataSource('promo')).getRepository('promo_coupons');
   if (id !== null) {
-    const updated = await coupons.update(id, fields);
-    if (!updated.affected && !await coupons.existsBy({ id })) throw couponError('Discount code not found.', 404);
+    const where = { id, trashed_at: IsNull() };
+    const updated = await coupons.update(where, fields);
+    if (!updated.affected && !await coupons.existsBy(where)) throw couponError('Discount code not found.', 404);
     return { id };
   }
   try {
@@ -61,7 +62,7 @@ export async function readPromotionDiscounts(ids) {
       id: true, code: true, discount_type: true, discount_value: true,
       is_active: true, expires_at: true, max_uses: true, used_count: true,
     },
-    ...(ids && { where: { id: In(ids) } }),
+    where: { ...(ids && { id: In(ids) }), trashed_at: IsNull() },
     order: { code: 'ASC' },
   });
 }
@@ -74,6 +75,7 @@ export async function validatePromoCoupon(code) {
       'max_uses AS maxUses', 'used_count AS usedCount', 'expires_at AS expiresAt',
     ])
     .where('UPPER(code) = UPPER(:code) AND is_active = 1', scalarFields({ code: String(code || '').trim() }))
+    .andWhere('trashed_at IS NULL')
     .andWhere('(expires_at IS NULL OR expires_at > :now)', { now: new Date() })
     .andWhere('(max_uses IS NULL OR used_count < max_uses)')
     .limit(1)

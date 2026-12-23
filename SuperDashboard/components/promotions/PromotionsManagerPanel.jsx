@@ -2,6 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
+import RecycleBinDialog from '../recycle-bin/RecycleBinDialog';
+import { recycleButton } from '../recycle-bin/recycleBinStyles';
+import { promotionsRecycleBin } from '../recycle-bin/uiRecycleBinApi';
 import { notify } from '../../../frontend/src/notifications';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { fetchPromotionDiscounts } from '../discounts/discountApi';
@@ -91,7 +94,7 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
 }
 
 export default function PromotionsManagerPanel({ darkMode }) {
-  const { promotions, promotionsAvailable, promotionsLoading, promotionsSaving, saveWebsitePromotions } = usePromotions();
+  const { promotions, promotionsConfig, promotionsAvailable, promotionsLoading, promotionsSaving, saveWebsitePromotions, refreshWebsitePromotions } = usePromotions();
   const [editorState, setEditorState] = useState(null);
   const [group, setGroup] = useState('campaigns');
   const [query, setQuery] = useState('');
@@ -99,6 +102,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
   const [filterCountry, setFilterCountry] = useState('all');
   const [previewPromoId, setPreviewPromoId] = useState(null);
   const [pendingDeletePromo, setPendingDeletePromo] = useState(null);
+  const [recycleOpen, setRecycleOpen] = useState(false);
   const [pendingStatusChange, setPendingStatusChange] = useState(null);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
@@ -148,7 +152,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
     setErrorMessage('');
     try {
       if (nextList.length > 40) throw new Error('Promotions can store up to 40 items. Delete an existing item before adding another.');
-      await saveWebsitePromotions({ promotions: nextList });
+      await saveWebsitePromotions({ promotions: nextList, revision: promotionsConfig.revision });
       setStatusMessage(message);
       notify[type](message, { recordAdmin: true, section: 'Promotions' });
       return true;
@@ -276,10 +280,15 @@ export default function PromotionsManagerPanel({ darkMode }) {
             </button>
           ))}
         </nav>
-        <button type="button" onClick={() => openEditor(newPlacement)} disabled={!promotionsAvailable || promotionsSaving} className={promotionPrimary}>
-          <Plus aria-hidden="true" className="size-4" />
-          {createLabel}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={recycleButton} aria-haspopup="dialog" onClick={() => setRecycleOpen(true)}>
+            <Trash2 aria-hidden="true" className="size-4" /> Recycle Bin
+          </button>
+          <button type="button" onClick={() => openEditor(newPlacement)} disabled={!promotionsAvailable || promotionsSaving} className={promotionPrimary}>
+            <Plus aria-hidden="true" className="size-4" />
+            {createLabel}
+          </button>
+        </div>
       </div>
 
       {(statusMessage || errorMessage) && (
@@ -396,7 +405,8 @@ export default function PromotionsManagerPanel({ darkMode }) {
       <ConfirmDeleteModal
         open={Boolean(pendingDeletePromo)}
         title={pendingDeletePromo?.placement === 'top-bar' ? 'Delete announcement bar?' : 'Delete promotion?'}
-        message="This item will be permanently deleted and stop appearing to visitors."
+        message="This item will stop appearing to visitors and move to the Recycle Bin."
+        confirmLabel="Move to Recycle Bin"
         itemLabel={pendingDeletePromo?.name || ''}
         darkMode={darkMode}
         busy={promotionsSaving}
@@ -405,12 +415,15 @@ export default function PromotionsManagerPanel({ darkMode }) {
           if (!pendingDeletePromo) return;
           const deleted = await persistPromotionsList(
             promotions.filter((item) => item.id !== pendingDeletePromo.id),
-            'Deleted “' + pendingDeletePromo.name + '”.',
+            'Moved “' + pendingDeletePromo.name + '” to the Recycle Bin.',
             'deleted',
           );
           if (deleted) setPendingDeletePromo(null);
         }}
       />
+      {recycleOpen && <RecycleBinDialog title="Promotions" {...promotionsRecycleBin}
+        restoreMessage="This item will return paused. Review its schedule and discount before resuming it."
+        onClose={() => setRecycleOpen(false)} onRestored={() => refreshWebsitePromotions({ force: true })} />}
     </section>
   );
 }

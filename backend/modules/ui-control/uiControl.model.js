@@ -2,9 +2,9 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
-import { createDefaultSiteThemeConfig, DEFAULT_THEME, PREBUILT_THEME_TEMPLATES, resolveLegacySiteThemeDefault, upgradeRoyalSapphirePalette } from '../../shared/siteThemeDefaults.js';
-import { EVENT_THEME_PRESETS } from '../../shared/eventThemePresets.js';
+import { createDefaultSiteThemeConfig, resolveLegacySiteThemeDefault, upgradeRoyalSapphirePalette } from '../../shared/siteThemeDefaults.js';
 import { validateThemeSchedules } from '../../shared/themeSchedules.js';
+import { archiveRemovedItems, readUiRecycleBin, restoreUiItem, themeIds } from './uiControlRecycleBin.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
   promotions: [],
@@ -174,30 +174,70 @@ export async function upsertUiControl(control) {
 }
 
 /** Serializes theme edits so simultaneous saves cannot overwrite or overlap schedules. */
-export async function saveSiteThemeControl({ config, eventSchedules, expectedRevision, featureGroup, label, isEnabled }) {
-  const controlKey = 'site_theme';
+let recycleSchemaReady;
+
+function ensureRecycleSchema() {
+  recycleSchemaReady ??= ensureTables('admin', ['ui_controls']).catch((error) => {
+    recycleSchemaReady = undefined;
+    throw error;
+  });
+  return recycleSchemaReady;
+}
+
+async function updateRecyclableControl(controlKey, update) {
+  await ensureRecycleSchema();
   await findUiControlByKey(controlKey);
   const source = await getDataSource('admin');
 
   return source.transaction(async (manager) => {
     const controls = manager.getRepository('ui_controls');
     const row = await controls.findOne({ where: { control_key: controlKey }, lock: { mode: 'pessimistic_write' } });
-    const previous = parseJsonColumn(row.config_json, {}) || {};
+    const bin = readUiRecycleBin(row);
+    const { next, fields } = update(parseJsonColumn(row.config_json, {}) || {}, bin);
+    await controls.update(row.id, { ...fields, config_json: serializeJsonParam(next), recycle_bin_json: serializeJsonParam(bin) });
+    const saved = await controls.findOneBy({ id: row.id });
+    return normalizeControlRow({
+      id: saved.id, controlKey, featureGroup: saved.feature_group, label: saved.label,
+      isEnabled: saved.is_enabled, config: next, updatedAt: saved.updated_at,
+    });
+  });
+}
+
+export async function saveRecyclableUiControl({ controlKey, config, eventSchedules, expectedRevision, featureGroup, label, isEnabled, linkedDiscounts = [] }) {
+  return updateRecyclableControl(controlKey, (previous, bin) => {
     const revision = previous.revision ?? 0;
     if (revision !== expectedRevision) {
-      throw Object.assign(new Error('Theme settings changed in another session. Review the latest settings before trying again.'), { statusCode: 409 });
+      throw Object.assign(new Error('Settings changed in another session. Review the latest settings before trying again.'), { statusCode: 409 });
     }
-
-    const themeIds = new Set(
-      [DEFAULT_THEME, ...PREBUILT_THEME_TEMPLATES, ...EVENT_THEME_PRESETS, ...config.customThemes].map(({ id }) => id)
-    );
-    const next = {
-      ...config,
-      revision: revision + 1,
-      eventSchedules: validateThemeSchedules(eventSchedules === undefined ? previous.eventSchedules ?? [] : eventSchedules, themeIds),
-    };
-    await controls.update(row.id, { feature_group: featureGroup, label, is_enabled: isEnabled ? 1 : 0, config_json: serializeJsonParam(next) });
-    const saved = await controls.findOneBy({ id: row.id });
-    return { id: row.id, controlKey, featureGroup, label, isEnabled, config: next, updatedAt: saved.updated_at };
+    const next = { ...config, revision: revision + 1 };
+    if (controlKey === 'site_theme') {
+      next.eventSchedules = validateThemeSchedules(eventSchedules === undefined ? previous.eventSchedules ?? [] : eventSchedules, themeIds(config));
+    } else {
+      const knownIds = new Set(linkedDiscounts.map(({ id }) => id));
+      const previousLinks = new Map((previous.promotions || []).map(({ id, discountId }) => [id, discountId]));
+      if (next.promotions.some(({ id, discountId }) => discountId && !knownIds.has(discountId) && previousLinks.get(id) !== discountId)) {
+        throw Object.assign(new Error('Select an existing discount code for the promotion.'), { statusCode: 400 });
+      }
+    }
+    archiveRemovedItems(controlKey, bin, previous, next);
+    return { next, fields: { feature_group: featureGroup, label, is_enabled: isEnabled ? 1 : 0 } };
   });
+}
+
+export async function listUiRecycleItems(controlKey, collection) {
+  await ensureRecycleSchema();
+  const source = await getDataSource('admin');
+  const row = await source.getRepository('ui_controls').findOne({
+    select: { recycle_bin_json: true }, where: { control_key: controlKey },
+  });
+  return (readUiRecycleBin(row)[collection] || []).map(({ record, deletedAt }) => ({
+    id: record.id,
+    name: record.name,
+    deletedAt,
+    ...(collection === 'promotions' && { kind: record.placement === 'top-bar' ? 'Announcement bar' : 'Campaign' }),
+  }));
+}
+
+export function restoreUiRecycleItem(controlKey, collection, id) {
+  return updateRecyclableControl(controlKey, (current, bin) => ({ next: restoreUiItem(current, bin, collection, id) }));
 }

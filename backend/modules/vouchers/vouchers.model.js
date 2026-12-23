@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { MAX_COMMERCE_INTEGER, readCommerceRecordId } from '../../shared/commerceRecords.js';
@@ -32,7 +33,7 @@ export async function saveExamVoucherOrder(payload, id = null) {
   try {
     return await source.transaction('SERIALIZABLE', async (manager) => {
       const orders = manager.getRepository('exam_voucher_orders');
-      const current = id === null ? null : await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      const current = id === null ? null : await orders.findOne({ where: { id, trashed_at: IsNull() }, lock: { mode: 'pessimistic_write' } });
       if (id !== null && !current) throw voucherError('Voucher order not found.', 404);
       if (current && !['pending', 'issued'].includes(current.status)) {
         throw voucherError('This voucher order is no longer editable.', 409);

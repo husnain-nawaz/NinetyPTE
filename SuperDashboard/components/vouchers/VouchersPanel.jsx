@@ -1,7 +1,7 @@
 import { Ticket } from 'lucide-react';
 import CommerceRecordsPanel from '../commerce/CommerceRecordsPanel';
 import { formatRecordDate, recordNumber } from '../commerce/recordDisplay';
-import { fetchExamVoucherOrders, saveExamVoucherOrder } from './voucherApi';
+import { changeVoucherTrash, fetchExamVoucherOrders, saveExamVoucherOrder } from './voucherApi';
 import VoucherEditor from './VoucherEditor';
 
 const definition = {
@@ -17,6 +17,10 @@ const definition = {
   empty: 'No exam voucher orders yet.',
   read: fetchExamVoucherOrders,
   save: saveExamVoucherOrder,
+  changeTrash: changeVoucherTrash,
+  recordLabel: (row) => `Voucher order #${row.id}`,
+  trashMessage: 'This voucher order will move to the Recycle Bin. Its code and issue status will be kept.',
+  restoreMessage: 'This order will return with its original code and issue status.',
   columns: [
     ['Order', (row) => `#${row.id}`],
     ['Exam', (row) => row.exam_type],

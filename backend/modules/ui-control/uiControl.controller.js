@@ -9,9 +9,12 @@ import { readPromotionDiscounts } from '../discounts/discounts.model.js';
 import {
   findUiControlByKey,
   listUiControls,
-  saveSiteThemeControl,
+  listUiRecycleItems,
+  restoreUiRecycleItem,
+  saveRecyclableUiControl,
   upsertUiControl,
 } from './uiControl.model.js';
+import { isRecyclableCollection } from './uiControlRecycleBin.js';
 
 /**
  * GET /api/ui-control/visitor-geo — resolves visitor country code from trusted edge/CDN headers when available.
@@ -231,6 +234,8 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
   const { featureGroup, label, isEnabled, config } = req.body || {};
   const rawConfig = config && typeof config === 'object' ? config : {};
   const isTheme = controlKey === 'site_theme';
+  if (isTheme && rawConfig.customThemes?.length > 24) return sendError(res, 'Use up to 24 custom themes.');
+  if (controlKey === 'site_promotions' && rawConfig.promotions?.length > 40) return sendError(res, 'Use up to 40 promotions.');
   const sanitizedConfig = isTheme
     ? sanitizeSiteThemePayload(rawConfig)
     : controlKey === 'site_promotions'
@@ -258,15 +263,6 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
     const linkedPromotions = sanitizedConfig.promotions.filter((promo) => promo.discountId);
     if (linkedPromotions.length) {
       linkedDiscounts = await readPromotionDiscounts([...new Set(linkedPromotions.map((promo) => promo.discountId))]);
-      const knownIds = new Set(linkedDiscounts.map((discount) => discount.id));
-      const missing = linkedPromotions.filter((promo) => !knownIds.has(promo.discountId));
-      if (missing.length) {
-        const current = await findUiControlByKey(controlKey);
-        const previous = new Map((current?.config?.promotions || []).map((promo) => [promo.id, promo.discountId]));
-        if (missing.some((promo) => previous.get(promo.id) !== promo.discountId)) {
-          return sendError(res, 'Select an existing discount code for the promotion.', 400);
-        }
-      }
     }
   }
   const resolvedGroup = featureGroup || (
@@ -283,8 +279,10 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
     isEnabled: isEnabled !== undefined ? Boolean(isEnabled) : true,
     config: sanitizedConfig,
   };
-  const updated = isTheme
-    ? await saveSiteThemeControl({ ...control, eventSchedules: rawConfig.eventSchedules, expectedRevision: rawConfig.revision ?? 0 })
+  const updated = isTheme || controlKey === 'site_promotions'
+    ? await saveRecyclableUiControl({
+      ...control, eventSchedules: rawConfig.eventSchedules, expectedRevision: rawConfig.revision ?? 0, linkedDiscounts,
+    })
     : await upsertUiControl(control);
   writeAdminAuditLog({
     adminUserId: req.user?.id || null,
@@ -296,4 +294,23 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
   }).catch(() => {});
   const response = controlKey === 'site_promotions' ? await promotionResponse(updated, linkedDiscounts) : updated;
   return sendSuccess(res, response, 'Saved UI control record');
+});
+
+export const getUiRecycleBin = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { controlKey, collection } = req.params;
+  if (!isRecyclableCollection(controlKey, collection)) return sendError(res, 'Recycle Bin not found.', 404);
+  return sendSuccess(res, await listUiRecycleItems(controlKey, collection));
+});
+
+export const restoreUiRecycleBinItem = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { controlKey, collection, id } = req.params;
+  if (!isRecyclableCollection(controlKey, collection)) return sendError(res, 'Recycle Bin not found.', 404);
+  await restoreUiRecycleItem(controlKey, collection, id);
+  writeAdminAuditLog({
+    adminUserId: req.user.id, action: 'restore_ui_control_item', targetType: 'ui_controls',
+    targetKey: controlKey, details: { collection, id }, ipAddress: req.ip,
+  }).catch(() => {});
+  return sendSuccess(res, { id }, 'Item restored.');
 });

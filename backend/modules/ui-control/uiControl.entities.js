@@ -9,6 +9,7 @@ export const UiControls = new EntitySchema({
     label: { type: 'varchar', length: 120 },
     is_enabled: { type: 'tinyint', width: 1, default: 1 },
     config_json: { type: 'longtext', nullable: true },
+    recycle_bin_json: { type: 'longtext', nullable: true },
     updated_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' },
   },
 });

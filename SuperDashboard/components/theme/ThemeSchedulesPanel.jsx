@@ -5,6 +5,9 @@ import { TableRowsSkeleton } from '../../../frontend/src/components/common/Loadi
 import { DEFAULT_THEME, EVENT_THEME_PRESETS, PREBUILT_THEME_TEMPLATES, useTheme } from '../../../frontend/src/theme';
 import { notify } from '../../../frontend/src/notifications';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
+import RecycleBinDialog from '../recycle-bin/RecycleBinDialog';
+import { recycleButton } from '../recycle-bin/recycleBinStyles';
+import { eventSchedulesRecycleBin } from '../recycle-bin/uiRecycleBinApi';
 import ThemeScheduleEditor, { scheduleTimeZone } from './ThemeScheduleEditor';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -19,13 +22,14 @@ const loadingCells = ['h-4 w-28', 'h-4 w-24', 'h-5 w-12', 'h-9 w-32', 'h-5 w-16'
 const actionClass = 'inline-grid size-8 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:cursor-default disabled:opacity-50';
 
 export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestChange, onStatus }) {
-  const { siteThemeConfig, scheduleTime, themeLoading, themeSaving, saveWebsiteTheme } = useTheme();
+  const { siteThemeConfig, scheduleTime, themeLoading, themeSaving, saveWebsiteTheme, refreshWebsiteTheme } = useTheme();
   const { eventSchedules, customThemes } = siteThemeConfig;
   const themes = [DEFAULT_THEME, ...PREBUILT_THEME_TEMPLATES, ...EVENT_THEME_PRESETS, ...customThemes];
   const themeById = new Map(themes.map((theme) => [theme.id, theme]));
   const busy = themeLoading || themeSaving;
   const schedulesLoading = themeLoading && eventSchedules.length === 0;
   const [query, setQuery] = useState('');
+  const [recycleOpen, setRecycleOpen] = useState(false);
   const needle = query.trim().toLowerCase();
   const rows = eventSchedules
     .map((schedule) => ({
@@ -42,7 +46,7 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
     const event = next || previous;
     const action = deleting ? 'Delete' : toggle ? (next.enabled ? 'Enable' : 'Pause') : 'Save';
     const confirmationMessage = deleting
-      ? 'This will remove the event schedule. Visitors who were using it will return to the main website theme.'
+      ? 'This moves the event schedule to the Recycle Bin. Visitors will use another active schedule or the main theme.'
       : next.enabled
         ? 'This schedule will apply the selected theme to visitors in the chosen countries during the event.'
         : 'This schedule will stay paused and visitors will use the main website theme or another active event.';
@@ -51,7 +55,7 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
       title: `${action} Theme Schedule?`,
       message: confirmationMessage,
       itemLabel: event.name,
-      confirmLabel: `${action} Schedule`,
+      confirmLabel: deleting ? 'Move to Recycle Bin' : `${action} Schedule`,
       destructive: deleting,
       run: async (config) => {
         const saved = config.eventSchedules.find(({ id }) => id === event.id);
@@ -66,7 +70,7 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
         }
         await saveWebsiteTheme({ ...config, eventSchedules: deleting ? otherSchedules : [...otherSchedules, next] });
         onSaved?.();
-        const message = `“${event.name}” schedule ${deleting ? 'deleted' : toggle ? (next.enabled ? 'enabled' : 'paused') : 'saved'}.`;
+        const message = `“${event.name}” schedule ${deleting ? 'moved to the Recycle Bin' : toggle ? (next.enabled ? 'enabled' : 'paused') : 'saved'}.`;
         onStatus(message);
         const activity = { recordAdmin: true, section: 'Theme' };
         if (deleting) notify.deleted(message, activity);
@@ -96,9 +100,14 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
           </h2>
           <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">Show a theme in selected countries for a set time. Dates are shown in {scheduleTimeZone}.</p>
         </div>
-        <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => onEditorChange({ schedule: null })} className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-2 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50">
-          <Plus aria-hidden="true" className="size-4" /> Schedule Theme
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={recycleButton} aria-haspopup="dialog" disabled={busy} onClick={() => setRecycleOpen(true)}>
+            <Trash2 aria-hidden="true" className="size-4" /> Recycle Bin
+          </button>
+          <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => onEditorChange({ schedule: null })} className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-2 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50">
+            <Plus aria-hidden="true" className="size-4" /> Schedule Theme
+          </button>
+        </div>
       </header>
 
       {eventSchedules.length > 0 && (
@@ -167,6 +176,9 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
       )}
 
       {editor && <ThemeScheduleEditor schedule={editor.schedule} preset={editor.preset} themes={themes} onSubmit={submitSchedule} onClose={() => onEditorChange(null)} />}
+      {recycleOpen && <RecycleBinDialog title="Event Schedules" {...eventSchedulesRecycleBin}
+        restoreMessage="This schedule will return paused. Restore its custom theme first if it is also in the Recycle Bin."
+        onClose={() => setRecycleOpen(false)} onRestored={() => refreshWebsiteTheme({ force: true })} />}
     </section>
   );
 }

@@ -39,7 +39,7 @@ function PaymentTotals({ report }) {
   const refunded = summary.filter(({ status }) => status === 'refunded');
 
   const cards = [
-    { label: 'Transactions', Icon: ReceiptText, count: report?.total, detail: formatCount(totals.failed) + ' failed' },
+    { label: 'Transactions', Icon: ReceiptText, count: report ? Object.values(totals).reduce((total, count) => total + count, 0) : null, detail: formatCount(totals.failed) + ' failed' },
     { label: 'Paid', Icon: CircleDollarSign, count: totals.paid, detail: paid.map(({ amount, currency }) => formatAmount(amount, currency)).join(' · ') },
     { label: 'Pending', Icon: Clock3, count: totals.pending },
     { label: 'Refunded', Icon: RotateCcw, count: totals.refunded, detail: refunded.map(({ amount, currency }) => formatAmount(amount, currency)).join(' · ') },
@@ -103,7 +103,7 @@ function PaymentActivity({ report, darkMode }) {
           <h2 id="payment-activity" className="text-base font-bold">Payment activity</h2>
           <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">By transaction date in UTC</p>
         </div>
-        {report?.total > 0 && (
+        {report?.trend?.length > 0 && (
           <div className="flex flex-wrap gap-2">
             <select aria-label="Chart measure" value={money ? 'amount' : 'transactions'} onChange={(event) => setMeasure(event.target.value)} className={paymentInput + ' w-auto!'}>
               <option value="transactions">Transactions</option>

@@ -11,5 +11,6 @@ export const PromoCoupons = new EntitySchema({
     used_count: { type: 'int', unsigned: true, default: 0 },
     expires_at: { type: 'datetime', nullable: true },
     is_active: { type: 'tinyint', width: 1, default: 1 },
+    trashed_at: { type: 'datetime', nullable: true },
   },
 });

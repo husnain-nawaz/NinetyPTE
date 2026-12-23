@@ -54,12 +54,12 @@ function BlogFilters({ view, query, category, onFilter }) {
   );
 }
 
-export default function ManagedPagesPanel({ creating, kind = 'landing' }) {
+export default function ManagedPagesPanel({ creating, kind = 'landing', refreshKey }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
-  const { pages, pending, error, refresh } = usePublishedPuckPages({ includeDrafts: true });
+  const { pages, pending, error, refresh } = usePublishedPuckPages({ includeDrafts: true, refreshKey });
   const blog = kind === 'blog';
   const listHref = blog ? '?view=blog' : '?view=pages&scope=landing';
   const matchPath = blog ? getBlogPagePath : getLandingPagePath;

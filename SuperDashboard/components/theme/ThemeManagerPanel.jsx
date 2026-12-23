@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Save,
   Sun,
+  Trash2,
   Wand2,
   X,
 } from 'lucide-react';
@@ -31,6 +32,9 @@ import { EVENT_THEME_PREVIEW_PARAM } from '../../../frontend/src/theme/useEventR
 import useSuccessNotice from '../useSuccessNotice';
 import EventThemeGallery from './EventThemeGallery';
 import ThemeSchedulesPanel from './ThemeSchedulesPanel';
+import RecycleBinDialog from '../recycle-bin/RecycleBinDialog';
+import { recycleButton } from '../recycle-bin/recycleBinStyles';
+import { customThemesRecycleBin } from '../recycle-bin/uiRecycleBinApi';
 import ThemeTemplateCard from './ThemeTemplateCard';
 
 const LIGHT_TOKEN_FIELDS = [
@@ -113,6 +117,7 @@ export default function ThemeManagerPanel({ darkMode }) {
     themeSaving,
     setPreviewTheme,
     saveWebsiteTheme,
+    refreshWebsiteTheme,
   } = useTheme();
 
   const sectionId = useId();
@@ -127,6 +132,7 @@ export default function ThemeManagerPanel({ darkMode }) {
   const [pendingChange, setPendingChange] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [scheduleEditor, setScheduleEditor] = useState(null);
+  const [recycleOpen, setRecycleOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -352,22 +358,25 @@ export default function ThemeManagerPanel({ darkMode }) {
 
   const handleDeleteCustomTheme = (theme) => requestChange({
     title: 'Delete Custom Theme?',
-    message: `This will permanently delete the custom theme. If it is active, the website will switch to ${DEFAULT_THEME.name}.`,
+    message: `This moves the custom theme and any schedules using it to the Recycle Bin. If it is active, the website will switch to ${DEFAULT_THEME.name}.`,
     itemLabel: theme.name,
-    confirmLabel: 'Delete Theme',
+    confirmLabel: 'Move to Recycle Bin',
     destructive: true,
     run: async (config) => {
       const deletingActive = config.activeThemeId === theme.id;
       await saveWebsiteTheme({
         ...config,
         customThemes: config.customThemes.filter((item) => item.id !== theme.id),
+        eventSchedules: config.eventSchedules.filter((schedule) => schedule.themeId !== theme.id),
         ...(deletingActive
           ? { activeThemeId: DEFAULT_THEME.id, activeTokens: { ...DEFAULT_THEME_TOKENS } }
           : {}),
       });
       if (editingCustomId === theme.id) setEditingCustomId(null);
-      setStatusMessage(`Deleted custom theme "${theme.name}".`);
-      notify.deleted(`Deleted custom theme "${theme.name}".`, { recordAdmin: true, section: 'Theme' });
+      if (previewTheme?.id === theme.id) setPreviewTheme(null);
+      const message = `Moved custom theme “${theme.name}” to the Recycle Bin.`;
+      setStatusMessage(message);
+      notify.deleted(message, { recordAdmin: true, section: 'Theme' });
     },
   });
 
@@ -612,16 +621,21 @@ export default function ThemeManagerPanel({ darkMode }) {
           <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             Custom Themes ({siteThemeConfig.customThemes.length})
           </h2>
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            disabled={themeBusy}
-            onClick={handleStartNewCustom}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-1.5 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50"
-          >
-            <Plus aria-hidden="true" className="size-3.5" />
-            <span>Create Your Own Theme</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={recycleButton} aria-haspopup="dialog" disabled={themeBusy} onClick={() => setRecycleOpen(true)}>
+              <Trash2 aria-hidden="true" className="size-4" /> Recycle Bin
+            </button>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              disabled={themeBusy}
+              onClick={handleStartNewCustom}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-1.5 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50"
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              <span>Create Your Own Theme</span>
+            </button>
+          </div>
         </div>
         {siteThemeConfig.customThemes.length ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -645,6 +659,10 @@ export default function ThemeManagerPanel({ darkMode }) {
           </p>
         )}
       </div>
+
+      {recycleOpen && <RecycleBinDialog title="Custom Themes" {...customThemesRecycleBin}
+        restoreMessage="This theme will return to the library. Apply it when it is ready, or restore its event schedules from the Events Recycle Bin."
+        onClose={() => setRecycleOpen(false)} onRestored={() => refreshWebsiteTheme({ force: true })} />}
 
       {builderOpen && (
         <dialog

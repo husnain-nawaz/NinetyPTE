@@ -8,3 +8,7 @@ export function fetchAdminPayments({ signal, ...filters }) {
 export function fetchAdminPayment(id, { signal } = {}) {
   return apiRequest('/api/billing/admin/payments/' + encodeURIComponent(id), { signal });
 }
+
+export function changePaymentTrash(id, restoring) {
+  return apiRequest(`/api/billing/admin/payments/${id}${restoring ? '/restore' : ''}`, { method: restoring ? 'POST' : 'DELETE' });
+}

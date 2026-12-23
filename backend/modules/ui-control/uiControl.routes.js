@@ -3,7 +3,9 @@ import { requireDashboardPermission, requireSuperAdmin } from '../auth/auth.midd
 import {
   getAllUiControls,
   getUiControlByKey,
+  getUiRecycleBin,
   getVisitorGeoInfo,
+  restoreUiRecycleBinItem,
   saveUiControlByKey,
 } from './uiControl.controller.js';
 
@@ -14,9 +16,13 @@ uiControlRouter.get('/', getAllUiControls);
 uiControlRouter.get('/:controlKey', getUiControlByKey);
 const requirePromotions = requireDashboardPermission('promotions');
 
-uiControlRouter.put('/:controlKey', (req, res, next) => {
+function requireControlEditor(req, res, next) {
   if (req.params.controlKey === 'site_promotions') return requirePromotions(req, res, next);
   return requireSuperAdmin(req, res, next);
-}, saveUiControlByKey);
+}
+
+uiControlRouter.put('/:controlKey', requireControlEditor, saveUiControlByKey);
+uiControlRouter.get('/:controlKey/recycle-bin/:collection', requireControlEditor, getUiRecycleBin);
+uiControlRouter.post('/:controlKey/recycle-bin/:collection/:id/restore', requireControlEditor, restoreUiRecycleBinItem);
 
 export default uiControlRouter;

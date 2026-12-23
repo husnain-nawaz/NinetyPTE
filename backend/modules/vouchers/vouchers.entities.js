@@ -11,5 +11,6 @@ export const ExamVoucherOrders = new EntitySchema({
     discount_pkr: { type: 'int', unsigned: true, default: 7100 },
     status: { type: 'enum', enum: ['pending', 'issued', 'used', 'cancelled'], default: 'pending' },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+    trashed_at: { type: 'datetime', nullable: true },
   },
 });

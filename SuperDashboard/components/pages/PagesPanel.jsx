@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { ArrowUpRight, Files, Globe, LayoutDashboard, Plus, Search, SquarePen } from 'lucide-react';
+import { ArrowUpRight, Files, Globe, LayoutDashboard, Plus, Search, SquarePen, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DASHBOARD_PAGE_GROUPS } from '../../../backend/shared/dashboardPages.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { PORTAL_TRACK_PARAM } from '../../../PTEDashboard/shared/portalContext';
 import { puckEditorSearch } from '../../plugins/puck/puckEditorRoute';
+import { fetchTrashedPuckPages, restorePuckPage } from '../../plugins/puck/puckPageApi';
+import RecycleBinDialog from '../recycle-bin/RecycleBinDialog';
+import { recycleButton } from '../recycle-bin/recycleBinStyles';
 import ManagedPagesPanel from './ManagedPagesPanel';
 
 const SCOPES = [
@@ -33,6 +36,8 @@ function EditPageLink({ title, path, children }) {
 export default function PagesPanel() {
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState('');
+  const [recycleOpen, setRecycleOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const scope = SCOPES.find(({ id }) => id === searchParams.get('scope'))?.id ?? 'public';
   const isLanding = scope === 'landing';
   const isDashboard = scope === 'dashboard';
@@ -52,12 +57,15 @@ export default function PagesPanel() {
     <section aria-labelledby="site-pages-heading" className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 id="site-pages-heading" className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">Pages</h1>
-        {!isDashboard && (
+        {!isDashboard && <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={recycleButton} aria-haspopup="dialog" onClick={() => setRecycleOpen(true)}>
+            <Trash2 aria-hidden="true" className="size-4" /> Recycle Bin
+          </button>
           <Link to="?view=pages&scope=landing&new=1" className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-3.5 py-2 text-sm font-bold text-white hover:bg-cyan-800">
             <Plus aria-hidden="true" className="size-4" />
             New page
           </Link>
-        )}
+        </div>}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -89,7 +97,7 @@ export default function PagesPanel() {
 
       {isDashboard && <p className="text-sm text-slate-600 dark:text-zinc-400">Dashboard pages are view-only here.</p>}
 
-      {isLanding ? <ManagedPagesPanel creating={searchParams.has('new')} /> : groups.length ? groups.map(({ label, pages }) => (
+      {isLanding ? <ManagedPagesPanel creating={searchParams.has('new')} refreshKey={refreshKey} /> : groups.length ? groups.map(({ label, pages }) => (
         <section key={label} aria-label={label} className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="border-b border-slate-100 px-4 py-3 text-sm font-bold dark:border-zinc-800 sm:px-5">{label}</h2>
           <ul className="grid gap-2 p-3 sm:grid-cols-2 sm:p-4">
@@ -134,6 +142,9 @@ export default function PagesPanel() {
           No pages match your search.
         </p>
       )}
+      {recycleOpen && <RecycleBinDialog title="Pages" read={fetchTrashedPuckPages} restore={restorePuckPage}
+        restoreMessage="The saved content and SEO settings will return to their original URL. Previously published content will be visible again."
+        onClose={() => setRecycleOpen(false)} onRestored={() => setRefreshKey((value) => value + 1)} />}
     </section>
   );
 }

@@ -3,8 +3,9 @@ import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { DASHBOARD_PERMISSIONS } from '../../backend/shared/dashboardPermissions.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import RoleRemovalDialog from './RoleRemovalDialog';
+import RecycleBinDialog from './recycle-bin/RecycleBinDialog';
 import {
-  deleteDashboardRole, fetchDashboardRoles, fetchDashboardRoleUsers, saveDashboardRole, setDashboardRoleAssignment,
+  deleteDashboardRole, fetchDashboardRoles, fetchDashboardRoleUsers, fetchTrashedDashboardRoles, restoreDashboardRole, saveDashboardRole, setDashboardRoleAssignment,
 } from '../services/superAdminApi';
 
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5';
@@ -126,6 +127,7 @@ export default function RolesPanel({ darkMode }) {
   const [draft, setDraft] = useState(NEW_ROLE);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [recycleOpen, setRecycleOpen] = useState(false);
   const [notice, setNotice] = useState(null);
   const selectedRole = roles?.find((role) => role.id === draft.id);
   const roleNameRef = useRef(null);
@@ -179,7 +181,7 @@ export default function RolesPanel({ darkMode }) {
       await deleteDashboardRole(id);
       setRoles((previous) => previous.filter((role) => role.id !== id));
       setDraft((previous) => previous.id === id ? NEW_ROLE : previous);
-      setNotice({ text: 'Role deleted and its assignments removed.' });
+      setNotice({ text: 'Role moved to the Recycle Bin. Its user assignments were removed.' });
     } catch (error) {
       setNotice({ error: true, text: error.message });
     } finally {
@@ -190,7 +192,12 @@ export default function RolesPanel({ darkMode }) {
 
   return (
     <section aria-labelledby="roles-heading" className="space-y-5">
-      <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
+        <button type="button" className={BUTTON} aria-haspopup="dialog" disabled={saving} onClick={() => setRecycleOpen(true)}>
+          <Trash2 aria-hidden="true" className="size-4" /> Recycle Bin
+        </button>
+      </header>
       {!roles && (loadError ? (
         <p role="alert" className={ERROR}>{loadError} <button type="button" className="underline" onClick={() => { setLoadError(''); setRevision((previous) => previous + 1); }}>Retry</button></p>
       ) : <p role="status" className="sr-only">Loading roles…</p>)}
@@ -236,7 +243,10 @@ export default function RolesPanel({ darkMode }) {
           </div>
         </div>
       )}
-      <ConfirmDeleteModal open={Boolean(deleteTarget)} title="Delete role?" message="Deleting this role removes it from every assigned user." itemLabel={deleteTarget?.name} confirmLabel="Delete role" darkMode={darkMode} busy={saving} onCancel={() => setDeleteTarget(null)} onConfirm={removeRole} />
+      <ConfirmDeleteModal open={Boolean(deleteTarget)} title="Move role to Recycle Bin?" message="The role and its permission settings will be recoverable. Its user assignments will be removed and can be added again after restore." itemLabel={deleteTarget?.name} confirmLabel="Move to Recycle Bin" darkMode={darkMode} busy={saving} onCancel={() => setDeleteTarget(null)} onConfirm={removeRole} />
+      {recycleOpen && <RecycleBinDialog title="Roles" read={fetchTrashedDashboardRoles} restore={restoreDashboardRole}
+        restoreMessage="The role and its permission settings will return. Assign it to users when you are ready."
+        onClose={() => setRecycleOpen(false)} onRestored={() => setRevision((value) => value + 1)} />}
     </section>
   );
 }

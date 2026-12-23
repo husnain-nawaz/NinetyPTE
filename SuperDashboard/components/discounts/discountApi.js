@@ -1,16 +1,21 @@
 import { apiRequest } from '../../services/adminApiRequest';
 
-export function fetchDiscountCodes({ page, pageSize, signal }) {
-  const params = new URLSearchParams({ page, pageSize });
-  return apiRequest(`/api/promo/admin/coupons?${params}`, { signal });
+const discountPath = '/api/promo/admin/coupons';
+
+export function fetchDiscountCodes({ page, pageSize, trashed, signal }) {
+  const params = new URLSearchParams({ page, pageSize, trashed });
+  return apiRequest(`${discountPath}?${params}`, { signal });
 }
 
 export function saveDiscountCode(fields, id) {
-  const path = '/api/promo/admin/coupons';
-  return apiRequest(id ? `${path}/${id}` : path, {
+  return apiRequest(id ? `${discountPath}/${id}` : discountPath, {
     method: id ? 'PATCH' : 'POST',
     body: JSON.stringify(fields),
   });
+}
+
+export function changeDiscountTrash(id, restoring) {
+  return apiRequest(`${discountPath}/${id}${restoring ? '/restore' : ''}`, { method: restoring ? 'POST' : 'DELETE' });
 }
 
 export function fetchPromotionDiscounts({ signal } = {}) {

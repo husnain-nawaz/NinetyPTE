@@ -102,7 +102,7 @@ async function withPagePermalink(path, nextPath, revision, write) {
 }
 
 function ensurePuckPagesTable() {
-  puckPagesTableReady ??= ensureTables('cms', ['puck_pages']).catch((error) => {
+  puckPagesTableReady ??= ensureTables('cms', ['puck_pages', 'puck_page_recycle_bin']).catch((error) => {
     puckPagesTableReady = undefined;
     throw error;
   });
@@ -333,9 +333,52 @@ export async function publishPuckPage(requestedPath, data, revision, { publicati
 export async function deletePuckPage(requestedPath, revision) {
   const path = requirePublicPagePath(requestedPath);
   if (getBlogPagePath(path)) throw Object.assign(new Error('This action is unavailable for blog posts.'), { statusCode: 404 });
-  const result = await withCurrentPage(path, revision, (pages) => pages.delete({ path }));
+  const deleted = await withCurrentPage(path, revision, async (pages, current, exists, manager) => {
+    if (!exists) return false;
+    await manager.getRepository('puck_page_recycle_bin').insert({
+      path, name: String(current.root?.props?.pageTitle || path).slice(0, 191), data_json: serializeJsonParam(current),
+    });
+    await pages.delete({ path });
+    return true;
+  });
   publicPageHeads.delete(path);
-  return Number(result?.affected || 0) > 0;
+  return deleted;
+}
+
+export async function listTrashedPuckPages() {
+  await ensurePuckPagesTable();
+  const source = await getDataSource('cms');
+  const pages = await source.getRepository('puck_page_recycle_bin').find({
+    select: { id: true, path: true, name: true, deleted_at: true }, order: { id: 'DESC' },
+  });
+  return pages.map(({ id, path, name, deleted_at }) => ({ id, name, kind: path, deletedAt: deleted_at }));
+}
+
+export async function restorePuckPage(id) {
+  await ensurePuckPagesTable();
+  await ensureSeoRedirectTable();
+  const source = await getDataSource('cms');
+  try {
+    const path = await source.transaction(async (manager) => {
+      const bin = manager.getRepository('puck_page_recycle_bin');
+      const saved = await bin.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!saved) throw Object.assign(new Error('Page not found in the Recycle Bin.'), { statusCode: 404 });
+      const path = requirePublicPagePath(saved.path);
+      const pages = manager.getRepository('puck_pages');
+      if (await pages.findOne({ where: { path }, lock: { mode: 'pessimistic_write' } })) {
+        throw Object.assign(new Error('A page already uses this URL. Free up the URL before restoring this copy.'), { statusCode: 409 });
+      }
+      if (getManagedPuckPagePath(path)) await updatePermalinkRedirects(manager, null, path, false);
+      const data = { ...parseJsonColumn(saved.data_json, {}), revision: randomUUID() };
+      await pages.insert({ path, data_json: serializeJsonParam(data) });
+      await bin.delete({ id });
+      return path;
+    });
+    publicPageHeads.delete(path);
+    return path;
+  } catch (error) {
+    handlePermalinkConflict(error);
+  }
 }
 
 export async function listBlogPosts() {

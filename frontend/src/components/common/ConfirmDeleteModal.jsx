@@ -13,6 +13,7 @@ export default function ConfirmDeleteModal({
   cancelLabel = 'Cancel',
   darkMode = false,
   busy = false,
+  error = '',
   native = false,
   primary = false,
   onConfirm,
@@ -99,6 +100,7 @@ export default function ConfirmDeleteModal({
           </div>
         </div>
 
+        {error && <p role="alert" className="mt-4 text-xs font-semibold text-rose-700 dark:text-rose-300">{error}</p>}
         <div className="mt-6 flex items-center justify-end gap-2.5">
           <button
             type="button"
@@ -137,6 +139,7 @@ export default function ConfirmDeleteModal({
         className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-transparent p-0 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs"
         onCancel={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           if (!busy) onCancel?.();
         }}
         onClick={(event) => { if (!busy && event.target === event.currentTarget) onCancel?.(); }}
