@@ -16,6 +16,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
+  Settings,
   ShieldCheck,
   Tags,
   Ticket,
@@ -34,7 +35,6 @@ const SKILL_ICONS = {
   reading: BookOpen,
   listening: Headphones,
 };
-const SIDEBAR_PREFERENCE = 'ninetypte:superadmin-sidebar-collapsed';
 const MAIN_LINKS = [
   { view: 'overview', label: 'Overview', Icon: LayoutDashboard },
   { view: 'users', label: 'Users', Icon: Users },
@@ -48,6 +48,7 @@ const MAIN_LINKS = [
   { view: 'discounts', label: 'Discounts', Icon: Tags },
   { view: 'theme', label: 'Theme', Icon: Palette },
 ];
+const SETTINGS_LINK = { view: 'settings', label: 'Settings', Icon: Settings };
 const PLUGIN_LINKS = Object.entries(DASHBOARD_PLUGINS).map(([view, { label, Icon }]) => ({ view, label, Icon }));
 
 /**
@@ -64,6 +65,8 @@ export default function SuperAdminSidebar({
   questionGroups,
   summaryCounts,
   summaryLoading,
+  collapsed,
+  setCollapsed,
   drawerOpen = false,
   mobileTriggerRef,
   onOpenDrawer,
@@ -81,13 +84,6 @@ export default function SuperAdminSidebar({
   const drawerNavigation = useRef(null);
   const fileNavigationActive = Boolean(fileNavigation);
   const previousFileNavigation = useRef(fileNavigationActive);
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_PREFERENCE) === 'true';
-    } catch {
-      return false;
-    }
-  });
   const [expandedSkills, setExpandedSkills] = useState({
     speaking: true,
     writing: true,
@@ -103,14 +99,6 @@ export default function SuperAdminSidebar({
     const nav = drawerOpen ? drawerNavigation.current : desktopNavigation.current;
     nav?.querySelector(fileNavigationActive ? '[data-file-manager-back]' : '[aria-current="page"]')?.focus({ preventScroll: true });
   }, [fileNavigationActive, drawerOpen]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_PREFERENCE, String(collapsed));
-    } catch {
-      // The sidebar can still be toggled when storage is unavailable.
-    }
-  }, [collapsed]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -334,6 +322,11 @@ export default function SuperAdminSidebar({
         })}
         </>}
       </nav>
+      {!fileNavigationActive && (
+        <nav aria-label={`${APEX_PANEL_NAME} settings`} className={`shrink-0 border-t p-2 [&>button]:min-h-11 ${darkMode ? 'border-zinc-800' : 'border-slate-200'}`}>
+          {renderLink(SETTINGS_LINK, compact || drawer)}
+        </nav>
+      )}
     </div>
   );
 

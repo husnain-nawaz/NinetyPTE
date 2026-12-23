@@ -16,6 +16,7 @@ import DashboardProfileCard from './components/DashboardProfileCard';
 import DashboardToolbarAction from './components/DashboardToolbarAction';
 import QuestionBankManager from './components/QuestionBankManager';
 import RolesPanel from './components/RolesPanel';
+import SettingsPanel from './components/SettingsPanel';
 import SuperAdminNotificationsSidebar from './components/SuperAdminNotificationsSidebar';
 import SuperAdminProfilePanel from './components/SuperAdminProfilePanel';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
@@ -38,10 +39,19 @@ import './superDashboardActions.css';
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
+const SIDEBAR_PREFERENCE = 'ninetypte:superadmin-sidebar-collapsed';
 const PaymentsPanel = lazy(() => import('./components/payments/PaymentsPanel'));
 const DiscountsPanel = lazy(() => import('./components/discounts/DiscountsPanel'));
 const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
-const DASHBOARD_VIEWS = new Set(DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : []));
+const DASHBOARD_VIEWS = new Set(['settings', ...DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : [])]);
+
+function readSidebarCollapsed() {
+  try {
+    return localStorage.getItem(SIDEBAR_PREFERENCE) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function readNotifReadAt() {
   try {
@@ -72,9 +82,9 @@ export default function SuperDashboard() {
   const { portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const user = useStoredAuthUser();
   const superAdmin = isSuperAdmin(user);
-  const canUse = useCallback((permission) => SUPER_ADMIN_VIEWS.has(permission)
+  const canUse = useCallback((permission) => permission === 'settings' || (SUPER_ADMIN_VIEWS.has(permission)
     ? superAdmin
-    : hasDashboardPermission(user, permission), [user, superAdmin]);
+    : hasDashboardPermission(user, permission)), [user, superAdmin]);
   const canSeeNotifications = canUse('notifications');
   const canSeeSummary = ['overview', 'charts', 'questions'].some(canUse);
   const canSeeAiScoring = canUse('ai-scoring');
@@ -108,6 +118,7 @@ export default function SuperDashboard() {
   const editorActive = plugin?.fullscreen === true;
   const showLoadingShimmer = !plugin?.hideLoadingShimmer;
   const { adminEvents } = useNotify();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
   const [navigationDrawerOpen, setNavigationDrawerOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -120,6 +131,14 @@ export default function SuperDashboard() {
   const mobileNavigationTrigger = useRef(null);
   const summaryCounts = questionSummary.data;
   const summaryLoading = questionSummary.pending && !summaryCounts;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_PREFERENCE, String(sidebarCollapsed));
+    } catch {
+      // The sidebar still responds when storage is unavailable.
+    }
+  }, [sidebarCollapsed]);
 
   const refreshMetadata = useCallback(async () => {
     metadataRequest.current?.abort();
@@ -379,6 +398,8 @@ export default function SuperDashboard() {
           questionGroups={questionGroups}
           summaryCounts={canUse('questions') ? summaryCounts : undefined}
           summaryLoading={summaryLoading && showLoadingShimmer}
+          collapsed={sidebarCollapsed}
+          setCollapsed={setSidebarCollapsed}
           drawerOpen={navigationDrawerOpen}
           mobileTriggerRef={mobileNavigationTrigger}
           onOpenDrawer={openNavigationDrawer}
@@ -427,6 +448,8 @@ export default function SuperDashboard() {
 
             {activeView === 'profile' && <SuperAdminProfilePanel key={user.id} />}
             {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}
+            {activeView === 'settings' && <SettingsPanel canUse={canUse} sidebarCollapsed={sidebarCollapsed}
+              onSidebarChange={setSidebarCollapsed} onSelectView={setActiveView} />}
 
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}
 
