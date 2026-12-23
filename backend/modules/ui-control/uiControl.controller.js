@@ -2,6 +2,8 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { normalizeAnnouncementBarStyle } from '../../shared/announcementBarStyles.js';
 import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../shared/announcementMessage.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { SITE_FAVICON_CONTROL } from '../../shared/siteFavicon.js';
+import { SITE_SEARCH_VISIBILITY_CONTROL } from '../../shared/siteSearchVisibility.js';
 import { DEFAULT_THEME } from '../../shared/siteThemeDefaults.js';
 import { getTawkChatUrl, SITE_SUPPORT_CONTROL } from '../../shared/siteSupport.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
@@ -16,6 +18,8 @@ import {
   saveRecyclableUiControl,
   upsertUiControl,
 } from './uiControl.model.js';
+import { readFaviconPng } from './siteFavicon.js';
+import { invalidateSiteSearchVisibility } from './siteSearchVisibility.js';
 import { isRecyclableCollection } from './uiControlRecycleBin.js';
 import { resolveVisitorCountry } from './visitorCountry.js';
 
@@ -46,6 +50,12 @@ export const getUiControlByKey = asyncHandler(async (req, res) => {
   if (!control) {
     if (req.params.controlKey === SITE_SUPPORT_CONTROL) {
       return sendSuccess(res, { controlKey: SITE_SUPPORT_CONTROL, isEnabled: false, config: { chatUrl: '' } });
+    }
+    if (req.params.controlKey === SITE_FAVICON_CONTROL) {
+      return sendSuccess(res, { controlKey: SITE_FAVICON_CONTROL, isEnabled: false, config: { image: '' } });
+    }
+    if (req.params.controlKey === SITE_SEARCH_VISIBILITY_CONTROL) {
+      return sendSuccess(res, { controlKey: SITE_SEARCH_VISIBILITY_CONTROL, isEnabled: false, config: {} });
     }
     return sendError(res, `UI control "${req.params.controlKey}" not found`, 404);
   }
@@ -226,7 +236,7 @@ async function promotionResponse(control, discounts) {
 export const saveUiControlByKey = asyncHandler(async (req, res) => {
   const controlKey = req.params.controlKey.toLowerCase();
   if (!/^[a-z0-9_-]+$/.test(controlKey)) return sendError(res, 'Invalid UI control key.', 400);
-  const { featureGroup, label, isEnabled, config } = req.body || {};
+  const { featureGroup, label, isEnabled = true, config } = req.body || {};
   const rawConfig = config && typeof config === 'object' ? config : {};
   const isTheme = controlKey === 'site_theme';
   if (isTheme && rawConfig.customThemes?.length > 24) return sendError(res, 'Use up to 24 custom themes.');
@@ -242,6 +252,17 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
       return sendError(res, 'Enter a valid tawk.to widget code or Direct Chat Link.', 400);
     }
     sanitizedConfig = { chatUrl };
+  }
+  if (controlKey === SITE_FAVICON_CONTROL) {
+    const { image } = rawConfig;
+    if (image !== '' && !readFaviconPng(image)) {
+      return sendError(res, 'Choose a valid favicon image.', 400);
+    }
+    sanitizedConfig = { image };
+  }
+  if (controlKey === SITE_SEARCH_VISIBILITY_CONTROL) {
+    if (typeof req.body?.isEnabled !== 'boolean') return sendError(res, 'Choose whether to block search indexing.', 400);
+    sanitizedConfig = {};
   }
   let linkedDiscounts;
   if (controlKey === 'site_promotions') {
@@ -278,7 +299,7 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
     controlKey,
     featureGroup: resolvedGroup,
     label: label || controlKey,
-    isEnabled: isEnabled !== undefined ? Boolean(isEnabled) : true,
+    isEnabled: controlKey === SITE_FAVICON_CONTROL ? Boolean(sanitizedConfig.image) : Boolean(isEnabled),
     config: sanitizedConfig,
   };
   const updated = isTheme || controlKey === 'site_promotions'
@@ -286,6 +307,7 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
       ...control, eventSchedules: rawConfig.eventSchedules, expectedRevision: rawConfig.revision ?? 0, linkedDiscounts,
     })
     : await upsertUiControl(control);
+  if (controlKey === SITE_SEARCH_VISIBILITY_CONTROL) invalidateSiteSearchVisibility();
   writeAdminAuditLog({
     adminUserId: req.user?.id || null,
     action: 'upsert_ui_control',

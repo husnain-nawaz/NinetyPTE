@@ -16,7 +16,7 @@ export function renderSitemapXml(pages, origin, redirects) {
   return ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', ...urls, '</urlset>', ''].join('\n');
 }
 
-export function renderPageHeadHtml(html, path, head) {
+export function renderPageHeadHtml(html, path, head, blockSearchIndexing) {
   const tags = head.tags.map(([tag, attributes, content]) => {
     const props = Object.entries(attributes).map(([name, value]) => `${name}="${escapeHtml(value)}"`).join(' ');
     if (tag === 'script') return `<script data-page-seo ${props}>${content.replace(/</g, '\\u003c')}</script>`;
@@ -24,7 +24,7 @@ export function renderPageHeadHtml(html, path, head) {
   }).join('\n    ');
 
   return html
-    .replace('<head>', () => `<head data-page-seo-path="${escapeHtml(path)}">`)
+    .replace('<head>', () => `<head data-page-seo-path="${escapeHtml(path)}" data-search-indexing-blocked="${Boolean(blockSearchIndexing)}">`)
     .replace(/<title>[^<]*<\/title>/i, () => `<title>${escapeHtml(head.title)}</title>`)
     .replace(/<meta\s+name="description"[^>]*>/i, () => `<meta name="description" content="${escapeHtml(head.description)}">`)
     .replace(/<meta\s+name="robots"[^>]*>/i, '')

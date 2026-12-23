@@ -11,6 +11,8 @@ import { withSessionDashboardPermissions } from './modules/roles/roles.model.js'
 import { getPublicPageHead, listSitemapPages } from './modules/cms/cms.model.js';
 import { renderPageHeadHtml, renderSitemapXml } from './modules/cms/pageHeadHtml.js';
 import { getSeoRedirectMap } from './modules/cms/seoRedirects.model.js';
+import { serveSiteFavicon } from './modules/ui-control/siteFavicon.js';
+import { getSiteSearchIndexingBlocked } from './modules/ui-control/siteSearchVisibility.js';
 import { asyncHandler } from './shared/apiResponse.js';
 import { APEX_PANEL_PATH, isApexPanelPath, LEGACY_APEX_PANEL_PATHS } from './shared/apexPanel.js';
 import { getBlogPageSeo, getLegacyBlogPost } from './shared/blogPages.js';
@@ -19,6 +21,7 @@ import { getPortalHomePath } from './shared/dashboardPermissions.js';
 import { errorHandler, notFoundHandler } from './shared/errorHandler.js';
 import { NON_PUBLIC_ROBOTS, resolvePageHead } from './shared/pageSeo.js';
 import { normalizeSeoRedirectPath } from './shared/seoRedirects.js';
+import { SITE_FAVICON_PATH } from './shared/siteFavicon.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -85,6 +88,8 @@ app.use((req, res, next) => {
 app.use('/api', apiRouter);
 app.use('/api', notFoundHandler);
 
+app.get(SITE_FAVICON_PATH, serveSiteFavicon);
+
 app.get(LEGACY_APEX_PANEL_PATHS, (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
@@ -100,8 +105,9 @@ app.get('/robots.txt', (req, res) => {
 app.get('/sitemap.xml', asyncHandler(async (req, res) => {
   const origin = requestOrigin(req);
   if (!origin) return res.sendStatus(400);
-  const [pages, redirects] = await Promise.all([listSitemapPages(), getSeoRedirectMap()]);
-  res.setHeader('Cache-Control', 'public, max-age=60');
+  const blocked = await loadSearchIndexingBlocked();
+  const [pages, redirects] = blocked ? [[], new Map()] : await Promise.all([listSitemapPages(), getSeoRedirectMap()]);
+  res.setHeader('Cache-Control', 'no-cache');
   return res.type('application/xml').send(renderSitemapXml(pages, origin, redirects));
 }));
 
@@ -185,6 +191,11 @@ async function loadSeoData(promise) {
   }
 }
 
+async function loadSearchIndexingBlocked() {
+  const blocked = await loadSeoData(getSiteSearchIndexingBlocked().catch(() => null));
+  return blocked !== false;
+}
+
 app.get('*', asyncHandler(async (req, res, next) => {
   const pagePath = getPublicCmsPagePath(req.path);
   const origin = pagePath && requestOrigin(req);
@@ -195,17 +206,21 @@ app.get('*', asyncHandler(async (req, res, next) => {
   if (resolved) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     const indexFile = path.join(resolved.dir, 'index.html');
-    if (apexPanel) {
-      const html = await fs.promises.readFile(indexFile, 'utf8');
-      return res.type('html').send(renderPageHeadHtml(html, APEX_PANEL_PATH, resolvePageHead({ path: APEX_PANEL_PATH })));
+    if (!origin) {
+      const path = apexPanel ? APEX_PANEL_PATH : '';
+      const [html, blockSearchIndexing] = await Promise.all([
+        fs.promises.readFile(indexFile, 'utf8'),
+        loadSearchIndexingBlocked(),
+      ]);
+      return res.type('html').send(renderPageHeadHtml(html, path, resolvePageHead({ path }), blockSearchIndexing));
     }
-    if (!origin) return res.sendFile(indexFile);
 
     const isPreview = Object.hasOwn(req.query, 'power-seo-preview');
-    const [html, published, redirects] = await Promise.all([
+    const [html, published, redirects, blockSearchIndexing] = await Promise.all([
       fs.promises.readFile(indexFile, 'utf8'),
       loadSeoData(getPublicPageHead(pagePath)),
       isPreview ? null : loadSeoData(getSeoRedirectMap()),
+      loadSearchIndexingBlocked(),
     ]);
     const redirect = redirects?.get(normalizeSeoRedirectPath(req.path));
     if (redirect?.status === 410) return res.status(410).type('text/plain').send('This page is no longer available.');
@@ -213,10 +228,10 @@ app.get('*', asyncHandler(async (req, res, next) => {
     const legacyPost = getLegacyBlogPost(pagePath);
     const missing = Boolean(getManagedPuckPagePath(pagePath) && !legacyPost && !published?.hasBlocks);
     const seo = published?.seo ?? (legacyPost ? getBlogPageSeo(pagePath) : undefined);
-    const head = resolvePageHead({ path: pagePath, origin, seo, missing });
+    const head = resolvePageHead({ path: pagePath, origin, seo, missing, blockSearchIndexing });
     if (isPreview) res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
     else if (head.robots.startsWith('noindex')) res.setHeader('X-Robots-Tag', head.robots);
-    return res.status(missing && published ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head));
+    return res.status(missing && published ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head, blockSearchIndexing));
   }
   if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || apexPanel || /^\/dashboard(?:\/|$)/i.test(req.path)) {
     console.error('[NinetyPTE] Frontend build (dist/index.html) not found. Run "npm run build" to generate the UI bundle.');

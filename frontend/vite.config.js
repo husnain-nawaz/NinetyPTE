@@ -40,6 +40,7 @@ export default defineConfig({
         changeOrigin: true,
       },
       '^/(robots\\.txt|sitemap\\.xml)$': 'http://localhost:5000',
+      '/favicon.ico': 'http://localhost:5000',
     },
   },
 });

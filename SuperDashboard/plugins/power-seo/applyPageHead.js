@@ -1,8 +1,9 @@
 import { resolvePageHead } from '../../../backend/shared/pageSeo.js';
 
 export function applyPageHead(path, seo, missing = false) {
-  const { title, description, tags } = resolvePageHead({ path, origin: window.location.origin, seo, missing });
   const { head } = document;
+  const blockSearchIndexing = head.dataset.searchIndexingBlocked === 'true';
+  const { title, description, tags } = resolvePageHead({ path, origin: window.location.origin, seo, missing, blockSearchIndexing });
   document.title = title;
   const descriptionTag = head.querySelector('meta[name="description"]');
   if (descriptionTag) descriptionTag.content = description;

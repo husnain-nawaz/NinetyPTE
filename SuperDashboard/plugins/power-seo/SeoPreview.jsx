@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Globe2, Image, Monitor, PanelTop, Search, Share2, Smartphone, Tablet } from 'lucide-react';
 import { generateOgPreview, generateSerpPreview, generateTwitterPreview, truncateAtPixelWidth } from '@power-seo/preview';
+import { SITE_FAVICON_PATH } from '../../../backend/shared/siteFavicon.js';
 import BrowserTabPreview from './BrowserTabPreview';
 import PublicPagePreview from './PublicPagePreview';
 import { CARD, MUTED, TAB } from './seoStyles';
@@ -62,7 +63,7 @@ function SearchPreview({ head, device }) {
     <div className={`seo-preview-sheet mx-auto w-full ${device.snippet} min-w-0 overflow-hidden rounded-[.9rem] text-left`}>
       <div className="p-4 sm:p-5">
       <div className="flex min-w-0 items-center gap-2.5">
-        <img src="/favicon.svg" alt="" className="seo-subtle size-8 shrink-0 rounded-full p-1" />
+        <img src={SITE_FAVICON_PATH} alt="" className="seo-subtle size-8 shrink-0 rounded-full p-1" />
         <div className="min-w-0">
           <p className="text-xs font-semibold">NinetyPTE</p>
           <p title={head.canonicalUrl} className="seo-muted truncate text-[11px]">{url.host}{url.pathname === '/' ? '' : ` › ${url.pathname.slice(1).replaceAll('/', ' › ')}`}</p>

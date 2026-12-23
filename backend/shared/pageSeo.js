@@ -140,11 +140,11 @@ function structuredData({ type, canonical, title, description, image }) {
   });
 }
 
-export function resolvePageHead({ path, origin, seo = {}, missing = false }) {
+export function resolvePageHead({ path, origin, seo = {}, missing = false, blockSearchIndexing = false }) {
   const apexPanel = isApexPanelPath(path);
   const title = apexPanel ? APEX_PANEL_NAME : seo.title || DEFAULT_SEO_TITLE;
   const description = seo.description || DEFAULT_SEO_DESCRIPTION;
-  const robots = !path || apexPanel ? NON_PUBLIC_ROBOTS : [
+  const robots = !path || apexPanel || blockSearchIndexing ? NON_PUBLIC_ROBOTS : [
     seo.noIndex || missing ? 'noindex' : 'index',
     seo.noFollow ? 'nofollow' : 'follow',
     seo.noSnippet && 'nosnippet',

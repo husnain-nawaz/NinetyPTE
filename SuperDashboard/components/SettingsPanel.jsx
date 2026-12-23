@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { ChevronRight, Cpu, Moon, Palette, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sun, UserRound } from 'lucide-react';
 import { usePortal } from '../../PTEDashboard/shared/portalContext';
+import FaviconSettings from './FaviconSettings';
+import SearchVisibilitySettings from './SearchVisibilitySettings';
 
 const appearanceOptions = [
   { value: false, label: 'Light', Icon: Sun },
@@ -46,7 +48,7 @@ function Preference({ label, description, options, value, onChange, disabled }) 
   );
 }
 
-export default function SettingsPanel({ canUse, sidebarCollapsed, onSidebarChange, onSelectView }) {
+export default function SettingsPanel({ canUse, canManageWebsite, sidebarCollapsed, onSidebarChange, onSelectView }) {
   const { portalDarkMode, setPortalDarkMode, appearanceLocked } = usePortal();
   const headingRef = useRef(null);
   const availableOptions = managementOptions.filter(({ view }) => canUse(view));
@@ -90,6 +92,16 @@ export default function SettingsPanel({ canUse, sidebarCollapsed, onSidebarChang
             ))}
           </ul>
         </section>}
+        {canManageWebsite && <>
+          <section aria-labelledby="apex-favicon-heading" className={`${cardClass} space-y-3`}>
+            <h2 id="apex-favicon-heading" className="text-base font-bold">Website favicon</h2>
+            <FaviconSettings />
+          </section>
+          <section aria-labelledby="apex-search-visibility-heading" className={`${cardClass} space-y-3`}>
+            <h2 id="apex-search-visibility-heading" className="text-base font-bold">Search engine visibility</h2>
+            <SearchVisibilitySettings />
+          </section>
+        </>}
       </div>
     </section>
   );
