@@ -1,16 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
+import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../shared/subscriptionCheckout.js';
 import { couponError, normalizeDiscountCode, validatePromoCoupon } from '../discounts/discounts.model.js';
+import { readSystemDiscountOffer } from '../discounts/systemDiscountOffers.model.js';
 
 export async function createPaymentOrder(account, payload) {
   const planCode = payload.planCode ?? 'plan_30d';
   const checkoutKey = payload.checkoutKey ?? randomUUID();
   const code = payload.discountCode == null ? null : normalizeDiscountCode(payload.discountCode);
+  const offerId = readCommerceRecordId(payload.offerId);
   if (typeof planCode !== 'string' || !Object.hasOwn(CHECKOUT_PRICES_PKR, planCode)) throw couponError('Choose a valid checkout plan.');
   if (payload.currency != null && payload.currency !== 'PKR') throw couponError('This checkout uses PKR.');
   if (payload.discountCode != null && !code) throw couponError('Enter a valid discount code.');
+  if (payload.offerId != null && (!offerId || code)) throw couponError('Choose one offer or discount code for this order.');
   if (typeof checkoutKey !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(checkoutKey)) {
     throw couponError('Invalid checkout reference.');
   }
@@ -18,10 +22,10 @@ export async function createPaymentOrder(account, payload) {
   const payments = source.getRepository('payment_transactions');
   const lookup = { checkout_key: checkoutKey, user_id: account.id, trashed_at: IsNull() };
   function orderResponse(row) {
-    if (!row || row.plan_code !== planCode || row.discount_code !== code) {
+    if (!row || row.plan_code !== planCode || row.discount_offer_id !== offerId || (!offerId && row.discount_code !== code)) {
       throw couponError('Start a new checkout for this selection.', 409);
     }
-    return { transactionId: row.id, status: row.status, amount: row.amount, amountSaved: row.discount_saved ?? '0.00', currency: row.currency, discountCode: row.discount_code };
+    return { transactionId: row.id, status: row.status, amount: row.amount, amountSaved: row.discount_saved ?? '0.00', currency: row.currency, discountCode: offerId ? null : row.discount_code, offerId };
   }
   const existing = await payments.findOneBy(lookup);
   if (existing) return orderResponse(existing);
@@ -29,12 +33,13 @@ export async function createPaymentOrder(account, payload) {
     throw couponError('This subscription plan is unavailable.', 409);
   }
 
-  const coupon = code ? await validatePromoCoupon(code, account) : null;
+  const coupon = offerId ? (await readSystemDiscountOffer(account, offerId, { planCode })).coupon
+    : code ? await validatePromoCoupon(code, account) : null;
   const { amount, amountSaved } = checkoutAmounts(CHECKOUT_PRICES_PKR[planCode], coupon?.discount_type, coupon?.discount_value);
   const row = {
     user_id: account.id, plan_code: planCode, provider: 'local', currency: 'PKR', status: 'pending', amount,
     checkout_key: checkoutKey, discount_coupon_id: coupon?.id ?? null, discount_code: coupon?.code ?? null,
-    discount_saved: coupon ? amountSaved : null,
+    discount_saved: coupon ? amountSaved : null, discount_offer_id: offerId,
   };
   try {
     const result = await payments.insert(row);

@@ -201,6 +201,7 @@ export async function findAdminPayment(id) {
     .addSelect('payment.metadata_json', 'metadataJson')
     .addSelect('payment.discount_code', 'discountCode')
     .addSelect('payment.discount_saved', 'discountSaved')
+    .addSelect('payment.discount_offer_id', 'discountOfferId')
     .where('payment.id = :id', scalarFields({ id })).getRawOne();
   if (!row) return null;
   const { metadataJson, ...payment } = row;

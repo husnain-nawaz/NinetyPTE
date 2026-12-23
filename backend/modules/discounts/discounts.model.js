@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { MAX_COMMERCE_INTEGER, readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { DISCOUNT_AUDIENCES, DEFAULT_NEW_USER_DAYS, MAX_NEW_USER_DAYS, MAX_SELECTED_DISCOUNT_USERS } from '../../shared/discountAudience.js';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
+import { SYSTEM_DISCOUNTS, SYSTEM_DISCOUNT_CODE_PREFIX, SYSTEM_OFFER_WINDOW_DAYS } from '../../shared/systemDiscounts.js';
 import { discountStatus } from './discountStatus.js';
 
 export function couponError(message, statusCode = 400) {
@@ -13,12 +15,29 @@ export function couponError(message, statusCode = 400) {
 let discountSchema;
 
 export async function getDiscountSource() {
-  discountSchema ??= ensureTables('promo', ['promo_coupons', 'discount_redemptions']).catch((error) => {
+  discountSchema ??= initializeDiscounts().catch((error) => {
     discountSchema = undefined;
     throw error;
   });
-  await discountSchema;
-  return getDataSource('promo');
+  return discountSchema;
+}
+
+async function initializeDiscounts() {
+  await ensureTables('promo', ['promo_coupons', 'discount_redemptions', 'system_discount_offers']);
+  const source = await getDataSource('promo');
+  const coupons = source.getRepository('promo_coupons');
+  const existing = await coupons.find({ select: { system_key: true }, where: { system_key: In(Object.keys(SYSTEM_DISCOUNTS)) } });
+  const savedKeys = new Set(existing.map(({ system_key }) => system_key));
+  const missing = Object.entries(SYSTEM_DISCOUNTS).filter(([key]) => !savedKeys.has(key));
+  if (missing.length) {
+    await coupons.createQueryBuilder().insert().values(missing.map(([key, preset]) => ({
+      code: `${SYSTEM_DISCOUNT_CODE_PREFIX}${key.toUpperCase()}-${randomUUID().slice(0, 8).toUpperCase()}`,
+      system_key: key, audience: preset.audience, discount_type: 'percent', discount_value: preset.percent,
+      new_user_days: key === 'welcome' ? SYSTEM_OFFER_WINDOW_DAYS : null,
+      max_uses_per_user: key === 'welcome' ? 1 : null, is_active: 0, is_draft: 1,
+    }))).orIgnore().updateEntity(false).execute();
+  }
+  return source;
 }
 
 export function readDiscountDate(value, label) {
@@ -55,7 +74,7 @@ function readAudienceFields(audience, newUserDays, eligibleUserIds) {
 }
 
 export async function saveAdminCoupon(payload, id = null) {
-  const { code, discountType, discountValue, maxUses = null, maxUsesPerUser, startsAt, expiresAt = null, enabled } = payload ?? {};
+  const { code, discountType, discountValue, maxUses = null, maxUsesPerUser, startsAt, expiresAt = null } = payload ?? {};
   const audienceFields = readAudienceFields(payload?.audience, payload?.newUserDays, payload?.eligibleUserIds);
   const normalizedCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
   const amount = typeof discountValue === 'number' || typeof discountValue === 'string' ? String(discountValue) : '';
@@ -65,6 +84,7 @@ export async function saveAdminCoupon(payload, id = null) {
   if (id === null && !/^[A-Z0-9][A-Z0-9_-]{0,47}$/.test(normalizedCode)) {
     throw couponError('Enter a code using up to 48 letters, numbers, hyphens, or underscores.');
   }
+  if (id === null && normalizedCode.startsWith(SYSTEM_DISCOUNT_CODE_PREFIX)) throw couponError('This code prefix is reserved for built-in offers.');
   if (!['percent', 'fixed'].includes(discountType) || !/^\d{1,6}(?:\.\d{1,2})?$/.test(amount)
     || Number(amount) <= 0 || (discountType === 'percent' && Number(amount) > 100)) {
     throw couponError('Enter a positive discount with up to 2 decimal places. Percent discounts can be up to 100%.');
@@ -75,11 +95,9 @@ export async function saveAdminCoupon(payload, id = null) {
   if (maxUsesPerUser != null && (!Number.isInteger(maxUsesPerUser) || maxUsesPerUser <= 0 || maxUsesPerUser > MAX_COMMERCE_INTEGER)) {
     throw couponError('Enter a positive whole limit per user or leave it blank.');
   }
-  if (typeof enabled !== 'boolean') throw couponError('Choose whether the discount is enabled.');
-
   const fields = {
     ...audienceFields,
-    discount_type: discountType, discount_value: amount, max_uses: maxUses, expires_at: expiry, is_active: enabled ? 1 : 0,
+    discount_type: discountType, discount_value: amount, max_uses: maxUses, expires_at: expiry,
     ...(startsAt !== undefined && { starts_at: starts }),
     ...(maxUsesPerUser !== undefined && { max_uses_per_user: maxUsesPerUser }),
     ...(id === null && maxUsesPerUser === undefined && { max_uses_per_user: 1 }),
@@ -92,6 +110,7 @@ export async function saveAdminCoupon(payload, id = null) {
       const where = { id, trashed_at: IsNull() };
       const existing = await coupons.findOne({ where, lock: { mode: 'pessimistic_write' } });
       if (!existing) throw couponError('Discount code not found.', 404);
+      if (existing.system_key) throw couponError('Built-in offer settings are read-only.', 409);
       const effectiveStart = startsAt === undefined ? existing.starts_at : starts;
       if (effectiveStart && expiry && effectiveStart >= expiry) throw couponError('Expiry must be later than the start date.');
       await coupons.update(where, fields);
@@ -100,7 +119,7 @@ export async function saveAdminCoupon(payload, id = null) {
   }
   if (starts && expiry && starts >= expiry) throw couponError('Expiry must be later than the start date.');
   try {
-    const result = await source.getRepository('promo_coupons').insert({ code: normalizedCode, ...fields });
+    const result = await source.getRepository('promo_coupons').insert({ code: normalizedCode, ...fields, is_active: 0, is_draft: 1 });
     return { id: result.identifiers[0].id };
   } catch (error) {
     if ((error.driverError?.code || error.code) === 'ER_DUP_ENTRY') {
@@ -110,15 +129,32 @@ export async function saveAdminCoupon(payload, id = null) {
   }
 }
 
+export async function setAdminCouponActive(id, enabled) {
+  if (typeof enabled !== 'boolean') throw couponError('Choose whether to activate or pause the discount.');
+  const source = await getDiscountSource();
+  return source.transaction(async (manager) => {
+    const coupons = manager.getRepository('promo_coupons');
+    const coupon = await coupons.findOne({ where: { id, trashed_at: IsNull() }, lock: { mode: 'pessimistic_write' } });
+    if (!coupon) throw couponError('Discount code not found.', 404);
+    if (enabled) {
+      const status = discountStatus({ ...coupon, is_active: 1, is_draft: 0 });
+      if (status === 'Expired') throw couponError('Change the expiry date before activating this code.', 409);
+      if (status === 'Usage limit reached') throw couponError('This code has reached its total usage limit.', 409);
+    }
+    await coupons.update(id, { is_active: enabled ? 1 : 0, ...(enabled && { is_draft: 0 }) });
+    return { id, enabled };
+  });
+}
+
 export async function readPromotionDiscounts(ids) {
   if (ids?.length === 0) return [];
   const source = await getDiscountSource();
   return source.getRepository('promo_coupons').find({
     select: {
       id: true, code: true, discount_type: true, discount_value: true,
-      is_active: true, starts_at: true, expires_at: true, max_uses: true, used_count: true, audience: true,
+      is_active: true, is_draft: true, starts_at: true, expires_at: true, max_uses: true, used_count: true, audience: true,
     },
-    where: { ...(ids && { id: In(ids) }), trashed_at: IsNull() },
+    where: { ...(ids && { id: In(ids) }), trashed_at: IsNull(), system_key: IsNull() },
     order: { code: 'ASC' },
   });
 }
@@ -181,7 +217,7 @@ export async function validatePromoCoupon(code, account) {
   if (!normalized) throw couponError('Enter a valid discount code.');
   const source = await getDiscountSource();
   const coupon = await source.getRepository('promo_coupons').findOneBy({ code: normalized, trashed_at: IsNull() });
-  if (!coupon || discountStatus(coupon) !== 'Available') throw couponError('This discount code is unavailable.', 404);
+  if (!coupon || coupon.system_key || discountStatus(coupon) !== 'Available') throw couponError('This discount code is unavailable.', 404);
   if (coupon.audience === 'selected_users' && !coupon.eligible_user_ids?.includes(account?.id)) {
     throw couponError('This discount code is unavailable.', 404);
   }

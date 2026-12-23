@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { usePortal } from '../portalContext';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
+import SubscriptionOfferCard from '../subscription/SubscriptionOfferCard';
 
 const SKILL_ICON = {
   Speaking: Mic,
@@ -162,7 +163,9 @@ export default function DashboardHomeMain({
   return (
     <div data-event-dashboard-content className="space-y-5">
       {/* Admin-managed Promotional Offer Banners */}
-      <DashboardPromoSlot placement="dashboard-banner" />
+      <DashboardPromoSlot placement="dashboard-banner" fallback={
+        <SubscriptionOfferCard buyPath={isCoreMode ? '/v1/core/buy-subscription' : '/v1/buy-subscription'} />
+      } />
 
       {/* 1. Pill Switcher + Search Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

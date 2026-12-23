@@ -16,7 +16,7 @@ import TopAnnouncementBar from './TopAnnouncementBar';
 /**
  * Renders active Super Admin promotional banners or right-rail cards inside the Student Dashboard.
  */
-export default function DashboardPromoSlot({ placement = 'dashboard-banner' }) {
+export default function DashboardPromoSlot({ placement = 'dashboard-banner', fallback = null }) {
   const { pathname } = useLocation();
   const currentUser = useStoredAuthUser();
   const { promotions, visitorCountry, dismissedIds, dismissPromotion } = usePromotions();
@@ -45,7 +45,7 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner' }) {
       .sort((a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99));
   }, [promotions, visitorCountry, placement, currentUser, pathname, hiddenMap, dismissedIds, clockDate]);
 
-  if (!matchingPromos.length) return null;
+  if (!matchingPromos.length) return fallback;
 
   if (placement === 'top-bar') {
     return <TopAnnouncementBar promo={matchingPromos[0]} />;

@@ -15,6 +15,7 @@ export const PaymentTransactions = new EntitySchema({
     discount_coupon_id: { type: 'int', unsigned: true, nullable: true },
     discount_code: { type: 'varchar', length: 48, nullable: true },
     discount_saved: { type: 'decimal', precision: 10, scale: 2, nullable: true },
+    discount_offer_id: { type: 'int', unsigned: true, nullable: true },
     metadata_json: { type: 'longtext', nullable: true },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
     trashed_at: { type: 'datetime', nullable: true },

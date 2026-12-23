@@ -45,7 +45,7 @@ export default function PaymentDetailsDialog({ transaction, onClose }) {
       ['Recorded payment method', payment.paymentMethod],
       ['Channel', payment.channel],
       ...(payment.discountCode ? [
-        ['Discount code', payment.discountCode],
+        payment.discountOfferId ? ['Built-in offer', `#${payment.discountOfferId}`] : ['Discount code', payment.discountCode],
         ['Amount saved', formatAmount(payment.discountSaved, payment.currency)],
       ] : []),
     ] : []),

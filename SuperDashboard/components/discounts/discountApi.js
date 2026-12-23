@@ -14,6 +14,10 @@ export function saveDiscountCode(fields, id) {
   });
 }
 
+export function setDiscountEnabled(id, enabled) {
+  return apiRequest(`${discountPath}/${id}/status`, { method: 'PATCH', body: JSON.stringify({ enabled }) });
+}
+
 export function changeDiscountTrash(id, action) {
   return changeCommerceTrash(discountPath, id, action);
 }

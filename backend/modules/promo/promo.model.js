@@ -2,12 +2,14 @@ import crypto from 'node:crypto';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
+import { getDiscountSource } from '../discounts/discounts.model.js';
 
 /**
  * Ensures referrals, promo coupons, and B2B institute sales lead tables exist in `u340392193_npte_promo`.
  */
 export async function ensurePromoTables() {
-  await ensureTables('promo', ['referral_profiles', 'referral_events', 'promo_coupons', 'discount_redemptions', 'institute_sales_leads']);
+  await ensureTables('promo', ['referral_profiles', 'referral_events', 'institute_sales_leads']);
+  await getDiscountSource();
 }
 
 export async function getOrCreateReferralProfile(userId) {

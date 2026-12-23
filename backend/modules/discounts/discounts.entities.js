@@ -16,6 +16,8 @@ export const PromoCoupons = new EntitySchema({
     starts_at: { type: 'datetime', nullable: true },
     expires_at: { type: 'datetime', nullable: true },
     is_active: { type: 'tinyint', width: 1, default: 1 },
+    is_draft: { type: 'tinyint', width: 1, default: 0 },
+    system_key: { type: 'varchar', length: 24, nullable: true, unique: true },
     trashed_at: { type: 'datetime', nullable: true },
   },
 });
@@ -42,6 +44,7 @@ export const DiscountRedemptions = new EntitySchema({
     per_user_limit: { type: 'int', unsigned: true, nullable: true },
     audience: { type: 'enum', enum: ['everyone', 'new_users', 'returning_buyers', 'selected_users'], default: 'everyone' },
     welcome_user_id: { type: 'int', unsigned: true, nullable: true, unique: true },
+    offer_id: { type: 'int', unsigned: true, nullable: true },
     redeemed_at: { type: 'datetime' },
     recorded_by: { type: 'int', unsigned: true },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
@@ -53,5 +56,23 @@ export const DiscountRedemptions = new EntitySchema({
     { name: 'idx_discount_uses_coupon_user', columns: ['coupon_id', 'user_id', 'voided_at'] },
     { name: 'idx_discount_uses_user', columns: ['user_id', 'id'] },
     { name: 'idx_discount_uses_promotion', columns: ['promotion_id', 'coupon_id'] },
+  ],
+});
+
+export const SystemDiscountOffers = new EntitySchema({
+  name: 'system_discount_offers',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    user_id: { type: 'int', unsigned: true },
+    coupon_id: { type: 'int', unsigned: true },
+    subscription_id: { type: 'int', unsigned: true, default: 0 },
+    recommended_plan_code: { type: 'varchar', length: 64 },
+    last_shown_at: { type: 'datetime', precision: 3, nullable: true },
+    impressions: { type: 'int', unsigned: true, default: 0 },
+    dismissed_at: { type: 'datetime', precision: 3, nullable: true },
+  },
+  indices: [
+    { name: 'uq_system_offer_cycle', columns: ['user_id', 'coupon_id', 'subscription_id'], unique: true },
+    { name: 'idx_system_offers_coupon', columns: ['coupon_id'] },
   ],
 });

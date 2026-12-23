@@ -1,4 +1,3 @@
-import { Pause, Play } from 'lucide-react';
 import { MAX_COMMERCE_INTEGER, readCommerceRecordId } from '../../../backend/shared/commerceRecords';
 import { DEFAULT_NEW_USER_DAYS, DISCOUNT_AUDIENCES, MAX_NEW_USER_DAYS, MAX_SELECTED_DISCOUNT_USERS } from '../../../backend/shared/discountAudience';
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
@@ -22,7 +21,6 @@ function initialDraft(record) {
     startTime: startsAt.slice(11, 16),
     expiryDate: expiresAt.slice(0, 10),
     expiryTime: expiresAt.slice(11, 16),
-    enabled: record ? Boolean(Number(record.is_active)) : true,
   };
 }
 
@@ -101,10 +99,7 @@ function DiscountFields({ draft, update, record }) {
           <span className="text-xs font-normal text-slate-600 dark:text-zinc-400">Copy account IDs from Users and separate them with commas or new lines. Share the code directly with those accounts.</span>
         </label>}
       </div>
-      <label className="flex items-center gap-2 text-sm font-semibold">
-        <input type="checkbox" checked={draft.enabled} onChange={(event) => update('enabled', event.target.checked)} />
-        Enable discount code
-      </label>
+      {!record && <p className="text-xs text-slate-600 dark:text-zinc-400">Save this code as a draft, then activate it from its details.</p>}
     </>
   );
 }
@@ -136,26 +131,12 @@ function prepareSave(draft, record) {
     expiresAt: expiresAt === toDatetimeLocalValue(record?.expires_at)
       ? record?.expires_at ?? null
       : expiresAt ? expiry.toISOString() : null,
-    enabled: draft.enabled,
     ...(!record && { code: draft.code.trim() }),
   };
   if (fields.startsAt && fields.expiresAt && Date.parse(fields.startsAt) >= Date.parse(fields.expiresAt)) {
     return { error: 'Expiry must be later than the start date and time.' };
   }
-  if (fields.enabled === Boolean(Number(record?.is_active))) return { fields };
-
-  const action = fields.enabled ? (record ? 'Resume' : 'Activate') : 'Pause';
-  return {
-    fields,
-    prompt: {
-      title: `${action} discount code?`,
-      description: fields.enabled
-        ? `Eligible customers can redeem ${draft.code} within its expiry and usage limits.`
-        : `Customers will be unable to redeem ${draft.code} until it is resumed.`,
-      confirmLabel: `${action} discount`,
-      icon: fields.enabled ? Play : Pause,
-    },
-  };
+  return { fields };
 }
 
 export default function DiscountEditor({ record, onSave, onClose }) {
@@ -165,7 +146,7 @@ export default function DiscountEditor({ record, onSave, onClose }) {
       onSave={onSave}
       onClose={onClose}
       title={record ? 'Edit Discount Code' : 'Create Discount Code'}
-      saveLabel="Save Discount"
+      saveLabel={record ? 'Save Changes' : 'Save Draft'}
       initialDraft={initialDraft}
       prepareSave={prepareSave}
       Fields={DiscountFields}

@@ -6,7 +6,7 @@ import { writeAdminAuditLog } from '../modules/logs/logs.model.js';
 import { asyncHandler, sendError, sendSuccess } from './apiResponse.js';
 import { readCommerceRecordId } from './commerceRecords.js';
 
-export function registerCommerceRecycleRoutes(router, { path, dbKey, table, pauseOnTrash }) {
+export function registerCommerceRecycleRoutes(router, { path, dbKey, table, pauseOnTrash, eligibleRecords }) {
   const change = (action, message) => asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     const id = readCommerceRecordId(req.params.id);
@@ -14,7 +14,7 @@ export function registerCommerceRecycleRoutes(router, { path, dbKey, table, paus
     await ensureTables(dbKey, [table]);
     const records = (await getDataSource(dbKey)).getRepository(table);
     const trash = action === 'trash';
-    const where = { id, trashed_at: trash ? IsNull() : Not(IsNull()) };
+    const where = { ...eligibleRecords, id, trashed_at: trash ? IsNull() : Not(IsNull()) };
     const result = action === 'purge' ? await records.delete(where) : await records.update(where, {
       trashed_at: trash ? new Date() : null, ...(trash && pauseOnTrash),
     });

@@ -18,12 +18,13 @@ import {
 const sourceLabel = { paid_payment: 'Paid transaction', external: 'External receipt' };
 
 export function RecordRedemptionForm({ coupon, promotions, onCancel, onSaved }) {
-  const [draft, setDraft] = useState({ source: 'paid_payment', userId: '', paymentId: '', reference: '', promotionId: '', redeemedAt: '', amountSaved: '', currency: 'PKR' });
+  const [draft, setDraft] = useState({ source: 'paid_payment', userId: '', paymentId: '', orderId: '', reference: '', promotionId: '', redeemedAt: '', amountSaved: '', currency: 'PKR' });
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const update = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
   const paid = draft.source === 'paid_payment';
+  const system = Boolean(coupon.system_key);
   const attribution = promotions.find(({ id }) => id === draft.promotionId);
 
   async function record() {
@@ -33,6 +34,7 @@ export function RecordRedemptionForm({ coupon, promotions, onCancel, onSaved }) 
     try {
       await recordDiscountRedemption(coupon.id, {
         ...draft,
+        orderId: system && !paid ? draft.orderId : undefined,
         redeemedAt: draft.redeemedAt ? new Date(draft.redeemedAt).toISOString() : null,
       });
       onSaved();
@@ -66,20 +68,24 @@ export function RecordRedemptionForm({ coupon, promotions, onCancel, onSaved }) 
       </label> : <label className={labelClass}>External receipt or order reference
         <input className={fieldClass} required maxLength={120} value={draft.reference} onChange={(event) => update('reference', event.target.value)} />
       </label>}
-      <label className={labelClass}>Promotion
+      {system && !paid && <label className={labelClass}>Checkout order ID
+        <input className={fieldClass} type="number" required min="1" max={MAX_COMMERCE_INTEGER} step="1" value={draft.orderId}
+          onChange={(event) => update('orderId', event.target.value)} />
+      </label>}
+      {!system && <label className={labelClass}>Promotion
         <select aria-label="Promotion" className={fieldClass} value={draft.promotionId} onChange={(event) => update('promotionId', event.target.value)}>
           <option value="">Direct or unknown</option>
           {promotions.filter(({ linked }) => linked).map((promotion) => (
             <option key={promotion.id} value={promotion.id}>{promotion.name}{promotion.archived ? ' (archived)' : ''}</option>
           ))}
         </select>
-      </label>
-      <AdminDateTimeField label="Redeemed at (defaults to now)" value={draft.redeemedAt} onChange={(value) => update('redeemedAt', value)} />
-      <label className={labelClass}>Savings amount (optional)
+      </label>}
+      {!system && <AdminDateTimeField label="Redeemed at (defaults to now)" value={draft.redeemedAt} onChange={(value) => update('redeemedAt', value)} />}
+      {!system && <label className={labelClass}>Savings amount (optional)
         <input className={fieldClass} type="number" min="0.01" max="99999999.99" step="0.01" value={draft.amountSaved}
           onChange={(event) => update('amountSaved', event.target.value)} />
-      </label>
-      {!paid && draft.amountSaved && <label className={labelClass}>Currency
+      </label>}
+      {!system && !paid && draft.amountSaved && <label className={labelClass}>Currency
         <input className={fieldClass} required pattern="[A-Za-z]{3}" maxLength={3} value={draft.currency}
           onChange={(event) => update('currency', event.target.value.toUpperCase())} />
       </label>}
@@ -90,7 +96,7 @@ export function RecordRedemptionForm({ coupon, promotions, onCancel, onSaved }) 
       <button type="button" className={discountButton} disabled={saving} onClick={onCancel}>Cancel</button>
     </div>
     {confirming && <AccountConfirmationDialog title="Confirm discount redemption?"
-      description={`${coupon.code} will count as used by user #${draft.userId}${attribution ? ` through ${attribution.name}` : ''}.`}
+      description={`${system ? 'This built-in offer' : coupon.code} will count as used by user #${draft.userId}${attribution ? ` through ${attribution.name}` : ''}.`}
       confirmLabel="Record redemption" onCancel={() => setConfirming(false)} onConfirm={record} />}
   </form>;
 }
@@ -189,7 +195,7 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
             const value = event.target.value;
             changeFilters(value.startsWith('promo:') ? { attribution: '', promotion: value.slice(6) } : { attribution: value, promotion: '' });
           }}>
-          <option value="">All sources</option><option value="promo">From a promotion</option><option value="direct">Direct or unknown</option>
+          <option value="">All sources</option><option value="promo">From a promotion</option><option value="offer">Built-in offer</option><option value="direct">Direct or unknown</option>
           {filters.promotion && !promotions.some(({ id }) => id === filters.promotion) && <option value={`promo:${filters.promotion}`}>Selected promotion</option>}
           {promotions.map(({ id, name }) => <option key={id} value={`promo:${id}`}>{name}</option>)}
         </select>
@@ -224,12 +230,13 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
                     <td className="px-4 py-3">
                       <p className="break-all text-sm font-bold">{row.coupon_code}</p>
                       <p className={`mt-0.5 ${discountMuted}`}>#{row.id} · {discountDate(row.redeemed_at)}</p>
-                      <p className={`mt-1 break-words @3xl:hidden ${discountMuted}`}>{row.promotion_name || 'Direct or unknown'}</p>
+                      <p className={`mt-1 break-words @3xl:hidden ${discountMuted}`}>{row.promotion_name || (row.offer_id ? 'Built-in offer' : 'Direct or unknown')}</p>
                       <p className={`mt-1 break-all @xl:hidden ${discountMuted}`}>{sourceLabel[row.source_type]} · {row.reference}</p>
                       <details className="mt-1.5"><summary className="cursor-pointer font-semibold text-theme-primary dark:text-theme-dark-accent">Record details</summary>
                         <dl className={`mt-1 space-y-1 ${discountMuted}`}>
                           <div><dt className="inline font-semibold">Recorded by </dt><dd className="inline">#{row.recorded_by}</dd></div>
                           <div><dt className="inline font-semibold">Eligible accounts </dt><dd className="inline">{DISCOUNT_AUDIENCES[row.audience]}</dd></div>
+                          {row.offer_id && <div><dt className="inline font-semibold">Offer </dt><dd className="inline">#{row.offer_id}</dd></div>}
                           <div><dt className="inline font-semibold">Total limit at use </dt><dd className="inline">{row.total_limit ?? 'Unlimited'}</dd></div>
                           <div><dt className="inline font-semibold">Per-user limit at use </dt><dd className="inline">{row.per_user_limit ?? 'Unlimited'}</dd></div>
                           {row.amount_saved != null && <div className="@3xl:hidden"><dt className="inline font-semibold">Savings </dt><dd className="inline">{row.currency} {formatNumber(row.amount_saved)}</dd></div>}
@@ -238,7 +245,7 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
                       </details>
                     </td>
                     <td className="min-w-0 px-3 py-3"><RedemptionPerson row={row} canSeeUsers={canSeeUsers} canSeeUserBilling={canSeeUserBilling} canSeeDeleted={canSeeDeleted} /></td>
-                    <td className="hidden break-words px-3 py-3 @3xl:table-cell">{row.promotion_name || 'Direct or unknown'}</td>
+                    <td className="hidden break-words px-3 py-3 @3xl:table-cell">{row.promotion_name || (row.offer_id ? 'Built-in offer' : 'Direct or unknown')}</td>
                     <td className="hidden px-3 py-3 @xl:table-cell">{sourceLabel[row.source_type]}<br /><span className={`break-all ${discountMuted}`}>{row.reference}</span></td>
                     <td className="hidden whitespace-nowrap px-3 py-3 tabular-nums @3xl:table-cell">{row.amount_saved == null ? '—' : `${row.currency} ${formatNumber(row.amount_saved)}`}</td>
                     <td className="px-3 py-3"><DiscountBadge status={row.voided_at ? 'Voided' : 'Confirmed'} /></td>

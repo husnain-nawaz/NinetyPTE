@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
-import { getAuthToken } from '../../../frontend/src/utils/auth';
 import {
   ArrowLeft,
   ArrowRight,
@@ -31,6 +30,7 @@ import { PAYMENT_HISTORY_RECORDS } from '../profile/profileData';
 import QuerySupportModal from './QuerySupportModal';
 import RaiseTicketModal from './RaiseTicketModal';
 import InstituteSalesModal from './InstituteSalesModal';
+import { subscriptionRequest } from './subscriptionApi';
 import {
   BUY_SUBSCRIPTION_FAQS,
   MOCK_TEST_PACKS,
@@ -204,22 +204,14 @@ function ActionDialog({ title, subtitle, children, onClose }) {
  * showing student subscription plans, mock packs, discount eligibility,
  * premium feature showcase, Stripe payment history, and FAQ layout.
  */
-async function subscriptionRequest(path, data) {
-  const token = getAuthToken();
-  const response = await fetch(path, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
-    body: JSON.stringify(data),
-    signal: AbortSignal.timeout(15_000),
-  }).catch(() => null);
-  const payload = await response?.json().catch(() => null);
-  if (!response?.ok || !payload?.success) throw new Error(payload?.message || 'Could not reach checkout. Please try again.');
-  return payload.data;
-}
-
 export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const { portalMode, setPortalMode } = usePortal();
+  const [searchParams] = useSearchParams();
+  const requestedOffer = searchParams.get('offer');
+  const [offerResult, setOfferResult] = useState(null);
+  const [appliedOfferId, setAppliedOfferId] = useState(null);
+  const offer = offerResult?.requestedOffer === requestedOffer ? offerResult?.offer : null;
+  const offerApplied = offer && appliedOfferId === offer.offerId;
   const contactPath = portalMode === 'core' ? '/v1/core/contact' : '/v1/contact';
   const [activeTab, setActiveTab] = useState('subscription');
   const [selectedPlan, setSelectedPlan] = useState(null);
@@ -249,6 +241,16 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   }, [setPortalMode, syncCoreMode]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const path = requestedOffer ? `/api/promo/coupons/offers/${encodeURIComponent(requestedOffer)}` : '/api/promo/coupons/offers/available';
+    subscriptionRequest(path, requestedOffer ? undefined : {}, controller.signal)
+      .then((value) => { if (!controller.signal.aborted) setOfferResult({ requestedOffer, offer: value }); })
+      .catch((error) => { if (!controller.signal.aborted && requestedOffer) setOfferResult({ requestedOffer, error: error.message }); });
+    return () => controller.abort();
+  }, [requestedOffer]);
+
+  useEffect(() => {
+    if (requestedOffer) return;
     const handleScroll = () => {
       if (
         hasShownQueryModalRef.current ||
@@ -277,11 +279,28 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [salesModalOpen, selectedPlan, selectedReceipt, ticketModalCategory, discountModalOpen]);
+  }, [salesModalOpen, selectedPlan, selectedReceipt, ticketModalCategory, discountModalOpen, requestedOffer]);
 
   const plans = activeTab === 'mock-tests' ? MOCK_TEST_PACKS : SUBSCRIPTION_PLANS;
 
-  const amounts = selectedPlan && checkoutAmounts(CHECKOUT_PRICES_PKR[selectedPlan.id], discount?.discountType, discount?.discountValue);
+  const selectedOffer = selectedPlan && offerApplied && offer.planCodes.includes(selectedPlan.id) ? offer : null;
+  const orderDiscount = selectedOffer || discount;
+  const amounts = selectedPlan && checkoutAmounts(CHECKOUT_PRICES_PKR[selectedPlan.id], orderDiscount?.discountType, orderDiscount?.discountValue);
+  const recommendedPlan = SUBSCRIPTION_PLANS.find(({ id }) => id === offer?.recommendedPlanCode);
+
+  function toggleOffer() {
+    setAppliedOfferId(offerApplied ? null : offer.offerId);
+    setDiscount(null);
+    setCheckoutKey(null);
+    setCheckoutError('');
+  }
+
+  function hideOffer() {
+    setAppliedOfferId(null);
+    setCheckoutKey(null);
+    setOfferResult(null);
+    subscriptionRequest(`/api/promo/coupons/offers/${offer.offerId}/dismiss`, {}).catch(() => {});
+  }
 
   function openDiscount() {
     setDiscountCode(discount?.code ?? '');
@@ -297,6 +316,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
     try {
       const checked = await subscriptionRequest('/api/promo/coupons/validate', { code: discountCode.trim() });
       setDiscount(checked);
+      setAppliedOfferId(null);
       setCheckoutKey(null);
       setCheckoutError('');
       setDiscountModalOpen(false);
@@ -315,7 +335,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
     setCheckoutError('');
     try {
       const order = await subscriptionRequest('/api/billing/orders', {
-        planCode: selectedPlan.id, checkoutKey: key, discountCode: discount?.code,
+        planCode: selectedPlan.id, checkoutKey: key, discountCode: orderDiscount?.code, offerId: selectedOffer?.offerId,
       });
       setCheckoutOrder(order);
     } catch (error) {
@@ -421,6 +441,23 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
             </div>
           </div>
 
+          {offer && activeTab === 'subscription' && (
+            <section aria-label={offer.name} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+              <div>
+                <h2 className="text-sm font-semibold">{offer.name} · {Number(offer.discountValue)}% off eligible plans</h2>
+                {recommendedPlan && <p className="mt-0.5 text-xs text-slate-600">Suggested plan {recommendedPlan.badge}</p>}
+              </div>
+              <div className="flex items-center gap-1">
+                <button type="button" aria-pressed={Boolean(offerApplied)} onClick={toggleOffer} className="min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#0b4a7b] underline">
+                  {offerApplied ? 'Remove offer' : 'Apply offer'}
+                </button>
+                <button type="button" aria-label="Hide this offer" title="Hide this offer" className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100" onClick={hideOffer}>
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              </div>
+            </section>
+          )}
+          {offerResult?.requestedOffer === requestedOffer && offerResult?.error && <p className="text-xs text-slate-600">{offerResult.error}</p>}
           <div
             className={`grid grid-cols-1 sm:grid-cols-2 ${
               activeTab === 'subscription' ? 'lg:grid-cols-4' : 'lg:grid-cols-3 max-w-4xl mx-auto'
@@ -617,7 +654,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
         >
           <dl className="space-y-2 rounded-xl border border-slate-200/80 bg-[#f4f8fc] p-4 text-sm">
             <div className="flex justify-between gap-3"><dt>{selectedPlan.badge}</dt><dd>PKR {amounts.subtotal}</dd></div>
-            {discount && <div className="flex justify-between gap-3 text-emerald-800"><dt>{discount.code}</dt><dd>− PKR {checkoutOrder?.amountSaved ?? amounts.amountSaved}</dd></div>}
+            {orderDiscount && <div className="flex justify-between gap-3 text-emerald-800"><dt>{orderDiscount.name || orderDiscount.code}</dt><dd>− PKR {checkoutOrder?.amountSaved ?? amounts.amountSaved}</dd></div>}
             <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-extrabold text-[#0b4a7b]"><dt>Total</dt><dd>PKR {checkoutOrder?.amount ?? amounts.amount}</dd></div>
           </dl>
           {checkoutOrder ? (
@@ -628,8 +665,9 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
             <>
               <div className="flex gap-3 text-xs font-semibold text-[#0b4a7b]">
                 <button type="button" disabled={creatingOrder} onClick={openDiscount}>{discount ? 'Change discount code' : 'Add a discount code'}</button>
-                {discount && <button type="button" disabled={creatingOrder} onClick={() => { setDiscount(null); setCheckoutError(''); setCheckoutKey(null); }}>Remove</button>}
+                {orderDiscount && <button type="button" disabled={creatingOrder} onClick={() => { setDiscount(null); setAppliedOfferId(null); setCheckoutError(''); setCheckoutKey(null); }}>Remove</button>}
               </div>
+              {offerApplied && !selectedOffer && <p className="text-xs text-slate-600">This plan is available at its regular price.</p>}
               {checkoutError && <p role="alert" className="text-sm text-red-700">{checkoutError}</p>}
               <button type="button" onClick={submitOrder} disabled={creatingOrder}
                 className="w-full rounded-full bg-[#0b4a7b] py-2.5 text-xs font-bold text-white transition hover:bg-[#08385f] disabled:opacity-60">

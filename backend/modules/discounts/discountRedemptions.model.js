@@ -1,19 +1,22 @@
 import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { SYSTEM_DISCOUNTS } from '../../shared/systemDiscounts.js';
 import { findUserById } from '../auth/auth.model.js';
 import { User } from '../auth/user.entity.js';
 import { findUiControlByKey, listUiRecycleItems } from '../ui-control/uiControl.model.js';
 import { assertDiscountAccountEligibility, couponError, getDiscountSource, readDiscountDate } from './discounts.model.js';
+import { readSystemDiscountOffer } from './systemDiscountOffers.model.js';
 
 const statusSql = `CASE
   WHEN coupon.trashed_at IS NOT NULL THEN 'archived'
+  WHEN coupon.is_draft = 1 THEN 'draft'
   WHEN coupon.is_active <> 1 THEN 'paused'
   WHEN coupon.expires_at <= :now THEN 'expired'
   WHEN coupon.starts_at > :now THEN 'scheduled'
   WHEN coupon.used_count >= coupon.max_uses THEN 'limit'
   ELSE 'available' END`;
-const codeStatuses = new Set(['available', 'paused', 'expired', 'scheduled', 'limit']);
+const codeStatuses = new Set(['available', 'draft', 'paused', 'expired', 'scheduled', 'limit']);
 const sources = new Set(['paid_payment', 'external']);
 const unvoided = 'redemption.voided_at IS NULL';
 const safeText = (value, length) => typeof value === 'string' ? value.trim().slice(0, length) : '';
@@ -50,11 +53,22 @@ export async function listDiscountCodes(query) {
   const couponQuery = source.getRepository('promo_coupons').createQueryBuilder('coupon');
   const scope = couponQuery.clone().where(query.trashed === 'true' ? 'coupon.trashed_at IS NOT NULL' : 'coupon.trashed_at IS NULL')
     .setParameter('now', new Date());
+  if (query.kind === 'custom') scope.andWhere('coupon.system_key IS NULL');
+  if (query.kind === 'system') scope.andWhere('coupon.system_key IS NOT NULL');
   const list = scope.clone();
   if (codeStatuses.has(query.status)) list.andWhere(`(${statusSql}) = :status`, { status: query.status });
   const search = safeText(query.search, 48);
-  if (search) list.andWhere('LOCATE(UPPER(:search), UPPER(coupon.code)) > 0', { search });
+  if (search) {
+    const matchingKeys = Object.entries(SYSTEM_DISCOUNTS).filter(([, offer]) => offer.name.toLowerCase().includes(search.toLowerCase())).map(([key]) => key);
+    list.andWhere(matchingKeys.length
+      ? '(LOCATE(UPPER(:search), UPPER(coupon.code)) > 0 OR coupon.system_key IN (:...matchingKeys))'
+      : 'LOCATE(UPPER(:search), UPPER(coupon.code)) > 0', { search, matchingKeys });
+  }
   const ledger = source.getRepository('discount_redemptions').createQueryBuilder('redemption').where(unvoided);
+  if (query.kind === 'system' || query.kind === 'custom') {
+    ledger.leftJoin('promo_coupons', 'ledgerCoupon', 'ledgerCoupon.id = redemption.coupon_id')
+      .andWhere(query.kind === 'system' ? 'ledgerCoupon.system_key IS NOT NULL' : 'ledgerCoupon.system_key IS NULL');
+  }
   const [total, overview, tracked] = await Promise.all([
     list.getCount(),
     scope.clone().select('COUNT(*)', 'codes')
@@ -81,7 +95,7 @@ export async function getDiscountDetails(id) {
   if (!coupon) return null;
   const ledger = source.getRepository('discount_redemptions').createQueryBuilder('redemption')
     .where('redemption.coupon_id = :id', { id }).andWhere(unvoided);
-  const [summary, totals, catalog] = await Promise.all([
+  const [summary, totals, catalog, delivery] = await Promise.all([
     ledgerMetrics(ledger.clone()).getRawOne(),
     ledger.clone().andWhere('redemption.promotion_id IS NOT NULL')
       .select('redemption.promotion_id', 'id').addSelect('MAX(redemption.promotion_name)', 'name')
@@ -89,6 +103,10 @@ export async function getDiscountDetails(id) {
       .addSelect('COUNT(*)', 'uses').addSelect('COUNT(DISTINCT redemption.user_id)', 'users')
       .groupBy('redemption.promotion_id').orderBy('uses', 'DESC').getRawMany(),
     promotionCatalog().catch(() => null),
+    coupon.system_key ? source.getRepository('system_discount_offers').createQueryBuilder('offer')
+      .select('COUNT(DISTINCT CASE WHEN offer.impressions > 0 THEN offer.user_id END)', 'users').addSelect('SUM(offer.impressions)', 'impressions')
+      .addSelect('COUNT(DISTINCT CASE WHEN offer.dismissed_at IS NOT NULL THEN offer.user_id END)', 'dismissed')
+      .where('offer.coupon_id = :id', { id }).getRawOne() : null,
   ]);
   const linked = catalog?.filter((promo) => Number(promo.discountId) === id) ?? [];
   const promotions = new Map(totals.map((row) => [row.id, { ...row, uses: Number(row.uses), users: Number(row.users), linked: false }]));
@@ -98,7 +116,8 @@ export async function getDiscountDetails(id) {
       linked: true, archived: Boolean(promo.deletedAt), enabled: Boolean(promo.enabled),
     });
   }
-  return { coupon, summary: metrics(summary), promotions: [...promotions.values()], promotionsUnavailable: !catalog };
+  return { coupon, summary: metrics(summary), promotions: [...promotions.values()], promotionsUnavailable: !catalog,
+    delivery: delivery && { users: Number(delivery.users), impressions: Number(delivery.impressions || 0), dismissed: Number(delivery.dismissed) } };
 }
 
 export async function listDiscountRedemptions(query, { includeUsers, includeDeleted }) {
@@ -113,7 +132,8 @@ export async function listDiscountRedemptions(query, { includeUsers, includeDele
   if (query.status === 'voided') list.andWhere('redemption.voided_at IS NOT NULL');
   if (sources.has(query.source)) list.andWhere('redemption.source_type = :source', { source: query.source });
   if (query.attribution === 'promo') list.andWhere('redemption.promotion_id IS NOT NULL');
-  if (query.attribution === 'direct') list.andWhere('redemption.promotion_id IS NULL');
+  if (query.attribution === 'offer') list.andWhere('redemption.offer_id IS NOT NULL');
+  if (query.attribution === 'direct') list.andWhere('redemption.promotion_id IS NULL AND redemption.offer_id IS NULL');
   if (query.promotion && typeof query.promotion === 'string') list.andWhere('redemption.promotion_id = :promotion', { promotion: query.promotion });
   const from = query.dateFrom ? readDiscountDate(`${query.dateFrom}T00:00:00.000Z`, 'start') : null;
   const through = query.dateThrough ? readDiscountDate(`${query.dateThrough}T00:00:00.000Z`, 'end') : null;
@@ -145,26 +165,32 @@ async function redemptionEvidence(input, sourceType) {
   if (!userId) throw couponError('Enter the user ID for this redemption.');
   const account = await findUserById(userId);
   if (!account) throw couponError('Current user account not found.', 404);
-  if (sourceType === 'external') {
-    const reference = typeof input.reference === 'string' ? input.reference.trim() : '';
-    if (!reference || reference.length > 120 || /\p{Cc}/u.test(reference)) {
-      throw couponError('Enter an external receipt or order reference of up to 120 characters.');
-    }
+  const external = sourceType === 'external';
+  const reference = typeof input.reference === 'string' ? input.reference.trim() : '';
+  if (external && (!reference || reference.length > 120 || /\p{Cc}/u.test(reference))) {
+    throw couponError('Enter an external receipt or order reference of up to 120 characters.');
+  }
+  if (external && !input.orderId) {
     return { account, reference, activeReference: `external:${reference}`, paymentId: null };
   }
-  const paymentId = readCommerceRecordId(input.paymentId);
-  if (!paymentId) throw couponError('Enter a paid transaction ID.');
+  const paymentId = readCommerceRecordId(external ? input.orderId : input.paymentId);
+  if (!paymentId) throw couponError(external ? 'Enter a checkout order ID.' : 'Enter a paid transaction ID.');
   const billing = await getDataSource('billing');
   const payment = await billing.getRepository('payment_transactions').createQueryBuilder('payment')
-    .select(['id', 'user_id', 'status', 'currency', 'checkout_key', 'discount_coupon_id', 'discount_saved'])
+    .select(['id', 'user_id', 'plan_code', 'status', 'currency', 'checkout_key', 'discount_coupon_id', 'discount_saved', 'discount_offer_id', 'trashed_at'])
     .addSelect('UNIX_TIMESTAMP(payment.created_at)', 'purchase_epoch')
     .where('payment.id = :paymentId', { paymentId }).getRawOne();
   if (!payment) throw couponError('Payment transaction not found.', 404);
   if (payment.user_id !== userId) throw couponError('The transaction belongs to a different user.', 409);
-  if (payment.status !== 'paid') throw couponError('Only a paid transaction can confirm a redemption.', 409);
-  const order = payment.checkout_key ? { couponId: payment.discount_coupon_id, amountSaved: payment.discount_saved } : null;
+  if (external) {
+    if (!payment.discount_offer_id || payment.trashed_at || !['paid', 'pending'].includes(payment.status)) throw couponError('Choose a valid checkout order for this built-in offer.', 409);
+  } else if (payment.status !== 'paid') throw couponError('Only a paid transaction can confirm a redemption.', 409);
+  const order = payment.checkout_key ? {
+    couponId: payment.discount_coupon_id, amountSaved: payment.discount_saved,
+    offerId: payment.discount_offer_id, planCode: payment.plan_code,
+  } : null;
   return {
-    account, reference: String(paymentId), activeReference: `payment:${paymentId}`, paymentId,
+    account, reference: external ? reference : String(paymentId), activeReference: external ? `external:${reference}` : `payment:${paymentId}`, paymentId,
     currency: payment.currency, purchasedAt: new Date(Number(payment.purchase_epoch) * 1000), order,
   };
 }
@@ -178,7 +204,7 @@ export async function recordDiscountRedemption(couponId, actorId, input) {
   const redeemedAt = evidence.order ? now : requestedDate ?? evidence.purchasedAt ?? now;
   if (redeemedAt > now) throw couponError('A confirmed redemption cannot be dated in the future.');
   if (evidence.order && evidence.order.couponId !== couponId) {
-    throw couponError('The paid order did not use this discount code.', 409);
+    throw couponError('The order did not use this discount code.', 409);
   }
   const amount = evidence.order ? evidence.order.amountSaved
     : input.amountSaved == null || input.amountSaved === '' ? null : String(input.amountSaved);
@@ -198,14 +224,22 @@ export async function recordDiscountRedemption(couponId, actorId, input) {
       const ledger = manager.getRepository('discount_redemptions');
       const coupon = await coupons.findOne({ where: { id: couponId, trashed_at: IsNull() }, lock: { mode: 'pessimistic_write' } });
       if (!coupon) throw couponError('Current discount code not found.', 404);
-      if (evidence.order && !Number(coupon.is_active)) throw couponError('This discount is paused.', 409);
+      if (Number(coupon.is_draft) === 1) throw couponError('Activate this draft before recording any uses.', 409);
+      if (evidence.order && !coupon.system_key && !Number(coupon.is_active)) throw couponError('This discount is paused.', 409);
       if ((coupon.starts_at && coupon.starts_at > redeemedAt) || (coupon.expires_at && coupon.expires_at <= redeemedAt)) {
         throw couponError('The recorded use is outside this discount’s validity period.', 409);
       }
       if (coupon.max_uses != null && coupon.used_count >= coupon.max_uses) throw couponError('This discount has reached its total usage limit.', 409);
       const accountId = evidence.account.id;
-      const eligibilityAt = evidence.order ? now : evidence.purchasedAt ?? now;
-      await assertDiscountAccountEligibility(coupon, evidence.account, manager, { at: eligibilityAt, paymentId: evidence.paymentId });
+      const offerId = evidence.order?.offerId;
+      if (coupon.system_key) {
+        if (!offerId) throw couponError('Choose the checkout order that received this built-in offer.', 409);
+        await readSystemDiscountOffer(evidence.account, offerId, { manager, coupon: { ...coupon, is_active: 1 }, planCode: evidence.order.planCode,
+          at: evidence.purchasedAt, paymentId: evidence.paymentId });
+      } else {
+        const eligibilityAt = evidence.order ? now : evidence.purchasedAt ?? now;
+        await assertDiscountAccountEligibility(coupon, evidence.account, manager, { at: eligibilityAt, paymentId: evidence.paymentId });
+      }
       const welcome = coupon.audience === 'new_users';
       const created = await ledger.insert({
         coupon_id: couponId, coupon_code: coupon.code, user_id: accountId,
@@ -213,10 +247,10 @@ export async function recordDiscountRedemption(couponId, actorId, input) {
         promotion_id: promotion?.id ?? null, promotion_name: promotion?.name ?? null, promotion_placement: promotion?.placement ?? null,
         amount_saved: amount, currency, discount_type: coupon.discount_type, discount_value: coupon.discount_value,
         total_limit: coupon.max_uses, per_user_limit: welcome ? 1 : coupon.max_uses_per_user, redeemed_at: redeemedAt, recorded_by: actorId,
-        audience: coupon.audience, welcome_user_id: welcome ? accountId : null,
+        audience: coupon.audience, welcome_user_id: welcome ? accountId : null, offer_id: offerId ?? null,
       });
       await coupons.increment({ id: couponId }, 'used_count', 1);
-      return { id: created.identifiers[0].id, couponId, userId: accountId, promotionId: promotion?.id ?? null };
+      return { id: created.identifiers[0].id, couponId, userId: accountId, promotionId: promotion?.id ?? null, offerId: offerId ?? null };
     });
   } catch (error) {
     if ((error.driverError?.code || error.code) === 'ER_DUP_ENTRY') {
