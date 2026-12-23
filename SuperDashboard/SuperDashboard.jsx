@@ -11,7 +11,6 @@ import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, isSuperAdmin } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
 import AiScoringPanel from './components/AiScoringPanel';
-import CommerceRecordsPanel from './components/CommerceRecordsPanel';
 import DashboardProfileCard from './components/DashboardProfileCard';
 import DashboardToolbarAction from './components/DashboardToolbarAction';
 import QuestionBankManager from './components/QuestionBankManager';
@@ -25,6 +24,8 @@ import PagesPanel from './components/pages/PagesPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
+import DiscountsPanel from './components/discounts/DiscountsPanel';
+import VouchersPanel from './components/vouchers/VouchersPanel';
 import { getPracticeSkillGroupsForTrack } from '../backend/shared/practiceTasksMeta.js';
 import { DASHBOARD_PLUGINS } from './plugins/dashboardPlugins';
 import { getFileCollection } from './plugins/file-manager/fileManagerCollections';
@@ -436,7 +437,9 @@ export default function SuperDashboard() {
               </Suspense>
             )}
 
-            {(activeView === 'vouchers' || activeView === 'discounts') && <CommerceRecordsPanel view={activeView} />}
+            {activeView === 'vouchers' && <VouchersPanel />}
+
+            {activeView === 'discounts' && <DiscountsPanel />}
 
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 

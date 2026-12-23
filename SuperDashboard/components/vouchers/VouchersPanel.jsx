@@ -1,0 +1,33 @@
+import { Ticket } from 'lucide-react';
+import CommerceRecordsPanel from '../commerce/CommerceRecordsPanel';
+import { formatRecordDate, recordNumber } from '../commerce/recordDisplay';
+import { fetchExamVoucherOrders, saveExamVoucherOrder } from './voucherApi';
+import VoucherEditor from './VoucherEditor';
+
+const definition = {
+  id: 'vouchers',
+  title: 'Vouchers',
+  description: 'PTE exam voucher orders',
+  Icon: Ticket,
+  itemName: 'voucher order',
+  addLabel: 'Add Voucher',
+  editLabel: (row) => `Edit voucher order ${row.id}`,
+  canEdit: (row) => ['pending', 'issued'].includes(row.status),
+  savedMessage: 'Voucher order saved.',
+  empty: 'No exam voucher orders yet.',
+  read: fetchExamVoucherOrders,
+  save: saveExamVoucherOrder,
+  columns: [
+    ['Order', (row) => `#${row.id}`],
+    ['Exam', (row) => row.exam_type],
+    ['Country', (row) => row.country_code],
+    ['User ID', (row) => row.user_id],
+    ['Savings', (row) => `PKR ${recordNumber.format(row.discount_pkr)}`],
+    ['Status', (row) => <span className="capitalize">{row.status}</span>],
+    ['Ordered', (row) => formatRecordDate(row.created_at)],
+  ],
+};
+
+export default function VouchersPanel() {
+  return <CommerceRecordsPanel definition={definition} Editor={VoucherEditor} />;
+}

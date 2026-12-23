@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, RefreshCw, Search } from 'lucide-react';
-import { fetchAdminPayments } from '../../services/superAdminApi';
 import AdminDateRangePicker from '../AdminDateRangePicker';
 import { formatCalendarRange } from '../adminCalendarDates';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import PaymentAnalytics from './PaymentAnalytics';
 import PaymentDetailsDialog from './PaymentDetailsDialog';
+import { fetchAdminPayments } from './paymentsApi';
 import {
   formatAmount, formatPaymentDate, formatProvider, paymentButton, paymentInput, paymentStatuses, paymentSurface,
 } from './paymentDisplay';

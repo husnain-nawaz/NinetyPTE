@@ -1,4 +1,4 @@
-import { discountStatus } from '../../../backend/shared/commerceRecords';
+import { discountStatus } from '../../../backend/modules/discounts/discountStatus';
 import { promotionInput, promotionSecondary } from './PromotionEditorLayout';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });

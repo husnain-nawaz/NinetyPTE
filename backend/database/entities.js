@@ -2,17 +2,20 @@ import { AiEvaluations, CommunityRecordings, AdminAiConfig } from '../modules/ai
 import { DailyProgressStats, SkillAnalyticsSnapshots } from '../modules/analytics/analytics.entities.js';
 import { User } from '../modules/auth/user.entity.js';
 import { UserProfiles, PasswordResets, UserModerationEvents } from '../modules/auth/auth.entities.js';
-import { SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders } from '../modules/billing/billing.entities.js';
+import { SubscriptionPlans, UserSubscriptions } from '../modules/billing/billing.entities.js';
 import { BlogPosts, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
+import { PromoCoupons } from '../modules/discounts/discounts.entities.js';
 import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/logs/logs.entities.js';
 import { MediaAssets } from '../modules/media/media.entities.js';
 import { MockBlueprints, MockSessions, MockScoreReports, MockIssueReports } from '../modules/mock-tests/mockTests.entities.js';
 import { UserNotifications, ContactMessages, SupportTickets } from '../modules/notifications/notifications.entities.js';
+import { PaymentTransactions } from '../modules/payments/payments.entities.js';
 import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults } from '../modules/practice/practice.entities.js';
-import { ReferralProfiles, ReferralEvents, PromoCoupons, InstituteSalesLeads } from '../modules/promo/promo.entities.js';
+import { ReferralProfiles, ReferralEvents, InstituteSalesLeads } from '../modules/promo/promo.entities.js';
 import { Questions, QuestionBankTags, QuestionRecycleBin } from '../modules/question-bank/questionBank.entities.js';
 import { DashboardRole, DashboardRoleAssignment } from '../modules/roles/roles.entities.js';
 import { UiControls, AdminAnnouncements } from '../modules/ui-control/uiControl.entities.js';
+import { ExamVoucherOrders } from '../modules/vouchers/vouchers.entities.js';
 
 export const entitiesByDatabase = {
   aiEval: [AiEvaluations, CommunityRecordings],

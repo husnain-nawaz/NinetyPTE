@@ -1,59 +1,10 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Pencil, Plus, Tags, Ticket } from 'lucide-react';
-import { fetchDiscountCodes, fetchExamVoucherOrders, saveDiscountCode, saveExamVoucherOrder } from '../services/superAdminApi';
-import CommerceRecordEditor from './CommerceRecordEditor';
-import { TablePagination, TableViewport } from './PaginatedTable';
-import useSuccessNotice from './useSuccessNotice';
+import { CheckCircle2, Pencil, Plus } from 'lucide-react';
+import { TablePagination, TableViewport } from '../PaginatedTable';
+import useSuccessNotice from '../useSuccessNotice';
 
-const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-
-function formatDate(value) {
-  const parsed = value ? new Date(value) : null;
-  return parsed && Number.isFinite(parsed.getTime()) ? date.format(parsed) : '—';
-}
-
-const views = {
-  vouchers: {
-    title: 'Vouchers',
-    description: 'PTE exam voucher orders',
-    Icon: Ticket,
-    itemName: 'voucher order',
-    addLabel: 'Add Voucher',
-    empty: 'No exam voucher orders yet.',
-    read: fetchExamVoucherOrders,
-    save: saveExamVoucherOrder,
-    columns: [
-      ['Order', (row) => `#${row.id}`],
-      ['Exam', (row) => row.exam_type],
-      ['Country', (row) => row.country_code],
-      ['User ID', (row) => row.user_id],
-      ['Savings', (row) => `PKR ${number.format(row.discount_pkr)}`],
-      ['Status', (row) => <span className="capitalize">{row.status}</span>],
-      ['Ordered', (row) => formatDate(row.created_at)],
-    ],
-  },
-  discounts: {
-    title: 'Discounts',
-    description: 'Promotional coupon codes',
-    Icon: Tags,
-    itemName: 'discount code',
-    addLabel: 'Create Discount',
-    empty: 'No discount codes yet.',
-    read: fetchDiscountCodes,
-    save: saveDiscountCode,
-    columns: [
-      ['Code', (row) => <code className="font-bold">{row.code}</code>],
-      ['Discount', (row) => `${number.format(row.discount_value)}${row.discount_type === 'percent' ? '%' : ' fixed'}`],
-      ['Uses', (row) => row.max_uses == null ? `${row.used_count} / unlimited` : `${row.used_count} / ${row.max_uses}`],
-      ['Expires', (row) => formatDate(row.expires_at)],
-      ['Status', (row) => Number(row.is_active) === 1 ? 'Enabled' : 'Paused'],
-    ],
-  },
-};
-
-export default function CommerceRecordsPanel({ view }) {
-  const { title, description, Icon, itemName, addLabel, empty, read, save, columns } = views[view];
+export default function CommerceRecordsPanel({ definition, Editor }) {
+  const { id, title, description, Icon, itemName, addLabel, empty, read, save, columns, editLabel, canEdit, savedMessage } = definition;
   const [data, setData] = useState(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -89,18 +40,18 @@ export default function CommerceRecordsPanel({ view }) {
     await save(fields, id);
     if (!id) setPage(1);
     setRefresh((current) => current + 1);
-    setNotice(`${view === 'vouchers' ? 'Voucher order' : 'Discount code'} saved.`);
+    setNotice(savedMessage);
   };
 
   return (
-    <section aria-labelledby={`${view}-heading`} className="min-w-0 space-y-4">
+    <section aria-labelledby={`${id}-heading`} className="min-w-0 space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-theme-accent-soft text-theme-primary dark:bg-zinc-800 dark:text-theme-dark-accent">
             <Icon aria-hidden="true" className="size-5" />
           </div>
           <div>
-            <h1 id={`${view}-heading`} className="text-xl font-black">{title}</h1>
+            <h1 id={`${id}-heading`} className="text-xl font-black">{title}</h1>
             <p className="text-sm text-slate-600 dark:text-zinc-400">{description}</p>
           </div>
         </div>
@@ -129,11 +80,11 @@ export default function CommerceRecordsPanel({ view }) {
                 <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-zinc-900">
                   {columns.map(([label, getValue]) => <td key={label} className="px-4 py-3">{getValue(row)}</td>)}
                   <td className="px-4 py-3 text-right">
-                    {(view === 'discounts' || ['pending', 'issued'].includes(row.status)) ? (
+                    {(!canEdit || canEdit(row)) ? (
                       <button
                         type="button"
                         aria-haspopup="dialog"
-                        aria-label={view === 'vouchers' ? `Edit voucher order ${row.id}` : `Edit discount code ${row.code}`}
+                        aria-label={editLabel(row)}
                         title="Edit"
                         onClick={() => openEditor(row)}
                         className="inline-grid size-8 cursor-pointer place-items-center rounded-lg border border-slate-200 text-theme-primary hover:bg-theme-accent-soft focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:text-theme-dark-accent dark:hover:bg-zinc-800"
@@ -174,7 +125,7 @@ export default function CommerceRecordsPanel({ view }) {
           }}
         />
       </div>
-      {editor && <CommerceRecordEditor view={view} record={editor.record} onSave={saveRecord} onClose={() => setEditor(null)} />}
+      {editor && <Editor record={editor.record} onSave={saveRecord} onClose={() => setEditor(null)} />}
     </section>
   );
 }

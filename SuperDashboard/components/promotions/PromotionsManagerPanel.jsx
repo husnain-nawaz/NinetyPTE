@@ -3,8 +3,8 @@ import { Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, Search, 
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
-import { fetchPromotionDiscounts } from '../../services/superAdminApi';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
+import { fetchPromotionDiscounts } from '../discounts/discountApi';
 import useSuccessNotice from '../useSuccessNotice';
 import AnnouncementBarEditor from './AnnouncementBarEditor';
 import PromoEditorView from './PromoEditorView';

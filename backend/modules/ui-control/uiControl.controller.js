@@ -1,10 +1,11 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { normalizeAnnouncementBarStyle } from '../../shared/announcementBarStyles.js';
 import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../shared/announcementMessage.js';
-import { discountStatus, readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { DEFAULT_THEME } from '../../shared/siteThemeDefaults.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
-import { readPromotionDiscounts } from '../promo/promo.model.js';
+import { discountStatus } from '../discounts/discountStatus.js';
+import { readPromotionDiscounts } from '../discounts/discounts.model.js';
 import {
   findUiControlByKey,
   listUiControls,

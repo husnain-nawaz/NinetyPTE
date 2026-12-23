@@ -1,74 +1,9 @@
-import { getAuthToken } from '../../frontend/src/utils/auth';
 import { questionDateBounds } from './questionDateBounds';
 import { GENERAL_MEDIA_LIMIT, QUESTION_MEDIA_LIMIT, QUESTION_VIDEO_LIMIT, questionUploadTarget } from '../../backend/modules/media/mediaUploadTargets.js';
-
-async function apiRequest(url, options = {}) {
-  const token = getAuthToken();
-  const headers = {
-    'Content-Type': 'application/json',
-    ...options.headers,
-  };
-  if (token && !headers.Authorization) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const res = await fetch(url, {
-    credentials: 'include',
-    cache: 'no-store',
-    ...options,
-    headers,
-  });
-
-  const payload = await res.json().catch(() => null);
-  if (!res.ok || payload?.success === false) {
-    throw Object.assign(new Error(payload?.message || `Request failed with status ${res.status}`), {
-      status: res.status, details: payload?.details,
-    });
-  }
-  return payload?.data;
-}
+import { apiRequest } from './adminApiRequest';
 
 export function fetchQuestionSummary({ signal } = {}) {
   return apiRequest('/api/questions/summary', { signal });
-}
-
-export function fetchExamVoucherOrders({ page, pageSize, signal }) {
-  const params = new URLSearchParams({ page, pageSize });
-  return apiRequest(`/api/billing/admin/voucher-orders?${params}`, { signal });
-}
-
-export function fetchDiscountCodes({ page, pageSize, signal }) {
-  const params = new URLSearchParams({ page, pageSize });
-  return apiRequest(`/api/promo/admin/coupons?${params}`, { signal });
-}
-
-export function fetchAdminPayments({ signal, ...filters }) {
-  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '' && value != null));
-  return apiRequest('/api/billing/admin/payments?' + params, { signal });
-}
-
-export function fetchAdminPayment(id, { signal } = {}) {
-  return apiRequest('/api/billing/admin/payments/' + encodeURIComponent(id), { signal });
-}
-
-export function fetchPromotionDiscounts({ signal } = {}) {
-  return apiRequest('/api/promo/promotion-discounts', { signal });
-}
-
-export function saveExamVoucherOrder(fields, id) {
-  const path = '/api/billing/admin/voucher-orders';
-  return apiRequest(id ? `${path}/${id}` : path, {
-    method: id ? 'PATCH' : 'POST',
-    body: JSON.stringify(fields),
-  });
-}
-
-export function saveDiscountCode(fields, id) {
-  const path = '/api/promo/admin/coupons';
-  return apiRequest(id ? `${path}/${id}` : path, {
-    method: id ? 'PATCH' : 'POST',
-    body: JSON.stringify(fields),
-  });
 }
 
 export function fetchTrackQuestions({

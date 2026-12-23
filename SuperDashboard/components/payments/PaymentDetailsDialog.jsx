@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Receipt, X } from 'lucide-react';
-import { fetchAdminPayment } from '../../services/superAdminApi';
 import { formatAmount, formatPaymentDate, formatProvider, paymentButton, paymentStatuses } from './paymentDisplay';
+import { fetchAdminPayment } from './paymentsApi';
 
 export default function PaymentDetailsDialog({ transaction, onClose }) {
   const [response, setResponse] = useState(null);
