@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -11,13 +11,13 @@ import {
   Users,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
-import { ChartSkeleton, LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
+import { LoadingNumber, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { TablePagination, TableViewport } from './PaginatedTable';
 import UserRolesDialog from './UserRolesDialog';
 import { formatDateTime, ModerationBadges, PlanBadge, UserAvatar, UserRoleBadge } from './UserIdentity';
 import UserAccountProfile from './UserAccountProfile';
+import UserActivityChart from './UserActivityChart';
 
-const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
 const DIRECTORY_VIEW_STATE = 'ninetypteUsersDirectory';
 
 const DEFAULT_FILTERS = {
@@ -37,21 +37,6 @@ const ACCOUNT_LISTS = [
   ['flagged', 'Flagged users'],
   ['deleted', 'Deleted users'],
 ];
-
-function UserActivitySkeleton({ cardClass }) {
-  return (
-    <LoadingSkeleton label="Loading user activity" className={`${cardClass} space-y-3 p-4 shadow-xs sm:p-5 [&_.loading-shimmer]:[animation:none]`}>
-      <div className="space-y-1">
-        <Shimmer className="h-6 w-28" />
-        <Shimmer className="h-4 w-3/4 max-w-lg" />
-      </div>
-      <ChartSkeleton className="h-48 sm:h-56" />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => <Shimmer key={index} className="h-12" />)}
-      </div>
-    </LoadingSkeleton>
-  );
-}
 
 function examTrack(learning) {
   if (!learning) return 'Unavailable';
@@ -225,41 +210,38 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBi
         </button>
       </div>
 
-      {/* Live Summary KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { label: 'Current Accounts', value: summary.totalUsers, Icon: Users, accent: 'text-cyan-500 bg-cyan-500/10' },
-          { label: 'Ever Signed In', value: summary.loggedInUsers, Icon: UserCheck, accent: 'text-emerald-500 bg-emerald-500/10' },
-          { label: 'Signed In Last 24h', value: summary.activeLast24h, Icon: Clock, accent: 'text-amber-500 bg-amber-500/10' },
-          { label: 'Students', value: summary.students, Icon: ShieldCheck, accent: 'text-violet-500 bg-violet-500/10' },
-        ].map(({ label, value, Icon, accent }) => (
-          <div key={label} className={`${cardClass} p-4 flex items-center justify-between gap-3 shadow-xs`}>
-            <div>
-              <p className={`text-[11px] font-bold uppercase tracking-wide ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                {label}
-              </p>
-              <p className={`mt-1 min-h-8 text-2xl font-black tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                {value?.toLocaleString() ?? '—'}
-              </p>
-            </div>
-            <span className={`size-10 rounded-xl flex items-center justify-center shrink-0 ${accent}`}>
-              <Icon className="size-5" />
-            </span>
-          </div>
-        ))}
-      </div>
-
-      {initialLoading ? <UserActivitySkeleton cardClass={cardClass} /> : data?.summary && (
-        <Suspense fallback={<UserActivitySkeleton cardClass={cardClass} />}>
+      <div className="@container">
+        <div className="grid gap-3 @min-[640px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <dl aria-label="Account summary" className="grid grid-cols-2 grid-rows-2 gap-3">
+            {[
+              { label: 'Current accounts', value: summary.totalUsers, Icon: Users, accent: 'text-theme-primary bg-theme-accent-soft dark:bg-theme-dark-accent/15 dark:text-theme-dark-accent' },
+              { label: 'Ever signed in', value: summary.loggedInUsers, Icon: UserCheck, accent: 'text-emerald-700 bg-emerald-500/10 dark:text-emerald-300' },
+              { label: 'Signed in last 24h', value: summary.activeLast24h, Icon: Clock, accent: 'text-amber-700 bg-amber-500/10 dark:text-amber-300' },
+              { label: 'Students', value: summary.students, Icon: ShieldCheck, accent: 'text-violet-700 bg-violet-500/10 dark:text-violet-300' },
+            ].map(({ label, value, Icon, accent }) => (
+              <div key={label} className={`${cardClass} flex min-h-20 min-w-0 flex-col justify-between gap-1 px-3 py-2.5 shadow-xs sm:px-4`}>
+                <dt className="text-xs leading-tight font-semibold text-slate-600 dark:text-zinc-400">{label}</dt>
+                <dd className="flex min-w-0 items-center justify-between gap-1.5">
+                  <span className="min-w-0 text-xl leading-none font-black tabular-nums [overflow-wrap:anywhere] sm:text-2xl">
+                    <LoadingNumber loading={initialLoading} value={value?.toLocaleString()} className="h-6 w-10" />
+                  </span>
+                  <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${accent}`}>
+                    <Icon aria-hidden="true" className="size-4" />
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
           <UserActivityChart
-            darkMode={darkMode}
-            summary={data.summary}
-            activity={filters.activity}
+            cardClass={cardClass}
+            summary={data?.summary}
+            activity={currentList ? filters.activity : null}
             onSelectActivity={selectActivity}
-            stale={Boolean(error)}
+            loading={initialLoading}
+            stale={Boolean(error && data?.summary)}
           />
-        </Suspense>
-      )}
+        </div>
+      </div>
 
       {/* Search & Filters */}
       <div className={`${cardClass} p-4 space-y-3 shadow-xs`}>
