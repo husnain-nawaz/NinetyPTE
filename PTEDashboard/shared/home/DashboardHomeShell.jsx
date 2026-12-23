@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Play, X } from 'lucide-react';
 import PTEDashboardHeader from '../PTEDashboardHeader';
@@ -19,6 +19,7 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
   const [showReferModal, setShowReferModal] = useState(false);
   const [homeTimeframe, setHomeTimeframe] = useState('All');
   const [realtime, setRealtime] = useState(null);
+  const refreshRealtime = useRef(null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -32,6 +33,7 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
         })
         .catch(() => {}).finally(() => { pending = false; });
     };
+    refreshRealtime.current = loadRealtime;
     loadRealtime();
     const onVisible = () => {
       if (!document.visibilityState || document.visibilityState === 'visible') {
@@ -41,6 +43,7 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
     window.addEventListener('focus', onVisible);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      refreshRealtime.current = null;
       request.abort();
       window.removeEventListener('focus', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
@@ -64,7 +67,7 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
               realtime={realtime}
               timeframe={homeTimeframe}
               onTimeframeChange={setHomeTimeframe}
-              onRefreshRealtime={loadRealtime}
+              onRefreshRealtime={() => refreshRealtime.current?.()}
               onSelectVideo={setActiveVideo}
             />
           </div>
