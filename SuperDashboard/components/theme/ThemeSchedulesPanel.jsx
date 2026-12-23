@@ -6,7 +6,8 @@ import { DEFAULT_THEME, EVENT_THEME_PRESETS, PREBUILT_THEME_TEMPLATES, useTheme 
 import { notify } from '../../../frontend/src/notifications';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
-import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
+import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
+import RecycleBinConfirmation from '../recycle-bin/RecycleBinConfirmation';
 import { eventSchedulesRecycleBin } from '../recycle-bin/uiRecycleBinApi';
 import useRecycleBin from '../recycle-bin/useRecycleBin';
 import ThemeScheduleEditor, { scheduleTimeZone } from './ThemeScheduleEditor';
@@ -30,9 +31,9 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
   const busy = themeLoading || themeSaving;
   const [query, setQuery] = useState('');
   const [showDeleted, setShowDeleted] = useState(false);
-  const bin = useRecycleBin(showDeleted, eventSchedulesRecycleBin, async (schedule) => {
-    onStatus(`Restored “${schedule.name}”.`);
-    await refreshWebsiteTheme({ force: true });
+  const bin = useRecycleBin(showDeleted, eventSchedulesRecycleBin, async (schedule, action) => {
+    onStatus(action === 'restore' ? `Restored “${schedule.name}”.` : `Permanently deleted “${schedule.name}”.`);
+    if (action === 'restore') await refreshWebsiteTheme({ force: true });
   });
   const displayedSchedules = showDeleted ? bin.items : eventSchedules;
   const schedulesLoading = showDeleted ? bin.loading : themeLoading && eventSchedules.length === 0;
@@ -162,7 +163,10 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
                   <td className={cellClass}><span className={`rounded-full px-2.5 py-1 font-bold ${statusStyles[row.status]}`}>{row.status}</span></td>
                   <td className={cellClass}>
                     <div className="flex justify-end gap-1">
-                      {showDeleted ? <button type="button" className={actionClass} aria-haspopup="dialog" aria-label={`Restore ${row.name}`} title="Restore schedule" onClick={() => bin.requestRestore(row)}><RotateCcw aria-hidden="true" className="size-4" /></button> : <>
+                      {showDeleted ? <>
+                        <button type="button" className={actionClass} aria-haspopup="dialog" aria-label={`Restore ${row.name}`} title="Restore schedule" onClick={() => bin.requestRestore(row)}><RotateCcw aria-hidden="true" className="size-4" /></button>
+                        <PermanentDeleteButton label={row.name} onClick={() => bin.requestPurge(row)} />
+                      </> : <>
                       <button type="button" className={actionClass} disabled={busy} aria-haspopup="dialog" aria-label={`Edit ${row.name}`} title="Edit schedule" onClick={() => onEditorChange({ schedule })}><Pencil aria-hidden="true" className="size-4" /></button>
                       <button type="button" className={actionClass} disabled={busy} aria-haspopup="dialog" aria-label={`${row.enabled ? 'Pause' : 'Enable'} ${row.name}`} title={row.enabled ? 'Pause schedule' : 'Enable schedule'} onClick={() => requestSaveSchedule({ ...schedule, enabled: !schedule.enabled }, schedule, { toggle: true })}>
                         {row.enabled ? <Pause aria-hidden="true" className="size-4" /> : <Play aria-hidden="true" className="size-4" />}
@@ -187,9 +191,7 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
       )}
 
       {editor && <ThemeScheduleEditor schedule={editor.schedule} preset={editor.preset} themes={themes} onSubmit={submitSchedule} onClose={() => onEditorChange(null)} />}
-      {bin.target && <RecycleRecordConfirmation restoring label={bin.target.name}
-        message="This schedule will return paused. Restore its custom theme first if it was also deleted."
-        onClose={bin.cancelRestore} onConfirm={bin.confirmRestore} />}
+      <RecycleBinConfirmation bin={bin} restoreMessage="This schedule will return paused. Restore its custom theme first if it was also deleted." />
     </section>
   );
 }

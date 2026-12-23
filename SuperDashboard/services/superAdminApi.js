@@ -128,6 +128,10 @@ export function restoreDashboardRole(id) {
   return apiRequest(`/api/roles/${id}/restore`, { method: 'POST' });
 }
 
+export function purgeDashboardRole(id) {
+  return apiRequest(`/api/roles/recycle-bin/${id}`, { method: 'DELETE' });
+}
+
 export function fetchDashboardRoleUsers(roleId, { search, page, signal }) {
   const query = new URLSearchParams({ search, page });
   return apiRequest(`/api/roles/${roleId}/users?${query}`, { signal });

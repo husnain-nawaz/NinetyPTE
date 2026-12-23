@@ -8,6 +8,7 @@ import { normalizePuckContent } from '../../shared/puckContent.js';
 import { normalizeSeoRedirects } from '../../shared/seoRedirects.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { getSeoRedirectSettings, saveSeoRedirectSettings } from './seoRedirects.model.js';
 import {
   createManagedPuckPage,
@@ -23,6 +24,7 @@ import {
   listStudyTools,
   listTrashedPuckPages,
   publishPuckPage,
+  purgePuckPage,
   restorePuckPage,
   savePageSeoSettings,
   updateLandingPage,
@@ -212,6 +214,18 @@ cmsRouter.post('/puck-pages/recycle-bin/:id/restore', requirePageEditor, asyncHa
   const id = readCommerceRecordId(req.params.id);
   if (!id) return sendError(res, 'Invalid page ID.');
   return sendSuccess(res, { path: await restorePuckPage(id) }, 'Page restored.');
+}));
+
+cmsRouter.delete('/puck-pages/recycle-bin/:id', requirePageEditor, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = readCommerceRecordId(req.params.id);
+  if (!id) return sendError(res, 'Invalid page ID.');
+  if (!await purgePuckPage(id)) return sendError(res, 'Page not found in the Recycle Bin.', 404);
+  writeAdminAuditLog({
+    adminUserId: req.user.id, action: 'purge_puck_page', targetType: 'puck_page_recycle_bin',
+    targetKey: String(id), ipAddress: req.ip,
+  }).catch(() => {});
+  return sendSuccess(res, { id }, 'Page copy permanently deleted.');
 }));
 
 cmsRouter.get(

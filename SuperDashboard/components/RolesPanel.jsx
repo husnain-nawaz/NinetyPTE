@@ -3,11 +3,12 @@ import { Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { DASHBOARD_PERMISSIONS } from '../../backend/shared/dashboardPermissions.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import RoleRemovalDialog from './RoleRemovalDialog';
+import PermanentDeleteButton from './recycle-bin/PermanentDeleteButton';
+import RecycleBinConfirmation from './recycle-bin/RecycleBinConfirmation';
 import RecycleBinToggle from './recycle-bin/RecycleBinToggle';
-import RecycleRecordConfirmation from './recycle-bin/RecycleRecordConfirmation';
 import useRecycleBin from './recycle-bin/useRecycleBin';
 import {
-  deleteDashboardRole, fetchDashboardRoles, fetchDashboardRoleUsers, fetchTrashedDashboardRoles, restoreDashboardRole, saveDashboardRole, setDashboardRoleAssignment,
+  deleteDashboardRole, fetchDashboardRoles, fetchDashboardRoleUsers, fetchTrashedDashboardRoles, purgeDashboardRole, restoreDashboardRole, saveDashboardRole, setDashboardRoleAssignment,
 } from '../services/superAdminApi';
 
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5';
@@ -17,7 +18,7 @@ const PRIMARY = 'inline-flex min-h-9 cursor-pointer items-center justify-center 
 const MUTED = 'text-sm text-slate-600 dark:text-zinc-400';
 const ERROR = 'text-sm text-rose-700 dark:text-rose-400';
 const NEW_ROLE = { id: null, name: '', permissions: [] };
-const roleRecycleBin = { read: fetchTrashedDashboardRoles, restore: restoreDashboardRole };
+const roleRecycleBin = { read: fetchTrashedDashboardRoles, restore: restoreDashboardRole, purge: purgeDashboardRole };
 
 function RoleAssignments({ role }) {
   const [query, setQuery] = useState('');
@@ -133,9 +134,9 @@ export default function RolesPanel({ darkMode }) {
   const [showDeleted, setShowDeleted] = useState(false);
   const [archivedRoleId, setArchivedRoleId] = useState(null);
   const [notice, setNotice] = useState(null);
-  const bin = useRecycleBin(showDeleted, roleRecycleBin, (role) => {
-    setNotice({ text: `Restored “${role.name}”.` });
-    setRevision((value) => value + 1);
+  const bin = useRecycleBin(showDeleted, roleRecycleBin, (role, action) => {
+    setNotice({ text: action === 'restore' ? `Restored “${role.name}”.` : `Permanently deleted “${role.name}”.` });
+    if (action === 'restore') setRevision((value) => value + 1);
   });
   const displayedRoles = showDeleted ? bin.items : roles;
   const displayedError = showDeleted ? bin.error : loadError;
@@ -230,9 +231,12 @@ export default function RolesPanel({ darkMode }) {
                     <span className="min-w-0 break-words">{role.name}</span>
                     <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 text-[11px] text-slate-600 dark:text-zinc-400">{showDeleted ? <><Eye className="size-3" /> View</> : <><Pencil className="size-3" /> Edit</>}</span>
                   </button>
-                  {showDeleted ? <button type="button" className={BUTTON} aria-haspopup="dialog" aria-label={`Restore role ${role.name}`} onClick={() => bin.requestRestore(role)}>
-                    <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
-                  </button> : <button type="button" disabled={saving} aria-label={`Delete role ${role.name}`} onClick={() => setDeleteTarget(role)} className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-45 dark:text-rose-400 dark:hover:bg-rose-950/50">
+                  {showDeleted ? <>
+                    <button type="button" className={BUTTON} aria-haspopup="dialog" aria-label={`Restore role ${role.name}`} onClick={() => bin.requestRestore(role)}>
+                      <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
+                    </button>
+                    <PermanentDeleteButton label={`role ${role.name}`} onClick={() => bin.requestPurge(role)} />
+                  </> : <button type="button" disabled={saving} aria-label={`Delete role ${role.name}`} onClick={() => setDeleteTarget(role)} className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-45 dark:text-rose-400 dark:hover:bg-rose-950/50">
                     <Trash2 aria-hidden="true" className="size-3.5" /> Delete
                   </button>}
                 </li>
@@ -265,9 +269,7 @@ export default function RolesPanel({ darkMode }) {
         </div>
       )}
       <ConfirmDeleteModal open={Boolean(deleteTarget)} title="Move role to Recycle Bin?" message="The role and its permission settings will be recoverable. Its user assignments will be removed and can be added again after restore." itemLabel={deleteTarget?.name} confirmLabel="Move to Recycle Bin" darkMode={darkMode} busy={saving} onCancel={() => setDeleteTarget(null)} onConfirm={removeRole} />
-      {bin.target && <RecycleRecordConfirmation restoring label={bin.target.name}
-        message="The role and its permission settings will return. Assign it to users when you are ready."
-        onClose={bin.cancelRestore} onConfirm={bin.confirmRestore} />}
+      <RecycleBinConfirmation bin={bin} restoreMessage="The role and its permission settings will return. Assign it to users when you are ready." />
     </section>
   );
 }

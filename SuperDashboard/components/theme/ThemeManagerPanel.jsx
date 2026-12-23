@@ -32,7 +32,7 @@ import useSuccessNotice from '../useSuccessNotice';
 import EventThemeGallery from './EventThemeGallery';
 import ThemeSchedulesPanel from './ThemeSchedulesPanel';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
-import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
+import RecycleBinConfirmation from '../recycle-bin/RecycleBinConfirmation';
 import { customThemesRecycleBin } from '../recycle-bin/uiRecycleBinApi';
 import useRecycleBin from '../recycle-bin/useRecycleBin';
 import ThemeTemplateCard from './ThemeTemplateCard';
@@ -135,9 +135,9 @@ export default function ThemeManagerPanel({ darkMode }) {
   const [showDeleted, setShowDeleted] = useState(false);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
-  const bin = useRecycleBin(showDeleted && activeSection === 'custom', customThemesRecycleBin, async (theme) => {
-    setStatusMessage(`Restored “${theme.name}”.`);
-    await refreshWebsiteTheme({ force: true });
+  const bin = useRecycleBin(showDeleted && activeSection === 'custom', customThemesRecycleBin, async (theme, action) => {
+    setStatusMessage(action === 'restore' ? `Restored “${theme.name}”.` : `Permanently deleted “${theme.name}”.`);
+    if (action === 'restore') await refreshWebsiteTheme({ force: true });
   });
   const displayedCustomThemes = showDeleted ? bin.items : siteThemeConfig.customThemes;
 
@@ -657,6 +657,7 @@ export default function ThemeManagerPanel({ darkMode }) {
                 onCustomize={handleLoadIntoBuilder}
                 onDelete={handleDeleteCustomTheme}
                 onRestore={showDeleted ? bin.requestRestore : undefined}
+                onPurge={showDeleted ? bin.requestPurge : undefined}
               />
             ))}
           </div>
@@ -668,9 +669,8 @@ export default function ThemeManagerPanel({ darkMode }) {
         )}
       </div>
 
-      {bin.target && <RecycleRecordConfirmation restoring label={bin.target.name}
-        message="This theme will return to the library. Apply it when it is ready."
-        onClose={bin.cancelRestore} onConfirm={bin.confirmRestore} />}
+      <RecycleBinConfirmation bin={bin} restoreMessage="This theme will return to the library. Apply it when it is ready."
+        purgeMessage="This permanently deletes the theme. Any deleted schedules using it will lose the theme required for restore." />
 
       {builderOpen && (
         <dialog

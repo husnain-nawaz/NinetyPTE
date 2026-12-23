@@ -35,6 +35,10 @@ export function restorePuckPage(id) {
   return requestCmsJson(`/api/cms/puck-pages/recycle-bin/${id}/restore`, { method: 'POST', credentials: 'include', headers: authHeaders() });
 }
 
+export function purgePuckPage(id) {
+  return requestCmsJson(`/api/cms/puck-pages/recycle-bin/${id}`, { method: 'DELETE', credentials: 'include', headers: authHeaders() });
+}
+
 export function fetchPublishedPuckPages(signal, includeDrafts = false, includeKeyphrases = false) {
   const query = new URLSearchParams();
   if (includeDrafts) query.set('drafts', '1');

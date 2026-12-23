@@ -82,6 +82,12 @@ export async function restoreDashboardRole(id) {
   return Boolean(result.affected);
 }
 
+export async function purgeDashboardRole(id) {
+  const source = await getRoleSource();
+  const result = await source.getRepository(DashboardRole).delete({ id, trashed_at: Not(IsNull()) });
+  return Boolean(result.affected);
+}
+
 export async function listDashboardRoleUsers(roleId, { search, page }) {
   const source = await getRoleSource();
   if (!await source.getRepository(DashboardRole).existsBy({ id: roleId, trashed_at: IsNull() })) return null;

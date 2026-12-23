@@ -4,7 +4,7 @@ import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { createDefaultSiteThemeConfig, resolveLegacySiteThemeDefault, upgradeRoyalSapphirePalette } from '../../shared/siteThemeDefaults.js';
 import { validateThemeSchedules } from '../../shared/themeSchedules.js';
-import { archiveRemovedItems, readUiRecycleBin, restoreUiItem, themeIds } from './uiControlRecycleBin.js';
+import { archiveRemovedItems, readUiRecycleBin, removeUiRecycleItem, restoreUiItem, themeIds } from './uiControlRecycleBin.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
   promotions: [],
@@ -245,4 +245,11 @@ export async function listUiRecycleItems(controlKey, collection) {
 
 export function restoreUiRecycleItem(controlKey, collection, id) {
   return updateRecyclableControl(controlKey, (current, bin) => ({ next: restoreUiItem(current, bin, collection, id) }));
+}
+
+export function purgeUiRecycleItem(controlKey, collection, id) {
+  return updateRecyclableControl(controlKey, (current, bin) => {
+    removeUiRecycleItem(bin, collection, id);
+    return { next: current };
+  });
 }

@@ -5,7 +5,7 @@ import {
   getUiControlByKey,
   getUiRecycleBin,
   getVisitorGeoInfo,
-  restoreUiRecycleBinItem,
+  changeUiRecycleBinItem,
   saveUiControlByKey,
 } from './uiControl.controller.js';
 
@@ -23,6 +23,7 @@ function requireControlEditor(req, res, next) {
 
 uiControlRouter.put('/:controlKey', requireControlEditor, saveUiControlByKey);
 uiControlRouter.get('/:controlKey/recycle-bin/:collection', requireControlEditor, getUiRecycleBin);
-uiControlRouter.post('/:controlKey/recycle-bin/:collection/:id/restore', requireControlEditor, restoreUiRecycleBinItem);
+uiControlRouter.post('/:controlKey/recycle-bin/:collection/:id/restore', requireControlEditor, changeUiRecycleBinItem);
+uiControlRouter.delete('/:controlKey/recycle-bin/:collection/:id', requireControlEditor, changeUiRecycleBinItem);
 
 export default uiControlRouter;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export default function useRecycleBin(open, { read, restore }, onRestored) {
+export default function useRecycleBin(open, { read, restore, purge }, onChanged) {
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
   const [target, setTarget] = useState(null);
@@ -23,12 +23,16 @@ export default function useRecycleBin(open, { read, restore }, onRestored) {
     error: current?.error,
     reload: () => setRevision((value) => value + 1),
     target,
-    requestRestore: setTarget,
-    cancelRestore: () => setTarget(null),
-    confirmRestore: async () => {
-      const restored = await restore(target.id);
-      setResult((previous) => ({ ...previous, items: previous.items.filter(({ id }) => id !== target.id) }));
-      await onRestored?.(target, restored);
+    requestRestore: (item) => setTarget({ item, action: 'restore' }),
+    requestPurge: (item) => setTarget({ item, action: 'purge' }),
+    closeConfirmation: () => setTarget(null),
+    confirmAction: async () => {
+      const { item, action } = target;
+      await (action === 'restore' ? restore : purge)(item.id);
+      setResult((previous) => previous?.items
+        ? { ...previous, items: previous.items.filter(({ id }) => id !== item.id) }
+        : previous);
+      await onChanged?.(item, action);
     },
   };
 }

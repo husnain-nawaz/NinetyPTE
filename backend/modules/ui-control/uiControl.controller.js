@@ -10,6 +10,7 @@ import {
   findUiControlByKey,
   listUiControls,
   listUiRecycleItems,
+  purgeUiRecycleItem,
   restoreUiRecycleItem,
   saveRecyclableUiControl,
   upsertUiControl,
@@ -303,14 +304,15 @@ export const getUiRecycleBin = asyncHandler(async (req, res) => {
   return sendSuccess(res, await listUiRecycleItems(controlKey, collection));
 });
 
-export const restoreUiRecycleBinItem = asyncHandler(async (req, res) => {
+export const changeUiRecycleBinItem = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const { controlKey, collection, id } = req.params;
   if (!isRecyclableCollection(controlKey, collection)) return sendError(res, 'Recycle Bin not found.', 404);
-  await restoreUiRecycleItem(controlKey, collection, id);
+  const purging = req.method === 'DELETE';
+  await (purging ? purgeUiRecycleItem : restoreUiRecycleItem)(controlKey, collection, id);
   writeAdminAuditLog({
-    adminUserId: req.user.id, action: 'restore_ui_control_item', targetType: 'ui_controls',
+    adminUserId: req.user.id, action: purging ? 'purge_ui_control_item' : 'restore_ui_control_item', targetType: 'ui_controls',
     targetKey: controlKey, details: { collection, id }, ipAddress: req.ip,
   }).catch(() => {});
-  return sendSuccess(res, { id }, 'Item restored.');
+  return sendSuccess(res, { id }, purging ? 'Item permanently deleted.' : 'Item restored.');
 });

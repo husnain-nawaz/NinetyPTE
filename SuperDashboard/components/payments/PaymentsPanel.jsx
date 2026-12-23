@@ -3,6 +3,7 @@ import { CalendarDays, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react
 import AdminDateRangePicker from '../AdminDateRangePicker';
 import { formatCalendarRange } from '../adminCalendarDates';
 import { TablePagination, TableViewport } from '../PaginatedTable';
+import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import { recycleAction } from '../recycle-bin/recycleBinStyles';
@@ -17,8 +18,13 @@ import {
 const initialFilters = { search: '', status: '', provider: '', currency: '', dateFrom: '', dateThrough: '' };
 const columns = ['Transaction', 'Customer', 'Amount', 'Source', 'Status', 'Recorded at (UTC)', 'Actions'];
 const fieldLabel = 'block space-y-1.5 text-xs font-semibold text-slate-700 dark:text-zinc-300';
+const actionMessages = {
+  restore: { confirmation: 'This transaction will return to the main list with its recorded status.', notice: 'Transaction restored.' },
+  trash: { confirmation: 'This hides the transaction from the main list. Its status and contribution to reports will be kept.', notice: 'Transaction moved to the Recycle Bin.' },
+  purge: { confirmation: 'This permanently deletes the transaction and removes it from payment reports.', notice: 'Transaction permanently deleted.' },
+};
 
-function TransactionRow({ payment, trashed, onOpen, onRecycle }) {
+function TransactionRow({ payment, trashed, onOpen, onRecycle, onPurge }) {
   const status = paymentStatuses[payment.status];
   const RecycleIcon = trashed ? RotateCcw : Trash2;
   const fallbackCustomer = 'User #' + payment.userId;
@@ -55,11 +61,14 @@ function TransactionRow({ payment, trashed, onOpen, onRecycle }) {
       </td>
       <td className="px-3 py-3 text-xs whitespace-nowrap text-slate-600 dark:text-zinc-400">{formatPaymentDate(payment.createdAt)}</td>
       <td className="px-3 py-3 text-right">
-        <button type="button" className={`${recycleAction} ${trashed ? 'text-cyan-800 dark:text-cyan-300' : 'text-rose-700 dark:text-rose-300'}`}
-          aria-label={`${trashed ? 'Restore' : 'Delete'} payment #${payment.id}`} aria-haspopup="dialog"
-          title={trashed ? `Restore · Deleted ${formatPaymentDate(payment.trashedAt)}` : 'Move to Recycle Bin'} onClick={onRecycle}>
-          <RecycleIcon aria-hidden="true" className="size-4" />
-        </button>
+        <div className="flex justify-end gap-1">
+          <button type="button" className={`${recycleAction} ${trashed ? 'text-cyan-800 dark:text-cyan-300' : 'text-rose-700 dark:text-rose-300'}`}
+            aria-label={`${trashed ? 'Restore' : 'Delete'} payment #${payment.id}`} aria-haspopup="dialog"
+            title={trashed ? `Restore · Deleted ${formatPaymentDate(payment.trashedAt)}` : 'Move to Recycle Bin'} onClick={onRecycle}>
+            <RecycleIcon aria-hidden="true" className="size-4" />
+          </button>
+          {trashed && <PermanentDeleteButton label={`payment #${payment.id}`} onClick={onPurge} />}
+        </div>
       </td>
     </tr>
   );
@@ -212,7 +221,8 @@ export default function PaymentsPanel({ darkMode }) {
               <tr>{columns.map((label) => <th key={label} scope="col" className="px-3 py-3">{label}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-              {report?.items.map((payment) => <TransactionRow key={payment.id} payment={payment} trashed={trashed} onOpen={() => setSelected(payment)} onRecycle={() => setTarget(payment)} />)}
+              {report?.items.map((payment) => <TransactionRow key={payment.id} payment={payment} trashed={trashed} onOpen={() => setSelected(payment)}
+                onRecycle={() => setTarget({ payment, action: trashed ? 'restore' : 'trash' })} onPurge={() => setTarget({ payment, action: 'purge' })} />)}
               {!report?.items.length && (
                 <tr>
                   <td colSpan={columns.length} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
@@ -237,12 +247,12 @@ export default function PaymentsPanel({ darkMode }) {
         />
       </section>
       {selected && <PaymentDetailsDialog key={selected.id} transaction={selected} onClose={() => setSelected(null)} />}
-      {target && <RecycleRecordConfirmation restoring={trashed} label={`Payment #${target.id}`}
-        message={trashed ? 'This transaction will return to the main list with its recorded status.' : 'This hides the transaction from the main list. Its status and contribution to reports will be kept.'}
+      {target && <RecycleRecordConfirmation action={target.action} label={`Payment #${target.payment.id}`}
+        message={actionMessages[target.action].confirmation}
         onClose={() => setTarget(null)} onConfirm={async () => {
-          await changePaymentTrash(target.id, trashed);
+          await changePaymentTrash(target.payment.id, target.action);
           reload();
-          setNotice(trashed ? 'Transaction restored.' : 'Transaction moved to the Recycle Bin.');
+          setNotice(actionMessages[target.action].notice);
         }} />}
     </section>
   );

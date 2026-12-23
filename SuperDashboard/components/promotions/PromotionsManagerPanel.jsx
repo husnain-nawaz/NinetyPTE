@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
+import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
+import RecycleBinConfirmation from '../recycle-bin/RecycleBinConfirmation';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
-import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
 import { promotionsRecycleBin } from '../recycle-bin/uiRecycleBinApi';
 import useRecycleBin from '../recycle-bin/useRecycleBin';
 import { notify } from '../../../frontend/src/notifications';
@@ -31,7 +32,7 @@ function countryLabel(promo) {
   return promo.placement === 'top-bar' ? 'No countries selected' : 'All countries';
 }
 
-function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onToggleEnabled, onDelete, onRestore }) {
+function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onToggleEnabled, onDelete, onRestore, onPurge }) {
   const [expanded, setExpanded] = useState(false);
   const triggerRef = useRef(null);
   const actionsId = useId();
@@ -49,6 +50,7 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
         <Pencil aria-hidden="true" className="size-3.5" />
         Edit
       </button>}
+      {onPurge && <PermanentDeleteButton label={promo.name} onClick={onPurge} />}
       <button
         type="button"
         aria-label={(previewOpen ? 'Hide preview of ' : 'Preview ') + promo.name}
@@ -109,9 +111,9 @@ export default function PromotionsManagerPanel({ darkMode }) {
   const [pendingStatusChange, setPendingStatusChange] = useState(null);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
-  const bin = useRecycleBin(showDeleted, promotionsRecycleBin, async (promo) => {
-    setStatusMessage(`Restored “${promo.name}”.`);
-    await refreshWebsitePromotions({ force: true });
+  const bin = useRecycleBin(showDeleted, promotionsRecycleBin, async (promo, action) => {
+    setStatusMessage(action === 'restore' ? `Restored “${promo.name}”.` : `Permanently deleted “${promo.name}”.`);
+    if (action === 'restore') await refreshWebsitePromotions({ force: true });
   });
   const displayed = showDeleted ? bin.items : promotions;
   const listLoading = showDeleted ? bin.loading : promotionsLoading;
@@ -385,6 +387,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
                       })}
                       onDelete={() => setPendingDeletePromo(promo)}
                       onRestore={showDeleted ? () => bin.requestRestore(promo) : undefined}
+                      onPurge={showDeleted ? () => bin.requestPurge(promo) : undefined}
                     />
                   </div>
                   {previewOpen && (
@@ -435,9 +438,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
           if (deleted) setPendingDeletePromo(null);
         }}
       />
-      {bin.target && <RecycleRecordConfirmation restoring label={bin.target.name}
-        message="This item will return paused. Review its schedule and discount before resuming it."
-        onClose={bin.cancelRestore} onConfirm={bin.confirmRestore} />}
+      <RecycleBinConfirmation bin={bin} restoreMessage="This item will return paused. Review its schedule and discount before resuming it." />
     </section>
   );
 }

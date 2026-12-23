@@ -5,6 +5,7 @@ function uiRecycleCollection(controlKey, collection) {
   return {
     read: ({ signal }) => apiRequest(url, { signal }),
     restore: (id) => apiRequest(`${url}/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+    purge: (id) => apiRequest(`${url}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   };
 }
 

@@ -4,7 +4,7 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
-  deleteDashboardRole, listDashboardRoles, listDashboardRoleUsers, listTrashedDashboardRoles, listUserDashboardRoles, restoreDashboardRole,
+  deleteDashboardRole, listDashboardRoles, listDashboardRoleUsers, listTrashedDashboardRoles, listUserDashboardRoles, purgeDashboardRole, restoreDashboardRole,
   saveDashboardRole, setDashboardRoleAssignment, updateUserDashboardRoles,
 } from './roles.model.js';
 
@@ -52,6 +52,13 @@ function saveRole(isNew) {
 
 rolesRouter.get('/', asyncHandler(async (_req, res) => sendSuccess(res, await listDashboardRoles())));
 rolesRouter.get('/recycle-bin', asyncHandler(async (_req, res) => sendSuccess(res, await listTrashedDashboardRoles())));
+rolesRouter.delete('/recycle-bin/:roleId', asyncHandler(async (req, res) => {
+  const roleId = parseId(req.params.roleId);
+  if (!roleId) return sendError(res, 'Invalid role ID.');
+  if (!await purgeDashboardRole(roleId)) return sendError(res, 'Role not found in the Recycle Bin.', 404);
+  auditRoleChange(req, roleId, 'purge_dashboard_role', {});
+  return sendSuccess(res, { id: roleId }, 'Role permanently deleted.');
+}));
 rolesRouter.post('/:roleId/restore', asyncHandler(async (req, res) => {
   const roleId = parseId(req.params.roleId);
   if (!roleId) return sendError(res, 'Invalid role ID.');

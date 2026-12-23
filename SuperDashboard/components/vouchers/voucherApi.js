@@ -1,4 +1,5 @@
 import { apiRequest } from '../../services/adminApiRequest';
+import { changeCommerceTrash } from '../commerce/commerceRecycleApi';
 
 const voucherPath = '/api/billing/admin/voucher-orders';
 
@@ -14,6 +15,6 @@ export function saveExamVoucherOrder(fields, id) {
   });
 }
 
-export function changeVoucherTrash(id, restoring) {
-  return apiRequest(`${voucherPath}/${id}${restoring ? '/restore' : ''}`, { method: restoring ? 'POST' : 'DELETE' });
+export function changeVoucherTrash(id, action) {
+  return changeCommerceTrash(voucherPath, id, action);
 }

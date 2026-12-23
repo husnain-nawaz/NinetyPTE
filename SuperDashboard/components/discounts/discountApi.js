@@ -1,4 +1,5 @@
 import { apiRequest } from '../../services/adminApiRequest';
+import { changeCommerceTrash } from '../commerce/commerceRecycleApi';
 
 const discountPath = '/api/promo/admin/coupons';
 
@@ -14,8 +15,8 @@ export function saveDiscountCode(fields, id) {
   });
 }
 
-export function changeDiscountTrash(id, restoring) {
-  return apiRequest(`${discountPath}/${id}${restoring ? '/restore' : ''}`, { method: restoring ? 'POST' : 'DELETE' });
+export function changeDiscountTrash(id, action) {
+  return changeCommerceTrash(discountPath, id, action);
 }
 
 export function fetchPromotionDiscounts({ signal } = {}) {

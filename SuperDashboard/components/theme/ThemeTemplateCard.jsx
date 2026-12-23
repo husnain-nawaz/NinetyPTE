@@ -1,5 +1,6 @@
 import { Check, Pencil, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { getRoyalSapphireDarkBrand } from '../../../frontend/src/theme/themePresets';
+import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 
 /**
  * Miniature dual Light + Dark preview card for built-in templates and saved custom themes.
@@ -14,6 +15,7 @@ export default function ThemeTemplateCard({
   onCustomize,
   onDelete,
   onRestore,
+  onPurge,
 }) {
   const tokens = theme.tokens || {};
   const darkBrand = getRoyalSapphireDarkBrand(theme.id, tokens);
@@ -135,6 +137,7 @@ export default function ThemeTemplateCard({
           {onRestore && <RotateCcw aria-hidden="true" className="size-3.5" />}
           {onRestore ? 'Restore' : isActive ? 'Applied' : 'Apply Theme'}
         </button>
+        {onPurge && <PermanentDeleteButton label={theme.name} disabled={busy} onClick={() => onPurge(theme)} />}
 
         {!onRestore && <button
           type="button"

@@ -385,6 +385,13 @@ export async function restorePuckPage(id) {
   }
 }
 
+export async function purgePuckPage(id) {
+  await ensurePuckPagesTable();
+  const source = await getDataSource('cms');
+  const result = await source.getRepository('puck_page_recycle_bin').delete({ id });
+  return Boolean(result.affected);
+}
+
 export async function listBlogPosts() {
   const source = await getDataSource('cms');
   const rows = await source.getRepository('blog_posts').createQueryBuilder()

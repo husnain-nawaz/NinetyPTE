@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { TablePagination, TableViewport } from '../PaginatedTable';
+import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import { recycleAction } from '../recycle-bin/recycleBinStyles';
@@ -91,25 +92,29 @@ export default function CommerceRecordsPanel({ definition, Editor }) {
               {!loading && !error && data?.items.map((row) => (
                 <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-zinc-900">
                   {columns.map(([label, getValue]) => <td key={label} className="px-4 py-3">{getValue(row)}</td>)}
-                  <td className="whitespace-nowrap px-4 py-3 text-right">
-                    {!trashed && (!canEdit || canEdit(row)) && (
-                      <button
-                        type="button"
-                        aria-haspopup="dialog"
-                        aria-label={editLabel(row)}
-                        title="Edit"
-                        onClick={() => openEditor(row)}
-                        className="inline-grid size-8 cursor-pointer place-items-center rounded-lg border border-slate-200 text-theme-primary hover:bg-theme-accent-soft focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:text-theme-dark-accent dark:hover:bg-zinc-800"
-                      >
-                        <Pencil aria-hidden="true" className="size-3.5" />
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1">
+                      {!trashed && (!canEdit || canEdit(row)) && (
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-label={editLabel(row)}
+                          title="Edit"
+                          onClick={() => openEditor(row)}
+                          className="inline-grid size-8 cursor-pointer place-items-center rounded-lg border border-slate-200 text-theme-primary hover:bg-theme-accent-soft focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:text-theme-dark-accent dark:hover:bg-zinc-800"
+                        >
+                          <Pencil aria-hidden="true" className="size-3.5" />
+                        </button>
+                      )}
+                      <button type="button" aria-haspopup="dialog" onClick={() => setTarget({ row, action: trashed ? 'restore' : 'trash' })}
+                        aria-label={`${trashed ? 'Restore' : 'Delete'} ${definition.recordLabel(row)}`}
+                        title={trashed ? `Restore · Deleted ${formatRecordDate(row.trashed_at)}` : 'Move to Recycle Bin'}
+                        className={`${recycleAction} ${trashed ? 'text-theme-primary dark:text-theme-dark-accent' : 'text-rose-700 dark:text-rose-300'}`}>
+                        <RecycleIcon aria-hidden="true" className="size-3.5" />
                       </button>
-                    )}
-                    <button type="button" aria-haspopup="dialog" onClick={() => setTarget(row)}
-                      aria-label={`${trashed ? 'Restore' : 'Delete'} ${definition.recordLabel(row)}`}
-                      title={trashed ? `Restore · Deleted ${formatRecordDate(row.trashed_at)}` : 'Move to Recycle Bin'}
-                      className={`${recycleAction} ml-1 ${trashed ? 'text-theme-primary dark:text-theme-dark-accent' : 'text-rose-700 dark:text-rose-300'}`}>
-                      <RecycleIcon aria-hidden="true" className="size-3.5" />
-                    </button>
+                      {trashed && <PermanentDeleteButton label={definition.recordLabel(row)}
+                        onClick={() => setTarget({ row, action: 'purge' })} />}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -144,11 +149,12 @@ export default function CommerceRecordsPanel({ definition, Editor }) {
         />
       </div>
       {editor && <Editor record={editor.record} onSave={saveRecord} onClose={() => setEditor(null)} />}
-      {target && <RecycleRecordConfirmation restoring={trashed} label={definition.recordLabel(target)}
-        message={trashed ? definition.restoreMessage : definition.trashMessage} onClose={() => setTarget(null)} onConfirm={async () => {
-          await definition.changeTrash(target.id, trashed);
+      {target && <RecycleRecordConfirmation action={target.action} label={definition.recordLabel(target.row)}
+        message={definition[`${target.action}Message`]} onClose={() => setTarget(null)} onConfirm={async () => {
+          await definition.changeTrash(target.row.id, target.action);
+          setLoading(true);
           setRefresh((current) => current + 1);
-          setNotice(trashed ? 'Record restored.' : 'Moved to the Recycle Bin.');
+          setNotice({ restore: 'Record restored.', trash: 'Moved to the Recycle Bin.', purge: 'Record permanently deleted.' }[target.action]);
         }} />}
     </section>
   );

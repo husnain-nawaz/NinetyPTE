@@ -21,6 +21,7 @@ const definition = {
   recordLabel: (row) => `Voucher order #${row.id}`,
   trashMessage: 'This voucher order will move to the Recycle Bin. Its code and issue status will be kept.',
   restoreMessage: 'This order will return with its original code and issue status.',
+  purgeMessage: 'This permanently deletes the voucher order and its saved code.',
   columns: [
     ['Order', (row) => `#${row.id}`],
     ['Exam', (row) => row.exam_type],

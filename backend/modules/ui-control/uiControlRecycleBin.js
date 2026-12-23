@@ -34,29 +34,38 @@ export function archiveRemovedItems(controlKey, bin, previous, next) {
   }
 }
 
+function findUiRecycleIndex(bin, collection, id) {
+  const index = (bin[collection] || []).findIndex(({ record }) => record.id === id);
+  if (index < 0) throw recycleError('Item not found in the Recycle Bin.', 404);
+  return index;
+}
+
+export function removeUiRecycleItem(bin, collection, id) {
+  const index = findUiRecycleIndex(bin, collection, id);
+  bin[collection].splice(index, 1);
+}
+
 export function restoreUiItem(current, bin, collection, id) {
-  const archived = bin[collection] || [];
-  const entry = archived.find(({ record }) => record.id === id);
-  if (!entry) throw recycleError('Item not found in the Recycle Bin.', 404);
+  const index = findUiRecycleIndex(bin, collection, id);
+  const original = bin[collection][index].record;
   const active = current[collection] || [];
   if (active.some((item) => item.id === id)) throw recycleError('An item with this ID is already in use.');
   if (active.length >= (limits[collection] ?? Infinity)) {
     throw recycleError('This list is full. Move an item to the Recycle Bin before restoring another.');
   }
   const updatedAt = new Date().toISOString();
-  const record = collection === 'customThemes' ? entry.record : { ...entry.record, enabled: false };
+  const record = collection === 'customThemes' ? original : { ...original, enabled: false };
   let items = [...active, record];
   if (collection === 'eventSchedules') {
     const availableThemes = themeIds(current);
     if (!availableThemes.has(record.themeId)) throw recycleError('Restore the custom theme before restoring this schedule.');
     items = validateThemeSchedules(items, availableThemes);
   }
-  const config = {
+  bin[collection].splice(index, 1);
+  return {
     ...current,
     [collection]: items,
     revision: (current.revision ?? 0) + 1,
     updatedAt,
   };
-  bin[collection] = archived.filter(({ record }) => record.id !== id);
-  return config;
 }

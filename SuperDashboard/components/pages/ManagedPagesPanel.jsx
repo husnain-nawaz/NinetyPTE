@@ -8,6 +8,7 @@ import { puckEditorSearch } from '../../plugins/puck/puckEditorRoute';
 import { updateLocalLandingDraft } from '../../plugins/puck/puckDraftStorage';
 import { formatBlogPublishTime } from '../../plugins/puck/blogPublicationTime';
 import usePublishedPuckPages from '../../plugins/puck/usePublishedPuckPages';
+import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 import ManagedPageDetailsForm from './ManagedPageDetailsForm';
 
 const BLOG_VIEWS = [
@@ -146,10 +147,13 @@ export default function ManagedPagesPanel({ creating, kind = 'landing', archive 
                     )}
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    {archive ? <button type="button" aria-haspopup="dialog" aria-label={`Restore ${title}`} onClick={() => archive.onRestore(page)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 font-bold hover:bg-slate-100 dark:hover:bg-zinc-800">
-                      <RotateCcw aria-hidden="true" className="size-4" /> Restore
-                    </button> : <>
+                    {archive ? <>
+                      <button type="button" aria-haspopup="dialog" aria-label={`Restore ${title}`} onClick={() => archive.onRestore(page)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 font-bold hover:bg-slate-100 dark:hover:bg-zinc-800">
+                        <RotateCcw aria-hidden="true" className="size-4" /> Restore
+                      </button>
+                      <PermanentDeleteButton label={title} onClick={() => archive.onPurge(page)} />
+                    </> : <>
                     {!blog && <button type="button" aria-label={`Page settings for ${title}`} disabled={creating || Boolean(editing)}
                       onClick={() => { setNotice(null); setEditing(page); }}
                       className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 font-semibold hover:bg-slate-100 disabled:cursor-default disabled:opacity-50 dark:hover:bg-zinc-800"

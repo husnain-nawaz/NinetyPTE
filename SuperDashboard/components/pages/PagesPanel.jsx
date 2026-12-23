@@ -6,9 +6,10 @@ import { getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { PORTAL_TRACK_PARAM } from '../../../PTEDashboard/shared/portalContext';
 import { puckEditorSearch } from '../../plugins/puck/puckEditorRoute';
-import { fetchTrashedPuckPages, restorePuckPage } from '../../plugins/puck/puckPageApi';
+import { fetchTrashedPuckPages, purgePuckPage, restorePuckPage } from '../../plugins/puck/puckPageApi';
+import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
+import RecycleBinConfirmation from '../recycle-bin/RecycleBinConfirmation';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
-import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
 import useRecycleBin from '../recycle-bin/useRecycleBin';
 import useSuccessNotice from '../useSuccessNotice';
 import ManagedPagesPanel from './ManagedPagesPanel';
@@ -18,7 +19,7 @@ const SCOPES = [
   { id: 'dashboard', label: 'Dashboard Pages', href: '?view=pages&scope=dashboard', Icon: LayoutDashboard },
   { id: 'landing', label: 'Landing Pages', href: '?view=pages&scope=landing', Icon: Files },
 ];
-const pageRecycleBin = { read: fetchTrashedPuckPages, restore: restorePuckPage };
+const pageRecycleBin = { read: fetchTrashedPuckPages, restore: restorePuckPage, purge: purgePuckPage };
 const pageCardLabel = 'group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-3 py-2.5';
 
 function PageCardText({ title, path }) {
@@ -56,7 +57,9 @@ export default function PagesPanel({ archiveOnly = false }) {
   const isLanding = scope === 'landing';
   const isDashboard = scope === 'dashboard' && !showDeleted;
   const returnPage = getPublicCmsPagePath(searchParams.get('returnPage'));
-  const bin = useRecycleBin(showDeleted, pageRecycleBin, (page) => setNotice(`Restored “${page.name}”.`));
+  const bin = useRecycleBin(showDeleted, pageRecycleBin, (page, action) => {
+    setNotice(action === 'restore' ? `Restored “${page.name}”.` : `Permanently deleted “${page.name}”.`);
+  });
   const archivedPaths = new Map();
   for (const page of bin.items) {
     const items = archivedPaths.get(page.path) || [];
@@ -137,7 +140,7 @@ export default function PagesPanel({ archiveOnly = false }) {
       {notice && <p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">{notice}</p>}
 
       {isLanding ? <ManagedPagesPanel creating={searchParams.has('new')} archive={showDeleted ? {
-        pages: bin.items, pending: bin.loading, error: bin.error, refresh: bin.reload, onRestore: bin.requestRestore,
+        pages: bin.items, pending: bin.loading, error: bin.error, refresh: bin.reload, onRestore: bin.requestRestore, onPurge: bin.requestPurge,
       } : undefined} /> : groups.length ? groups.map(({ label, pages }) => (
         <section key={label} aria-label={label} className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="border-b border-slate-100 px-4 py-3 text-sm font-bold dark:border-zinc-800 sm:px-5">{label}</h2>
@@ -146,10 +149,13 @@ export default function PagesPanel({ archiveOnly = false }) {
               <li key={archived?.id ?? path} className="flex min-w-0 flex-wrap items-center rounded-xl border border-slate-200 dark:border-zinc-800">
                 {archived ? <>
                   <div className={pageCardLabel}><PageCardText title={title} path={path} /></div>
-                  <button type="button" aria-haspopup="dialog" aria-label={`Restore ${title}`} onClick={() => bin.requestRestore(archived)}
-                    className="m-1 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-cyan-50 px-2 py-1.5 text-xs font-bold text-cyan-800 hover:bg-cyan-100 dark:bg-cyan-950/60 dark:text-cyan-200">
-                    <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
-                  </button>
+                  <div className="m-1 flex items-center gap-1">
+                    <button type="button" aria-haspopup="dialog" aria-label={`Restore ${title}`} onClick={() => bin.requestRestore(archived)}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-cyan-50 px-2 py-1.5 text-xs font-bold text-cyan-800 hover:bg-cyan-100 dark:bg-cyan-950/60 dark:text-cyan-200">
+                      <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
+                    </button>
+                    <PermanentDeleteButton label={title} onClick={() => bin.requestPurge(archived)} />
+                  </div>
                 </> : <>
                 <Link
                   to={isDashboard ? portalPageLink(path, path.startsWith('/v1/core/') ? 'core' : 'academic') : path}
@@ -189,9 +195,9 @@ export default function PagesPanel({ archiveOnly = false }) {
           {bin.error && <button type="button" className="ml-2 font-semibold underline" onClick={bin.reload}>Retry</button>}
         </p>
       )}
-      {bin.target && <RecycleRecordConfirmation restoring label={bin.target.name}
-        message="The saved content and SEO settings will return to their original URL. Previously published content will be visible again."
-        onClose={bin.cancelRestore} onConfirm={bin.confirmRestore} />}
+      <RecycleBinConfirmation bin={bin}
+        restoreMessage="The saved content and SEO settings will return to their original URL. Previously published content will be visible again."
+        purgeMessage="This permanently deletes this saved copy of the page, including its content and SEO settings." />
     </section>
   );
 }

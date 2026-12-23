@@ -20,6 +20,7 @@ const definition = {
   recordLabel: (row) => row.code,
   trashMessage: 'The discount will stop working and move to the Recycle Bin. Linked promotions will keep their discount selection.',
   restoreMessage: 'This discount will return to the list paused. Enable it when it is ready to use.',
+  purgeMessage: 'This permanently deletes the discount code. Any promotions linked to the code will lose access to it.',
   columns: [
     ['Code', (row) => <code className="font-bold">{row.code}</code>],
     ['Discount', (row) => `${recordNumber.format(row.discount_value)}${row.discount_type === 'percent' ? '%' : ' fixed'}`],
