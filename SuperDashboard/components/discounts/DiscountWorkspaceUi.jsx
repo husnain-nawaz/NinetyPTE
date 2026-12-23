@@ -7,6 +7,7 @@ import { fetchDiscountWorkspace } from './discountApi';
 
 export const discountCard = 'rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-[#14171c]';
 export const discountButton = 'inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold hover:border-theme-primary disabled:opacity-50 dark:border-zinc-700';
+export const discountIconButton = `${discountButton} shrink-0 justify-center max-sm:size-11 max-sm:px-0`;
 export const discountPrimary = 'inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-xl bg-theme-primary px-3.5 py-2 text-sm font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50';
 export const discountMuted = 'text-xs text-slate-600 dark:text-zinc-400';
 export const discountInput = 'min-h-9 min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900';

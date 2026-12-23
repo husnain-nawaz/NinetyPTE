@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Copy, Megaphone, Plus, RefreshCw, RotateCcw, Search, Tags, TicketCheck, Trash2, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Copy, Megaphone, Pencil, Plus, RefreshCw, RotateCcw, Search, Tags, TicketCheck, Trash2, UsersRound, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
 import { TablePagination, TableViewport } from '../PaginatedTable';
@@ -11,7 +11,7 @@ import { changeDiscountTrash, saveDiscountCode } from './discountApi';
 import DiscountEditor from './DiscountEditor';
 import DiscountRedemptions, { RecordRedemptionForm } from './DiscountRedemptions';
 import {
-  DiscountBadge, DiscountLoad, discountButton, discountCard, discountDate, discountHead, discountInput, discountMuted,
+  DiscountBadge, DiscountLoad, discountButton, discountCard, discountDate, discountHead, discountIconButton, discountInput, discountMuted,
   discountPrimary, discountRows, discountValue, formatNumber, UsageMeter, useDiscountData,
 } from './DiscountWorkspaceUi';
 
@@ -54,12 +54,15 @@ function Summary({ summary, archived }) {
 
 function RowActions({ coupon, canManage, canRecycle, onEdit, onArchive }) {
   const archived = Boolean(coupon.trashed_at);
+  const archiveLabel = archived ? 'Restore' : 'Move to Recycle Bin';
   return <div className="flex flex-wrap items-center gap-2">
-    {!archived && canManage && <button type="button" className={discountButton} onClick={() => onEdit(coupon)}>Edit code</button>}
-    {canRecycle && <button type="button" className={discountButton} aria-haspopup="dialog"
+    {!archived && canManage && <button type="button" title="Edit code" className={discountIconButton} onClick={() => onEdit(coupon)}>
+      <Pencil aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Edit code</span>
+    </button>}
+    {canRecycle && <button type="button" title={archiveLabel} className={discountIconButton} aria-haspopup="dialog"
       onClick={() => onArchive({ coupon, action: archived ? 'restore' : 'trash' })}>
       {archived ? <RotateCcw aria-hidden="true" className="size-4" /> : <Trash2 aria-hidden="true" className="size-4" />}
-      {archived ? 'Restore' : 'Move to Recycle Bin'}
+      <span className="sr-only sm:not-sr-only">{archiveLabel}</span>
     </button>}
     {canRecycle && archived && <PermanentDeleteButton label={`discount ${coupon.code}`} onClick={() => onArchive({ coupon, action: 'purge' })} />}
   </div>;
@@ -73,21 +76,23 @@ function CouponList({ data, params, archived, onFilter, canRecycle, onArchive })
       event.preventDefault();
       onFilter({ q: search.trim(), page: null });
     }}>
-      <label className="relative min-w-0 basis-48 flex-1">
-        <Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-500" />
+      <label className="relative min-w-0 basis-40 flex-1">
+        <Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-3 hidden size-4 text-slate-500 sm:block" />
         <input type="search" aria-label="Search discount codes" placeholder="Search by coupon code" maxLength={48} value={search}
-          onChange={(event) => setSearch(event.target.value)} className={`${discountInput} w-full pl-9`} />
+          onChange={(event) => setSearch(event.target.value)} className={`${discountInput} w-full max-sm:h-11 sm:pl-9`} />
       </label>
-      <button type="submit" className={discountButton}>Search</button>
+      <button type="submit" title="Search" className={discountIconButton}>
+        <Search aria-hidden="true" className="size-4 sm:hidden" /><span className="sr-only sm:not-sr-only">Search</span>
+      </button>
       {!archived && <select aria-label="Discount status" className={discountInput} value={params.get('status') || ''}
         onChange={(event) => onFilter({ status: event.target.value, page: null })}>
         <option value="">All statuses</option>
         {Object.entries(statuses).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select>}
-      {(params.get('q') || params.get('status')) && <button type="button" className={discountButton} onClick={() => {
+      {(params.get('q') || params.get('status')) && <button type="button" title="Reset filters" className={discountIconButton} onClick={() => {
         setSearch('');
         onFilter({ q: null, status: null, page: null });
-      }}>Reset filters</button>}
+      }}><X aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Reset filters</span></button>}
     </form>
     <TableViewport label={`${listLabel} table`} fitContent loading={false}>
       <table className="w-full text-left text-sm">
@@ -133,7 +138,9 @@ function LinkedPromotions({ promotions, unavailable, canSeePromotions }) {
   return <section className={`${discountCard} space-y-3 p-4 sm:p-5`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="flex items-center gap-2 text-base font-bold"><Megaphone aria-hidden="true" className="size-4 text-theme-primary dark:text-theme-dark-accent" /> Promotion attribution</h2>
-      {canSeePromotions && <Link to="?view=promotions" className={discountButton}>Open Promotions<ArrowUpRight aria-hidden="true" className="size-3.5" /></Link>}
+      {canSeePromotions && <Link to="?view=promotions" title="Open Promotions" className={discountIconButton}>
+        <span className="sr-only sm:not-sr-only">Open Promotions</span><ArrowUpRight aria-hidden="true" className="size-4" />
+      </Link>}
     </div>
     {unavailable && <p role="status" className="text-xs text-amber-800 dark:text-amber-300">Current promotion links are temporarily unavailable.</p>}
     {!promotions.length ? <p className={discountMuted}>No linked promotions or attributed redemptions yet.</p> : <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -151,6 +158,12 @@ function LinkedPromotions({ promotions, unavailable, canSeePromotions }) {
   </section>;
 }
 
+function BackToDiscountCodes({ params }) {
+  return <Link to={queryLink(params, { coupon: null, promotion: null })} title="Back to discount codes" className={discountIconButton}>
+    <ArrowLeft aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Back to discount codes</span>
+  </Link>;
+}
+
 function CouponDetails({ data, params, access, onEdit, onArchive, onChanged, revision }) {
   const [recording, setRecording] = useState(false);
   const { coupon, summary, promotions, promotionsUnavailable } = data;
@@ -158,7 +171,7 @@ function CouponDetails({ data, params, access, onEdit, onArchive, onChanged, rev
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link to={queryLink(params, { coupon: null, promotion: null })} className={discountButton}><ArrowLeft aria-hidden="true" className="size-4" /> Back to discount codes</Link>
+        <BackToDiscountCodes params={params} />
         <RowActions coupon={coupon} canManage={access.canManage} canRecycle={access.canRecycle} onEdit={onEdit} onArchive={onArchive} />
       </div>
       <section className={`${discountCard} space-y-4 p-4 sm:p-5`}>
@@ -171,10 +184,10 @@ function CouponDetails({ data, params, access, onEdit, onArchive, onChanged, rev
             <p className={`mt-1 ${discountMuted}`}>Coupon #{coupon.id} · {discountValue(coupon)}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={discountButton} onClick={async () => {
+            <button type="button" title="Copy code" className={discountIconButton} onClick={async () => {
               try { await navigator.clipboard.writeText(coupon.code); onChanged('Coupon code copied.', false); }
               catch { onChanged('Clipboard unavailable. You can select the code to copy it.', false); }
-            }}><Copy aria-hidden="true" className="size-4" /> Copy code</button>
+            }}><Copy aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Copy code</span></button>
             {access.canRedeem && !coupon.trashed_at && !recording && (
               <button type="button" className={discountPrimary} onClick={() => setRecording(true)}><Plus aria-hidden="true" className="size-4" /> Record use</button>
             )}
@@ -231,8 +244,8 @@ export default function DiscountsPanel({ canManage, canRecycle, canRedeem, canSe
           <p className={`mt-1 ${discountMuted}`}>Manage coupon rules and track confirmed uses by customer and promotion.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" aria-label="Refresh discounts" className={discountButton} onClick={() => setRevision((value) => value + 1)}>
-            <RefreshCw aria-hidden="true" className="size-4" /> Refresh
+          <button type="button" aria-label="Refresh discounts" title="Refresh discounts" className={discountIconButton} onClick={() => setRevision((value) => value + 1)}>
+            <RefreshCw aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Refresh</span>
           </button>
           {couponId === null && view === 'codes' && <RecycleBinToggle active={archived} onClick={() => navigate({ recycle: archived ? null : '1', page: null, status: null, q: null })} />}
           {canManage && !archived && <button type="button" className={discountPrimary} aria-haspopup="dialog" onClick={() => openEditor()}>
@@ -254,7 +267,7 @@ export default function DiscountsPanel({ canManage, canRecycle, canRedeem, canSe
       {couponId !== null ? (
         request.data ? <CouponDetails key={couponId} data={request.data} params={params} access={access}
           onEdit={openEditor} onArchive={setArchiveTarget} onChanged={changes} revision={revision} />
-          : <><Link to={queryLink(params, { coupon: null, promotion: null })} className={discountButton}><ArrowLeft aria-hidden="true" className="size-4" /> Back to discount codes</Link><DiscountLoad request={request} label="discount" /></>
+          : <><BackToDiscountCodes params={params} /><DiscountLoad request={request} label="discount" /></>
       ) : view === 'redemptions' ? <DiscountRedemptions revision={revision} {...access} onChanged={changes} />
         : request.data ? <CouponList key={`${archived}:${params.get('q') || ''}`} data={request.data} params={params} archived={archived}
           onFilter={navigate} canRecycle={canRecycle} onArchive={setArchiveTarget} />

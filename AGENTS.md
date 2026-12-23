@@ -2,6 +2,10 @@
 
 After completing and verifying repository changes, commit them and push the working branch to GitHub. Pushing `main` triggers the linked Hostinger deployment.
 
+## Mobile interface
+
+Use icon-only buttons on mobile when the icon and surrounding context make the action clear. Keep visible labels for primary, sensitive, or ambiguous actions that need text. Give icon-only controls accessible names and comfortable touch targets.
+
 ## PTE Core question workflow
 
 Focus new question and resource work on PTE Core. Use the existing PTE Academic question bank as the source for shared content.

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
@@ -38,6 +38,7 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
   const triggerRef = useRef(null);
   const actionsId = useId();
   const menuButton = 'flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-50 dark:hover:bg-zinc-800';
+  const iconAction = `${promotionSecondary} max-sm:size-11 max-sm:justify-center max-sm:px-0`;
   const closeActions = () => {
     triggerRef.current?.focus({ preventScroll: true });
     setExpanded(false);
@@ -45,11 +46,11 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
 
   return (
     <div className="ml-auto flex shrink-0 items-center gap-2">
-      {onRestore ? <button type="button" aria-label={`Restore ${promo.name}`} aria-haspopup="dialog" onClick={onRestore} className={promotionSecondary}>
-        <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
-      </button> : <button type="button" aria-label={'Edit ' + promo.name} onClick={onEdit} disabled={saving} className={promotionSecondary}>
+      {onRestore ? <button type="button" aria-label={`Restore ${promo.name}`} title="Restore" aria-haspopup="dialog" onClick={onRestore} className={iconAction}>
+        <RotateCcw aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Restore</span>
+      </button> : <button type="button" aria-label={'Edit ' + promo.name} title="Edit" onClick={onEdit} disabled={saving} className={iconAction}>
         <Pencil aria-hidden="true" className="size-3.5" />
-        Edit
+        <span className="sr-only sm:not-sr-only">Edit</span>
       </button>}
       {onPurge && <PermanentDeleteButton label={promo.name} onClick={onPurge} />}
       <button
@@ -58,7 +59,7 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
         aria-expanded={previewOpen}
         title={previewOpen ? 'Hide preview' : 'Preview'}
         onClick={onPreview}
-        className={promotionSecondary + ' size-10 px-0! aria-expanded:border-cyan-600 aria-expanded:text-cyan-700 dark:aria-expanded:text-cyan-300'}
+        className={promotionSecondary + ' size-11 px-0! sm:size-10 aria-expanded:border-cyan-600 aria-expanded:text-cyan-700 dark:aria-expanded:text-cyan-300'}
       >
         <Eye aria-hidden="true" className="size-4" />
       </button>
@@ -75,10 +76,11 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
           ref={triggerRef}
           type="button"
           aria-label={'More actions for ' + promo.name}
+          title="More actions"
           aria-expanded={expanded}
           aria-controls={expanded ? actionsId : undefined}
           onClick={() => setExpanded(!expanded)}
-          className={promotionSecondary + ' size-10 px-0!'}
+          className={promotionSecondary + ' size-11 px-0! sm:size-10'}
         >
           <Ellipsis aria-hidden="true" className="size-4" />
         </button>
@@ -369,9 +371,11 @@ export default function PromotionsManagerPanel({ darkMode, canSeeDiscounts }) {
                         </p>
                         {promo.discountId && (
                           <p className="mt-0.5 truncate text-xs text-cyan-800 dark:text-cyan-300" title={discountCode}>
-                            {canSeeDiscounts && linkedDiscount ? <Link className="font-semibold hover:underline"
+                            {canSeeDiscounts && linkedDiscount ? <Link className="inline-flex max-w-full items-center gap-1 font-semibold hover:underline"
                               to={`?view=discounts&coupon=${linkedDiscount.id}&promotion=${encodeURIComponent(promo.id)}`}
-                              aria-label={`View discount redemptions for ${promo.name}`}>Discount {discountCode} · View uses</Link>
+                              aria-label={`View discount redemptions for ${promo.name}`} title={`View uses of ${discountCode}`}>
+                              <span className="truncate">Discount {discountCode}</span><ArrowUpRight aria-hidden="true" className="size-3 shrink-0 sm:hidden" /><span className="hidden shrink-0 sm:inline">· View uses</span>
+                            </Link>
                               : discountCode ? `Discount ${discountCode}` : 'Linked discount'}
                           </p>
                         )}

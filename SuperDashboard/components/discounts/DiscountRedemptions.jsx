@@ -11,7 +11,7 @@ import { TablePagination, TableViewport } from '../PaginatedTable';
 import { recordDiscountRedemption, voidDiscountRedemption } from './discountApi';
 import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
 import {
-  DiscountBadge, DiscountLoad, discountButton, discountCard, discountDate, discountHead, discountInput,
+  DiscountBadge, DiscountLoad, discountButton, discountCard, discountDate, discountHead, discountIconButton, discountInput,
   discountMuted, discountPrimary, discountRows, formatNumber, useDiscountData,
 } from './DiscountWorkspaceUi';
 
@@ -156,24 +156,27 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
   const page = request.data?.page ?? filters.page;
   const items = request.data?.items ?? [];
   const tag = couponId ? 'Coupon redemptions' : 'All redemptions';
+  const hasDateFilter = Boolean(filters.dateFrom || filters.dateThrough);
   const dateLabel = formatCalendarRange(filters.dateFrom, filters.dateThrough) || 'All dates';
 
   return (
     <section aria-label={tag} className={`${discountCard} overflow-hidden`}>
       <header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
         <h2 className="flex items-center gap-2 text-base font-bold"><History aria-hidden="true" className="size-4 text-theme-primary dark:text-theme-dark-accent" /> {tag}</h2>
-        <button type="button" className={discountButton} aria-label="Refresh redemptions" onClick={request.refresh}><RefreshCw aria-hidden="true" className="size-4" /></button>
+        <button type="button" className={discountIconButton} aria-label="Refresh redemptions" title="Refresh redemptions" onClick={request.refresh}><RefreshCw aria-hidden="true" className="size-4" /></button>
       </header>
       <form className="flex flex-wrap gap-2 border-b border-slate-200 p-4 dark:border-zinc-800" onSubmit={(event) => {
         event.preventDefault();
         changeFilters({ search: search.trim() });
       }}>
-        <label className="relative min-w-0 basis-48 flex-1">
-          <Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-500" />
+        <label className="relative min-w-0 basis-40 flex-1">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-3 hidden size-4 text-slate-500 sm:block" />
           <input type="search" aria-label="Find redemption by code, user ID, or reference" placeholder="Code, #user ID, or reference"
-            className={`${discountInput} w-full pl-9`} maxLength={120} value={search} onChange={(event) => setSearch(event.target.value)} />
+            className={`${discountInput} w-full max-sm:h-11 sm:pl-9`} maxLength={120} value={search} onChange={(event) => setSearch(event.target.value)} />
         </label>
-        <button type="submit" className={discountButton}>Search</button>
+        <button type="submit" title="Search" className={discountIconButton}>
+          <Search aria-hidden="true" className="size-4 sm:hidden" /><span className="sr-only sm:not-sr-only">Search</span>
+        </button>
         <select className={discountInput} aria-label="Redemption status" value={filters.status} onChange={(event) => changeFilters({ status: event.target.value })}>
           <option value="">All statuses</option><option value="confirmed">Confirmed</option><option value="voided">Voided</option>
         </select>
@@ -190,9 +193,9 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
           {filters.promotion && !promotions.some(({ id }) => id === filters.promotion) && <option value={`promo:${filters.promotion}`}>Selected promotion</option>}
           {promotions.map(({ id, name }) => <option key={id} value={`promo:${id}`}>{name}</option>)}
         </select>
-        <button ref={dateTrigger} type="button" onClick={() => setCalendarOpen(true)} className={discountButton}
-          aria-label={`Filter redemption dates (UTC), ${dateLabel}`} aria-haspopup="dialog" aria-expanded={calendarOpen}>
-          <CalendarDays aria-hidden="true" className="size-4" /> {dateLabel}
+        <button ref={dateTrigger} type="button" onClick={() => setCalendarOpen(true)} className={hasDateFilter ? discountButton : discountIconButton}
+          aria-label={`Filter redemption dates (UTC), ${dateLabel}`} title="Filter redemption dates" aria-haspopup="dialog" aria-expanded={calendarOpen}>
+          <CalendarDays aria-hidden="true" className="size-4" /><span className={hasDateFilter ? undefined : 'sr-only sm:not-sr-only'}>{dateLabel}</span>
         </button>
       </form>
       {calendarOpen && <AdminDateRangePicker triggerRef={dateTrigger} title="Redemption dates (UTC)"
@@ -240,7 +243,7 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
                     <td className="hidden whitespace-nowrap px-3 py-3 tabular-nums @3xl:table-cell">{row.amount_saved == null ? '—' : `${row.currency} ${formatNumber(row.amount_saved)}`}</td>
                     <td className="px-3 py-3"><DiscountBadge status={row.voided_at ? 'Voided' : 'Confirmed'} /></td>
                     {canRedeem && <td className="pr-3 py-3">{!row.voided_at && <button type="button" aria-label={`Void redemption #${row.id}`} title="Void redemption"
-                      className="grid size-8 cursor-pointer place-items-center rounded-lg text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
+                      className="grid size-11 cursor-pointer place-items-center rounded-lg text-rose-700 hover:bg-rose-500/10 sm:size-8 dark:text-rose-300"
                       onClick={() => setVoidTarget(row)}><Undo2 aria-hidden="true" className="size-4" /></button>}</td>}
                   </tr>
                 ))}
