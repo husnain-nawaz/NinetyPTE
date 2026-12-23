@@ -10,13 +10,12 @@ export {
   PopupPromoModal,
   RightRailPromoCard,
 } from './PromoRenderer';
-export { fetchSitePromotions, fetchVisitorCountry, saveSitePromotions } from './promoApi';
+export { fetchSitePromotions, saveSitePromotions } from './promoApi';
 export {
   COMMON_PROMO_ROUTES,
   computeRemainingParts,
   createDefaultSitePromotionsConfig,
   createPromoObject,
-  inferClientCountryCode,
   matchesPromoAudience,
   matchesPromoCountry,
   matchesPromoRoute,

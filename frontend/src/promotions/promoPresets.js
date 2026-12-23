@@ -827,9 +827,13 @@ export function matchesPromoCountry(promo, visitorCountry) {
   const targets = Array.isArray(promo.targetCountries)
     ? promo.targetCountries.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean)
     : [];
-  if (!targets.length) return promo.placement !== 'top-bar';
   if (!visitorCountry) return false;
   return targets.includes(String(visitorCountry).trim().toUpperCase());
+}
+
+export function preferRegionalPromotions(promotions) {
+  const regional = promotions.filter((promo) => promo.countryScope === 'specific');
+  return regional.length ? regional : promotions;
 }
 
 export function matchesPromoSchedule(promo, now = new Date()) {
@@ -853,59 +857,6 @@ export function matchesPromoDiscount(promo, now = new Date()) {
   if (!promo.discountId) return true;
   const discount = promo.discount;
   return Boolean(discount?.code && (!discount.expiresAt || Date.parse(discount.expiresAt) > now.getTime()));
-}
-
-const TIMEZONE_TO_COUNTRY = {
-  'asia/kolkata': 'IN',
-  'asia/calcutta': 'IN',
-  'asia/karachi': 'PK',
-  'asia/dubai': 'AE',
-  'asia/riyadh': 'SA',
-  'asia/kathmandu': 'NP',
-  'asia/katmandu': 'NP',
-  'asia/dhaka': 'BD',
-  'asia/colombo': 'LK',
-  'asia/singapore': 'SG',
-  'asia/manila': 'PH',
-  'asia/kuala_lumpur': 'MY',
-  'asia/kuching': 'MY',
-  'asia/shanghai': 'CN',
-  'asia/ho_chi_minh': 'VN',
-  'asia/saigon': 'VN',
-  'asia/jakarta': 'ID',
-  'asia/bangkok': 'TH',
-  'asia/qatar': 'QA',
-  'asia/kuwait': 'KW',
-  'asia/muscat': 'OM',
-  'europe/london': 'GB',
-  'europe/dublin': 'IE',
-  'europe/berlin': 'DE',
-  'pacific/auckland': 'NZ',
-  'africa/lagos': 'NG',
-  'africa/nairobi': 'KE',
-  'africa/johannesburg': 'ZA',
-};
-
-export function inferClientCountryCode({ allowLanguageFallback = true } = {}) {
-  if (typeof window === 'undefined') return null;
-  try {
-    const tz = String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
-    if (TIMEZONE_TO_COUNTRY[tz]) return TIMEZONE_TO_COUNTRY[tz];
-    if (tz.startsWith('australia/')) return 'AU';
-    if (tz.startsWith('america/toronto') || tz.startsWith('america/vancouver') || tz.startsWith('america/edmonton') || tz.startsWith('america/winnipeg') || tz.startsWith('america/halifax')) {
-      return 'CA';
-    }
-    if (tz.startsWith('america/new_york') || tz.startsWith('america/chicago') || tz.startsWith('america/denver') || tz.startsWith('america/los_angeles') || tz.startsWith('america/phoenix')) {
-      return 'US';
-    }
-    if (!allowLanguageFallback) return null;
-    const lang = String(navigator.language || '');
-    const regionMatch = lang.match(/[-_]([A-Za-z]{2})$/);
-    if (regionMatch) return regionMatch[1].toUpperCase();
-  } catch {
-    // Ignore Intl errors
-  }
-  return null;
 }
 
 export function computeRemainingParts(countdownEndsAt, rollingHours, mountedAtMs) {

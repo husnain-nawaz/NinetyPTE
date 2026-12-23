@@ -8,7 +8,6 @@ export const PromotionsContext = createContext({
   promotionsLoading: false,
   visitorCountry: null,
   regionalThemeCountry: null,
-  announcementCountry: null,
   promotionsSaving: false,
   dismissedIds: {},
   dismissPromotion: () => {},

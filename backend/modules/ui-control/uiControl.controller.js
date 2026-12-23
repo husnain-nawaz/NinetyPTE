@@ -16,29 +16,14 @@ import {
   upsertUiControl,
 } from './uiControl.model.js';
 import { isRecyclableCollection } from './uiControlRecycleBin.js';
+import { resolveVisitorCountry } from './visitorCountry.js';
 
 /**
- * GET /api/ui-control/visitor-geo — resolves visitor country code from trusted edge/CDN headers when available.
+ * GET /api/ui-control/visitor-geo — resolves the request's approximate network country.
  */
 export const getVisitorGeoInfo = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  const headerCandidates = [
-    req.get('cf-ipcountry'),
-    req.get('x-vercel-ip-country'),
-    req.get('cloudfront-viewer-country'),
-    req.get('x-country-code'),
-    req.get('x-geoip-country'),
-  ];
-  const rawCountry = headerCandidates.find((val) => typeof val === 'string' && /^[A-Z]{2}$/i.test(val.trim()) && !['XX', 'T1'].includes(val.trim().toUpperCase()));
-  const countryCode = rawCountry ? rawCountry.trim().toUpperCase() : null;
-  return sendSuccess(
-    res,
-    {
-      countryCode,
-      source: countryCode ? 'edge-header' : 'client-fallback',
-    },
-    'Resolved visitor geo metadata'
-  );
+  return sendSuccess(res, await resolveVisitorCountry(req), 'Resolved visitor geo metadata');
 });
 
 /**
@@ -59,6 +44,11 @@ export const getUiControlByKey = asyncHandler(async (req, res) => {
   const control = await findUiControlByKey(req.params.controlKey);
   if (!control) {
     return sendError(res, `UI control "${req.params.controlKey}" not found`, 404);
+  }
+  if (control.controlKey === 'site_promotions' && req.query.visitorGeo === '1') {
+    res.set('Cache-Control', 'private, no-store');
+    const [promotionControl, visitorGeo] = await Promise.all([promotionResponse(control), resolveVisitorCountry(req)]);
+    return sendSuccess(res, { ...promotionControl, visitorGeo }, 'Loaded UI control record');
   }
   const response = control.controlKey === 'site_promotions' ? await promotionResponse(control) : control;
   return sendSuccess(res, response, 'Loaded UI control record');

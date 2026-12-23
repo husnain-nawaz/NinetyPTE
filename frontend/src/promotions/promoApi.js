@@ -3,15 +3,16 @@ import { createDefaultSitePromotionsConfig, normalizePromotionsConfig } from './
 
 const PROMOTIONS_ENDPOINT = '/api/ui-control/site_promotions';
 
-export async function fetchSitePromotions({ signal } = {}) {
-  const res = await fetch(PROMOTIONS_ENDPOINT, {
+export async function fetchSitePromotions({ signal, resolveVisitorGeo = false } = {}) {
+  const url = resolveVisitorGeo ? `${PROMOTIONS_ENDPOINT}?visitorGeo=1` : PROMOTIONS_ENDPOINT;
+  const res = await fetch(url, {
     credentials: 'include',
     cache: 'no-store',
     signal,
   });
 
   if (res.status === 404) {
-    return createDefaultSitePromotionsConfig();
+    return { config: createDefaultSitePromotionsConfig() };
   }
 
   const payload = await res.json().catch(() => null);
@@ -19,21 +20,10 @@ export async function fetchSitePromotions({ signal } = {}) {
     throw new Error(payload?.message || `Failed to load promotions (${res.status})`);
   }
 
-  return normalizePromotionsConfig(payload?.data?.config || {});
-}
-
-export async function fetchVisitorCountry({ signal } = {}) {
-  try {
-    const res = await fetch('/api/ui-control/visitor-geo', {
-      credentials: 'include',
-      cache: 'no-store',
-      signal,
-    });
-    const payload = await res.json().catch(() => null);
-    return payload?.data?.countryCode || null;
-  } catch {
-    return null;
-  }
+  return {
+    config: normalizePromotionsConfig(payload?.data?.config || {}),
+    visitorGeo: payload?.data?.visitorGeo,
+  };
 }
 
 export async function saveSitePromotions(promotionsConfig) {

@@ -29,7 +29,7 @@ const countryNames = new Map(PROMO_COUNTRIES.map(({ code, name }) => [code, name
 function countryLabel(promo) {
   if (promo.countryScope !== 'specific') return 'All countries';
   if (promo.targetCountries?.length) return promo.targetCountries.join(', ');
-  return promo.placement === 'top-bar' ? 'No countries selected' : 'All countries';
+  return 'No countries selected';
 }
 
 function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onToggleEnabled, onDelete, onRestore, onPurge }) {
@@ -205,6 +205,10 @@ export default function PromotionsManagerPanel({ darkMode }) {
   }
 
   function requestEditorSave(promo) {
+    if (promo.countryScope === 'specific' && !promo.targetCountries?.length) {
+      setErrorMessage('Select at least one target country.');
+      return;
+    }
     const current = promotions.find((item) => item.id === promo.id);
     if (promo.enabled === Boolean(current?.enabled)) {
       saveEditedPromotion(promo);

@@ -8,6 +8,7 @@ import {
   matchesPromoDiscount,
   matchesPromoRoute,
   matchesPromoSchedule,
+  preferRegionalPromotions,
 } from './promoPresets';
 import { FloatingPromoCard, PopupPromoModal } from './PromoRenderer';
 
@@ -44,12 +45,12 @@ export default function PromoOverlayRenderer() {
       .filter((promo) => matchesPromoSchedule(promo, clockDate))
       .filter((promo) => matchesPromoDiscount(promo, clockDate))
       .filter((promo) => matchesPromoRoute(promo, pathname))
-      .filter((promo) => !locallyHiddenIds[promo.id] && !isPromoHidden(promo, dismissedIds))
       .sort((a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99));
-  }, [promotions, visitorCountry, currentUser, pathname, locallyHiddenIds, dismissedIds, clockDate]);
+  }, [promotions, visitorCountry, currentUser, pathname, clockDate]);
 
-  const activePopup = matchingOverlays.find((item) => item.placement === 'popup-modal') || null;
-  const activeFloating = matchingOverlays.find((item) => item.placement === 'floating-card') || null;
+  const visible = (promo) => !locallyHiddenIds[promo.id] && !isPromoHidden(promo, dismissedIds);
+  const activePopup = preferRegionalPromotions(matchingOverlays.filter((promo) => promo.placement === 'popup-modal')).find(visible);
+  const activeFloating = preferRegionalPromotions(matchingOverlays.filter((promo) => promo.placement === 'floating-card')).find(visible);
 
   useEffect(() => {
     const timers = [];

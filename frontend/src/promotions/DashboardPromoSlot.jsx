@@ -8,6 +8,7 @@ import {
   matchesPromoDiscount,
   matchesPromoRoute,
   matchesPromoSchedule,
+  preferRegionalPromotions,
 } from './promoPresets';
 import { DashboardPromoBanner, RightRailPromoCard } from './PromoRenderer';
 import TopAnnouncementBar from './TopAnnouncementBar';
@@ -18,8 +19,7 @@ import TopAnnouncementBar from './TopAnnouncementBar';
 export default function DashboardPromoSlot({ placement = 'dashboard-banner' }) {
   const { pathname } = useLocation();
   const currentUser = useStoredAuthUser();
-  const { promotions, visitorCountry, announcementCountry, dismissedIds, dismissPromotion } = usePromotions();
-  const country = placement === 'top-bar' ? announcementCountry : visitorCountry;
+  const { promotions, visitorCountry, dismissedIds, dismissPromotion } = usePromotions();
   const [hiddenMap, setHiddenMap] = useState({});
   const [clockDate, setClockDate] = useState(() => new Date());
 
@@ -29,26 +29,26 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner' }) {
   }, []);
 
   const matchingPromos = useMemo(() => {
-    return [...(promotions || [])]
+    const eligible = [...(promotions || [])]
       .filter((promo) => promo.enabled && promo.placement === placement)
       .filter((promo) => matchesPromoAudience(promo, currentUser))
-      .filter((promo) => matchesPromoCountry(promo, country))
+      .filter((promo) => matchesPromoCountry(promo, visitorCountry))
       .filter((promo) => matchesPromoSchedule(promo, clockDate))
       .filter((promo) => matchesPromoDiscount(promo, clockDate))
-      .filter((promo) => matchesPromoRoute(promo, pathname))
+      .filter((promo) => matchesPromoRoute(promo, pathname));
+    return preferRegionalPromotions(eligible)
       .filter((promo) => {
         if (hiddenMap[promo.id]) return false;
         const key = `${promo.id}:${promo.updatedAt || 'v1'}`;
         return promo.frequency === 'always-per-load' || !dismissedIds[key];
       })
       .sort((a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99));
-  }, [promotions, country, placement, currentUser, pathname, hiddenMap, dismissedIds, clockDate]);
+  }, [promotions, visitorCountry, placement, currentUser, pathname, hiddenMap, dismissedIds, clockDate]);
 
   if (!matchingPromos.length) return null;
 
   if (placement === 'top-bar') {
-    const promo = matchingPromos.find((item) => item.countryScope === 'specific') || matchingPromos[0];
-    return <TopAnnouncementBar promo={promo} />;
+    return <TopAnnouncementBar promo={matchingPromos[0]} />;
   }
 
   const handleDismiss = (promo) => {
