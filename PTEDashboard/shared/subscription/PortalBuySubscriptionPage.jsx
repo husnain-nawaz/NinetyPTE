@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
+import { getAuthToken } from '../../../frontend/src/utils/auth';
 import {
   ArrowLeft,
   ArrowRight,
@@ -199,21 +201,40 @@ function ActionDialog({ title, subtitle, children, onClose }) {
 
 /**
  * In-portal Buy Subscription workspace (/v1/buy-subscription & /v1/core/buy-subscription),
- * matching the student portal subscription plans, mock packs, voucher redemption,
+ * showing student subscription plans, mock packs, discount eligibility,
  * premium feature showcase, Stripe payment history, and FAQ layout.
  */
+async function subscriptionRequest(path, data) {
+  const token = getAuthToken();
+  const response = await fetch(path, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+  const payload = await response?.json().catch(() => null);
+  if (!response?.ok || !payload?.success) throw new Error(payload?.message || 'Could not reach checkout. Please try again.');
+  return payload.data;
+}
+
 export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const { portalMode, setPortalMode } = usePortal();
   const contactPath = portalMode === 'core' ? '/v1/core/contact' : '/v1/contact';
   const [activeTab, setActiveTab] = useState('subscription');
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [selectedReceipt, setSelectedReceipt] = useState(null);
-  const [voucherModalOpen, setVoucherModalOpen] = useState(false);
-  const [voucherCode, setVoucherCode] = useState('');
-  const [voucherStatus, setVoucherStatus] = useState('');
+  const [discountModalOpen, setDiscountModalOpen] = useState(false);
+  const [discountCode, setDiscountCode] = useState('');
+  const [discount, setDiscount] = useState(null);
+  const [discountError, setDiscountError] = useState('');
+  const [checkingDiscount, setCheckingDiscount] = useState(false);
   const [ticketModalCategory, setTicketModalCategory] = useState(null);
   const [salesModalOpen, setSalesModalOpen] = useState(false);
-  const [checkoutDone, setCheckoutDone] = useState(false);
+  const [checkoutKey, setCheckoutKey] = useState(null);
+  const [checkoutOrder, setCheckoutOrder] = useState(null);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [creatingOrder, setCreatingOrder] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState(null);
   const [queryModalOpen, setQueryModalOpen] = useState(false);
 
@@ -232,7 +253,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
       if (
         hasShownQueryModalRef.current ||
         selectedPlan ||
-        voucherModalOpen ||
+        discountModalOpen ||
         ticketModalCategory ||
         salesModalOpen ||
         selectedReceipt
@@ -256,16 +277,53 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [salesModalOpen, selectedPlan, selectedReceipt, ticketModalCategory, voucherModalOpen]);
+  }, [salesModalOpen, selectedPlan, selectedReceipt, ticketModalCategory, discountModalOpen]);
 
   const plans = activeTab === 'mock-tests' ? MOCK_TEST_PACKS : SUBSCRIPTION_PLANS;
 
-  const handleVoucherSubmit = (e) => {
-    e.preventDefault();
-    const trimmed = voucherCode.trim();
-    if (!trimmed) return;
-    setVoucherStatus(`Voucher "${trimmed.toUpperCase()}" validated and ready to apply at checkout.`);
-  };
+  const amounts = selectedPlan && checkoutAmounts(CHECKOUT_PRICES_PKR[selectedPlan.id], discount?.discountType, discount?.discountValue);
+
+  function openDiscount() {
+    setDiscountCode(discount?.code ?? '');
+    setDiscountError('');
+    setDiscountModalOpen(true);
+  }
+
+  async function applyDiscount(event) {
+    event.preventDefault();
+    if (checkingDiscount) return;
+    setCheckingDiscount(true);
+    setDiscountError('');
+    try {
+      const checked = await subscriptionRequest('/api/promo/coupons/validate', { code: discountCode.trim() });
+      setDiscount(checked);
+      setCheckoutKey(null);
+      setCheckoutError('');
+      setDiscountModalOpen(false);
+    } catch (error) {
+      setDiscountError(error.message);
+    } finally {
+      setCheckingDiscount(false);
+    }
+  }
+
+  async function submitOrder() {
+    if (creatingOrder || checkoutOrder) return;
+    const key = checkoutKey ?? crypto.randomUUID();
+    setCheckoutKey(key);
+    setCreatingOrder(true);
+    setCheckoutError('');
+    try {
+      const order = await subscriptionRequest('/api/billing/orders', {
+        planCode: selectedPlan.id, checkoutKey: key, discountCode: discount?.code,
+      });
+      setCheckoutOrder(order);
+    } catch (error) {
+      setCheckoutError(error.message);
+    } finally {
+      setCreatingOrder(false);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[#f8fbfd] text-slate-800 flex flex-col font-sans">
@@ -373,29 +431,27 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
                 key={plan.id}
                 plan={plan}
                 onSelect={(chosen) => {
-                  setCheckoutDone(false);
+                  setCheckoutKey(null);
+                  setCheckoutOrder(null);
+                  setCheckoutError('');
                   setSelectedPlan(chosen);
                 }}
               />
             ))}
           </div>
 
-          {/* Voucher Strip */}
           <div className="max-w-3xl mx-auto rounded-xl border border-dashed border-[#6ee7de] bg-[#effbfa] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold text-[#0c4a7e]">
               <Ticket className="w-4 h-4 text-[#0c4a7e]" />
-              <span>Have a voucher?</span>
+              <span>{discount ? `${discount.code} is ready for checkout` : 'Have a discount code?'}</span>
             </div>
 
             <button
               type="button"
-              onClick={() => {
-                setVoucherStatus('');
-                setVoucherModalOpen(true);
-              }}
+              onClick={openDiscount}
               className="rounded-full bg-[#0b4a7b] hover:bg-[#08385f] text-white px-5 py-1.5 text-xs font-bold transition cursor-pointer"
             >
-              Pay With Voucher
+              {discount ? 'Change code' : 'Enter code'}
             </button>
           </div>
         </section>
@@ -553,59 +609,60 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
 
       <PaymentReceiptModal receipt={selectedReceipt} onClose={() => setSelectedReceipt(null)} />
 
-      {selectedPlan && (
+      {selectedPlan && !discountModalOpen && (
         <ActionDialog
           title={`Confirm ${selectedPlan.badge}`}
-          subtitle="NinetyPTE Instant Activation Checkout"
-          onClose={() => setSelectedPlan(null)}
+          subtitle="Review your order before submitting."
+          onClose={() => { if (!creatingOrder) setSelectedPlan(null); }}
         >
-          <div className="rounded-xl bg-[#f4f8fc] border border-slate-200/80 p-4 flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-700">{selectedPlan.badge}</span>
-            <span className="text-base font-extrabold text-[#0b4a7b]">
-              PKR {selectedPlan.whole}
-              {selectedPlan.cents}
-            </span>
-          </div>
-          {checkoutDone ? (
-            <p className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-semibold text-emerald-700">
-              Checkout session initialized for {selectedPlan.badge}. Your plan summary is ready.
+          <dl className="space-y-2 rounded-xl border border-slate-200/80 bg-[#f4f8fc] p-4 text-sm">
+            <div className="flex justify-between gap-3"><dt>{selectedPlan.badge}</dt><dd>PKR {amounts.subtotal}</dd></div>
+            {discount && <div className="flex justify-between gap-3 text-emerald-800"><dt>{discount.code}</dt><dd>− PKR {checkoutOrder?.amountSaved ?? amounts.amountSaved}</dd></div>}
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-extrabold text-[#0b4a7b]"><dt>Total</dt><dd>PKR {checkoutOrder?.amount ?? amounts.amount}</dd></div>
+          </dl>
+          {checkoutOrder ? (
+            <p role="status" className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-semibold text-emerald-700">
+              Order #{checkoutOrder.transactionId} is saved. <Link className="underline" to={contactPath}>Contact support</Link> to complete payment.
             </p>
           ) : (
-            <button
-              type="button"
-              onClick={() => setCheckoutDone(true)}
-              className="w-full rounded-full bg-[#0b4a7b] hover:bg-[#08385f] py-2.5 text-xs font-bold text-white transition cursor-pointer"
-            >
-              Proceed to Payment
-            </button>
+            <>
+              <div className="flex gap-3 text-xs font-semibold text-[#0b4a7b]">
+                <button type="button" disabled={creatingOrder} onClick={openDiscount}>{discount ? 'Change discount code' : 'Add a discount code'}</button>
+                {discount && <button type="button" disabled={creatingOrder} onClick={() => { setDiscount(null); setCheckoutError(''); setCheckoutKey(null); }}>Remove</button>}
+              </div>
+              {checkoutError && <p role="alert" className="text-sm text-red-700">{checkoutError}</p>}
+              <button type="button" onClick={submitOrder} disabled={creatingOrder}
+                className="w-full rounded-full bg-[#0b4a7b] py-2.5 text-xs font-bold text-white transition hover:bg-[#08385f] disabled:opacity-60">
+                {creatingOrder ? 'Creating order…' : 'Create order'}
+              </button>
+            </>
           )}
         </ActionDialog>
       )}
 
-      {voucherModalOpen && (
+      {discountModalOpen && (
         <ActionDialog
-          title="Pay With Voucher"
-          subtitle="Enter your NinetyPTE plan or partner voucher code."
-          onClose={() => setVoucherModalOpen(false)}
+          title="Apply a discount code"
+          subtitle="Check whether the code is available to your account."
+          onClose={() => { if (!checkingDiscount) setDiscountModalOpen(false); }}
         >
-          <form onSubmit={handleVoucherSubmit} className="space-y-3">
+          <form onSubmit={applyDiscount} className="space-y-3">
             <input
               type="text"
-              value={voucherCode}
-              onChange={(e) => setVoucherCode(e.target.value)}
-              placeholder="Enter voucher code (e.g. NP60DAYS)"
+              aria-label="Discount code"
+              required maxLength={48} autoComplete="off" disabled={checkingDiscount}
+              value={discountCode}
+              onChange={(event) => setDiscountCode(event.target.value)}
+              placeholder="Enter discount code"
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-[#00b4c6]"
             />
-            {voucherStatus && (
-              <p className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-semibold text-emerald-700">
-                {voucherStatus}
-              </p>
-            )}
+            {discountError && <p role="alert" className="text-sm text-red-700">{discountError}</p>}
             <button
               type="submit"
-              className="w-full rounded-full bg-[#0b4a7b] hover:bg-[#08385f] py-2.5 text-xs font-bold text-white transition cursor-pointer"
+              disabled={checkingDiscount}
+              className="w-full rounded-full bg-[#0b4a7b] py-2.5 text-xs font-bold text-white transition hover:bg-[#08385f] disabled:opacity-60"
             >
-              Apply Voucher
+              {checkingDiscount ? 'Checking code…' : 'Apply code'}
             </button>
           </form>
         </ActionDialog>

@@ -1,8 +1,10 @@
 import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
-import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
-import { MAX_COMMERCE_INTEGER } from '../../shared/commerceRecords.js';
+import { MAX_COMMERCE_INTEGER, readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { DISCOUNT_AUDIENCES, DEFAULT_NEW_USER_DAYS, MAX_NEW_USER_DAYS, MAX_SELECTED_DISCOUNT_USERS } from '../../shared/discountAudience.js';
+import { isPortalRestricted } from '../../shared/accountAccess.js';
+import { discountStatus } from './discountStatus.js';
 
 export function couponError(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode });
@@ -11,7 +13,7 @@ export function couponError(message, statusCode = 400) {
 let discountSchema;
 
 export async function getDiscountSource() {
-  discountSchema ??= ensureTables('promo', ['promo_coupons']).catch((error) => {
+  discountSchema ??= ensureTables('promo', ['promo_coupons', 'discount_redemptions']).catch((error) => {
     discountSchema = undefined;
     throw error;
   });
@@ -28,8 +30,33 @@ export function readDiscountDate(value, label) {
   throw couponError(`Choose a valid ${label} date and time.`);
 }
 
+function readAudienceFields(audience, newUserDays, eligibleUserIds) {
+  if (audience === undefined) return {};
+  if (typeof audience !== 'string' || !Object.hasOwn(DISCOUNT_AUDIENCES, audience)) {
+    throw couponError('Choose a valid discount audience.');
+  }
+  const fields = { audience, new_user_days: null, eligible_user_ids: null };
+  if (audience === 'new_users') {
+    const days = newUserDays ?? DEFAULT_NEW_USER_DAYS;
+    if (!Number.isInteger(days) || days < 1 || days > MAX_NEW_USER_DAYS) {
+      throw couponError(`Enter an account age limit from 1 to ${MAX_NEW_USER_DAYS} days.`);
+    }
+    fields.new_user_days = days;
+  }
+  if (audience === 'selected_users') {
+    if (!Array.isArray(eligibleUserIds) || !eligibleUserIds.length || eligibleUserIds.length > MAX_SELECTED_DISCOUNT_USERS) {
+      throw couponError(`Enter up to ${MAX_SELECTED_DISCOUNT_USERS} eligible account IDs.`);
+    }
+    const ids = eligibleUserIds.map(readCommerceRecordId);
+    if (ids.includes(null)) throw couponError('Eligible account IDs must be positive whole numbers.');
+    fields.eligible_user_ids = [...new Set(ids)].sort((first, second) => first - second);
+  }
+  return fields;
+}
+
 export async function saveAdminCoupon(payload, id = null) {
   const { code, discountType, discountValue, maxUses = null, maxUsesPerUser, startsAt, expiresAt = null, enabled } = payload ?? {};
+  const audienceFields = readAudienceFields(payload?.audience, payload?.newUserDays, payload?.eligibleUserIds);
   const normalizedCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
   const amount = typeof discountValue === 'number' || typeof discountValue === 'string' ? String(discountValue) : '';
   const expiry = readDiscountDate(expiresAt, 'expiry');
@@ -51,9 +78,12 @@ export async function saveAdminCoupon(payload, id = null) {
   if (typeof enabled !== 'boolean') throw couponError('Choose whether the discount is enabled.');
 
   const fields = {
+    ...audienceFields,
     discount_type: discountType, discount_value: amount, max_uses: maxUses, expires_at: expiry, is_active: enabled ? 1 : 0,
     ...(startsAt !== undefined && { starts_at: starts }),
     ...(maxUsesPerUser !== undefined && { max_uses_per_user: maxUsesPerUser }),
+    ...(id === null && maxUsesPerUser === undefined && { max_uses_per_user: 1 }),
+    ...(audienceFields.audience === 'new_users' && { max_uses_per_user: 1 }),
   };
   const source = await getDiscountSource();
   if (id !== null) {
@@ -86,27 +116,75 @@ export async function readPromotionDiscounts(ids) {
   return source.getRepository('promo_coupons').find({
     select: {
       id: true, code: true, discount_type: true, discount_value: true,
-      is_active: true, starts_at: true, expires_at: true, max_uses: true, used_count: true,
+      is_active: true, starts_at: true, expires_at: true, max_uses: true, used_count: true, audience: true,
     },
     where: { ...(ids && { id: In(ids) }), trashed_at: IsNull() },
     order: { code: 'ASC' },
   });
 }
 
-export async function validatePromoCoupon(code) {
+export function normalizeDiscountCode(code) {
+  const normalized = typeof code === 'string' ? code.trim().toUpperCase() : '';
+  return /^[A-Z0-9][A-Z0-9_-]{0,47}$/.test(normalized) ? normalized : null;
+}
+
+async function priorPlanPurchase(accountId, audience, at, paymentId) {
+  const billing = await getDataSource('billing');
+  const history = billing.getRepository('payment_transactions').createQueryBuilder('payment')
+    .innerJoin('subscription_plans', 'plan', 'plan.plan_code = payment.plan_code')
+    .where('payment.user_id = :accountId', { accountId })
+    .andWhere('UNIX_TIMESTAMP(payment.created_at) <= :at', { at: Math.floor(at.getTime() / 1000) })
+    .andWhere('payment.status IN (:...statuses)', { statuses: audience === 'new_users' ? ['paid', 'refunded'] : ['paid'] })
+    .andWhere('payment.amount > 0');
+  if (paymentId) history.andWhere('payment.id <> :paymentId', { paymentId });
+  return history.getExists();
+}
+
+async function accountCreatedAt(accountId) {
+  const auth = await getDataSource('auth');
+  const row = await auth.getRepository('User').createQueryBuilder('user')
+    .select('UNIX_TIMESTAMP(user.created_at)', 'epoch')
+    .where('user.id = :accountId', { accountId }).getRawOne();
+  return row?.epoch == null ? NaN : Number(row.epoch) * 1000;
+}
+
+export async function assertDiscountAccountEligibility(coupon, account, manager, { at = new Date(), paymentId } = {}) {
+  const audience = coupon.audience;
+  if (!account || isPortalRestricted(account, 'student') || !Object.hasOwn(DISCOUNT_AUDIENCES, audience)) {
+    throw couponError('This account is not eligible for the discount.', 403);
+  }
+  if (audience === 'selected_users' && !coupon.eligible_user_ids?.includes(account.id)) {
+    throw couponError('This code is only available to selected accounts.', 403);
+  }
+  const ledger = manager.getRepository('discount_redemptions');
+  if (audience === 'new_users') {
+    const age = at.getTime() - await accountCreatedAt(account.id);
+    if (!Number.isFinite(age) || !coupon.new_user_days || age < 0 || age >= coupon.new_user_days * 86_400_000 ||
+        await priorPlanPurchase(account.id, audience, at, paymentId)) {
+      throw couponError('This code is only available to new accounts before their first plan purchase.', 403);
+    }
+    if (await ledger.existsBy({ welcome_user_id: account.id })) {
+      throw couponError('This account has already used a new-user discount.', 409);
+    }
+  }
+  if (audience === 'returning_buyers' && !await priorPlanPurchase(account.id, audience, at, paymentId)) {
+    throw couponError('This code requires a previous paid subscription plan.', 403);
+  }
+  const perUserLimit = audience === 'new_users' ? 1 : coupon.max_uses_per_user;
+  if (perUserLimit != null && await ledger.countBy({ coupon_id: coupon.id, user_id: account.id, voided_at: IsNull() }) >= perUserLimit) {
+    throw couponError('This account has reached the usage limit for this code.', 409);
+  }
+}
+
+export async function validatePromoCoupon(code, account) {
+  const normalized = normalizeDiscountCode(code);
+  if (!normalized) throw couponError('Enter a valid discount code.');
   const source = await getDiscountSource();
-  const rows = await source.getRepository('promo_coupons').createQueryBuilder()
-    .select([
-      'code', 'discount_type AS discountType', 'discount_value AS discountValue',
-      'max_uses AS maxUses', 'max_uses_per_user AS maxUsesPerUser', 'used_count AS usedCount',
-      'starts_at AS startsAt', 'expires_at AS expiresAt',
-    ])
-    .where('UPPER(code) = UPPER(:code) AND is_active = 1', scalarFields({ code: String(code || '').trim() }))
-    .andWhere('trashed_at IS NULL')
-    .andWhere('(starts_at IS NULL OR starts_at <= :now)', { now: new Date() })
-    .andWhere('(expires_at IS NULL OR expires_at > :now)', { now: new Date() })
-    .andWhere('(max_uses IS NULL OR used_count < max_uses)')
-    .limit(1)
-    .getRawMany();
-  return rows[0] || null;
+  const coupon = await source.getRepository('promo_coupons').findOneBy({ code: normalized, trashed_at: IsNull() });
+  if (!coupon || discountStatus(coupon) !== 'Available') throw couponError('This discount code is unavailable.', 404);
+  if (coupon.audience === 'selected_users' && !coupon.eligible_user_ids?.includes(account?.id)) {
+    throw couponError('This discount code is unavailable.', 404);
+  }
+  await assertDiscountAccountEligibility(coupon, account, source.manager);
+  return coupon;
 }

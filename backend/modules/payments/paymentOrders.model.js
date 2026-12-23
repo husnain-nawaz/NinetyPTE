@@ -1,20 +1,46 @@
+import { randomUUID } from 'node:crypto';
+import { IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
-import { scalarFields } from '../../database/parameters.js';
-import { serializeJsonParam } from '../../shared/jsonUtils.js';
+import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../shared/subscriptionCheckout.js';
+import { couponError, normalizeDiscountCode, validatePromoCoupon } from '../discounts/discounts.model.js';
 
-export async function createPaymentOrder(userId, payload) {
+export async function createPaymentOrder(account, payload) {
+  const planCode = payload.planCode ?? 'plan_30d';
+  const checkoutKey = payload.checkoutKey ?? randomUUID();
+  const code = payload.discountCode == null ? null : normalizeDiscountCode(payload.discountCode);
+  if (typeof planCode !== 'string' || !Object.hasOwn(CHECKOUT_PRICES_PKR, planCode)) throw couponError('Choose a valid checkout plan.');
+  if (payload.currency != null && payload.currency !== 'PKR') throw couponError('This checkout uses PKR.');
+  if (payload.discountCode != null && !code) throw couponError('Enter a valid discount code.');
+  if (typeof checkoutKey !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(checkoutKey)) {
+    throw couponError('Invalid checkout reference.');
+  }
   const source = await getDataSource('billing');
-  const res = await source.createQueryBuilder().insert().into('payment_transactions')
-    .values(scalarFields({
-      user_id: userId,
-      plan_code: payload.planCode || 'plan_30d',
-      provider: payload.provider || 'local',
-      provider_ref: payload.providerRef || null,
-      amount: Number(payload.amount) || 0,
-      currency: payload.currency || 'PKR',
-      status: 'pending',
-      metadata_json: serializeJsonParam(payload.metadata, {}),
-    }))
-    .updateEntity(false).execute();
-  return { transactionId: res.raw.insertId };
+  const payments = source.getRepository('payment_transactions');
+  const lookup = { checkout_key: checkoutKey, user_id: account.id, trashed_at: IsNull() };
+  function orderResponse(row) {
+    if (!row || row.plan_code !== planCode || row.discount_code !== code) {
+      throw couponError('Start a new checkout for this selection.', 409);
+    }
+    return { transactionId: row.id, status: row.status, amount: row.amount, amountSaved: row.discount_saved ?? '0.00', currency: row.currency, discountCode: row.discount_code };
+  }
+  const existing = await payments.findOneBy(lookup);
+  if (existing) return orderResponse(existing);
+  if (planCode.startsWith('plan_') && !await source.getRepository('subscription_plans').existsBy({ plan_code: planCode, is_active: 1 })) {
+    throw couponError('This subscription plan is unavailable.', 409);
+  }
+
+  const coupon = code ? await validatePromoCoupon(code, account) : null;
+  const { amount, amountSaved } = checkoutAmounts(CHECKOUT_PRICES_PKR[planCode], coupon?.discount_type, coupon?.discount_value);
+  const row = {
+    user_id: account.id, plan_code: planCode, provider: 'local', currency: 'PKR', status: 'pending', amount,
+    checkout_key: checkoutKey, discount_coupon_id: coupon?.id ?? null, discount_code: coupon?.code ?? null,
+    discount_saved: coupon ? amountSaved : null,
+  };
+  try {
+    const result = await payments.insert(row);
+    return orderResponse({ ...row, id: result.identifiers[0].id });
+  } catch (error) {
+    if ((error.driverError?.code || error.code) !== 'ER_DUP_ENTRY') throw error;
+    return orderResponse(await payments.findOneBy(lookup));
+  }
 }

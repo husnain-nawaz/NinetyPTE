@@ -1,9 +1,10 @@
 import { Router } from 'express';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
-import { requireDashboardPermission } from '../auth/auth.middleware.js';
+import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
   getDiscountDetails, listDiscountCodes, listDiscountRedemptions, recordDiscountRedemption, voidDiscountRedemption,
@@ -14,6 +15,14 @@ const discountsRouter = Router();
 const manageDiscounts = requireDashboardPermission('discounts.manage');
 const viewDiscounts = requireDashboardPermission('discounts');
 const recordRedemptions = requireDashboardPermission('discounts.redeem');
+const couponThrottle = {
+  windowMs: 15 * 60 * 1000,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many discount checks. Please try again later.' },
+};
+const limitNetworkChecks = rateLimit({ ...couponThrottle, limit: 120, keyGenerator: (req) => ipKeyGenerator(req.ip || req.socket.remoteAddress) });
+const limitAccountChecks = rateLimit({ ...couponThrottle, limit: 20, keyGenerator: (req) => String(req.user.id) });
 
 const saveCoupon = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
@@ -26,6 +35,7 @@ const saveCoupon = asyncHandler(async (req, res) => {
     action: creating ? 'create_discount_code' : 'update_discount_code',
     targetType: 'promo_coupons',
     targetKey: String(coupon.id),
+    details: { audience: req.body?.audience, newUserDays: req.body?.newUserDays, selectedAccounts: req.body?.eligibleUserIds?.length },
     ipAddress: req.ip,
   }).catch(() => {});
   return sendSuccess(res, coupon, 'Discount code saved.', creating ? 201 : 200);
@@ -89,17 +99,13 @@ discountsRouter.patch('/admin/redemptions/:id/void', recordRedemptions, asyncHan
 
 discountsRouter.post(
   '/coupons/validate',
+  limitNetworkChecks,
+  requireStudentPortal,
+  limitAccountChecks,
   asyncHandler(async (req, res) => {
-    const code = String(req.body?.code || '').trim();
-    if (!code) {
-      return sendError(res, 'Promo code is required.', 400);
-    }
-    res.set('Cache-Control', 'no-store');
-    const coupon = await validatePromoCoupon(code);
-    if (!coupon) {
-      return sendError(res, 'Invalid or expired promo code.', 404);
-    }
-    return sendSuccess(res, coupon, 'Valid promo code');
+    res.set('Cache-Control', 'private, no-store');
+    const coupon = await validatePromoCoupon(req.body?.code, req.user);
+    return sendSuccess(res, { code: coupon.code, discountType: coupon.discount_type, discountValue: coupon.discount_value }, 'Discount code is eligible.');
   })
 );
 

@@ -201,7 +201,7 @@ async function promotionResponse(control, discounts) {
   // Keep promotions without discounts available during a coupon database outage.
   const records = discounts || await readPromotionDiscounts(ids).catch(() => []);
   const available = new Map(records
-    .filter((discount) => discountStatus(discount, now) === 'Available')
+    .filter((discount) => discount.audience !== 'selected_users' && discountStatus(discount, now) === 'Available')
     .map((discount) => [discount.id, discount]));
   const eligiblePromos = new Set(eligible);
   return {

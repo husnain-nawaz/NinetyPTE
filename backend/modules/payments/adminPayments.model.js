@@ -199,6 +199,8 @@ export async function findAdminPayment(id) {
     .leftJoin('subscription_plans', 'plan', 'plan.plan_code = payment.plan_code')
     .select(paymentColumns)
     .addSelect('payment.metadata_json', 'metadataJson')
+    .addSelect('payment.discount_code', 'discountCode')
+    .addSelect('payment.discount_saved', 'discountSaved')
     .where('payment.id = :id', scalarFields({ id })).getRawOne();
   if (!row) return null;
   const { metadataJson, ...payment } = row;

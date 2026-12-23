@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, RefreshCw, Search } from 'lucide-react';
+import { DISCOUNT_AUDIENCES } from '../../backend/shared/discountAudience';
 import { LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { fetchDirectoryAccount, updateUserWorkspaceTicket } from '../services/superAdminApi';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
@@ -101,6 +102,7 @@ const fieldNames = {
   referrerId: 'Referrer user ID', referredId: 'Invited user ID', addedRoles: 'Role IDs added', removedRoles: 'Role IDs removed',
   previousStatus: 'Previous status', newStatus: 'New status',
   redeemedAt: 'Redeemed at', totalLimit: 'Total limit at recording', perUserLimit: 'Per-user limit at recording',
+  audience: 'Eligible accounts',
 };
 
 function titleFor(row, section) {
@@ -122,6 +124,7 @@ function rowValue(row, section) {
 }
 
 function displayField(key, value, row, section) {
+  if (key === 'audience') return DISCOUNT_AUDIENCES[value] ?? value;
   if (key === 'track') return trackLabel(value);
   if (key === 'id' || key.endsWith('Id')) return `#${value}`;
   if (key === 'date' || key.endsWith('At')) return formatDateTime(value);

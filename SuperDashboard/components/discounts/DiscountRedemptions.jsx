@@ -9,6 +9,7 @@ import { formatCalendarRange } from '../adminCalendarDates';
 import { fieldClass, labelClass } from '../commerce/recordDisplay';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import { recordDiscountRedemption, voidDiscountRedemption } from './discountApi';
+import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
 import {
   DiscountBadge, DiscountLoad, discountButton, discountCard, discountDate, discountHead, discountInput,
   discountMuted, discountPrimary, discountRows, formatNumber, useDiscountData,
@@ -225,6 +226,7 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
                       <details className="mt-1.5"><summary className="cursor-pointer font-semibold text-theme-primary dark:text-theme-dark-accent">Record details</summary>
                         <dl className={`mt-1 space-y-1 ${discountMuted}`}>
                           <div><dt className="inline font-semibold">Recorded by </dt><dd className="inline">#{row.recorded_by}</dd></div>
+                          <div><dt className="inline font-semibold">Eligible accounts </dt><dd className="inline">{DISCOUNT_AUDIENCES[row.audience]}</dd></div>
                           <div><dt className="inline font-semibold">Total limit at use </dt><dd className="inline">{row.total_limit ?? 'Unlimited'}</dd></div>
                           <div><dt className="inline font-semibold">Per-user limit at use </dt><dd className="inline">{row.per_user_limit ?? 'Unlimited'}</dd></div>
                           {row.amount_saved != null && <div className="@3xl:hidden"><dt className="inline font-semibold">Savings </dt><dd className="inline">{row.currency} {formatNumber(row.amount_saved)}</dd></div>}

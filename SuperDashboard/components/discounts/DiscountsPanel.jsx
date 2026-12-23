@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Copy, Megaphone, Plus, RefreshCw, RotateCcw, Search, Tags, TicketCheck, Trash2, UsersRound } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
@@ -107,6 +108,7 @@ function CouponList({ data, params, archived, onFilter, canRecycle, onArchive })
                   {coupon.code}<ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
                 </Link>
                 <p className={`mt-1 ${discountMuted}`}>{discountValue(coupon)}{coupon.linkedPromotions ? ` · ${coupon.linkedPromotions} linked` : ''}</p>
+                <p className={discountMuted}>{DISCOUNT_AUDIENCES[coupon.audience] ?? DISCOUNT_AUDIENCES.everyone}</p>
                 <div className="mt-1 @xl:hidden"><DiscountBadge coupon={coupon} /></div>
               </td>
               <td className="min-w-0 px-3 py-3"><UsageMeter used={coupon.used_count} limit={coupon.max_uses} /></td>
@@ -179,6 +181,12 @@ function CouponDetails({ data, params, access, onEdit, onArchive, onChanged, rev
           </div>
         </div>
         <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900">
+            <dt className={discountMuted}>Eligible accounts</dt>
+            <dd className="mt-1 text-sm font-bold">{DISCOUNT_AUDIENCES[coupon.audience] ?? DISCOUNT_AUDIENCES.everyone}</dd>
+            {coupon.audience === 'new_users' && <dd className={discountMuted}>Within {coupon.new_user_days} days of sign-up</dd>}
+            {coupon.audience === 'selected_users' && <dd className={`break-words ${discountMuted}`}>{coupon.eligible_user_ids?.map((id) => `#${id}`).join(', ')}</dd>}
+          </div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Total usage limit</dt><dd className="mt-1"><UsageMeter used={coupon.used_count} limit={coupon.max_uses} /></dd></div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Per-user limit</dt><dd className="mt-1 text-sm font-bold">{coupon.max_uses_per_user ?? 'Unlimited'}</dd><dd className={`mt-1 ${discountMuted}`}>{summary.users} tracked {summary.users === 1 ? 'user' : 'users'}</dd></div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Validity</dt><dd className="mt-1 text-sm font-bold">{discountDate(coupon.starts_at, 'Starts immediately')}</dd><dd className={`mt-1 ${discountMuted}`}>{coupon.expires_at ? `Expires ${discountDate(coupon.expires_at)}` : 'No expiry'}</dd></div>

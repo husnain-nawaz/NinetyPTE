@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
 import { 
   Check, 
   X, 
@@ -52,23 +53,23 @@ export default function PricingPage() {
   const subscriptionPlans = [
     {
       days: '10 Days',
-      price: '2195.00',
+      price: CHECKOUT_PRICES_PKR.plan_10d.toFixed(2),
       popular: false,
     },
     {
       days: '30 Days',
-      price: '4395.00',
+      price: CHECKOUT_PRICES_PKR.plan_30d.toFixed(2),
       popular: false,
     },
     {
       days: '60 Days',
-      price: '6595.00',
+      price: CHECKOUT_PRICES_PKR.plan_60d.toFixed(2),
       popular: true,
       badge: 'Most Popular'
     },
     {
       days: '90 Days',
-      price: '8795.00',
+      price: CHECKOUT_PRICES_PKR.plan_90d.toFixed(2),
       popular: false,
     }
   ];
@@ -77,20 +78,20 @@ export default function PricingPage() {
   const mockTestPlans = [
     {
       units: '3 x Mock test in units',
-      price: '1695.00',
+      price: CHECKOUT_PRICES_PKR['mock-3'].toFixed(2),
       popular: true,
       badge: 'Most Popular',
       expiry: 'No Expiry'
     },
     {
       units: '5 x Mock test in units',
-      price: '2495.00',
+      price: CHECKOUT_PRICES_PKR['mock-5'].toFixed(2),
       popular: false,
       expiry: 'No Expiry'
     },
     {
       units: '1 x Mock test in units',
-      price: '695.00',
+      price: CHECKOUT_PRICES_PKR['mock-1'].toFixed(2),
       popular: false,
       expiry: 'No Expiry'
     }

@@ -88,7 +88,7 @@ const collections = new Map(Object.entries({
     domain: 'promo', table: 'discount_redemptions', permission: billing, date: 'r.created_at',
     search: ['r.coupon_code', 'r.reference', 'r.promotion_name'],
     fields: "r.coupon_code AS title, r.promotion_name AS promotion, r.reference, r.amount_saved AS amount, r.currency, IF(r.voided_at IS NULL, 'confirmed', 'voided') AS status",
-    detail: 'r.redeemed_at AS redeemedAt, r.source_type AS type, r.payment_id AS paymentId, r.discount_type AS discountType, r.discount_value AS discountValue, r.total_limit AS totalLimit, r.per_user_limit AS perUserLimit, r.voided_at AS voidedAt, r.void_reason AS voidReason',
+    detail: 'r.redeemed_at AS redeemedAt, r.source_type AS type, r.payment_id AS paymentId, r.discount_type AS discountType, r.discount_value AS discountValue, r.audience, r.total_limit AS totalLimit, r.per_user_limit AS perUserLimit, r.voided_at AS voidedAt, r.void_reason AS voidReason',
     filters: { status: { confirmed: 'r.voided_at IS NULL', voided: 'r.voided_at IS NOT NULL' } },
   },
   tickets: {

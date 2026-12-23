@@ -9,9 +9,10 @@ const addedColumns = {
   questions: ['audio_url', 'image_url', 'image_type', 'video_url', 'prompt_document_json', 'published_tracks', 'core_inherited', 'core_link_draft'],
   media_assets: ['storage_path', 'original_name', 'trashed_at', 'purge_started_at'],
   ai_evaluations: ['recording_url'],
-  promo_coupons: ['trashed_at', 'starts_at', 'max_uses_per_user'],
+  promo_coupons: ['trashed_at', 'starts_at', 'max_uses_per_user', 'audience', 'new_user_days', 'eligible_user_ids'],
+  discount_redemptions: ['audience', 'welcome_user_id'],
   exam_voucher_orders: ['trashed_at'],
-  payment_transactions: ['trashed_at'],
+  payment_transactions: ['trashed_at', 'checkout_key', 'discount_coupon_id', 'discount_code', 'discount_saved'],
   ui_controls: ['recycle_bin_json'],
   dashboard_roles: ['trashed_at', 'system_key'],
 };

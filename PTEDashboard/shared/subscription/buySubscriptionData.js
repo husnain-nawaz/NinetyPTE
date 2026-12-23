@@ -1,3 +1,5 @@
+import { CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
+
 export const PLAN_INCLUDED_FEATURES = [
   'Premium Access',
   'Web & App Support',
@@ -6,9 +8,9 @@ export const PLAN_INCLUDED_FEATURES = [
 
 export const SUBSCRIPTION_PLANS = [
   {
-    id: 'sub-10',
+    id: 'plan_10d',
     badge: '10 Days',
-    whole: '2195',
+    whole: String(CHECKOUT_PRICES_PKR.plan_10d),
     cents: '.00',
     theme: 'teal',
     popular: false,
@@ -16,9 +18,9 @@ export const SUBSCRIPTION_PLANS = [
     features: PLAN_INCLUDED_FEATURES,
   },
   {
-    id: 'sub-30',
+    id: 'plan_30d',
     badge: '30 Days',
-    whole: '4395',
+    whole: String(CHECKOUT_PRICES_PKR.plan_30d),
     cents: '.00',
     theme: 'indigo',
     popular: false,
@@ -26,9 +28,9 @@ export const SUBSCRIPTION_PLANS = [
     features: PLAN_INCLUDED_FEATURES,
   },
   {
-    id: 'sub-60',
+    id: 'plan_60d',
     badge: '60 Days',
-    whole: '6595',
+    whole: String(CHECKOUT_PRICES_PKR.plan_60d),
     cents: '.00',
     theme: 'navy',
     popular: true,
@@ -37,9 +39,9 @@ export const SUBSCRIPTION_PLANS = [
     features: PLAN_INCLUDED_FEATURES,
   },
   {
-    id: 'sub-90',
+    id: 'plan_90d',
     badge: '90 Days',
-    whole: '8795',
+    whole: String(CHECKOUT_PRICES_PKR.plan_90d),
     cents: '.00',
     theme: 'magenta',
     popular: false,
@@ -52,7 +54,7 @@ export const MOCK_TEST_PACKS = [
   {
     id: 'mock-1',
     badge: '1 Mock Test',
-    whole: '695',
+    whole: String(CHECKOUT_PRICES_PKR['mock-1']),
     cents: '.00',
     theme: 'teal',
     popular: false,
@@ -62,7 +64,7 @@ export const MOCK_TEST_PACKS = [
   {
     id: 'mock-3',
     badge: '3 Mock Tests',
-    whole: '1695',
+    whole: String(CHECKOUT_PRICES_PKR['mock-3']),
     cents: '.00',
     theme: 'navy',
     popular: true,
@@ -73,7 +75,7 @@ export const MOCK_TEST_PACKS = [
   {
     id: 'mock-5',
     badge: '5 Mock Tests',
-    whole: '2495',
+    whole: String(CHECKOUT_PRICES_PKR['mock-5']),
     cents: '.00',
     theme: 'magenta',
     popular: false,

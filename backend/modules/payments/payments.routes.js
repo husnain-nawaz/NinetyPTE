@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
@@ -9,6 +10,14 @@ import { createPaymentOrder } from './paymentOrders.model.js';
 
 const paymentsRouter = Router();
 const requirePayments = requireDashboardPermission('payments');
+const limitOrders = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.user.id),
+  message: { success: false, message: 'Too many checkout attempts. Please try again later.' },
+});
 registerCommerceRecycleRoutes(paymentsRouter, { path: '/admin/payments', dbKey: 'billing', table: 'payment_transactions' });
 
 paymentsRouter.get('/admin/payments', requirePayments, asyncHandler(async (req, res) => {
@@ -27,9 +36,11 @@ paymentsRouter.get('/admin/payments/:id', requirePayments, asyncHandler(async (r
 paymentsRouter.post(
   '/orders',
   requireStudentPortal,
+  limitOrders,
   asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     await ensureBillingTables();
-    const order = await createPaymentOrder(req.user.id, req.body || {});
+    const order = await createPaymentOrder(req.user, req.body || {});
     return sendSuccess(res, order, 'Created payment order record', 201);
   })
 );
