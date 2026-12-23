@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { getRequiredQuestionTrack } from '../backend/modules/question-bank/questionTracks.js';
@@ -35,7 +35,8 @@ import './superDashboardMotion.css';
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
-const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme', 'vouchers', 'discounts']);
+const PaymentsPanel = lazy(() => import('./components/payments/PaymentsPanel'));
+const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme', 'payments', 'vouchers', 'discounts']);
 const DASHBOARD_VIEWS = new Set(DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : []));
 
 function readNotifReadAt() {
@@ -394,7 +395,7 @@ export default function SuperDashboard() {
         <main data-event-admin-main={editorActive ? undefined : ''} data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
           questionBankActive ? 'lg:[scrollbar-gutter:stable]' : ''
         }`}>
-          <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `super-admin-panel-enter mx-auto ${plugin?.wide ? 'max-w-[1440px]' : 'max-w-5xl'} ${
+          <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `super-admin-panel-enter mx-auto ${plugin?.wide || activeView === 'payments' ? 'max-w-[1440px]' : 'max-w-5xl'} ${
             questionBankActive ? 'lg:flex lg:h-full lg:flex-col' : ''
           }`}>
             {routeView && !canOpenRequestedView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}
@@ -428,6 +429,12 @@ export default function SuperDashboard() {
             {activeView === 'blog' && <BlogPanel />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} />}
+
+            {activeView === 'payments' && (
+              <Suspense fallback={<p role="status" className="text-sm">Loading payments…</p>}>
+                <PaymentsPanel darkMode={darkMode} />
+              </Suspense>
+            )}
 
             {(activeView === 'vouchers' || activeView === 'discounts') && <CommerceRecordsPanel view={activeView} />}
 

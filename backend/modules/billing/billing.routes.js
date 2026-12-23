@@ -4,6 +4,7 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
+import { findAdminPayment, listAdminPayments } from './adminPayments.model.js';
 import {
   createPaymentOrder,
   ensureBillingTables,
@@ -33,6 +34,19 @@ const saveVoucher = asyncHandler(async (req, res) => {
 
 billingRouter.post('/admin/voucher-orders', requireSuperAdmin, saveVoucher);
 billingRouter.patch('/admin/voucher-orders/:id', requireSuperAdmin, saveVoucher);
+
+billingRouter.get('/admin/payments', requireSuperAdmin, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await listAdminPayments(req.query));
+}));
+
+billingRouter.get('/admin/payments/:id', requireSuperAdmin, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = readCommerceRecordId(req.params.id);
+  if (!id) return sendError(res, 'Invalid transaction ID.');
+  const payment = await findAdminPayment(id);
+  return payment ? sendSuccess(res, payment) : sendError(res, 'Transaction not found.', 404);
+}));
 
 billingRouter.get(
   '/admin/voucher-orders',

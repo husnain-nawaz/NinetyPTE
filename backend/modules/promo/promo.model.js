@@ -65,7 +65,10 @@ export async function readPromotionDiscounts(ids) {
   await ensureTables('promo', ['promo_coupons']);
   const source = await getDataSource('promo');
   return source.getRepository('promo_coupons').find({
-    select: ['id', 'code', 'discount_type', 'discount_value', 'is_active', 'expires_at', 'max_uses', 'used_count'],
+    select: {
+      id: true, code: true, discount_type: true, discount_value: true,
+      is_active: true, expires_at: true, max_uses: true, used_count: true,
+    },
     ...(ids && { where: { id: In(ids) } }),
     order: { code: 'ASC' },
   });

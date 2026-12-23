@@ -11,7 +11,7 @@ export async function readRecordPage(dbKey, table, select, { page, pageSize }) {
   const totalPages = Math.max(1, Math.ceil(total / safePageSize));
   const currentPage = Math.min(requestedPage, totalPages);
   const items = await repository.find({
-    select,
+    select: Object.fromEntries(select.map((field) => [field, true])),
     order: { id: 'DESC' },
     skip: (currentPage - 1) * safePageSize,
     take: safePageSize,

@@ -1,4 +1,4 @@
-import { BookOpen, Cpu, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
+import { BookOpen, Cpu, CreditCard, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { DEFAULT_THEME, useTheme } from '../../frontend/src/theme';
@@ -11,6 +11,7 @@ const ICONS = {
   listening: Headphones,
 };
 const SHORTCUTS = [
+  { id: 'payments', label: 'Payments', Icon: CreditCard },
   { id: 'blog', label: 'Blog', Icon: Newspaper },
   ...['charts', 'power-seo'].map((id) => ({ id, ...DASHBOARD_PLUGINS[id] })),
 ];

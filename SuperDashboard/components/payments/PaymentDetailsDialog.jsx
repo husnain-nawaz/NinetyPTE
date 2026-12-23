@@ -1,0 +1,90 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Receipt, X } from 'lucide-react';
+import { fetchAdminPayment } from '../../services/superAdminApi';
+import { formatAmount, formatPaymentDate, formatProvider, paymentButton, paymentStatuses } from './paymentDisplay';
+
+export default function PaymentDetailsDialog({ transaction, onClose }) {
+  const [response, setResponse] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const dialogRef = useRef(null);
+  const headingId = useId();
+  const { id } = transaction;
+  const current = response?.attempt === attempt ? response : null;
+  const payment = current?.payment || transaction;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchAdminPayment(id, { signal: controller.signal })
+      .then((payment) => {
+        if (!controller.signal.aborted) setResponse({ attempt, payment });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setResponse({ attempt, error: error.message });
+      });
+    return () => controller.abort();
+  }, [id, attempt]);
+
+  const status = paymentStatuses[payment.status];
+  const customer = payment.customer;
+  const records = [
+    ['Customer', customer?.name],
+    ['Customer ID', '#' + payment.userId],
+    ['Email', customer?.email],
+    ['Plan', payment.planName],
+    ['Plan code', payment.planCode],
+    ['Recorded at (UTC)', formatPaymentDate(payment.createdAt)],
+    ['Recorded provider', formatProvider(payment.provider)],
+    ['Provider reference', payment.providerReference],
+    ...(current?.payment ? [
+      ['Recorded payment method', payment.paymentMethod],
+      ['Channel', payment.channel],
+    ] : []),
+  ];
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={headingId}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-lg overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-zinc-800 dark:bg-[#14171c] dark:text-zinc-100"
+    >
+      <div className="space-y-4 p-4 sm:p-6">
+        <header className="flex items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cyan-50 text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300">
+            <Receipt aria-hidden="true" className="size-5" />
+          </span>
+          <h2 id={headingId} className="flex-1 text-lg font-bold">Payment #{id}</h2>
+          <button type="button" aria-label="Close payment detail" onClick={onClose} className={paymentButton + ' size-10 px-0!'}>
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </header>
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-zinc-800 dark:bg-zinc-900">
+          <p className="text-xl font-bold tabular-nums">{formatAmount(payment.amount, payment.currency)}</p>
+          <span className={'rounded-full px-2.5 py-1 text-xs font-semibold ' + (status?.style || '')}>{status?.label || payment.status}</span>
+        </div>
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-4 rounded-xl border border-slate-200 p-4 dark:border-zinc-800">
+          {records.map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs font-medium text-slate-600 dark:text-zinc-400">{label}</dt>
+              <dd className="mt-0.5 text-sm font-semibold [overflow-wrap:anywhere]">{value || 'Not recorded'}</dd>
+            </div>
+          ))}
+        </dl>
+        {!current && <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">Loading payment source details…</p>}
+        {current?.error && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{current.error}</p>
+            <button type="button" onClick={() => setAttempt((value) => value + 1)} className={paymentButton}>Retry</button>
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+}
