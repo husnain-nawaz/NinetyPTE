@@ -3,6 +3,7 @@ import { Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, Search, 
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
+import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import useSuccessNotice from '../useSuccessNotice';
 import AnnouncementBarEditor from './AnnouncementBarEditor';
 import PromoEditorView from './PromoEditorView';
@@ -73,9 +74,9 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
         </button>
         {expanded && (
           <div id={actionsId} className={promotionPanel + ' absolute right-0 bottom-full z-20 mb-1.5 w-36 space-y-0.5 p-1.5 shadow-lg'}>
-            <button type="button" disabled={saving} onClick={() => { closeActions(); onToggleEnabled(); }} className={menuButton}>
+            <button type="button" aria-haspopup="dialog" disabled={saving} onClick={() => { closeActions(); onToggleEnabled(); }} className={menuButton}>
               {promo.enabled ? <Pause aria-hidden="true" className="size-4" /> : <Play aria-hidden="true" className="size-4" />}
-              {promo.enabled ? 'Pause' : 'Enable'}
+              {promo.enabled ? 'Pause' : 'Resume'}
             </button>
             <button type="button" disabled={saving} onClick={() => { closeActions(); onDelete(); }} className={menuButton + ' text-rose-700 dark:text-rose-300'}>
               <Trash2 aria-hidden="true" className="size-4" />
@@ -97,6 +98,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
   const [filterCountry, setFilterCountry] = useState('all');
   const [previewPromoId, setPreviewPromoId] = useState(null);
   const [pendingDeletePromo, setPendingDeletePromo] = useState(null);
+  const [pendingStatusChange, setPendingStatusChange] = useState(null);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -144,29 +146,80 @@ export default function PromotionsManagerPanel({ darkMode }) {
     setEditorState({ placement, promo });
   }
 
+  async function saveEditedPromotion(promo) {
+    const exists = promotions.some((item) => item.id === promo.id);
+    if (editorState.promo && !exists) {
+      setErrorMessage('This promotion was removed. Return to the list to refresh.');
+      return;
+    }
+    const savedPromo = { ...promo, updatedAt: new Date().toISOString() };
+    const nextList = exists
+      ? promotions.map((item) => (item.id === savedPromo.id ? savedPromo : item))
+      : [savedPromo, ...promotions];
+    const saved = await persistPromotionsList(
+      nextList,
+      `${exists ? 'Updated' : 'Created'} “${savedPromo.name}”.`,
+      exists ? 'updated' : 'created',
+    );
+    if (saved) {
+      resetFilters();
+      setEditorState(null);
+    }
+  }
+
+  function requestEditorSave(promo) {
+    const current = promotions.find((item) => item.id === promo.id);
+    if (promo.enabled === Boolean(current?.enabled)) {
+      saveEditedPromotion(promo);
+      return;
+    }
+    const action = promo.enabled ? (current ? 'Resume' : 'Publish') : 'Pause';
+    setPendingStatusChange({ promo, action });
+  }
+
+  function confirmStatusChange() {
+    const { promo, action } = pendingStatusChange;
+    setPendingStatusChange(null);
+    if (editorState) {
+      saveEditedPromotion(promo);
+      return;
+    }
+    const current = promotions.find((item) => item.id === promo.id);
+    if (!current || current.enabled === promo.enabled) return;
+    persistPromotionsList(
+      promotions.map((item) => item.id === promo.id ? { ...item, enabled: promo.enabled, updatedAt: new Date().toISOString() } : item),
+      `${action === 'Pause' ? 'Paused' : 'Resumed'} “${current.name}”.`,
+    );
+  }
+
+  const statusConfirmation = pendingStatusChange && (
+    <AccountConfirmationDialog
+      title={`${pendingStatusChange.action} ${pendingStatusChange.promo.placement === 'top-bar' ? 'announcement bar' : 'promotion'}?`}
+      description={pendingStatusChange.promo.enabled
+        ? `“${pendingStatusChange.promo.name}” can appear to visitors when its schedule and targeting rules match.`
+        : `“${pendingStatusChange.promo.name}” will stop appearing to visitors until it is resumed.`}
+      confirmLabel={pendingStatusChange.action}
+      icon={pendingStatusChange.promo.enabled ? Play : Pause}
+      onCancel={() => setPendingStatusChange(null)}
+      onConfirm={confirmStatusChange}
+    />
+  );
+
   if (editorState) {
     const Editor = editorState.placement === 'top-bar' ? AnnouncementBarEditor : PromoEditorView;
     return (
-      <Editor
-        key={editorState.promo?.id || editorState.placement}
-        initialPromo={editorState.promo}
-        darkMode={darkMode}
-        saving={promotionsSaving}
-        saveError={errorMessage}
-        onCancel={() => { setErrorMessage(''); setEditorState(null); }}
-        onSave={async (savedPromo) => {
-          const exists = promotions.some((item) => item.id === savedPromo.id);
-          const nextList = exists
-            ? promotions.map((item) => (item.id === savedPromo.id ? savedPromo : item))
-            : [savedPromo, ...promotions];
-          const type = exists ? 'updated' : 'created';
-          const saved = await persistPromotionsList(nextList, (exists ? 'Updated ' : 'Created ') + '“' + savedPromo.name + '”.', type);
-          if (saved) {
-            resetFilters();
-            setEditorState(null);
-          }
-        }}
-      />
+      <>
+        <Editor
+          key={editorState.promo?.id || editorState.placement}
+          initialPromo={editorState.promo}
+          darkMode={darkMode}
+          saving={promotionsSaving}
+          saveError={errorMessage}
+          onCancel={() => { setErrorMessage(''); setEditorState(null); }}
+          onSave={requestEditorSave}
+        />
+        {statusConfirmation}
+      </>
     );
   }
 
@@ -275,10 +328,10 @@ export default function PromotionsManagerPanel({ darkMode }) {
                       previewOpen={previewOpen}
                       onEdit={() => openEditor(promo.placement, promo)}
                       onPreview={() => setPreviewPromoId(previewOpen ? null : promo.id)}
-                      onToggleEnabled={() => persistPromotionsList(
-                        promotions.map((item) => item.id === promo.id ? { ...item, enabled: !item.enabled, updatedAt: new Date().toISOString() } : item),
-                        (promo.enabled ? 'Paused ' : 'Enabled ') + '“' + promo.name + '”.',
-                      )}
+                      onToggleEnabled={() => setPendingStatusChange({
+                        promo: { ...promo, enabled: !promo.enabled },
+                        action: promo.enabled ? 'Pause' : 'Resume',
+                      })}
                       onDelete={() => setPendingDeletePromo(promo)}
                     />
                   </div>
@@ -309,6 +362,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
         )}
       </div>
 
+      {statusConfirmation}
       <ConfirmDeleteModal
         open={Boolean(pendingDeletePromo)}
         title={pendingDeletePromo?.placement === 'top-bar' ? 'Delete announcement bar?' : 'Delete promotion?'}

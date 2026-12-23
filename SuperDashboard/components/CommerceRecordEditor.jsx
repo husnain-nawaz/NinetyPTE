@@ -1,8 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Pause, Play, Ticket, X } from 'lucide-react';
 import { EXAM_VOUCHER_TYPES, MAX_COMMERCE_INTEGER } from '../../backend/shared/commerceRecords';
 import { toDatetimeLocalValue } from '../../frontend/src/promotions/promoPresets';
 import { countryOptions } from '../../frontend/src/utils/countryRegions';
+import AccountConfirmationDialog from './AccountConfirmationDialog';
 import AdminDateTimeField from './AdminDateTimeField';
 
 const fieldClass = 'mt-1 block w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
@@ -113,6 +114,7 @@ export default function CommerceRecordEditor({ view, record, onSave, onClose }) 
   const [draft, setDraft] = useState(() => initialDraft(view, record));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState(null);
   const dialogRef = useRef(null);
   const titleId = useId();
   const voucher = view === 'vouchers';
@@ -136,35 +138,74 @@ export default function CommerceRecordEditor({ view, record, onSave, onClose }) 
     onClose();
   };
 
-  const submit = async (event) => {
-    event.preventDefault();
-    if (saving) return;
+  async function save(fields) {
     setError('');
     setSaving(true);
     try {
-      const fields = voucher ? {
-        examType: draft.examType,
-        countryCode: draft.countryCode,
-        discountPkr: Number(draft.discountPkr),
-        voucherCode: draft.voucherCode.trim(),
-        ...(!record && { userId: Number(draft.userId) }),
-      } : {
-        discountType: draft.discountType,
-        discountValue: draft.discountValue,
-        maxUses: draft.maxUses === '' ? null : Number(draft.maxUses),
-        expiresAt: draft.expiresAt === toDatetimeLocalValue(record?.expires_at)
-          ? record?.expires_at ?? null
-          : draft.expiresAt ? new Date(draft.expiresAt).toISOString() : null,
-        enabled: draft.enabled,
-        ...(!record && { code: draft.code.trim() }),
-      };
       await onSave(fields, record?.id);
       close();
     } catch (failure) {
       setError(failure.message || 'Unable to save the record.');
       setSaving(false);
     }
-  };
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    if (saving || confirmation) return;
+    setError('');
+
+    if (voucher) {
+      const fields = {
+        examType: draft.examType,
+        countryCode: draft.countryCode,
+        discountPkr: Number(draft.discountPkr),
+        voucherCode: draft.voucherCode.trim(),
+        ...(!record && { userId: Number(draft.userId) }),
+      };
+      if (fields.voucherCode) {
+        setConfirmation({
+          fields,
+          title: 'Issue voucher?',
+          description: `This will mark the voucher order for user #${draft.userId} as issued.`,
+          confirmLabel: 'Issue voucher',
+          icon: Ticket,
+        });
+        return;
+      }
+      if (!record) {
+        setError('Enter the voucher code supplied for this exam.');
+        return;
+      }
+      save(fields);
+      return;
+    }
+
+    const fields = {
+      discountType: draft.discountType,
+      discountValue: draft.discountValue,
+      maxUses: draft.maxUses === '' ? null : Number(draft.maxUses),
+      expiresAt: draft.expiresAt === toDatetimeLocalValue(record?.expires_at)
+        ? record?.expires_at ?? null
+        : draft.expiresAt ? new Date(draft.expiresAt).toISOString() : null,
+      enabled: draft.enabled,
+      ...(!record && { code: draft.code.trim() }),
+    };
+    if (fields.enabled !== Boolean(Number(record?.is_active))) {
+      const action = fields.enabled ? (record ? 'Resume' : 'Activate') : 'Pause';
+      setConfirmation({
+        fields,
+        title: `${action} discount code?`,
+        description: fields.enabled
+          ? `Customers can redeem ${draft.code} within its expiry and usage limits.`
+          : `Customers will be unable to redeem ${draft.code} until it is resumed.`,
+        confirmLabel: `${action} discount`,
+        icon: fields.enabled ? Play : Pause,
+      });
+      return;
+    }
+    save(fields);
+  }
 
   return (
     <dialog
@@ -172,7 +213,7 @@ export default function CommerceRecordEditor({ view, record, onSave, onClose }) 
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        if (!saving) close();
+        if (!saving && !confirmation) close();
       }}
       className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-[#14171c] dark:text-zinc-100"
     >
@@ -196,6 +237,19 @@ export default function CommerceRecordEditor({ view, record, onSave, onClose }) 
           </button>
         </footer>
       </form>
+      {confirmation && (
+        <AccountConfirmationDialog
+          title={confirmation.title}
+          description={confirmation.description}
+          confirmLabel={confirmation.confirmLabel}
+          icon={confirmation.icon}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => {
+            setConfirmation(null);
+            save(confirmation.fields);
+          }}
+        />
+      )}
     </dialog>
   );
 }
