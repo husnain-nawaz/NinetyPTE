@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
-import RecycleBinDialog from '../recycle-bin/RecycleBinDialog';
-import { recycleButton } from '../recycle-bin/recycleBinStyles';
+import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
+import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
 import { promotionsRecycleBin } from '../recycle-bin/uiRecycleBinApi';
+import useRecycleBin from '../recycle-bin/useRecycleBin';
 import { notify } from '../../../frontend/src/notifications';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { fetchPromotionDiscounts } from '../discounts/discountApi';
@@ -30,7 +31,7 @@ function countryLabel(promo) {
   return promo.placement === 'top-bar' ? 'No countries selected' : 'All countries';
 }
 
-function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onToggleEnabled, onDelete }) {
+function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onToggleEnabled, onDelete, onRestore }) {
   const [expanded, setExpanded] = useState(false);
   const triggerRef = useRef(null);
   const actionsId = useId();
@@ -42,10 +43,12 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
 
   return (
     <div className="ml-auto flex shrink-0 items-center gap-2">
-      <button type="button" aria-label={'Edit ' + promo.name} onClick={onEdit} disabled={saving} className={promotionSecondary}>
+      {onRestore ? <button type="button" aria-label={`Restore ${promo.name}`} aria-haspopup="dialog" onClick={onRestore} className={promotionSecondary}>
+        <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
+      </button> : <button type="button" aria-label={'Edit ' + promo.name} onClick={onEdit} disabled={saving} className={promotionSecondary}>
         <Pencil aria-hidden="true" className="size-3.5" />
         Edit
-      </button>
+      </button>}
       <button
         type="button"
         aria-label={(previewOpen ? 'Hide preview of ' : 'Preview ') + promo.name}
@@ -56,7 +59,7 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
       >
         <Eye aria-hidden="true" className="size-4" />
       </button>
-      <div
+      {!onRestore && <div
         className="relative"
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
@@ -88,7 +91,7 @@ function PromotionActions({ promo, saving, previewOpen, onPreview, onEdit, onTog
             </button>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -102,13 +105,20 @@ export default function PromotionsManagerPanel({ darkMode }) {
   const [filterCountry, setFilterCountry] = useState('all');
   const [previewPromoId, setPreviewPromoId] = useState(null);
   const [pendingDeletePromo, setPendingDeletePromo] = useState(null);
-  const [recycleOpen, setRecycleOpen] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
   const [pendingStatusChange, setPendingStatusChange] = useState(null);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
+  const bin = useRecycleBin(showDeleted, promotionsRecycleBin, async (promo) => {
+    setStatusMessage(`Restored “${promo.name}”.`);
+    await refreshWebsitePromotions({ force: true });
+  });
+  const displayed = showDeleted ? bin.items : promotions;
+  const listLoading = showDeleted ? bin.loading : promotionsLoading;
+  const listError = showDeleted ? bin.error : !promotionsAvailable && !promotionsLoading;
   const [discountOptions, setDiscountOptions] = useState({ records: [], loading: true, error: '' });
   const [discountRefresh, setDiscountRefresh] = useState(0);
-  const needsDiscounts = Boolean(editorState) || promotions.some((promo) => promo.discountId);
+  const needsDiscounts = Boolean(editorState) || displayed.some((promo) => promo.discountId);
   const discountById = new Map(discountOptions.records.map((discount) => [discount.id, discount]));
 
   useEffect(() => {
@@ -127,9 +137,8 @@ export default function PromotionsManagerPanel({ darkMode }) {
     return () => controller.abort();
   }, [needsDiscounts, discountRefresh]);
 
-  const announcements = promotions.filter((promo) => promo.placement === 'top-bar');
   const isAnnouncements = group === 'announcements';
-  const groupPromotions = isAnnouncements ? announcements : promotions.filter((promo) => promo.placement !== 'top-bar');
+  const groupPromotions = displayed.filter((promo) => (promo.placement === 'top-bar') === isAnnouncements);
   const newPlacement = isAnnouncements ? 'top-bar' : 'dashboard-banner';
   const createLabel = isAnnouncements ? 'New announcement bar' : 'New promotion';
   const usedCountries = [...new Set(groupPromotions.flatMap((promo) => promo.countryScope === 'specific' ? promo.targetCountries || [] : []))].sort();
@@ -281,13 +290,16 @@ export default function PromotionsManagerPanel({ darkMode }) {
           ))}
         </nav>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={recycleButton} aria-haspopup="dialog" onClick={() => setRecycleOpen(true)}>
-            <Trash2 aria-hidden="true" className="size-4" /> Recycle Bin
-          </button>
-          <button type="button" onClick={() => openEditor(newPlacement)} disabled={!promotionsAvailable || promotionsSaving} className={promotionPrimary}>
+          <RecycleBinToggle active={showDeleted} disabled={promotionsSaving} onClick={() => {
+            resetFilters();
+            setPreviewPromoId(null);
+            setShowDeleted(!showDeleted);
+            if (!showDeleted) bin.reload();
+          }} />
+          {!showDeleted && <button type="button" onClick={() => openEditor(newPlacement)} disabled={!promotionsAvailable || promotionsSaving} className={promotionPrimary}>
             <Plus aria-hidden="true" className="size-4" />
             {createLabel}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -355,7 +367,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
                         )}
                       </div>
                     </div>
-                    <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ' + (promo.enabled
+                    <span title={showDeleted ? 'Status when deleted' : undefined} className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ' + (promo.enabled
                       ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300'
                       : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300')}>
                       <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
@@ -372,6 +384,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
                         action: promo.enabled ? 'Pause' : 'Resume',
                       })}
                       onDelete={() => setPendingDeletePromo(promo)}
+                      onRestore={showDeleted ? () => bin.requestRestore(promo) : undefined}
                     />
                   </div>
                   {previewOpen && (
@@ -390,12 +403,13 @@ export default function PromotionsManagerPanel({ darkMode }) {
             <span className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-300">
               {isAnnouncements ? <PanelTop aria-hidden="true" className="size-5" /> : <Megaphone aria-hidden="true" className="size-5" />}
             </span>
-            <h2 className="text-sm font-semibold text-slate-950 dark:text-white" role={promotionsLoading ? 'status' : undefined}>
-              {promotionsLoading ? 'Loading promotions…'
-                : !promotionsAvailable ? 'Promotions could not be loaded.'
+            <h2 className="text-sm font-semibold text-slate-950 dark:text-white" role={listLoading ? 'status' : listError ? 'alert' : undefined}>
+              {listLoading ? 'Loading promotions…'
+                : listError ? 'Promotions could not be loaded.'
                   : groupPromotions.length ? 'No results match your filters'
                     : isAnnouncements ? 'No announcement bars yet' : 'No campaigns yet'}
             </h2>
+            {showDeleted && listError && <button type="button" onClick={bin.reload} className={promotionSecondary}>Retry</button>}
             {groupPromotions.length > 0 && <button type="button" onClick={resetFilters} className={promotionSecondary}>Clear filters</button>}
           </div>
         )}
@@ -421,9 +435,9 @@ export default function PromotionsManagerPanel({ darkMode }) {
           if (deleted) setPendingDeletePromo(null);
         }}
       />
-      {recycleOpen && <RecycleBinDialog title="Promotions" {...promotionsRecycleBin}
-        restoreMessage="This item will return paused. Review its schedule and discount before resuming it."
-        onClose={() => setRecycleOpen(false)} onRestored={() => refreshWebsitePromotions({ force: true })} />}
+      {bin.target && <RecycleRecordConfirmation restoring label={bin.target.name}
+        message="This item will return paused. Review its schedule and discount before resuming it."
+        onClose={bin.cancelRestore} onConfirm={bin.confirmRestore} />}
     </section>
   );
 }

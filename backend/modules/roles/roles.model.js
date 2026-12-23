@@ -71,9 +71,9 @@ export async function deleteDashboardRole(id) {
 export async function listTrashedDashboardRoles() {
   const source = await getRoleSource();
   const roles = await source.getRepository(DashboardRole).find({
-    select: { id: true, name: true, trashed_at: true }, where: { trashed_at: Not(IsNull()) }, order: { trashed_at: 'DESC' },
+    select: { id: true, name: true, permissions: true, trashed_at: true }, where: { trashed_at: Not(IsNull()) }, order: { trashed_at: 'DESC' },
   });
-  return roles.map(({ id, name, trashed_at }) => ({ id, name, deletedAt: trashed_at }));
+  return roles.map(({ id, name, permissions, trashed_at }) => ({ id, name, permissions: permissions.filter(isDashboardPermission), deletedAt: trashed_at }));
 }
 
 export async function restoreDashboardRole(id) {

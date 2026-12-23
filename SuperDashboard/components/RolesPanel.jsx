@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { DASHBOARD_PERMISSIONS } from '../../backend/shared/dashboardPermissions.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import RoleRemovalDialog from './RoleRemovalDialog';
-import RecycleBinDialog from './recycle-bin/RecycleBinDialog';
+import RecycleBinToggle from './recycle-bin/RecycleBinToggle';
+import RecycleRecordConfirmation from './recycle-bin/RecycleRecordConfirmation';
+import useRecycleBin from './recycle-bin/useRecycleBin';
 import {
   deleteDashboardRole, fetchDashboardRoles, fetchDashboardRoleUsers, fetchTrashedDashboardRoles, restoreDashboardRole, saveDashboardRole, setDashboardRoleAssignment,
 } from '../services/superAdminApi';
@@ -15,6 +17,7 @@ const PRIMARY = 'inline-flex min-h-9 cursor-pointer items-center justify-center 
 const MUTED = 'text-sm text-slate-600 dark:text-zinc-400';
 const ERROR = 'text-sm text-rose-700 dark:text-rose-400';
 const NEW_ROLE = { id: null, name: '', permissions: [] };
+const roleRecycleBin = { read: fetchTrashedDashboardRoles, restore: restoreDashboardRole };
 
 function RoleAssignments({ role }) {
   const [query, setQuery] = useState('');
@@ -127,8 +130,16 @@ export default function RolesPanel({ darkMode }) {
   const [draft, setDraft] = useState(NEW_ROLE);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [recycleOpen, setRecycleOpen] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
+  const [archivedRoleId, setArchivedRoleId] = useState(null);
   const [notice, setNotice] = useState(null);
+  const bin = useRecycleBin(showDeleted, roleRecycleBin, (role) => {
+    setNotice({ text: `Restored “${role.name}”.` });
+    setRevision((value) => value + 1);
+  });
+  const displayedRoles = showDeleted ? bin.items : roles;
+  const displayedError = showDeleted ? bin.error : loadError;
+  const displayedRole = showDeleted ? bin.items.find(({ id }) => id === archivedRoleId) || bin.items[0] : draft;
   const selectedRole = roles?.find((role) => role.id === draft.id);
   const roleNameRef = useRef(null);
 
@@ -159,6 +170,7 @@ export default function RolesPanel({ darkMode }) {
 
   async function saveRole(event) {
     event.preventDefault();
+    if (showDeleted) return;
     setNotice(null);
     setSaving(true);
     try {
@@ -194,59 +206,68 @@ export default function RolesPanel({ darkMode }) {
     <section aria-labelledby="roles-heading" className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
-        <button type="button" className={BUTTON} aria-haspopup="dialog" disabled={saving} onClick={() => setRecycleOpen(true)}>
-          <Trash2 aria-hidden="true" className="size-4" /> Recycle Bin
-        </button>
+        <RecycleBinToggle active={showDeleted} className={BUTTON} disabled={saving} onClick={() => {
+          setNotice(null);
+          setShowDeleted(!showDeleted);
+          if (!showDeleted) bin.reload();
+        }} />
       </header>
-      {!roles && (loadError ? (
-        <p role="alert" className={ERROR}>{loadError} <button type="button" className="underline" onClick={() => { setLoadError(''); setRevision((previous) => previous + 1); }}>Retry</button></p>
+      {(!displayedRoles || bin.loading || displayedError) && (displayedError ? (
+        <p role="alert" className={ERROR}>{displayedError} <button type="button" className="underline" onClick={() => {
+          if (showDeleted) bin.reload();
+          else { setLoadError(''); setRevision((previous) => previous + 1); }
+        }}>Retry</button></p>
       ) : <p role="status" className="sr-only">Loading roles…</p>)}
-      {roles && (
+      {displayedRoles && !bin.loading && !displayedError && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
           <nav aria-label="Dashboard roles" className={`${CARD} space-y-2`}>
-            <button type="button" className={`${BUTTON} w-full`} disabled={saving} onClick={() => selectRole(NEW_ROLE)}><Plus aria-hidden="true" className="size-4" /> New role</button>
+            {!showDeleted && <button type="button" className={`${BUTTON} w-full`} disabled={saving} onClick={() => selectRole(NEW_ROLE)}><Plus aria-hidden="true" className="size-4" /> New role</button>}
+            {showDeleted && !displayedRoles.length && <p className={MUTED}>No deleted roles.</p>}
             <ul className="space-y-1">
-              {roles.map((role) => (
+              {displayedRoles.map((role) => (
                 <li key={role.id} className="flex items-center gap-1">
-                  <button type="button" aria-label={`Edit role ${role.name}`} aria-controls="dashboard-role-form" aria-current={draft.id === role.id} disabled={saving} onClick={() => selectRole(role)} className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-cyan-50 aria-[current=true]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-cyan-950 dark:aria-[current=true]:text-cyan-200">
+                  <button type="button" aria-label={`${showDeleted ? 'View' : 'Edit'} role ${role.name}`} aria-controls="dashboard-role-form" aria-current={displayedRole?.id === role.id} disabled={saving} onClick={() => showDeleted ? setArchivedRoleId(role.id) : selectRole(role)} className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-cyan-50 aria-[current=true]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-cyan-950 dark:aria-[current=true]:text-cyan-200">
                     <span className="min-w-0 break-words">{role.name}</span>
-                    <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 text-[11px] text-slate-600 dark:text-zinc-400"><Pencil className="size-3" /> Edit</span>
+                    <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 text-[11px] text-slate-600 dark:text-zinc-400">{showDeleted ? <><Eye className="size-3" /> View</> : <><Pencil className="size-3" /> Edit</>}</span>
                   </button>
-                  <button type="button" disabled={saving} aria-label={`Delete role ${role.name}`} onClick={() => setDeleteTarget(role)} className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-45 dark:text-rose-400 dark:hover:bg-rose-950/50">
+                  {showDeleted ? <button type="button" className={BUTTON} aria-haspopup="dialog" aria-label={`Restore role ${role.name}`} onClick={() => bin.requestRestore(role)}>
+                    <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
+                  </button> : <button type="button" disabled={saving} aria-label={`Delete role ${role.name}`} onClick={() => setDeleteTarget(role)} className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-45 dark:text-rose-400 dark:hover:bg-rose-950/50">
                     <Trash2 aria-hidden="true" className="size-3.5" /> Delete
-                  </button>
+                  </button>}
                 </li>
               ))}
             </ul>
           </nav>
 
           <div className="min-w-0 space-y-4">
-            <form id="dashboard-role-form" onSubmit={saveRole} className={`${CARD} space-y-4`}>
-              <h2 className="font-bold">{draft.id ? 'Edit role' : 'Create role'}</h2>
+            {displayedRole && <form id="dashboard-role-form" onSubmit={saveRole} className={`${CARD} space-y-4`}>
+              <h2 className="font-bold">{showDeleted ? 'Role details' : draft.id ? 'Edit role' : 'Create role'}</h2>
               <label className="block text-sm font-semibold">
                 Role name
-                <input ref={roleNameRef} className={`${FIELD} mt-1`} value={draft.name} required maxLength={80} disabled={saving} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+                <input ref={roleNameRef} className={`${FIELD} mt-1`} value={displayedRole.name} required maxLength={80} disabled={saving} readOnly={showDeleted} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
               </label>
-              <fieldset disabled={saving} className="grid gap-2 sm:grid-cols-2">
+              <fieldset disabled={saving || showDeleted} className="grid gap-2 sm:grid-cols-2">
                 <legend className="mb-2 text-sm font-bold">Dashboard permissions</legend>
                 {DASHBOARD_PERMISSIONS.map(({ id, label, description }) => (
                   <label key={id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-cyan-500 dark:border-zinc-800 dark:hover:border-cyan-500">
-                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-cyan-700" checked={draft.permissions.includes(id)} onChange={() => togglePermission(id)} />
+                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-cyan-700" checked={displayedRole.permissions.includes(id)} onChange={() => togglePermission(id)} />
                     <span><span className="block text-sm font-semibold">{label}</span><span className={`mt-0.5 block ${MUTED}`}>{description}</span></span>
                   </label>
                 ))}
               </fieldset>
-              <button type="submit" className={PRIMARY} disabled={saving || !draft.name.trim() || !draft.permissions.length}>{draft.id ? 'Save changes' : 'Create role'}</button>
-              {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? ERROR : MUTED}>{notice.text}</p>}
-            </form>
-            {selectedRole && <RoleAssignments key={selectedRole.id} role={selectedRole} />}
+              {!showDeleted && <button type="submit" className={PRIMARY} disabled={saving || !draft.name.trim() || !draft.permissions.length}>{draft.id ? 'Save changes' : 'Create role'}</button>}
+              {!showDeleted && notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? ERROR : MUTED}>{notice.text}</p>}
+            </form>}
+            {showDeleted && notice && <p role="status" className={MUTED}>{notice.text}</p>}
+            {!showDeleted && selectedRole && <RoleAssignments key={selectedRole.id} role={selectedRole} />}
           </div>
         </div>
       )}
       <ConfirmDeleteModal open={Boolean(deleteTarget)} title="Move role to Recycle Bin?" message="The role and its permission settings will be recoverable. Its user assignments will be removed and can be added again after restore." itemLabel={deleteTarget?.name} confirmLabel="Move to Recycle Bin" darkMode={darkMode} busy={saving} onCancel={() => setDeleteTarget(null)} onConfirm={removeRole} />
-      {recycleOpen && <RecycleBinDialog title="Roles" read={fetchTrashedDashboardRoles} restore={restoreDashboardRole}
-        restoreMessage="The role and its permission settings will return. Assign it to users when you are ready."
-        onClose={() => setRecycleOpen(false)} onRestored={() => setRevision((value) => value + 1)} />}
+      {bin.target && <RecycleRecordConfirmation restoring label={bin.target.name}
+        message="The role and its permission settings will return. Assign it to users when you are ready."
+        onClose={bin.cancelRestore} onConfirm={bin.confirmRestore} />}
     </section>
   );
 }

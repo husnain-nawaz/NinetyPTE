@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CalendarDays, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { CalendarDays, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
 import AdminDateRangePicker from '../AdminDateRangePicker';
 import { formatCalendarRange } from '../adminCalendarDates';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
+import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import { recycleAction } from '../recycle-bin/recycleBinStyles';
 import useSuccessNotice from '../useSuccessNotice';
 import PaymentAnalytics from './PaymentAnalytics';
@@ -14,7 +15,7 @@ import {
 } from './paymentDisplay';
 
 const initialFilters = { search: '', status: '', provider: '', currency: '', dateFrom: '', dateThrough: '' };
-const columns = ['Transaction', 'Customer', 'Amount', 'Source', 'Status', 'Recorded at (UTC)'];
+const columns = ['Transaction', 'Customer', 'Amount', 'Source', 'Status', 'Recorded at (UTC)', 'Actions'];
 const fieldLabel = 'block space-y-1.5 text-xs font-semibold text-slate-700 dark:text-zinc-300';
 
 function TransactionRow({ payment, trashed, onOpen, onRecycle }) {
@@ -53,11 +54,10 @@ function TransactionRow({ payment, trashed, onOpen, onRecycle }) {
         </span>
       </td>
       <td className="px-3 py-3 text-xs whitespace-nowrap text-slate-600 dark:text-zinc-400">{formatPaymentDate(payment.createdAt)}</td>
-      {trashed && <td className="px-3 py-3 text-xs whitespace-nowrap text-slate-600 dark:text-zinc-400">{formatPaymentDate(payment.trashedAt)}</td>}
       <td className="px-3 py-3 text-right">
         <button type="button" className={`${recycleAction} ${trashed ? 'text-cyan-800 dark:text-cyan-300' : 'text-rose-700 dark:text-rose-300'}`}
           aria-label={`${trashed ? 'Restore' : 'Delete'} payment #${payment.id}`} aria-haspopup="dialog"
-          title={trashed ? 'Restore' : 'Move to Recycle Bin'} onClick={onRecycle}>
+          title={trashed ? `Restore · Deleted ${formatPaymentDate(payment.trashedAt)}` : 'Move to Recycle Bin'} onClick={onRecycle}>
           <RecycleIcon aria-hidden="true" className="size-4" />
         </button>
       </td>
@@ -76,7 +76,7 @@ export default function PaymentsPanel({ darkMode }) {
   const dateTrigger = useRef(null);
   const { filters, page, pageSize, trashed } = request;
   const result = response?.request === request ? response : null;
-  const analytics = response?.request.filters === filters && !response.request.trashed ? response.report : null;
+  const analytics = response?.request.filters === filters && response.request.trashed === trashed ? response.report : null;
   const report = result?.report;
   const loading = !result;
   const error = result?.error;
@@ -87,7 +87,6 @@ export default function PaymentsPanel({ darkMode }) {
   const currencies = [...new Set([...(response?.report?.currencies || []), ...(filters.currency ? [filters.currency] : [])])];
   const dateRange = formatCalendarRange(filters.dateFrom, filters.dateThrough) || 'All dates';
   const hasFilters = Object.values(filters).some(Boolean);
-  const headers = [...columns, ...(trashed ? ['Deleted (UTC)'] : []), 'Actions'];
   const emptyMessage = !trashed && report?.summary?.length
     ? 'Matching transactions are in the Recycle Bin.'
     : hasFilters ? 'No transactions match these filters.' : trashed ? 'The Recycle Bin is empty.' : 'No billing transactions have been recorded.';
@@ -116,17 +115,13 @@ export default function PaymentsPanel({ darkMode }) {
     <section aria-labelledby="payments-heading" className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 id="payments-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">{trashed ? 'Payments Recycle Bin' : 'Payments'}</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">{trashed ? 'Restore transactions to the main list. Archived transactions still count in reports.' : 'Track billing transactions, amounts and payment sources.'}</p>
+          <h1 id="payments-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">Payments</h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">Track billing transactions, amounts and payment sources.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={paymentButton} onClick={() => {
-            setSearch('');
-            setRequest((current) => ({ ...current, filters: initialFilters, page: 1, trashed: !current.trashed }));
-          }}>
-            {trashed ? <ArrowLeft aria-hidden="true" className="size-4" /> : <Trash2 aria-hidden="true" className="size-4" />}
-            {trashed ? 'Back to payments' : 'Recycle Bin'}
-          </button>
+          <RecycleBinToggle active={trashed} className={paymentButton} onClick={() => {
+            setRequest((current) => ({ ...current, page: 1, trashed: !current.trashed }));
+          }} />
           <button type="button" onClick={reload} disabled={loading} className={paymentButton}>
             <RefreshCw aria-hidden="true" className="size-4" /> Refresh
           </button>
@@ -207,20 +202,20 @@ export default function PaymentsPanel({ darkMode }) {
           {error}
           <button type="button" onClick={reload} className={paymentButton}>Retry</button>
         </div>
-      ) : !trashed && <PaymentAnalytics report={analytics} darkMode={darkMode} provider={filters.provider} onSelectProvider={(provider) => applyFilters({ provider })} />}
+      ) : <PaymentAnalytics report={analytics} darkMode={darkMode} provider={filters.provider} onSelectProvider={(provider) => applyFilters({ provider })} />}
 
       <section aria-labelledby="payment-transactions" className={paymentSurface + ' overflow-hidden'}>
         <h2 id="payment-transactions" className="border-b border-slate-200 px-4 py-3 text-base font-bold dark:border-zinc-800">Transactions</h2>
         <TableViewport label="Payments table" loading={loading}>
           <table className="w-full min-w-[46rem] text-left text-sm" aria-busy={loading}>
             <thead className="sticky top-0 z-1 bg-slate-50 text-xs font-bold text-slate-600 dark:bg-zinc-900 dark:text-zinc-300">
-              <tr>{headers.map((label) => <th key={label} scope="col" className="px-3 py-3">{label}</th>)}</tr>
+              <tr>{columns.map((label) => <th key={label} scope="col" className="px-3 py-3">{label}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
               {report?.items.map((payment) => <TransactionRow key={payment.id} payment={payment} trashed={trashed} onOpen={() => setSelected(payment)} onRecycle={() => setTarget(payment)} />)}
               {!report?.items.length && (
                 <tr>
-                  <td colSpan={headers.length} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
+                  <td colSpan={columns.length} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
                     {loading ? <span role="status">Loading payments…</span>
                       : error ? 'Payment records unavailable.' : emptyMessage}
                   </td>

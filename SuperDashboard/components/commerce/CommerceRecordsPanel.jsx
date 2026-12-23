@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { CheckCircle2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
-import { recycleAction, recycleButton } from '../recycle-bin/recycleBinStyles';
+import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
+import { recycleAction } from '../recycle-bin/recycleBinStyles';
 import useSuccessNotice from '../useSuccessNotice';
 import { formatRecordDate } from './recordDisplay';
 
@@ -49,7 +50,6 @@ export default function CommerceRecordsPanel({ definition, Editor }) {
     setNotice(savedMessage);
   };
 
-  const displayColumns = trashed ? [...columns, ['Deleted', (row) => formatRecordDate(row.trashed_at)]] : columns;
   const RecycleIcon = trashed ? RotateCcw : Trash2;
 
   return (
@@ -60,15 +60,12 @@ export default function CommerceRecordsPanel({ definition, Editor }) {
             <Icon aria-hidden="true" className="size-5" />
           </div>
           <div>
-            <h1 id={`${id}-heading`} className="text-xl font-black">{title}{trashed && ' Recycle Bin'}</h1>
+            <h1 id={`${id}-heading`} className="text-xl font-black">{title}</h1>
             <p className="text-sm text-slate-600 dark:text-zinc-400">{description}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={recycleButton} onClick={() => { setLoading(true); setPage(1); setTrashed(!trashed); }}>
-            {trashed ? <ArrowLeft aria-hidden="true" className="size-4" /> : <Trash2 aria-hidden="true" className="size-4" />}
-            {trashed ? `Back to ${title.toLowerCase()}` : 'Recycle Bin'}
-          </button>
+          <RecycleBinToggle active={trashed} onClick={() => { setLoading(true); setPage(1); setTrashed(!trashed); }} />
           {!trashed && <button type="button" aria-haspopup="dialog" onClick={() => openEditor()} className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-2 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary">
             <Plus aria-hidden="true" className="size-4" />
             {addLabel}
@@ -86,14 +83,14 @@ export default function CommerceRecordsPanel({ definition, Editor }) {
           <table className="w-full min-w-[34rem] text-left text-sm" aria-busy={loading}>
             <thead className="sticky top-0 bg-slate-50 text-xs font-bold text-slate-600 dark:bg-zinc-900 dark:text-zinc-300">
               <tr>
-                {displayColumns.map(([label]) => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}
+                {columns.map(([label]) => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}
                 <th scope="col" className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
               {!loading && !error && data?.items.map((row) => (
                 <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-zinc-900">
-                  {displayColumns.map(([label, getValue]) => <td key={label} className="px-4 py-3">{getValue(row)}</td>)}
+                  {columns.map(([label, getValue]) => <td key={label} className="px-4 py-3">{getValue(row)}</td>)}
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     {!trashed && (!canEdit || canEdit(row)) && (
                       <button
@@ -109,7 +106,7 @@ export default function CommerceRecordsPanel({ definition, Editor }) {
                     )}
                     <button type="button" aria-haspopup="dialog" onClick={() => setTarget(row)}
                       aria-label={`${trashed ? 'Restore' : 'Delete'} ${definition.recordLabel(row)}`}
-                      title={trashed ? 'Restore' : 'Move to Recycle Bin'}
+                      title={trashed ? `Restore · Deleted ${formatRecordDate(row.trashed_at)}` : 'Move to Recycle Bin'}
                       className={`${recycleAction} ml-1 ${trashed ? 'text-theme-primary dark:text-theme-dark-accent' : 'text-rose-700 dark:text-rose-300'}`}>
                       <RecycleIcon aria-hidden="true" className="size-3.5" />
                     </button>
@@ -118,7 +115,7 @@ export default function CommerceRecordsPanel({ definition, Editor }) {
               ))}
               {(loading || error || !data?.items.length) && (
                 <tr>
-                  <td colSpan={displayColumns.length + 1} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
+                  <td colSpan={columns.length + 1} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
                     {loading ? <span role="status">Loading {title.toLowerCase()}…</span> : error ? (
                       <div role="alert">
                         {error}{' '}

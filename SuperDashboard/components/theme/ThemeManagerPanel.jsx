@@ -12,7 +12,6 @@ import {
   RotateCcw,
   Save,
   Sun,
-  Trash2,
   Wand2,
   X,
 } from 'lucide-react';
@@ -32,9 +31,10 @@ import { EVENT_THEME_PREVIEW_PARAM } from '../../../frontend/src/theme/useEventR
 import useSuccessNotice from '../useSuccessNotice';
 import EventThemeGallery from './EventThemeGallery';
 import ThemeSchedulesPanel from './ThemeSchedulesPanel';
-import RecycleBinDialog from '../recycle-bin/RecycleBinDialog';
-import { recycleButton } from '../recycle-bin/recycleBinStyles';
+import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
+import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
 import { customThemesRecycleBin } from '../recycle-bin/uiRecycleBinApi';
+import useRecycleBin from '../recycle-bin/useRecycleBin';
 import ThemeTemplateCard from './ThemeTemplateCard';
 
 const LIGHT_TOKEN_FIELDS = [
@@ -132,9 +132,14 @@ export default function ThemeManagerPanel({ darkMode }) {
   const [pendingChange, setPendingChange] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [scheduleEditor, setScheduleEditor] = useState(null);
-  const [recycleOpen, setRecycleOpen] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
+  const bin = useRecycleBin(showDeleted && activeSection === 'custom', customThemesRecycleBin, async (theme) => {
+    setStatusMessage(`Restored “${theme.name}”.`);
+    await refreshWebsiteTheme({ force: true });
+  });
+  const displayedCustomThemes = showDeleted ? bin.items : siteThemeConfig.customThemes;
 
   useEffect(() => () => setPreviewTheme(null), [setPreviewTheme]);
 
@@ -619,13 +624,14 @@ export default function ThemeManagerPanel({ darkMode }) {
       <div {...sectionPanel('custom')} className={cardClass}>
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            Custom Themes ({siteThemeConfig.customThemes.length})
+            Custom Themes ({displayedCustomThemes.length})
           </h2>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={recycleButton} aria-haspopup="dialog" disabled={themeBusy} onClick={() => setRecycleOpen(true)}>
-              <Trash2 aria-hidden="true" className="size-4" /> Recycle Bin
-            </button>
-            <button
+            <RecycleBinToggle active={showDeleted} disabled={themeBusy} onClick={() => {
+              setShowDeleted(!showDeleted);
+              if (!showDeleted) bin.reload();
+            }} />
+            {!showDeleted && <button
               type="button"
               aria-haspopup="dialog"
               disabled={themeBusy}
@@ -634,35 +640,37 @@ export default function ThemeManagerPanel({ darkMode }) {
             >
               <Plus aria-hidden="true" className="size-3.5" />
               <span>Create Your Own Theme</span>
-            </button>
+            </button>}
           </div>
         </div>
-        {siteThemeConfig.customThemes.length ? (
+        {displayedCustomThemes.length ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {siteThemeConfig.customThemes.map((customTheme) => (
+            {displayedCustomThemes.map((customTheme) => (
               <ThemeTemplateCard
                 key={customTheme.id}
                 theme={customTheme}
                 badgeLabel="Custom"
-                isActive={activeTheme.id === customTheme.id}
+                isActive={!showDeleted && activeTheme.id === customTheme.id}
                 darkMode={darkMode}
                 busy={themeBusy}
                 onApply={handleApplyTheme}
                 onCustomize={handleLoadIntoBuilder}
                 onDelete={handleDeleteCustomTheme}
+                onRestore={showDeleted ? bin.requestRestore : undefined}
               />
             ))}
           </div>
         ) : (
           <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-600 dark:border-zinc-700 dark:text-zinc-400">
-            No custom themes saved yet.
+            {bin.loading ? 'Loading custom themes…' : showDeleted ? (bin.error || 'No deleted custom themes.') : 'No custom themes saved yet.'}
+            {showDeleted && bin.error && <button type="button" className="ml-2 font-semibold underline" onClick={bin.reload}>Retry</button>}
           </p>
         )}
       </div>
 
-      {recycleOpen && <RecycleBinDialog title="Custom Themes" {...customThemesRecycleBin}
-        restoreMessage="This theme will return to the library. Apply it when it is ready, or restore its event schedules from the Events Recycle Bin."
-        onClose={() => setRecycleOpen(false)} onRestored={() => refreshWebsiteTheme({ force: true })} />}
+      {bin.target && <RecycleRecordConfirmation restoring label={bin.target.name}
+        message="This theme will return to the library. Apply it when it is ready."
+        onClose={bin.cancelRestore} onConfirm={bin.confirmRestore} />}
 
       {builderOpen && (
         <dialog

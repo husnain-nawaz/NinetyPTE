@@ -348,10 +348,14 @@ export async function deletePuckPage(requestedPath, revision) {
 export async function listTrashedPuckPages() {
   await ensurePuckPagesTable();
   const source = await getDataSource('cms');
-  const pages = await source.getRepository('puck_page_recycle_bin').find({
-    select: { id: true, path: true, name: true, deleted_at: true }, order: { id: 'DESC' },
-  });
-  return pages.map(({ id, path, name, deleted_at }) => ({ id, name, kind: path, deletedAt: deleted_at }));
+  const pages = await source.getRepository('puck_page_recycle_bin').createQueryBuilder('page')
+    .select(['page.id AS id', 'page.path AS path', 'page.name AS name', 'page.deleted_at AS deletedAt'])
+    .addSelect("JSON_LENGTH(page.data_json, '$.content')", 'blocks')
+    .orderBy('page.id', 'DESC').getRawMany();
+  return pages.map(({ id, path, name, blocks, deletedAt }) => ({
+    id, path, name, pageTitle: name, kind: path, deletedAt,
+    status: Number(blocks) > 0 ? 'published' : 'draft',
+  }));
 }
 
 export async function restorePuckPage(id) {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Settings, SquarePen } from 'lucide-react';
+import { ArrowUpRight, RotateCcw, Settings, SquarePen } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BLOG_POST_CATEGORIES } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath, getLandingPagePath } from '../../../backend/shared/cmsPages.js';
@@ -54,12 +54,13 @@ function BlogFilters({ view, query, category, onFilter }) {
   );
 }
 
-export default function ManagedPagesPanel({ creating, kind = 'landing', refreshKey }) {
+export default function ManagedPagesPanel({ creating, kind = 'landing', archive }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
-  const { pages, pending, error, refresh } = usePublishedPuckPages({ includeDrafts: true, refreshKey });
+  const live = usePublishedPuckPages({ includeDrafts: true });
+  const { pages, pending, error, refresh } = archive || live;
   const blog = kind === 'blog';
   const listHref = blog ? '?view=blog' : '?view=pages&scope=landing';
   const matchPath = blog ? getBlogPagePath : getLandingPagePath;
@@ -91,9 +92,9 @@ export default function ManagedPagesPanel({ creating, kind = 'landing', refreshK
 
   return (
     <div className="space-y-5">
-      {creating ? (
+      {!archive && (creating ? (
         <ManagedPageDetailsForm kind={kind} key="new" onCancel={() => navigate(listHref, { replace: true })} onSave={({ path }) => navigate(puckEditorSearch(path), { replace: true })} />
-      ) : editing && <ManagedPageDetailsForm key={editing.path} page={editing} onSave={saveSettings} onCancel={() => setEditing(null)} />}
+      ) : editing && <ManagedPageDetailsForm key={editing.path} page={editing} onSave={saveSettings} onCancel={() => setEditing(null)} />)}
 
       {notice && <p role={notice.error ? 'alert' : 'status'} className="text-sm">{notice.text}</p>}
       <section aria-labelledby="managed-pages-list" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
@@ -118,16 +119,16 @@ export default function ManagedPagesPanel({ creating, kind = 'landing', refreshK
             <button type="button" onClick={refresh} className="cursor-pointer font-semibold underline">Retry</button>
           </div>
         )}
-        {!pending && !error && !entries.length && <p className="text-sm text-slate-600 dark:text-zinc-400">No {listLabel.toLowerCase()} yet.</p>}
+        {!pending && !error && !entries.length && <p className="text-sm text-slate-600 dark:text-zinc-400">{archive ? 'No deleted pages.' : `No ${listLabel.toLowerCase()} yet.`}</p>}
         {entries.length > 0 && !visibleEntries.length && <p className="text-sm text-slate-600 dark:text-zinc-400">No blog posts match these filters.</p>}
         {visibleEntries.length > 0 && (
           <ul className="divide-y divide-slate-100 dark:divide-zinc-800">
             {visibleEntries.map((page) => {
               const { path, pageTitle, status } = page;
               const title = pageTitle || path;
-              const live = status === 'published';
+              const isPublished = !archive && status === 'published';
               return (
-                <li key={path} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                <li key={archive ? page.id : path} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                   <div className="min-w-0 break-all">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-bold">{title}</p>
@@ -135,7 +136,7 @@ export default function ManagedPagesPanel({ creating, kind = 'landing', refreshK
                         {status}
                       </span>
                     </div>
-                    {!live ? <span className="font-mono text-xs text-slate-600 dark:text-zinc-400">{path}</span> : (
+                    {!isPublished ? <span className="font-mono text-xs text-slate-600 dark:text-zinc-400">{path}</span> : (
                       <Link to={path} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-mono text-xs underline">
                         {path} <ArrowUpRight aria-hidden="true" className="size-3 shrink-0" />
                       </Link>
@@ -145,6 +146,10 @@ export default function ManagedPagesPanel({ creating, kind = 'landing', refreshK
                     )}
                   </div>
                   <div className="flex flex-wrap gap-1">
+                    {archive ? <button type="button" aria-haspopup="dialog" aria-label={`Restore ${title}`} onClick={() => archive.onRestore(page)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 font-bold hover:bg-slate-100 dark:hover:bg-zinc-800">
+                      <RotateCcw aria-hidden="true" className="size-4" /> Restore
+                    </button> : <>
                     {!blog && <button type="button" aria-label={`Page settings for ${title}`} disabled={creating || Boolean(editing)}
                       onClick={() => { setNotice(null); setEditing(page); }}
                       className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 font-semibold hover:bg-slate-100 disabled:cursor-default disabled:opacity-50 dark:hover:bg-zinc-800"
@@ -156,6 +161,7 @@ export default function ManagedPagesPanel({ creating, kind = 'landing', refreshK
                       <SquarePen aria-hidden="true" className="size-4" />
                       Edit in Puck
                     </Link>
+                    </>}
                   </div>
                 </li>
               );

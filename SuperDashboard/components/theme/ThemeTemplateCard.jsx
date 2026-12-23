@@ -1,4 +1,4 @@
-import { Check, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { Check, Pencil, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { getRoyalSapphireDarkBrand } from '../../../frontend/src/theme/themePresets';
 
 /**
@@ -13,6 +13,7 @@ export default function ThemeTemplateCard({
   onApply,
   onCustomize,
   onDelete,
+  onRestore,
 }) {
   const tokens = theme.tokens || {};
   const darkBrand = getRoyalSapphireDarkBrand(theme.id, tokens);
@@ -122,17 +123,20 @@ export default function ThemeTemplateCard({
         <button
           type="button"
           disabled={busy || isActive}
-          onClick={() => onApply(theme)}
+          onClick={() => (onRestore || onApply)(theme)}
+          aria-haspopup={onRestore ? 'dialog' : undefined}
+          aria-label={onRestore ? `Restore ${theme.name}` : undefined}
           className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer disabled:cursor-default ${
             isActive
               ? 'bg-cyan-500/15 text-cyan-500 border border-cyan-500/30'
               : 'bg-cyan-500 hover:bg-cyan-600 text-white'
           } disabled:opacity-80`}
         >
-          {isActive ? 'Applied' : 'Apply Theme'}
+          {onRestore && <RotateCcw aria-hidden="true" className="size-3.5" />}
+          {onRestore ? 'Restore' : isActive ? 'Applied' : 'Apply Theme'}
         </button>
 
-        <button
+        {!onRestore && <button
           type="button"
           disabled={busy}
           aria-haspopup="dialog"
@@ -146,9 +150,9 @@ export default function ThemeTemplateCard({
         >
           <Pencil className="w-3.5 h-3.5" />
           <span>Edit</span>
-        </button>
+        </button>}
 
-        {onDelete && (
+        {!onRestore && onDelete && (
           <button
             type="button"
             disabled={busy}

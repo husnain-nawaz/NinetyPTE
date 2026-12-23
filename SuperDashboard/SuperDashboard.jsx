@@ -83,9 +83,10 @@ export default function SuperDashboard() {
   const routeView = searchParams.get('view');
   const requestedView = routeView === 'library' ? 'file-manager' : routeView || 'overview';
   const requestedPage = getPublicCmsPagePath(searchParams.get('page'));
+  const canOpenPageArchive = requestedView === 'pages' && searchParams.get('recycle') === '1' && canUse('puck-editor');
   const canOpenRequestedView = requestedView === 'puck-editor' && !superAdmin
     ? (requestedPage ? canEditDashboardPage(user, Boolean(getBlogPagePath(requestedPage))) : canUse('puck-editor'))
-    : (DASHBOARD_VIEWS.has(requestedView) || SUPER_ADMIN_VIEWS.has(requestedView)) && canUse(requestedView);
+    : canOpenPageArchive || (DASHBOARD_VIEWS.has(requestedView) || SUPER_ADMIN_VIEWS.has(requestedView)) && canUse(requestedView);
   const fallbackView = DASHBOARD_PERMISSIONS.find(({ view }) => view && canUse(view))?.view;
   const activeView = canOpenRequestedView ? requestedView : fallbackView;
   const questionBankActive = activeView === 'questions';
@@ -426,7 +427,7 @@ export default function SuperDashboard() {
 
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}
 
-            {activeView === 'pages' && <PagesPanel />}
+            {activeView === 'pages' && <PagesPanel archiveOnly={!canUse('pages')} />}
 
             {activeView === 'blog' && <BlogPanel />}
 

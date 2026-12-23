@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { CalendarClock, Pause, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { CalendarClock, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { findThemeScheduleConflict, getThemeScheduleConflictMessage, getThemeScheduleStatus, validateThemeSchedules } from '../../../backend/shared/themeSchedules.js';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DEFAULT_THEME, EVENT_THEME_PRESETS, PREBUILT_THEME_TEMPLATES, useTheme } from '../../../frontend/src/theme';
 import { notify } from '../../../frontend/src/notifications';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
-import RecycleBinDialog from '../recycle-bin/RecycleBinDialog';
-import { recycleButton } from '../recycle-bin/recycleBinStyles';
+import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
+import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
 import { eventSchedulesRecycleBin } from '../recycle-bin/uiRecycleBinApi';
+import useRecycleBin from '../recycle-bin/useRecycleBin';
 import ThemeScheduleEditor, { scheduleTimeZone } from './ThemeScheduleEditor';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -27,14 +28,19 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
   const themes = [DEFAULT_THEME, ...PREBUILT_THEME_TEMPLATES, ...EVENT_THEME_PRESETS, ...customThemes];
   const themeById = new Map(themes.map((theme) => [theme.id, theme]));
   const busy = themeLoading || themeSaving;
-  const schedulesLoading = themeLoading && eventSchedules.length === 0;
   const [query, setQuery] = useState('');
-  const [recycleOpen, setRecycleOpen] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
+  const bin = useRecycleBin(showDeleted, eventSchedulesRecycleBin, async (schedule) => {
+    onStatus(`Restored “${schedule.name}”.`);
+    await refreshWebsiteTheme({ force: true });
+  });
+  const displayedSchedules = showDeleted ? bin.items : eventSchedules;
+  const schedulesLoading = showDeleted ? bin.loading : themeLoading && eventSchedules.length === 0;
   const needle = query.trim().toLowerCase();
-  const rows = eventSchedules
+  const rows = displayedSchedules
     .map((schedule) => ({
       ...schedule,
-      theme: themeById.get(schedule.themeId),
+      theme: themeById.get(schedule.themeId) || schedule.archivedTheme,
       countryLabel: schedule.countries.map((code) => countryNames.of(code)).join(', '),
       status: getThemeScheduleStatus(schedule, scheduleTime),
     }))
@@ -101,16 +107,18 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
           <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">Show a theme in selected countries for a set time. Dates are shown in {scheduleTimeZone}.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={recycleButton} aria-haspopup="dialog" disabled={busy} onClick={() => setRecycleOpen(true)}>
-            <Trash2 aria-hidden="true" className="size-4" /> Recycle Bin
-          </button>
-          <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => onEditorChange({ schedule: null })} className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-2 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50">
+          <RecycleBinToggle active={showDeleted} disabled={busy} onClick={() => {
+            setQuery('');
+            setShowDeleted(!showDeleted);
+            if (!showDeleted) bin.reload();
+          }} />
+          {!showDeleted && <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => onEditorChange({ schedule: null })} className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-theme-primary px-3 py-2 text-xs font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50">
             <Plus aria-hidden="true" className="size-4" /> Schedule Theme
-          </button>
+          </button>}
         </div>
       </header>
 
-      {eventSchedules.length > 0 && (
+      {displayedSchedules.length > 0 && (
         <div className="border-b border-slate-200 px-4 py-3 sm:px-5 dark:border-zinc-800">
           <label className="flex w-full max-w-sm items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-slate-500 focus-within:border-theme-primary dark:border-zinc-700 dark:text-zinc-400">
             <Search aria-hidden="true" className="size-4 shrink-0" />
@@ -137,7 +145,7 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
                   <th scope="row" className={`${cellClass} max-w-44 wrap-break-word font-extrabold text-slate-900 dark:text-zinc-100`}>{row.name}</th>
                   <td className={cellClass}>
                     <span className="flex items-center gap-2 font-semibold">
-                      {row.theme && <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: row.theme.tokens?.primary || row.theme.swatches?.[1] }} aria-hidden="true" />}
+                      {row.theme && <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: row.theme.tokens?.primary || row.theme.swatches?.[1] || row.theme.primary }} aria-hidden="true" />}
                       {row.theme?.name || 'Theme unavailable'}
                     </span>
                   </td>
@@ -154,11 +162,13 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
                   <td className={cellClass}><span className={`rounded-full px-2.5 py-1 font-bold ${statusStyles[row.status]}`}>{row.status}</span></td>
                   <td className={cellClass}>
                     <div className="flex justify-end gap-1">
+                      {showDeleted ? <button type="button" className={actionClass} aria-haspopup="dialog" aria-label={`Restore ${row.name}`} title="Restore schedule" onClick={() => bin.requestRestore(row)}><RotateCcw aria-hidden="true" className="size-4" /></button> : <>
                       <button type="button" className={actionClass} disabled={busy} aria-haspopup="dialog" aria-label={`Edit ${row.name}`} title="Edit schedule" onClick={() => onEditorChange({ schedule })}><Pencil aria-hidden="true" className="size-4" /></button>
                       <button type="button" className={actionClass} disabled={busy} aria-haspopup="dialog" aria-label={`${row.enabled ? 'Pause' : 'Enable'} ${row.name}`} title={row.enabled ? 'Pause schedule' : 'Enable schedule'} onClick={() => requestSaveSchedule({ ...schedule, enabled: !schedule.enabled }, schedule, { toggle: true })}>
                         {row.enabled ? <Pause aria-hidden="true" className="size-4" /> : <Play aria-hidden="true" className="size-4" />}
                       </button>
                       <button type="button" className={`${actionClass} text-rose-600 dark:text-rose-400`} disabled={busy} aria-haspopup="dialog" aria-label={`Delete ${row.name}`} title="Delete schedule" onClick={() => requestSaveSchedule(null, schedule)}><Trash2 aria-hidden="true" className="size-4" /></button>
+                      </>}
                     </div>
                   </td>
                 </tr>
@@ -171,14 +181,15 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
       {schedulesLoading && <p role="status" className="sr-only">Loading event schedules…</p>}
       {!schedulesLoading && rows.length === 0 && (
         <p className="px-4 py-7 text-center text-sm text-slate-500 dark:text-zinc-400" role="status">
-          {eventSchedules.length ? 'No schedules match your search.' : 'No event themes scheduled yet.'}
+          {displayedSchedules.length ? 'No schedules match your search.' : showDeleted ? (bin.error || 'No deleted schedules.') : 'No event themes scheduled yet.'}
+          {showDeleted && bin.error && <button type="button" className="ml-2 font-semibold underline" onClick={bin.reload}>Retry</button>}
         </p>
       )}
 
       {editor && <ThemeScheduleEditor schedule={editor.schedule} preset={editor.preset} themes={themes} onSubmit={submitSchedule} onClose={() => onEditorChange(null)} />}
-      {recycleOpen && <RecycleBinDialog title="Event Schedules" {...eventSchedulesRecycleBin}
-        restoreMessage="This schedule will return paused. Restore its custom theme first if it is also in the Recycle Bin."
-        onClose={() => setRecycleOpen(false)} onRestored={() => refreshWebsiteTheme({ force: true })} />}
+      {bin.target && <RecycleRecordConfirmation restoring label={bin.target.name}
+        message="This schedule will return paused. Restore its custom theme first if it was also deleted."
+        onClose={bin.cancelRestore} onConfirm={bin.confirmRestore} />}
     </section>
   );
 }

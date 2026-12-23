@@ -163,7 +163,7 @@ export async function listAdminPayments(query = {}) {
     const page = Math.min(filters.page, totalPages);
     const period = reportingPeriod(summary);
     const bucket = "DATE_FORMAT(payment.created_at, '" + periodFormats[period] + "')";
-    const trend = !trashed && summary.length ? await filtered.clone().select(bucket, 'period')
+    const trend = summary.length ? await filtered.clone().select(bucket, 'period')
       .addSelect('payment.status', 'status').addSelect(currencyColumn, 'currency')
       .addSelect('COUNT(*)', 'count').addSelect('SUM(payment.amount)', 'amount')
       .groupBy(bucket).addGroupBy('payment.status').addGroupBy(currencyColumn).orderBy('period', 'ASC').getRawMany() : [];

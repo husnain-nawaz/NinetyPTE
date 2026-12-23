@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from 'react';
 import { fetchPublishedPuckPages } from './puckPageApi';
 
-export default function usePublishedPuckPages({ includeDrafts = false, includeKeyphrases = false, refreshKey = 0 } = {}) {
+export default function usePublishedPuckPages({ includeDrafts = false, includeKeyphrases = false } = {}) {
   const [request, refresh] = useReducer((count) => count + 1, 0);
   const [result, setResult] = useState({ pages: [], request: -1 });
 
@@ -13,7 +13,7 @@ export default function usePublishedPuckPages({ includeDrafts = false, includeKe
       if (!controller.signal.aborted) setResult((previous) => ({ ...previous, error, request }));
     });
     return () => controller.abort();
-  }, [includeDrafts, includeKeyphrases, refreshKey, request]);
+  }, [includeDrafts, includeKeyphrases, request]);
 
   useEffect(() => {
     const next = result.pages.reduce((earliest, { status, publishedAt }) => (

@@ -230,12 +230,17 @@ export async function listUiRecycleItems(controlKey, collection) {
   const row = await source.getRepository('ui_controls').findOne({
     select: { recycle_bin_json: true }, where: { control_key: controlKey },
   });
-  return (readUiRecycleBin(row)[collection] || []).map(({ record, deletedAt }) => ({
-    id: record.id,
-    name: record.name,
-    deletedAt,
-    ...(collection === 'promotions' && { kind: record.placement === 'top-bar' ? 'Announcement bar' : 'Campaign' }),
-  }));
+  const bin = readUiRecycleBin(row);
+  const archivedThemes = new Map((bin.customThemes || []).map(({ record }) => [record.id, record]));
+  return (bin[collection] || []).map(({ record, deletedAt }) => {
+    const theme = collection === 'eventSchedules' && archivedThemes.get(record.themeId);
+    return {
+      ...record,
+      deletedAt,
+      ...(collection === 'promotions' && { kind: record.placement === 'top-bar' ? 'Announcement bar' : 'Campaign' }),
+      ...(theme && { archivedTheme: { name: theme.name, primary: theme.tokens?.primary } }),
+    };
+  });
 }
 
 export function restoreUiRecycleItem(controlKey, collection, id) {
