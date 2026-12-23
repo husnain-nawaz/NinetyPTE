@@ -2,7 +2,7 @@
 
 After completing and verifying repository changes, commit them and push the working branch to GitHub. Pushing `main` triggers the linked Hostinger deployment.
 
-## Mobile interface
+## ApexPanel mobile interface
 
 Use icon-only buttons on mobile when the icon and surrounding context make the action clear. Keep visible labels for primary, sensitive, or ambiguous actions that need text. Give icon-only controls accessible names and comfortable touch targets.
 
