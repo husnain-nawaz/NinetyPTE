@@ -1076,7 +1076,7 @@ function AppContent() {
       {!hideChrome && <Footer />}
 
       {/* Floating WhatsApp and Scroll-to-Top Widgets (hidden on dedicated auth and minimal legal pages) */}
-      {!hideChrome && <FloatingWidgets />}
+      {!hideChrome && <FloatingWidgets showSupportChat={Boolean(seoPath) && !embedded && !auditPreview} />}
 
       {/* Targeted Promotional Popup Modals & Floating Cards */}
       {!auditPreview && !basePagePreview && <PromoOverlayRenderer />}

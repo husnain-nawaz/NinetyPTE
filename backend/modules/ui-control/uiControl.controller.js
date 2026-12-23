@@ -3,6 +3,7 @@ import { normalizeAnnouncementBarStyle } from '../../shared/announcementBarStyle
 import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../shared/announcementMessage.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { DEFAULT_THEME } from '../../shared/siteThemeDefaults.js';
+import { getTawkChatUrl, SITE_SUPPORT_CONTROL } from '../../shared/siteSupport.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { discountStatus } from '../discounts/discountStatus.js';
 import { readPromotionDiscounts } from '../discounts/discounts.model.js';
@@ -43,6 +44,9 @@ export const getAllUiControls = asyncHandler(async (_req, res) => {
 export const getUiControlByKey = asyncHandler(async (req, res) => {
   const control = await findUiControlByKey(req.params.controlKey);
   if (!control) {
+    if (req.params.controlKey === SITE_SUPPORT_CONTROL) {
+      return sendSuccess(res, { controlKey: SITE_SUPPORT_CONTROL, isEnabled: false, config: { chatUrl: '' } });
+    }
     return sendError(res, `UI control "${req.params.controlKey}" not found`, 404);
   }
   if (control.controlKey === 'site_promotions' && req.query.visitorGeo === '1') {
@@ -227,11 +231,18 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
   const isTheme = controlKey === 'site_theme';
   if (isTheme && rawConfig.customThemes?.length > 24) return sendError(res, 'Use up to 24 custom themes.');
   if (controlKey === 'site_promotions' && rawConfig.promotions?.length > 40) return sendError(res, 'Use up to 40 promotions.');
-  const sanitizedConfig = isTheme
+  let sanitizedConfig = isTheme
     ? sanitizeSiteThemePayload(rawConfig)
     : controlKey === 'site_promotions'
       ? sanitizePromotionsPayload(rawConfig)
       : rawConfig;
+  if (controlKey === SITE_SUPPORT_CONTROL) {
+    const chatUrl = getTawkChatUrl(rawConfig.chatUrl);
+    if (!chatUrl && (rawConfig.chatUrl || isEnabled !== false)) {
+      return sendError(res, 'Enter a valid tawk.to widget code or Direct Chat Link.', 400);
+    }
+    sanitizedConfig = { chatUrl };
+  }
   let linkedDiscounts;
   if (controlKey === 'site_promotions') {
     const announcements = sanitizedConfig.promotions.filter((promo) => promo.placement === 'top-bar');

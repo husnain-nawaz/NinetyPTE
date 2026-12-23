@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { MessageCircle, ArrowUp } from 'lucide-react';
+import PublicSupportChat from './PublicSupportChat';
 
-export default function FloatingWidgets() {
+export default function FloatingWidgets({ showSupportChat }) {
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   useEffect(() => {
@@ -22,6 +23,7 @@ export default function FloatingWidgets() {
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-center gap-3">
+      {showSupportChat && <PublicSupportChat />}
       {/* WhatsApp Floating Contact Button */}
       <a
         href="https://wa.me/61470260221"

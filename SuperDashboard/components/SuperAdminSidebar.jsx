@@ -8,6 +8,7 @@ import {
   Files,
   Headphones,
   LayoutDashboard,
+  LifeBuoy,
   Megaphone,
   Menu,
   Mic,
@@ -46,6 +47,7 @@ const MAIN_LINKS = [
   { view: 'payments', label: 'Payments', Icon: CreditCard },
   { view: 'vouchers', label: 'Vouchers', Icon: Ticket },
   { view: 'discounts', label: 'Discounts', Icon: Tags },
+  { view: 'support', label: 'Support', Icon: LifeBuoy },
   { view: 'theme', label: 'Theme', Icon: Palette },
 ];
 const SETTINGS_LINK = { view: 'settings', label: 'Settings', Icon: Settings };

@@ -3,6 +3,7 @@ import { APEX_PANEL_PATH } from './apexPanel.js';
 
 export const DASHBOARD_PERMISSIONS = [
   { id: 'overview', label: 'Overview', group: 'Dashboard', description: 'See dashboard summaries and shortcuts.', view: 'overview' },
+  { id: 'support', label: 'Support', group: 'Dashboard', description: 'Open the website support inbox in tawk.to.', view: 'support' },
   { id: 'users', label: 'Users', group: 'Accounts', description: 'Search current accounts and review profiles and learning history.', view: 'users' },
   { id: 'users.billing', label: 'User billing history', group: 'Accounts', requires: 'users', description: 'View user subscriptions, payments, and voucher codes from their profiles.' },
   { id: 'users.learning-content', label: 'User learning content', group: 'Accounts', requires: 'users', description: 'Review private responses, notes, recordings, and detailed feedback.' },

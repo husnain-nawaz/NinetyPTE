@@ -17,6 +17,7 @@ import DashboardToolbarAction from './components/DashboardToolbarAction';
 import QuestionBankManager from './components/QuestionBankManager';
 import RolesPanel from './components/RolesPanel';
 import SettingsPanel from './components/SettingsPanel';
+import SupportPanel from './components/SupportPanel';
 import SuperAdminNotificationsSidebar from './components/SuperAdminNotificationsSidebar';
 import SuperAdminProfilePanel from './components/SuperAdminProfilePanel';
 import SuperAdminSidebar from './components/SuperAdminSidebar';
@@ -448,6 +449,7 @@ export default function SuperDashboard() {
 
             {activeView === 'profile' && <SuperAdminProfilePanel key={user.id} />}
             {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}
+            {activeView === 'support' && <SupportPanel canManageWidget={superAdmin} />}
             {activeView === 'settings' && <SettingsPanel canUse={canUse} sidebarCollapsed={sidebarCollapsed}
               onSidebarChange={setSidebarCollapsed} onSelectView={setActiveView} />}
 
