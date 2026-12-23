@@ -3,6 +3,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
+import { APEX_PANEL_NAME } from '../../shared/apexPanel.js';
 import { ensureDashboardRoleTables } from '../roles/roles.model.js';
 import { User } from './user.entity.js';
 import {
@@ -22,10 +23,12 @@ export function moderationState(row) {
   return { flaggedAt: row.flaggedAt || null, deletedAt: row.deletedAt || null, access: accountAccess(row), version: row.moderationVersion || 0 };
 }
 
+const DEFAULT_ADMIN_NAME = `${APEX_PANEL_NAME} Administrator`;
+
 function accountIdentity(row) {
   return {
     id: row.id,
-    name: row.name,
+    name: row.role === 'superadmin' && row.name === 'Super Admin' ? DEFAULT_ADMIN_NAME : row.name,
     email: row.email,
     phoneCode: row.phoneCode || '+92',
     phone: row.phone || '',
@@ -81,7 +84,7 @@ async function initializeUsers() {
   }
   if (!existingAdmin && hasStrongInitialPassword) {
     await users.createQueryBuilder().insert().into(User).values({
-      name: 'Super Admin', email: env.superAdminEmail, passwordHash: hashPassword(initialPassword),
+      name: DEFAULT_ADMIN_NAME, email: env.superAdminEmail, passwordHash: hashPassword(initialPassword),
       authProvider: 'local', role: 'superadmin', emailVerified: true,
     }).orIgnore().execute();
   } else if (existingAdmin?.role === 'superadmin') {

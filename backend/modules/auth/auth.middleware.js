@@ -1,5 +1,6 @@
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
+import { APEX_PANEL_NAME } from '../../shared/apexPanel.js';
 import { sendError } from '../../shared/apiResponse.js';
 import { withDashboardPermissions } from '../roles/roles.model.js';
 import { findUserById } from './auth.model.js';
@@ -83,7 +84,7 @@ export function requireStudentPortal(req, res, next) {
 export async function requireSuperAdmin(req, res, next) {
   return requireAuth(req, res, () => {
     if (req.user?.role !== 'superadmin') {
-      return sendError(res, 'Super Admin access required', 403);
+      return sendError(res, `${APEX_PANEL_NAME} administrator access required.`, 403);
     }
     return next();
   });
@@ -91,7 +92,7 @@ export async function requireSuperAdmin(req, res, next) {
 export function requireDashboardPermission(...permissions) {
   return (req, res, next) => requireAuth(req, res, () => {
     if (isPortalRestricted(req.user, 'dashboard')) {
-      return sendError(res, 'Your staff dashboard access is restricted.', 403);
+      return sendError(res, `Your ${APEX_PANEL_NAME} access is restricted.`, 403);
     }
     withDashboardPermissions(req.user).then((user) => {
       if (!permissions.some((permission) => hasDashboardPermission(user, permission))) {

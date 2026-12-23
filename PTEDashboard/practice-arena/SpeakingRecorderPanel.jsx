@@ -7,6 +7,7 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
+import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import PracticeStatusRow from './PracticeStatusRow';
 import SpeakingMicRecorderBox from './SpeakingMicRecorderBox';
@@ -328,7 +329,7 @@ export default function SpeakingRecorderPanel({
                 <ImageIcon className="size-6" />
               </div>
               <p className="text-sm font-semibold text-slate-600">No image uploaded yet</p>
-              <p className="text-xs text-slate-400">Super Admin can add an image for this Describe Image question.</p>
+              <p className="text-xs text-slate-400">An {APEX_PANEL_NAME} administrator can add an image for this Describe Image question.</p>
             </div>
           )}
         </div>
@@ -415,7 +416,7 @@ export default function SpeakingRecorderPanel({
             </div>
             <p className="text-sm font-semibold text-slate-700">Question passage not uploaded yet</p>
             <p className="text-xs text-slate-500">
-              {restrictionReason || 'Super Admin must add this passage before recording is enabled.'}
+              {restrictionReason || `An ${APEX_PANEL_NAME} administrator must add this passage before recording is enabled.`}
             </p>
           </div>
         )

@@ -4,6 +4,7 @@ import { ArrowUpRight, Eye, History, Layers, Menu, Moon, Pencil, SearchCheck, Se
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
 import './puckEditorTheme.css';
+import { APEX_PANEL_NAME } from '../../../backend/shared/apexPanel.js';
 import { getBlogPageSummary, getLegacyBlogPost } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath, getLandingPagePath, getManagedPermalink, LEGACY_PUCK_REVISION } from '../../../backend/shared/cmsPages.js';
 import { getPublicPagePath, PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
@@ -304,7 +305,7 @@ function PageEditor({
         <button
           type="button"
           onClick={onOpenNavigation}
-          aria-label="Open admin sidebar"
+          aria-label={`Open ${APEX_PANEL_NAME} sidebar`}
           aria-expanded={navigationOpen}
           className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 lg:hidden"
         >

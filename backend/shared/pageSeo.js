@@ -1,3 +1,5 @@
+import { APEX_PANEL_NAME, isApexPanelPath } from './apexPanel.js';
+
 export const DEFAULT_SEO_TITLE = 'NinetyPTE - AI Powered PTE Academic & Core Practice Platform';
 export const DEFAULT_SEO_DESCRIPTION = 'Master PTE Academic & Core with official exam simulation, real question bank, instant AI scoring, and full-length mock tests.';
 export const NON_PUBLIC_ROBOTS = 'noindex, nofollow';
@@ -139,16 +141,17 @@ function structuredData({ type, canonical, title, description, image }) {
 }
 
 export function resolvePageHead({ path, origin, seo = {}, missing = false }) {
-  const title = seo.title || DEFAULT_SEO_TITLE;
+  const apexPanel = isApexPanelPath(path);
+  const title = apexPanel ? APEX_PANEL_NAME : seo.title || DEFAULT_SEO_TITLE;
   const description = seo.description || DEFAULT_SEO_DESCRIPTION;
-  const robots = !path ? NON_PUBLIC_ROBOTS : [
+  const robots = !path || apexPanel ? NON_PUBLIC_ROBOTS : [
     seo.noIndex || missing ? 'noindex' : 'index',
     seo.noFollow ? 'nofollow' : 'follow',
     seo.noSnippet && 'nosnippet',
     seo.imagePreview && `max-image-preview:${seo.imagePreview}`,
   ].filter(Boolean).join(',');
   const robotsTag = ['meta', { name: 'robots', content: robots }];
-  if (!path) return { title, description, robots, tags: [robotsTag] };
+  if (!path || apexPanel) return { title, description, robots, tags: [robotsTag] };
 
   const canonical = new URL(seo.canonicalUrl || path, origin);
   canonical.hash = '';

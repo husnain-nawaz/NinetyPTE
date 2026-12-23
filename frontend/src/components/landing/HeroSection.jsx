@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ChevronRight, Clock, Flame } from 'lucide-react';
+import { APEX_PANEL_NAME, APEX_PANEL_PATH } from '../../../../backend/shared/apexPanel.js';
 import { useStoredAuthUser } from '../../hooks/useStoredAuthUser';
 import { getDashboardHomePath } from '../../utils/auth';
 
@@ -41,7 +42,7 @@ export default function HeroSection() {
                   to={dashboardPath}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-cyan-400 hover:bg-cyan-300 text-slate-900 font-extrabold text-xs tracking-wide shadow-lg shadow-cyan-500/30 transition transform hover:-translate-y-0.5"
                 >
-                  <span>Dashboard</span>
+                  <span>{dashboardPath === APEX_PANEL_PATH ? APEX_PANEL_NAME : 'Dashboard'}</span>
                   <ChevronRight className="w-3.5 h-3.5 stroke-[3]" />
                 </Link>
               ) : (

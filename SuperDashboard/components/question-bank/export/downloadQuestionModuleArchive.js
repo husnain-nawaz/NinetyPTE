@@ -7,7 +7,7 @@ export async function downloadQuestionModuleArchive({ track, skill, taskSlug, li
   if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/zip')) {
     const messages = {
       401: 'Sign in again to download question archives.',
-      403: 'Question archives require Super Admin access.',
+      403: 'Question archives require administrator access.',
       400: 'Choose a valid track, question module, and ZIP format.',
     };
     throw new Error(messages[response.status] || 'Could not start the question ZIP download. Try again.');

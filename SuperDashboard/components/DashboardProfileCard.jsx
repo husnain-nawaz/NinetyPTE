@@ -51,7 +51,7 @@ export default function DashboardProfileCard({ user, profileTo, profileActive })
     triggerRef.current?.focus({ preventScroll: true });
   }
 
-  const role = user.role === 'superadmin' ? 'Super Admin' : 'Dashboard Staff';
+  const role = user.role === 'superadmin' ? 'Administrator' : 'Staff';
   const details = [
     ['Phone', user.phone ? [user.phoneCode, user.phone].filter(Boolean).join(' ') : 'Not provided'],
     ['Sign-in method', SIGN_IN_METHODS.get(user.authProvider) || 'Not available'],

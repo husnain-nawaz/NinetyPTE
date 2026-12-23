@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { isAuthRoutePath, restoreOrVerifySession } from './utils/auth';
 import { ACCOUNT_RESTRICTED_PATH } from '../../backend/shared/accountAccess.js';
+import { APEX_PANEL_PATH, isApexPanelPath, LEGACY_APEX_PANEL_PATHS } from '../../backend/shared/apexPanel.js';
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
 import ScrollRestoration from './components/common/ScrollRestoration';
 import Navbar from './components/navbar/Navbar';
@@ -97,11 +98,13 @@ function AppContent() {
   const landingPagePath = getLandingPagePath(location.pathname);
   const managedPagePath = getManagedPuckPagePath(location.pathname);
   const seoPath = getPublicCmsPagePath(location.pathname);
+  const isApexPanel = isApexPanelPath(location.pathname);
+  const headPath = isApexPanel ? APEX_PANEL_PATH : seoPath;
   useEffect(() => {
-    if (document.head.dataset.pageSeoPath !== (seoPath || '')) {
-      applyPageHead(seoPath, undefined, Boolean(managedPagePath));
+    if (document.head.dataset.pageSeoPath !== (headPath || '')) {
+      applyPageHead(headPath, undefined, Boolean(managedPagePath));
     }
-  }, [managedPagePath, seoPath]);
+  }, [headPath, managedPagePath]);
   const embedded = window.self !== window.top;
   const previewParams = new URLSearchParams(location.search);
   const auditPreview = Boolean(seoPath) && embedded && previewParams.has(SEO_PREVIEW_PARAM);
@@ -161,8 +164,7 @@ function AppContent() {
     location.pathname.startsWith('/v1/practice') ||
     location.pathname.startsWith('/v1/search') ||
     location.pathname.startsWith('/pte-dashboard') ||
-    location.pathname.startsWith('/super-dashboard') ||
-    location.pathname.startsWith('/superadmin');
+    isApexPanel;
   const hideChrome = basePagePreview || isAuthPage || isLegalPage || location.pathname === ACCOUNT_RESTRICTED_PATH || (isDashboard && !landingPagePath);
   const allowEventPreview = ['/', '/dashboard', '/v1/core/dashboard'].includes(location.pathname);
   useEventRoutePreview(allowEventPreview ? previewParams.get(EVENT_THEME_PREVIEW_PARAM) : null);
@@ -171,7 +173,7 @@ function AppContent() {
     <div
       data-event-public={hideChrome ? undefined : ''}
       data-event-auth={isAuthPage ? '' : undefined}
-      data-event-student={hideChrome && isDashboard && !/^\/super(?:-dashboard|admin)/.test(location.pathname) ? '' : undefined}
+      data-event-student={hideChrome && isDashboard && !isApexPanel ? '' : undefined}
       className={`${basePagePreview ? '' : 'min-h-screen '}bg-white font-sans text-slate-800 antialiased selection:bg-cyan-500 selection:text-white relative flex flex-col justify-between`}
     >
       <ScrollRestoration />
@@ -1002,21 +1004,18 @@ function AppContent() {
             }
           />
           <Route
-            path="/super-dashboard"
+            path={APEX_PANEL_PATH}
             element={
               <SuperAdminRoute>
                 <SuperDashboard />
               </SuperAdminRoute>
             }
           />
-          <Route
-            path="/superadmin"
-            element={
-              <SuperAdminRoute>
-                <SuperDashboard />
-              </SuperAdminRoute>
-            }
-          />
+          {LEGACY_APEX_PANEL_PATHS.map((path) => (
+            <Route key={path} path={path} element={
+              <Navigate replace to={{ pathname: APEX_PANEL_PATH, search: location.search, hash: location.hash }} />
+            } />
+          ))}
           <Route path="/mock-tests" element={<MockTestsPage />} />
           <Route path="/pte-mock-test" element={<MockTestsPage />} />
           <Route path="/free-mock-test" element={<MockTestsPage />} />

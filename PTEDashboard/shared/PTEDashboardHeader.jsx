@@ -20,8 +20,9 @@ import {
   X,
 } from 'lucide-react';
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
+import { APEX_PANEL_NAME, APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
 import DashboardPromoSlot from '../../frontend/src/promotions/DashboardPromoSlot';
-import { canAccessSuperDashboard, clearUserSession, isSuperAdmin, verifyDashboardSession } from '../../frontend/src/utils/auth';
+import { canAccessSuperDashboard, clearUserSession, verifyDashboardSession } from '../../frontend/src/utils/auth';
 import AcademicPracticeMegaMenu from '../PTEAcademic/navigation/AcademicPracticeMegaMenu';
 import CorePracticeMegaMenu from '../PTECore/navigation/CorePracticeMegaMenu';
 import LogoutConfirmModal from './profile/LogoutConfirmModal';
@@ -46,7 +47,6 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
   const user = currentUser || {};
   const [verifiedAdminUser, setVerifiedAdminUser] = useState(null);
   const dashboardAccess = Boolean(currentUser && currentUser === verifiedAdminUser);
-  const dashboardLabel = isSuperAdmin(currentUser) ? 'Super Admin Panel' : 'Staff Dashboard';
   const practiceButtonRef = useRef(null);
   const mobilePracticeButtonRef = useRef(null);
   const practiceMenuRef = useRef(null);
@@ -432,14 +432,14 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                     <div className={`divide-y ${darkMode ? 'divide-zinc-800' : 'divide-slate-100'}`}>
                       {dashboardAccess && (
                         <Link
-                          to="/super-dashboard"
+                          to={APEX_PANEL_PATH}
                           onClick={() => setProfileOpen(false)}
                           className={`flex items-center gap-3 px-2.5 py-2.5 font-semibold transition ${
                             darkMode ? 'text-cyan-300 hover:bg-cyan-950/40' : 'text-[#087c8c] hover:bg-cyan-50'
                           }`}
                         >
                           <ShieldCheck className="size-4 shrink-0" />
-                          <span>{dashboardLabel}</span>
+                          <span>{APEX_PANEL_NAME}</span>
                         </Link>
                       )}
 
@@ -596,9 +596,9 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
               Book Exam (Save Rs 7,100)
             </Link>
             {dashboardAccess && (
-              <Link to="/super-dashboard" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 font-semibold text-[#087c8c] dark:text-cyan-300">
+              <Link to={APEX_PANEL_PATH} onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 font-semibold text-[#087c8c] dark:text-cyan-300">
                 <ShieldCheck className="size-4 shrink-0" />
-                {dashboardLabel}
+                {APEX_PANEL_NAME}
               </Link>
             )}
             <button

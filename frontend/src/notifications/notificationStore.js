@@ -1,3 +1,5 @@
+import { APEX_PANEL_NAME } from '../../../backend/shared/apexPanel.js';
+
 const ADMIN_EVENTS_KEY = 'ninetypte_superadmin_activity_v1';
 const MAX_LOCAL_ADMIN_EVENTS = 150;
 
@@ -13,7 +15,9 @@ function readInitialAdminEvents() {
   try {
     const raw = window.localStorage.getItem(ADMIN_EVENTS_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.map((item) => item?.section === 'Super Admin'
+      ? { ...item, section: APEX_PANEL_NAME }
+      : item) : [];
   } catch {
     return [];
   }
@@ -106,7 +110,7 @@ export function pushNotification({
   return id;
 }
 
-export function recordAdminActivity({ title, message, type = 'updated', section = 'Super Admin' } = {}) {
+export function recordAdminActivity({ title, message, type = 'updated', section = APEX_PANEL_NAME } = {}) {
   const cleanMessage = String(message || title || '').trim();
   if (!cleanMessage) return;
 

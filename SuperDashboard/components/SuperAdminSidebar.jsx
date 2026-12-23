@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
+import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 import FileManagerNavigation from '../plugins/file-manager/FileManagerNavigation';
 import QuestionTrackSelect from './QuestionTrackSelect';
@@ -182,11 +183,11 @@ export default function SuperAdminSidebar({
         }`}
       >
         <span
-          className={`${compact ? 'sr-only' : 'truncate'} text-[11px] font-extrabold uppercase tracking-wider ${
+          className={`${compact ? 'sr-only' : 'truncate'} ${fileNavigationActive ? 'uppercase' : ''} text-[11px] font-extrabold tracking-wider ${
             darkMode ? 'text-zinc-400' : 'text-slate-500'
           }`}
         >
-          {fileNavigationActive ? 'Advanced File Manager' : 'Admin Navigation'}
+          {fileNavigationActive ? 'Advanced File Manager' : `${APEX_PANEL_NAME} Navigation`}
         </span>
         {drawer ? (
           <button
@@ -202,10 +203,10 @@ export default function SuperAdminSidebar({
           <button
             type="button"
             onClick={onOpenDrawer}
-            aria-label="Open admin sidebar"
+            aria-label={`Open ${APEX_PANEL_NAME} sidebar`}
             aria-expanded={drawerOpen}
             aria-controls={drawerOpen ? drawerId : undefined}
-            title="Open admin sidebar"
+            title={`Open ${APEX_PANEL_NAME} sidebar`}
             className="grid size-8 cursor-pointer place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800"
           >
             <Menu aria-hidden="true" className="size-4" />
@@ -216,7 +217,7 @@ export default function SuperAdminSidebar({
             onClick={() => setCollapsed((previous) => !previous)}
             aria-expanded={!compact}
             aria-controls={navId}
-            aria-label={compact ? 'Expand admin sidebar' : 'Collapse admin sidebar'}
+            aria-label={`${compact ? 'Expand' : 'Collapse'} ${APEX_PANEL_NAME} sidebar`}
             title={compact ? 'Expand sidebar' : 'Collapse sidebar'}
             className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-md transition ${
               darkMode ? 'text-zinc-300 hover:bg-zinc-800' : 'text-slate-600 hover:bg-slate-100'
@@ -233,7 +234,7 @@ export default function SuperAdminSidebar({
         key={fileNavigationActive ? 'file-navigation' : 'admin-navigation'}
         ref={drawer ? drawerNavigation : desktopNavigation}
         id={drawer ? drawerId : navId}
-        aria-label={fileNavigationActive ? 'File manager navigation' : 'Admin navigation'}
+        aria-label={fileNavigationActive ? 'File manager navigation' : `${APEX_PANEL_NAME} navigation`}
         className={`super-admin-navigation-enter relative min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${compact ? 'p-2' : 'p-3'}`}
       >
         {fileNavigationActive ? <FileManagerNavigation {...fileNavigation} onNavigate={drawer ? onCloseDrawer : undefined} /> : <>

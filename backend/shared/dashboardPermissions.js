@@ -1,4 +1,5 @@
 import { ACCOUNT_RESTRICTED_PATH, isPortalRestricted } from './accountAccess.js';
+import { APEX_PANEL_PATH } from './apexPanel.js';
 
 export const DASHBOARD_PERMISSIONS = [
   { id: 'overview', label: 'Overview', description: 'See dashboard summaries and shortcuts.', view: 'overview' },
@@ -38,7 +39,7 @@ export function hasDashboardAccess(user) {
 }
 
 export function getPortalHomePath(user) {
-  if (hasDashboardAccess(user)) return '/super-dashboard';
+  if (hasDashboardAccess(user)) return APEX_PANEL_PATH;
   return isPortalRestricted(user, 'student') ? ACCOUNT_RESTRICTED_PATH : '/dashboard';
 }
 

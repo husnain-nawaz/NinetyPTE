@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { getRequiredQuestionTrack } from '../backend/modules/question-bank/questionTracks.js';
+import { APEX_PANEL_NAME } from '../backend/shared/apexPanel.js';
 import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPages.js';
 import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission } from '../backend/shared/dashboardPermissions.js';
 import { isPortalRestricted } from '../backend/shared/accountAccess.js';
@@ -303,7 +304,7 @@ export default function SuperDashboard() {
             ref={mobileNavigationTrigger}
             type="button"
             onClick={openNavigationDrawer}
-            aria-label={advancedFiles ? 'Open file manager sidebar' : 'Open admin sidebar'}
+            aria-label={advancedFiles ? 'Open file manager sidebar' : `Open ${APEX_PANEL_NAME} sidebar`}
             aria-expanded={navigationDrawerOpen}
             className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-zinc-700 cursor-pointer"
           >
@@ -315,13 +316,13 @@ export default function SuperDashboard() {
               ninety<span className="text-cyan-500 font-extrabold">pte</span>
             </span>
           </Link>
-          <span className="ml-1 inline-flex items-center gap-1 whitespace-nowrap rounded border border-zinc-700/70 bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-white uppercase">
+          <span className="ml-1 inline-flex items-center gap-1 whitespace-nowrap rounded border border-zinc-700/70 bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-white">
             <ShieldCheck aria-hidden="true" className="size-3.5 text-cyan-400" />
-            {superAdmin ? 'Super Admin' : 'Staff Dashboard'}
+            {APEX_PANEL_NAME}
           </span>
         </div>
 
-        <div role="group" aria-label="Dashboard actions" className="relative z-20 flex flex-wrap items-center justify-end gap-1 sm:gap-2.5">
+        <div role="group" aria-label={`${APEX_PANEL_NAME} actions`} className="relative z-20 flex flex-wrap items-center justify-end gap-1 sm:gap-2.5">
           {canUse('promotions') && (
             <DashboardToolbarAction label="Promotions" active={activeView === 'promotions'} aria-pressed={activeView === 'promotions'} onClick={() => setActiveView('promotions')}>
               <Megaphone aria-hidden="true" className="size-4" />
@@ -402,7 +403,7 @@ export default function SuperDashboard() {
             questionBankActive ? 'lg:flex lg:h-full lg:flex-col' : ''
           }`}>
             {routeView && !canOpenRequestedView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}
-            {!activeView && <h1 className="text-2xl font-extrabold">Staff Dashboard</h1>}
+            {!activeView && <h1 className="text-2xl font-extrabold">{APEX_PANEL_NAME}</h1>}
             {activeView === 'overview' && (
               <SuperOverviewPanel
                 darkMode={darkMode}

@@ -12,6 +12,7 @@ import { getPublicPageHead, listSitemapPages } from './modules/cms/cms.model.js'
 import { renderPageHeadHtml, renderSitemapXml } from './modules/cms/pageHeadHtml.js';
 import { getSeoRedirectMap } from './modules/cms/seoRedirects.model.js';
 import { asyncHandler } from './shared/apiResponse.js';
+import { APEX_PANEL_PATH, isApexPanelPath, LEGACY_APEX_PANEL_PATHS } from './shared/apexPanel.js';
 import { getBlogPageSeo, getLegacyBlogPost } from './shared/blogPages.js';
 import { getManagedPuckPagePath, getPublicCmsPagePath } from './shared/cmsPages.js';
 import { getPortalHomePath } from './shared/dashboardPermissions.js';
@@ -83,6 +84,12 @@ app.use((req, res, next) => {
 // Backend REST API routes
 app.use('/api', apiRouter);
 app.use('/api', notFoundHandler);
+
+app.get(LEGACY_APEX_PANEL_PATHS, (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
+  return res.redirect(302, `${APEX_PANEL_PATH}${req.url.slice(req.path.length)}`);
+});
 
 app.get('/robots.txt', (req, res) => {
   const origin = requestOrigin(req);
@@ -181,12 +188,17 @@ async function loadSeoData(promise) {
 app.get('*', asyncHandler(async (req, res, next) => {
   const pagePath = getPublicCmsPagePath(req.path);
   const origin = pagePath && requestOrigin(req);
+  const apexPanel = isApexPanelPath(req.path);
   if (!origin) res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
 
   const resolved = getStaticMiddleware();
   if (resolved) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     const indexFile = path.join(resolved.dir, 'index.html');
+    if (apexPanel) {
+      const html = await fs.promises.readFile(indexFile, 'utf8');
+      return res.type('html').send(renderPageHeadHtml(html, APEX_PANEL_PATH, resolvePageHead({ path: APEX_PANEL_PATH })));
+    }
     if (!origin) return res.sendFile(indexFile);
 
     const isPreview = Object.hasOwn(req.query, 'power-seo-preview');
@@ -206,7 +218,7 @@ app.get('*', asyncHandler(async (req, res, next) => {
     else if (head.robots.startsWith('noindex')) res.setHeader('X-Robots-Tag', head.robots);
     return res.status(missing && published ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head));
   }
-  if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || /^\/(?:dashboard|super-dashboard)(?:\/|$)/i.test(req.path)) {
+  if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || apexPanel || /^\/dashboard(?:\/|$)/i.test(req.path)) {
     console.error('[NinetyPTE] Frontend build (dist/index.html) not found. Run "npm run build" to generate the UI bundle.');
     return res.status(503).json({
       success: false,

@@ -1,4 +1,5 @@
 import { BookOpen, Cpu, CreditCard, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
+import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { DEFAULT_THEME, useTheme } from '../../frontend/src/theme';
@@ -52,7 +53,7 @@ export default function SuperOverviewPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            Super Admin Control Center
+            {APEX_PANEL_NAME}
           </h1>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             Manage Academic & Core sample practice questions, audio files, and Gemini AI scoring from dedicated databases.

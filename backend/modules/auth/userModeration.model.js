@@ -13,7 +13,7 @@ function fail(message, statusCode = 409) {
 
 function ensureEligible(account) {
   if (!account) fail('Account not found.', 404);
-  if (account.role === 'superadmin' || isSuperAdminEmail(account.email)) fail('This Super Admin account is protected.', 403);
+  if (account.role === 'superadmin' || isSuperAdminEmail(account.email)) fail('The administrator account is protected.', 403);
 }
 
 export function planModerationChange(account, { action, restrictions }, now) {

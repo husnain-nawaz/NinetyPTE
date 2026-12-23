@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import {
   clearLocalAdminActivity,
@@ -89,7 +90,7 @@ export default function SuperAdminNotificationsSidebar({
         onClose();
       }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      aria-label="Super Admin Notifications"
+      aria-label={`${APEX_PANEL_NAME} notifications`}
     >
       <aside
         className={`super-admin-notifications-panel flex h-full w-[88vw] flex-col border-l shadow-2xl sm:w-[320px] lg:w-[20%] lg:min-w-[270px] ${
@@ -213,7 +214,7 @@ export default function SuperAdminNotificationsSidebar({
                   </p>
 
                   <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
-                    <span className="truncate font-medium">{item.section || 'Admin'}</span>
+                    <span className="truncate font-medium">{item.section || APEX_PANEL_NAME}</span>
                     <span className="inline-flex items-center gap-1 shrink-0 tabular-nums">
                       <Clock className="w-2.5 h-2.5" />
                       {formatTimeAgo(item.createdAt)}

@@ -1,5 +1,6 @@
 import { createDefaultSiteThemeConfig, DEFAULT_THEME, OCEAN_CYAN_THEME, PREBUILT_THEME_TEMPLATES } from '../../../backend/shared/siteThemeDefaults.js';
 import { EVENT_THEME_PRESETS } from '../../../backend/shared/eventThemePresets.js';
+import { APEX_PANEL_NAME } from '../../../backend/shared/apexPanel.js';
 
 export { createDefaultSiteThemeConfig, DEFAULT_THEME, EVENT_THEME_PRESETS, OCEAN_CYAN_THEME, PREBUILT_THEME_TEMPLATES };
 export const DEFAULT_THEME_TOKENS = DEFAULT_THEME.tokens;
@@ -94,7 +95,7 @@ export function resolveActiveThemeObject(config) {
   return {
     id: normalized.activeThemeId,
     name: builtin?.name || customMatch?.name || 'Custom Theme',
-    description: builtin?.description || customMatch?.description || 'Custom Super Admin theme',
+    description: builtin?.description || customMatch?.description || `Custom ${APEX_PANEL_NAME} theme`,
     isDefault: normalized.activeThemeId === DEFAULT_THEME.id,
     isTemplate: Boolean(builtin?.isTemplate),
     isEventPreset: Boolean(builtin?.isEventPreset),

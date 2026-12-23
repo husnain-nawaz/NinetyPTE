@@ -3,6 +3,7 @@ import { Like } from 'typeorm';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
+import { APEX_PANEL_NAME } from '../../shared/apexPanel.js';
 import { getBlogPageSeo, getBlogPageStatus, getBlogPageSummary, getLegacyBlogDraft, getLegacyBlogPost } from '../../shared/blogPages.js';
 import { applyLandingPageDetails, BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getLandingPageSeo, getManagedPuckPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../shared/cmsPages.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
@@ -47,7 +48,7 @@ async function withCurrentPage(path, expectedRevision, update) {
     const pages = manager.getRepository('puck_pages');
     const row = await pages.findOne({ where: { path }, lock: { mode: 'pessimistic_write' } });
     const page = row ? parseJsonColumn(row.data_json, {}) : managed ? getLegacyBlogDraft(path) : { content: [] };
-    if (!page) throw Object.assign(new Error('This page is unavailable. Reopen it from Super Admin.'), { statusCode: 404 });
+    if (!page) throw Object.assign(new Error(`This page is unavailable. Reopen it from ${APEX_PANEL_NAME}.`), { statusCode: 404 });
     const revision = expectedRevision ?? (!managed ? LEGACY_PUCK_REVISION : undefined);
     if (revision !== pageRevision(page)) throw pageChanged();
     return update(pages, page, Boolean(row), manager);
@@ -55,7 +56,7 @@ async function withCurrentPage(path, expectedRevision, update) {
 }
 
 function pageChanged() {
-  return Object.assign(new Error('This page changed. Reopen it from Super Admin and try again.'), { statusCode: 409 });
+  return Object.assign(new Error(`This page changed. Reopen it from ${APEX_PANEL_NAME} and try again.`), { statusCode: 409 });
 }
 
 function handlePageWriteConflict(error) {

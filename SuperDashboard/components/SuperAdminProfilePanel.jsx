@@ -188,7 +188,7 @@ function ProfileDetails({ initialProfile }) {
           <div className="min-w-0">
             <h2 className="text-lg font-bold [overflow-wrap:anywhere]">{user.name}</h2>
             <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-cyan-800 dark:text-cyan-200">
-              <ShieldCheck aria-hidden="true" className="size-4" /> Super Admin
+              <ShieldCheck aria-hidden="true" className="size-4" /> Administrator
             </p>
           </div>
         </div>

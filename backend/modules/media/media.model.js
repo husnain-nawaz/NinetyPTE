@@ -44,7 +44,7 @@ async function withLockedLibraryAsset(userId, id, includeGradingMedia, action) {
       ]).getRawOne();
     if (!asset || !libraryAssetKey(asset.fileUrl) || asset.fileUrl !== `/api/media/file/${asset.assetKey}`) return null;
     if (isGradingMediaKey(asset.assetKey) && !includeGradingMedia) {
-      throw Object.assign(new Error('Super Admin access is required to manage recycled grading media.'), { statusCode: 403 });
+      throw Object.assign(new Error('Administrator access is required to manage recycled grading media.'), { statusCode: 403 });
     }
     return action(manager, asset);
   });

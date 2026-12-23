@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpRight, Link2Off, Paperclip } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { APEX_PANEL_PATH } from '../../../backend/shared/apexPanel.js';
 import FileManagerDialog from './FileManagerDialog';
 import { findPracticeTaskMeta } from '../../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
@@ -14,7 +15,7 @@ const TRACK_FILTERS = [
 ];
 
 function questionPath(question, track) {
-  return `/super-dashboard?${new URLSearchParams({
+  return `${APEX_PANEL_PATH}?${new URLSearchParams({
     view: 'questions',
     skill: question.skill,
     task: question.taskSlug,

@@ -268,7 +268,7 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
     return sendError(res, 'Your dashboard access allows website media uploads to General only.', 403);
   }
   if (req.body?.gradingOnly === true && req.user.role !== 'superadmin') {
-    return sendError(res, 'Super Admin access is required to upload grading media.', 403);
+    return sendError(res, 'Administrator access is required to upload grading media.', 403);
   }
   if (!req.body?.dataBase64) {
     return sendError(res, 'dataBase64 is required to upload media.', 400);

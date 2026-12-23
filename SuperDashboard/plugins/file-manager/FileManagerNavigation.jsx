@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronRight, Database, Folder, HardDrive } from 'lucide-react';
+import { APEX_PANEL_NAME } from '../../../backend/shared/apexPanel.js';
 import { LoadingNumber, LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { FILE_COLLECTIONS } from './fileManagerCollections';
 
@@ -81,7 +82,7 @@ export default function FileManagerNavigation({
         className={`${itemClass} mb-2 w-full border border-slate-200 dark:border-zinc-800`}
       >
         <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
-        Back to Admin Navigation
+        Back to {APEX_PANEL_NAME} Navigation
       </button>
 
       <button type="button" aria-current={folderId === '/' && collection === 'all' ? 'page' : undefined} onClick={() => openFolder('/')} className={`${itemClass} ${activeClass} w-full`}>

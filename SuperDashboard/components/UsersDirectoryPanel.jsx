@@ -86,7 +86,7 @@ function UserRoleBadge({ role, isStaff }) {
         : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
     }`}>
       {isAdmin && <ShieldCheck aria-hidden="true" className="size-3" />}
-      {isAdmin ? 'Super Admin' : isStaff ? 'Staff' : 'Student'}
+      {isAdmin ? 'Administrator' : isStaff ? 'Staff' : 'Student'}
     </span>
   );
 }
@@ -474,8 +474,8 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           >
             <option value="all">All Roles</option>
             <option value="student">Students</option>
-            <option value="staff">Dashboard Staff</option>
-            <option value="superadmin">Super Admin</option>
+            <option value="staff">Staff</option>
+            <option value="superadmin">Administrator</option>
           </select>
           {canManageRoles && currentList && (
             <select aria-label="Filter by moderation status" value={filters.status} onChange={(event) => changeFilters({ status: event.target.value })} className={controlClass}>

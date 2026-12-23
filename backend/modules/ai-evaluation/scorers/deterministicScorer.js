@@ -1,4 +1,5 @@
 import { isMcqTask } from '../../question-bank/mcqOptions.js';
+import { APEX_PANEL_NAME } from '../../../shared/apexPanel.js';
 import {
   buildHiwQuestionSegments,
   normalizeHiwWord,
@@ -143,7 +144,7 @@ export function evaluateObjectiveAttempt({ taskSlug, promptText = '', transcript
     if (correctIds.length < 2) {
       return buildResult({
         overallScore: 50,
-        feedbackSummary: 'Order saved. Add paragraph ordering keys in Super Admin for exact pairwise scoring.',
+        feedbackSummary: `Order saved. Add paragraph ordering keys in ${APEX_PANEL_NAME} for exact pairwise scoring.`,
       });
     }
 

@@ -47,23 +47,6 @@
           if (tk.secondary) rootStyle.setProperty('--theme-secondary', tk.secondary);
         }
       } catch (e) {}
-      try {
-        if (/^\/(?:login|signin|signup|register)\/?$/i.test(window.location.pathname)) {
-          var rawUser = localStorage.getItem('ninetypte_user');
-          if (rawUser) {
-            var parsedUser = JSON.parse(rawUser);
-            if (
-              parsedUser &&
-              typeof parsedUser === 'object' &&
-              parsedUser.isLoggedIn &&
-              (parsedUser.token || parsedUser.cookieAuthenticated)
-            ) {
-              var target = parsedUser.role === 'superadmin' ? '/super-dashboard' : '/dashboard';
-              window.location.replace(target);
-            }
-          }
-        }
-      } catch (e) {}
     </script>
     <title>NinetyPTE - AI Powered PTE Academic & Core Practice Platform</title>
     <meta name="description" content="Master PTE Academic & Core with official exam simulation, real question bank, instant AI scoring, and full-length mock tests." />

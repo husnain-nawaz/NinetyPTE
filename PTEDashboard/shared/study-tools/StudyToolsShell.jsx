@@ -9,6 +9,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { APEX_PANEL_NAME } from '../../../backend/shared/apexPanel.js';
 import { fetchPredictionQuestions } from '../../practice-arena/services/practiceApi';
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
@@ -211,7 +212,7 @@ export default function StudyToolsShell({
                   <div className="flex items-center gap-2 mb-3.5">
                     <Sparkles className="w-4 h-4 text-[#eb8c44]" />
                     <h2 className="text-base sm:text-lg font-extrabold text-slate-800">
-                      Latest Super Admin Prediction Questions ({dbPredictions.length})
+                      Latest {APEX_PANEL_NAME} Prediction Questions ({dbPredictions.length})
                     </h2>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

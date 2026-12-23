@@ -1,3 +1,5 @@
+import { isApexPanelPath } from '../../../backend/shared/apexPanel.js';
+
 export const PROMO_COUNTRIES = [
   { code: 'IN', name: 'India' },
   { code: 'PK', name: 'Pakistan' },
@@ -776,13 +778,13 @@ const PORTAL_APP_PREFIXES = [
   '/dashboard', '/v1/', '/core-', '/analytics', '/question-weightage',
   '/exam-pattern', '/practice-history', '/section-practice-history',
   '/youtube-videos', '/vocab-bank', '/grammar', '/prediction',
-  '/templates', '/profile', '/pte-dashboard', '/super-dashboard', '/superadmin',
+  '/templates', '/profile', '/pte-dashboard',
 ];
 
 export function matchesPromoRoute(promo, pathname) {
   if (!promo) return false;
   const path = normalizePath(pathname);
-  if (path.startsWith('/super-dashboard') || path.startsWith('/superadmin')) {
+  if (isApexPanelPath(path)) {
     return false;
   }
 

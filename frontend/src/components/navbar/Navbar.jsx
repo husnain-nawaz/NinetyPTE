@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Headphones, Menu, Moon, ShieldCheck, Sun, X } from 'lucide-react';
+import { APEX_PANEL_NAME, APEX_PANEL_PATH } from '../../../../backend/shared/apexPanel.js';
 import ProductsMegaMenu from './ProductsMegaMenu';
 import LanguageDropdown from './LanguageDropdown';
 import { usePortal } from '../../../../PTEDashboard/shared/portalContext';
@@ -109,10 +110,10 @@ export default function Navbar() {
 
             {currentUser ? (
               <Link
-                to={showSuperDashboard ? '/super-dashboard' : '/dashboard'}
+                to={showSuperDashboard ? APEX_PANEL_PATH : '/dashboard'}
                 className="px-5 py-2 rounded-full bg-[#00c2cb] hover:bg-[#00a8b5] text-white font-extrabold text-xs sm:text-sm shadow-xs transition flex items-center gap-1"
               >
-                <span>Dashboard</span>
+                <span>{showSuperDashboard ? APEX_PANEL_NAME : 'Dashboard'}</span>
                 <ChevronRight className="w-3.5 h-3.5 stroke-[3]" />
               </Link>
             ) : (
@@ -170,11 +171,11 @@ export default function Navbar() {
               
               {currentUser ? (
                 <Link
-                  to={showSuperDashboard ? '/super-dashboard' : '/dashboard'}
+                  to={showSuperDashboard ? APEX_PANEL_PATH : '/dashboard'}
                   onClick={() => setMobileMenuOpen(false)}
                   className="w-full py-2.5 rounded-full bg-[#00c2cb] text-white font-extrabold text-center text-sm shadow-md block"
                 >
-                  Dashboard &gt;
+                  {showSuperDashboard ? APEX_PANEL_NAME : 'Dashboard'} &gt;
                 </Link>
               ) : (
                 <button 
@@ -277,11 +278,11 @@ export default function Navbar() {
             <div className="flex items-center gap-2">
               {showSuperDashboard && (
                 <Link
-                  to="/super-dashboard"
+                  to={APEX_PANEL_PATH}
                   className="px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-400/40 font-extrabold text-xs sm:text-sm shadow-sm transition flex items-center gap-1.5"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Super Dashboard</span>
+                  <span>{APEX_PANEL_NAME}</span>
                 </Link>
               )}
               <Link
@@ -355,12 +356,12 @@ export default function Navbar() {
               <div className="flex flex-col gap-2">
                 {showSuperDashboard && (
                   <Link
-                    to="/super-dashboard"
+                    to={APEX_PANEL_PATH}
                     onClick={() => setMobileMenuOpen(false)}
                     className="w-full py-2.5 rounded-full bg-slate-800 border border-cyan-400/50 text-cyan-300 font-extrabold text-center text-sm shadow-md flex items-center justify-center gap-1.5"
                   >
                     <ShieldCheck className="w-4 h-4" />
-                    <span>Super Dashboard</span>
+                    <span>{APEX_PANEL_NAME}</span>
                   </Link>
                 )}
                 <Link

@@ -111,7 +111,7 @@ export const registerUser = asyncHandler(async (req, res) => {
     return sendError(res, 'Please enter a valid email address.', 400);
   }
   if (isSuperAdminEmail(trimmedEmail)) {
-    return sendError(res, 'This email is reserved for Super Admin. Please switch to Sign In.', 403);
+    return sendError(res, 'This email belongs to the administrator account. Please switch to Sign In.', 403);
   }
   if (typeof password !== 'string' || password.length < 6 || password.length > 256) {
     return sendError(res, 'Password must be between 6 and 256 characters long.', 400);

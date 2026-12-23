@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Flag, ShieldAlert, Trash2 } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
+import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
 import { fetchUserModeration, saveUserModeration } from '../services/superAdminApi';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
 import AdminDateTimeField from './AdminDateTimeField';
 import useSuccessNotice from './useSuccessNotice';
 
-const PORTALS = [['student', 'Student Portal'], ['dashboard', 'Staff dashboard']];
+const PORTALS = [['student', 'Student Portal'], ['dashboard', APEX_PANEL_NAME]];
 const ACTION_LABELS = {
   flag: 'Flagged account', clear_flag: 'Cleared flag', set_restrictions: 'Updated access restrictions',
   delete: 'Deleted account', restore: 'Reinstated account',
@@ -180,7 +181,7 @@ export default function UserModerationPanel({ account, onUpdated }) {
                       )}
                     </div>
                   ))}
-                  <p className="text-xs text-slate-500 dark:text-zinc-400">Leave the end time blank to keep a restriction until a Super Admin lifts it.</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">Leave the end time blank to keep a restriction until an administrator lifts it.</p>
                   <button type="submit" aria-haspopup="dialog" disabled={!changed.length} className={buttonClass}>Save access restrictions</button>
                 </fieldset>
               </form>

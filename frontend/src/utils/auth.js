@@ -1,4 +1,5 @@
 import { isPortalRestricted } from '../../../backend/shared/accountAccess.js';
+import { APEX_PANEL_PATH, isApexPanelPath } from '../../../backend/shared/apexPanel.js';
 import { getPortalHomePath, hasDashboardAccess } from '../../../backend/shared/dashboardPermissions.js';
 
 export const USER_STORAGE_KEY = 'ninetypte_user';
@@ -36,7 +37,7 @@ export function resolvePostAuthDestination(user, requestedLocation = null) {
     typeof requestedLocation === 'string'
       ? requestedLocation
       : requestedLocation?.pathname || '';
-  const search = typeof requestedLocation === 'object' ? requestedLocation?.search || '' : '';
+  const { search = '', hash = '' } = typeof requestedLocation === 'object' ? requestedLocation || {} : {};
 
   if (
     !rawPathname ||
@@ -47,14 +48,15 @@ export function resolvePostAuthDestination(user, requestedLocation = null) {
     return fallback;
   }
 
-  const isSuperRoute =
-    rawPathname.startsWith('/super-dashboard') || rawPathname.startsWith('/superadmin');
-  if (!canAccessSuperDashboard(user) && isSuperRoute) {
+  const [pathname] = rawPathname.split(/[?#]/, 1);
+  const isApexPanel = isApexPanelPath(pathname);
+  if (!canAccessSuperDashboard(user) && isApexPanel) {
     return fallback;
   }
-  if (!isSuperRoute && isPortalRestricted(user, 'student')) return fallback;
+  if (!isApexPanel && isPortalRestricted(user, 'student')) return fallback;
 
-  return `${rawPathname}${search}`;
+  const destination = isApexPanel ? `${APEX_PANEL_PATH}${rawPathname.slice(pathname.length)}` : rawPathname;
+  return `${destination}${search}${hash}`;
 }
 
 /**
