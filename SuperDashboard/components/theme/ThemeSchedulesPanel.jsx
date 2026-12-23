@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CalendarClock, Pause, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { findThemeScheduleConflict, getThemeScheduleConflictMessage, getThemeScheduleStatus, validateThemeSchedules } from '../../../backend/shared/themeSchedules.js';
+import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DEFAULT_THEME, EVENT_THEME_PRESETS, PREBUILT_THEME_TEMPLATES, useTheme } from '../../../frontend/src/theme';
 import { notify } from '../../../frontend/src/notifications';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
@@ -14,6 +15,7 @@ const statusStyles = {
   Ended: 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300',
 };
 const cellClass = 'px-4 py-3.5';
+const loadingCells = ['h-4 w-28', 'h-4 w-24', 'h-5 w-12', 'h-9 w-32', 'h-5 w-16', 'ml-auto h-8 w-24'];
 const actionClass = 'inline-grid size-8 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:cursor-default disabled:opacity-50';
 
 export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestChange, onStatus }) {
@@ -22,6 +24,7 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
   const themes = [DEFAULT_THEME, ...PREBUILT_THEME_TEMPLATES, ...EVENT_THEME_PRESETS, ...customThemes];
   const themeById = new Map(themes.map((theme) => [theme.id, theme]));
   const busy = themeLoading || themeSaving;
+  const schedulesLoading = themeLoading && eventSchedules.length === 0;
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
   const rows = eventSchedules
@@ -108,7 +111,7 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
       )}
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-left text-xs text-slate-700 dark:text-zinc-300" aria-labelledby="event-theme-heading">
+        <table className="w-full min-w-[720px] text-left text-xs text-slate-700 dark:text-zinc-300" aria-labelledby="event-theme-heading" aria-busy={schedulesLoading}>
           <thead className="bg-slate-50 text-slate-600 dark:bg-zinc-900 dark:text-zinc-400">
             <tr>
               {['Event', 'Theme', 'Countries', 'Schedule', 'Status', 'Actions'].map((label) => (
@@ -117,6 +120,7 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
+            {schedulesLoading && <TableRowsSkeleton cells={loadingCells} count={1} cellClassName={cellClass} />}
             {rows.map((row) => {
               const schedule = eventSchedules.find(({ id }) => id === row.id);
               return (
@@ -155,9 +159,10 @@ export default function ThemeSchedulesPanel({ editor, onEditorChange, onRequestC
         </table>
       </div>
 
-      {rows.length === 0 && (
+      {schedulesLoading && <p role="status" className="sr-only">Loading event schedules…</p>}
+      {!schedulesLoading && rows.length === 0 && (
         <p className="px-4 py-7 text-center text-sm text-slate-500 dark:text-zinc-400" role="status">
-          {themeLoading ? 'Loading event schedules…' : eventSchedules.length ? 'No schedules match your search.' : 'No event themes scheduled yet.'}
+          {eventSchedules.length ? 'No schedules match your search.' : 'No event themes scheduled yet.'}
         </p>
       )}
 

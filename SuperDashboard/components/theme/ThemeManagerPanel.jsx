@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
@@ -29,10 +29,9 @@ import { notify } from '../../../frontend/src/notifications';
 import { loadEventThemeDesign } from '../../../frontend/src/theme/eventThemeLoader';
 import { EVENT_THEME_PREVIEW_PARAM } from '../../../frontend/src/theme/useEventRoutePreview';
 import useSuccessNotice from '../useSuccessNotice';
+import EventThemeGallery from './EventThemeGallery';
 import ThemeSchedulesPanel from './ThemeSchedulesPanel';
 import ThemeTemplateCard from './ThemeTemplateCard';
-
-const EventThemeGallery = lazy(() => import('./EventThemeGallery'));
 
 const LIGHT_TOKEN_FIELDS = [
   { key: 'primary', label: 'Primary Brand Color', hint: 'Main buttons, tabs, active pills' },
@@ -552,19 +551,17 @@ export default function ThemeManagerPanel({ darkMode }) {
 
       <div {...sectionPanel('events')} className="space-y-6">
         {activeSection === 'events' && (
-          <Suspense fallback={<p role="status" className="text-sm text-slate-600 dark:text-zinc-400">Loading event presets…</p>}>
-            <EventThemeGallery
-              activeId={activeTheme.id}
-              previewId={previewTheme?.id}
-              busy={themeBusy}
-              onPreview={(preset) => {
-                clearAlerts();
-                setPreviewTheme(previewTheme?.id === preset.id ? null : preset);
-              }}
-              onApply={handleApplyTheme}
-              onSchedule={(preset) => setScheduleEditor({ preset })}
-            />
-          </Suspense>
+          <EventThemeGallery
+            activeId={activeTheme.id}
+            previewId={previewTheme?.id}
+            busy={themeBusy}
+            onPreview={(preset) => {
+              clearAlerts();
+              setPreviewTheme(previewTheme?.id === preset.id ? null : preset);
+            }}
+            onApply={handleApplyTheme}
+            onSchedule={(preset) => setScheduleEditor({ preset })}
+          />
         )}
         <ThemeSchedulesPanel
           editor={scheduleEditor}
