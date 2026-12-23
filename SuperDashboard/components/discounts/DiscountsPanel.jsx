@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Copy, Megaphone, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, Search, Tags, TicketCheck, Trash2, UsersRound, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
 import { SYSTEM_DISCOUNTS, SYSTEM_OFFER_ACTIVITY_WINDOW_DAYS, SYSTEM_OFFER_COOLDOWN_DAYS, SYSTEM_OFFER_MAX_IMPRESSIONS, SYSTEM_OFFER_PRACTICE_DAYS, SYSTEM_OFFER_WINDOW_DAYS } from '../../../backend/shared/systemDiscounts';
+import { LoadingNumber, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
@@ -13,7 +14,7 @@ import { changeDiscountTrash, saveDiscountCode, setDiscountEnabled } from './dis
 import DiscountEditor from './DiscountEditor';
 import DiscountRedemptions, { RecordRedemptionForm } from './DiscountRedemptions';
 import {
-  DiscountBadge, DiscountLoad, discountButton, discountCard, discountDate, discountHead, discountIconButton, discountInput, discountMuted,
+  DiscountBadge, DiscountLoadError, discountButton, discountCard, discountDate, discountHead, discountIconButton, discountInput, discountMuted,
   discountPrimary, discountRows, discountValue, formatNumber, UsageMeter, useDiscountData,
 } from './DiscountWorkspaceUi';
 
@@ -33,11 +34,11 @@ function queryLink(params, changes) {
   return `?${next}`;
 }
 
-function Metric({ label, value, Icon }) {
+function Metric({ label, value, loading, Icon }) {
   return <div className={`${discountCard} min-w-0 space-y-2 p-3.5 sm:p-4`}>
     <dt className="text-xs font-semibold text-slate-600 dark:text-zinc-400">{label}</dt>
     <dd className="flex items-center justify-between gap-2">
-      <span className="min-w-0 break-all text-xl font-black tabular-nums sm:text-2xl">{formatNumber(value)}</span>
+      <span className="min-w-0 break-all text-xl font-black tabular-nums sm:text-2xl"><LoadingNumber loading={loading} value={formatNumber(value)} /></span>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-theme-accent-soft text-theme-primary dark:bg-zinc-800 dark:text-theme-dark-accent">
         <Icon aria-hidden="true" className="size-4" />
       </span>
@@ -45,12 +46,12 @@ function Metric({ label, value, Icon }) {
   </div>;
 }
 
-function Summary({ summary, archived }) {
-  return <dl aria-label="Discount summary" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-    <Metric label={archived ? 'Archived codes' : 'Available codes'} value={archived ? summary.codes : summary.available} Icon={Tags} />
-    <Metric label="Confirmed redemptions" value={summary.uses} Icon={TicketCheck} />
-    <Metric label="Unique users" value={summary.users} Icon={UsersRound} />
-    <Metric label="Promotion redemptions" value={summary.promotionUses} Icon={Megaphone} />
+function Summary({ summary, archived, loading }) {
+  return <dl aria-label="Discount summary" aria-busy={loading} className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+    <Metric label={archived ? 'Archived codes' : 'Available codes'} value={archived ? summary?.codes : summary?.available} loading={loading} Icon={Tags} />
+    <Metric label="Confirmed redemptions" value={summary?.uses} loading={loading} Icon={TicketCheck} />
+    <Metric label="Unique users" value={summary?.users} loading={loading} Icon={UsersRound} />
+    <Metric label="Promotion redemptions" value={summary?.promotionUses} loading={loading} Icon={Megaphone} />
   </dl>;
 }
 
@@ -73,8 +74,14 @@ function RowActions({ coupon, canManage, canRecycle, onEdit, onArchive, onStatus
   </div>;
 }
 
-function CouponList({ data, params, archived, system, onFilter, canRecycle, onArchive }) {
-  const [search, setSearch] = useState(params.get('q') || '');
+function CouponList({ request, params, archived, system, onFilter, canRecycle, onArchive }) {
+  const query = params.get('q') || '';
+  const [search, setSearch] = useState(query);
+  useEffect(() => setSearch(query), [query]);
+  const { data, error, loading } = request;
+  const hasActions = !system && canRecycle;
+  const page = data?.page ?? (Math.max(1, Math.trunc(Number(params.get('page')))) || 1);
+  const pageSize = data?.pageSize ?? (Number(params.get('size')) || 20);
   const listLabel = archived ? 'Archived discount codes' : system ? 'Built-in offers' : 'Discount codes';
   return <section aria-label={listLabel} className={`${discountCard} overflow-hidden`}>
     <form className="flex flex-wrap items-center gap-2 border-b border-slate-200 p-4 dark:border-zinc-800" onSubmit={(event) => {
@@ -99,19 +106,22 @@ function CouponList({ data, params, archived, system, onFilter, canRecycle, onAr
         onFilter({ q: null, status: null, page: null });
       }}><X aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Reset filters</span></button>}
     </form>
-    <TableViewport label={`${listLabel} table`} fitContent loading={false}>
-      <table className="w-full text-left text-sm">
+    <TableViewport label={`${listLabel} table`} loading={loading}>
+      <table className="w-full table-fixed text-left text-sm">
         <thead className={discountHead}>
           <tr>
             <th scope="col" className="px-4 py-3">Code</th>
-            <th scope="col" className="px-3 py-3">Usage</th>
-            <th scope="col" className="hidden px-3 py-3 @2xl:table-cell">Schedule</th>
-            <th scope="col" className="hidden px-3 py-3 @xl:table-cell">Status</th>
-            {!system && canRecycle && <th scope="col" className="px-3 py-3"><span className="sr-only">Actions</span></th>}
+            <th scope="col" className="w-[36%] px-3 py-3 @2xl:w-1/4">Usage</th>
+            <th scope="col" className="hidden w-1/5 px-3 py-3 @2xl:table-cell">Schedule</th>
+            <th scope="col" className="hidden w-1/6 px-3 py-3 @2xl:table-cell">Status</th>
+            {hasActions && <th scope="col" className={archived ? 'w-15 @md:w-28' : 'w-15'}><span className="sr-only">Actions</span></th>}
           </tr>
         </thead>
-        <tbody className={discountRows}>
-          {data.items.map((coupon) => (
+        <tbody aria-busy={loading} className={discountRows}>
+          {loading && <TableRowsSkeleton count={system ? 2 : 4}
+            cells={['h-10 w-4/5', 'h-6 w-4/5', 'h-4 w-3/4', 'h-5 w-3/4', ...(hasActions ? ['size-6'] : [])]}
+            cellClassName="h-21 px-3 py-3 nth-3:hidden nth-4:hidden @2xl:nth-3:table-cell @2xl:nth-4:table-cell" />}
+          {data?.items.map((coupon) => (
             <tr key={coupon.id} className="align-top hover:bg-slate-50 dark:hover:bg-zinc-900">
               <td className="min-w-0 px-4 py-3">
                 <Link to={queryLink(params, { coupon: coupon.id })} className="inline-flex items-center gap-1.5 break-all font-bold text-theme-primary hover:underline dark:text-theme-dark-accent">
@@ -119,22 +129,25 @@ function CouponList({ data, params, archived, system, onFilter, canRecycle, onAr
                 </Link>
                 <p className={`mt-1 ${discountMuted}`}>{discountValue(coupon)}{coupon.linkedPromotions ? ` · ${coupon.linkedPromotions} linked` : ''}</p>
                 <p className={discountMuted}>{coupon.system_key === 'renewal' ? 'Customers with an expired paid plan' : DISCOUNT_AUDIENCES[coupon.audience] ?? DISCOUNT_AUDIENCES.everyone}</p>
-                <div className="mt-1 @xl:hidden"><DiscountBadge coupon={coupon} /></div>
+                <div className="mt-1 @2xl:hidden"><DiscountBadge coupon={coupon} /></div>
               </td>
               <td className="min-w-0 px-3 py-3"><UsageMeter used={coupon.used_count} limit={coupon.max_uses} /></td>
               <td className={`hidden px-3 py-3 @2xl:table-cell ${discountMuted}`}>
                 {coupon.starts_at && <p>Starts {discountDate(coupon.starts_at)}</p>}
                 <p>{coupon.expires_at ? `Expires ${discountDate(coupon.expires_at)}` : 'No expiry'}</p>
               </td>
-              <td className="hidden px-3 py-3 @xl:table-cell"><DiscountBadge coupon={coupon} /></td>
-              {!system && canRecycle && <td className="px-2 py-3"><RowActions coupon={coupon} canRecycle onArchive={onArchive} /></td>}
+              <td className="hidden px-3 py-3 @2xl:table-cell"><DiscountBadge coupon={coupon} /></td>
+              {hasActions && <td className="px-2 py-3"><RowActions coupon={coupon} canRecycle onArchive={onArchive} /></td>}
             </tr>
           ))}
-          {!data.items.length && <tr><td colSpan={!system && canRecycle ? 5 : 4} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">No discounts match this view.</td></tr>}
+          {!loading && !data?.items.length && <tr><td colSpan={hasActions ? 5 : 4} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
+            {error ? <DiscountLoadError request={request} /> : 'No discounts match this view.'}
+          </td></tr>}
         </tbody>
       </table>
     </TableViewport>
-    <TablePagination label="Discount pages" itemName="code" page={data.page} pageSize={data.pageSize} data={data}
+    <TablePagination label="Discount pages" itemName="code" page={page} pageSize={pageSize}
+      data={data ?? (loading ? request.previousData : undefined)} loading={loading} error={error}
       onPageChange={(page) => onFilter({ page })} onPageSizeChange={(size) => onFilter({ size, page: null })} />
   </section>;
 }
@@ -191,7 +204,7 @@ function SystemOfferSettings({ coupon, delivery }) {
   </section>;
 }
 
-function CouponDetails({ data, params, access, onEdit, onArchive, onStatus, onChanged, revision }) {
+function CouponDetails({ data, loading, params, access, onEdit, onArchive, onStatus, onChanged, revision }) {
   const [recording, setRecording] = useState(false);
   const { coupon, summary, promotions, promotionsUnavailable } = data;
   const system = SYSTEM_DISCOUNTS[coupon.system_key];
@@ -231,7 +244,7 @@ function CouponDetails({ data, params, access, onEdit, onArchive, onStatus, onCh
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Total usage limit</dt><dd className="mt-1"><UsageMeter used={coupon.used_count} limit={coupon.max_uses} /></dd></div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Per-user limit</dt><dd className="mt-1 text-sm font-bold">{coupon.system_key === 'renewal' ? 'Once per expired plan' : coupon.max_uses_per_user ?? 'Unlimited'}</dd><dd className={`mt-1 ${discountMuted}`}>{summary.users} tracked {summary.users === 1 ? 'user' : 'users'}</dd></div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Validity</dt><dd className="mt-1 text-sm font-bold">{discountDate(coupon.starts_at, 'Starts immediately')}</dd><dd className={`mt-1 ${discountMuted}`}>{coupon.expires_at ? `Expires ${discountDate(coupon.expires_at)}` : 'No expiry'}</dd></div>
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Confirmed redemptions</dt><dd className="mt-1 text-sm font-bold">{formatNumber(summary.uses)}</dd><dd className={`mt-1 ${discountMuted}`}>{formatNumber(summary.promotionUses)} attributed to promotions</dd></div>
+          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Confirmed redemptions</dt><dd className="mt-1 text-sm font-bold"><LoadingNumber loading={loading} value={formatNumber(summary.uses)} /></dd><dd className={`mt-1 ${discountMuted}`}><LoadingNumber loading={loading} value={formatNumber(summary.promotionUses)} /> attributed to promotions</dd></div>
         </dl>
         {unlinkedUses > 0 && <p className={discountMuted}>The total includes {formatNumber(unlinkedUses)} earlier uses with no recorded user or promotion details.</p>}
       </section>
@@ -260,6 +273,7 @@ export default function DiscountsPanel({ canManage, canRecycle, canRedeem, canSe
   const listQuery = new URLSearchParams({ trashed: archived, page: params.get('page') || 1, pageSize: params.get('size') || 20,
     status: archived ? '' : params.get('status') || '', search: params.get('q') || '', kind: view === 'system' ? 'system' : 'custom' });
   const request = useDiscountData(couponId !== null ? `coupons/${encodeURIComponent(couponId || '0')}` : `coupons?${listQuery}`, revision);
+  const detailData = request.data ?? (request.loading ? request.previousData : undefined);
   const access = { canManage, canRecycle, canRedeem, canSeeUsers, canSeeUserBilling, canSeePromotions, canSeeDeleted: canRecycle };
   const navigate = (changes) => setParams(new URLSearchParams(queryLink(params, changes)));
   const changes = (text, refresh = true) => {
@@ -299,15 +313,15 @@ export default function DiscountsPanel({ canManage, canRecycle, canRedeem, canSe
           </Link>
         ))}
       </nav>}
-      {request.data && couponId === null && <Summary summary={request.data.summary} archived={archived} />}
+      {couponId === null && <Summary summary={request.data?.summary} archived={archived} loading={request.loading} />}
       {couponId !== null ? (
-        request.data ? <CouponDetails key={couponId} data={request.data} params={params} access={access}
+        detailData ? <CouponDetails key={couponId} data={detailData} loading={request.loading} params={params} access={access}
           onEdit={openEditor} onArchive={setArchiveTarget} onStatus={setStatusTarget} onChanged={changes} revision={revision} />
-          : <><BackToDiscountCodes params={params} /><DiscountLoad request={request} label="discount" /></>
+          : <><BackToDiscountCodes params={params} />{request.error ? <div className={`${discountCard} p-4`}><DiscountLoadError request={request} /></div>
+            : <p role="status" className={discountMuted}>Loading discount…</p>}</>
       ) : view === 'redemptions' ? <DiscountRedemptions revision={revision} {...access} onChanged={changes} />
-        : request.data ? <CouponList key={`${view}:${archived}:${params.get('q') || ''}`} data={request.data} params={params} archived={archived} system={view === 'system'}
-          onFilter={navigate} canRecycle={canRecycle} onArchive={setArchiveTarget} />
-          : <DiscountLoad request={request} label="discount codes" />}
+        : <CouponList key={`${view}:${archived}`} request={request} params={params} archived={archived} system={view === 'system'}
+          onFilter={navigate} canRecycle={canRecycle} onArchive={setArchiveTarget} />}
       {canManage && editor && <DiscountEditor record={editor.record} onClose={() => setEditor(null)} onSave={async (fields, id) => {
         const saved = await saveDiscountCode(fields, id);
         if (!id) navigate({ coupon: saved.id, section: null, recycle: null, promotion: null });

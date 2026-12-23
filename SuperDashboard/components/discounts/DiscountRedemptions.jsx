@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowUpRight, CalendarDays, History, Plus, RefreshCw, Search, Undo2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { MAX_COMMERCE_INTEGER } from '../../../backend/shared/commerceRecords';
+import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import AdminDateRangePicker from '../AdminDateRangePicker';
 import AdminDateTimeField from '../AdminDateTimeField';
@@ -11,7 +12,7 @@ import { TablePagination, TableViewport } from '../PaginatedTable';
 import { recordDiscountRedemption, voidDiscountRedemption } from './discountApi';
 import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
 import {
-  DiscountBadge, DiscountLoad, discountButton, discountCard, discountDate, discountHead, discountIconButton, discountInput,
+  DiscountBadge, DiscountLoadError, discountButton, discountCard, discountDate, discountHead, discountIconButton, discountInput,
   discountMuted, discountPrimary, discountRows, formatNumber, useDiscountData,
 } from './DiscountWorkspaceUi';
 
@@ -209,59 +210,61 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
         onDismiss={() => setCalendarOpen(false)} />}
       {canRedeem && voidTarget && <VoidRedemptionForm key={voidTarget.id} redemption={voidTarget} onCancel={() => setVoidTarget(null)}
         onSaved={() => { setVoidTarget(null); onChanged('Redemption voided.'); }} />}
-      {request.error || request.loading ? <DiscountLoad label="redemptions" request={request} /> : (
-        <>
-          <TableViewport label={`${tag} table`} fitContent loading={false}>
-            <table className="w-full text-left text-xs">
-              <thead className={discountHead}>
-                <tr>
-                  <th scope="col" className="px-4 py-3">Redemption</th>
-                  <th scope="col" className="px-3 py-3">User</th>
-                  <th scope="col" className="hidden px-3 py-3 @3xl:table-cell">Promotion</th>
-                  <th scope="col" className="hidden px-3 py-3 @xl:table-cell">Evidence</th>
-                  <th scope="col" className="hidden px-3 py-3 @3xl:table-cell">Savings</th>
-                  <th scope="col" className="px-3 py-3">Status</th>
-                  {canRedeem && <th scope="col" className="pr-3"><span className="sr-only">Actions</span></th>}
-                </tr>
-              </thead>
-              <tbody className={discountRows}>
-                {items.map((row) => (
-                  <tr key={row.id} className="align-top">
-                    <td className="px-4 py-3">
-                      <p className="break-all text-sm font-bold">{row.coupon_code}</p>
-                      <p className={`mt-0.5 ${discountMuted}`}>#{row.id} · {discountDate(row.redeemed_at)}</p>
-                      <p className={`mt-1 break-words @3xl:hidden ${discountMuted}`}>{row.promotion_name || (row.offer_id ? 'Built-in offer' : 'Direct or unknown')}</p>
-                      <p className={`mt-1 break-all @xl:hidden ${discountMuted}`}>{sourceLabel[row.source_type]} · {row.reference}</p>
-                      <details className="mt-1.5"><summary className="cursor-pointer font-semibold text-theme-primary dark:text-theme-dark-accent">Record details</summary>
-                        <dl className={`mt-1 space-y-1 ${discountMuted}`}>
-                          <div><dt className="inline font-semibold">Recorded by </dt><dd className="inline">#{row.recorded_by}</dd></div>
-                          <div><dt className="inline font-semibold">Eligible accounts </dt><dd className="inline">{DISCOUNT_AUDIENCES[row.audience]}</dd></div>
-                          {row.offer_id && <div><dt className="inline font-semibold">Offer </dt><dd className="inline">#{row.offer_id}</dd></div>}
-                          <div><dt className="inline font-semibold">Total limit at use </dt><dd className="inline">{row.total_limit ?? 'Unlimited'}</dd></div>
-                          <div><dt className="inline font-semibold">Per-user limit at use </dt><dd className="inline">{row.per_user_limit ?? 'Unlimited'}</dd></div>
-                          {row.amount_saved != null && <div className="@3xl:hidden"><dt className="inline font-semibold">Savings </dt><dd className="inline">{row.currency} {formatNumber(row.amount_saved)}</dd></div>}
-                          {row.void_reason && <div><dt className="inline font-semibold">Voided by #{row.voided_by} </dt><dd className="inline break-words">{row.void_reason}</dd></div>}
-                        </dl>
-                      </details>
-                    </td>
-                    <td className="min-w-0 px-3 py-3"><RedemptionPerson row={row} canSeeUsers={canSeeUsers} canSeeUserBilling={canSeeUserBilling} canSeeDeleted={canSeeDeleted} /></td>
-                    <td className="hidden break-words px-3 py-3 @3xl:table-cell">{row.promotion_name || (row.offer_id ? 'Built-in offer' : 'Direct or unknown')}</td>
-                    <td className="hidden px-3 py-3 @xl:table-cell">{sourceLabel[row.source_type]}<br /><span className={`break-all ${discountMuted}`}>{row.reference}</span></td>
-                    <td className="hidden whitespace-nowrap px-3 py-3 tabular-nums @3xl:table-cell">{row.amount_saved == null ? '—' : `${row.currency} ${formatNumber(row.amount_saved)}`}</td>
-                    <td className="px-3 py-3"><DiscountBadge status={row.voided_at ? 'Voided' : 'Confirmed'} /></td>
-                    {canRedeem && <td className="pr-3 py-3">{!row.voided_at && <button type="button" data-apex-action="delete" aria-label={`Void redemption #${row.id}`} title="Void redemption"
-                      className="grid size-11 cursor-pointer place-items-center rounded-lg text-rose-700 hover:bg-rose-500/10 sm:size-8 dark:text-rose-300"
-                      onClick={() => setVoidTarget(row)}><Undo2 aria-hidden="true" className="size-4" /></button>}</td>}
-                  </tr>
-                ))}
-                {!items.length && <tr><td colSpan={canRedeem ? 7 : 6} className="px-4 py-10 text-center text-sm text-slate-600 dark:text-zinc-400">No redemptions match this view.</td></tr>}
-              </tbody>
-            </table>
-          </TableViewport>
-          <TablePagination label="Redemption pages" itemName="redemption" data={request.data} page={page} pageSize={filters.pageSize}
-            onPageChange={(page) => changeFilters({ page })} onPageSizeChange={(pageSize) => changeFilters({ pageSize })} />
-        </>
-      )}
+      <TableViewport label={`${tag} table`} loading={request.loading}>
+        <table className="w-full min-w-80 table-fixed text-left text-xs">
+          <thead className={discountHead}>
+            <tr>
+              <th scope="col" className="px-4 py-3">Redemption</th>
+              <th scope="col" className="w-[30%] px-3 py-3 @3xl:w-[22%]">User</th>
+              <th scope="col" className="hidden w-1/6 px-3 py-3 @3xl:table-cell">Promotion</th>
+              <th scope="col" className="hidden w-[24%] px-3 py-3 @xl:table-cell @3xl:w-[17%]">Evidence</th>
+              <th scope="col" className="hidden w-[13%] px-3 py-3 @3xl:table-cell">Savings</th>
+              <th scope="col" className="w-22 px-1.5 py-3 @xl:w-24 @xl:px-3">Status</th>
+              {canRedeem && <th scope="col" className="w-14"><span className="sr-only">Actions</span></th>}
+            </tr>
+          </thead>
+          <tbody aria-busy={request.loading} className={discountRows}>
+            {request.loading && <TableRowsSkeleton count={4}
+              cells={['h-10 w-4/5', 'h-6 w-4/5', 'h-4 w-3/4', 'h-6 w-4/5', 'h-4 w-3/4', 'h-5 w-full', ...(canRedeem ? ['size-6'] : [])]}
+              cellClassName="h-21 px-3 py-3 nth-3:hidden nth-4:hidden nth-5:hidden @xl:nth-4:table-cell @3xl:nth-3:table-cell @3xl:nth-5:table-cell" />}
+            {items.map((row) => (
+              <tr key={row.id} className="align-top">
+                <td className="px-4 py-3">
+                  <p className="break-all text-sm font-bold">{row.coupon_code}</p>
+                  <p className={`mt-0.5 ${discountMuted}`}>#{row.id} · {discountDate(row.redeemed_at)}</p>
+                  <p className={`mt-1 break-words @3xl:hidden ${discountMuted}`}>{row.promotion_name || (row.offer_id ? 'Built-in offer' : 'Direct or unknown')}</p>
+                  <p className={`mt-1 break-all @xl:hidden ${discountMuted}`}>{sourceLabel[row.source_type]} · {row.reference}</p>
+                  <details className="mt-1.5"><summary className="cursor-pointer font-semibold text-theme-primary dark:text-theme-dark-accent">Record details</summary>
+                    <dl className={`mt-1 space-y-1 ${discountMuted}`}>
+                      <div><dt className="inline font-semibold">Recorded by </dt><dd className="inline">#{row.recorded_by}</dd></div>
+                      <div><dt className="inline font-semibold">Eligible accounts </dt><dd className="inline">{DISCOUNT_AUDIENCES[row.audience]}</dd></div>
+                      {row.offer_id && <div><dt className="inline font-semibold">Offer </dt><dd className="inline">#{row.offer_id}</dd></div>}
+                      <div><dt className="inline font-semibold">Total limit at use </dt><dd className="inline">{row.total_limit ?? 'Unlimited'}</dd></div>
+                      <div><dt className="inline font-semibold">Per-user limit at use </dt><dd className="inline">{row.per_user_limit ?? 'Unlimited'}</dd></div>
+                      {row.amount_saved != null && <div className="@3xl:hidden"><dt className="inline font-semibold">Savings </dt><dd className="inline">{row.currency} {formatNumber(row.amount_saved)}</dd></div>}
+                      {row.void_reason && <div><dt className="inline font-semibold">Voided by #{row.voided_by} </dt><dd className="inline break-words">{row.void_reason}</dd></div>}
+                    </dl>
+                  </details>
+                </td>
+                <td className="min-w-0 px-3 py-3"><RedemptionPerson row={row} canSeeUsers={canSeeUsers} canSeeUserBilling={canSeeUserBilling} canSeeDeleted={canSeeDeleted} /></td>
+                <td className="hidden break-words px-3 py-3 @3xl:table-cell">{row.promotion_name || (row.offer_id ? 'Built-in offer' : 'Direct or unknown')}</td>
+                <td className="hidden px-3 py-3 @xl:table-cell">{sourceLabel[row.source_type]}<br /><span className={`break-all ${discountMuted}`}>{row.reference}</span></td>
+                <td className="hidden whitespace-nowrap px-3 py-3 tabular-nums @3xl:table-cell">{row.amount_saved == null ? '—' : `${row.currency} ${formatNumber(row.amount_saved)}`}</td>
+                <td className="px-1.5 py-3 @xl:px-3"><DiscountBadge status={row.voided_at ? 'Voided' : 'Confirmed'} /></td>
+                {canRedeem && <td className="pr-3 py-3">{!row.voided_at && <button type="button" data-apex-action="delete" aria-label={`Void redemption #${row.id}`} title="Void redemption"
+                  className="grid size-11 cursor-pointer place-items-center rounded-lg text-rose-700 hover:bg-rose-500/10 sm:size-8 dark:text-rose-300"
+                  onClick={() => setVoidTarget(row)}><Undo2 aria-hidden="true" className="size-4" /></button>}</td>}
+              </tr>
+            ))}
+            {!request.loading && !items.length && <tr><td colSpan={canRedeem ? 7 : 6} className="px-4 py-10 text-center text-sm text-slate-600 dark:text-zinc-400">
+              {request.error ? <DiscountLoadError request={request} /> : 'No redemptions match this view.'}
+            </td></tr>}
+          </tbody>
+        </table>
+      </TableViewport>
+      <TablePagination label="Redemption pages" itemName="redemption" data={request.data ?? (request.loading ? request.previousData : undefined)}
+        page={page} pageSize={filters.pageSize} loading={request.loading} error={request.error}
+        onPageChange={(page) => changeFilters({ page })} onPageSizeChange={(pageSize) => changeFilters({ pageSize })} />
     </section>
   );
 }

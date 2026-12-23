@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { discountStatus } from '../../../backend/modules/discounts/discountStatus';
 import { formatDateTime } from '../UserIdentity';
 import { recordNumber } from '../commerce/recordDisplay';
@@ -25,25 +24,26 @@ export function useDiscountData(resource, revision = 0) {
     if (!resource) return;
     const controller = new AbortController();
     fetchDiscountWorkspace(resource, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setResult({ key, data });
+      if (!controller.signal.aborted) setResult({ key, resource, data });
     }, (error) => {
       if (!controller.signal.aborted) setResult({ key, error });
     });
     return () => controller.abort();
   }, [key, resource]);
-  return { ...(result?.key === key ? result : { loading: true }), refresh: () => setRetry((value) => value + 1) };
+  return {
+    ...(result?.key === key ? result : { loading: true }),
+    previousData: result?.resource === resource ? result?.data : undefined,
+    refresh: () => setRetry((value) => value + 1),
+  };
 }
 
-export function DiscountLoad({ request, label }) {
-  if (request.error) return (
-    <div className={`${discountCard} space-y-2 p-4`}>
+export function DiscountLoadError({ request }) {
+  return (
+    <div className="space-y-2">
       <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{request.error.message}</p>
       <button type="button" className={discountButton} onClick={request.refresh}>Retry</button>
     </div>
   );
-  return <LoadingSkeleton label={`Loading ${label}`} className={`${discountCard} space-y-3 p-4`}>
-    <Shimmer className="h-5 w-32" /><Shimmer className="h-12 w-full" /><Shimmer className="h-12 w-full" />
-  </LoadingSkeleton>;
 }
 
 export function DiscountBadge({ status, coupon }) {
