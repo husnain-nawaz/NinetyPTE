@@ -51,8 +51,15 @@ export default function AdminDateRangePicker({
   }, [alignStart, triggerRef]);
 
   function dismiss() {
+    if (!dialogRef.current?.open) return;
     dialogRef.current.close();
     onDismiss();
+  }
+
+  function cancel(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    dismiss();
   }
 
   function selectDay(day) {
@@ -67,7 +74,8 @@ export default function AdminDateRangePicker({
     <dialog
       ref={dialogRef}
       aria-labelledby={headingId}
-      onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      onCancel={cancel}
+      onKeyDown={(event) => { if (event.key === 'Escape') cancel(event); }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}
       className="fixed inset-auto m-0 max-h-[calc(100dvh-1.5rem)] w-[min(20rem,calc(100vw-1.5rem))] max-w-none overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/15 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
     >
