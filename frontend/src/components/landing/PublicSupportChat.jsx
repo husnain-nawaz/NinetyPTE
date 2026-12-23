@@ -1,16 +1,12 @@
-import { useEffect, useState } from 'react';
-import { LoaderCircle, MessagesSquare } from 'lucide-react';
+import { useEffect } from 'react';
 import { getTawkChatUrl, SITE_SUPPORT_ENDPOINT } from '../../../../backend/shared/siteSupport.js';
 import { fetchWithServiceRetry } from '../../utils/fetchWithServiceRetry';
 
-const buttonClass = 'grid size-12 place-items-center rounded-full bg-theme-primary text-theme-on-primary shadow-lg transition hover:bg-theme-primary-hover hover:text-theme-on-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary';
-const widgetPosition = { position: 'bl', xOffset: 24, yOffset: 24 };
 let widgetLoad;
 
 function loadTawkWidget(chatUrl) {
   const src = chatUrl.replace('https://tawk.to/chat/', 'https://embed.tawk.to/');
-  if (widgetLoad?.src === src) return widgetLoad.ready;
-  if (widgetLoad) return Promise.reject(new Error('This page already loaded a different chat widget.'));
+  if (widgetLoad) return widgetLoad.src === src ? widgetLoad : null;
 
   const script = document.createElement('script');
   script.src = src;
@@ -19,92 +15,60 @@ function loadTawkWidget(chatUrl) {
 
   const ready = new Promise((resolve, reject) => {
     const fail = () => {
-      window.clearTimeout(timeout);
       script.remove();
       widgetLoad = undefined;
-      reject(new Error('Live chat did not load.'));
+      reject(new Error('The tawk.to embed did not load.'));
     };
-    const timeout = window.setTimeout(fail, 10000);
-    const onReady = () => {
-      const widget = window.Tawk_API;
-      if (typeof widget?.start !== 'function' || typeof widget.maximize !== 'function') return;
-      window.clearTimeout(timeout);
-      script.removeEventListener('error', fail);
-      resolve(widget);
+    window.Tawk_API = {
+      onLoad() {
+        script.removeEventListener('error', fail);
+        resolve(window.Tawk_API);
+      },
     };
     window.Tawk_LoadStart = new Date();
-    window.Tawk_API = {
-      autoStart: false,
-      customStyle: { visibility: { desktop: widgetPosition, mobile: widgetPosition } },
-      onBeforeLoad: onReady,
-      onLoad: onReady,
-    };
     script.addEventListener('error', fail, { once: true });
     document.head.append(script);
   });
-  widgetLoad = { src, ready };
-  return ready;
+  widgetLoad = { src, ready, resumeVisible: null };
+  return widgetLoad;
 }
 
-export default function PublicSupportChat() {
-  const [chatUrl, setChatUrl] = useState('');
-  const [status, setStatus] = useState('idle');
-  const opening = status === 'loading' || status === 'open';
-
+export default function PublicSupportChat({ onReady }) {
   useEffect(() => {
     const controller = new AbortController();
-    fetchWithServiceRetry(SITE_SUPPORT_ENDPOINT, { cache: 'no-store', signal: controller.signal }, { timeoutMs: 10000 })
-      .then((response) => response.ok ? response.json() : null)
-      .then((payload) => {
-        if (!controller.signal.aborted && payload?.data?.isEnabled) {
-          setChatUrl(getTawkChatUrl(payload.data.config?.chatUrl));
-        }
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
+    let pending;
 
-  useEffect(() => {
-    if (!opening || !chatUrl) return;
-    let active = true;
-    let showTimeout;
-    const showFallback = () => { if (active) setStatus('fallback'); };
-    const onMaximized = () => {
-      window.clearTimeout(showTimeout);
-      if (active) setStatus('open');
-    };
-    const ready = loadTawkWidget(chatUrl);
-    ready.then((widget) => {
-      if (!active) return;
-      widget.onChatMaximized = onMaximized;
-      showTimeout = window.setTimeout(showFallback, 8000);
-      widget.start({ showWidget: true });
-      widget.maximize();
-      if (widget.isChatMaximized?.()) onMaximized();
-    }).catch(showFallback);
+    async function load() {
+      const response = await fetchWithServiceRetry(SITE_SUPPORT_ENDPOINT, { cache: 'no-store', signal: controller.signal }, { timeoutMs: 10000 });
+      if (!response.ok) return;
+      const { data } = await response.json();
+      const chatUrl = data?.isEnabled && getTawkChatUrl(data.config?.chatUrl);
+      if (controller.signal.aborted || !chatUrl) return;
+
+      pending = loadTawkWidget(chatUrl);
+      if (!pending) return;
+      const widget = await pending.ready;
+      if (controller.signal.aborted) return;
+
+      const { resumeVisible } = pending;
+      if (resumeVisible !== null) {
+        pending.resumeVisible = null;
+        widget.start?.({ showWidget: resumeVisible });
+      }
+      onReady(resumeVisible ?? (widget.isChatHidden?.() !== true));
+    }
+
+    load().catch(() => {});
     return () => {
-      active = false;
-      window.clearTimeout(showTimeout);
-      ready.then((widget) => {
-        if (widget.onChatMaximized === onMaximized) widget.onChatMaximized = undefined;
+      controller.abort();
+      onReady(false);
+      pending?.ready.then((widget) => {
+        pending.resumeVisible = widget.isChatHidden?.() !== true;
         widget.hideWidget?.();
         widget.shutdown?.();
-      }, () => {});
+      }).catch(() => {});
     };
-  }, [chatUrl, opening]);
+  }, [onReady]);
 
-  if (!chatUrl || status === 'open') return null;
-
-  if (status === 'fallback') return (
-    <a href={chatUrl} target="_blank" rel="noopener noreferrer" aria-label="Open live chat in a new tab" title="Open live chat in a new tab" className={buttonClass}>
-      <MessagesSquare aria-hidden="true" className="size-6" />
-    </a>
-  );
-
-  return (
-    <button type="button" aria-label={opening ? 'Loading live chat' : 'Open live chat'} aria-busy={opening} disabled={opening}
-      title="Live chat" className={`${buttonClass} enabled:cursor-pointer`} onClick={() => setStatus('loading')}>
-      {opening ? <LoaderCircle aria-hidden="true" className="size-6 motion-safe:animate-spin" /> : <MessagesSquare aria-hidden="true" className="size-6" />}
-    </button>
-  );
+  return null;
 }

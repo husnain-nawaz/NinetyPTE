@@ -4,6 +4,7 @@ import PublicSupportChat from './PublicSupportChat';
 
 export default function FloatingWidgets({ showSupportChat }) {
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [chatReady, setChatReady] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -22,8 +23,8 @@ export default function FloatingWidgets({ showSupportChat }) {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-center gap-3">
-      {showSupportChat && <PublicSupportChat />}
+    <div className={`fixed right-6 z-50 flex flex-col items-center gap-3 ${chatReady ? 'bottom-24' : 'bottom-6'}`}>
+      {showSupportChat && <PublicSupportChat onReady={setChatReady} />}
       {/* WhatsApp Floating Contact Button */}
       <a
         href="https://wa.me/61470260221"
