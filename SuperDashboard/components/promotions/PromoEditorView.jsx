@@ -16,6 +16,7 @@ import { notify } from '../../../frontend/src/notifications';
 import FileManagerPicker from '../../plugins/file-manager/FileManagerPicker';
 import AdminDateTimeField from '../AdminDateTimeField';
 import PromoCountryPicker from './PromoCountryPicker';
+import PromotionDiscountField from './PromotionDiscountField';
 import PromotionEditorLayout, { promotionInput, promotionSecondary } from './PromotionEditorLayout';
 import PromotionPreview from './PromotionPreview';
 import PromotionScheduleField from './PromotionScheduleField';
@@ -94,7 +95,7 @@ function getDurationParts(promo) {
   };
 }
 
-export default function PromoEditorView({ initialPromo, darkMode, saving, saveError, onSave, onCancel }) {
+export default function PromoEditorView({ initialPromo, discountOptions, darkMode, saving, saveError, onSave, onCancel }) {
   const [draft, setDraft] = useState(() => createPromoObject(initialPromo || {}));
   const [section, setSection] = useState('content');
   const [starterTab, setStarterTab] = useState('festivals');
@@ -109,6 +110,7 @@ export default function PromoEditorView({ initialPromo, darkMode, saving, saveEr
   const showButtonLabel = draft.placement !== 'dashboard-banner' || draft.imageMode === 'full-banner-image';
   const overlay = ['popup-modal', 'floating-card'].includes(draft.placement);
   const templateChoices = starterTab === 'festivals' ? WORLD_FESTIVAL_TEMPLATES : PROMO_STARTER_TEMPLATES;
+  const previewDiscount = discountOptions.records.find((discount) => discount.id === draft.discountId);
   const updateDraft = (patch) => setDraft((previous) => ({ ...previous, ...patch }));
   const bind = (key) => ({
     value: draft[key] ?? '',
@@ -189,7 +191,7 @@ export default function PromoEditorView({ initialPromo, darkMode, saving, saveEr
         error={errorMsg || saveError}
         previewOpen={previewOpen}
         onTogglePreview={() => setPreviewOpen(!previewOpen)}
-        preview={<PromotionPreview promo={draft} onClose={() => setPreviewOpen(false)} />}
+        preview={<PromotionPreview promo={{ ...draft, discount: previewDiscount }} onClose={() => setPreviewOpen(false)} />}
       >
         {section === 'content' && (
           <>
@@ -487,6 +489,13 @@ export default function PromoEditorView({ initialPromo, darkMode, saving, saveEr
               <PromotionScheduleField startsAt={draft.startsAt} endsAt={draft.endsAt} onChange={updateDraft} />
               <p className="text-xs text-slate-600 dark:text-zinc-400">Dates use your device’s time zone.</p>
             </div>
+            <PromotionDiscountField
+              discountId={draft.discountId}
+              options={discountOptions}
+              startsAt={draft.startsAt}
+              endsAt={draft.endsAt}
+              onChange={(discountId) => updateDraft({ discountId })}
+            />
             <div className="space-y-2">
               <h3 className="text-sm font-semibold">Days of the week</h3>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Schedule shortcuts">

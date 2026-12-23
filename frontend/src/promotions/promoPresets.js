@@ -169,6 +169,7 @@ export function createPromoObject(overrides = {}) {
     campaignCategory: 'limited-offer',
     festivalName: '',
     enabled: true,
+    discountId: null,
     placement: 'dashboard-banner',
     countryScope: 'all',
     targetCountries: [],
@@ -842,6 +843,12 @@ export function matchesPromoSchedule(promo, now = new Date()) {
     if (Number.isFinite(endMs) && now.getTime() > endMs) return false;
   }
   return true;
+}
+
+export function matchesPromoDiscount(promo, now = new Date()) {
+  if (!promo.discountId) return true;
+  const discount = promo.discount;
+  return Boolean(discount?.code && (!discount.expiresAt || Date.parse(discount.expiresAt) > now.getTime()));
 }
 
 const TIMEZONE_TO_COUNTRY = {

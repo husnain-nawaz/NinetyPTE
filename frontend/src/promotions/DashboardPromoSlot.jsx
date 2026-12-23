@@ -5,6 +5,7 @@ import { usePromotions } from './promoContext';
 import {
   matchesPromoAudience,
   matchesPromoCountry,
+  matchesPromoDiscount,
   matchesPromoRoute,
   matchesPromoSchedule,
 } from './promoPresets';
@@ -33,6 +34,7 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner' }) {
       .filter((promo) => matchesPromoAudience(promo, currentUser))
       .filter((promo) => matchesPromoCountry(promo, country))
       .filter((promo) => matchesPromoSchedule(promo, clockDate))
+      .filter((promo) => matchesPromoDiscount(promo, clockDate))
       .filter((promo) => matchesPromoRoute(promo, pathname))
       .filter((promo) => {
         if (hiddenMap[promo.id]) return false;

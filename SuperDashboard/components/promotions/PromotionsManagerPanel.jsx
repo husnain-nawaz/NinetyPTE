@@ -1,8 +1,9 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
+import { fetchPromotionDiscounts } from '../../services/superAdminApi';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import useSuccessNotice from '../useSuccessNotice';
 import AnnouncementBarEditor from './AnnouncementBarEditor';
@@ -101,6 +102,26 @@ export default function PromotionsManagerPanel({ darkMode }) {
   const [pendingStatusChange, setPendingStatusChange] = useState(null);
   const [statusMessage, setStatusMessage] = useSuccessNotice();
   const [errorMessage, setErrorMessage] = useState('');
+  const [discountOptions, setDiscountOptions] = useState({ records: [], loading: true, error: '' });
+  const [discountRefresh, setDiscountRefresh] = useState(0);
+  const needsDiscounts = Boolean(editorState) || promotions.some((promo) => promo.discountId);
+  const discountById = new Map(discountOptions.records.map((discount) => [discount.id, discount]));
+
+  useEffect(() => {
+    if (!needsDiscounts) return;
+    const controller = new AbortController();
+    setDiscountOptions((options) => ({ ...options, loading: true, error: '' }));
+    fetchPromotionDiscounts({ signal: controller.signal })
+      .then((records) => {
+        if (!controller.signal.aborted) setDiscountOptions({ records, loading: false, error: '' });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setDiscountOptions((options) => ({ ...options, loading: false, error: 'Could not load discount codes.' }));
+        }
+      });
+    return () => controller.abort();
+  }, [needsDiscounts, discountRefresh]);
 
   const announcements = promotions.filter((promo) => promo.placement === 'top-bar');
   const isAnnouncements = group === 'announcements';
@@ -144,6 +165,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
     setStatusMessage('');
     setPreviewPromoId(null);
     setEditorState({ placement, promo });
+    setDiscountRefresh((current) => current + 1);
   }
 
   async function saveEditedPromotion(promo) {
@@ -212,6 +234,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
         <Editor
           key={editorState.promo?.id || editorState.placement}
           initialPromo={editorState.promo}
+          discountOptions={{ ...discountOptions, retry: () => setDiscountRefresh((current) => current + 1) }}
           darkMode={darkMode}
           saving={promotionsSaving}
           saveError={errorMessage}
@@ -302,6 +325,8 @@ export default function PromotionsManagerPanel({ darkMode }) {
               const previewOpen = previewPromoId === promo.id;
               const showOverlay = ['popup-modal', 'floating-card'].includes(promo.placement);
               const PlacementIcon = isAnnouncements ? PanelTop : Megaphone;
+              const linkedDiscount = discountById.get(promo.discountId);
+              const discountCode = linkedDiscount?.code || promo.discount?.code;
               return (
                 <li key={promo.id} className="px-3 py-4 sm:px-4">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -314,6 +339,11 @@ export default function PromotionsManagerPanel({ darkMode }) {
                         <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-zinc-400" title={countryLabel(promo)}>
                           {isAnnouncements ? countryLabel(promo) : [placementLabels[promo.placement], countryLabel(promo)].filter(Boolean).join(' · ')}
                         </p>
+                        {promo.discountId && (
+                          <p className="mt-0.5 truncate text-xs text-cyan-800 dark:text-cyan-300" title={discountCode}>
+                            {discountCode ? `Discount ${discountCode}` : 'Linked discount'}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ' + (promo.enabled
@@ -337,7 +367,7 @@ export default function PromotionsManagerPanel({ darkMode }) {
                   </div>
                   {previewOpen && (
                     <div className={showOverlay ? undefined : 'mt-4 border-t border-slate-200 pt-4 dark:border-zinc-800'}>
-                      <PromotionPreview promo={promo} onClose={() => setPreviewPromoId(null)} />
+                      <PromotionPreview promo={linkedDiscount ? { ...promo, discount: linkedDiscount } : promo} onClose={() => setPreviewPromoId(null)} />
                     </div>
                   )}
                 </li>

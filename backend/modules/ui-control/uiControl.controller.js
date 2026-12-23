@@ -1,8 +1,10 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { normalizeAnnouncementBarStyle } from '../../shared/announcementBarStyles.js';
 import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../shared/announcementMessage.js';
+import { discountStatus, readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { DEFAULT_THEME } from '../../shared/siteThemeDefaults.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
+import { readPromotionDiscounts } from '../promo/promo.model.js';
 import {
   findUiControlByKey,
   listUiControls,
@@ -39,7 +41,10 @@ export const getVisitorGeoInfo = asyncHandler(async (req, res) => {
  */
 export const getAllUiControls = asyncHandler(async (_req, res) => {
   const controls = await listUiControls();
-  return sendSuccess(res, controls, 'Loaded UI controls from database');
+  const decorated = await Promise.all(controls.map((control) =>
+    control.controlKey === 'site_promotions' ? promotionResponse(control) : control
+  ));
+  return sendSuccess(res, decorated, 'Loaded UI controls from database');
 });
 
 /**
@@ -50,7 +55,8 @@ export const getUiControlByKey = asyncHandler(async (req, res) => {
   if (!control) {
     return sendError(res, `UI control "${req.params.controlKey}" not found`, 404);
   }
-  return sendSuccess(res, control, 'Loaded UI control record');
+  const response = control.controlKey === 'site_promotions' ? await promotionResponse(control) : control;
+  return sendSuccess(res, response, 'Loaded UI control record');
 });
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -128,6 +134,7 @@ function sanitizePromotionsPayload(config = {}) {
       campaignCategory: VALID_PROMO_CATEGORIES.has(item.campaignCategory) ? item.campaignCategory : 'limited-offer',
       festivalName: String(item.festivalName || '').trim().slice(0, 50),
       enabled: Boolean(item.enabled),
+      discountId: readCommerceRecordId(item.discountId),
       placement: VALID_PROMO_PLACEMENTS.has(item.placement) ? item.placement : 'dashboard-banner',
       ...(item.placement === 'top-bar' && {
         announcementStyle: normalizeAnnouncementBarStyle(item.announcementStyle),
@@ -184,6 +191,36 @@ function sanitizePromotionsPayload(config = {}) {
   };
 }
 
+async function promotionResponse(control, discounts) {
+  const promotions = control.config?.promotions;
+  if (!Array.isArray(promotions)) return control;
+  const now = Date.now();
+  const eligible = promotions.filter((promo) =>
+    promo?.discountId && promo.enabled &&
+    (!promo.startsAt || Date.parse(promo.startsAt) <= now) &&
+    (!promo.endsAt || Date.parse(promo.endsAt) >= now)
+  );
+  if (!eligible.length) return control;
+
+  const ids = [...new Set(eligible.map((promo) => promo.discountId))];
+  // Keep promotions without discounts available during a coupon database outage.
+  const records = discounts || await readPromotionDiscounts(ids).catch(() => []);
+  const available = new Map(records
+    .filter((discount) => discountStatus(discount, now) === 'Available')
+    .map((discount) => [discount.id, discount]));
+  const eligiblePromos = new Set(eligible);
+  return {
+    ...control,
+    config: {
+      ...control.config,
+      promotions: promotions.map((promo) => {
+        const discount = eligiblePromos.has(promo) && available.get(promo.discountId);
+        return discount ? { ...promo, discount: { code: discount.code, expiresAt: discount.expires_at } } : promo;
+      }),
+    },
+  };
+}
+
 /**
  * PUT /api/ui-control/:controlKey — creates or updates a real-time UI control row.
  */
@@ -198,6 +235,7 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
     : controlKey === 'site_promotions'
       ? sanitizePromotionsPayload(rawConfig)
       : rawConfig;
+  let linkedDiscounts;
   if (controlKey === 'site_promotions') {
     const announcements = sanitizedConfig.promotions.filter((promo) => promo.placement === 'top-bar');
     if (announcements.some((promo) => !promo.description)) {
@@ -215,6 +253,19 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
       (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt))
     )) {
       return sendError(res, 'Enter a valid announcement schedule with the end time after the start time.', 400);
+    }
+    const linkedPromotions = sanitizedConfig.promotions.filter((promo) => promo.discountId);
+    if (linkedPromotions.length) {
+      linkedDiscounts = await readPromotionDiscounts([...new Set(linkedPromotions.map((promo) => promo.discountId))]);
+      const knownIds = new Set(linkedDiscounts.map((discount) => discount.id));
+      const missing = linkedPromotions.filter((promo) => !knownIds.has(promo.discountId));
+      if (missing.length) {
+        const current = await findUiControlByKey(controlKey);
+        const previous = new Map((current?.config?.promotions || []).map((promo) => [promo.id, promo.discountId]));
+        if (missing.some((promo) => previous.get(promo.id) !== promo.discountId)) {
+          return sendError(res, 'Select an existing discount code for the promotion.', 400);
+        }
+      }
     }
   }
   const resolvedGroup = featureGroup || (
@@ -242,5 +293,6 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
     details: { featureGroup: featureGroup || 'general', isEnabled: updated?.isEnabled },
     ipAddress: req.ip,
   }).catch(() => {});
-  return sendSuccess(res, updated, 'Saved UI control record');
+  const response = controlKey === 'site_promotions' ? await promotionResponse(updated, linkedDiscounts) : updated;
+  return sendSuccess(res, response, 'Saved UI control record');
 });

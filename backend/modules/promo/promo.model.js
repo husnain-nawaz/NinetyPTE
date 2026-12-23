@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { In } from 'typeorm';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
@@ -57,6 +58,17 @@ export async function saveAdminCoupon(payload, id = null) {
  */
 export async function ensurePromoTables() {
   await ensureTables('promo', ['referral_profiles', 'referral_events', 'promo_coupons', 'institute_sales_leads']);
+}
+
+export async function readPromotionDiscounts(ids) {
+  if (ids?.length === 0) return [];
+  await ensureTables('promo', ['promo_coupons']);
+  const source = await getDataSource('promo');
+  return source.getRepository('promo_coupons').find({
+    select: ['id', 'code', 'discount_type', 'discount_value', 'is_active', 'expires_at', 'max_uses', 'used_count'],
+    ...(ids && { where: { id: In(ids) } }),
+    order: { code: 'ASC' },
+  });
 }
 
 export async function getOrCreateReferralProfile(userId) {

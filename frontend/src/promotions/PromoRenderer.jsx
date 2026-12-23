@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Crown, FileText, Hourglass, Sparkles, X } from 'lucide-react';
 import PromoCountdownClock from './PromoCountdownClock';
 import PromoGiftArtwork from './PromoGiftArtwork';
+import PromotionDiscountCode from './PromotionDiscountCode';
 
 const FEATURE_ICONS = [Crown, Sparkles, Hourglass, FileText];
 
@@ -49,6 +50,7 @@ function PromoEyebrowHeadline({ promo, compact = false }) {
           {promo.description}
         </p>
       )}
+      <PromotionDiscountCode discount={promo.discount} />
     </div>
   );
 }
@@ -109,7 +111,7 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
           alt={promo.imageAlt || promo.name || 'Promotional banner'}
           className="w-full max-h-56 object-cover block"
         />
-        {(promo.showCountdown || promo.ctaLabel) && (
+        {(promo.showCountdown || promo.ctaLabel || promo.discount?.code) && (
           <div className="bg-black/55 backdrop-blur-xs px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-white">
             <div>
               {promo.eyebrow && (
@@ -123,7 +125,8 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <PromotionDiscountCode discount={promo.discount} />
               {promo.showCountdown && (
                 <PromoCountdownClock
                   compact
@@ -263,6 +266,7 @@ export function RightRailPromoCard({ promo, onDismiss, isPreview = false }) {
           {promo.headlinePrefix} <span style={{ color: promo.highlightColor || '#ffffff' }}>{promo.headlineHighlight}</span> {promo.headlineSuffix}
         </h3>
         {promo.description && <p className="text-xs text-white/80">{promo.description}</p>}
+        <PromotionDiscountCode discount={promo.discount} />
         {promo.ctaLabel && (
           <div className="pt-1">
             <span
@@ -319,8 +323,9 @@ export function PopupPromoModal({ promo, onClose, isPreview = false }) {
               onClick={() => !isPreview && promo.ctaUrl && openTarget(promo.ctaUrl)}
               className={`w-full max-h-[65vh] object-contain bg-black/20 ${promo.ctaUrl && !isPreview ? 'cursor-pointer' : ''}`}
             />
-            {(promo.ctaLabel || promo.showCountdown) && (
+            {(promo.ctaLabel || promo.showCountdown || promo.discount?.code) && (
               <div className="p-5 flex flex-col sm:flex-row items-center justify-between gap-4 bg-black/30">
+                <PromotionDiscountCode discount={promo.discount} />
                 {promo.showCountdown && (
                   <PromoCountdownClock
                     compact

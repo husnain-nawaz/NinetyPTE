@@ -2,11 +2,12 @@ import { Router } from 'express';
 import { readRecordPage } from '../../database/recordPages.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
-import { requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
   ensurePromoTables,
   getOrCreateReferralProfile,
+  readPromotionDiscounts,
   saveAdminCoupon,
   submitInstituteLead,
   validatePromoCoupon,
@@ -32,6 +33,15 @@ const saveCoupon = asyncHandler(async (req, res) => {
 
 promoRouter.post('/admin/coupons', requireSuperAdmin, saveCoupon);
 promoRouter.patch('/admin/coupons/:id', requireSuperAdmin, saveCoupon);
+
+promoRouter.get(
+  '/promotion-discounts',
+  requireDashboardPermission('promotions'),
+  asyncHandler(async (_req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    return sendSuccess(res, await readPromotionDiscounts());
+  })
+);
 
 promoRouter.get(
   '/admin/coupons',

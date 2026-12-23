@@ -1,6 +1,7 @@
 import { Info, Megaphone, Tag, TriangleAlert } from 'lucide-react';
 import { normalizeAnnouncementBarStyle } from '../../../backend/shared/announcementBarStyles.js';
 import { PassageContent } from '../../../PTEDashboard/shared/QuestionPassage.jsx';
+import PromotionDiscountCode from './PromotionDiscountCode';
 
 const DESIGNS = {
   classic: {
@@ -51,6 +52,7 @@ export default function TopAnnouncementBar({ promo, isPreview = false }) {
           </>
         )}
       </div>
+      <PromotionDiscountCode discount={promo.discount} />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { plainPassageDocument } from '../../../backend/modules/question-bank/que
 import { createPromoObject } from '../../../frontend/src/promotions/promoPresets';
 import TopAnnouncementBar from '../../../frontend/src/promotions/TopAnnouncementBar';
 import PromoCountryPicker from './PromoCountryPicker';
+import PromotionDiscountField from './PromotionDiscountField';
 import PromotionEditorLayout, { promotionInput, promotionPanel, promotionSecondary } from './PromotionEditorLayout';
 import PromotionPreview from './PromotionPreview';
 import PromotionScheduleField from './PromotionScheduleField';
@@ -37,7 +38,7 @@ function legacyMessageDocument({ description = '', headlineHighlight = '' }) {
   return document;
 }
 
-export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, saveError, onSave, onCancel }) {
+export default function AnnouncementBarEditor({ initialPromo, discountOptions, darkMode, saving, saveError, onSave, onCancel }) {
   const [draft, setDraft] = useState(() => {
     const promo = initialPromo || createPromoObject({
       campaignCategory: 'announcement',
@@ -63,6 +64,7 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
   const [previewSize, setPreviewSize] = useState('desktop');
   const announcementStyle = normalizeAnnouncementBarStyle(draft.announcementStyle);
   const message = announcementMessageFields(draft.messageDocument);
+  const previewDiscount = discountOptions.records.find((discount) => discount.id === draft.discountId);
 
   function updateDraft(patch) {
     setDraft((previous) => ({ ...previous, ...patch }));
@@ -134,6 +136,7 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
               promo={{
                 placement: 'top-bar',
                 announcementStyle,
+                discount: previewDiscount,
                 messageDocument: message?.description ? message.messageDocument : null,
                 description: 'Your announcement message appears here.',
               }}
@@ -221,6 +224,13 @@ export default function AnnouncementBarEditor({ initialPromo, darkMode, saving, 
             <PromotionScheduleField startsAt={draft.startsAt} endsAt={draft.endsAt} onChange={updateDraft} />
             <p className="text-xs text-slate-600 dark:text-zinc-400">Leave both dates blank to keep the bar visible until paused. Dates use your device’s time zone.</p>
           </div>
+          <PromotionDiscountField
+            discountId={draft.discountId}
+            options={discountOptions}
+            startsAt={draft.startsAt}
+            endsAt={draft.endsAt}
+            onChange={(discountId) => updateDraft({ discountId })}
+          />
         </>
       )}
     </PromotionEditorLayout>

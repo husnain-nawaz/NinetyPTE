@@ -5,6 +5,7 @@ import { usePromotions } from './promoContext';
 import {
   matchesPromoAudience,
   matchesPromoCountry,
+  matchesPromoDiscount,
   matchesPromoRoute,
   matchesPromoSchedule,
 } from './promoPresets';
@@ -41,6 +42,7 @@ export default function PromoOverlayRenderer() {
       .filter((promo) => matchesPromoAudience(promo, currentUser))
       .filter((promo) => matchesPromoCountry(promo, visitorCountry))
       .filter((promo) => matchesPromoSchedule(promo, clockDate))
+      .filter((promo) => matchesPromoDiscount(promo, clockDate))
       .filter((promo) => matchesPromoRoute(promo, pathname))
       .filter((promo) => !locallyHiddenIds[promo.id] && !isPromoHidden(promo, dismissedIds))
       .sort((a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99));

@@ -42,6 +42,10 @@ export function fetchDiscountCodes({ page, pageSize, signal }) {
   return apiRequest(`/api/promo/admin/coupons?${params}`, { signal });
 }
 
+export function fetchPromotionDiscounts({ signal } = {}) {
+  return apiRequest('/api/promo/promotion-discounts', { signal });
+}
+
 export function saveExamVoucherOrder(fields, id) {
   const path = '/api/billing/admin/voucher-orders';
   return apiRequest(id ? `${path}/${id}` : path, {

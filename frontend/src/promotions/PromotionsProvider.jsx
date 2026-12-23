@@ -63,14 +63,16 @@ export default function PromotionsProvider({ children }) {
   const [promotionsSaving, setPromotionsSaving] = useState(false);
   const [dismissedIds, setDismissedIds] = useState(loadInitialDismissals);
   const lastFetchedAtRef = useRef(0);
+  const configVersionRef = useRef(0);
 
   const refreshWebsitePromotions = useCallback(async ({ signal, force = false } = {}) => {
     const now = Date.now();
     if (!force && now - lastFetchedAtRef.current < 10000) return;
     lastFetchedAtRef.current = now;
+    const version = ++configVersionRef.current;
     try {
       const serverConfig = await fetchSitePromotions({ signal });
-      if (signal?.aborted) return;
+      if (signal?.aborted || version !== configVersionRef.current) return;
       setPromotionsConfig(serverConfig);
       writeCachedPromotions(serverConfig);
     } catch {
@@ -79,11 +81,29 @@ export default function PromotionsProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    const hasLinkedPromotions = promotionsConfig.promotions.some((promo) =>
+      promo.enabled && promo.discountId && (!promo.endsAt || Date.parse(promo.endsAt) >= Date.now())
+    );
+    if (!hasLinkedPromotions) return;
     const controller = new AbortController();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshWebsitePromotions({ signal: controller.signal });
+      }
+    }, 60000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [promotionsConfig.promotions, refreshWebsitePromotions]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const version = ++configVersionRef.current;
+    lastFetchedAtRef.current = Date.now();
     fetchSitePromotions({ signal: controller.signal })
       .then((serverConfig) => {
-        if (controller.signal.aborted) return;
-        lastFetchedAtRef.current = Date.now();
+        if (controller.signal.aborted || version !== configVersionRef.current) return;
         setPromotionsConfig(serverConfig);
         writeCachedPromotions(serverConfig);
       })
@@ -107,7 +127,9 @@ export default function PromotionsProvider({ children }) {
     const onStorage = (event) => {
       if (event.key === PROMO_CACHE_KEY && event.newValue) {
         try {
-          setPromotionsConfig(normalizePromotionsConfig(JSON.parse(event.newValue)));
+          const nextConfig = normalizePromotionsConfig(JSON.parse(event.newValue));
+          configVersionRef.current += 1;
+          setPromotionsConfig(nextConfig);
         } catch {
           // Ignore malformed storage payload
         }
@@ -149,6 +171,7 @@ export default function PromotionsProvider({ children }) {
     setPromotionsSaving(true);
     try {
       const saved = await saveSitePromotions(nextConfig);
+      configVersionRef.current += 1;
       lastFetchedAtRef.current = Date.now();
       setPromotionsConfig(saved);
       writeCachedPromotions(saved);
