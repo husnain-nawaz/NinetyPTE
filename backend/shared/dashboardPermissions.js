@@ -5,6 +5,8 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'overview', label: 'Overview', description: 'See dashboard summaries and shortcuts.', view: 'overview' },
   { id: 'users', label: 'Users', description: 'View and search registered accounts.', view: 'users' },
   { id: 'users.billing', label: 'User billing history', description: 'View user plans, payments, and vouchers. Requires Users access.' },
+  { id: 'users.learning-content', label: 'User learning content', description: 'Review saved responses, notes, recordings, and detailed feedback. Requires Users access.' },
+  { id: 'users.support', label: 'User support', description: 'Review user reports and notifications and manage ticket status. Requires Users access.' },
   { id: 'pages', label: 'Pages', description: 'Create landing pages, change their settings, and edit public website pages in Puck.', view: 'pages' },
   { id: 'blog', label: 'Blog', description: 'Create, edit, schedule, publish, and remove blog posts.', view: 'blog' },
   { id: 'ai-scoring', label: 'AI Scoring', description: 'Change AI scoring settings and run scoring tests.', view: 'ai-scoring' },
@@ -21,7 +23,10 @@ export const DASHBOARD_PERMISSIONS = [
 ];
 
 const permissionIds = new Set(DASHBOARD_PERMISSIONS.map(({ id }) => id));
-const prerequisites = { 'users.billing': 'users', 'file-manager.delete': 'file-manager', 'questions.delete': 'questions', 'power-seo.edit': 'power-seo' };
+const prerequisites = {
+  'users.billing': 'users', 'users.learning-content': 'users', 'users.support': 'users',
+  'file-manager.delete': 'file-manager', 'questions.delete': 'questions', 'power-seo.edit': 'power-seo',
+};
 
 export function isDashboardPermission(permission) {
   return permissionIds.has(permission);

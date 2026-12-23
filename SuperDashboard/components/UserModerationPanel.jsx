@@ -9,17 +9,19 @@ import useSuccessNotice from './useSuccessNotice';
 
 const PORTALS = [['student', 'Student Portal'], ['dashboard', APEX_PANEL_NAME]];
 const ACTION_LABELS = {
-  flag: 'Flagged account', clear_flag: 'Cleared flag', set_restrictions: 'Updated access restrictions',
+  flag: 'Flagged account', clear_flag: 'Cleared flag', set_restrictions: 'Updated access restrictions', revoke_sessions: 'Ended sign-in sessions',
   delete: 'Deleted account', restore: 'Reinstated account',
 };
 const ACTION_MESSAGES = {
   flag: 'Account flagged.', clear_flag: 'Account flag cleared.', set_restrictions: 'Portal access updated.',
+  revoke_sessions: 'Existing sign-in sessions ended.',
   delete: 'Account moved to Deleted users.', restore: 'Account reinstated with its previous flag and access settings.',
 };
 const CONFIRMATIONS = {
   flag: { title: 'Flag account?', label: 'Flag account', description: 'This adds the account to Flagged users and makes it eligible for deletion.' },
   clear_flag: { title: 'Clear flag?', label: 'Clear flag', description: 'The account will leave Flagged users and must be flagged again before deletion.' },
   set_restrictions: { title: 'Update portal access?', label: 'Apply access changes', description: 'Review the portal access changes before applying them.' },
+  revoke_sessions: { title: 'End all sign-in sessions?', label: 'End sessions', description: 'This signs the account out on all devices. The user can sign in again.' },
   delete: { title: 'Delete account?', label: 'Confirm deletion', description: 'This ends active sessions and blocks sign-in and registration until the account is reinstated.' },
   restore: { title: 'Reinstate account?', label: 'Reinstate account', description: 'This restores the account and its data with the flag and restrictions it had when deleted.' },
 };
@@ -84,7 +86,7 @@ export default function UserModerationPanel({ account, onUpdated }) {
 
   function requestConfirmation(action, restrictions) {
     if (!record || disabled || confirmation) return;
-    if (['set_restrictions', 'delete', 'restore'].includes(action) && !reason.trim()) {
+    if (['set_restrictions', 'revoke_sessions', 'delete', 'restore'].includes(action) && !reason.trim()) {
       setReasonRequired(true);
       reasonInput.current?.focus();
       return;
@@ -158,7 +160,7 @@ export default function UserModerationPanel({ account, onUpdated }) {
             }} maxLength={500} rows={2} disabled={disabled} className={`${inputClass} block w-full resize-y`} />
             {reasonRequired
               ? <span role="alert" className="text-rose-700 dark:text-rose-300">Enter a reason to continue.</span>
-              : <span className="font-normal text-slate-500 dark:text-zinc-400">Required for access changes, deletion, and reinstatement.</span>}
+              : <span className="font-normal text-slate-500 dark:text-zinc-400">Required for access changes, ending sessions, deletion, and reinstatement.</span>}
           </label>
           {archived ? (
             <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation('restore')} className={buttonClass}>Reinstate account</button>
@@ -171,6 +173,7 @@ export default function UserModerationPanel({ account, onUpdated }) {
                 {flagged && <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation('delete')} className={`${buttonClass} text-rose-700 dark:text-rose-300`}>
                   <Trash2 aria-hidden="true" className="size-3.5" /> Delete account
                 </button>}
+                <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation('revoke_sessions')} className={buttonClass}>End all sessions</button>
               </div>
               <form onSubmit={saveAccess}>
                 <fieldset disabled={disabled} className="space-y-2">

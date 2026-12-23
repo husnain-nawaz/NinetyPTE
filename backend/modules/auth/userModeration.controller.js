@@ -2,7 +2,7 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { getUserModeration, updateUserModeration } from './userModeration.model.js';
 import { parseDirectoryAccountId as parseId } from './auth.model.js';
 
-const ACTIONS = new Set(['flag', 'clear_flag', 'set_restrictions', 'delete', 'restore']);
+const ACTIONS = new Set(['flag', 'clear_flag', 'set_restrictions', 'revoke_sessions', 'delete', 'restore']);
 const PORTALS = new Set(['student', 'dashboard']);
 
 function parseRestrictions(input) {
@@ -36,7 +36,7 @@ export const changeUserModeration = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid account or moderation action.');
   }
   if (typeof reason !== 'string' || reason.trim().length > 500) return sendError(res, 'Use up to 500 characters for the reason.');
-  if (['set_restrictions', 'delete', 'restore'].includes(action) && !reason.trim()) {
+  if (['set_restrictions', 'revoke_sessions', 'delete', 'restore'].includes(action) && !reason.trim()) {
     return sendError(res, 'Enter a reason to record this change in account history.');
   }
   const access = action === 'set_restrictions' ? parseRestrictions(restrictions) : null;

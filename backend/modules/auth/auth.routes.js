@@ -21,6 +21,9 @@ import {
 } from './auth.controller.js';
 import { optionalAuth, requireAuth, requireDashboardPermission, requireSuperAdmin } from './auth.middleware.js';
 import { changeUserModeration, readUserModeration } from './userModeration.controller.js';
+import {
+  readWorkspaceCollection, readWorkspaceOverview, readWorkspaceSubscriptionAccess, streamWorkspaceRecording, updateWorkspaceTicket,
+} from './userWorkspace.controller.js';
 
 const authRouter = Router();
 const authTrafficLimit = rateLimit({
@@ -68,6 +71,11 @@ authRouter.get('/users/deleted', requireSuperAdmin, listDeletedUsers);
 authRouter.get('/users/:userId', requireDashboardPermission('users'), readDirectoryAccount);
 authRouter.get('/users/:userId/learning', requireDashboardPermission('users'), readDirectoryLearning);
 authRouter.get('/users/:userId/billing', requireDashboardPermission('users.billing'), readDirectoryBilling);
+authRouter.get('/users/:userId/workspace', requireDashboardPermission('users'), readWorkspaceOverview);
+authRouter.get('/users/:userId/workspace/subscription-access', requireDashboardPermission('users.billing'), readWorkspaceSubscriptionAccess);
+authRouter.get('/users/:userId/workspace/evaluations/:recordId/recording', requireDashboardPermission('users.learning-content'), streamWorkspaceRecording);
+authRouter.patch('/users/:userId/workspace/tickets/:recordId', requireDashboardPermission('users.support'), updateWorkspaceTicket);
+authRouter.get('/users/:userId/workspace/:collection/:recordId?', requireDashboardPermission('users'), readWorkspaceCollection);
 authRouter.get('/users/:userId/moderation', requireSuperAdmin, readUserModeration);
 authRouter.patch('/users/:userId/moderation', requireSuperAdmin, changeUserModeration);
 authRouter.post('/logout', logoutUser);

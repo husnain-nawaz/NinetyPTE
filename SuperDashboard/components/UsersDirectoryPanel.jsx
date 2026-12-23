@@ -61,7 +61,7 @@ function examTrack(learning) {
   return 'No practice yet';
 }
 
-export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBilling }) {
+export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBilling, canSeeLearningContent, canSeeSupport }) {
   const { key } = useLocation();
   const [searchParams] = useSearchParams();
   const accountId = searchParams.get('account');
@@ -181,7 +181,8 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBi
   }
 
   if (accountId !== null) return <UserAccountProfile key={accountId} accountId={accountId}
-    searchParams={searchParams} canSeeBilling={canSeeBilling} canManageRoles={canManageRoles} onDirectoryChanged={refreshDirectory} />;
+    searchParams={searchParams} canSeeBilling={canSeeBilling} canSeeLearningContent={canSeeLearningContent} canSeeSupport={canSeeSupport}
+    canManageRoles={canManageRoles} onDirectoryChanged={refreshDirectory} />;
 
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c]'

@@ -302,8 +302,10 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
     if (isVoiceRoute) {
       const ownerId = Number(found.meta?.ownerUserId || voiceOwner);
       const isOwner = Number.isSafeInteger(ownerId) && ownerId > 0 && Number(req.user?.id) === ownerId;
-      const shared = !isOwner && ownerId > 0 && await isCommunityRecordingShared(`/api/media/voice/${assetKey}`, ownerId);
-      if (!isOwner && !shared) return sendError(res, notFoundMessage, 404);
+      const workspaceAccess = res.locals.workspaceRecordingOwner;
+      if (workspaceAccess && workspaceAccess !== ownerId) return sendError(res, notFoundMessage, 404);
+      const shared = !workspaceAccess && !isOwner && ownerId > 0 && await isCommunityRecordingShared(`/api/media/voice/${assetKey}`, ownerId);
+      if (!workspaceAccess && !isOwner && !shared) return sendError(res, notFoundMessage, 404);
     }
 
     const registeredMime = found.meta?.mimeType || '';

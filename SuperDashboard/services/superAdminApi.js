@@ -103,6 +103,12 @@ export function fetchDirectoryAccount(userId, signal, section = '') {
   return apiRequest(section ? `${path}/${section}` : path, { signal });
 }
 
+export function updateUserWorkspaceTicket(userId, ticketId, change) {
+  return apiRequest(`/api/auth/users/${encodeURIComponent(userId)}/workspace/tickets/${encodeURIComponent(ticketId)}`, {
+    method: 'PATCH', body: JSON.stringify(change),
+  });
+}
+
 export function saveUserModeration(userId, command) {
   return apiRequest(`/api/auth/users/${encodeURIComponent(userId)}/moderation`, {
     method: 'PATCH',

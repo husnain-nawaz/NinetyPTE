@@ -35,6 +35,7 @@ export function planModerationChange(account, { action, restrictions }, now) {
     if (!account.flaggedAt) fail('Flag this account before deleting it.');
     return { deletedAt: now, sessionVersion: (account.sessionVersion || 0) + 1 };
   }
+  if (action === 'revoke_sessions') return { sessionVersion: (account.sessionVersion || 0) + 1 };
   if (action === 'set_restrictions') {
     const changes = {};
     for (const [portal, { restricted, until }] of Object.entries(restrictions)) {

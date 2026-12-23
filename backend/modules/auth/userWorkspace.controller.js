@@ -1,0 +1,56 @@
+import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
+import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { streamVoiceStorageFile } from '../media/media.controller.js';
+import { findDirectoryAccount, parseDirectoryAccountId } from './auth.model.js';
+import { getAccountPlan } from './userDirectoryData.js';
+import {
+  canReadWorkspaceCollection, changeWorkspaceTicket, getWorkspaceOverview, getWorkspaceRecordingKey, listWorkspaceRecords,
+  readWorkspaceRecord, workspaceCollection,
+} from './userWorkspace.model.js';
+
+const withAccount = (read) => asyncHandler(async (req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const id = parseDirectoryAccountId(req.params.userId);
+  if (!id) return sendError(res, 'Invalid user ID.');
+  const account = await findDirectoryAccount(id, req.user.role === 'superadmin');
+  if (!account) return sendError(res, 'User account not found.', 404);
+  return read(account, req, res, next);
+});
+
+export const readWorkspaceOverview = withAccount(async (account, { user }, res) =>
+  sendSuccess(res, await getWorkspaceOverview(account, user)));
+
+export const readWorkspaceSubscriptionAccess = withAccount(async (account, _req, res) =>
+  sendSuccess(res, await getAccountPlan(account.id)));
+
+export const readWorkspaceCollection = withAccount(async (account, req, res) => {
+  const collection = workspaceCollection(req.params.collection);
+  if (!collection) return sendError(res, 'History section not found.', 404);
+  if (!canReadWorkspaceCollection(req.user, collection)) return sendError(res, 'You do not have access to this history.', 403);
+  if (!req.params.recordId) return sendSuccess(res, await listWorkspaceRecords(collection, account, req.query));
+  const id = parseDirectoryAccountId(req.params.recordId);
+  if (!id) return sendError(res, 'Invalid record ID.');
+  const record = await readWorkspaceRecord(collection, account, id, hasDashboardPermission(req.user, 'users.learning-content'));
+  return record ? sendSuccess(res, record) : sendError(res, 'Record not found for this account.', 404);
+});
+
+export const updateWorkspaceTicket = withAccount(async (account, req, res) => {
+  if (account.moderation?.deletedAt) return sendError(res, 'Reinstate the account before changing its tickets.', 409);
+  const ticketId = parseDirectoryAccountId(req.params.recordId);
+  if (!ticketId) return sendError(res, 'Invalid ticket ID.');
+  const result = await changeWorkspaceTicket(account.id, ticketId, req.user.id, req.body || {});
+  if (result === 'missing') return sendError(res, 'Ticket not found for this account.', 404);
+  if (result === 'conflict') return sendError(res, 'The ticket status changed. Reload the ticket and try again.', 409);
+  if (result === 'invalid') return sendError(res, 'Choose a different ticket status.');
+  return sendSuccess(res, { id: ticketId, status: req.body.status }, 'Ticket status updated.');
+});
+
+export const streamWorkspaceRecording = withAccount(async (account, req, res, next) => {
+  const id = parseDirectoryAccountId(req.params.recordId);
+  if (!id) return sendError(res, 'Invalid evaluation ID.');
+  const key = await getWorkspaceRecordingKey(account.id, id);
+  if (!key) return sendError(res, 'Recording not found for this account.', 404);
+  req.params.assetKey = key;
+  res.locals.workspaceRecordingOwner = account.id;
+  return streamVoiceStorageFile(req, res, next);
+});

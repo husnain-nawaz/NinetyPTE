@@ -128,9 +128,13 @@ export async function getAccountLearning(id) {
   }));
 }
 
+export async function getAccountPlan(id) {
+  return (await planSummaries([id], new Date())).get(id);
+}
+
 export async function getAccountBilling(id) {
-  const [plans, payments, vouchers] = await Promise.all([
-    planSummaries([id], new Date()),
+  const [plan, payments, vouchers] = await Promise.all([
+    getAccountPlan(id),
     query('billing', `SELECT id, plan_code AS planCode, provider, amount, currency, status, UNIX_TIMESTAMP(created_at) AS createdEpoch,
       trashed_at AS archivedAt FROM payment_transactions WHERE user_id = ?
       ORDER BY created_at DESC, id DESC LIMIT 10`, [id]),
@@ -139,5 +143,5 @@ export async function getAccountBilling(id) {
       ORDER BY created_at DESC, id DESC LIMIT 10`, [id]),
   ]);
   const withCreatedAt = ({ createdEpoch, ...record }) => ({ ...record, createdAt: dateFromEpoch(createdEpoch) });
-  return { plan: plans.get(id), payments: payments.map(withCreatedAt), vouchers: vouchers.map(withCreatedAt) };
+  return { plan, payments: payments.map(withCreatedAt), vouchers: vouchers.map(withCreatedAt) };
 }
