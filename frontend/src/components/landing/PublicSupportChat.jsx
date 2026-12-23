@@ -1,14 +1,55 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { MessagesSquare, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { LoaderCircle, MessagesSquare } from 'lucide-react';
 import { getTawkChatUrl, SITE_SUPPORT_ENDPOINT } from '../../../../backend/shared/siteSupport.js';
 import { fetchWithServiceRetry } from '../../utils/fetchWithServiceRetry';
 
+const buttonClass = 'grid size-12 place-items-center rounded-full bg-theme-primary text-theme-on-primary shadow-lg transition hover:bg-theme-primary-hover hover:text-theme-on-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary';
+const widgetPosition = { position: 'bl', xOffset: 24, yOffset: 24 };
+let widgetLoad;
+
+function loadTawkWidget(chatUrl) {
+  const src = chatUrl.replace('https://tawk.to/chat/', 'https://embed.tawk.to/');
+  if (widgetLoad?.src === src) return widgetLoad.ready;
+  if (widgetLoad) return Promise.reject(new Error('This page already loaded a different chat widget.'));
+
+  const script = document.createElement('script');
+  script.src = src;
+  script.async = true;
+  script.crossOrigin = 'anonymous';
+
+  const ready = new Promise((resolve, reject) => {
+    const fail = () => {
+      window.clearTimeout(timeout);
+      script.remove();
+      widgetLoad = undefined;
+      reject(new Error('Live chat did not load.'));
+    };
+    const timeout = window.setTimeout(fail, 10000);
+    const onReady = () => {
+      const widget = window.Tawk_API;
+      if (typeof widget?.start !== 'function' || typeof widget.maximize !== 'function') return;
+      window.clearTimeout(timeout);
+      script.removeEventListener('error', fail);
+      resolve(widget);
+    };
+    window.Tawk_LoadStart = new Date();
+    window.Tawk_API = {
+      autoStart: false,
+      customStyle: { visibility: { desktop: widgetPosition, mobile: widgetPosition } },
+      onBeforeLoad: onReady,
+      onLoad: onReady,
+    };
+    script.addEventListener('error', fail, { once: true });
+    document.head.append(script);
+  });
+  widgetLoad = { src, ready };
+  return ready;
+}
+
 export default function PublicSupportChat() {
   const [chatUrl, setChatUrl] = useState('');
-  const [started, setStarted] = useState(false);
-  const launcher = useRef(null);
-  const dialog = useRef(null);
-  const id = useId();
+  const [status, setStatus] = useState('idle');
+  const opening = status === 'loading' || status === 'open';
 
   useEffect(() => {
     const controller = new AbortController();
@@ -23,28 +64,47 @@ export default function PublicSupportChat() {
     return () => controller.abort();
   }, []);
 
-  if (!chatUrl) return null;
+  useEffect(() => {
+    if (!opening || !chatUrl) return;
+    let active = true;
+    let showTimeout;
+    const showFallback = () => { if (active) setStatus('fallback'); };
+    const onMaximized = () => {
+      window.clearTimeout(showTimeout);
+      if (active) setStatus('open');
+    };
+    const ready = loadTawkWidget(chatUrl);
+    ready.then((widget) => {
+      if (!active) return;
+      widget.onChatMaximized = onMaximized;
+      showTimeout = window.setTimeout(showFallback, 8000);
+      widget.start({ showWidget: true });
+      widget.maximize();
+      if (widget.isChatMaximized?.()) onMaximized();
+    }).catch(showFallback);
+    return () => {
+      active = false;
+      window.clearTimeout(showTimeout);
+      ready.then((widget) => {
+        if (widget.onChatMaximized === onMaximized) widget.onChatMaximized = undefined;
+        widget.hideWidget?.();
+        widget.shutdown?.();
+      }, () => {});
+    };
+  }, [chatUrl, opening]);
+
+  if (!chatUrl || status === 'open') return null;
+
+  if (status === 'fallback') return (
+    <a href={chatUrl} target="_blank" rel="noopener noreferrer" aria-label="Open live chat in a new tab" title="Open live chat in a new tab" className={buttonClass}>
+      <MessagesSquare aria-hidden="true" className="size-6" />
+    </a>
+  );
 
   return (
-    <>
-      <button ref={launcher} type="button" aria-label="Open live chat" aria-haspopup="dialog" aria-controls={id} title="Live chat"
-        className="grid size-12 cursor-pointer place-items-center rounded-full bg-theme-primary text-theme-on-primary shadow-lg transition hover:bg-theme-primary-hover hover:text-theme-on-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
-        onClick={() => { setStarted(true); dialog.current.showModal(); }}>
-        <MessagesSquare aria-hidden="true" className="size-6" />
-      </button>
-      <dialog ref={dialog} id={id} aria-label="NinetyPTE live chat" onClose={() => launcher.current?.focus()}
-        className="fixed inset-auto right-3 bottom-3 m-0 h-[min(36rem,calc(100dvh-1.5rem))] w-[min(25rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl open:flex open:flex-col backdrop:bg-black/20 sm:right-6 sm:bottom-6 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 dark:border-zinc-700">
-          <h2 className="text-sm font-bold">NinetyPTE Support</h2>
-          <form method="dialog">
-            <button type="submit" aria-label="Close live chat" title="Close live chat" autoFocus
-              className="grid size-11 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800">
-              <X aria-hidden="true" className="size-5" />
-            </button>
-          </form>
-        </div>
-        {started && <iframe title="NinetyPTE support conversation" src={chatUrl} referrerPolicy="origin" className="min-h-0 w-full flex-1 border-0" />}
-      </dialog>
-    </>
+    <button type="button" aria-label={opening ? 'Loading live chat' : 'Open live chat'} aria-busy={opening} disabled={opening}
+      title="Live chat" className={`${buttonClass} enabled:cursor-pointer`} onClick={() => setStatus('loading')}>
+      {opening ? <LoaderCircle aria-hidden="true" className="size-6 motion-safe:animate-spin" /> : <MessagesSquare aria-hidden="true" className="size-6" />}
+    </button>
   );
 }
