@@ -23,13 +23,14 @@ export default function CommerceRecordsPanel({ definition, Editor }) {
         if (!controller.signal.aborted) setData(next);
       })
       .catch((failure) => {
-        if (!controller.signal.aborted) setError(failure.message);
+        if (controller.signal.aborted) return;
+        setError(failure.status && failure.status < 500 ? failure.message : 'Could not load ' + title.toLowerCase() + '.');
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [page, pageSize, read, refresh]);
+  }, [page, pageSize, read, refresh, title]);
 
   const openEditor = (record = null) => {
     setNotice('');

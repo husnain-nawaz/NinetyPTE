@@ -1,0 +1,128 @@
+:where(body:has([data-event-admin])) {
+  --admin-picker-surface: var(--theme-light-surface, #fff);
+  --admin-picker-border: #e2e8f0;
+  --admin-picker-text: #0f172a;
+  --admin-picker-muted: #64748b;
+  --admin-picker-hover: #f1f5f9;
+  --admin-picker-selection: var(--theme-accent-soft, #ecfeff);
+  --admin-picker-selected-text: #155e75;
+  --admin-picker-ring: #0e7490;
+  --admin-picker-shadow: 0 12px 28px rgb(15 23 42 / 14%), 0 2px 5px rgb(15 23 42 / 7%);
+}
+
+html.dark :where(body:has([data-event-admin])) {
+  --admin-picker-surface: var(--theme-dark-surface, #18181b);
+  --admin-picker-border: var(--theme-dark-border, #3f3f46);
+  --admin-picker-text: var(--theme-dark-text, #f4f4f5);
+  --admin-picker-muted: #a1a1aa;
+  --admin-picker-hover: var(--theme-dark-elevated, #27272a);
+  --admin-picker-selection: color-mix(in srgb, var(--theme-dark-accent, #38bdf8) 15%, var(--admin-picker-surface));
+  --admin-picker-selected-text: var(--theme-dark-text, #cffafe);
+  --admin-picker-ring: var(--theme-dark-accent, #38bdf8);
+  --admin-picker-shadow: 0 12px 28px rgb(0 0 0 / 38%), 0 2px 5px rgb(0 0 0 / 24%);
+}
+
+:where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"]):not(:disabled) {
+  cursor: pointer;
+}
+
+:where(body:has([data-event-admin])) select:focus-visible {
+  outline: 2px solid var(--admin-picker-ring);
+  outline-offset: 2px;
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  :where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"]),
+  :where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"])::picker(select) {
+    appearance: base-select;
+  }
+
+  :where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"]):open {
+    border-color: var(--admin-picker-ring);
+  }
+
+  :where(body:has([data-event-admin])) select::picker-icon {
+    content: "";
+    inline-size: 0.45rem;
+    block-size: 0.45rem;
+    color: var(--admin-picker-muted);
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    border-inline-end: 1.5px solid currentColor;
+    border-block-end: 1.5px solid currentColor;
+    rotate: 45deg;
+    translate: 0 -0.1rem;
+  }
+
+  :where(body:has([data-event-admin])) select:open::picker-icon {
+    rotate: 225deg;
+    translate: 0 0.1rem;
+  }
+
+  :where(body:has([data-event-admin])) .admin-track-select:open + svg {
+    rotate: 180deg;
+  }
+
+  :where(body:has([data-event-admin])) .admin-track-select::picker-icon {
+    display: none;
+  }
+
+  :where(body:has([data-event-admin])) select::picker(select) {
+    min-inline-size: min(calc(100vi - 1.5rem), max(10rem, anchor-size(width, 10rem)));
+    max-inline-size: min(30rem, calc(100vi - 1.5rem));
+    max-block-size: min(19rem, 55dvh);
+    margin-block: 0.375rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border: 1px solid var(--admin-picker-border);
+    border-radius: 0.875rem;
+    padding: 0.3125rem;
+    background: var(--admin-picker-surface);
+    color: var(--admin-picker-text);
+    box-shadow: var(--admin-picker-shadow);
+  }
+
+  :where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"]) option:not([hidden]) {
+    align-items: center;
+    gap: 0.625rem;
+    min-block-size: 2.25rem;
+    padding: 0.4375rem 0.625rem;
+    border-radius: 0.5625rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+    line-height: 1.4;
+  }
+
+  :where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"]) option:not(:disabled):is(:hover, :focus-visible) {
+    background: var(--admin-picker-hover);
+  }
+
+  :where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"]) option:checked {
+    background: var(--admin-picker-selection);
+    color: var(--admin-picker-selected-text);
+    font-weight: 600;
+  }
+
+  :where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"]) option:focus-visible {
+    outline: 1px solid var(--admin-picker-ring);
+    outline-offset: -1px;
+  }
+
+  :where(body:has([data-event-admin])) select option::checkmark {
+    order: 1;
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    color: var(--admin-picker-ring);
+  }
+}

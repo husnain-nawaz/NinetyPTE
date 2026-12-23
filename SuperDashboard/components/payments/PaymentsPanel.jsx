@@ -134,7 +134,7 @@ export default function PaymentsPanel({ darkMode }) {
             {sourceOptions.map((provider) => <option key={provider} value={provider}>{formatProvider(provider)}</option>)}
           </select>
         </label>
-        <label className={fieldLabel + ' min-w-[6rem] flex-1 basis-20'}>
+        <label className={fieldLabel + ' min-w-32 flex-1 basis-28'}>
           <span>Currency</span>
           <select value={filters.currency} onChange={(event) => applyFilters({ currency: event.target.value })} className={paymentInput}>
             <option value="">All currencies</option>
