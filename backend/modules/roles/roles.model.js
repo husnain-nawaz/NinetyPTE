@@ -143,7 +143,8 @@ export async function updateUserDashboardRoles(userId, { addRoleIds, removeRoleI
     const removedRoleIds = removeRoleIds.filter((id) => assigned.has(id));
     if (removedRoleIds.length) await assignments.delete({ user_id: userId, role_id: In(removedRoleIds) });
     if (addedRoleIds.length) await assignments.insert(addedRoleIds.map((roleId) => ({ user_id: userId, role_id: roleId })));
-    return { addedRoleIds, removedRoleIds };
+    const isStaff = await assignments.existsBy({ user_id: userId });
+    return { addedRoleIds, removedRoleIds, isStaff };
   });
 }
 

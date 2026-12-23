@@ -1,4 +1,4 @@
-import { getPortalHomePath } from '../../shared/dashboardPermissions.js';
+import { getPortalHomePath, hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
@@ -13,13 +13,16 @@ import {
   findSuperAdminProfilePhoto,
   findUserByEmailWithSecret,
   findUserById,
+  findDirectoryAccount,
   listAdminUsers,
   markUserLastLogin,
+  parseDirectoryAccountId,
   sanitizePublicUser,
   updateSuperAdminPassword,
   updateSuperAdminProfile,
   upsertGoogleUser,
 } from './auth.model.js';
+import { getAccountBilling, getAccountLearning } from './userDirectoryData.js';
 import {
   AUTH_COOKIE_NAME,
   buildAuthCookieOptions,
@@ -325,21 +328,25 @@ export const changeSuperAdminPassword = asyncHandler(async (req, res) => {
   return sendSuccess(res, { user, token }, 'Password updated. Other sessions were signed out.');
 });
 
-/**
- * GET /api/auth/users — lists logged-in/registered accounts with search, filters, and pagination for Super Admin.
- */
+const directorySegments = new Set(['no-practice', 'plan-expiring', 'payment-pending']);
 const listUsers = (deleted) => asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  const includeBilling = hasDashboardPermission(req.user, 'users.billing');
+  const segment = req.query.segment || '';
+  if (segment && !directorySegments.has(segment)) return sendError(res, 'Unknown support filter.');
+  if (segment && segment !== 'no-practice' && !includeBilling) return sendError(res, 'User billing access is required.', 403);
   const data = await listAdminUsers({
     search: typeof req.query.search === 'string' ? req.query.search : '',
     role: typeof req.query.role === 'string' ? req.query.role : 'all',
     provider: typeof req.query.provider === 'string' ? req.query.provider : 'all',
-    activity: deleted ? 'all' : typeof req.query.activity === 'string' ? req.query.activity : 'logged_in',
+    activity: deleted ? 'all' : typeof req.query.activity === 'string' ? req.query.activity : 'all',
     sort: typeof req.query.sort === 'string' ? req.query.sort : 'recent_login',
     page: req.query.page,
     pageSize: req.query.pageSize,
     status: typeof req.query.status === 'string' ? req.query.status : 'all',
     includeModeration: req.user.role === 'superadmin',
+    includeBilling,
+    segment,
     deleted,
   });
   return sendSuccess(res, data, 'Loaded users directory');
@@ -347,6 +354,19 @@ const listUsers = (deleted) => asyncHandler(async (req, res) => {
 
 export const listRegisteredUsers = listUsers(false);
 export const listDeletedUsers = listUsers(true);
+
+const readAccount = (readDetails) => asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = parseDirectoryAccountId(req.params.userId);
+  if (!id) return sendError(res, 'Invalid user ID.');
+  const account = await findDirectoryAccount(id, req.user.role === 'superadmin');
+  if (!account) return sendError(res, 'User account not found.', 404);
+  return sendSuccess(res, readDetails ? await readDetails(id) : account);
+});
+
+export const readDirectoryAccount = readAccount();
+export const readDirectoryLearning = readAccount(getAccountLearning);
+export const readDirectoryBilling = readAccount(getAccountBilling);
 
 /**
  * GET /api/auth/session — non-erroring session probe so guests never receive a 401

@@ -4,6 +4,7 @@ import { APEX_PANEL_PATH } from './apexPanel.js';
 export const DASHBOARD_PERMISSIONS = [
   { id: 'overview', label: 'Overview', description: 'See dashboard summaries and shortcuts.', view: 'overview' },
   { id: 'users', label: 'Users', description: 'View and search registered accounts.', view: 'users' },
+  { id: 'users.billing', label: 'User billing history', description: 'View user plans, payments, and vouchers. Requires Users access.' },
   { id: 'pages', label: 'Pages', description: 'Create landing pages, change their settings, and edit public website pages in Puck.', view: 'pages' },
   { id: 'blog', label: 'Blog', description: 'Create, edit, schedule, publish, and remove blog posts.', view: 'blog' },
   { id: 'ai-scoring', label: 'AI Scoring', description: 'Change AI scoring settings and run scoring tests.', view: 'ai-scoring' },
@@ -20,7 +21,7 @@ export const DASHBOARD_PERMISSIONS = [
 ];
 
 const permissionIds = new Set(DASHBOARD_PERMISSIONS.map(({ id }) => id));
-const prerequisites = { 'file-manager.delete': 'file-manager', 'questions.delete': 'questions', 'power-seo.edit': 'power-seo' };
+const prerequisites = { 'users.billing': 'users', 'file-manager.delete': 'file-manager', 'questions.delete': 'questions', 'power-seo.edit': 'power-seo' };
 
 export function isDashboardPermission(permission) {
   return permissionIds.has(permission);

@@ -98,6 +98,11 @@ export function fetchUserModeration(userId, { beforeId, signal } = {}) {
   return apiRequest(`/api/auth/users/${encodeURIComponent(userId)}/moderation${page}`, { signal });
 }
 
+export function fetchDirectoryAccount(userId, signal, section = '') {
+  const path = `/api/auth/users/${encodeURIComponent(userId)}`;
+  return apiRequest(section ? `${path}/${section}` : path, { signal });
+}
+
 export function saveUserModeration(userId, command) {
   return apiRequest(`/api/auth/users/${encodeURIComponent(userId)}/moderation`, {
     method: 'PATCH',

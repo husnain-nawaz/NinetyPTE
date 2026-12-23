@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { fetchUserDashboardRoles, updateUserDashboardRoles } from '../services/superAdminApi';
+import AccountConfirmationDialog from './AccountConfirmationDialog';
 import RoleRemovalDialog from './RoleRemovalDialog';
 
 export default function UserRolesDialog({ user, onClose, onSaved }) {
@@ -11,6 +12,7 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [removal, setRemoval] = useState(null);
+  const [addition, setAddition] = useState(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -57,22 +59,22 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
 
   function submitChanges(event) {
     event.preventDefault();
-    if (!canSave || removal) return;
+    if (!canSave || removal || addition) return;
     const changes = { addRoleIds, removeRoleIds: rolesToRemove.map(({ id }) => id) };
     if (rolesToRemove.length) {
       setRemoval({ changes, roleNames: rolesToRemove.map(({ name }) => name) });
       return;
     }
-    saveRoles(changes);
+    setAddition({ changes, roleNames: roles.filter(({ id }) => addRoleIds.includes(id)).map(({ name }) => name) });
   }
 
   async function saveRoles(changes) {
     setSaving(true);
     setError(null);
     try {
-      await updateUserDashboardRoles(user.id, changes);
+      const assignment = await updateUserDashboardRoles(user.id, changes);
       dialogRef.current?.close();
-      onSaved();
+      onSaved(assignment);
     } catch (err) {
       setError({ message: err.message, reload: err.status === 409 });
       setSaving(false);
@@ -133,6 +135,22 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
             saveRoles(removal.changes);
           }}
         />
+      )}
+      {addition && (
+        <AccountConfirmationDialog
+          title="Assign dashboard roles?"
+          description={<>Confirm access for <strong className="font-semibold">{user.email}</strong>.</>}
+          confirmLabel="Assign roles"
+          onCancel={() => setAddition(null)}
+          onConfirm={() => {
+            setAddition(null);
+            saveRoles(addition.changes);
+          }}
+        >
+          <ul aria-label="Roles to assign" className="list-disc space-y-1 rounded-lg bg-slate-50 py-2 pr-3 pl-8 text-sm [overflow-wrap:anywhere] dark:bg-zinc-800">
+            {addition.roleNames.map((name) => <li key={name}>{name}</li>)}
+          </ul>
+        </AccountConfirmationDialog>
       )}
     </dialog>
   );

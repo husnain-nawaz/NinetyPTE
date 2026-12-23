@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   ChevronRight,
@@ -9,28 +9,27 @@ import {
   ShieldCheck,
   UserCheck,
   Users,
-  X,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/superAdminApi';
-import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { ChartSkeleton, LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { TablePagination, TableViewport } from './PaginatedTable';
 import UserRolesDialog from './UserRolesDialog';
-import UserModerationPanel from './UserModerationPanel';
+import { formatDateTime, ModerationBadges, PlanBadge, UserAvatar, UserRoleBadge } from './UserIdentity';
+import UserAccountProfile from './UserAccountProfile';
 
 const UserActivityChart = lazy(() => import('../plugins/chart-js/UserActivityChart'));
 const DIRECTORY_VIEW_STATE = 'ninetypteUsersDirectory';
-const USER_ROW_PLACEHOLDERS = ['h-8 w-4/5', 'h-5 w-20 rounded-full', 'h-4 w-4/5', 'h-4 w-4/5', 'ml-auto size-5'];
 
 const DEFAULT_FILTERS = {
   search: '',
-  activity: 'logged_in',
+  activity: 'all',
   role: 'all',
   provider: 'all',
   sort: 'recent_login',
   pageSize: 10,
   scope: 'active',
   status: 'all',
+  segment: '',
 };
 
 const ACCOUNT_LISTS = [
@@ -38,165 +37,6 @@ const ACCOUNT_LISTS = [
   ['flagged', 'Flagged users'],
   ['deleted', 'Deleted users'],
 ];
-
-const PROVIDER_LABELS = new Map([
-  ['local', 'Email'],
-  ['google', 'Google'],
-  ['both', 'Email + Google'],
-]);
-
-function formatDateTime(value) {
-  if (!value) return 'Never';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Never';
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function getInitials(name = '', email = '') {
-  const clean = String(name || '').trim();
-  if (clean) {
-    const parts = clean.split(/\s+/).slice(0, 2);
-    return parts.map((p) => p[0]?.toUpperCase() || '').join('') || 'U';
-  }
-  return String(email || 'U')[0]?.toUpperCase() || 'U';
-}
-
-function UserAvatar({ account, className }) {
-  return account.avatarUrl ? (
-    <img src={account.avatarUrl} alt="" className={`${className} shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-zinc-700`} />
-  ) : (
-    <span aria-hidden="true" className={`${className} grid shrink-0 place-items-center rounded-full bg-cyan-500/15 font-bold text-cyan-700 dark:text-cyan-300`}>
-      {getInitials(account.name, account.email)}
-    </span>
-  );
-}
-
-function UserRoleBadge({ role, isStaff }) {
-  const isAdmin = role === 'superadmin';
-  return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-      isAdmin
-        ? 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-200'
-        : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-    }`}>
-      {isAdmin && <ShieldCheck aria-hidden="true" className="size-3" />}
-      {isAdmin ? 'Administrator' : isStaff ? 'Staff' : 'Student'}
-    </span>
-  );
-}
-
-function ModerationBadges({ state }) {
-  if (!state) return null;
-  const restricted = isPortalRestricted(state, 'student') || isPortalRestricted(state, 'dashboard');
-  if (!state.deletedAt && !state.flaggedAt && !restricted) return null;
-
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold">
-      {state.deletedAt ? <span className="text-rose-700 dark:text-rose-300">Deleted</span> : (
-        <>
-          {state.flaggedAt && <span className="text-amber-700 dark:text-amber-300">Flagged</span>}
-          {restricted && <span className="text-rose-700 dark:text-rose-300">Restricted</span>}
-        </>
-      )}
-    </div>
-  );
-}
-
-function UserDetailsDialog({ account, onClose, onManageRoles, onModerationUpdated, notice }) {
-  const dialogRef = useRef(null);
-  const headingId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-
-  function closeDialog() {
-    dialogRef.current.close();
-    onClose();
-  }
-
-  const details = [
-    { label: 'Phone', value: account.phone ? `${account.phoneCode || ''} ${account.phone}`.trim() : 'Not provided' },
-    { label: 'Sign-in method', value: PROVIDER_LABELS.get(account.authProvider) || PROVIDER_LABELS.get('local') },
-    { label: 'Last login', value: formatDateTime(account.lastLoginAt) },
-    { label: 'Joined', value: formatDateTime(account.createdAt) },
-  ];
-
-  return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={headingId}
-      onCancel={(event) => {
-        if (event.target !== event.currentTarget) return;
-        event.preventDefault();
-        closeDialog();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) closeDialog();
-      }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-    >
-      <div className="flex max-h-[calc(100dvh-2rem-2px)] flex-col">
-        <header className="shrink-0 border-b border-slate-200 bg-slate-50 p-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex items-start gap-3 sm:gap-4">
-            <UserAvatar account={account} className="size-12 text-base sm:size-14" />
-            <div className="min-w-0 flex-1 self-center">
-              <h2 id={headingId} className="text-lg leading-tight font-bold [overflow-wrap:anywhere]">{account.name || 'Student'}</h2>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="text-xs text-slate-500 dark:text-zinc-400">User #{account.id}</span>
-                <UserRoleBadge role={account.role} isStaff={account.isStaff} />
-              </div>
-              <ModerationBadges state={account.moderation} />
-            </div>
-            <button type="button" onClick={closeDialog} aria-label="Close user details" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">
-              <X aria-hidden="true" className="size-5" />
-            </button>
-          </div>
-          {onManageRoles && (
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <button type="button" aria-haspopup="dialog" onClick={onManageRoles} className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600">
-                <ShieldCheck aria-hidden="true" className="size-4" />
-                Manage roles
-              </button>
-              {notice && <p role="status" className="min-w-0 text-xs text-emerald-700 [overflow-wrap:anywhere] dark:text-emerald-300">{notice}</p>}
-            </div>
-          )}
-        </header>
-
-        <div className="min-h-0 overflow-y-auto overscroll-contain">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-5 p-4 text-sm sm:p-6">
-            <div className="col-span-2 min-w-0 rounded-xl border border-slate-200 px-3.5 py-3 dark:border-zinc-700">
-              <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">Email address</dt>
-              <dd className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{account.email}</span>
-                <span className={`inline-flex items-center gap-1 text-xs font-medium ${account.emailVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-600 dark:text-zinc-400'}`}>
-                  {account.emailVerified && <CheckCircle2 aria-hidden="true" className="size-3.5" />}
-                  {account.emailVerified ? 'Verified' : 'Unverified'}
-                </span>
-              </dd>
-            </div>
-            {details.map(({ label, value }) => (
-              <div key={label} className="min-w-0">
-                <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">{label}</dt>
-                <dd className="mt-1 font-medium tabular-nums [overflow-wrap:anywhere]">{value}</dd>
-              </div>
-            ))}
-          </dl>
-
-          {onModerationUpdated && <UserModerationPanel account={account} onUpdated={onModerationUpdated} />}
-        </div>
-      </div>
-    </dialog>
-  );
-}
 
 function UserActivitySkeleton({ cardClass }) {
   return (
@@ -213,27 +53,34 @@ function UserActivitySkeleton({ cardClass }) {
   );
 }
 
-/**
- * Super Admin logged-in & registered users table with search, role/provider/activity filters, sorting, and pagination.
- */
-export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
+function examTrack(learning) {
+  if (!learning) return 'Unavailable';
+  if (learning.tracks.length > 1) return 'Both';
+  if (learning.tracks.includes('core')) return 'PTE Core';
+  if (learning.tracks.includes('academic')) return 'PTE Academic';
+  return 'No practice yet';
+}
+
+export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBilling }) {
   const { key } = useLocation();
+  const [searchParams] = useSearchParams();
+  const accountId = searchParams.get('account');
   const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, ...window.history.state?.[DIRECTORY_VIEW_STATE]?.filters }));
   const [pageNumber, setPageNumber] = useState(() => window.history.state?.[DIRECTORY_VIEW_STATE]?.pageNumber || 1);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const [selectedUser, setSelectedUser] = useState(null);
   const [roleUser, setRoleUser] = useState(null);
   const [roleNotice, setRoleNotice] = useState('');
   const requestRef = useRef(null);
-  const refreshButtonRef = useRef(null);
   const scope = canManageRoles ? filters.scope : 'active';
   const deleted = scope === 'deleted';
   const flagged = scope === 'flagged';
   const currentList = !deleted && !flagged;
   const listLabel = deleted ? 'Deleted users' : flagged ? 'Flagged users' : 'Users';
+  const segment = currentList && (canSeeBilling || filters.segment === 'no-practice') ? filters.segment : '';
+  const showPlan = canSeeBilling && !deleted;
 
   useLayoutEffect(() => {
     try {
@@ -244,6 +91,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
   }, [filters, key, pageNumber]);
 
   useEffect(() => {
+    if (accountId !== null) return;
     const controller = new AbortController();
     requestRef.current = controller;
     const timer = setTimeout(() => {
@@ -252,6 +100,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
         scope: deleted ? 'deleted' : 'active',
         activity: flagged ? 'all' : filters.activity,
         status: flagged ? 'flagged' : filters.status,
+        segment,
         search: filters.search.trim(),
         page: pageNumber,
         signal: controller.signal,
@@ -276,7 +125,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [deleted, filters, flagged, pageNumber, refreshVersion]);
+  }, [accountId, deleted, filters, flagged, pageNumber, refreshVersion, segment]);
 
   const requestPage = (nextPage) => {
     requestRef.current?.abort();
@@ -315,6 +164,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       (currentList && filters.activity !== DEFAULT_FILTERS.activity) ||
       filters.role !== 'all' ||
       filters.provider !== 'all' ||
+      segment ||
       (currentList && filters.status !== 'all') ||
       filters.sort !== DEFAULT_FILTERS.sort
   );
@@ -324,14 +174,14 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
     setRoleUser(account);
   }
 
-  function applyModeration(userId, moderation) {
-    setSelectedUser((account) => account?.id === userId ? { ...account, moderation } : account);
-    setData((previous) => previous && ({
-      ...previous,
-      items: previous.items.map((account) => account.id === userId ? { ...account, moderation } : account),
-    }));
+  function refreshDirectory() {
+    setLoading(true);
+    setError('');
     setRefreshVersion((version) => version + 1);
   }
+
+  if (accountId !== null) return <UserAccountProfile key={accountId} accountId={accountId}
+    searchParams={searchParams} canSeeBilling={canSeeBilling} canManageRoles={canManageRoles} onDirectoryChanged={refreshDirectory} />;
 
   const cardClass = darkMode
     ? 'rounded-2xl border border-zinc-800 bg-[#14171c]'
@@ -355,12 +205,11 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
             Users
           </h1>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            Track every signed-in student and admin account with live search, filters, sorting, and pagination.
+            Find student and staff accounts and review their learning activity and account details.
           </p>
         </div>
 
         <button
-          ref={refreshButtonRef}
           type="button"
           onClick={() => requestPage(currentPage)}
           disabled={loading}
@@ -378,9 +227,9 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
       {/* Live Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Total Accounts', value: summary.totalUsers, Icon: Users, accent: 'text-cyan-500 bg-cyan-500/10' },
-          { label: 'Logged-In Users', value: summary.loggedInUsers, Icon: UserCheck, accent: 'text-emerald-500 bg-emerald-500/10' },
-          { label: 'Active Last 24h', value: summary.activeLast24h, Icon: Clock, accent: 'text-amber-500 bg-amber-500/10' },
+          { label: 'Current Accounts', value: summary.totalUsers, Icon: Users, accent: 'text-cyan-500 bg-cyan-500/10' },
+          { label: 'Ever Signed In', value: summary.loggedInUsers, Icon: UserCheck, accent: 'text-emerald-500 bg-emerald-500/10' },
+          { label: 'Signed In Last 24h', value: summary.activeLast24h, Icon: Clock, accent: 'text-amber-500 bg-amber-500/10' },
           { label: 'Students', value: summary.students, Icon: ShieldCheck, accent: 'text-violet-500 bg-violet-500/10' },
         ].map(({ label, value, Icon, accent }) => (
           <div key={label} className={`${cardClass} p-4 flex items-center justify-between gap-3 shadow-xs`}>
@@ -418,19 +267,19 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
             {ACCOUNT_LISTS.map(([list, label]) => (
               <button
                 key={list} type="button" aria-pressed={list === scope}
-                onClick={() => { if (list !== scope) changeFilters({ scope: list, status: 'all' }); }}
+                onClick={() => { if (list !== scope) changeFilters({ scope: list, status: 'all', segment: '' }); }}
                 className="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold aria-pressed:border-cyan-500 aria-pressed:bg-cyan-500/10 aria-pressed:text-cyan-800 dark:border-zinc-700 dark:aria-pressed:text-cyan-300"
               >{label}</button>
             ))}
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="relative block min-w-[220px] flex-1">
+          <label className="relative block basis-52 flex-1">
             <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
-              aria-label="Search users by name, email, or phone"
-              placeholder="Search by name, email, or phone..."
+              aria-label="Search users by name, email, phone, or user ID"
+              placeholder="Name, email, phone, or #user ID"
               value={filters.search}
               maxLength={120}
               onChange={(event) => changeFilters({ search: event.target.value })}
@@ -452,31 +301,35 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           </button>
         </div>
 
-        <div className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 ${!currentList ? 'lg:grid-cols-3' : canManageRoles ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+        <div role="group" aria-label="Filter by role" className="flex flex-wrap gap-2">
+          {[['all', 'All roles'], ['student', 'Students'], ['staff', 'Staff'], ['superadmin', 'Administrators']].map(([role, label]) => (
+            <button key={role} type="button" aria-pressed={filters.role === role}
+              onClick={() => { if (filters.role !== role) changeFilters({ role }); }}
+              className="cursor-pointer rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold aria-pressed:border-cyan-500 aria-pressed:bg-cyan-500/10 aria-pressed:text-cyan-800 dark:border-zinc-700 dark:aria-pressed:text-cyan-300">
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 ${!currentList ? 'lg:grid-cols-2' : canManageRoles ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
           {currentList && <select
             aria-label="Filter by login activity"
             value={filters.activity}
             onChange={(event) => selectActivity(event.target.value)}
             className={controlClass}
           >
-            <option value="logged_in">Logged-In Users</option>
-            <option value="24h">Active Last 24 Hours</option>
-            <option value="7d">Active Last 7 Days</option>
-            <option value="30d">Active Last 30 Days</option>
-            <option value="all">All Accounts</option>
+            <option value="all">All Current Accounts</option>
+            <option value="logged_in">Ever Signed In</option>
+            <option value="24h">Signed In Last 24 Hours</option>
+            <option value="7d">Signed In Last 7 Days</option>
+            <option value="30d">Signed In Last 30 Days</option>
           </select>}
 
-          <select
-            aria-label="Filter by role"
-            value={filters.role}
-            onChange={(event) => changeFilters({ role: event.target.value })}
-            className={controlClass}
-          >
-            <option value="all">All Roles</option>
-            <option value="student">Students</option>
-            <option value="staff">Staff</option>
-            <option value="superadmin">Administrator</option>
-          </select>
+          {currentList && <select aria-label="Support filter" value={segment} onChange={(event) => changeFilters({ segment: event.target.value })} className={controlClass}>
+            <option value="">All Support Statuses</option>
+            <option value="no-practice">No Practice Yet</option>
+            {canSeeBilling && <option value="plan-expiring">Plan Expiring in 7 Days</option>}
+            {canSeeBilling && <option value="payment-pending">Payment Pending</option>}
+          </select>}
           {canManageRoles && currentList && (
             <select aria-label="Filter by moderation status" value={filters.status} onChange={(event) => changeFilters({ status: event.target.value })} className={controlClass}>
               <option value="all">All Moderation Statuses</option>
@@ -509,10 +362,14 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
             <option value="name_asc">Name (A–Z)</option>
           </select>
         </div>
+        {segment === 'no-practice' && <p className="text-xs text-slate-600 dark:text-zinc-400">Shows accounts with no saved practice attempts.</p>}
       </div>
 
       {/* Users Table */}
-      {roleNotice && !selectedUser && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{roleNotice}</p>}
+      {roleNotice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{roleNotice}</p>}
+      {!loading && !error && data?.unavailable?.length > 0 && <p role="status" className="text-xs text-amber-800 dark:text-amber-300">
+        {data.unavailable.map((section) => section === 'learning' ? 'Learning summaries' : 'Plan statuses').join(' and ')} unavailable.
+      </p>}
       <div className={`${cardClass} overflow-hidden shadow-xs`}>
         <TableViewport label={`${listLabel} table`} loading={loading}>
           {loading && <p role="status" aria-label="Loading users" className="sr-only">Loading users</p>}
@@ -526,22 +383,23 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                 }`}
               >
                 <th scope="col" className="px-4 py-3">User</th>
-                <th scope="col" className="hidden w-28 px-3 py-3 @md:table-cell">Role</th>
-                <th scope="col" className="hidden w-40 px-3 py-3 @xl:table-cell">{deleted ? 'Deleted on' : 'Last login'}</th>
-                <th scope="col" className="hidden w-40 px-3 py-3 @3xl:table-cell">Joined</th>
-                <th scope="col" className="w-11 @md:w-20"><span className="sr-only">Actions</span></th>
+                <th scope="col" className="hidden w-28 px-2 py-3 @xl:table-cell">Exam track</th>
+                {showPlan && <th scope="col" className="hidden w-25 px-2 py-3 @xl:table-cell">Plan status</th>}
+                <th scope="col" title={deleted ? undefined : 'Most recent saved practice attempt or completed mock'}
+                  className="hidden w-33 px-2 py-3 @2xl:table-cell">{deleted ? 'Deleted on' : 'Last activity'}</th>
+                <th scope="col" className="w-11 @lg:w-28 @3xl:w-36"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody aria-busy={loading} className={`divide-y text-xs ${darkMode ? 'divide-zinc-800' : 'divide-slate-200'}`}>
               {loading ? (
                 <TableRowsSkeleton
-                  cells={USER_ROW_PLACEHOLDERS}
+                  cells={['h-8 w-4/5', 'h-5 w-20 rounded-full', ...(showPlan ? ['h-5 w-16 rounded-full'] : []), 'h-4 w-4/5', 'ml-auto size-5']}
                   count={Math.min(filters.pageSize, items.length || 6)}
-                  cellClassName="h-20 px-4 py-3 nth-2:hidden nth-3:hidden nth-4:hidden @md:h-16 @md:nth-2:table-cell @xl:nth-3:table-cell @3xl:nth-4:table-cell"
+                  cellClassName={`h-20 px-3 py-3 nth-2:hidden @xl:nth-2:table-cell ${showPlan ? 'nth-3:hidden @xl:nth-3:table-cell nth-4:hidden @2xl:nth-4:table-cell' : 'nth-3:hidden @2xl:nth-3:table-cell'}`}
                 />
               ) : error || !items.length ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-slate-500 dark:text-zinc-400 font-medium">
+                  <td colSpan={showPlan ? 5 : 4} className="px-4 py-12 text-center text-slate-500 dark:text-zinc-400 font-medium">
                     {error
                       ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{error}</span>
                       : `No ${listLabel.toLowerCase()} match your current search or filters.`}
@@ -549,7 +407,13 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                 </tr>
               ) : (
                 items.map((account) => {
-                  const name = account.name || 'Student';
+                  const name = account.name || 'User account';
+                  const track = examTrack(account.learning);
+                  const activity = deleted ? formatDateTime(account.moderation?.deletedAt)
+                    : account.learning ? formatDateTime(account.learning.lastActivityAt) : 'Unavailable';
+                  const profileParams = new URLSearchParams(searchParams);
+                  profileParams.set('account', String(account.id));
+                  profileParams.delete('tab');
                   return (
                     <tr
                       key={account.id}
@@ -559,37 +423,32 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                         <div className="flex min-w-0 items-center gap-3">
                           <UserAvatar account={account} className="size-9 text-xs" />
                           <div className="min-w-0 flex-1">
-                            <button
-                              type="button"
-                              aria-haspopup="dialog"
-                              aria-label={`View details for ${name} (${account.email})`}
-                              className="block max-w-full cursor-pointer truncate rounded text-left text-sm leading-5 font-semibold text-slate-900 outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-cyan-600 focus-visible:after:ring-inset dark:text-zinc-100 dark:focus-visible:after:ring-cyan-400"
-                              onClick={() => {
-                                setRoleNotice('');
-                                setSelectedUser(account);
-                              }}
-                            >
-                              {name}
-                            </button>
+                            <p className="truncate text-sm leading-5 font-semibold text-slate-900 dark:text-zinc-100">{name}</p>
                             <div className="mt-0.5 flex items-center gap-1.5 text-slate-600 dark:text-zinc-400">
                               <span className="min-w-0 truncate">{account.email}</span>
                               {account.emailVerified && (
                                 <CheckCircle2 role="img" aria-label="Verified email" className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                               )}
                             </div>
-                            <div className="mt-1.5 @md:hidden"><UserRoleBadge role={account.role} isStaff={account.isStaff} /></div>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <UserRoleBadge role={account.role} isStaff={account.isStaff} />
+                              <span className="text-[11px] text-slate-500 dark:text-zinc-400">#{account.id}</span>
+                              <span className="text-[11px] font-medium @xl:hidden">{track}</span>
+                              {showPlan && <span className="@xl:hidden"><PlanBadge plan={account.plan} /></span>}
+                            </div>
+                            <p className="mt-1 text-[11px] tabular-nums text-slate-500 @2xl:hidden dark:text-zinc-400">
+                              {deleted ? 'Deleted' : 'Last activity'} · {activity}
+                            </p>
                             <ModerationBadges state={account.moderation} />
                           </div>
                         </div>
                       </td>
-                      <td className="hidden px-3 py-3 @md:table-cell">
-                        <UserRoleBadge role={account.role} isStaff={account.isStaff} />
+                      <td className="hidden px-2 py-3 font-medium @xl:table-cell">
+                        {track}
                       </td>
-                      <td className="hidden px-3 py-3 tabular-nums text-slate-600 @xl:table-cell dark:text-zinc-300">
-                        {formatDateTime(deleted ? account.moderation?.deletedAt : account.lastLoginAt)}
-                      </td>
-                      <td className="hidden px-3 py-3 tabular-nums text-slate-500 @3xl:table-cell dark:text-zinc-400">
-                        {formatDateTime(account.createdAt)}
+                      {showPlan && <td className="hidden px-2 py-3 @xl:table-cell"><PlanBadge plan={account.plan} /></td>}
+                      <td className="hidden px-2 py-3 tabular-nums text-slate-600 @2xl:table-cell dark:text-zinc-300">
+                        {activity}
                       </td>
                       <td className="py-3 pr-3">
                         <div className="flex items-center justify-end gap-1">
@@ -599,13 +458,17 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
                               aria-haspopup="dialog"
                               aria-label={`Manage roles for ${account.email}`}
                               title="Manage roles"
-                              className="relative z-10 hidden size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-cyan-600 @md:grid dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white"
+                              className="relative z-10 hidden size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-cyan-600 @3xl:grid dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white"
                               onClick={() => openRoleManager(account)}
                             >
                               <ShieldCheck aria-hidden="true" className="size-4" />
                             </button>
                           )}
-                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-hover:text-cyan-700 group-focus-within:text-cyan-700 dark:text-zinc-500 dark:group-hover:text-cyan-300 dark:group-focus-within:text-cyan-300" />
+                          <Link to={`?${profileParams}`} aria-label={`View user ${name} (${account.email})`}
+                            className="inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-lg px-1 text-xs font-semibold text-cyan-800 outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-cyan-600 focus-visible:after:ring-inset @lg:px-2 dark:text-cyan-300">
+                            <span className="hidden @lg:inline">View user</span>
+                            <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+                          </Link>
                         </div>
                       </td>
                     </tr>
@@ -621,18 +484,6 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           onPageSizeChange={(pageSize) => changeFilters({ pageSize })}
         />
       </div>
-      {selectedUser && (
-        <UserDetailsDialog
-          account={selectedUser}
-          notice={roleNotice}
-          onClose={() => {
-            if (document.activeElement === document.body) refreshButtonRef.current?.focus({ preventScroll: true });
-            setSelectedUser(null);
-          }}
-          onManageRoles={canManageRoles && selectedUser.role === 'student' && !selectedUser.moderation?.deletedAt ? () => openRoleManager(selectedUser) : undefined}
-          onModerationUpdated={canManageRoles && selectedUser.moderation && selectedUser.role === 'student' ? (state) => applyModeration(selectedUser.id, state) : undefined}
-        />
-      )}
       {canManageRoles && roleUser && (
         <UserRolesDialog
           user={roleUser}
@@ -640,7 +491,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles }) {
           onSaved={() => {
             setRoleNotice(`Dashboard roles updated for ${roleUser.email}.`);
             setRoleUser(null);
-            setRefreshVersion((version) => version + 1);
+            refreshDirectory();
           }}
         />
       )}

@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { APEX_PANEL_NAME } from '../../shared/apexPanel.js';
 import { ensureDashboardRoleTables } from '../roles/roles.model.js';
 import { User } from './user.entity.js';
+import { dateFromEpoch, getDirectorySummaries, matchDirectorySegment } from './userDirectoryData.js';
 import {
   hashPassword,
   isSuperAdminEmail,
@@ -239,20 +240,88 @@ const USER_SORT_OPTIONS = new Map([
   ['name_asc', [['user.name', 'ASC'], ['user.id', 'ASC']]],
 ]);
 
-/**
- * Lists users for Super Admin with server-side search, role/provider/activity filters, sorting, and pagination.
- */
+const directoryColumns = [
+  'user.id', 'user.name', 'user.email', 'user.phoneCode', 'user.phone', 'user.avatarUrl',
+  'user.authProvider', 'user.role', 'user.emailVerified',
+];
+const moderationColumns = [
+  'user.flaggedAt', 'user.deletedAt', 'user.dashboardRestricted', 'user.dashboardRestrictedUntil',
+  'user.studentRestricted', 'user.studentRestrictedUntil', 'user.moderationVersion',
+];
+
+function directoryAccount(row, raw, includeModeration) {
+  return {
+    ...accountIdentity(row),
+    lastLoginAt: dateFromEpoch(raw.last_login_epoch),
+    createdAt: dateFromEpoch(raw.created_epoch),
+    isStaff: row.role === 'student' && Boolean(Number(raw?.is_staff)),
+    ...(includeModeration && { moderation: moderationState(row) }),
+  };
+}
+
+function selectDirectoryDetails(qb) {
+  // Convert TIMESTAMP in MySQL so the database session time zone is respected.
+  return qb.addSelect(STAFF_ACCOUNT, 'is_staff')
+    .addSelect('UNIX_TIMESTAMP(user.lastLoginAt)', 'last_login_epoch')
+    .addSelect('UNIX_TIMESTAMP(user.createdAt)', 'created_epoch');
+}
+
+export function parseDirectoryAccountId(value) {
+  const id = Number(value);
+  return typeof value === 'string' && /^\d+$/.test(value) && id > 0 && id <= 0xffffffff ? id : null;
+}
+
+export async function findDirectoryAccount(id, includeModeration) {
+  await Promise.all([ensureUsersTable(), ensureDashboardRoleTables()]);
+  const qb = (await getUsers()).createQueryBuilder('user')
+    .select(directoryColumns)
+    .where('user.id = :id', { id });
+  if (includeModeration) qb.addSelect(moderationColumns);
+  else qb.andWhere('user.deletedAt IS NULL');
+  const { entities: [row], raw: [raw] } = await selectDirectoryDetails(qb).getRawAndEntities();
+  return row ? directoryAccount(row, raw, includeModeration) : null;
+}
+
+// Learning and billing can run on separate MySQL servers from auth. Scan account
+// IDs in sorted batches only for filters that need those sources.
+async function segmentPage(qb, segment, now, requestedPage, pageSize) {
+  const batchSize = 200;
+  let total = 0;
+  let lastPageIds = [];
+  const requestedIds = [];
+  for (let offset = 0; ; offset += batchSize) {
+    const rows = await qb.clone().select('user.id', 'id').offset(offset).limit(batchSize).getRawMany();
+    if (!rows.length) break;
+    const ids = rows.map(({ id }) => id);
+    const matches = await matchDirectorySegment(ids, segment, now);
+    for (const id of ids) {
+      if (!matches.has(id)) continue;
+      const page = Math.floor(total / pageSize) + 1;
+      if (total % pageSize === 0) lastPageIds = [];
+      if (page === requestedPage) requestedIds.push(id);
+      lastPageIds.push(id);
+      total += 1;
+    }
+    if (rows.length < batchSize) break;
+  }
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const ids = requestedPage <= totalPages ? requestedIds : lastPageIds;
+  return { total, ids, totalPages, safePage: Math.min(requestedPage, totalPages) };
+}
+
 export async function listAdminUsers({
   search = '',
   role = 'all',
   provider = 'all',
-  activity = 'logged_in',
+  activity = 'all',
   sort = 'recent_login',
   page = 1,
   pageSize = 10,
   deleted = false,
   includeModeration = false,
+  includeBilling = false,
   status = 'all',
+  segment = '',
 } = {}) {
   await ensureUsersTable();
   await ensureDashboardRoleTables();
@@ -261,25 +330,11 @@ export async function listAdminUsers({
   const safePageSize = Math.min(Math.max(Math.trunc(Number(pageSize)) || 10, 1), 50);
   const requestedPage = Math.max(Math.trunc(Number(page)) || 1, 1);
   const requestedAt = Date.now();
-  const activityCutoff = (period) => new Date(requestedAt - ACTIVITY_WINDOW_HOURS.get(period) * 3_600_000);
+  const activityCutoff = (period) => requestedAt / 1000 - ACTIVITY_WINDOW_HOURS.get(period) * 3600;
 
-  const qb = users.createQueryBuilder('user').select([
-    'user.id',
-    'user.name',
-    'user.email',
-    'user.phoneCode',
-    'user.phone',
-    'user.avatarUrl',
-    'user.authProvider',
-    'user.role',
-    'user.emailVerified',
-    'user.lastLoginAt',
-    'user.createdAt',
-  ]).andWhere(deleted ? 'user.deletedAt IS NOT NULL' : 'user.deletedAt IS NULL');
-  if (includeModeration) qb.addSelect([
-    'user.flaggedAt', 'user.deletedAt', 'user.dashboardRestricted', 'user.dashboardRestrictedUntil',
-    'user.studentRestricted', 'user.studentRestrictedUntil', 'user.moderationVersion',
-  ]);
+  const qb = users.createQueryBuilder('user').select(directoryColumns)
+    .andWhere(deleted ? 'user.deletedAt IS NOT NULL' : 'user.deletedAt IS NULL');
+  if (includeModeration) qb.addSelect(moderationColumns);
   if (includeModeration && status === 'flagged') qb.andWhere('user.flaggedAt IS NOT NULL');
   if (includeModeration && status === 'restricted') {
     qb.andWhere(`((user.dashboardRestricted = 1 AND (user.dashboardRestrictedUntil IS NULL OR user.dashboardRestrictedUntil > :now))
@@ -288,10 +343,12 @@ export async function listAdminUsers({
 
   const cleanSearch = String(search || '').trim().toLowerCase().slice(0, 120);
   if (cleanSearch) {
-    qb.andWhere(
-      '(LOWER(user.name) LIKE :q OR LOWER(user.email) LIKE :q OR LOWER(COALESCE(user.phone, \'\')) LIKE :q)',
-      { q: `%${cleanSearch}%` }
-    );
+    const id = parseDirectoryAccountId(cleanSearch.replace(/^#/, ''));
+    const q = `%${cleanSearch.replace(/[!%_]/g, '!$&')}%`;
+    if (id && cleanSearch.startsWith('#')) qb.andWhere('user.id = :id', { id });
+    else qb.andWhere(`(LOWER(user.name) LIKE :q ESCAPE '!' OR LOWER(user.email) LIKE :q ESCAPE '!'
+      OR CONCAT(COALESCE(user.phoneCode, ''), COALESCE(user.phone, '')) LIKE :q ESCAPE '!'
+      OR user.id = :id)`, { q, id });
   }
 
   if (role === 'superadmin') qb.andWhere('user.role = :role', { role });
@@ -306,7 +363,7 @@ export async function listAdminUsers({
   if (activity === 'logged_in') {
     qb.andWhere('user.lastLoginAt IS NOT NULL');
   } else if (ACTIVITY_WINDOW_HOURS.has(activity)) {
-    qb.andWhere('user.lastLoginAt >= :cutoff', { cutoff: activityCutoff(activity) });
+    qb.andWhere('user.lastLoginAt >= FROM_UNIXTIME(:cutoff)', { cutoff: activityCutoff(activity) });
   }
 
   const orderPairs = USER_SORT_OPTIONS.get(sort) || USER_SORT_OPTIONS.get('recent_login');
@@ -315,22 +372,28 @@ export async function listAdminUsers({
     else qb.addOrderBy(col, dir);
   });
 
-  const total = await qb.getCount();
-  const totalPages = Math.max(1, Math.ceil(total / safePageSize));
-  const safePage = Math.min(requestedPage, totalPages);
-
-  const { entities: rows, raw } = await qb
-    .addSelect(STAFF_ACCOUNT, 'is_staff')
-    .offset((safePage - 1) * safePageSize)
-    .limit(safePageSize)
-    .getRawAndEntities();
+  const now = new Date(requestedAt);
+  let total, totalPages, safePage;
+  if (segment) {
+    const page = await segmentPage(qb, segment, now, requestedPage, safePageSize);
+    ({ total, totalPages, safePage } = page);
+    if (page.ids.length) qb.andWhere('user.id IN (:...matchedIds)', { matchedIds: page.ids });
+    else qb.andWhere('1 = 0');
+  } else {
+    total = await qb.getCount();
+    totalPages = Math.max(1, Math.ceil(total / safePageSize));
+    safePage = Math.min(requestedPage, totalPages);
+    qb.offset((safePage - 1) * safePageSize).limit(safePageSize);
+  }
+  const { entities: rows, raw } = await selectDirectoryDetails(qb).getRawAndEntities();
+  const details = await getDirectorySummaries(rows.map(({ id }) => id), includeBilling, now);
 
   const summaryRow = await users.createQueryBuilder('user')
     .select('COUNT(*)', 'totalUsers')
     .addSelect('SUM(user.lastLoginAt IS NOT NULL)', 'loggedInUsers')
-    .addSelect('SUM(user.lastLoginAt >= :cutoff24h)', 'activeLast24h')
-    .addSelect('SUM(user.lastLoginAt >= :cutoff7d)', 'activeLast7d')
-    .addSelect('SUM(user.lastLoginAt >= :cutoff30d)', 'activeLast30d')
+    .addSelect('SUM(user.lastLoginAt >= FROM_UNIXTIME(:cutoff24h))', 'activeLast24h')
+    .addSelect('SUM(user.lastLoginAt >= FROM_UNIXTIME(:cutoff7d))', 'activeLast7d')
+    .addSelect('SUM(user.lastLoginAt >= FROM_UNIXTIME(:cutoff30d))', 'activeLast30d')
     .addSelect(`SUM(user.role = 'student' AND NOT ${STAFF_ACCOUNT})`, 'students')
     .addSelect("SUM(user.role = 'superadmin')", 'admins')
     .where('user.deletedAt IS NULL')
@@ -343,10 +406,11 @@ export async function listAdminUsers({
 
   return {
     items: rows.map((row, index) => ({
-      ...accountIdentity(row),
-      isStaff: row.role === 'student' && Boolean(Number(raw[index]?.is_staff)),
-      ...(includeModeration && { moderation: moderationState(row) }),
+      ...directoryAccount(row, raw[index], includeModeration),
+      learning: details.learning?.get(row.id) ?? null,
+      ...(includeBilling && { plan: details.plans?.get(row.id) ?? null }),
     })),
+    unavailable: details.unavailable || [],
     total,
     page: safePage,
     pageSize: safePageSize,

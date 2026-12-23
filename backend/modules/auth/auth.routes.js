@@ -10,6 +10,9 @@ import {
   googleDirectAuth,
   listDeletedUsers,
   listRegisteredUsers,
+  readDirectoryAccount,
+  readDirectoryBilling,
+  readDirectoryLearning,
   loginUser,
   logoutUser,
   registerUser,
@@ -62,6 +65,9 @@ authRouter.get('/me/super-admin-profile/photo/:photoKey', requireSuperAdmin, get
 authRouter.post('/me/super-admin-profile/password', authTrafficLimit, requireSuperAdmin, passwordChangeAttempts, changeSuperAdminPassword);
 authRouter.get('/users', requireDashboardPermission('users'), listRegisteredUsers);
 authRouter.get('/users/deleted', requireSuperAdmin, listDeletedUsers);
+authRouter.get('/users/:userId', requireDashboardPermission('users'), readDirectoryAccount);
+authRouter.get('/users/:userId/learning', requireDashboardPermission('users'), readDirectoryLearning);
+authRouter.get('/users/:userId/billing', requireDashboardPermission('users.billing'), readDirectoryBilling);
 authRouter.get('/users/:userId/moderation', requireSuperAdmin, readUserModeration);
 authRouter.patch('/users/:userId/moderation', requireSuperAdmin, changeUserModeration);
 authRouter.post('/logout', logoutUser);

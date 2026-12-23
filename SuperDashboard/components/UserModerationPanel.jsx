@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Flag, ShieldAlert, Trash2 } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
@@ -54,6 +54,8 @@ export default function UserModerationPanel({ account, onUpdated }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(null);
   const [reason, setReason] = useState('');
+  const reasonInput = useRef(null);
+  const [reasonRequired, setReasonRequired] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -82,6 +84,12 @@ export default function UserModerationPanel({ account, onUpdated }) {
 
   function requestConfirmation(action, restrictions) {
     if (!record || disabled || confirmation) return;
+    if (['set_restrictions', 'delete', 'restore'].includes(action) && !reason.trim()) {
+      setReasonRequired(true);
+      reasonInput.current?.focus();
+      return;
+    }
+    setReasonRequired(false);
     setConfirmation({ action, version: record.state.version, reason: reason.trim(), restrictions });
   }
 
@@ -137,14 +145,20 @@ export default function UserModerationPanel({ account, onUpdated }) {
   return (
     <section aria-label="Account moderation" className="space-y-4 border-t border-slate-200 px-4 py-4 sm:px-6 dark:border-zinc-800">
       <h3 className="flex items-center gap-2 text-sm font-bold"><ShieldAlert aria-hidden="true" className="size-4" /> Account moderation</h3>
-      {!record && !error && <p role="status" className="sr-only">Loading moderation details…</p>}
+      {!record && !error && <p role="status" className="text-sm text-slate-500 dark:text-zinc-400">Loading moderation details…</p>}
       {error && <div className="space-y-1 text-sm text-rose-700 dark:text-rose-300"><p role="alert">{error.message}</p>{error.reload && <button type="button" onClick={reload} className="cursor-pointer font-semibold underline">Reload moderation details</button>}</div>}
       {notice && <p role="status" className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-300">{notice}</p>}
       {record && (
         <>
           <label className="block space-y-1 text-xs font-semibold">
-            <span>Reason (optional)</span>
-            <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} rows={2} disabled={disabled} className={`${inputClass} block w-full resize-y`} />
+            <span>Reason for the change</span>
+            <textarea ref={reasonInput} aria-invalid={reasonRequired || undefined} value={reason} onChange={(event) => {
+              setReason(event.target.value);
+              if (event.target.value.trim()) setReasonRequired(false);
+            }} maxLength={500} rows={2} disabled={disabled} className={`${inputClass} block w-full resize-y`} />
+            {reasonRequired
+              ? <span role="alert" className="text-rose-700 dark:text-rose-300">Enter a reason to continue.</span>
+              : <span className="font-normal text-slate-500 dark:text-zinc-400">Required for access changes, deletion, and reinstatement.</span>}
           </label>
           {archived ? (
             <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation('restore')} className={buttonClass}>Reinstate account</button>

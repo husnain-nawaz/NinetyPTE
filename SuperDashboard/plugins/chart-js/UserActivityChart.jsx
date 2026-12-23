@@ -29,7 +29,7 @@ export default function UserActivityChart({ darkMode, summary, activity, onSelec
       darkMode ? 'border-zinc-800 bg-[#14171c]' : 'border-slate-200 bg-white'
     }`}>
       <div>
-        <h2 id="user-activity-heading" className="text-base font-bold">User activity</h2>
+        <h2 id="user-activity-heading" className="text-base font-bold">Sign-in activity</h2>
         <p className={`mt-1 text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
           Each period counts accounts by their most recent sign-in. Select a period to filter the users table.
         </p>

@@ -1,13 +1,9 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getUserModeration, updateUserModeration } from './userModeration.model.js';
+import { parseDirectoryAccountId as parseId } from './auth.model.js';
 
 const ACTIONS = new Set(['flag', 'clear_flag', 'set_restrictions', 'delete', 'restore']);
 const PORTALS = new Set(['student', 'dashboard']);
-
-function parseId(value) {
-  const id = Number(value);
-  return typeof value === 'string' && /^\d+$/.test(value) && id > 0 && id <= 0xffffffff ? id : null;
-}
 
 function parseRestrictions(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -40,6 +36,9 @@ export const changeUserModeration = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid account or moderation action.');
   }
   if (typeof reason !== 'string' || reason.trim().length > 500) return sendError(res, 'Use up to 500 characters for the reason.');
+  if (['set_restrictions', 'delete', 'restore'].includes(action) && !reason.trim()) {
+    return sendError(res, 'Enter a reason to record this change in account history.');
+  }
   const access = action === 'set_restrictions' ? parseRestrictions(restrictions) : null;
   if (action === 'set_restrictions' && !access) return sendError(res, 'Choose valid portals and restriction end times.');
   res.set('Cache-Control', 'private, no-store');
