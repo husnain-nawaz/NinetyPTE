@@ -3,9 +3,8 @@ import { createDefaultSitePromotionsConfig, normalizePromotionsConfig } from './
 
 const PROMOTIONS_ENDPOINT = '/api/ui-control/site_promotions';
 
-export async function fetchSitePromotions({ signal, resolveVisitorGeo = false } = {}) {
-  const url = resolveVisitorGeo ? `${PROMOTIONS_ENDPOINT}?visitorGeo=1` : PROMOTIONS_ENDPOINT;
-  const res = await fetch(url, {
+export async function fetchSitePromotions({ signal } = {}) {
+  const res = await fetch(`${PROMOTIONS_ENDPOINT}?visitorGeo=1`, {
     credentials: 'include',
     cache: 'no-store',
     signal,

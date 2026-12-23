@@ -61,34 +61,27 @@ export default function PromotionsProvider({ children }) {
   const [dismissedIds, setDismissedIds] = useState(loadInitialDismissals);
   const lastFetchedAtRef = useRef(0);
   const configVersionRef = useRef(0);
-  const pendingGeoRef = useRef(null);
+  const lastGeoRequestRef = useRef(0);
 
   const refreshWebsitePromotions = useCallback(async ({ signal, force = false } = {}) => {
     const now = Date.now();
     if (!force && now - lastFetchedAtRef.current < 10000) return;
     lastFetchedAtRef.current = now;
     const version = ++configVersionRef.current;
-    const location = readPromotionLocation();
-    const pendingGeo = pendingGeoRef.current;
-    const resolveVisitorGeo = location.needsLookup && (
-      !pendingGeo || pendingGeo.signal?.aborted || pendingGeo.timeZone !== location.timeZone
-    );
-    const geoRequest = resolveVisitorGeo ? { signal, timeZone: location.timeZone } : null;
-    if (geoRequest) pendingGeoRef.current = geoRequest;
+    const { timeZone } = readPromotionLocation();
+    lastGeoRequestRef.current = version;
     try {
-      const { config, visitorGeo } = await fetchSitePromotions({ signal, resolveVisitorGeo });
+      const { config, visitorGeo } = await fetchSitePromotions({ signal });
       if (signal?.aborted) return;
-      if (visitorGeo && geoRequest && pendingGeoRef.current === geoRequest) {
-        rememberPromotionGeo(visitorGeo, location.timeZone);
+      if (visitorGeo && version === lastGeoRequestRef.current) {
+        rememberPromotionGeo(visitorGeo, timeZone, now);
+        setPromotionLocation(readPromotionLocation());
       }
       if (version !== configVersionRef.current) return;
       setPromotionsConfig(config);
       writeCachedPromotions(config);
     } catch {
       // Keep cached promotions cleanly
-    } finally {
-      if (geoRequest && pendingGeoRef.current === geoRequest) pendingGeoRef.current = null;
-      if (!signal?.aborted) setPromotionLocation(readPromotionLocation());
     }
   }, []);
 
@@ -111,17 +104,36 @@ export default function PromotionsProvider({ children }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    refreshWebsitePromotions({ signal: controller.signal, force: true }).finally(() => {
-      if (!controller.signal.aborted) setInitialLoadFinished(true);
-    });
+    const initialRefresh = window.setTimeout(() => {
+      refreshWebsitePromotions({ signal: controller.signal, force: true }).finally(() => {
+        if (!controller.signal.aborted) setInitialLoadFinished(true);
+      });
+    }, 0);
 
+    const connection = navigator.connection;
+    let connectionType = connection?.type;
+    let connectionChanged = false;
+    let refreshTimer;
     const onVisible = () => {
-      if (!document.visibilityState || document.visibilityState === 'visible') {
+      if (document.visibilityState === 'hidden' || refreshTimer !== undefined) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = undefined;
+        if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
+        const force = connectionChanged;
+        connectionChanged = false;
         setPromotionLocation(readPromotionLocation());
-        refreshWebsitePromotions({ signal: controller.signal });
-      }
+        refreshWebsitePromotions({ signal: controller.signal, force });
+      }, 250);
     };
-    const onLanguageChange = () => setPromotionLocation(readPromotionLocation());
+    const onReconnect = () => {
+      connectionChanged = true;
+      onVisible();
+    };
+    const onConnectionChange = () => {
+      if (connection.type === connectionType) return;
+      connectionType = connection.type;
+      if (connectionType !== 'none') onReconnect();
+    };
     const onStorage = (event) => {
       if (event.key === PROMOTION_GEO_CACHE_KEY) setPromotionLocation(readPromotionLocation());
       if (event.key === PROMO_CACHE_KEY && event.newValue) {
@@ -136,16 +148,18 @@ export default function PromotionsProvider({ children }) {
     };
 
     window.addEventListener('focus', onVisible);
-    window.addEventListener('online', onVisible);
-    window.addEventListener('languagechange', onLanguageChange);
+    window.addEventListener('online', onReconnect);
+    connection?.addEventListener('change', onConnectionChange);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('storage', onStorage);
 
     return () => {
       controller.abort();
+      window.clearTimeout(initialRefresh);
+      window.clearTimeout(refreshTimer);
       window.removeEventListener('focus', onVisible);
-      window.removeEventListener('online', onVisible);
-      window.removeEventListener('languagechange', onLanguageChange);
+      window.removeEventListener('online', onReconnect);
+      connection?.removeEventListener('change', onConnectionChange);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('storage', onStorage);
     };
