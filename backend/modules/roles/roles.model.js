@@ -3,21 +3,62 @@ import { isDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { User } from '../auth/user.entity.js';
+import { BUILT_IN_DASHBOARD_ROLES } from './builtInDashboardRoles.js';
 import { DashboardRole, DashboardRoleAssignment } from './roles.entities.js';
 
+const builtIns = new Map(BUILT_IN_DASHBOARD_ROLES.map((role) => [role.key, role]));
 let schemaReady;
 
 export function ensureDashboardRoleTables() {
-  schemaReady ??= ensureTables('auth', ['dashboard_roles', 'dashboard_role_assignments']).catch((error) => {
+  schemaReady ??= initializeDashboardRoles().catch((error) => {
     schemaReady = undefined;
     throw error;
   });
   return schemaReady;
 }
 
+async function initializeDashboardRoles() {
+  await ensureTables('auth', ['dashboard_roles', 'dashboard_role_assignments']);
+  const roles = (await getDataSource('auth')).getRepository(DashboardRole);
+  const installed = await roles.find({ select: { system_key: true }, where: { system_key: Not(IsNull()) } });
+  const installedKeys = new Set(installed.map(({ system_key }) => system_key));
+  for (const { key, name, permissions } of BUILT_IN_DASHBOARD_ROLES) {
+    if (installedKeys.has(key)) continue;
+    // Keep existing custom roles if they already use a built-in display name.
+    for (let collision = 0; ; collision += 1) {
+      const displayName = collision === 0 ? name : collision === 1 ? `${name} (Built-in)` : `${name} (Built-in ${collision})`;
+      try {
+        await roles.insert({ name: displayName, permissions, system_key: key });
+        break;
+      } catch (error) {
+        if (error.code !== 'ER_DUP_ENTRY') throw error;
+        if (await roles.existsBy({ system_key: key })) break;
+      }
+    }
+  }
+}
+
 async function getRoleSource() {
   await ensureDashboardRoleTables();
   return getDataSource('auth');
+}
+
+function roleDetails({ id, name, permissions, system_key }) {
+  const definition = builtIns.get(system_key);
+  return {
+    id, name,
+    permissions: (system_key ? definition?.permissions ?? [] : permissions).filter(isDashboardPermission),
+    isSystem: Boolean(system_key),
+    ...(definition && { description: definition.description }),
+  };
+}
+
+async function customRoleChanged(roles, id, result) {
+  if (result.affected) return true;
+  if (await roles.existsBy({ id, system_key: Not(IsNull()) })) {
+    throw Object.assign(new Error('Permanent roles have fixed permissions and cannot be changed or deleted.'), { statusCode: 403 });
+  }
+  return false;
 }
 
 export async function withDashboardPermissions(user) {
@@ -28,7 +69,7 @@ export async function withDashboardPermissions(user) {
     .where('assignment.user_id = :userId', { userId: user.id })
     .andWhere('role.trashed_at IS NULL')
     .getMany();
-  const dashboardPermissions = [...new Set(roles.flatMap(({ permissions }) => permissions).filter(isDashboardPermission))].sort();
+  const dashboardPermissions = [...new Set(roles.flatMap((role) => roleDetails(role).permissions))].sort();
   return { ...user, dashboardPermissions };
 }
 
@@ -44,7 +85,7 @@ export async function withSessionDashboardPermissions(user) {
 export async function listDashboardRoles() {
   const source = await getRoleSource();
   const roles = await source.getRepository(DashboardRole).find({ where: { trashed_at: IsNull() }, order: { name: 'ASC' } });
-  return roles.map((role) => ({ ...role, permissions: role.permissions.filter(isDashboardPermission) }));
+  return roles.map(roleDetails);
 }
 
 export async function saveDashboardRole(id, details) {
@@ -52,17 +93,18 @@ export async function saveDashboardRole(id, details) {
   const roles = source.getRepository(DashboardRole);
   if (!id) {
     const result = await roles.insert(details);
-    return { id: result.identifiers[0].id, ...details };
+    return roleDetails({ id: result.identifiers[0].id, ...details });
   }
-  const result = await roles.update({ id, trashed_at: IsNull() }, details);
-  return result.affected ? { id, ...details } : null;
+  const result = await roles.update({ id, trashed_at: IsNull(), system_key: IsNull() }, details);
+  return await customRoleChanged(roles, id, result) ? roleDetails({ id, ...details }) : null;
 }
 
 export async function deleteDashboardRole(id) {
   const source = await getRoleSource();
   return source.transaction(async (manager) => {
-    const result = await manager.getRepository(DashboardRole).update({ id, trashed_at: IsNull() }, { trashed_at: new Date() });
-    if (!result.affected) return false;
+    const roles = manager.getRepository(DashboardRole);
+    const result = await roles.update({ id, trashed_at: IsNull(), system_key: IsNull() }, { trashed_at: new Date() });
+    if (!await customRoleChanged(roles, id, result)) return false;
     await manager.getRepository(DashboardRoleAssignment).delete({ role_id: id });
     return true;
   });
@@ -71,21 +113,23 @@ export async function deleteDashboardRole(id) {
 export async function listTrashedDashboardRoles() {
   const source = await getRoleSource();
   const roles = await source.getRepository(DashboardRole).find({
-    select: { id: true, name: true, permissions: true, trashed_at: true }, where: { trashed_at: Not(IsNull()) }, order: { trashed_at: 'DESC' },
+    where: { trashed_at: Not(IsNull()), system_key: IsNull() }, order: { trashed_at: 'DESC' },
   });
-  return roles.map(({ id, name, permissions, trashed_at }) => ({ id, name, permissions: permissions.filter(isDashboardPermission), deletedAt: trashed_at }));
+  return roles.map((role) => ({ ...roleDetails(role), deletedAt: role.trashed_at }));
 }
 
 export async function restoreDashboardRole(id) {
   const source = await getRoleSource();
-  const result = await source.getRepository(DashboardRole).update({ id, trashed_at: Not(IsNull()) }, { trashed_at: null });
-  return Boolean(result.affected);
+  const roles = source.getRepository(DashboardRole);
+  const result = await roles.update({ id, trashed_at: Not(IsNull()), system_key: IsNull() }, { trashed_at: null });
+  return customRoleChanged(roles, id, result);
 }
 
 export async function purgeDashboardRole(id) {
   const source = await getRoleSource();
-  const result = await source.getRepository(DashboardRole).delete({ id, trashed_at: Not(IsNull()) });
-  return Boolean(result.affected);
+  const roles = source.getRepository(DashboardRole);
+  const result = await roles.delete({ id, trashed_at: Not(IsNull()), system_key: IsNull() });
+  return customRoleChanged(roles, id, result);
 }
 
 export async function listDashboardRoleUsers(roleId, { search, page }) {
@@ -96,7 +140,9 @@ export async function listDashboardRoleUsers(roleId, { search, page }) {
     .leftJoin(DashboardRoleAssignment, 'assignment', 'assignment.user_id = user.id AND assignment.role_id = :roleId', { roleId })
     .where('user.role = :role AND user.deletedAt IS NULL', { role: 'student' });
   if (search) {
-    query.andWhere("LOCATE(:search, CONCAT_WS(' ', user.name, user.email)) > 0", { search });
+    const lookup = search.replace(/^#/, '');
+    const id = /^\d+$/.test(lookup) && Number(lookup) > 0 && Number(lookup) <= 0xffffffff ? Number(lookup) : null;
+    query.andWhere("(user.id = :id OR LOCATE(:search, CONCAT_WS(' ', user.name, user.email)) > 0)", { id, search });
   } else {
     query.andWhere('assignment.user_id IS NOT NULL');
   }
@@ -113,13 +159,12 @@ export async function listUserDashboardRoles(userId) {
   const source = await getRoleSource();
   if (!await source.getRepository(User).existsBy({ id: userId, role: 'student', deletedAt: IsNull() })) return null;
 
-  const roles = await source.getRepository(DashboardRole).createQueryBuilder('role')
+  const { entities, raw } = await source.getRepository(DashboardRole).createQueryBuilder('role')
     .leftJoin(DashboardRoleAssignment, 'assignment', 'assignment.role_id = role.id AND assignment.user_id = :userId', { userId })
     .where('role.trashed_at IS NULL')
-    .select(['role.id AS id', 'role.name AS name'])
     .addSelect('assignment.user_id IS NOT NULL', 'assigned')
-    .orderBy('role.name', 'ASC').getRawMany();
-  return roles.map((role) => ({ ...role, assigned: Boolean(Number(role.assigned)) }));
+    .orderBy('role.name', 'ASC').getRawAndEntities();
+  return entities.map((role, index) => ({ ...roleDetails(role), assigned: Boolean(Number(raw[index].assigned)) }));
 }
 
 export async function updateUserDashboardRoles(userId, { addRoleIds, removeRoleIds }) {

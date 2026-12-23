@@ -6,6 +6,7 @@ export const DashboardRole = new EntitySchema({
     id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
     name: { type: 'varchar', length: 80, unique: true },
     permissions: { type: 'simple-json' },
+    system_key: { type: 'varchar', length: 40, nullable: true, unique: true },
     trashed_at: { type: 'datetime', nullable: true },
   },
 });

@@ -3,11 +3,12 @@ import { readRecordPage } from '../../database/recordPages.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
-import { requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireDashboardPermission } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { saveExamVoucherOrder } from './vouchers.model.js';
 
 const vouchersRouter = Router();
+const manageVouchers = requireDashboardPermission('vouchers.manage');
 
 const saveVoucher = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
@@ -26,13 +27,13 @@ const saveVoucher = asyncHandler(async (req, res) => {
   return sendSuccess(res, order, 'Voucher order saved.', creating ? 201 : 200);
 });
 
-vouchersRouter.post('/admin/voucher-orders', requireSuperAdmin, saveVoucher);
-vouchersRouter.patch('/admin/voucher-orders/:id', requireSuperAdmin, saveVoucher);
+vouchersRouter.post('/admin/voucher-orders', manageVouchers, saveVoucher);
+vouchersRouter.patch('/admin/voucher-orders/:id', manageVouchers, saveVoucher);
 registerCommerceRecycleRoutes(vouchersRouter, { path: '/admin/voucher-orders', dbKey: 'billing', table: 'exam_voucher_orders' });
 
 vouchersRouter.get(
   '/admin/voucher-orders',
-  requireSuperAdmin,
+  requireDashboardPermission('vouchers'),
   asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     const orders = await readRecordPage('billing', 'exam_voucher_orders', [

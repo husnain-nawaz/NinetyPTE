@@ -2,42 +2,44 @@ import { ACCOUNT_RESTRICTED_PATH, isPortalRestricted } from './accountAccess.js'
 import { APEX_PANEL_PATH } from './apexPanel.js';
 
 export const DASHBOARD_PERMISSIONS = [
-  { id: 'overview', label: 'Overview', description: 'See dashboard summaries and shortcuts.', view: 'overview' },
-  { id: 'users', label: 'Users', description: 'View and search registered accounts.', view: 'users' },
-  { id: 'users.billing', label: 'User billing history', description: 'View user plans, payments, and vouchers. Requires Users access.' },
-  { id: 'users.learning-content', label: 'User learning content', description: 'Review saved responses, notes, recordings, and detailed feedback. Requires Users access.' },
-  { id: 'users.support', label: 'User support', description: 'Review user reports and notifications and manage ticket status. Requires Users access.' },
-  { id: 'pages', label: 'Pages', description: 'Create landing pages, change their settings, and edit public website pages in Puck.', view: 'pages' },
-  { id: 'blog', label: 'Blog', description: 'Create, edit, schedule, publish, and remove blog posts.', view: 'blog' },
-  { id: 'ai-scoring', label: 'AI Scoring', description: 'Change AI scoring settings and run scoring tests.', view: 'ai-scoring' },
-  { id: 'promotions', label: 'Promotions', description: 'Manage promotional modals, banners, and announcements.', view: 'promotions' },
-  { id: 'puck-editor', label: 'Puck Editor', description: 'Open the editor to edit, publish, or clear public and landing pages.', view: 'puck-editor' },
-  { id: 'file-manager', label: 'File Manager', description: 'Browse and upload shared dashboard media.', view: 'file-manager' },
-  { id: 'file-manager.delete', label: 'Delete media', description: 'Remove shared media. Requires File Manager access.' },
-  { id: 'charts', label: 'Charts', description: 'View question bank charts.', view: 'charts' },
-  { id: 'power-seo', label: 'Power SEO', description: 'Preview public pages and review search, social, and audit results.', view: 'power-seo' },
-  { id: 'power-seo.edit', label: 'Edit SEO settings', description: 'Edit page SEO and manage website redirects. Requires Power SEO access.' },
-  { id: 'questions', label: 'Practice Question Bank', description: 'Browse, create, and edit questions and generate question audio.', view: 'questions' },
-  { id: 'questions.delete', label: 'Delete questions', description: 'Remove saved questions. Requires Practice Question Bank access.' },
-  { id: 'notifications', label: 'Notifications', description: 'View dashboard activity and admin audit events.' },
+  { id: 'overview', label: 'Overview', group: 'Dashboard', description: 'See dashboard summaries and shortcuts.', view: 'overview' },
+  { id: 'users', label: 'Users', group: 'Accounts', description: 'Search current accounts and review profiles and learning history.', view: 'users' },
+  { id: 'users.billing', label: 'User billing history', group: 'Accounts', requires: 'users', description: 'View user subscriptions, payments, and voucher codes from their profiles.' },
+  { id: 'users.learning-content', label: 'User learning content', group: 'Accounts', requires: 'users', description: 'Review private responses, notes, recordings, and detailed feedback.' },
+  { id: 'users.support', label: 'User support', group: 'Accounts', requires: 'users', description: 'Read tickets, reports, notifications and referrals, and update ticket status.' },
+  { id: 'payments', label: 'View Payments', group: 'Commerce', description: 'View transaction details, reports, and archived transactions.', view: 'payments' },
+  { id: 'vouchers', label: 'View Vouchers', group: 'Commerce', description: 'View current and archived voucher orders.', view: 'vouchers' },
+  { id: 'vouchers.manage', label: 'Issue and edit vouchers', group: 'Commerce', requires: 'vouchers', description: 'Create voucher orders and edit eligible existing orders.' },
+  { id: 'discounts', label: 'View Discounts', group: 'Commerce', description: 'View current and archived coupon codes and usage.', view: 'discounts' },
+  { id: 'discounts.manage', label: 'Create and edit discounts', group: 'Commerce', requires: 'discounts', description: 'Create and edit coupons and pause or enable them.' },
+  { id: 'pages', label: 'Pages', group: 'Website content', description: 'Create landing pages, change their settings, and edit public website pages in Puck.', view: 'pages' },
+  { id: 'blog', label: 'Blog', group: 'Website content', description: 'Create, edit, schedule, publish, and remove blog posts.', view: 'blog' },
+  { id: 'puck-editor', label: 'Puck Editor', group: 'Website content', description: 'Open the editor to edit, publish, or clear public and landing pages.', view: 'puck-editor' },
+  { id: 'file-manager', label: 'File Manager', group: 'Website content', description: 'Browse, upload, and download shared dashboard media.', view: 'file-manager' },
+  { id: 'file-manager.delete', label: 'Delete media', group: 'Website content', requires: 'file-manager', description: 'Move shared media to the Recycle Bin, restore it, or permanently delete it.' },
+  { id: 'promotions', label: 'Promotions', group: 'Marketing and SEO', description: 'Manage promotional modals, banners, and announcements.', view: 'promotions' },
+  { id: 'power-seo', label: 'Power SEO', group: 'Marketing and SEO', description: 'Preview public pages and review search, social, and audit results.', view: 'power-seo' },
+  { id: 'power-seo.edit', label: 'Edit SEO settings', group: 'Marketing and SEO', requires: 'power-seo', description: 'Edit page SEO and manage website redirects.' },
+  { id: 'questions', label: 'Practice Question Bank', group: 'Learning tools', description: 'Browse, create, and edit questions, link shared questions, and generate audio.', view: 'questions' },
+  { id: 'questions.delete', label: 'Delete and unlink questions', group: 'Learning tools', requires: 'questions', description: 'Unlink shared questions and delete, restore, or permanently remove saved questions.' },
+  { id: 'charts', label: 'Charts', group: 'Learning tools', description: 'View question bank charts.', view: 'charts' },
+  { id: 'ai-scoring', label: 'AI Scoring', group: 'Learning tools', description: 'Change AI scoring settings and run scoring tests.', view: 'ai-scoring' },
+  { id: 'notifications', label: 'Notifications', group: 'Dashboard', description: 'View dashboard activity and admin audit events in the notification menu.' },
 ];
 
-const permissionIds = new Set(DASHBOARD_PERMISSIONS.map(({ id }) => id));
-const prerequisites = {
-  'users.billing': 'users', 'users.learning-content': 'users', 'users.support': 'users',
-  'file-manager.delete': 'file-manager', 'questions.delete': 'questions', 'power-seo.edit': 'power-seo',
-};
+const permissionsById = new Map(DASHBOARD_PERMISSIONS.map((permission) => [permission.id, permission]));
 
 export function isDashboardPermission(permission) {
-  return permissionIds.has(permission);
+  return permissionsById.has(permission);
 }
 
 export function hasDashboardPermission(user, permission) {
   if (user?.role === 'superadmin') return true;
   if (isPortalRestricted(user, 'dashboard')) return false;
   const permissions = user?.dashboardPermissions;
-  return Boolean(permissionIds.has(permission) && Array.isArray(permissions) && permissions.includes(permission) &&
-    (!prerequisites[permission] || permissions.includes(prerequisites[permission])));
+  const definition = permissionsById.get(permission);
+  return Boolean(definition && Array.isArray(permissions) && permissions.includes(permission) &&
+    (!definition.requires || permissions.includes(definition.requires)));
 }
 
 export function hasDashboardAccess(user) {

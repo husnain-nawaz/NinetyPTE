@@ -33,6 +33,6 @@ const definition = {
   ],
 };
 
-export default function VouchersPanel() {
-  return <CommerceRecordsPanel definition={definition} Editor={VoucherEditor} />;
+export default function VouchersPanel({ canManage, canRecycle }) {
+  return <CommerceRecordsPanel definition={definition} Editor={VoucherEditor} canManage={canManage} canRecycle={canRecycle} />;
 }

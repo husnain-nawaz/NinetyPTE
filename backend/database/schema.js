@@ -13,7 +13,7 @@ const addedColumns = {
   exam_voucher_orders: ['trashed_at'],
   payment_transactions: ['trashed_at'],
   ui_controls: ['recycle_bin_json'],
-  dashboard_roles: ['trashed_at'],
+  dashboard_roles: ['trashed_at', 'system_key'],
 };
 
 export async function ensureTables(dbKey, names) {

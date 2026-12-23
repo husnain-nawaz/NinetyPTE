@@ -16,7 +16,7 @@ import {
 } from './paymentDisplay';
 
 const initialFilters = { search: '', status: '', provider: '', currency: '', dateFrom: '', dateThrough: '' };
-const columns = ['Transaction', 'Customer', 'Amount', 'Source', 'Status', 'Recorded at (UTC)', 'Actions'];
+const columns = ['Transaction', 'Customer', 'Amount', 'Source', 'Status', 'Recorded at (UTC)'];
 const fieldLabel = 'block space-y-1.5 text-xs font-semibold text-slate-700 dark:text-zinc-300';
 const actionMessages = {
   restore: { confirmation: 'This transaction will return to the main list with its recorded status.', notice: 'Transaction restored.' },
@@ -24,7 +24,7 @@ const actionMessages = {
   purge: { confirmation: 'This permanently deletes the transaction and removes it from payment reports.', notice: 'Transaction permanently deleted.' },
 };
 
-function TransactionRow({ payment, trashed, onOpen, onRecycle, onPurge }) {
+function TransactionRow({ payment, trashed, canRecycle, onOpen, onRecycle, onPurge }) {
   const status = paymentStatuses[payment.status];
   const RecycleIcon = trashed ? RotateCcw : Trash2;
   const fallbackCustomer = 'User #' + payment.userId;
@@ -60,7 +60,7 @@ function TransactionRow({ payment, trashed, onOpen, onRecycle, onPurge }) {
         </span>
       </td>
       <td className="px-3 py-3 text-xs whitespace-nowrap text-slate-600 dark:text-zinc-400">{formatPaymentDate(payment.createdAt)}</td>
-      <td className="px-3 py-3 text-right">
+      {canRecycle && <td className="px-3 py-3 text-right">
         <div className="flex justify-end gap-1">
           <button type="button" className={`${recycleAction} ${trashed ? 'text-cyan-800 dark:text-cyan-300' : 'text-rose-700 dark:text-rose-300'}`}
             aria-label={`${trashed ? 'Restore' : 'Delete'} payment #${payment.id}`} aria-haspopup="dialog"
@@ -69,12 +69,12 @@ function TransactionRow({ payment, trashed, onOpen, onRecycle, onPurge }) {
           </button>
           {trashed && <PermanentDeleteButton label={`payment #${payment.id}`} onClick={onPurge} />}
         </div>
-      </td>
+      </td>}
     </tr>
   );
 }
 
-export default function PaymentsPanel({ darkMode }) {
+export default function PaymentsPanel({ darkMode, canRecycle }) {
   const [request, setRequest] = useState({ filters: initialFilters, page: 1, pageSize: 20, trashed: false });
   const [response, setResponse] = useState(null);
   const [search, setSearch] = useState('');
@@ -218,14 +218,17 @@ export default function PaymentsPanel({ darkMode }) {
         <TableViewport label="Payments table" loading={loading}>
           <table className="w-full min-w-[46rem] text-left text-sm" aria-busy={loading}>
             <thead className="sticky top-0 z-1 bg-slate-50 text-xs font-bold text-slate-600 dark:bg-zinc-900 dark:text-zinc-300">
-              <tr>{columns.map((label) => <th key={label} scope="col" className="px-3 py-3">{label}</th>)}</tr>
+              <tr>
+                {columns.map((label) => <th key={label} scope="col" className="px-3 py-3">{label}</th>)}
+                {canRecycle && <th scope="col" className="px-3 py-3">Actions</th>}
+              </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-              {report?.items.map((payment) => <TransactionRow key={payment.id} payment={payment} trashed={trashed} onOpen={() => setSelected(payment)}
+              {report?.items.map((payment) => <TransactionRow key={payment.id} payment={payment} trashed={trashed} canRecycle={canRecycle} onOpen={() => setSelected(payment)}
                 onRecycle={() => setTarget({ payment, action: trashed ? 'restore' : 'trash' })} onPurge={() => setTarget({ payment, action: 'purge' })} />)}
               {!report?.items.length && (
                 <tr>
-                  <td colSpan={columns.length} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
+                  <td colSpan={columns.length + Number(canRecycle)} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
                     {loading ? <span role="status">Loading payments…</span>
                       : error ? 'Payment records unavailable.' : emptyMessage}
                   </td>
@@ -247,7 +250,7 @@ export default function PaymentsPanel({ darkMode }) {
         />
       </section>
       {selected && <PaymentDetailsDialog key={selected.id} transaction={selected} onClose={() => setSelected(null)} />}
-      {target && <RecycleRecordConfirmation action={target.action} label={`Payment #${target.payment.id}`}
+      {canRecycle && target && <RecycleRecordConfirmation action={target.action} label={`Payment #${target.payment.id}`}
         message={actionMessages[target.action].confirmation}
         onClose={() => setTarget(null)} onConfirm={async () => {
           await changePaymentTrash(target.payment.id, target.action);

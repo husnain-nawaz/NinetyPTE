@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
-import { DASHBOARD_PERMISSIONS } from '../../backend/shared/dashboardPermissions.js';
+import { Eye, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import AccountConfirmationDialog from './AccountConfirmationDialog';
+import RolePermissionPicker from './RolePermissionPicker';
 import RoleRemovalDialog from './RoleRemovalDialog';
 import PermanentDeleteButton from './recycle-bin/PermanentDeleteButton';
 import RecycleBinConfirmation from './recycle-bin/RecycleBinConfirmation';
@@ -28,6 +29,7 @@ function RoleAssignments({ role }) {
   const [result, setResult] = useState(null);
   const [pendingUserId, setPendingUserId] = useState(null);
   const [removalTarget, setRemovalTarget] = useState(null);
+  const [assignmentTarget, setAssignmentTarget] = useState(null);
   const [notice, setNotice] = useState(null);
   const loading = !result || result.search !== search || result.page !== page || result.revision !== revision;
 
@@ -69,8 +71,8 @@ function RoleAssignments({ role }) {
       <h2 id="role-users-heading" className="font-bold">Role assignments</h2>
       <form onSubmit={searchUsers} className="flex flex-wrap items-center gap-2">
         <label className="min-w-40 flex-1">
-          <span className="sr-only">Find a user by name or email</span>
-          <input type="search" maxLength={190} className={FIELD} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a user by name or email" />
+          <span className="sr-only">Find a user by name, email, or user ID</span>
+          <input type="search" maxLength={190} className={FIELD} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, email, or #user ID" />
         </label>
         <button type="submit" className={BUTTON} disabled={Boolean(pendingUserId)}><Search aria-hidden="true" className="size-4" /> Search</button>
         {search && <button type="button" className={BUTTON} disabled={Boolean(pendingUserId)} onClick={() => { setQuery(''); setSearch(''); setPage(1); }}>Assigned users</button>}
@@ -92,9 +94,9 @@ function RoleAssignments({ role }) {
                 type="button"
                 disabled={Boolean(pendingUserId)}
                 aria-label={`${user.assigned ? 'Remove role from' : 'Assign role to'} ${user.email}`}
-                aria-haspopup={user.assigned ? 'dialog' : undefined}
+                aria-haspopup="dialog"
                 className={BUTTON}
-                onClick={() => { if (user.assigned) setRemovalTarget(user); else changeAssignment(user, true); }}
+                onClick={() => { if (user.assigned) setRemovalTarget(user); else setAssignmentTarget(user); }}
               >
                 {pendingUserId === user.id ? 'Saving…' : user.assigned ? 'Remove role' : 'Assign role'}
               </button>
@@ -120,6 +122,13 @@ function RoleAssignments({ role }) {
           }}
         />
       )}
+      {assignmentTarget && <AccountConfirmationDialog
+        title="Assign dashboard role?"
+        description={<>Grant <strong>{role.name}</strong> access to <strong>{assignmentTarget.email}</strong>.</>}
+        confirmLabel="Assign role"
+        onCancel={() => setAssignmentTarget(null)}
+        onConfirm={() => { setAssignmentTarget(null); changeAssignment(assignmentTarget, true); }}
+      />}
     </section>
   );
 }
@@ -128,7 +137,7 @@ export default function RolesPanel({ darkMode }) {
   const [roles, setRoles] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [revision, setRevision] = useState(0);
-  const [draft, setDraft] = useState(NEW_ROLE);
+  const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [showDeleted, setShowDeleted] = useState(false);
@@ -140,8 +149,14 @@ export default function RolesPanel({ darkMode }) {
   });
   const displayedRoles = showDeleted ? bin.items : roles;
   const displayedError = showDeleted ? bin.error : loadError;
-  const displayedRole = showDeleted ? bin.items.find(({ id }) => id === archivedRoleId) || bin.items[0] : draft;
-  const selectedRole = roles?.find((role) => role.id === draft.id);
+  const roleDraft = draft ?? roles?.find(({ name, isSystem }) => isSystem && name === 'Support Agent') ?? roles?.find(({ isSystem }) => isSystem) ?? NEW_ROLE;
+  const displayedRole = showDeleted ? bin.items.find(({ id }) => id === archivedRoleId) || bin.items[0] : roleDraft;
+  const selectedRole = roles?.find((role) => role.id === roleDraft.id);
+  const readOnly = showDeleted || Boolean(displayedRole?.isSystem);
+  const roleGroups = showDeleted ? [['Deleted roles', displayedRoles]] : [
+    ['Permanent roles', roles?.filter(({ isSystem }) => isSystem)],
+    ['Custom roles', roles?.filter(({ isSystem }) => !isSystem)],
+  ];
   const roleNameRef = useRef(null);
 
   useEffect(() => {
@@ -157,28 +172,31 @@ export default function RolesPanel({ darkMode }) {
   function selectRole(role) {
     setDraft(role);
     setNotice(null);
-    roleNameRef.current?.focus();
+    if (!role.isSystem) requestAnimationFrame(() => roleNameRef.current?.focus({ preventScroll: true }));
   }
 
   function togglePermission(id) {
-    setDraft((previous) => ({
-      ...previous,
-      permissions: previous.permissions.includes(id)
-        ? previous.permissions.filter((permission) => permission !== id)
-        : [...previous.permissions, id],
-    }));
+    setDraft((previous) => {
+      const role = previous ?? roleDraft;
+      return {
+        ...role,
+        permissions: role.permissions.includes(id)
+          ? role.permissions.filter((permission) => permission !== id)
+          : [...role.permissions, id],
+      };
+    });
   }
 
   async function saveRole(event) {
     event.preventDefault();
-    if (showDeleted) return;
+    if (readOnly) return;
     setNotice(null);
     setSaving(true);
     try {
-      const role = await saveDashboardRole(draft);
+      const role = await saveDashboardRole(roleDraft);
       setRoles((previous) => [...previous.filter(({ id }) => id !== role.id), role].sort((a, b) => a.name.localeCompare(b.name)));
       setDraft(role);
-      setNotice({ text: draft.id ? 'Role changes saved.' : 'Role created.' });
+      setNotice({ text: roleDraft.id ? 'Role changes saved.' : 'Role created.' });
     } catch (error) {
       setNotice({ error: true, text: error.message });
     } finally {
@@ -193,7 +211,7 @@ export default function RolesPanel({ darkMode }) {
     try {
       await deleteDashboardRole(id);
       setRoles((previous) => previous.filter((role) => role.id !== id));
-      setDraft((previous) => previous.id === id ? NEW_ROLE : previous);
+      setDraft((previous) => previous?.id === id ? NEW_ROLE : previous);
       setNotice({ text: 'Role moved to the Recycle Bin. Its user assignments were removed.' });
     } catch (error) {
       setNotice({ error: true, text: error.message });
@@ -206,7 +224,10 @@ export default function RolesPanel({ darkMode }) {
   return (
     <section aria-labelledby="roles-heading" className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
+        <div>
+          <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
+          <p className={`mt-1 ${MUTED}`}>Choose a permanent role or configure feature access for a custom role.</p>
+        </div>
         <RecycleBinToggle active={showDeleted} className={BUTTON} disabled={saving} onClick={() => {
           setNotice(null);
           setShowDeleted(!showDeleted);
@@ -221,50 +242,78 @@ export default function RolesPanel({ darkMode }) {
       ) : <p role="status" className="sr-only">Loading roles…</p>)}
       {displayedRoles && !bin.loading && !displayedError && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
-          <nav aria-label="Dashboard roles" className={`${CARD} space-y-2`}>
+          <nav aria-label="Dashboard roles" className={`${CARD} @container space-y-3`}>
             {!showDeleted && <button type="button" className={`${BUTTON} w-full`} disabled={saving} onClick={() => selectRole(NEW_ROLE)}><Plus aria-hidden="true" className="size-4" /> New role</button>}
-            {showDeleted && !displayedRoles.length && <p className={MUTED}>No deleted roles.</p>}
-            <ul className="space-y-1">
-              {displayedRoles.map((role) => (
-                <li key={role.id} className="flex items-center gap-1">
-                  <button type="button" aria-label={`${showDeleted ? 'View' : 'Edit'} role ${role.name}`} aria-controls="dashboard-role-form" aria-current={displayedRole?.id === role.id} disabled={saving} onClick={() => showDeleted ? setArchivedRoleId(role.id) : selectRole(role)} className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-cyan-50 aria-[current=true]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-cyan-950 dark:aria-[current=true]:text-cyan-200">
-                    <span className="min-w-0 break-words">{role.name}</span>
-                    <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 text-[11px] text-slate-600 dark:text-zinc-400">{showDeleted ? <><Eye className="size-3" /> View</> : <><Pencil className="size-3" /> Edit</>}</span>
-                  </button>
-                  {showDeleted ? <>
-                    <button type="button" className={BUTTON} aria-haspopup="dialog" aria-label={`Restore role ${role.name}`} onClick={() => bin.requestRestore(role)}>
-                      <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
-                    </button>
-                    <PermanentDeleteButton label={`role ${role.name}`} onClick={() => bin.requestPurge(role)} />
-                  </> : <button type="button" disabled={saving} aria-label={`Delete role ${role.name}`} onClick={() => setDeleteTarget(role)} className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-45 dark:text-rose-400 dark:hover:bg-rose-950/50">
-                    <Trash2 aria-hidden="true" className="size-3.5" /> Delete
-                  </button>}
-                </li>
-              ))}
-            </ul>
+            {roleGroups.map(([heading, entries]) => (
+              <section key={heading} aria-label={heading} className="space-y-1.5">
+                <h2 className="text-xs font-bold text-slate-600 dark:text-zinc-400">{heading}</h2>
+                {!entries.length && <p className={MUTED}>{showDeleted ? 'No deleted roles.' : 'No roles in this group.'}</p>}
+                <ul className={showDeleted ? 'space-y-1' : 'grid gap-1 @min-[270px]:grid-cols-2'}>
+                  {entries.map((role) => (
+                    <li key={role.id} className="flex min-w-0 items-center gap-1">
+                      <button type="button" aria-label={`${showDeleted || role.isSystem ? 'View' : 'Edit'} role ${role.name}`}
+                        aria-controls="dashboard-role-form" aria-current={displayedRole?.id === role.id} disabled={saving}
+                        onClick={() => showDeleted ? setArchivedRoleId(role.id) : selectRole(role)}
+                        className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-theme-accent-soft aria-[current=true]:text-theme-primary dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-zinc-800 dark:aria-[current=true]:text-theme-dark-accent">
+                        {role.isSystem ? <LockKeyhole aria-hidden="true" className="size-3.5 shrink-0" />
+                          : showDeleted ? <Eye aria-hidden="true" className="size-3.5 shrink-0" />
+                            : <Pencil aria-hidden="true" className="size-3.5 shrink-0" />}
+                        <span className="min-w-0 break-words">{role.name}</span>
+                      </button>
+                      {showDeleted ? <>
+                        <button type="button" className={BUTTON} aria-haspopup="dialog" aria-label={`Restore role ${role.name}`} onClick={() => bin.requestRestore(role)}>
+                          <RotateCcw aria-hidden="true" className="size-3.5" /> Restore
+                        </button>
+                        <PermanentDeleteButton label={`role ${role.name}`} onClick={() => bin.requestPurge(role)} />
+                      </> : !role.isSystem && <button type="button" disabled={saving} title="Move to Recycle Bin" aria-label={`Delete role ${role.name}`}
+                        onClick={() => setDeleteTarget(role)}
+                        className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-rose-700 hover:bg-rose-50 disabled:opacity-45 dark:text-rose-400 dark:hover:bg-rose-950/50">
+                        <Trash2 aria-hidden="true" className="size-3.5" />
+                      </button>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </nav>
 
           <div className="min-w-0 space-y-4">
             {displayedRole && <form id="dashboard-role-form" onSubmit={saveRole} className={`${CARD} space-y-4`}>
-              <h2 className="font-bold">{showDeleted ? 'Role details' : draft.id ? 'Edit role' : 'Create role'}</h2>
-              <label className="block text-sm font-semibold">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold">{readOnly ? displayedRole.name : roleDraft.id ? 'Edit role' : 'Create role'}</h2>
+                  {displayedRole.isSystem && <p className={`mt-1 ${MUTED}`}>{displayedRole.description}</p>}
+                </div>
+                {displayedRole.isSystem && <span className="inline-flex items-center gap-1.5 rounded-full bg-theme-accent-soft px-2.5 py-1 text-xs font-semibold text-theme-primary dark:bg-zinc-800 dark:text-theme-dark-accent">
+                  <LockKeyhole aria-hidden="true" className="size-3" /> Permanent role
+                </span>}
+              </div>
+              {!readOnly && <label className="block text-sm font-semibold">
                 Role name
-                <input ref={roleNameRef} className={`${FIELD} mt-1`} value={displayedRole.name} required maxLength={80} disabled={saving} readOnly={showDeleted} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-              </label>
-              <fieldset disabled={saving || showDeleted} className="grid gap-2 sm:grid-cols-2">
-                <legend className="mb-2 text-sm font-bold">Dashboard permissions</legend>
-                {DASHBOARD_PERMISSIONS.map(({ id, label, description }) => (
-                  <label key={id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-cyan-500 dark:border-zinc-800 dark:hover:border-cyan-500">
-                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-cyan-700" checked={displayedRole.permissions.includes(id)} onChange={() => togglePermission(id)} />
-                    <span><span className="block text-sm font-semibold">{label}</span><span className={`mt-0.5 block ${MUTED}`}>{description}</span></span>
-                  </label>
-                ))}
-              </fieldset>
-              {!showDeleted && <button type="submit" className={PRIMARY} disabled={saving || !draft.name.trim() || !draft.permissions.length}>{draft.id ? 'Save changes' : 'Create role'}</button>}
+                <input ref={roleNameRef} className={`${FIELD} mt-1`} value={displayedRole.name} required maxLength={80} disabled={saving} onChange={(event) => setDraft({ ...roleDraft, name: event.target.value })} />
+              </label>}
+              <RolePermissionPicker key={displayedRole.id ?? 'new'} permissions={displayedRole.permissions} readOnly={readOnly} disabled={saving} onToggle={togglePermission} />
+              <div className="flex flex-wrap items-center gap-2">
+                {!readOnly && <button type="submit" className={PRIMARY} disabled={saving || !roleDraft.name.trim() || !roleDraft.permissions.length}>{roleDraft.id ? 'Save changes' : 'Create role'}</button>}
+                {displayedRole.isSystem && <button type="button" className={BUTTON} onClick={() => selectRole({
+                  ...NEW_ROLE, name: `${displayedRole.name} copy`, permissions: displayedRole.permissions,
+                })}>Create custom copy</button>}
+                {!showDeleted && selectedRole && <a href="#role-users-heading" className={BUTTON}>Manage assignments</a>}
+              </div>
               {!showDeleted && notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? ERROR : MUTED}>{notice.text}</p>}
             </form>}
             {showDeleted && notice && <p role="status" className={MUTED}>{notice.text}</p>}
             {!showDeleted && selectedRole && <RoleAssignments key={selectedRole.id} role={selectedRole} />}
+            {!showDeleted && <details className={CARD}>
+              <summary className="cursor-pointer text-sm font-bold">Administrator-only access</summary>
+              <ul className={`mt-3 list-disc space-y-1 pl-5 ${MUTED}`}>
+                <li>Manage roles and user assignments.</li>
+                <li>Moderate accounts, end sign-in sessions, and view security history.</li>
+                <li>Change the site-wide theme and sign-up settings or manage the administrator profile.</li>
+                <li>Delete, restore, or permanently remove payments, voucher orders, and discounts.</li>
+                <li>Export question banks and review webhook logs.</li>
+              </ul>
+            </details>}
           </div>
         </div>
       )}

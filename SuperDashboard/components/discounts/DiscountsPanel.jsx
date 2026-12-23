@@ -30,6 +30,6 @@ const definition = {
   ],
 };
 
-export default function DiscountsPanel() {
-  return <CommerceRecordsPanel definition={definition} Editor={DiscountEditor} />;
+export default function DiscountsPanel({ canManage, canRecycle }) {
+  return <CommerceRecordsPanel definition={definition} Editor={DiscountEditor} canManage={canManage} canRecycle={canRecycle} />;
 }

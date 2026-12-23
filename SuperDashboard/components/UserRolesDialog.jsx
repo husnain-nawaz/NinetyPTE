@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { LockKeyhole } from 'lucide-react';
 import { fetchUserDashboardRoles, updateUserDashboardRoles } from '../services/superAdminApi';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
 import RoleRemovalDialog from './RoleRemovalDialog';
@@ -104,10 +105,18 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
           {roles?.length > 0 && (
             <fieldset disabled={saving} className="space-y-2">
               <legend className="mb-2 text-sm font-semibold">Dashboard roles</legend>
-              {roles.map(({ id, name }) => (
+              {roles.map(({ id, name, isSystem, description }) => (
                 <label key={id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 text-sm hover:border-cyan-600 dark:border-zinc-700 dark:hover:border-cyan-600">
                   <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-cyan-700" checked={selected.has(id)} onChange={(event) => toggleRole(id, event.target.checked)} />
-                  <span className="min-w-0 break-words">{name}</span>
+                  <span className="min-w-0 break-words">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
+                      {name}
+                      {isSystem && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-zinc-400">
+                        <LockKeyhole aria-hidden="true" className="size-3" /> Permanent
+                      </span>}
+                    </span>
+                    {description && <span className="mt-0.5 block text-xs text-slate-600 dark:text-zinc-400">{description}</span>}
+                  </span>
                 </label>
               ))}
             </fieldset>

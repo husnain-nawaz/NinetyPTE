@@ -39,7 +39,7 @@ const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
 const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
 const PaymentsPanel = lazy(() => import('./components/payments/PaymentsPanel'));
-const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme', 'payments', 'vouchers', 'discounts']);
+const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
 const DASHBOARD_VIEWS = new Set(DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : []));
 
 function readNotifReadAt() {
@@ -437,13 +437,13 @@ export default function SuperDashboard() {
 
             {activeView === 'payments' && (
               <Suspense fallback={<p role="status" className="text-sm">Loading payments…</p>}>
-                <PaymentsPanel darkMode={darkMode} />
+                <PaymentsPanel darkMode={darkMode} canRecycle={superAdmin} />
               </Suspense>
             )}
 
-            {activeView === 'vouchers' && <VouchersPanel />}
+            {activeView === 'vouchers' && <VouchersPanel canManage={canUse('vouchers.manage')} canRecycle={superAdmin} />}
 
-            {activeView === 'discounts' && <DiscountsPanel />}
+            {activeView === 'discounts' && <DiscountsPanel canManage={canUse('discounts.manage')} canRecycle={superAdmin} />}
 
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 

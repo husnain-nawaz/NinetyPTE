@@ -3,12 +3,13 @@ import { readRecordPage } from '../../database/recordPages.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
-import { requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireDashboardPermission } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { ensurePromoTables } from '../promo/promo.model.js';
 import { readPromotionDiscounts, saveAdminCoupon, validatePromoCoupon } from './discounts.model.js';
 
 const discountsRouter = Router();
+const manageDiscounts = requireDashboardPermission('discounts.manage');
 
 const saveCoupon = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
@@ -26,8 +27,8 @@ const saveCoupon = asyncHandler(async (req, res) => {
   return sendSuccess(res, coupon, 'Discount code saved.', creating ? 201 : 200);
 });
 
-discountsRouter.post('/admin/coupons', requireSuperAdmin, saveCoupon);
-discountsRouter.patch('/admin/coupons/:id', requireSuperAdmin, saveCoupon);
+discountsRouter.post('/admin/coupons', manageDiscounts, saveCoupon);
+discountsRouter.patch('/admin/coupons/:id', manageDiscounts, saveCoupon);
 registerCommerceRecycleRoutes(discountsRouter, {
   path: '/admin/coupons', dbKey: 'promo', table: 'promo_coupons', pauseOnTrash: { is_active: 0 },
 });
@@ -43,7 +44,7 @@ discountsRouter.get(
 
 discountsRouter.get(
   '/admin/coupons',
-  requireSuperAdmin,
+  requireDashboardPermission('discounts'),
   asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     const coupons = await readRecordPage('promo', 'promo_coupons', [
