@@ -83,6 +83,7 @@ export default function SuperDashboard() {
   const { portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const user = useStoredAuthUser();
   const superAdmin = isSuperAdmin(user);
+  const canAccessStudentPortal = !isPortalRestricted(user, 'student');
   const canUse = useCallback((permission) => permission === 'settings' || (SUPER_ADMIN_VIEWS.has(permission)
     ? superAdmin
     : hasDashboardPermission(user, permission)), [user, superAdmin]);
@@ -373,7 +374,7 @@ export default function SuperDashboard() {
           <DashboardToolbarAction label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setPortalDarkMode((prev) => !prev)}>
             {darkMode ? <Sun aria-hidden="true" className="size-4" /> : <Moon aria-hidden="true" className="size-4" />}
           </DashboardToolbarAction>
-          {!isPortalRestricted(user, 'student') && (
+          {canAccessStudentPortal && (
             <DashboardToolbarAction label="Student portal" to="/dashboard">
               <Globe aria-hidden="true" className="size-4" />
             </DashboardToolbarAction>
@@ -408,6 +409,7 @@ export default function SuperDashboard() {
           onSelectView={setActiveView}
           onSelectTask={handleSelectTask}
           onSelectQuestionTrack={handleSelectQuestionTrack}
+          mockTestsPath={canAccessStudentPortal ? `/v1${questionTrack === 'core' ? '/core' : ''}/mock-test/mock-test-list` : undefined}
           fileNavigation={advancedFiles ? {
             storage: fileStorage,
             activeFolder: activeFileFolder,

@@ -1,8 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   BookOpen,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   Cpu,
   CreditCard,
   Files,
@@ -50,6 +52,7 @@ const MAIN_LINKS = [
   { view: 'support', label: 'Support', Icon: LifeBuoy },
   { view: 'theme', label: 'Theme', Icon: Palette },
 ];
+const MOCK_TESTS_LINK = { view: 'mock-tests', label: 'Mock Tests', Icon: ClipboardList };
 const SETTINGS_LINK = { view: 'settings', label: 'Settings', Icon: Settings };
 const PLUGIN_LINKS = Object.entries(DASHBOARD_PLUGINS).map(([view, { label, Icon }]) => ({ view, label, Icon }));
 
@@ -76,6 +79,7 @@ export default function SuperAdminSidebar({
   onSelectView,
   onSelectTask,
   onSelectQuestionTrack,
+  mockTestsPath,
   fileNavigation,
 }) {
   const navId = useId();
@@ -136,30 +140,35 @@ export default function SuperAdminSidebar({
     </div>
   );
 
-  const renderLink = ({ view, label, Icon }, compact) => (
-    <button
-      key={view}
-      type="button"
-      aria-current={activeView === view ? 'page' : undefined}
-      title={compact ? label : undefined}
-      onClick={() => {
-        onSelectView(view);
-        onCloseDrawer?.();
-      }}
-      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
-        compact ? 'justify-center px-2' : 'px-3'
-      } ${
-        activeView === view
-          ? 'border border-cyan-500/30 bg-cyan-500/15 text-cyan-500'
-          : darkMode
-            ? 'text-zinc-300 hover:bg-zinc-800/70'
-            : 'text-slate-700 hover:bg-slate-100'
-      }`}
-    >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
-      <span className={compact ? 'sr-only' : 'truncate'}>{label}</span>
-    </button>
-  );
+  const renderLink = ({ view, label, Icon, to }, compact) => {
+    const Control = to ? Link : 'button';
+    return (
+      <Control
+        key={view}
+        {...(to ? { to } : { type: 'button' })}
+        aria-current={activeView === view ? 'page' : undefined}
+        title={compact ? label : undefined}
+        onClick={() => {
+          if (!to) onSelectView(view);
+          onCloseDrawer?.();
+        }}
+        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl py-2.5 text-xs font-bold transition ${
+          to ? 'min-h-11' : ''
+        } ${
+          compact ? 'justify-center px-2' : 'px-3'
+        } ${
+          activeView === view
+            ? 'border border-cyan-500/30 bg-cyan-500/15 text-cyan-500'
+            : darkMode
+              ? 'text-zinc-300 hover:bg-zinc-800/70'
+              : 'text-slate-700 hover:bg-slate-100'
+        }`}
+      >
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        <span className={compact ? 'sr-only' : 'truncate'}>{label}</span>
+      </Control>
+    );
+  };
 
   const renderNavigation = (compact, drawer) => (
     <div className={`flex min-h-0 min-w-0 flex-col ${
@@ -229,6 +238,7 @@ export default function SuperAdminSidebar({
       >
         {fileNavigationActive ? <FileManagerNavigation {...fileNavigation} onNavigate={drawer ? onCloseDrawer : undefined} /> : <>
         {MAIN_LINKS.filter(({ view }) => canUse(view)).map((link) => renderLink(link, compact))}
+        {mockTestsPath && renderLink({ ...MOCK_TESTS_LINK, to: mockTestsPath }, compact)}
         {visiblePlugins.length > 0 && renderSectionLabel('Plugins', compact)}
         {visiblePlugins.map((link) => renderLink(link, compact))}
         {canUse('questions') && renderSectionLabel('Practice Question Bank', compact)}
