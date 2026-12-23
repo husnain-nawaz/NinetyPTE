@@ -4,17 +4,17 @@ import AdminDateRangePicker from './AdminDateRangePicker';
 import { formatCalendarRange } from './adminCalendarDates';
 
 export default function AdminDateRangeField({
-  title, dateFrom, dateThrough, onRangeChange, emptyLabel, allowReapply,
+  title, label = 'Date range', dateFrom, dateThrough, onRangeChange, emptyLabel, allowReapply, allowOpenEnds,
 }) {
   const labelId = useId();
   const valueId = useId();
   const triggerRef = useRef(null);
   const [open, setOpen] = useState(false);
-  const summary = formatCalendarRange(dateFrom, dateThrough) || 'Select dates';
+  const summary = formatCalendarRange(dateFrom, dateThrough) || emptyLabel || 'Select dates';
 
   return (
     <div className="min-w-0">
-      <span id={labelId} className="mb-1 block text-xs font-semibold">Date range</span>
+      <span id={labelId} className="mb-1 block text-xs font-semibold">{label}</span>
       <button
         ref={triggerRef}
         type="button"
@@ -40,6 +40,7 @@ export default function AdminDateRangeField({
           emptyLabel={emptyLabel}
           alignStart
           allowReapply={allowReapply}
+          allowOpenEnds={allowOpenEnds}
         />
       )}
     </div>

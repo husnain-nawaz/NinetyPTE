@@ -2,11 +2,13 @@ import { Pause, Play } from 'lucide-react';
 import { MAX_COMMERCE_INTEGER, readCommerceRecordId } from '../../../backend/shared/commerceRecords';
 import { DEFAULT_NEW_USER_DAYS, DISCOUNT_AUDIENCES, MAX_NEW_USER_DAYS, MAX_SELECTED_DISCOUNT_USERS } from '../../../backend/shared/discountAudience';
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
-import AdminDateTimeField from '../AdminDateTimeField';
+import AdminDateRangeField from '../AdminDateRangeField';
 import CommerceRecordEditor from '../commerce/CommerceRecordEditor';
 import { fieldClass, labelClass } from '../commerce/recordDisplay';
 
 function initialDraft(record) {
+  const startsAt = toDatetimeLocalValue(record?.starts_at);
+  const expiresAt = toDatetimeLocalValue(record?.expires_at);
   return {
     code: record?.code ?? '',
     discountType: record?.discount_type ?? 'percent',
@@ -16,8 +18,10 @@ function initialDraft(record) {
     audience: record?.audience ?? 'everyone',
     newUserDays: record?.new_user_days ?? DEFAULT_NEW_USER_DAYS,
     eligibleUserIds: record?.eligible_user_ids?.join(', ') ?? '',
-    startsAt: toDatetimeLocalValue(record?.starts_at),
-    expiresAt: toDatetimeLocalValue(record?.expires_at),
+    startDate: startsAt.slice(0, 10),
+    startTime: startsAt.slice(11, 16),
+    expiryDate: expiresAt.slice(0, 10),
+    expiryTime: expiresAt.slice(11, 16),
     enabled: record ? Boolean(Number(record.is_active)) : true,
   };
 }
@@ -59,8 +63,24 @@ function DiscountFields({ draft, update, record }) {
           Maximum uses per user
           <input className={fieldClass} type="number" min="1" max={MAX_COMMERCE_INTEGER} step="1" placeholder="Unlimited" readOnly={draft.audience === 'new_users'} value={draft.audience === 'new_users' ? 1 : draft.maxUsesPerUser} onChange={(event) => update('maxUsesPerUser', event.target.value)} />
         </label>
-        <AdminDateTimeField label="Starts at" value={draft.startsAt} onChange={(value) => update('startsAt', value)} />
-        <AdminDateTimeField label="Expires at" value={draft.expiresAt} onChange={(value) => update('expiresAt', value)} />
+      </div>
+      <div className="space-y-2">
+        <AdminDateRangeField title="Discount validity dates" label="Validity dates"
+          dateFrom={draft.startDate} dateThrough={draft.expiryDate} emptyLabel="No date limit" allowOpenEnds
+          onRangeChange={(from, through) => { update('startDate', from); update('expiryDate', through); }} />
+        {(draft.startDate || draft.expiryDate) && (
+          <fieldset>
+            <legend className="text-xs text-slate-600 dark:text-zinc-400">Times use {Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}</legend>
+            <div className="mt-1 grid grid-cols-2 gap-3">
+              {draft.startDate && <label className={labelClass}>Start time
+                <input type="time" required className={`${fieldClass} dark:scheme-dark`} value={draft.startTime} onChange={(event) => update('startTime', event.target.value)} />
+              </label>}
+              {draft.expiryDate && <label className={labelClass}>Expiry time
+                <input type="time" required className={`${fieldClass} dark:scheme-dark`} value={draft.expiryTime} onChange={(event) => update('expiryTime', event.target.value)} />
+              </label>}
+            </div>
+          </fieldset>
+        )}
       </div>
       <div className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-zinc-800">
         <label className={labelClass}>
@@ -95,6 +115,13 @@ function prepareSave(draft, record) {
   if (selectedUsers && (eligibleUserIds.includes(null) || eligibleUserIds.length > MAX_SELECTED_DISCOUNT_USERS)) {
     return { error: `Enter up to ${MAX_SELECTED_DISCOUNT_USERS} valid account IDs.` };
   }
+  const startsAt = draft.startDate ? `${draft.startDate}T${draft.startTime}` : '';
+  const expiresAt = draft.expiryDate ? `${draft.expiryDate}T${draft.expiryTime}` : '';
+  const start = new Date(startsAt);
+  const expiry = new Date(expiresAt);
+  if ((startsAt && toDatetimeLocalValue(start) !== startsAt) || (expiresAt && toDatetimeLocalValue(expiry) !== expiresAt)) {
+    return { error: 'Choose a valid time in your time zone for each selected date.' };
+  }
   const fields = {
     discountType: draft.discountType,
     discountValue: draft.discountValue,
@@ -103,17 +130,17 @@ function prepareSave(draft, record) {
     audience: draft.audience,
     newUserDays: draft.audience === 'new_users' ? Number(draft.newUserDays) : null,
     eligibleUserIds,
-    startsAt: draft.startsAt === toDatetimeLocalValue(record?.starts_at)
+    startsAt: startsAt === toDatetimeLocalValue(record?.starts_at)
       ? record?.starts_at ?? null
-      : draft.startsAt ? new Date(draft.startsAt).toISOString() : null,
-    expiresAt: draft.expiresAt === toDatetimeLocalValue(record?.expires_at)
+      : startsAt ? start.toISOString() : null,
+    expiresAt: expiresAt === toDatetimeLocalValue(record?.expires_at)
       ? record?.expires_at ?? null
-      : draft.expiresAt ? new Date(draft.expiresAt).toISOString() : null,
+      : expiresAt ? expiry.toISOString() : null,
     enabled: draft.enabled,
     ...(!record && { code: draft.code.trim() }),
   };
   if (fields.startsAt && fields.expiresAt && Date.parse(fields.startsAt) >= Date.parse(fields.expiresAt)) {
-    return { error: 'Expiry must be later than the start date.' };
+    return { error: 'Expiry must be later than the start date and time.' };
   }
   if (fields.enabled === Boolean(Number(record?.is_active))) return { fields };
 

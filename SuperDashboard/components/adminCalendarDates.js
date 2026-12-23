@@ -8,6 +8,11 @@ export function parseCalendarDay(value) {
   return Number.isFinite(day.getTime()) && day.getUTCFullYear() > 0 && dayKey(day) === value ? day : null;
 }
 
+export function formatCalendarDate(value) {
+  const date = parseCalendarDay(value);
+  return date ? DATE_LABEL.format(date) : '';
+}
+
 export function formatCalendarRange(from, through) {
   const start = parseCalendarDay(from);
   const end = parseCalendarDay(through);
