@@ -17,7 +17,7 @@ import ManagedPagesPanel from './ManagedPagesPanel';
 const SCOPES = [
   { id: 'public', label: 'Public Website', href: '?view=pages', Icon: Globe },
   { id: 'dashboard', label: 'Dashboard Pages', href: '?view=pages&scope=dashboard', Icon: LayoutDashboard },
-  { id: 'landing', label: 'Landing Pages', href: '?view=pages&scope=landing', Icon: Files },
+  { id: 'landing', label: 'Custom Pages', href: '?view=pages&scope=landing', Icon: Files },
 ];
 const pageRecycleBin = { read: fetchTrashedPuckPages, restore: restorePuckPage, purge: purgePuckPage };
 const pageCardLabel = 'group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-3 py-2.5';

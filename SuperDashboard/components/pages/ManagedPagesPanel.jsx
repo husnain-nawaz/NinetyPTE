@@ -75,7 +75,7 @@ export default function ManagedPagesPanel({ creating, kind = 'landing', archive 
     (!category || page.category === category) &&
     `${page.pageTitle} ${page.path}`.toLowerCase().includes(search)
   )) : entries;
-  const listLabel = blog ? 'Blog posts' : 'Custom public pages';
+  const listLabel = blog ? 'Blog posts' : 'Custom Pages';
 
   function filterPosts(key, value) {
     const next = new URLSearchParams(searchParams);

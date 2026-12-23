@@ -345,7 +345,7 @@ export default function PowerSeoPanel({ darkMode, canUseMedia }) {
   const groups = useMemo(() => {
     const stored = new Map(pages.map(({ path: url, pageTitle, focusKeyphrase, excludeFromSitemap }) => [url, { ...(pageTitle && { title: pageTitle }), focusKeyphrase, excludeFromSitemap }]));
     return [...PUBLIC_GROUPS.map((group) => ({ ...group, pages: group.pages.map((entry) => ({ ...entry, ...stored.get(entry.path) })) })),
-      ...listedGroup('Landing pages', pages, getLandingPagePath), ...listedGroup('Blog posts', pages, getBlogPagePath)];
+      ...listedGroup('Custom Pages', pages, getLandingPagePath), ...listedGroup('Blog posts', pages, getBlogPagePath)];
   }, [pages]);
   const published = useMemo(() => groups.flatMap((group) => group.pages).filter((entry) => entry.status === 'published'), [groups]);
   const previouslyUsedKeyphrases = useMemo(() => published.flatMap((entry) => entry.path !== path && entry.focusKeyphrase

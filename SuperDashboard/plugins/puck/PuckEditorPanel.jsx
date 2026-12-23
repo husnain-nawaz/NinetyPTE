@@ -438,7 +438,7 @@ function PageEditor({
         <div role="alert" className="flex flex-wrap items-center gap-3 p-3 text-sm">
           {page.error}
           {page.missing ? (
-            <Link to={blog ? '?view=blog' : '?view=pages&scope=landing'} className="font-semibold underline">{blog ? 'Open Blog' : 'Open public pages'}</Link>
+            <Link to={blog ? '?view=blog' : '?view=pages&scope=landing'} className="font-semibold underline">{blog ? 'Open Blog' : 'Open Custom Pages'}</Link>
           ) : (
             <button
               type="button"
@@ -512,7 +512,7 @@ export default function PuckEditorPanel({ path, onOpenNavigation, navigationOpen
   if (getBlogPagePath(path) && !blogPages.some(([, pagePath]) => pagePath === path)) blogPages.push([path, path]);
   const groups = [
     ...(canEditPages ? PUBLIC_PAGE_GROUPS : []),
-    ...(canEditPages && landingPages.length ? [{ label: 'Landing pages', pages: landingPages }] : []),
+    ...(canEditPages && landingPages.length ? [{ label: 'Custom Pages', pages: landingPages }] : []),
     ...(canEditBlog && blogPages.length ? [{ label: 'Blog posts', pages: blogPages }] : []),
   ];
 
