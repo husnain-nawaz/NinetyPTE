@@ -1,6 +1,7 @@
 import { isPortalRestricted } from '../../../backend/shared/accountAccess.js';
 import { APEX_PANEL_PATH, isApexPanelPath } from '../../../backend/shared/apexPanel.js';
 import { getPortalHomePath, hasDashboardAccess } from '../../../backend/shared/dashboardPermissions.js';
+import { fetchWithServiceRetry } from './fetchWithServiceRetry';
 
 export const USER_STORAGE_KEY = 'ninetypte_user';
 export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
@@ -236,7 +237,7 @@ async function apiFetchJson(url, options = {}) {
 
   let response;
   try {
-    response = await fetch(url, {
+    response = await fetchWithServiceRetry(url, {
       credentials: 'include',
       ...options,
       headers,

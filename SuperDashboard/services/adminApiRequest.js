@@ -1,4 +1,5 @@
 import { getAuthToken } from '../../frontend/src/utils/auth';
+import { fetchWithServiceRetry } from '../../frontend/src/utils/fetchWithServiceRetry';
 
 export async function apiRequest(url, options = {}) {
   const token = getAuthToken();
@@ -10,12 +11,13 @@ export async function apiRequest(url, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(url, {
+  const read = ['GET', 'HEAD'].includes((options.method ?? 'GET').toUpperCase());
+  const res = await fetchWithServiceRetry(url, {
     credentials: 'include',
     cache: 'no-store',
     ...options,
     headers,
-  });
+  }, { timeoutMs: read ? 20_000 : undefined });
 
   const payload = await res.json().catch(() => null);
   if (!res.ok || payload?.success === false) {

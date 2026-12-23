@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Play, X } from 'lucide-react';
 import PTEDashboardHeader from '../PTEDashboardHeader';
@@ -20,16 +20,18 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
   const [homeTimeframe, setHomeTimeframe] = useState('All');
   const [realtime, setRealtime] = useState(null);
 
-  const loadRealtime = useCallback(() => {
-    const track = isCoreMode ? 'core' : 'academic';
-    fetchRealtimeAnalytics({ track, homeTimeframe })
-      .then((res) => {
-        if (res) setRealtime(res);
-      })
-      .catch(() => {});
-  }, [isCoreMode, homeTimeframe]);
-
   useEffect(() => {
+    const request = new AbortController();
+    let pending = false;
+    const loadRealtime = () => {
+      if (pending) return;
+      pending = true;
+      fetchRealtimeAnalytics({ track: isCoreMode ? 'core' : 'academic', homeTimeframe, signal: request.signal })
+        .then((res) => {
+          if (!request.signal.aborted && res) setRealtime(res);
+        })
+        .catch(() => {}).finally(() => { pending = false; });
+    };
     loadRealtime();
     const onVisible = () => {
       if (!document.visibilityState || document.visibilityState === 'visible') {
@@ -39,10 +41,11 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
     window.addEventListener('focus', onVisible);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      request.abort();
       window.removeEventListener('focus', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [loadRealtime]);
+  }, [isCoreMode, homeTimeframe]);
 
   return (
     <div

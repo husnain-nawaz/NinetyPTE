@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Loader2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 import { analyzeAudioBlobWaveform, REPEAT_SENTENCE_SECONDS } from '../../practice-arena/services/audioRecorder';
 import {
   loadProfileVolumePct,
@@ -165,7 +166,7 @@ export default function AudioWaveformPlayer({
     const request = new AbortController();
     let clipUrl;
     async function loadWaveform() {
-      const response = await fetch(audioUrl, { signal: request.signal });
+      const response = await fetchWithServiceRetry(audioUrl, { signal: request.signal });
       if (!response.ok) throw new Error('Recording unavailable');
       if (request.signal.aborted) return;
       const blob = await response.blob();

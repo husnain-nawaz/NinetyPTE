@@ -118,22 +118,24 @@ export default function StudyToolsShell({
 
   useEffect(() => {
     if (initialTab !== 'predictions') return undefined;
-    let active = true;
+    const request = new AbortController();
+    let pending = false;
     const syncPredictions = () => {
-      if (document.visibilityState && document.visibilityState !== 'visible') return;
-      fetchPredictionQuestions({ track: isCoreMode ? 'core' : 'academic', limit: 40 })
+      if (pending || (document.visibilityState && document.visibilityState !== 'visible')) return;
+      pending = true;
+      fetchPredictionQuestions({ track: isCoreMode ? 'core' : 'academic', limit: 40, signal: request.signal })
         .then((rows) => {
-          if (active) setDbPredictions(rows);
+          if (!request.signal.aborted) setDbPredictions(rows);
         })
         .catch(() => {
-          if (active) setDbPredictions([]);
-        });
+          if (!request.signal.aborted) setDbPredictions([]);
+        }).finally(() => { pending = false; });
     };
     syncPredictions();
     window.addEventListener('focus', syncPredictions);
     document.addEventListener('visibilitychange', syncPredictions);
     return () => {
-      active = false;
+      request.abort();
       window.removeEventListener('focus', syncPredictions);
       document.removeEventListener('visibilitychange', syncPredictions);
     };

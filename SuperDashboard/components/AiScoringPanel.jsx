@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Cpu, Play, Save, ShieldAlert } from 'lucide-react';
 import { notify } from '../../frontend/src/notifications';
 import {
@@ -26,21 +26,26 @@ export default function AiScoringPanel({ darkMode }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useSuccessNotice();
   const [error, setError] = useState('');
+  const statusRequest = useRef(null);
 
-  const loadStatus = useCallback(async () => {
+  const loadStatus = useCallback(async (signal) => {
     try {
-      const data = await fetchAiScoringStatus();
+      const data = await fetchAiScoringStatus({ signal });
+      if (signal?.aborted) return;
       setStatus(data);
       if (data?.quota?.dailyLimit != null) {
         setDailyLimitInput(String(data.quota.dailyLimit));
       }
     } catch (err) {
-      setError(err.message || 'Unable to inspect AI scoring status.');
+      if (!signal?.aborted) setError(err.message || 'Unable to inspect AI scoring status.');
     }
   }, []);
 
   useEffect(() => {
-    loadStatus();
+    const controller = new AbortController();
+    statusRequest.current = controller;
+    loadStatus(controller.signal);
+    return () => controller.abort();
   }, [loadStatus]);
 
   const handleSaveLimit = async (e) => {
@@ -82,7 +87,7 @@ export default function AiScoringPanel({ darkMode }) {
         response: { responseText: sampleResponse },
       });
       setTestResult(res);
-      await loadStatus();
+      await loadStatus(statusRequest.current?.signal);
     } catch (err) {
       setError(err.message || 'Gemini test call failed.');
     } finally {

@@ -1,9 +1,10 @@
 import { questionArchiveName } from '../../../../backend/shared/questionExport.js';
+import { fetchWithServiceRetry } from '../../../../frontend/src/utils/fetchWithServiceRetry';
 
 export async function downloadQuestionModuleArchive({ track, skill, taskSlug, linked, signal }) {
   const query = new URLSearchParams({ skill, taskType: taskSlug, linked });
   const url = `/api/questions/${encodeURIComponent(track)}/export.zip?${query}`;
-  const response = await fetch(url, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', signal });
+  const response = await fetchWithServiceRetry(url, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', signal });
   if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/zip')) {
     const messages = {
       401: 'Sign in again to download question archives.',

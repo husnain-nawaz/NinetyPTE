@@ -49,12 +49,12 @@ function ledgerMetrics(qb) {
 
 export async function listDiscountCodes(query) {
   const source = await getDiscountSource();
-  const catalog = await promotionCatalog().catch(() => null);
+  const system = query.kind === 'system';
   const couponQuery = source.getRepository('promo_coupons').createQueryBuilder('coupon');
   const scope = couponQuery.clone().where(query.trashed === 'true' ? 'coupon.trashed_at IS NOT NULL' : 'coupon.trashed_at IS NULL')
     .setParameter('now', new Date());
   if (query.kind === 'custom') scope.andWhere('coupon.system_key IS NULL');
-  if (query.kind === 'system') scope.andWhere('coupon.system_key IS NOT NULL');
+  if (system) scope.andWhere('coupon.system_key IN (:...systemKeys)', { systemKeys: Object.keys(SYSTEM_DISCOUNTS) });
   const list = scope.clone();
   if (codeStatuses.has(query.status)) list.andWhere(`(${statusSql}) = :status`, { status: query.status });
   const search = safeText(query.search, 48);
@@ -65,16 +65,21 @@ export async function listDiscountCodes(query) {
       : 'LOCATE(UPPER(:search), UPPER(coupon.code)) > 0', { search, matchingKeys });
   }
   const ledger = source.getRepository('discount_redemptions').createQueryBuilder('redemption').where(unvoided);
-  if (query.kind === 'system' || query.kind === 'custom') {
+  if (system) {
+    ledger.innerJoin('promo_coupons', 'ledgerCoupon', 'ledgerCoupon.id = redemption.coupon_id AND ledgerCoupon.system_key IN (:...systemKeys)', {
+      systemKeys: Object.keys(SYSTEM_DISCOUNTS),
+    });
+  } else if (query.kind === 'custom') {
     ledger.leftJoin('promo_coupons', 'ledgerCoupon', 'ledgerCoupon.id = redemption.coupon_id')
-      .andWhere(query.kind === 'system' ? 'ledgerCoupon.system_key IS NOT NULL' : 'ledgerCoupon.system_key IS NULL');
+      .andWhere('ledgerCoupon.system_key IS NULL');
   }
-  const [total, overview, tracked] = await Promise.all([
+  const [total, overview, tracked, catalog] = await Promise.all([
     list.getCount(),
     scope.clone().select('COUNT(*)', 'codes')
       .addSelect(`SUM((${statusSql}) = 'available')`, 'available')
       .addSelect('SUM(coupon.used_count)', 'lifetimeUses').getRawOne(),
     ledgerMetrics(ledger.clone()).getRawOne(),
+    system ? [] : promotionCatalog().catch(() => null),
   ]);
   const pagination = pageWindow(total, query);
   const items = total ? await list.orderBy('coupon.id', 'DESC').skip((pagination.page - 1) * pagination.pageSize)
@@ -97,12 +102,12 @@ export async function getDiscountDetails(id) {
     .where('redemption.coupon_id = :id', { id }).andWhere(unvoided);
   const [summary, totals, catalog, delivery] = await Promise.all([
     ledgerMetrics(ledger.clone()).getRawOne(),
-    ledger.clone().andWhere('redemption.promotion_id IS NOT NULL')
+    coupon.system_key ? [] : ledger.clone().andWhere('redemption.promotion_id IS NOT NULL')
       .select('redemption.promotion_id', 'id').addSelect('MAX(redemption.promotion_name)', 'name')
       .addSelect('MAX(redemption.promotion_placement)', 'placement')
       .addSelect('COUNT(*)', 'uses').addSelect('COUNT(DISTINCT redemption.user_id)', 'users')
       .groupBy('redemption.promotion_id').orderBy('uses', 'DESC').getRawMany(),
-    promotionCatalog().catch(() => null),
+    coupon.system_key ? [] : promotionCatalog().catch(() => null),
     coupon.system_key ? source.getRepository('system_discount_offers').createQueryBuilder('offer')
       .select('COUNT(DISTINCT CASE WHEN offer.impressions > 0 THEN offer.user_id END)', 'users').addSelect('SUM(offer.impressions)', 'impressions')
       .addSelect('COUNT(DISTINCT CASE WHEN offer.dismissed_at IS NOT NULL THEN offer.user_id END)', 'dismissed')

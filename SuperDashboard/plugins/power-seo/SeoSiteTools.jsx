@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, FileCode2, GitBranch, ListTree, Plus, Save, Trash2 } from 'lucide-react';
 import { validateSitemapUrl } from '@power-seo/sitemap';
 import { SEO_REDIRECT_CODES, SEO_REDIRECT_LIMIT, normalizeSeoRedirects } from '../../../backend/shared/seoRedirects.js';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 import { fetchSeoRedirects, saveSeoRedirects } from '../puck/puckPageApi';
 import { BUTTON, CARD, INPUT, MUTED, PRIMARY } from './seoStyles';
 
@@ -17,6 +18,7 @@ export default function SeoSiteTools({ groups, onDirty }) {
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [sitemap, setSitemap] = useState(null);
+  const sitemapRequest = useRef(null);
   const destinations = groups.map(({ label, pages }) => ({ label, pages: pages.filter(({ status }) => status === 'published') }));
   const publishedPaths = new Set(destinations.flatMap(({ pages }) => pages.map(({ path }) => path)));
 
@@ -34,6 +36,7 @@ export default function SeoSiteTools({ groups, onDirty }) {
 
   const changed = Boolean(result?.canEdit && JSON.stringify(rules.map(({ id: _id, ...rule }) => rule)) !== JSON.stringify(result.rules));
   useEffect(() => onDirty(changed || pending), [changed, onDirty, pending]);
+  useEffect(() => () => sitemapRequest.current?.abort(), []);
 
   function updateRule(id, patch) {
     setRules((current) => current.map((rule) => rule.id === id ? { ...rule, ...patch } : rule));
@@ -48,9 +51,12 @@ export default function SeoSiteTools({ groups, onDirty }) {
   }
 
   async function checkSitemap() {
+    sitemapRequest.current?.abort();
+    const controller = new AbortController();
+    sitemapRequest.current = controller;
     setSitemap({ pending: true });
     try {
-      const response = await fetch('/sitemap.xml', { cache: 'no-store' });
+      const response = await fetchWithServiceRetry('/sitemap.xml', { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error(`Sitemap returned HTTP ${response.status}.`);
       const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
       if (xml.documentElement.localName !== 'urlset') throw new Error('The response is not a sitemap URL set.');
@@ -60,9 +66,9 @@ export default function SeoSiteTools({ groups, onDirty }) {
         const lastmod = entry.querySelector('lastmod')?.textContent;
         return validateSitemapUrl({ loc, lastmod }).errors.map((message) => `${loc || '(missing URL)'} · ${message}`);
       });
-      setSitemap({ count: urls.length, issues });
+      if (!controller.signal.aborted) setSitemap({ count: urls.length, issues });
     } catch (failure) {
-      setSitemap({ error: failure.message });
+      if (!controller.signal.aborted) setSitemap({ error: failure.message });
     }
   }
 

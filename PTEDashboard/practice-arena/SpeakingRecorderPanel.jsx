@@ -8,6 +8,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
+import { fetchWithServiceRetry } from '../../frontend/src/utils/fetchWithServiceRetry';
 import AudioPromptPlayer from './AudioPromptPlayer';
 import PracticeStatusRow from './PracticeStatusRow';
 import SpeakingMicRecorderBox from './SpeakingMicRecorderBox';
@@ -128,7 +129,7 @@ export default function SpeakingRecorderPanel({
     const refresh = () => setVoiceOptions(availableAccents(cloudIds));
     window.speechSynthesis?.addEventListener('voiceschanged', refresh);
     refresh();
-    fetch('/api/practice/pronunciation/voices', { signal: request.signal })
+    fetchWithServiceRetry('/api/practice/pronunciation/voices', { signal: request.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!request.signal.aborted && Array.isArray(data?.voices)) {

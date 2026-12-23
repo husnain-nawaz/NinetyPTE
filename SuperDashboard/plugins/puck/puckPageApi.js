@@ -1,4 +1,5 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 
 function authHeaders(extra = {}) {
   const token = getAuthToken();
@@ -9,7 +10,7 @@ function authHeaders(extra = {}) {
 }
 
 async function requestCmsJson(url, options = {}, fallbackMsg = 'CMS request failed.') {
-  const response = await fetch(url, {
+  const response = await fetchWithServiceRetry(url, {
     cache: 'no-store',
     ...options,
   });

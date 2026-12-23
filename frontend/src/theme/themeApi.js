@@ -1,10 +1,11 @@
 import { getAuthToken } from '../utils/auth';
+import { fetchWithServiceRetry } from '../utils/fetchWithServiceRetry';
 import { createDefaultSiteThemeConfig, normalizeSiteThemeConfig } from './themePresets';
 
 const THEME_ENDPOINT = '/api/ui-control/site_theme';
 
 export async function fetchSiteTheme({ signal } = {}) {
-  const res = await fetch(THEME_ENDPOINT, {
+  const res = await fetchWithServiceRetry(THEME_ENDPOINT, {
     credentials: 'include',
     cache: 'no-store',
     signal,

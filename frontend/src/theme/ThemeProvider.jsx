@@ -36,6 +36,7 @@ export default function ThemeProvider({ children }) {
   const [themeSaving, setThemeSaving] = useState(false);
   const [scheduleTime, setScheduleTime] = useState(Date.now);
   const lastFetchedAtRef = useRef(0);
+  const refreshRequestRef = useRef(null);
   const lastRevisionRef = useRef(-1);
 
   const storedTheme = useMemo(
@@ -103,17 +104,22 @@ export default function ThemeProvider({ children }) {
 
   const refreshWebsiteTheme = useCallback(async ({ signal, force = false } = {}) => {
     const now = Date.now();
-    if (!force && now - lastFetchedAtRef.current < 10000) return;
+    if (signal?.aborted || (!force && (refreshRequestRef.current || now - lastFetchedAtRef.current < 10000))) return;
+    refreshRequestRef.current?.abort();
+    const request = new AbortController();
+    refreshRequestRef.current = request;
+    const requestSignal = signal ? AbortSignal.any([signal, request.signal]) : request.signal;
     lastFetchedAtRef.current = now;
     try {
-      const serverConfig = await fetchSiteTheme({ signal });
-      if (signal?.aborted) return;
+      const serverConfig = await fetchSiteTheme({ signal: requestSignal });
+      if (requestSignal.aborted) return;
       if (acceptConfig(serverConfig)) writeCachedSiteTheme(serverConfig);
     } catch {
       // Fallback safely to cached or default theme if API is unreachable
     } finally {
-      if (!signal?.aborted) {
-        setThemeLoading(false);
+      if (refreshRequestRef.current === request) {
+        refreshRequestRef.current = null;
+        if (!requestSignal.aborted) setThemeLoading(false);
       }
     }
   }, [acceptConfig]);
@@ -149,6 +155,7 @@ export default function ThemeProvider({ children }) {
 
     return () => {
       controller.abort();
+      refreshRequestRef.current?.abort();
       window.clearInterval(refreshTimer);
       window.removeEventListener('focus', handleFocusRefresh);
       document.removeEventListener('visibilitychange', handleFocusRefresh);

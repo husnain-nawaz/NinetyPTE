@@ -1,10 +1,11 @@
 import { getAuthToken } from '../utils/auth';
+import { fetchWithServiceRetry } from '../utils/fetchWithServiceRetry';
 import { createDefaultSitePromotionsConfig, normalizePromotionsConfig } from './promoPresets';
 
 const PROMOTIONS_ENDPOINT = '/api/ui-control/site_promotions';
 
 export async function fetchSitePromotions({ signal } = {}) {
-  const res = await fetch(`${PROMOTIONS_ENDPOINT}?visitorGeo=1`, {
+  const res = await fetchWithServiceRetry(`${PROMOTIONS_ENDPOINT}?visitorGeo=1`, {
     credentials: 'include',
     cache: 'no-store',
     signal,

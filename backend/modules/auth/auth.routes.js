@@ -19,7 +19,7 @@ import {
   requestPasswordReset,
   saveSuperAdminProfile,
 } from './auth.controller.js';
-import { optionalAuth, requireAuth, requireDashboardPermission, requireSuperAdmin } from './auth.middleware.js';
+import { readSessionUser, requireAuth, requireDashboardPermission, requireSuperAdmin } from './auth.middleware.js';
 import { changeUserModeration, readUserModeration } from './userModeration.controller.js';
 import {
   readWorkspaceCollection, readWorkspaceOverview, readWorkspaceSubscriptionAccess, streamWorkspaceRecording, updateWorkspaceTicket,
@@ -56,7 +56,7 @@ const passwordChangeAttempts = rateLimit({
 });
 
 authRouter.get('/config', getAuthConfig);
-authRouter.get('/session', optionalAuth, getSessionStatus);
+authRouter.get('/session', readSessionUser, getSessionStatus);
 authRouter.post('/register', authTrafficLimit, registerUser);
 authRouter.post('/login', authTrafficLimit, loginAttempts, loginUser);
 authRouter.post('/google', authTrafficLimit, googleDirectAuth);

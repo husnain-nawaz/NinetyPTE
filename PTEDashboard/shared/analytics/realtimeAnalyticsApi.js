@@ -1,4 +1,5 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 
 /**
  * Fetches live database-computed Home & Performance Analytics for the active user & track.
@@ -8,6 +9,7 @@ export async function fetchRealtimeAnalytics({
   timeframe = 'Last 30 days',
   questionFilter = 'All Questions',
   homeTimeframe = 'All',
+  signal,
 } = {}) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
   const now = new Date();
@@ -25,10 +27,11 @@ export async function fetchRealtimeAnalytics({
   });
 
   const token = getAuthToken();
-  const res = await fetch(`/api/analytics/realtime?${params.toString()}`, {
+  const res = await fetchWithServiceRetry(`/api/analytics/realtime?${params.toString()}`, {
     credentials: 'include',
     cache: 'no-store',
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    signal,
   });
 
   const payload = await res.json().catch(() => null);

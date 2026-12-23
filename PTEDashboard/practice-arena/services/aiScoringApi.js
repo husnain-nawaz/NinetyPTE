@@ -1,4 +1,5 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 import { isMcqTask } from '../../../backend/modules/question-bank/mcqOptions.js';
 import { getReorderReview, REORDER_TASK } from '../../../backend/modules/question-bank/reorderParagraphs.js';
 import { DRAG_DROP_TASK, getDragDropReview } from '../../../backend/modules/question-bank/dragDropBlanks.js';
@@ -20,7 +21,7 @@ async function authFetchJson(url, options = {}) {
 
   let res;
   try {
-    res = await fetch(url, {
+    res = await fetchWithServiceRetry(url, {
       credentials: 'include',
       ...options,
       headers,

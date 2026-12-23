@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 import PublicPagePreview from './PublicPagePreview';
 import { readSeoSnapshot } from './seoInspection';
 
@@ -8,15 +9,10 @@ export default function PageAuditRunner({ path, draft, auditId, onRender, onFini
   useEffect(() => {
     if (draft) return;
     const controller = new AbortController();
-    const timeout = setTimeout(() => {
-      controller.abort();
-      onFinish({ error: 'The public URL took too long to respond.' });
-    }, 10000);
-
     async function checkPublicUrl() {
       const started = performance.now();
       try {
-        const response = await fetch(path, { method: 'HEAD', cache: 'no-store', credentials: 'omit', redirect: 'manual', signal: controller.signal });
+        const response = await fetchWithServiceRetry(path, { method: 'HEAD', cache: 'no-store', credentials: 'omit', redirect: 'manual', signal: controller.signal }, { timeoutMs: 10_000 });
         if (controller.signal.aborted) return;
         if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
           onFinish({ error: 'This URL redirects. Select its destination page to run an audit.' });
@@ -32,16 +28,11 @@ export default function PageAuditRunner({ path, draft, auditId, onRender, onFini
         }
       } catch {
         if (!controller.signal.aborted) onFinish({ error: 'Could not reach the public URL.' });
-      } finally {
-        clearTimeout(timeout);
       }
     }
 
     checkPublicUrl();
-    return () => {
-      clearTimeout(timeout);
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [draft, onFinish, onRender, path]);
 
   const ready = useCallback((document, main) => {

@@ -53,6 +53,15 @@ export async function optionalAuth(req, _res, next) {
   next();
 }
 
+export async function readSessionUser(req, _res, next) {
+  try {
+    req.user = await getRequestSessionUser(req);
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 /**
  * Enforces an authenticated MySQL user session on protected backend API routes.
  */
@@ -64,8 +73,8 @@ export async function requireAuth(req, res, next) {
     }
     req.user = user;
     return next();
-  } catch {
-    return sendError(res, 'Authentication failed.', 401);
+  } catch (error) {
+    return next(error);
   }
 }
 

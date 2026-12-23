@@ -202,8 +202,8 @@ export function generateQuestionVoiceAudio({ text, voiceId = 'female-uk', scope 
   });
 }
 
-export function fetchAiScoringStatus() {
-  return apiRequest('/api/ai-eval/status');
+export function fetchAiScoringStatus({ signal } = {}) {
+  return apiRequest('/api/ai-eval/status', { signal });
 }
 
 export function saveAiScoringSettings(payload) {

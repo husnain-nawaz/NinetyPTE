@@ -1,8 +1,9 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 
 async function requestPitchResult(url, { result, signal } = {}) {
   const token = getAuthToken();
-  const response = await fetch(url, {
+  const response = await fetchWithServiceRetry(url, {
     method: result ? 'POST' : 'GET',
     credentials: 'include',
     cache: 'no-store',

@@ -133,7 +133,7 @@ export default function SuperDashboard() {
       }, () => {
         if (!signal.aborted) setQuestionSummary((previous) => ({ data: previous.data, error: true }));
       }),
-      canSeeAiScoring && fetchAiScoringStatus().then((status) => {
+      canSeeAiScoring && fetchAiScoringStatus({ signal }).then((status) => {
         if (!signal.aborted && status) setAiStatus(status);
       }).catch(() => {}),
       canSeeNotifications && fetchAdminAuditLogs({ signal }).then((audit) => {

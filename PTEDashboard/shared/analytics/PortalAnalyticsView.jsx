@@ -111,21 +111,23 @@ export default function PortalAnalyticsView({ data }) {
   const [realtime, setRealtime] = useState(null);
 
   useEffect(() => {
-    let active = true;
+    const request = new AbortController();
+    let pending = false;
     const track = isCoreMode ? 'core' : 'academic';
     const syncAnalytics = () => {
-      if (document.visibilityState && document.visibilityState !== 'visible') return;
-      fetchRealtimeAnalytics({ track, timeframe, questionFilter })
+      if (pending || (document.visibilityState && document.visibilityState !== 'visible')) return;
+      pending = true;
+      fetchRealtimeAnalytics({ track, timeframe, questionFilter, signal: request.signal })
         .then((res) => {
-          if (active && res) setRealtime(res);
+          if (!request.signal.aborted && res) setRealtime(res);
         })
-        .catch(() => {});
+        .catch(() => {}).finally(() => { pending = false; });
     };
     syncAnalytics();
     window.addEventListener('focus', syncAnalytics);
     document.addEventListener('visibilitychange', syncAnalytics);
     return () => {
-      active = false;
+      request.abort();
       window.removeEventListener('focus', syncAnalytics);
       document.removeEventListener('visibilitychange', syncAnalytics);
     };

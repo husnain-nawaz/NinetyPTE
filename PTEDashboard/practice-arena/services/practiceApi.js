@@ -1,5 +1,6 @@
 import { getEssayQuestionText, isWriteEssayTask } from '../../../backend/modules/question-bank/essayQuestion.js';
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 import { mapPracticeQuestion, readPracticeQuestionData } from './practiceQuestionData.js';
 
 const PRACTICE_REQUEST_TIMEOUT_MS = 15_000;
@@ -35,7 +36,7 @@ function sessionHeaders() {
 
 export async function searchPracticeQuestions({ track, skill, taskSlug, query, page, signal }) {
   const params = new URLSearchParams({ skill, taskType: taskSlug, q: query, page: String(page) });
-  const res = await fetch(`/api/questions/${encodeURIComponent(track)}/search?${params}`, {
+  const res = await fetchWithServiceRetry(`/api/questions/${encodeURIComponent(track)}/search?${params}`, {
     credentials: 'include', headers: sessionHeaders(), cache: 'no-store', signal,
   });
   if (!res.ok) throw new Error('Could not search questions. Try again.');
@@ -52,24 +53,16 @@ export function openPracticeQuestionUpdates({ track, skill, taskSlug }) {
   return new EventSource(`/api/questions/${encodeURIComponent(track)}/updates?${params}`);
 }
 
-async function fetchPracticeResource(url, { signal, ...options } = {}) {
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  if (signal?.aborted) cancel();
-  else signal?.addEventListener('abort', cancel, { once: true });
-  const timeout = setTimeout(cancel, PRACTICE_REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetch(url, { credentials: 'include', cache: 'no-store', ...options, signal: controller.signal });
-    if (!response.ok) throw new Error('Unable to load practice questions right now.');
-    const body = await response.json();
-    if (body?.success !== true || !Object.hasOwn(body, 'data')) {
-      throw new Error('The practice response was incomplete.');
-    }
-    return { data: body.data, headers: response.headers };
-  } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener('abort', cancel);
+async function fetchPracticeResource(url, { readOnly = false, ...options } = {}) {
+  const response = await fetchWithServiceRetry(url, { credentials: 'include', cache: 'no-store', ...options }, {
+    readOnly, timeoutMs: PRACTICE_REQUEST_TIMEOUT_MS,
+  });
+  if (!response.ok) throw new Error('Unable to load practice questions right now.');
+  const body = await response.json();
+  if (body?.success !== true || !Object.hasOwn(body, 'data')) {
+    throw new Error('The practice response was incomplete.');
   }
+  return { data: body.data, headers: response.headers };
 }
 
 async function readPracticeResource(path, { track, skill, taskSlug, signal }, filters = {}) {
@@ -90,6 +83,7 @@ export async function fetchPracticePage({ track, skill, taskSlug, signal }, opti
   const params = new URLSearchParams({ skill, taskType: taskSlug });
   const { data, headers } = await fetchPracticeResource(`/api/questions/${encodeURIComponent(track)}/practice-page?${params}`, {
     method: 'POST',
+    readOnly: true,
     headers: { 'Content-Type': 'application/json', ...sessionHeaders() },
     signal,
     body: JSON.stringify(options),
@@ -137,11 +131,11 @@ export async function fetchPracticeContent(scope, codes) {
 /**
  * Fetches active Super Admin Weekly Prediction questions across all tasks for a given track.
  */
-export async function fetchPredictionQuestions({ track = 'academic', limit = 40 } = {}) {
+export async function fetchPredictionQuestions({ track = 'academic', limit = 40, signal } = {}) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
-  const res = await fetch(
+  const res = await fetchWithServiceRetry(
     `/api/questions/${safeTrack}?predictionOnly=true&limit=${Math.min(Math.max(Number(limit) || 40, 1), 100)}`,
-    { credentials: 'include', cache: 'no-store', headers: sessionHeaders() }
+    { credentials: 'include', cache: 'no-store', headers: sessionHeaders(), signal }
   );
   if (!res.ok) return [];
   const payload = await res.json().catch(() => null);
@@ -152,7 +146,7 @@ export async function fetchPredictionQuestions({ track = 'academic', limit = 40 
  * Looks up a word's IPA, definitions, and usage examples via the backend dictionary endpoint.
  */
 export async function lookupDictionaryWord(word, signal) {
-  const response = await fetch(
+  const response = await fetchWithServiceRetry(
     `/api/practice/dictionary?word=${encodeURIComponent(word)}`,
     { signal, credentials: 'include', headers: sessionHeaders() }
   );

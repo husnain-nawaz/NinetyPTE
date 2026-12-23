@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchTrackQuestions } from '../../services/superAdminApi';
 
-const transientStatuses = new Set([502, 503, 504]);
-const retryDelays = [1000, 2000, 4000, 8000, 15000];
-
 export default function useSavedQuestions({
   track, skill, taskSlug, questionCode, search, difficulty, status, prediction, questionView, dateOrder, dateFrom, dateThrough,
 }) {
@@ -30,8 +27,7 @@ export default function useSavedQuestions({
 
   useEffect(() => {
     const request = new AbortController();
-    let retry = 0;
-    let timer = window.setTimeout(loadQuestions, filters.search ? 200 : 0);
+    const timer = window.setTimeout(loadQuestions, filters.search ? 200 : 0);
 
     async function loadQuestions() {
       try {
@@ -39,16 +35,7 @@ export default function useSavedQuestions({
         if (!request.signal.aborted) setResult({ key, data, error: '' });
       } catch (failure) {
         if (request.signal.aborted) return;
-        const transient = transientStatuses.has(failure.status);
-        if (transient && retry < retryDelays.length) {
-          timer = window.setTimeout(loadQuestions, retryDelays[retry]);
-          retry += 1;
-          return;
-        }
-        const message = transient
-          ? 'The Question Bank is temporarily unavailable. Use Refresh to try again.'
-          : failure.message || 'Could not load questions.';
-        setResult((previous) => ({ ...previous, key, error: message }));
+        setResult((previous) => ({ ...previous, key, error: failure.message || 'Could not load questions.' }));
       }
     }
 

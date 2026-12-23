@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getAuthToken } from '../../frontend/src/utils/auth';
+import { fetchWithServiceRetry } from '../../frontend/src/utils/fetchWithServiceRetry';
 import { X } from 'lucide-react';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import { toFriendlyUserError } from './services/userFacingError';
@@ -60,7 +61,7 @@ export default function TranslateModal({ questionId, promptText, onClose }) {
     const request = new AbortController();
     async function translate() {
       const token = getAuthToken();
-      const response = await fetch('/api/practice/translate', {
+      const response = await fetchWithServiceRetry('/api/practice/translate', {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -69,7 +70,7 @@ export default function TranslateModal({ questionId, promptText, onClose }) {
         },
         body: JSON.stringify({ sentences, language: selectedLanguage }),
         signal: request.signal,
-      });
+      }, { readOnly: true });
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(toFriendlyUserError(body?.message, 'Translation is temporarily unavailable.'));
       const translations = body.data?.translations;

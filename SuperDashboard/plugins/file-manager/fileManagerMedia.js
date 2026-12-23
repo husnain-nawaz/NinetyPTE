@@ -1,5 +1,6 @@
 import { fetchManagedMedia, fetchMediaRecycleBin } from '../../services/superAdminApi';
 import { MEDIA_ARCHIVE_NAME } from '../../../backend/shared/mediaDownload.js';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 
 const MEDIA_FILE_URL = /^\/api\/media\/file\/[a-z0-9_-]{6,96}$/i;
 export const MEDIA_TYPES = {
@@ -125,7 +126,7 @@ export async function downloadMediaArchive(ids, signal) {
   const query = new URLSearchParams({ ids: [...ids].join(',') });
   const url = `/api/media/library/download?${query}`;
   // Check with the same cookie session the browser will use for the ZIP download.
-  const response = await fetch(url, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', signal });
+  const response = await fetchWithServiceRetry(url, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', signal });
   if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/zip')) {
     const errors = {
       401: 'Sign in again to download files.',

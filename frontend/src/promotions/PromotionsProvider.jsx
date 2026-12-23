@@ -60,19 +60,24 @@ export default function PromotionsProvider({ children }) {
   const [promotionsSaving, setPromotionsSaving] = useState(false);
   const [dismissedIds, setDismissedIds] = useState(loadInitialDismissals);
   const lastFetchedAtRef = useRef(0);
+  const refreshRequestRef = useRef(null);
   const configVersionRef = useRef(0);
   const lastGeoRequestRef = useRef(0);
 
   const refreshWebsitePromotions = useCallback(async ({ signal, force = false } = {}) => {
     const now = Date.now();
-    if (!force && now - lastFetchedAtRef.current < 10000) return;
+    if (signal?.aborted || (!force && (refreshRequestRef.current || now - lastFetchedAtRef.current < 10000))) return;
+    refreshRequestRef.current?.abort();
+    const request = new AbortController();
+    refreshRequestRef.current = request;
+    const requestSignal = signal ? AbortSignal.any([signal, request.signal]) : request.signal;
     lastFetchedAtRef.current = now;
     const version = ++configVersionRef.current;
     const { timeZone } = readPromotionLocation();
     lastGeoRequestRef.current = version;
     try {
-      const { config, visitorGeo } = await fetchSitePromotions({ signal });
-      if (signal?.aborted) return;
+      const { config, visitorGeo } = await fetchSitePromotions({ signal: requestSignal });
+      if (requestSignal.aborted) return;
       if (visitorGeo && version === lastGeoRequestRef.current) {
         rememberPromotionGeo(visitorGeo, timeZone, now);
         setPromotionLocation(readPromotionLocation());
@@ -82,6 +87,8 @@ export default function PromotionsProvider({ children }) {
       writeCachedPromotions(config);
     } catch {
       // Keep cached promotions cleanly
+    } finally {
+      if (refreshRequestRef.current === request) refreshRequestRef.current = null;
     }
   }, []);
 
@@ -155,6 +162,7 @@ export default function PromotionsProvider({ children }) {
 
     return () => {
       controller.abort();
+      refreshRequestRef.current?.abort();
       window.clearTimeout(initialRefresh);
       window.clearTimeout(refreshTimer);
       window.removeEventListener('focus', onVisible);
