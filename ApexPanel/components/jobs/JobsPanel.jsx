@@ -41,9 +41,9 @@ function JobCard({ job, selected, detailsId, onSelect }) {
     ? 'border-theme-primary bg-theme-accent-soft ring-1 ring-theme-primary/20 dark:border-theme-dark-accent dark:bg-theme-primary/15 dark:ring-theme-dark-accent/20'
     : 'border-slate-200 bg-white hover:border-theme-primary/50 dark:border-zinc-800 dark:bg-[#14171c]';
   return (
-    <li className="min-w-0">
+    <li className={`min-w-0 rounded-2xl border transition-colors ${color}`}>
       <button type="button" aria-pressed={selected} aria-controls={detailsId} onClick={onSelect}
-        className={`group flex w-full cursor-pointer items-start gap-3 rounded-2xl border p-4 text-left transition-colors ${color} ${focus}`}>
+        className={`group flex w-full cursor-pointer items-start gap-3 rounded-2xl p-4 text-left ${focus}`}>
         <span className="min-w-0 flex-1 space-y-2">
           <span className="block break-words text-sm font-bold leading-snug">{job.title}</span>
           <span className={`block break-words text-xs ${muted}`}>{job.company} · {job.location}</span>
@@ -55,7 +55,7 @@ function JobCard({ job, selected, detailsId, onSelect }) {
         </span>
         <ChevronRight aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${muted} group-aria-pressed:text-theme-primary dark:group-aria-pressed:text-theme-dark-accent`} />
       </button>
-      <div className="px-2 empty:hidden [&:not(:empty)]:pt-1.5"><JobSocialLinks job={job} /></div>
+      <div className="px-4 pb-4 empty:hidden"><JobSocialLinks job={job} /></div>
     </li>
   );
 }
