@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { CircleDollarSign, Clock3, ReceiptText, RotateCcw } from 'lucide-react';
-import { ChartSkeleton, LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import BarChart from '../../plugins/chart-js/BarChart';
 import { formatAmount, formatCount, formatProvider, paymentInput, paymentStatuses, paymentSurface } from './paymentDisplay';
 
@@ -52,8 +52,8 @@ function PaymentTotals({ report }) {
             <Icon aria-hidden="true" className="size-4 shrink-0 text-cyan-700 dark:text-cyan-300" />
             {label}
           </div>
-          <p className="text-2xl font-bold tracking-tight tabular-nums">
-            <LoadingNumber loading={!report} value={formatCount(count ?? 0)} />
+          <p className="min-h-8 text-2xl font-bold tracking-tight tabular-nums">
+            {report && formatCount(count ?? 0)}
           </p>
           {report && detail && <p className="text-xs font-medium text-slate-600 [overflow-wrap:anywhere] dark:text-zinc-400">{detail}</p>}
         </div>
@@ -117,7 +117,7 @@ function PaymentActivity({ report, darkMode }) {
           </div>
         )}
       </div>
-      {!report ? <ChartSkeleton label="Loading payment activity" className="h-56 sm:h-64" />
+      {!report ? <CyanBarsLoader compact label="Loading payment activity" className="h-56 sm:h-64" />
         : !chart.buckets.length ? <p className="py-14 text-center text-sm text-slate-600 dark:text-zinc-400">No transactions in this view.</p>
           : (
             <>
@@ -171,8 +171,7 @@ function PaymentSources({ report, provider, onSelectProvider }) {
         <h2 id="payment-sources" className="text-base font-bold">Payment sources</h2>
         <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">Transactions by recorded provider</p>
       </div>
-      {!report ? <ChartSkeleton label="Loading payment sources" className="h-56 sm:h-64" />
-        : !leading.length ? <p className="py-14 text-center text-sm text-slate-600 dark:text-zinc-400">No sources in this view.</p>
+      {report && (!leading.length ? <p className="py-14 text-center text-sm text-slate-600 dark:text-zinc-400">No sources in this view.</p>
           : (
             <ul className="space-y-2">
               {leading.map(({ provider: source, count }) => {
@@ -205,7 +204,7 @@ function PaymentSources({ report, provider, onSelectProvider }) {
                 );
               })}
             </ul>
-          )}
+          ))}
     </section>
   );
 }

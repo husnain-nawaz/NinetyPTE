@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { CalendarDays, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
 import AdminDateRangePicker from '../AdminDateRangePicker';
 import { formatCalendarRange } from '../adminCalendarDates';
@@ -216,7 +215,7 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
 
       <section aria-labelledby="payment-transactions" className={paymentSurface + ' overflow-hidden'}>
         <h2 id="payment-transactions" className="border-b border-slate-200 px-4 py-3 text-base font-bold dark:border-zinc-800">Transactions</h2>
-        <TableViewport label="Payments table" loading={loading}>
+        <TableViewport label="Payments table" loading={loading} loadingLabel={analytics ? 'Loading payments' : undefined}>
           <table className="w-full min-w-[46rem] text-left text-sm" aria-busy={loading}>
             <thead className="sticky top-0 z-1 bg-slate-50 text-xs font-bold text-slate-600 dark:bg-zinc-900 dark:text-zinc-300">
               <tr>
@@ -227,11 +226,10 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
               {report?.items.map((payment) => <TransactionRow key={payment.id} payment={payment} trashed={trashed} canRecycle={canRecycle} onOpen={() => setSelected(payment)}
                 onRecycle={() => setTarget({ payment, action: trashed ? 'restore' : 'trash' })} onPurge={() => setTarget({ payment, action: 'purge' })} />)}
-              {!report?.items.length && (
+              {!loading && !report?.items.length && (
                 <tr>
                   <td colSpan={columns.length + Number(canRecycle)} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
-                    {loading ? <CyanBarsLoader compact label="Loading payments" />
-                      : error ? 'Payment records unavailable.' : emptyMessage}
+                    {error ? 'Payment records unavailable.' : emptyMessage}
                   </td>
                 </tr>
               )}

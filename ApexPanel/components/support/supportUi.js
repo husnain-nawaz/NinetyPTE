@@ -21,6 +21,7 @@ export const RETENTION_LABELS = {
 export function useSupportData(path, revision = 0) {
   const [result, setResult] = useState(null);
   useEffect(() => {
+    if (!path) return;
     const request = new AbortController();
     apiRequest(path, { signal: request.signal }).then((data) => {
       if (!request.signal.aborted) setResult({ path, revision, data });
@@ -30,5 +31,5 @@ export function useSupportData(path, revision = 0) {
     return () => request.abort();
   }, [path, revision]);
   const current = result?.path === path ? result : null;
-  return { data: current?.data, error: current?.revision === revision ? current.error : null, pending: current?.revision !== revision };
+  return { data: current?.data, error: current?.revision === revision ? current.error : null, pending: Boolean(path) && current?.revision !== revision };
 }

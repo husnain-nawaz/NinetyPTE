@@ -116,7 +116,6 @@ export default function ApexPanel() {
   const fileStorage = useFileManagerStorage(advancedFiles);
   const activeFileFolder = fileStorage.tree?.get(fileFolderId) ?? fileStorage.tree?.get('/');
   const editorActive = plugin?.fullscreen === true;
-  const showLoadingShimmer = !plugin?.hideLoadingShimmer;
   const { adminEvents } = useNotify();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
   const [navigationDrawerOpen, setNavigationDrawerOpen] = useState(false);
@@ -399,7 +398,6 @@ export default function ApexPanel() {
           questionTrack={questionTrack}
           questionGroups={questionGroups}
           summaryCounts={canUse('questions') ? summaryCounts : undefined}
-          summaryLoading={summaryLoading && showLoadingShimmer}
           collapsed={sidebarCollapsed}
           setCollapsed={setSidebarCollapsed}
           drawerOpen={navigationDrawerOpen}

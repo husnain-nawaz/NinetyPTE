@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { CheckCircle2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
@@ -82,7 +81,7 @@ export default function CommerceRecordsPanel({ definition, Editor, canManage, ca
         </p>
       )}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-[#14171c]">
-        <TableViewport label={`${title} table`} loading={loading}>
+        <TableViewport label={`${title} table`} loading={loading} loadingLabel={`Loading ${title.toLowerCase()}`}>
           <table className="w-full min-w-[34rem] text-left text-sm" aria-busy={loading}>
             <thead className="sticky top-0 bg-slate-50 text-xs font-bold text-slate-600 dark:bg-zinc-900 dark:text-zinc-300">
               <tr>
@@ -120,10 +119,10 @@ export default function CommerceRecordsPanel({ definition, Editor, canManage, ca
                   </td>}
                 </tr>
               ))}
-              {(loading || error || !data?.items.length) && (
+              {!loading && (error || !data?.items.length) && (
                 <tr>
                   <td colSpan={columns.length + Number(showActions)} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
-                    {loading ? <CyanBarsLoader compact label={`Loading ${title.toLowerCase()}`} /> : error ? (
+                    {error ? (
                       <div role="alert">
                         {error}{' '}
                         <button type="button" onClick={() => setRefresh((current) => current + 1)} className="cursor-pointer font-bold text-theme-primary underline dark:text-theme-dark-accent">Retry</button>

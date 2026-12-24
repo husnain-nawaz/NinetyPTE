@@ -26,7 +26,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 import FileManagerNavigation from '../plugins/file-manager/FileManagerNavigation';
@@ -69,7 +68,6 @@ export default function ApexPanelSidebar({
   questionTrack,
   questionGroups,
   summaryCounts,
-  summaryLoading,
   collapsed,
   setCollapsed,
   drawerOpen = false,
@@ -311,7 +309,7 @@ export default function ApexPanelSidebar({
                         }`}
                       >
                         <span className="truncate">{task.title}</span>
-                        <span className="min-w-5 shrink-0 text-right">
+                        {summaryCounts && <span className="min-w-5 shrink-0 text-right">
                           <span
                             className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                               isSelected
@@ -321,9 +319,9 @@ export default function ApexPanelSidebar({
                                   : 'bg-cyan-50 text-cyan-700'
                             }`}
                           >
-                            <LoadingNumber loading={summaryLoading} value={summaryCounts ? count : null} />
+                            {count}
                           </span>
-                        </span>
+                        </span>}
                       </button>
                     );
                   })}

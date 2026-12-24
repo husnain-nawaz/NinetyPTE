@@ -354,7 +354,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
         onReset={() => { setDraftSearch(''); setQuery((previous) => ({ ...emptyFilters, view: previous.view })); }} />
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
       <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-zinc-800">
-        <TableViewport label={`${caseViewLabels[query.view]} table`} loading={pending}>
+        <TableViewport label={`${caseViewLabels[query.view]} table`} loading={pending} loadingLabel="Loading cases">
           <table className="w-full table-fixed text-left text-sm" aria-labelledby="support-cases-heading" aria-busy={pending}>
             <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
               <tr>
@@ -398,9 +398,9 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
                   </tr>
                 );
               })}
-              {(pending || error || !data?.items.length) && <tr>
+              {!pending && (error || !data?.items.length) && <tr>
                 <td colSpan={columnCount} className="px-3 py-10 text-center">
-                  {pending ? <CyanBarsLoader compact label="Loading cases" /> : error ? <div className="space-y-2">
+                  {error ? <div className="space-y-2">
                     <SupportError>{error.message}</SupportError>
                     <button type="button" className={BUTTON} onClick={onRefresh}>Reload cases</button>
                   </div> : <p className={MUTED}>No cases match these filters.</p>}

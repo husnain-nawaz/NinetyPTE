@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { BarChart3, Pencil, Plus } from 'lucide-react';
 import { SUPPORT_LIMITS, isSupportQuotaRange, nextSupportDate, supportQuotaRange } from '../../../backend/shared/supportWorkspace.js';
@@ -18,12 +18,14 @@ const reportDateLabel = (from, to) => reportDates.formatRange(calendarDate(from)
 const invalidRange = `Choose a date range of up to ${SUPPORT_LIMITS.quotaDays} days.`;
 
 function PeriodFields({ draft, onChange }) {
+  const periodId = useId();
   return <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-    <label className="min-w-0 text-sm font-semibold">Period
-      <select className={FIELD} name="period" value={draft.period} onChange={onChange}>
+    <div className="min-w-0 text-sm font-semibold">
+      <label htmlFor={periodId}>Period</label>
+      <select id={periodId} className={FIELD} name="period" value={draft.period} onChange={onChange}>
         {Object.entries(periodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
-    </label>
+    </div>
     <label className="min-w-0 text-sm font-semibold">{dateFieldLabels[draft.period]}
       <input className={FIELD} name="anchor" type="date" value={draft.anchor} onChange={onChange} required />
     </label>
@@ -134,7 +136,7 @@ function QuotaDialog({ agent, quota, today, onClose, onSaved }) {
   </SupportDialog>;
 }
 
-export default function SupportPerformancePanel({ isAdmin, agents, today, initialAgent }) {
+export default function SupportPerformancePanel({ isAdmin, agents, today, initialAgent, agentsPending, agentsError, onRetryAgents }) {
   const [agentId, setAgentId] = useState(initialAgent || String(agents.find(({ available }) => available)?.userId ?? agents[0]?.userId ?? ''));
   const [draft, setDraft] = useState({ period: 'weekly', anchor: today, endsOn: today });
   const [range, setRange] = useState(() => supportQuotaRange('weekly', today));
@@ -144,7 +146,8 @@ export default function SupportPerformancePanel({ isAdmin, agents, today, initia
   const [notice, setNotice] = useState('');
   const agent = agents.find(({ userId }) => String(userId) === agentId) ?? agents[0];
   const params = new URLSearchParams({ from: range.startsOn, to: range.endsOn, ...(isAdmin && agent && { agentId: agent.userId }) });
-  const { data, pending, error } = useSupportData(`${SUPPORT_API}/performance?${params}`, revision);
+  const { data, pending, error } = useSupportData(isAdmin && !agent ? null : `${SUPPORT_API}/performance?${params}`, revision);
+  const loading = agentsPending || (pending && !data);
 
   function viewReport(event) {
     event.preventDefault();
@@ -162,7 +165,6 @@ export default function SupportPerformancePanel({ isAdmin, agents, today, initia
     setRevision((previous) => previous + 1);
   }
 
-  if (isAdmin && !agent) return <p className={`${CARD} ${MUTED}`}>Add a support agent in Roles to assign a quota.</p>;
   return <section className={`${CARD} space-y-4`} aria-labelledby="support-performance-heading">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="space-y-1">
@@ -174,18 +176,22 @@ export default function SupportPerformancePanel({ isAdmin, agents, today, initia
     </div>
     <form className="space-y-2" onSubmit={viewReport}>
       {isAdmin && <label className="block text-sm font-semibold">Support agent
-        <select className={FIELD} value={agent?.userId} onChange={(event) => { setAgentId(event.target.value); setNotice(''); }}>
+        <select className={FIELD} value={agent?.userId ?? ''} disabled={!agent}
+          onChange={(event) => { setAgentId(event.target.value); setNotice(''); }}>
+          {!agent && <option value="">Choose an agent</option>}
           {agents.map(({ userId, name, active }) => <option key={userId} value={userId}>{name}{active ? '' : ' (inactive)'}</option>)}
         </select>
       </label>}
       <PeriodFields draft={draft} onChange={({ target }) => setDraft((previous) => ({ ...previous, [target.name]: target.value }))} />
-      <button type="submit" className={BUTTON}>Show report</button>
+      <button type="submit" className={BUTTON} disabled={isAdmin && !agent}>Show report</button>
       <SupportError>{formError}</SupportError>
     </form>
     {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
-    {pending && !data && <CyanBarsLoader label="Loading performance" />}
-    {error && <SupportError>{error.message}</SupportError>}
-    {data && <>
+    <div className="space-y-3" aria-label="Performance results">
+    {loading ? <CyanBarsLoader className="min-h-52" label="Loading performance" /> : agentsError || error ? <div className="space-y-2">
+      <SupportError>{(agentsError || error).message}</SupportError>
+      <button type="button" className={BUTTON} onClick={agentsError ? onRetryAgents : () => setRevision((previous) => previous + 1)}>Retry report</button>
+    </div> : isAdmin && !agent ? <p className={MUTED}>Add a support agent in Roles to assign a quota.</p> : data && <>
       <ActivityGraph report={data} from={range.startsOn} to={range.endsOn} />
       <h3 className="font-semibold">Assigned quotas</h3>
       {!data.quotas.length && <p className={MUTED}>No quotas in this report period.</p>}
@@ -204,6 +210,7 @@ export default function SupportPerformancePanel({ isAdmin, agents, today, initia
         </li>)}
       </ul>
     </>}
+    </div>
     {editing && <QuotaDialog agent={agent} quota={editing === 'new' ? null : editing} today={today} onClose={() => setEditing(null)} onSaved={quotaSaved} />}
   </section>;
 }

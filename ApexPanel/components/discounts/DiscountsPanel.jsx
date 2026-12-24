@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUpRight, Copy, Megaphone, Pause, Pencil, Play, Plus, Re
 import { Link, useSearchParams } from 'react-router-dom';
 import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
 import { SYSTEM_DISCOUNTS, SYSTEM_OFFER_ACTIVITY_WINDOW_DAYS, SYSTEM_OFFER_COOLDOWN_DAYS, SYSTEM_OFFER_MAX_IMPRESSIONS, SYSTEM_OFFER_PRACTICE_DAYS, SYSTEM_OFFER_WINDOW_DAYS } from '../../../backend/shared/systemDiscounts';
-import { LoadingNumber, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
@@ -39,7 +39,7 @@ function Metric({ label, value, loading, Icon }) {
   return <div className={`${discountCard} min-w-0 space-y-2 p-3.5 sm:p-4`}>
     <dt className="text-xs font-semibold text-slate-600 dark:text-zinc-400">{label}</dt>
     <dd className="flex items-center justify-between gap-2">
-      <span className="min-w-0 break-all text-xl font-black tabular-nums sm:text-2xl"><LoadingNumber loading={loading} value={formatNumber(value)} /></span>
+      <span className="min-h-7 min-w-0 break-all text-xl font-black tabular-nums sm:text-2xl">{!loading && formatNumber(value)}</span>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-theme-accent-soft text-theme-primary dark:bg-zinc-800 dark:text-theme-dark-accent">
         <Icon aria-hidden="true" className="size-4" />
       </span>
@@ -107,7 +107,7 @@ function CouponList({ request, params, archived, system, onFilter, canRecycle, o
         onFilter({ q: null, status: null, page: null });
       }}><X aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Reset filters</span></button>}
     </form>
-    <TableViewport label={`${listLabel} table`} loading={loading}>
+    <TableViewport label={`${listLabel} table`} loading={loading} loadingLabel={`Loading ${listLabel.toLowerCase()}`}>
       <table className="w-full table-fixed text-left text-sm">
         <thead className={discountHead}>
           <tr>
@@ -119,9 +119,6 @@ function CouponList({ request, params, archived, system, onFilter, canRecycle, o
           </tr>
         </thead>
         <tbody aria-busy={loading} className={discountRows}>
-          {loading && <TableRowsSkeleton count={system ? 2 : 4}
-            cells={['h-10 w-4/5', 'h-6 w-4/5', 'h-4 w-3/4', 'h-5 w-3/4', ...(hasActions ? ['size-6'] : [])]}
-            cellClassName="h-21 px-3 py-3 nth-3:hidden nth-4:hidden @2xl:nth-3:table-cell @2xl:nth-4:table-cell" />}
           {data?.items.map((coupon) => (
             <tr key={coupon.id} className="align-top hover:bg-slate-50 dark:hover:bg-zinc-900">
               <td className="min-w-0 px-4 py-3">

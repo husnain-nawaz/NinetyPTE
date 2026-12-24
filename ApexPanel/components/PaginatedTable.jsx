@@ -1,9 +1,10 @@
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 
 const buttonClass = 'grid h-8 min-w-8 cursor-pointer place-items-center rounded-lg border border-slate-200 px-2 font-semibold hover:border-cyan-500 focus-visible:outline-2 focus-visible:outline-cyan-600 aria-disabled:cursor-default aria-disabled:opacity-40 dark:border-zinc-700';
 
-export function TableViewport({ label, loading, fillHeight = false, fitContent = false, children }) {
+export function TableViewport({ label, loading, loadingLabel, fillHeight = false, fitContent = false, children }) {
   const scrollRef = useRef(null);
   useLayoutEffect(() => {
     if (loading) scrollRef.current.scrollTop = 0;
@@ -21,6 +22,7 @@ export function TableViewport({ label, loading, fillHeight = false, fitContent =
       }`}
     >
       {children}
+      {loading && loadingLabel && <CyanBarsLoader compact label={loadingLabel} className="pointer-events-none absolute inset-x-0 top-10 bottom-0" />}
     </div>
   );
 }
@@ -56,9 +58,9 @@ export function TablePagination({
             {pageSizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>
-        <p role="status" className="truncate tabular-nums text-slate-500 dark:text-zinc-400">
-          {error ? 'Results unavailable' : data ? range : <span className="sr-only">Loading {plural}…</span>}
-        </p>
+        {(error || data) && <p role="status" className="truncate tabular-nums text-slate-500 dark:text-zinc-400">
+          {error ? 'Results unavailable' : range}
+        </p>}
       </div>
       <div className="flex shrink-0 items-center justify-end gap-1" aria-label={`Page ${page} of ${totalPages}`}>
         <button type="button" aria-label="Previous page" aria-disabled={unavailable || page <= 1} onClick={() => goTo(page - 1)} className={buttonClass}>

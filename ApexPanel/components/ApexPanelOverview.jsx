@@ -1,5 +1,6 @@
 import { BookOpen, Cpu, CreditCard, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { DEFAULT_THEME, useTheme } from '../../frontend/src/theme';
@@ -75,23 +76,26 @@ export default function ApexPanelOverview({
       </div>
 
       <div data-event-admin-metrics className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className={cardClass}>
-          <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Academic Bank</p>
-          <p className={`text-2xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            <LoadingNumber loading={summaryLoading} value={totalAcad?.toLocaleString()} className="w-[5ch]" />
-          </p>
-          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            u340392193_npte_q_acad
-          </p>
-        </div>
-        <div className={cardClass}>
-          <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Core Bank</p>
-          <p className={`text-2xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            <LoadingNumber loading={summaryLoading} value={totalCore?.toLocaleString()} className="w-[5ch]" />
-          </p>
-          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            u340392193_npte_q_core
-          </p>
+        <div className="relative grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
+          <div className={cardClass}>
+            <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Academic Bank</p>
+            <p className={`mt-2 min-h-8 text-2xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {!summaryLoading && (totalAcad?.toLocaleString() ?? '—')}
+            </p>
+            <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              u340392193_npte_q_acad
+            </p>
+          </div>
+          <div className={cardClass}>
+            <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Core Bank</p>
+            <p className={`mt-2 min-h-8 text-2xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {!summaryLoading && (totalCore?.toLocaleString() ?? '—')}
+            </p>
+            <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              u340392193_npte_q_core
+            </p>
+          </div>
+          {summaryLoading && <CyanBarsLoader compact label="Loading question totals" className="pointer-events-none absolute inset-0" />}
         </div>
         {canUse('ai-scoring') && <button
           type="button"
@@ -105,8 +109,8 @@ export default function ApexPanelOverview({
           <p className={`text-base font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             <LoadingNumber loading={aiStatus === undefined} value={aiStatus?.model || 'gemini-3.5-flash-lite'} className="w-40" />
           </p>
-          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            <LoadingNumber loading={aiStatus === undefined} value={aiStatus?.configured ? 'Active · Free Tier Ready' : aiStatus ? 'Configure GEMINI_API_KEY' : 'Status unavailable'} className="w-28" />
+          <p className={`mt-1 min-h-4 text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            {aiStatus !== undefined && (aiStatus?.configured ? 'Active · Free Tier Ready' : aiStatus ? 'Configure GEMINI_API_KEY' : 'Status unavailable')}
           </p>
         </button>}
       </div>
@@ -120,8 +124,7 @@ export default function ApexPanelOverview({
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase text-cyan-500">Promotional Modals &amp; Banners</p>
             <p className={`text-base font-black mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              <LoadingNumber loading={promotionsLoading} value={promotionsAvailable ? activePromoCount : null} /> Active ·{' '}
-              <LoadingNumber loading={promotionsLoading} value={promotionsAvailable ? promotions.length : null} /> Saved
+              <LoadingNumber loading={promotionsLoading} value={promotionsAvailable ? `${activePromoCount} Active · ${promotions.length} Saved` : null} className="w-24" />
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Create offer banners, popups for any/specific page, countdown timers &amp; image embeds.
@@ -170,7 +173,7 @@ export default function ApexPanelOverview({
                       {group.label} ({group.tasks.length} Task Types)
                     </h2>
                     <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                      <LoadingNumber loading={summaryLoading} value={countForSkill(group.skill)?.toLocaleString()} /> saved DB questions
+                      {!summaryLoading && `${countForSkill(group.skill)?.toLocaleString() ?? '—'} saved DB questions`}
                     </p>
                   </div>
                 </div>

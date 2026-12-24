@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { Archive, RotateCcw, Trash2, Unlink2 } from 'lucide-react';
 import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
@@ -91,7 +90,7 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
         </div>
         {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'text-xs font-semibold text-rose-700 dark:text-rose-300' : 'text-xs font-semibold text-emerald-700 dark:text-emerald-300'}>{notice.text}</p>}
       </div>
-      <TableViewport label="Recycled questions" loading={loading}>
+      <TableViewport label="Recycled questions" loading={loading} loadingLabel="Loading questions">
         <table className="w-full table-fixed text-left text-xs">
           <thead className="sticky top-0 bg-slate-50 text-[10px] uppercase dark:bg-[#0d0f12]">
             <tr>
@@ -138,10 +137,10 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
                   </td>
                 )}
               </tr>
-            )) : (
+            )) : !loading && (
               <tr>
                 <td colSpan={canDelete ? 4 : 3} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-300">
-                  {loading ? <CyanBarsLoader compact label="Loading questions" /> : loaded?.error
+                  {loaded?.error
                     ? <span role="alert">{loaded.error} <button type="button" className="underline" onClick={() => setRevision((current) => current + 1)}>Retry</button></span>
                     : `No ${kind} questions in this module.`}
                 </td>

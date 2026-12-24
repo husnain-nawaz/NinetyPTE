@@ -128,7 +128,7 @@ function DailyTotalDialog({ agent, day, onClose, onSaved }) {
   );
 }
 
-function SupportTeamPanel({ roleId, agents, day, today, onDayChange, onRefresh }) {
+function SupportTeamPanel({ roleId, agents, day, today, onDayChange, onRefresh, pending, loadError }) {
   const [dialog, setDialog] = useState(null);
   const [statusChange, setStatusChange] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -171,7 +171,9 @@ function SupportTeamPanel({ roleId, agents, day, today, onDayChange, onRefresh }
       </header>
       <SupportError>{error}</SupportError>
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
-      {!agents.length ? <p className={MUTED}>No agents assigned yet.</p> : (
+      {pending ? <CyanBarsLoader className="min-h-40" label="Loading support agents" /> : loadError ? <div className="space-y-2">
+        <SupportError>{loadError.message}</SupportError><button type="button" className={BUTTON} onClick={onRefresh}>Retry</button>
+      </div> : !agents.length ? <p className={MUTED}>No agents assigned yet.</p> : (
         <ul className="divide-y divide-slate-200 dark:divide-zinc-800">
           {agents.map((agent) => (
             <li key={agent.userId} className="grid gap-3 py-4 lg:grid-cols-[minmax(10rem,1fr)_minmax(9rem,0.8fr)_auto] lg:items-center">
@@ -215,11 +217,8 @@ function SupportTeamPanel({ roleId, agents, day, today, onDayChange, onRefresh }
 export default function SupportRoleAssignments({ roleId }) {
   const [day, setDay] = useState(supportDay);
   const [revision, setRevision] = useState(0);
-  const { data, error } = useSupportData(`${SUPPORT_API}/workspace?day=${day}`, revision);
+  const { data, error, pending } = useSupportData(`${SUPPORT_API}/workspace?day=${day}`, revision);
   const refresh = () => setRevision((value) => value + 1);
-  if (!data && !error) return <CyanBarsLoader label="Loading support agents" />;
-  return <>
-    {error && <div className="space-y-2"><SupportError>{error.message}</SupportError><button type="button" className={BUTTON} onClick={refresh}>Retry</button></div>}
-    {data && <SupportTeamPanel roleId={roleId} agents={data.agents} day={data.day} today={data.today} onDayChange={setDay} onRefresh={refresh} />}
-  </>;
+  return <SupportTeamPanel roleId={roleId} agents={data?.agents ?? []} day={day} today={data?.today ?? supportDay()}
+    onDayChange={setDay} onRefresh={refresh} pending={pending && !data} loadError={error} />;
 }
