@@ -1,12 +1,13 @@
-import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { usePuck } from '@puckeditor/core';
-import { Eye, FolderOpen, Globe2, PanelTop, Search, Share2 } from 'lucide-react';
+import { Archive, Eye, FolderOpen, Globe2, History, PanelTop, Search, Share2 } from 'lucide-react';
 import { focusKeywordPatch, resolvePageHead, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
 import { getBlogPageSeo } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath, getLandingPageSeo, getManagedPermalink, LANDING_NAME_MAX_LENGTH } from '../../../backend/shared/cmsPages.js';
 import { usePortal } from '../../../PTEDashboard/shared/portalContext';
+import AccountConfirmationDialog from '../../components/AccountConfirmationDialog';
 import PermalinkField from '../puck/PermalinkField';
 import PuckPageContent from '../puck/PuckPageContent';
 import { analyzePageContent, contentAnalysisSettings, focusKeywordAnalysis } from './analyzePublicPage';
@@ -94,7 +95,7 @@ function SeoChecks({ report, contentState }) {
   );
 }
 
-export default function PuckSeoPanel({ path, standalone, canEditPermalink, published }) {
+export default function PuckSeoPanel({ path, standalone, canEditPermalink, published, hasRoomForFields, busy, pendingDraft, onDraftRestored, onOpenRecycleBin }) {
   const { appState, dispatch } = usePuck();
   const { portalDarkMode } = usePortal();
   const data = appState.data;
@@ -106,6 +107,7 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
   const origin = window.location.origin;
   const [previewRequest, setPreviewRequest] = useState(null);
   const [imageField, setImageField] = useState('');
+  const [confirmRestore, setConfirmRestore] = useState(false);
   const [baseContent, setBaseContent] = useState(standalone ? { html: '' } : null);
   const handleBaseContent = useCallback((_document, main) => {
     const page = main.cloneNode(true);
@@ -113,6 +115,11 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
     setBaseContent({ html: page.innerHTML });
   }, []);
   const handleUnavailable = useCallback(() => setBaseContent({ html: '', failed: true }), []);
+  const pageSettingsOpen = appState.ui.leftSideBarVisible && appState.ui.plugin?.current === 'seo';
+
+  useEffect(() => {
+    if (pageSettingsOpen && hasRoomForFields()) dispatch({ type: 'setUi', ui: { rightSideBarVisible: true } });
+  }, [dispatch, hasRoomForFields, pageSettingsOpen]);
 
   const { content, zones } = useDeferredValue(data);
   const draftHtml = useMemo(() => {
@@ -159,6 +166,14 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
     updateProps((previous) => ({ seo: { ...previous?.seo, [field]: value } }));
   }
 
+  function restoreDraft() {
+    if (busy || !pendingDraft) return;
+    setConfirmRestore(false);
+    dispatch({ type: 'setUi', ui: { itemSelector: null } });
+    dispatch({ type: 'setData', data: () => ({ ...pendingDraft, zones: pendingDraft.zones ?? {} }), recordHistory: true });
+    onDraftRestored(pendingDraft);
+  }
+
   return (
     <div className="space-y-4 p-3 text-[color:var(--puck-color-text)]">
       {!baseContent && <PublicPagePreview path={path} onReady={handleBaseContent} onError={handleUnavailable} />}
@@ -172,6 +187,17 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
         </label>
         <PermalinkField path={path} slug={slug} editable={canEditPermalink} published={published}
           onChange={(value) => updateProps(() => ({ permalinkSlug: value }))} />
+        {(pendingDraft || onOpenRecycleBin) && <details className="border-t border-[var(--puck-color-border)] pt-2.5">
+          <summary className="cursor-pointer text-xs font-semibold">Page actions</summary>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {onOpenRecycleBin && <button type="button" disabled={busy} onClick={onOpenRecycleBin} className={BUTTON_CLASS}>
+              <Archive aria-hidden="true" className="size-3.5" /> Pages Recycle Bin
+            </button>}
+            {pendingDraft && <button type="button" disabled={busy} onClick={() => setConfirmRestore(true)} aria-haspopup="dialog" className={BUTTON_CLASS}>
+              <History aria-hidden="true" className="size-3.5" /> Restore unsaved draft
+            </button>}
+          </div>
+        </details>}
       </section>
 
       <section aria-label="SEO previews" className="space-y-2 rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface-muted)] p-2.5">
@@ -220,6 +246,9 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
       ) : <p role="alert" className="text-xs text-rose-700">The draft could not be analyzed.</p>}
       {previewRequest && <SeoPreviewDialog {...previewRequest} head={head} browserUrl={new URL(previewPath, origin).href}
         page={{ path, status: published ? 'published' : 'draft', canEditContent: true }} onClose={() => setPreviewRequest(null)} />}
+      {confirmRestore && pendingDraft && <AccountConfirmationDialog icon={History} title="Restore unsaved draft?" confirmLabel="Restore draft"
+        description="This opens the draft saved in this browser and replaces what is currently open in the editor. Publish when you are ready to apply it to the live page."
+        onCancel={() => setConfirmRestore(false)} onConfirm={restoreDraft} />}
       {imageField && <Suspense fallback={<CyanBarsLoader label="Loading File Manager" />}>
         <SeoImagePicker darkMode={portalDarkMode} onClose={() => setImageField('')} onSelect={(fileUrl) => {
           updateSeo(imageField, fileUrl);

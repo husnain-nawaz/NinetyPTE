@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { Puck, usePuck } from '@puckeditor/core';
-import { ArrowUpRight, Eye, History, Layers, Menu, Moon, Pencil, SearchCheck, Settings2, Sun, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Eye, Layers, Menu, Moon, Pencil, SearchCheck, Settings2, Sun, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
 import './puckEditorTheme.css';
@@ -15,7 +15,6 @@ import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import ScrollRestoration from '../../../frontend/src/components/common/ScrollRestoration';
 import { notify } from '../../../frontend/src/notifications';
-import RecycleBinToggle from '../../components/recycle-bin/RecycleBinToggle';
 import BlogScheduleDialog from './BlogScheduleDialog';
 import BuiltInPagePreview from './BuiltInPagePreview';
 import { formatBlogPublishTime } from './blogPublicationTime';
@@ -46,16 +45,24 @@ function findPageTitle(path, groups) {
   return path;
 }
 
+function hasRoomForFields() {
+  return window.matchMedia('(min-width: 1024px)').matches;
+}
+
 function EditorHeaderActions({ children, onRequestClear, hasContent, canClear, busy }) {
   const { appState, dispatch } = usePuck();
   const isPreview = appState.ui.previewMode === 'interactive';
   const hasSeo = Object.values(appState.data.root?.props?.seo || {}).some(Boolean);
+  const pageSettingsOpen = appState.ui.leftSideBarVisible && appState.ui.plugin?.current === 'seo';
 
   return (
     <div className="flex items-center gap-2">
-      <button type="button" onClick={() => dispatch({ type: 'setUi', ui: { plugin: { current: 'seo' }, leftSideBarVisible: true, mobilePanelExpanded: true } })}
+      <button type="button" onClick={() => dispatch({ type: 'setUi', ui: {
+        plugin: { current: 'seo' }, leftSideBarVisible: true, mobilePanelExpanded: true,
+        ...(hasRoomForFields() && { rightSideBarVisible: true }),
+      } })}
         className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--puck-color-border)] px-2.5 text-xs font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)]"
-        aria-label="Page settings" title="Page settings">
+        aria-label="Page settings" aria-expanded={pageSettingsOpen} title="Page settings">
         <Settings2 aria-hidden="true" className="size-3.5" />
         <span className="hidden sm:inline">Page settings</span>
       </button>
@@ -124,16 +131,6 @@ function PageEditor({
   const blogStatus = listedBlogStatus === 'published' ? 'published' : blogPost?.status;
   const published = blog ? blogStatus === 'published' : !standalone || Object.hasOwn(publishedCounts, path);
   const canScheduleBlog = blog && page.data && blogStatus !== 'published';
-  const plugins = useMemo(() => [{
-    name: 'seo',
-    label: 'Page & SEO',
-    icon: <SearchCheck className="size-4" />,
-    render: () => (
-      <Suspense fallback={<CyanBarsLoader compact label="Loading Page and SEO settings" />}>
-        <PuckSeoPanel path={path} standalone={managed} canEditPermalink={canEditPermalink} published={published} />
-      </Suspense>
-    ),
-  }, ...PUCK_PLUGINS], [path, managed, canEditPermalink, published]);
   const selectedTitle = (page.title ?? page.data?.root?.props?.pageTitle) || findPageTitle(path, groups);
 
   useEffect(() => {
@@ -180,16 +177,26 @@ function PageEditor({
     [path]
   );
 
-  const handleRestoreDraft = () => {
-    if (!pendingDraft) return;
-    latestDataRef.current = pendingDraft;
-    setPage({ data: pendingDraft });
-    setBlockCount(countPuckBlocks(pendingDraft));
-    setDirty(true);
+  const handleRestoredDraft = useCallback((restored) => {
+    handleEditorChange(restored);
+    setPage((current) => ({ ...current, title: restored.root?.props?.pageTitle || '' }));
     setPendingDraft(null);
-    setEditorRevision((prev) => prev + 1);
     notify.info(`Restored unsaved local draft for ${selectedTitle}`);
-  };
+  }, [handleEditorChange, selectedTitle]);
+
+  const pageActionBusy = Boolean(status.pending || clearing);
+  const plugins = useMemo(() => [{
+    name: 'seo',
+    label: 'Page & SEO',
+    icon: <SearchCheck className="size-4" />,
+    render: () => (
+      <Suspense fallback={<CyanBarsLoader compact label="Loading Page and SEO settings" />}>
+        <PuckSeoPanel path={path} standalone={managed} canEditPermalink={canEditPermalink} published={published}
+          hasRoomForFields={hasRoomForFields} busy={pageActionBusy} pendingDraft={pendingDraft} onDraftRestored={handleRestoredDraft}
+          onOpenRecycleBin={blog ? undefined : onOpenRecycleBin} />
+      </Suspense>
+    ),
+  }, ...PUCK_PLUGINS], [path, managed, canEditPermalink, published, pageActionBusy, pendingDraft, handleRestoredDraft, blog, onOpenRecycleBin]);
 
   async function handleSave(data, publicationMode = 'publish', publishAt) {
     if (publishing.current) return;
@@ -344,8 +351,6 @@ function PageEditor({
         </label>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {!blog && <RecycleBinToggle disabled={status.pending || clearing} onClick={onOpenRecycleBin}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold disabled:opacity-60" />}
           <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
             <Layers className="size-3.5 text-cyan-700 dark:text-cyan-400" />
             <span>{page.data ? blockCount : '—'} {page.data && blockCount === 1 ? 'block' : 'blocks'}</span>
@@ -366,16 +371,6 @@ function PageEditor({
             </span>
           )}
 
-          {pendingDraft && (
-            <button
-              type="button"
-              onClick={handleRestoreDraft}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 font-bold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
-            >
-              <History className="size-3.5" />
-              <span>Restore unsaved draft</span>
-            </button>
-          )}
         </div>
 
         <div className="ml-auto flex items-center gap-1">
@@ -503,6 +498,9 @@ function PageEditor({
 export default function PuckEditorPanel({ path, onOpenNavigation, navigationOpen, canEditPages, canEditBlog }) {
   const [, setSearchParams] = useSearchParams();
   const { pages, refresh } = usePublishedPuckPages({ includeDrafts: true });
+  const openRecycleBin = useCallback(() => {
+    setSearchParams({ view: 'pages', scope: getLandingPagePath(path) ? 'landing' : 'public', recycle: '1', returnPage: path });
+  }, [path, setSearchParams]);
   const publishedCounts = Object.fromEntries(pages.filter(({ status }) => !status || status === 'published')
     .map(({ path: pagePath, blockCount }) => [pagePath, blockCount]));
   const landingPages = pages.filter(({ path: pagePath }) => getLandingPagePath(pagePath))
@@ -530,7 +528,7 @@ export default function PuckEditorPanel({ path, onOpenNavigation, navigationOpen
           onRefreshPublishedList={refresh}
           onSelectPage={(pagePath, options) => setSearchParams(puckEditorSearch(pagePath), options)}
           onRemoveLandingPage={() => setSearchParams({ view: 'pages', scope: 'landing' })}
-          onOpenRecycleBin={() => setSearchParams({ view: 'pages', scope: getLandingPagePath(path) ? 'landing' : 'public', recycle: '1', returnPage: path })}
+          onOpenRecycleBin={openRecycleBin}
           onOpenNavigation={onOpenNavigation}
           navigationOpen={navigationOpen}
         />
