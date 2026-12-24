@@ -20,12 +20,12 @@ const actions = {
     description: 'The case will leave your Recycle Bin and appear under administrator review in ApexPanel.',
     notice: 'Case removed from your Recycle Bin and sent for review.',
   },
-  move_to_final_bin: {
+  mark_ready_for_deletion: {
     label: 'Mark ready for deletion', title: 'Mark case ready for permanent deletion?', danger: true,
     description: 'The case will appear under Ready for permanent deletion in the Recycle Bin.',
     notice: 'Case marked ready for permanent deletion.',
   },
-  return_to_bin: {
+  return_for_review: {
     label: 'Send back for review', title: 'Send case back for review?',
     description: 'The case will appear under Awaiting administrator review in the Recycle Bin.',
     notice: 'Case sent back for administrator review.',
@@ -39,8 +39,8 @@ const actions = {
 
 function retentionActions(state, isAdmin) {
   if (state === 'active') return ['trash'];
-  if (state === 'final_bin') return isAdmin ? ['restore', 'return_to_bin', 'purge'] : [];
-  return ['restore', isAdmin ? 'move_to_final_bin' : 'request_deletion'];
+  if (state === 'final_bin') return isAdmin ? ['restore', 'return_for_review', 'purge'] : [];
+  return ['restore', isAdmin ? 'mark_ready_for_deletion' : 'request_deletion'];
 }
 
 export default function SupportCaseRetention({ record, isAdmin, busy, setBusy, onSaved }) {
@@ -48,7 +48,9 @@ export default function SupportCaseRetention({ record, isAdmin, busy, setBusy, o
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const selected = action && actions[action];
-  const showReason = action === 'trash' || action === 'request_deletion';
+  const requireReason = action === 'trash';
+  const showReason = requireReason || action === 'request_deletion';
+  const canConfirm = !busy && (!requireReason || Boolean(reason.trim()));
 
   function open(nextAction) {
     setReason('');
@@ -58,7 +60,7 @@ export default function SupportCaseRetention({ record, isAdmin, busy, setBusy, o
 
   async function confirm(event) {
     event.preventDefault();
-    if (busy || (action === 'trash' && !reason.trim())) return;
+    if (!canConfirm) return;
     setBusy(true);
     setError('');
     try {
@@ -84,14 +86,14 @@ export default function SupportCaseRetention({ record, isAdmin, busy, setBusy, o
         <p className="break-words text-sm font-semibold">#{record.id} {record.title}</p>
         <p className={MUTED}>{selected.description}</p>
         {showReason && <label className="block text-sm font-semibold">
-          {action === 'trash' ? 'Reason for moving to the Recycle Bin' : 'Reason for removal (optional)'}
-          <textarea className={FIELD} rows={3} required={action === 'trash'} maxLength={SUPPORT_LIMITS.trashReason} disabled={busy}
+          {requireReason ? 'Reason for moving to the Recycle Bin' : 'Reason for removal (optional)'}
+          <textarea className={FIELD} rows={3} required={requireReason} maxLength={SUPPORT_LIMITS.trashReason} disabled={busy}
             value={reason} onChange={(event) => setReason(event.target.value)} />
         </label>}
         <SupportError>{error}</SupportError>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={BUTTON} disabled={busy} onClick={() => setAction(null)}>Cancel</button>
-          <button type="submit" className={selected.danger ? DANGER : PRIMARY} disabled={busy || (action === 'trash' && !reason.trim())}>
+          <button type="submit" className={selected.danger ? DANGER : PRIMARY} disabled={!canConfirm}>
             {busy ? 'Saving…' : selected.confirm || selected.label}
           </button>
         </div>

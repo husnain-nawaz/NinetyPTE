@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { ChevronLeft, ChevronRight, FilePlus } from 'lucide-react';
-import { SUPPORT_LIMITS, SUPPORT_TIME_ZONE } from '../../../backend/shared/supportWorkspace.js';
+import { SUPPORT_CASE_VIEWS, SUPPORT_LIMITS, SUPPORT_TIME_ZONE } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
 import SupportCaseFilters from './SupportCaseFilters';
 import SupportCaseRetention from './SupportCaseRetention';
@@ -16,7 +16,7 @@ const statusClasses = {
   resolved: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
 };
 const emptyFilters = { search: '', status: '', kind: '', agent: '', binState: '', dateField: 'updated', from: '', to: '', sort: 'newest', page: 1 };
-const caseViews = [['active', 'Active cases'], ['recycle_bin', 'Recycle Bin']];
+const caseViewLabels = { active: 'Active cases', recycle_bin: 'Recycle Bin' };
 const rowDateKeys = { updated: 'updatedAt', created: 'createdAt', resolved: 'resolvedOn', trashed: 'trashedAt' };
 
 function listDate(item, dateField) {
@@ -336,10 +336,8 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
         </button>}
       </header>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Case views">
-        {caseViews.map(([view, label]) => (
-          <button key={view} type="button" className={query.view === view ? PRIMARY : BUTTON} aria-pressed={query.view === view}
-            onClick={() => selectView(view)}>{label}</button>
-        ))}
+        {SUPPORT_CASE_VIEWS.map((view) => <button key={view} type="button" className={query.view === view ? PRIMARY : BUTTON}
+          aria-pressed={query.view === view} onClick={() => selectView(view)}>{caseViewLabels[view]}</button>)}
       </div>
       <SupportCaseFilters query={query} draftSearch={draftSearch} isAdmin={isAdmin} agents={agents} today={today}
         onSearch={search} onSearchInput={updateSearch} onChange={updateFilter}

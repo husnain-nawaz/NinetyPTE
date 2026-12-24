@@ -181,10 +181,10 @@ export async function listSupportCases(user, { page, view, binState, status, kin
   await requireSupportAgent(source.manager, user);
   const query = caseQuery(source, user);
   const isAdmin = user.role === 'superadmin';
-  if (!isAdmin && view === 'final_bin') throw supportError('ApexPanel administrator access is required.', 403);
-  const states = view === 'recycle_bin' ? SUPPORT_CASE_BIN_STATES : [view];
+  const inRecycleBin = view === 'recycle_bin';
+  const states = inRecycleBin ? SUPPORT_CASE_BIN_STATES : ['active'];
   query.andWhere('supportCase.retentionState IN (:...states)', { states });
-  if (isAdmin && view === 'recycle_bin' && binState) query.andWhere('supportCase.retentionState = :binState', { binState });
+  if (isAdmin && inRecycleBin && binState) query.andWhere('supportCase.retentionState = :binState', { binState });
   if (status) query.andWhere('supportCase.status = :status', { status });
   if (kind) query.andWhere('supportCase.kind = :kind', { kind });
   if (isAdmin && agent === 'unassigned') query.andWhere('supportCase.agentId IS NULL');
@@ -205,12 +205,11 @@ export async function listSupportCases(user, { page, view, binState, status, kin
   ]).orderBy(dateColumn, direction).addOrderBy('supportCase.id', direction)
     .offset((page - 1) * pageSize).limit(pageSize + 1).getRawMany();
   const items = rows.slice(0, pageSize);
-  const result = { items, page, hasMore: rows.length > pageSize };
-  if (isAdmin && view !== 'active') {
-    const requests = await latestRemovalRequests(source, items);
-    return { ...result, items: items.map((item) => ({ ...item, removalRequest: requests.get(Number(item.id)) ?? null })) };
-  }
-  return result;
+  const requests = isAdmin && inRecycleBin ? await latestRemovalRequests(source, items) : null;
+  return {
+    items: requests ? items.map((item) => ({ ...item, removalRequest: requests.get(Number(item.id)) ?? null })) : items,
+    page, hasMore: rows.length > pageSize,
+  };
 }
 
 export async function readSupportCase(user, id, before) {
@@ -365,8 +364,8 @@ const retentionActions = new Map(Object.entries({
   trash: { from: ['active'], to: 'recycle_bin', activity: 'Moved to the Recycle Bin.' },
   restore: { from: SUPPORT_CASE_BIN_STATES, to: 'active', activity: 'Restored from the Recycle Bin.' },
   request_deletion: { from: ['recycle_bin', 'admin_review'], to: 'admin_review', agentOnly: true, activity: `${agentRemovalActivity} and sent for administrator review.` },
-  move_to_final_bin: { from: ['recycle_bin', 'admin_review'], to: 'final_bin', adminOnly: true, activity: 'Marked ready for permanent deletion.' },
-  return_to_bin: { from: ['final_bin'], to: 'admin_review', adminOnly: true, activity: 'Returned to the administrator review queue.' },
+  mark_ready_for_deletion: { from: ['recycle_bin', 'admin_review'], to: 'final_bin', adminOnly: true, activity: 'Marked ready for permanent deletion.' },
+  return_for_review: { from: ['final_bin'], to: 'admin_review', adminOnly: true, activity: 'Returned to the administrator review queue.' },
   purge: { from: ['final_bin'], to: null, adminOnly: true },
 }));
 
