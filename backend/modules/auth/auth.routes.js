@@ -2,11 +2,14 @@ import { Router } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import {
   changeSuperAdminPassword,
+  changeWebsiteAdministrator,
   getAuthConfig,
   getCurrentUser,
   getSessionStatus,
   getSuperAdminProfile,
   getSuperAdminProfilePhoto,
+  getWebsiteAdministratorCandidate,
+  getWebsiteAdministrators,
   googleDirectAuth,
   listDeletedUsers,
   listRegisteredUsers,
@@ -19,7 +22,7 @@ import {
   requestPasswordReset,
   saveSuperAdminProfile,
 } from './auth.controller.js';
-import { readSessionUser, requireAuth, requireDashboardPermission, requireSuperAdmin } from './auth.middleware.js';
+import { readSessionUser, requireAuth, requireDashboardPermission, requireSuperAdmin, requireWebsiteOwner } from './auth.middleware.js';
 import { changeUserModeration, readUserModeration } from './userModeration.controller.js';
 import {
   readWorkspaceCollection, readWorkspaceOverview, readWorkspaceSubscriptionAccess, streamWorkspaceRecording, updateWorkspaceTicket,
@@ -66,6 +69,10 @@ authRouter.get('/me/super-admin-profile', requireSuperAdmin, getSuperAdminProfil
 authRouter.patch('/me/super-admin-profile', authTrafficLimit, requireSuperAdmin, saveSuperAdminProfile);
 authRouter.get('/me/super-admin-profile/photo/:photoKey', requireSuperAdmin, getSuperAdminProfilePhoto);
 authRouter.post('/me/super-admin-profile/password', authTrafficLimit, requireSuperAdmin, passwordChangeAttempts, changeSuperAdminPassword);
+authRouter.use('/website-administrators', requireWebsiteOwner);
+authRouter.get('/website-administrators', getWebsiteAdministrators);
+authRouter.get('/website-administrators/candidate', getWebsiteAdministratorCandidate);
+authRouter.patch('/website-administrators/:userId', authTrafficLimit, changeWebsiteAdministrator);
 authRouter.get('/users', requireDashboardPermission('users'), listRegisteredUsers);
 authRouter.get('/users/deleted', requireSuperAdmin, listDeletedUsers);
 authRouter.get('/users/:userId', requireDashboardPermission('users'), readDirectoryAccount);

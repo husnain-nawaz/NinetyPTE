@@ -2,7 +2,7 @@ import { getPortalHomePath, hasDashboardPermission } from '../../shared/dashboar
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
-import { writeAuthSecurityLog } from '../logs/logs.model.js';
+import { writeAdminAuditLog, writeAuthSecurityLog } from '../logs/logs.model.js';
 import { withSessionDashboardPermissions } from '../roles/roles.model.js';
 import { extractTokenFromRequest } from './auth.middleware.js';
 import {
@@ -14,10 +14,13 @@ import {
   findUserByEmailWithSecret,
   findUserById,
   findDirectoryAccount,
+  findWebsiteAdministratorCandidate,
   listAdminUsers,
+  listWebsiteAdministrators,
   markUserLastLogin,
   parseDirectoryAccountId,
   sanitizePublicUser,
+  setWebsiteAdministrator,
   updateSuperAdminPassword,
   updateSuperAdminProfile,
   upsertGoogleUser,
@@ -326,6 +329,35 @@ export const changeSuperAdminPassword = asyncHandler(async (req, res) => {
   res.cookie(AUTH_COOKIE_NAME, token, buildAuthCookieOptions(remainingSeconds * 1000));
   logAuthEvent(req, 'password_changed', user.email, { userId: user.id });
   return sendSuccess(res, { user, token }, 'Password updated. Other sessions were signed out.');
+});
+
+export const getWebsiteAdministrators = asyncHandler(async (req, res) => {
+  const { id, name, email } = req.user;
+  return sendSuccess(res, { owner: { id, name, email }, administrators: await listWebsiteAdministrators() });
+});
+
+export const getWebsiteAdministratorCandidate = asyncHandler(async (req, res) => {
+  const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase() : '';
+  if (!validEmail(email)) return sendError(res, 'Enter the email address of an existing account.');
+  return sendSuccess(res, await findWebsiteAdministratorCandidate(email));
+});
+
+export const changeWebsiteAdministrator = asyncHandler(async (req, res) => {
+  const id = parseDirectoryAccountId(req.params.userId);
+  const { enabled, version } = req.body || {};
+  if (!id || typeof enabled !== 'boolean' || !Number.isSafeInteger(version) || version < 0 || version > 0xffffffff) {
+    return sendError(res, 'Invalid administrator change.');
+  }
+  const account = await setWebsiteAdministrator(req.user, id, { enabled, version });
+  writeAdminAuditLog({
+    adminUserId: req.user.id,
+    action: enabled ? 'grant_website_administrator' : 'revoke_website_administrator',
+    targetType: 'users',
+    targetKey: String(id),
+    details: { email: account.email },
+    ipAddress: req.ip,
+  }).catch(() => {});
+  return sendSuccess(res, account);
 });
 
 const directorySegments = new Set(['no-practice', 'plan-expiring', 'payment-pending']);

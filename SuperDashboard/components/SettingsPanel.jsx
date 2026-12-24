@@ -3,6 +3,7 @@ import { ChevronRight, Cpu, Moon, Palette, PanelLeftClose, PanelLeftOpen, Shield
 import { usePortal } from '../../PTEDashboard/shared/portalContext';
 import FaviconSettings from './FaviconSettings';
 import SearchVisibilitySettings from './SearchVisibilitySettings';
+import WebsiteAdministratorSettings from './WebsiteAdministratorSettings';
 
 const appearanceOptions = [
   { value: false, label: 'Light', Icon: Sun },
@@ -48,7 +49,7 @@ function Preference({ label, description, options, value, onChange, disabled }) 
   );
 }
 
-export default function SettingsPanel({ canUse, canManageWebsite, sidebarCollapsed, onSidebarChange, onSelectView }) {
+export default function SettingsPanel({ canUse, canManageWebsite, canManageAdministrators, sidebarCollapsed, onSidebarChange, onSelectView }) {
   const { portalDarkMode, setPortalDarkMode, appearanceLocked } = usePortal();
   const headingRef = useRef(null);
   const availableOptions = managementOptions.filter(({ view }) => canUse(view));
@@ -91,6 +92,10 @@ export default function SettingsPanel({ canUse, canManageWebsite, sidebarCollaps
               </li>
             ))}
           </ul>
+        </section>}
+        {canManageAdministrators && <section aria-labelledby="apex-administrators-heading" className={`${cardClass} space-y-3`}>
+          <h2 id="apex-administrators-heading" className="text-base font-bold">Website administrators</h2>
+          <WebsiteAdministratorSettings />
         </section>}
         {canManageWebsite && <>
           <section aria-labelledby="apex-favicon-heading" className={`${cardClass} space-y-3`}>

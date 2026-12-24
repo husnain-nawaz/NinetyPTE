@@ -3,6 +3,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
+import { isPortalRestricted } from '../../shared/accountAccess.js';
 import { APEX_PANEL_NAME } from '../../shared/apexPanel.js';
 import { ensureDashboardRoleTables } from '../roles/roles.model.js';
 import { User } from './user.entity.js';
@@ -27,13 +28,14 @@ export function moderationState(row) {
 const DEFAULT_ADMIN_NAME = `${APEX_PANEL_NAME} Administrator`;
 
 function accountIdentity(row) {
+  const profilePhoto = row.role === 'superadmin' && row.profilePhotoKey;
   return {
     id: row.id,
     name: row.role === 'superadmin' && row.name === 'Super Admin' ? DEFAULT_ADMIN_NAME : row.name,
     email: row.email,
     phoneCode: row.phoneCode || '+92',
     phone: row.phone || '',
-    avatarUrl: row.profilePhotoKey ? `/api/auth/me/super-admin-profile/photo/${row.profilePhotoKey}` : row.avatarUrl || null,
+    avatarUrl: profilePhoto ? `/api/auth/me/super-admin-profile/photo/${profilePhoto}` : row.avatarUrl || null,
     authProvider: row.authProvider || 'local',
     role: row.role || 'student',
     emailVerified: Boolean(row.emailVerified),
@@ -43,8 +45,10 @@ function accountIdentity(row) {
 }
 
 function sanitizePublicUser(row) {
-  if (!row || row.deletedAt || (row.role === 'superadmin' && !isSuperAdminEmail(row.email))) return null;
-  return { ...accountIdentity(row), access: accountAccess(row), sessionVersion: row.sessionVersion || 0 };
+  if (!row || row.deletedAt) return null;
+  const isWebsiteOwner = row.role === 'superadmin' && isSuperAdminEmail(row.email);
+  if (row.role === 'superadmin' && !isWebsiteOwner && !row.websiteAdministrator) return null;
+  return { ...accountIdentity(row), access: accountAccess(row), sessionVersion: row.sessionVersion || 0, isWebsiteOwner };
 }
 
 const getUsers = async () => (await getDataSource('auth')).getRepository(User);
@@ -162,13 +166,71 @@ export async function updateSuperAdminPassword(user, currentHash, passwordHash) 
 }
 
 export async function getDashboardMediaOwnerId(user) {
-  if (user.role === 'superadmin') return user.id;
+  if (user.isWebsiteOwner) return user.id;
   const owner = await (await getUsers()).findOne({
     select: { id: true },
     where: { email: env.superAdminEmail, role: 'superadmin' },
   });
   if (!owner) throw Object.assign(new Error('The dashboard media library is temporarily unavailable.'), { statusCode: 503 });
   return owner.id;
+}
+
+function websiteAdministratorDetails(row) {
+  const { id, name, email } = accountIdentity(row);
+  return { id, name, email, version: row.moderationVersion };
+}
+
+function administratorChangeError(message, statusCode = 409) {
+  return Object.assign(new Error(message), { statusCode });
+}
+
+function checkAdministratorTarget(row, enabled) {
+  if (!row || row.deletedAt) throw administratorChangeError('Active account not found.', 404);
+  if (isSuperAdminEmail(row.email)) throw administratorChangeError('The website owner is protected.', 403);
+  if (enabled && row.role !== 'student') throw administratorChangeError('This account already has administrator status.');
+  if (enabled && isPortalRestricted({ access: accountAccess(row) }, 'dashboard')) {
+    throw administratorChangeError('Lift the account’s ApexPanel restriction before granting access.');
+  }
+  if (!enabled && (row.role !== 'superadmin' || !row.websiteAdministrator)) {
+    throw administratorChangeError('This account has no assigned administrator access.');
+  }
+}
+
+export async function listWebsiteAdministrators() {
+  const rows = await (await getUsers()).createQueryBuilder('user')
+    .where("user.role = 'superadmin' AND user.websiteAdministrator = TRUE AND user.deletedAt IS NULL")
+    .orderBy('user.name', 'ASC').addOrderBy('user.id', 'ASC').getMany();
+  return rows.filter(({ email }) => !isSuperAdminEmail(email)).map(websiteAdministratorDetails);
+}
+
+export async function findWebsiteAdministratorCandidate(email) {
+  const row = await (await getUsers()).findOneBy({ email });
+  checkAdministratorTarget(row, true);
+  return websiteAdministratorDetails(row);
+}
+
+export async function setWebsiteAdministrator(owner, id, { enabled, version }) {
+  const source = await getDataSource('auth');
+  return source.transaction(async (manager) => {
+    const users = manager.getRepository(User);
+    const lock = { mode: 'pessimistic_write' };
+    const actor = await users.findOne({ where: { id: owner.id }, lock });
+    if (!actor || actor.deletedAt || actor.sessionVersion !== owner.sessionVersion ||
+        actor.role !== 'superadmin' || !isSuperAdminEmail(actor.email)) {
+      throw administratorChangeError('Your session has changed. Please sign in again.', 401);
+    }
+    const row = await users.findOne({ where: { id }, lock });
+    checkAdministratorTarget(row, enabled);
+    if (row.moderationVersion !== version) throw administratorChangeError('The account changed. Reload it and try again.');
+    const changes = {
+      role: enabled ? 'superadmin' : 'student',
+      websiteAdministrator: enabled,
+      sessionVersion: row.sessionVersion + 1,
+      moderationVersion: version + 1,
+    };
+    await users.update({ id }, changes);
+    return websiteAdministratorDetails({ ...row, ...changes });
+  });
 }
 
 export async function createLocalUser({ name, email, phoneCode = '+92', phone = '', passwordHash }) {
@@ -192,9 +254,12 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
   const [existing] = matches;
 
   if (existing) {
-    if (existing.role === 'superadmin' &&
-        (!isSuperAdminEmail(existing.email) || !isSuperAdminEmail(email) ||
-          (existing.googleId && existing.googleId !== googleId))) return null;
+    if (existing.role === 'superadmin') {
+      const googleSignInAllowed = isSuperAdminEmail(existing.email)
+        ? isSuperAdminEmail(email) && (!existing.googleId || existing.googleId === googleId)
+        : existing.websiteAdministrator && existing.googleId === googleId;
+      if (!googleSignInAllowed) return null;
+    }
     const nextProvider =
       existing.authProvider === 'local' ? 'both' : existing.authProvider || 'google';
     await users.createQueryBuilder().update(User).set({

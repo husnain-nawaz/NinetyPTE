@@ -488,6 +488,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
           existing.avatarUrl === serverUser.avatarUrl &&
           existing.authProvider === serverUser.authProvider &&
           existing.role === expectedRole &&
+          Boolean(existing.isWebsiteOwner) === Boolean(serverUser.isWebsiteOwner) &&
           (existing.sessionVersion ?? 0) === (serverUser.sessionVersion ?? 0) &&
           JSON.stringify(existing.access ?? null) === JSON.stringify(serverUser.access ?? null) &&
           JSON.stringify(existing.dashboardPermissions ?? []) === JSON.stringify(serverUser.dashboardPermissions ?? []) &&

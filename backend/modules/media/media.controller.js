@@ -296,7 +296,7 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
     const studentRecording = found.meta?.purpose === 'user_recording' || /^voice_/i.test(assetKey);
     if (studentRecording !== isVoiceRoute) return sendError(res, notFoundMessage, 404);
     const gradingOnly = isGradingMediaKey(assetKey);
-    if (gradingOnly && (req.user?.role !== 'superadmin' || Number(found.meta?.ownerUserId) !== Number(req.user.id))) {
+    if (gradingOnly && (req.user?.role !== 'superadmin' || Number(found.meta?.ownerUserId) !== Number(await getDashboardMediaOwnerId(req.user)))) {
       return sendError(res, notFoundMessage, 404);
     }
     if (isVoiceRoute) {

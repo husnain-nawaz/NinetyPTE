@@ -17,6 +17,7 @@ export const User = new EntitySchema({
     profilePhotoKey: { name: 'profile_photo_key', type: 'char', length: 36, nullable: true },
     profilePhoto: { name: 'profile_photo', type: 'mediumblob', nullable: true, select: false },
     role: { type: 'enum', enum: ['student', 'superadmin'], default: 'student' },
+    websiteAdministrator: { name: 'website_administrator', type: Boolean, default: false },
     flaggedAt: { name: 'flagged_at', type: 'datetime', precision: 3, nullable: true },
     deletedAt: { name: 'account_deleted_at', type: 'datetime', precision: 3, nullable: true },
     dashboardRestricted: { name: 'dashboard_restricted', type: Boolean, default: false },

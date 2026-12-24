@@ -452,7 +452,7 @@ export default function SuperDashboard() {
             {activeView === 'profile' && <SuperAdminProfilePanel key={user.id} />}
             {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}
             {activeView === 'support' && <SupportPanel canManageWidget={superAdmin} />}
-            {activeView === 'settings' && <SettingsPanel canUse={canUse} canManageWebsite={superAdmin} sidebarCollapsed={sidebarCollapsed}
+            {activeView === 'settings' && <SettingsPanel canUse={canUse} canManageWebsite={superAdmin} canManageAdministrators={user.isWebsiteOwner} sidebarCollapsed={sidebarCollapsed}
               onSidebarChange={setSidebarCollapsed} onSelectView={setActiveView} />}
 
             {activeView === 'ai-scoring' && <AiScoringPanel darkMode={darkMode} />}

@@ -98,6 +98,15 @@ export async function requireSuperAdmin(req, res, next) {
     return next();
   });
 }
+
+export function requireWebsiteOwner(req, res, next) {
+  res.set('Cache-Control', 'private, no-store');
+  return requireAuth(req, res, () => {
+    if (!req.user.isWebsiteOwner) return sendError(res, 'Website owner access required.', 403);
+    return next();
+  });
+}
+
 export function requireDashboardPermission(...permissions) {
   return (req, res, next) => requireAuth(req, res, () => {
     if (isPortalRestricted(req.user, 'dashboard')) {
