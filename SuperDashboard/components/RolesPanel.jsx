@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Eye, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Eye, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
 import RolePermissionPicker from './RolePermissionPicker';
@@ -9,6 +8,7 @@ import PermanentDeleteButton from './recycle-bin/PermanentDeleteButton';
 import RecycleBinConfirmation from './recycle-bin/RecycleBinConfirmation';
 import RecycleBinToggle from './recycle-bin/RecycleBinToggle';
 import useRecycleBin from './recycle-bin/useRecycleBin';
+import SupportRoleAssignments from './support/SupportTeamPanel';
 import {
   deleteDashboardRole, fetchDashboardRoles, fetchDashboardRoleUsers, fetchTrashedDashboardRoles, purgeDashboardRole, restoreDashboardRole, saveDashboardRole, setDashboardRoleAssignment,
 } from '../services/superAdminApi';
@@ -20,10 +20,6 @@ const PRIMARY = 'inline-flex min-h-11 cursor-pointer items-center justify-center
 const MUTED = 'text-sm text-slate-600 dark:text-zinc-400';
 const ERROR = 'text-sm text-rose-700 dark:text-rose-400';
 const NEW_ROLE = { id: null, name: '', permissions: [] };
-const TAWK_SUPPORT_ROLE = {
-  id: 'support-roster', name: 'Tawk Support Agent', isSystem: true, managedInSupport: true, permissions: ['support'],
-  description: 'Active agents work on assigned Tawk chats and tickets. Super Admins manage roster access, targets, totals, and the connection from Support.',
-};
 const roleRecycleBin = { read: fetchTrashedDashboardRoles, restore: restoreDashboardRole, purge: purgeDashboardRole };
 
 function RoleAssignments({ role }) {
@@ -156,12 +152,11 @@ export default function RolesPanel({ darkMode }) {
   });
   const displayedRoles = showDeleted ? bin.items : roles;
   const displayedError = showDeleted ? bin.error : loadError;
-  const roleDraft = draft ?? TAWK_SUPPORT_ROLE;
+  const roleDraft = draft ?? roles?.find((role) => role.isSupportRole) ?? roles?.[0] ?? NEW_ROLE;
   const displayedRole = showDeleted ? bin.items.find(({ id }) => id === archivedRoleId) || bin.items[0] : roleDraft;
   const selectedRole = roles?.find((role) => role.id === roleDraft.id);
   const readOnly = showDeleted || Boolean(displayedRole?.isSystem);
   const roleGroups = showDeleted ? [['Deleted roles', displayedRoles]] : [
-    ['Managed in Support', [TAWK_SUPPORT_ROLE]],
     ['Permanent roles', roles?.filter(({ isSystem }) => isSystem)],
     ['Custom roles', roles?.filter(({ isSystem }) => !isSystem)],
   ];
@@ -293,7 +288,7 @@ export default function RolesPanel({ darkMode }) {
                   {displayedRole.isSystem && <p className={`mt-1 ${MUTED}`}>{displayedRole.description}</p>}
                 </div>
                 {displayedRole.isSystem && <span className="inline-flex items-center gap-1.5 rounded-full bg-theme-accent-soft px-2.5 py-1 text-xs font-semibold text-theme-primary dark:bg-zinc-800 dark:text-theme-dark-accent">
-                  <LockKeyhole aria-hidden="true" className="size-3" /> {displayedRole.managedInSupport ? 'Roster access' : 'Permanent role'}
+                  <LockKeyhole aria-hidden="true" className="size-3" /> Permanent role
                 </span>}
               </div>
               {!readOnly && <label className="block text-sm font-semibold">
@@ -303,10 +298,7 @@ export default function RolesPanel({ darkMode }) {
               <RolePermissionPicker key={displayedRole.id ?? 'new'} permissions={displayedRole.permissions} readOnly={readOnly} disabled={saving} onToggle={togglePermission} />
               <div className="flex flex-wrap items-center gap-2">
                 {!readOnly && <button type="submit" className={PRIMARY} disabled={saving || !roleDraft.name.trim() || !roleDraft.permissions.length}>{roleDraft.id ? 'Save changes' : 'Create role'}</button>}
-                {displayedRole.managedInSupport && <Link to="?view=support&tab=agents" className={PRIMARY}>
-                  Manage support agents <ArrowUpRight aria-hidden="true" className="size-4" />
-                </Link>}
-                {displayedRole.isSystem && !displayedRole.managedInSupport && <button type="button" className={BUTTON} onClick={() => selectRole({
+                {displayedRole.isSystem && !displayedRole.isSupportRole && <button type="button" className={BUTTON} onClick={() => selectRole({
                   ...NEW_ROLE, name: `${displayedRole.name} copy`, permissions: displayedRole.permissions,
                 })}>Create custom copy</button>}
                 {!showDeleted && selectedRole && <a href="#role-users-heading" className={BUTTON}>Manage assignments</a>}
@@ -314,12 +306,14 @@ export default function RolesPanel({ darkMode }) {
               {!showDeleted && notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? ERROR : MUTED}>{notice.text}</p>}
             </form>}
             {showDeleted && notice && <p role="status" className={MUTED}>{notice.text}</p>}
-            {!showDeleted && selectedRole && <RoleAssignments key={selectedRole.id} role={selectedRole} />}
+            {!showDeleted && selectedRole && (selectedRole.isSupportRole
+              ? <SupportRoleAssignments key={selectedRole.id} roleId={selectedRole.id} />
+              : <RoleAssignments key={selectedRole.id} role={selectedRole} />)}
             {!showDeleted && <details className={CARD}>
               <summary className="cursor-pointer text-sm font-bold">Website Owner and Super Admin access</summary>
               <ul className={`mt-3 list-disc space-y-1 pl-5 ${MUTED}`}>
                 <li>The Website Owner manages website administrators in Settings.</li>
-                <li>Super Admins manage roles, user assignments, the Tawk connection, and the Support roster and targets.</li>
+                <li>Super Admins manage roles, Support agents and their targets, and the Tawk connection.</li>
                 <li>Moderate accounts, end sign-in sessions, and view security history.</li>
                 <li>Change website theme, favicon, search engine visibility, or sign-up settings.</li>
                 <li>Delete, restore, or permanently remove payments, voucher orders, and discounts.</li>

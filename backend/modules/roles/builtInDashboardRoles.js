@@ -1,4 +1,11 @@
+export const TAWK_SUPPORT_ROLE_KEY = 'tawk-support-agent';
+
 export const BUILT_IN_DASHBOARD_ROLES = [
+  {
+    key: TAWK_SUPPORT_ROLE_KEY, name: 'Tawk Support Agent',
+    description: 'Open Support and the Tawk inbox, and work on assigned chats and tickets.',
+    permissions: ['support'],
+  },
   {
     key: 'support-agent', name: 'Student Support Reviewer', previousName: 'Support Agent',
     description: 'Review student portal tickets, issue reports, notifications, and referrals from user profiles, and update ticket status.',

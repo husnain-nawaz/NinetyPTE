@@ -6,8 +6,8 @@ import { requireAuth } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { readSupportConnection } from '../ui-control/uiControl.model.js';
 import {
-  addSupportAgent, addSupportCaseNote, findAgentCandidate, listSupportAgents, listSupportCases, readSupportCase,
-  saveSupportCase, setSupportDailyTotal, supportError, updateSupportAgent,
+  addSupportCaseNote, findAgentCandidate, listSupportAgents, listSupportCases, readSupportCase,
+  saveSupportCase, setSupportDailyTotal, supportError, updateSupportAgentTarget,
 } from './support.model.js';
 
 const router = Router();
@@ -74,22 +74,15 @@ router.get('/agent-candidate', adminOnly, asyncHandler(async (req, res) => {
   return sendSuccess(res, await findAgentCandidate(email));
 }));
 
-router.post('/agents', adminOnly, asyncHandler(async (req, res) => {
-  const { userId, dailyTarget } = req.body ?? {};
-  const agent = await addSupportAgent(readId(userId), readNumber(dailyTarget, 'daily target', 1, SUPPORT_LIMITS.target));
-  audit(req, 'add_support_agent', agent.userId, { dailyTarget });
-  return sendSuccess(res, agent, 'Support agent added.', 201);
-}));
-
 router.patch('/agents/:id', adminOnly, asyncHandler(async (req, res) => {
   const { dailyTarget, active, version } = req.body ?? {};
-  if (typeof active !== 'boolean') return sendError(res, 'Choose an agent status.');
-  const agent = await updateSupportAgent(readId(req.params.id), {
-    dailyTarget: readNumber(dailyTarget, 'daily target', 1, SUPPORT_LIMITS.target), active,
+  if (active !== undefined) return sendError(res, 'Manage agent access in Roles.');
+  const agent = await updateSupportAgentTarget(readId(req.params.id), {
+    dailyTarget: readNumber(dailyTarget, 'daily target', 1, SUPPORT_LIMITS.target),
     version: readNumber(version, 'record version', 0, 0xffffffff),
   });
-  audit(req, 'update_support_agent', agent.userId, { active, dailyTarget });
-  return sendSuccess(res, agent, 'Support agent updated.');
+  audit(req, 'update_support_agent_target', agent.userId, { dailyTarget });
+  return sendSuccess(res, agent, 'Daily target updated.');
 }));
 
 router.put('/agents/:id/daily-total', adminOnly, asyncHandler(async (req, res) => {

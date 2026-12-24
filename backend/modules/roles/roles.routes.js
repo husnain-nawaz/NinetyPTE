@@ -1,6 +1,7 @@
 import { Router } from 'express';
-import { isRoleAssignablePermission } from '../../shared/dashboardPermissions.js';
+import { isCustomRolePermission } from '../../shared/dashboardPermissions.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { SUPPORT_LIMITS } from '../../shared/supportWorkspace.js';
 import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
@@ -37,7 +38,7 @@ function saveRole(isNew) {
     if (/^(super[\s_-]*admin(istrator)?|website[\s_-]*(owner|admin(istrator)?)|tawk[\s_-]*support[\s_-]*agent|student)$/i.test(trimmedName)) {
       return sendError(res, 'Choose a different name. This role name is reserved.');
     }
-    if (!Array.isArray(permissions) || !permissions.length || !permissions.every(isRoleAssignablePermission)) {
+    if (!Array.isArray(permissions) || !permissions.length || !permissions.every(isCustomRolePermission)) {
       return sendError(res, 'Select at least one valid dashboard permission.');
     }
     try {
@@ -124,8 +125,17 @@ function changeAssignment(assigned) {
     const roleId = parseId(req.params.roleId);
     const userId = parseId(req.params.userId);
     if (!roleId || !userId) return sendError(res, 'Invalid role or user ID.');
-    if (!await setDashboardRoleAssignment(roleId, userId, assigned)) return sendError(res, 'Role or eligible user not found.', 404);
-    auditRoleChange(req, roleId, assigned ? 'assign_dashboard_role' : 'revoke_dashboard_role', { userId });
+    const { dailyTarget, version } = req.body ?? {};
+    if (dailyTarget !== undefined && (!assigned || !Number.isInteger(dailyTarget) || dailyTarget < 1 || dailyTarget > SUPPORT_LIMITS.target)) {
+      return sendError(res, 'Enter a valid daily chat target.');
+    }
+    if (version !== undefined && (!Number.isInteger(version) || version < 0 || version > 0xffffffff)) {
+      return sendError(res, 'Reload the support agent before changing access.');
+    }
+    if (!await setDashboardRoleAssignment(roleId, userId, assigned, { dailyTarget, version })) {
+      return sendError(res, 'Role or eligible user not found.', 404);
+    }
+    auditRoleChange(req, roleId, assigned ? 'assign_dashboard_role' : 'revoke_dashboard_role', { userId, dailyTarget });
     return sendSuccess(res, { userId, assigned });
   });
 }

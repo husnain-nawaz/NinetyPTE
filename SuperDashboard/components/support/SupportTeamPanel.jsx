@@ -1,27 +1,29 @@
 import { useState } from 'react';
 import { CalendarDays, Pencil, Plus, Search, UserRound, UserRoundCheck, UserRoundX } from 'lucide-react';
-import { SUPPORT_LIMITS } from '../../../backend/shared/supportWorkspace.js';
+import { Link } from 'react-router-dom';
+import { SUPPORT_LIMITS, supportDay } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
+import { setDashboardRoleAssignment } from '../../services/superAdminApi';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { SupportDialog, SupportError } from './SupportDialog';
-import { BUTTON, CARD, FIELD, MUTED, PRIMARY, SUPPORT_API } from './supportUi';
+import { BUTTON, CARD, FIELD, MUTED, PRIMARY, SUPPORT_API, useSupportData } from './supportUi';
 
 export function AgentProgress({ agent }) {
   return (
     <div className="min-w-0 space-y-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="text-sm font-semibold">{agent.resolvedTotal} / {agent.dailyTarget} chats resolved</p>
+        <p className="text-sm font-semibold">{agent.dailyTarget > 0 ? `${agent.resolvedTotal} / ${agent.dailyTarget}` : agent.resolvedTotal} chats resolved</p>
         {agent.manualTotal !== null && <p className="text-xs text-slate-600 dark:text-zinc-400">Manual total · {agent.recordedTotal} recorded</p>}
       </div>
-      <progress max={agent.dailyTarget} value={Math.min(agent.resolvedTotal, agent.dailyTarget)} aria-label="Daily chat target progress"
-        className="block h-2 w-full accent-cyan-700" />
+      {agent.dailyTarget > 0 ? <progress max={agent.dailyTarget} value={Math.min(agent.resolvedTotal, agent.dailyTarget)} aria-label="Daily chat target progress"
+        className="block h-2 w-full accent-cyan-700" /> : <p className="text-xs text-slate-600 dark:text-zinc-400">Daily target pending</p>}
     </div>
   );
 }
 
-function AgentDialog({ agent, onClose, onSaved }) {
+function AgentDialog({ roleId, agent, onClose, onSaved }) {
   const [email, setEmail] = useState('');
-  const [target, setTarget] = useState(agent ? String(agent.dailyTarget) : '');
+  const [target, setTarget] = useState(agent?.dailyTarget ? String(agent.dailyTarget) : '');
   const [candidate, setCandidate] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -40,11 +42,14 @@ function AgentDialog({ agent, onClose, onSaved }) {
         return;
       }
       const dailyTarget = Number(target);
-      await apiRequest(agent ? `${SUPPORT_API}/agents/${agent.userId}` : `${SUPPORT_API}/agents`, {
-        method: agent ? 'PATCH' : 'POST',
-        body: JSON.stringify(agent ? { dailyTarget, active: agent.active, version: agent.version } : { userId: candidate.id, dailyTarget }),
-      });
-      onSaved(agent ? 'Daily target updated.' : 'Support agent added.');
+      if (agent) {
+        await apiRequest(`${SUPPORT_API}/agents/${agent.userId}`, {
+          method: 'PATCH', body: JSON.stringify({ dailyTarget, version: agent.version }),
+        });
+      } else {
+        await setDashboardRoleAssignment(roleId, candidate.id, true, { dailyTarget });
+      }
+      onSaved(agent ? 'Daily target updated.' : 'Tawk Support Agent role assigned.');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -53,7 +58,7 @@ function AgentDialog({ agent, onClose, onSaved }) {
   }
 
   return (
-    <SupportDialog title={agent ? 'Edit daily target' : 'Add support agent'} busy={busy} onClose={onClose}>
+    <SupportDialog title={agent ? 'Edit daily target' : 'Assign Tawk Support Agent'} busy={busy} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         {!agent && <label className="block text-sm font-semibold">Existing NinetyPTE account email
           <input className={FIELD} type="email" maxLength={SUPPORT_LIMITS.email} autoComplete="off" required disabled={busy}
@@ -74,7 +79,7 @@ function AgentDialog({ agent, onClose, onSaved }) {
           <button type="button" className={BUTTON} disabled={busy} onClick={onClose}>Cancel</button>
           <button type="submit" className={PRIMARY} disabled={busy}>
             {!agent && !candidate && <Search aria-hidden="true" className="size-4" />}
-            {busy ? 'Working…' : agent ? 'Save target' : candidate ? 'Add agent' : 'Find account'}
+            {busy ? 'Working…' : agent ? 'Save target' : candidate ? 'Grant Support access' : 'Find account'}
           </button>
         </div>
       </form>
@@ -122,7 +127,7 @@ function DailyTotalDialog({ agent, day, onClose, onSaved }) {
   );
 }
 
-export default function SupportTeamPanel({ agents, day, today, onDayChange, onRefresh, onViewCases }) {
+function SupportTeamPanel({ roleId, agents, day, today, onDayChange, onRefresh }) {
   const [dialog, setDialog] = useState(null);
   const [statusChange, setStatusChange] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -142,9 +147,7 @@ export default function SupportTeamPanel({ agents, day, today, onDayChange, onRe
     setError('');
     setNotice('');
     try {
-      await apiRequest(`${SUPPORT_API}/agents/${agent.userId}`, {
-        method: 'PATCH', body: JSON.stringify({ active: !agent.active, dailyTarget: agent.dailyTarget, version: agent.version }),
-      });
+      await setDashboardRoleAssignment(roleId, agent.userId, !agent.active, { version: agent.version });
       saved(agent.active ? 'Agent deactivated.' : 'Agent activated.');
     } catch (err) {
       setError(err.message);
@@ -155,14 +158,14 @@ export default function SupportTeamPanel({ agents, day, today, onDayChange, onRe
   }
 
   return (
-    <section aria-labelledby="support-team-heading" className={`${CARD} space-y-4`}>
+    <section id="role-users-heading" aria-labelledby="support-team-heading" className={`${CARD} space-y-4`}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="support-team-heading" className="font-bold">Support agents</h2>
         <div className="flex flex-wrap items-end gap-2">
           <label className="block text-xs font-semibold">Report date · Pakistan time
             <input className={FIELD} type="date" value={day} max={today} onChange={(event) => event.target.value && onDayChange(event.target.value)} />
           </label>
-          <button type="button" className={PRIMARY} onClick={() => setDialog({ kind: 'agent' })}><Plus aria-hidden="true" className="size-4" /> Add agent</button>
+          <button type="button" className={PRIMARY} onClick={() => setDialog({ kind: 'agent' })}><Plus aria-hidden="true" className="size-4" /> Assign agent</button>
         </div>
       </header>
       <SupportError>{error}</SupportError>
@@ -180,7 +183,7 @@ export default function SupportTeamPanel({ agents, day, today, onDayChange, onRe
               </div>
               <AgentProgress agent={agent} />
               <div className="flex flex-wrap items-center gap-1.5 lg:justify-end">
-                <button type="button" className={BUTTON} onClick={() => onViewCases(agent.userId)}>View cases</button>
+                <Link className={BUTTON} to={`?view=support&agent=${agent.userId}`}>View cases</Link>
                 <button type="button" className={BUTTON} aria-label={`Edit target for ${agent.name}`} title="Edit target" onClick={() => setDialog({ kind: 'agent', agent })}>
                   <Pencil aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Target</span>
                 </button>
@@ -196,7 +199,7 @@ export default function SupportTeamPanel({ agents, day, today, onDayChange, onRe
           ))}
         </ul>
       )}
-      {dialog?.kind === 'agent' && <AgentDialog agent={dialog.agent} onClose={() => setDialog(null)} onSaved={saved} />}
+      {dialog?.kind === 'agent' && <AgentDialog roleId={roleId} agent={dialog.agent} onClose={() => setDialog(null)} onSaved={saved} />}
       {dialog?.kind === 'total' && <DailyTotalDialog agent={dialog.agent} day={day} onClose={() => setDialog(null)} onSaved={saved} />}
       {statusChange && <AccountConfirmationDialog title={statusChange.active ? 'Deactivate agent?' : 'Activate agent?'} danger={statusChange.active}
         confirmLabel={statusChange.active ? 'Deactivate agent' : 'Activate agent'}
@@ -205,4 +208,16 @@ export default function SupportTeamPanel({ agents, day, today, onDayChange, onRe
         onCancel={() => setStatusChange(null)} onConfirm={() => changeStatus(statusChange)} />}
     </section>
   );
+}
+
+export default function SupportRoleAssignments({ roleId }) {
+  const [day, setDay] = useState(supportDay);
+  const [revision, setRevision] = useState(0);
+  const { data, error } = useSupportData(`${SUPPORT_API}/workspace?day=${day}`, revision);
+  const refresh = () => setRevision((value) => value + 1);
+  if (!data && !error) return <p role="status" className={MUTED}>Loading support agents…</p>;
+  return <>
+    {error && <div className="space-y-2"><SupportError>{error.message}</SupportError><button type="button" className={BUTTON} onClick={refresh}>Retry</button></div>}
+    {data && <SupportTeamPanel roleId={roleId} agents={data.agents} day={data.day} today={data.today} onDayChange={setDay} onRefresh={refresh} />}
+  </>;
 }

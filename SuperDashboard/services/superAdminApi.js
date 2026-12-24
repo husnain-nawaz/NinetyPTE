@@ -148,8 +148,10 @@ export function fetchDashboardRoleUsers(roleId, { search, page, signal }) {
   return apiRequest(`/api/roles/${roleId}/users?${query}`, { signal });
 }
 
-export function setDashboardRoleAssignment(roleId, userId, assigned) {
-  return apiRequest(`/api/roles/${roleId}/users/${userId}`, { method: assigned ? 'PUT' : 'DELETE' });
+export function setDashboardRoleAssignment(roleId, userId, assigned, options) {
+  return apiRequest(`/api/roles/${roleId}/users/${userId}`, {
+    method: assigned ? 'PUT' : 'DELETE', body: options && JSON.stringify(options),
+  });
 }
 
 export function fetchUserDashboardRoles(userId, signal) {

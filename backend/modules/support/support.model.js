@@ -45,29 +45,31 @@ export async function findAgentCandidate(email) {
   return { id: account.id, name: account.name, email: account.email, enrolled: Boolean(agent) };
 }
 
-export async function addSupportAgent(userId, dailyTarget) {
-  const source = await getSupportSource();
-  return source.transaction(async (manager) => {
-    const account = await readAccount(manager, userId, writeLock);
-    if (!accountAvailable(account)) throw supportError('Eligible NinetyPTE account not found.', 404);
-    const agents = manager.getRepository(SupportAgent);
-    if (await agents.existsBy({ userId })) throw supportError('This account is already on the support team.', 409);
-    await agents.insert({ userId, dailyTarget });
-    return { userId };
-  });
+export async function setSupportAgentAssignment(manager, userId, active, { dailyTarget = 0, version } = {}) {
+  const agents = manager.getRepository(SupportAgent);
+  const agent = await agents.findOne({ where: { userId }, lock: writeLock });
+  if (version !== undefined) {
+    if (!agent) throw supportError('Support agent not found.', 404);
+    checkVersion(agent, version);
+  }
+  if ((agent?.active ?? false) === active) return false;
+  if (active && !accountAvailable(await readAccount(manager, userId))) {
+    throw supportError('Choose an account with ApexPanel access available.', 409);
+  }
+  if (agent) await agents.update({ userId }, { active, version: agent.version + 1 });
+  else await agents.insert({ userId, dailyTarget, active });
+  return true;
 }
 
-export async function updateSupportAgent(userId, { dailyTarget, active, version }) {
+export async function updateSupportAgentTarget(userId, { dailyTarget, version }) {
   const source = await getSupportSource();
   return source.transaction(async (manager) => {
-    const account = await readAccount(manager, userId, writeLock);
     const agents = manager.getRepository(SupportAgent);
     const agent = await agents.findOne({ where: { userId }, lock: writeLock });
     if (!agent) throw supportError('Support agent not found.', 404);
     checkVersion(agent, version);
-    if (active && !accountAvailable(account)) throw supportError('This account cannot be activated for support.', 409);
-    await agents.update({ userId }, { dailyTarget, active, version: version + 1 });
-    return { userId, active, dailyTarget };
+    await agents.update({ userId }, { dailyTarget, version: version + 1 });
+    return { userId, dailyTarget };
   });
 }
 

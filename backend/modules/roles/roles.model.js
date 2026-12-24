@@ -1,11 +1,12 @@
 import { In, IsNull, Not } from 'typeorm';
-import { isRoleAssignablePermission } from '../../shared/dashboardPermissions.js';
+import { isCustomRolePermission } from '../../shared/dashboardPermissions.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { User } from '../auth/user.entity.js';
 import { ensureSupportTables, isActiveSupportAgent } from '../support/supportAccess.js';
 import { SupportAgent } from '../support/support.entities.js';
-import { BUILT_IN_DASHBOARD_ROLES } from './builtInDashboardRoles.js';
+import { setSupportAgentAssignment } from '../support/support.model.js';
+import { BUILT_IN_DASHBOARD_ROLES, TAWK_SUPPORT_ROLE_KEY } from './builtInDashboardRoles.js';
 import { DashboardRole, DashboardRoleAssignment } from './roles.entities.js';
 
 const builtIns = new Map(BUILT_IN_DASHBOARD_ROLES.map((role) => [role.key, role]));
@@ -52,8 +53,9 @@ function roleDetails({ id, name, permissions, system_key }) {
   const definition = builtIns.get(system_key);
   return {
     id, name,
-    permissions: (system_key ? definition?.permissions ?? [] : permissions).filter(isRoleAssignablePermission),
+    permissions: system_key ? definition?.permissions ?? [] : permissions.filter(isCustomRolePermission),
     isSystem: Boolean(system_key),
+    ...(system_key === TAWK_SUPPORT_ROLE_KEY && { isSupportRole: true }),
     ...(definition && { description: definition.description }),
   };
 }
@@ -75,7 +77,7 @@ export async function withDashboardPermissions(user) {
     .andWhere('role.trashed_at IS NULL')
     .getMany();
   const [roles, supportAgent] = await Promise.all([assignedRoles, isActiveSupportAgent(user.id)]);
-  const permissions = new Set(roles.flatMap((role) => roleDetails(role).permissions));
+  const permissions = new Set(roles.flatMap((role) => roleDetails(role).permissions).filter(isCustomRolePermission));
   if (supportAgent) permissions.add('support');
   return { ...user, dashboardPermissions: [...permissions].sort() };
 }
@@ -141,11 +143,17 @@ export async function purgeDashboardRole(id) {
 
 export async function listDashboardRoleUsers(roleId, { search, page }) {
   const source = await getRoleSource();
-  if (!await source.getRepository(DashboardRole).existsBy({ id: roleId, trashed_at: IsNull() })) return null;
+  const role = await source.getRepository(DashboardRole).findOneBy({ id: roleId, trashed_at: IsNull() });
+  if (!role) return null;
 
   const query = source.getRepository(User).createQueryBuilder('user')
-    .leftJoin(DashboardRoleAssignment, 'assignment', 'assignment.user_id = user.id AND assignment.role_id = :roleId', { roleId })
     .where('user.role = :role AND user.deletedAt IS NULL', { role: 'student' });
+  if (role.system_key === TAWK_SUPPORT_ROLE_KEY) {
+    await ensureSupportTables();
+    query.leftJoin(SupportAgent, 'assignment', 'assignment.user_id = user.id AND assignment.active = 1');
+  } else {
+    query.leftJoin(DashboardRoleAssignment, 'assignment', 'assignment.user_id = user.id AND assignment.role_id = :roleId', { roleId });
+  }
   if (search) {
     const lookup = search.replace(/^#/, '');
     const id = /^\d+$/.test(lookup) && Number(lookup) > 0 && Number(lookup) <= 0xffffffff ? Number(lookup) : null;
@@ -166,46 +174,59 @@ export async function listUserDashboardRoles(userId) {
   const source = await getRoleSource();
   if (!await source.getRepository(User).existsBy({ id: userId, role: 'student', deletedAt: IsNull() })) return null;
 
-  const { entities, raw } = await source.getRepository(DashboardRole).createQueryBuilder('role')
+  const assignedRoles = source.getRepository(DashboardRole).createQueryBuilder('role')
     .leftJoin(DashboardRoleAssignment, 'assignment', 'assignment.role_id = role.id AND assignment.user_id = :userId', { userId })
     .where('role.trashed_at IS NULL')
     .addSelect('assignment.user_id IS NOT NULL', 'assigned')
     .orderBy('role.name', 'ASC').getRawAndEntities();
-  return entities.map((role, index) => ({ ...roleDetails(role), assigned: Boolean(Number(raw[index].assigned)) }));
+  const [{ entities, raw }, supportAssigned] = await Promise.all([assignedRoles, isActiveSupportAgent(userId)]);
+  return entities.map((role, index) => ({
+    ...roleDetails(role), assigned: role.system_key === TAWK_SUPPORT_ROLE_KEY ? supportAssigned : Boolean(Number(raw[index].assigned)),
+  }));
 }
 
-export async function updateUserDashboardRoles(userId, { addRoleIds, removeRoleIds }) {
+export async function updateUserDashboardRoles(userId, { addRoleIds, removeRoleIds, supportOptions }) {
   const source = await getRoleSource();
   await ensureSupportTables();
   return source.transaction(async (manager) => {
     const roleIds = [...addRoleIds, ...removeRoleIds];
     // FOR UPDATE works on both MySQL and MariaDB and serializes assignments with role deletion.
     const roles = await manager.getRepository(DashboardRole).find({
-      select: { id: true }, where: { id: In(roleIds), trashed_at: IsNull() }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
+      select: { id: true, system_key: true }, where: { id: In(roleIds), trashed_at: IsNull() }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
     });
     if (roles.length !== roleIds.length) return { missingRoles: true };
+    const supportRoleId = roles.find(({ system_key }) => system_key === TAWK_SUPPORT_ROLE_KEY)?.id;
+    const onlyRevokeSupport = roleIds.length === 1 && removeRoleIds.includes(supportRoleId);
     const user = await manager.getRepository(User).findOne({
       select: { id: true }, where: { id: userId, role: 'student', deletedAt: IsNull() }, lock: { mode: 'pessimistic_write' },
     });
-    if (!user) return null;
+    if (!user && !onlyRevokeSupport) return null;
 
+    // The support roster stores this role's membership alongside targets and case history.
     const assignments = manager.getRepository(DashboardRoleAssignment);
-    const current = await assignments.findBy({ user_id: userId, role_id: In(roleIds) });
+    const current = await assignments.findBy({ user_id: userId, role_id: In(roleIds.filter((id) => id !== supportRoleId)) });
     const assigned = new Set(current.map(({ role_id }) => role_id));
-    const addedRoleIds = addRoleIds.filter((id) => !assigned.has(id));
-    const removedRoleIds = removeRoleIds.filter((id) => assigned.has(id));
+    const addedRoleIds = addRoleIds.filter((id) => id !== supportRoleId && !assigned.has(id));
+    const removedRoleIds = removeRoleIds.filter((id) => id !== supportRoleId && assigned.has(id));
     if (removedRoleIds.length) await assignments.delete({ user_id: userId, role_id: In(removedRoleIds) });
     if (addedRoleIds.length) await assignments.insert(addedRoleIds.map((roleId) => ({ user_id: userId, role_id: roleId })));
+    if (supportRoleId) {
+      const activate = addRoleIds.includes(supportRoleId);
+      if (await setSupportAgentAssignment(manager, userId, activate, supportOptions)) {
+        (activate ? addedRoleIds : removedRoleIds).push(supportRoleId);
+      }
+    }
     const isStaff = await assignments.existsBy({ user_id: userId }) ||
       await manager.getRepository(SupportAgent).existsBy({ userId, active: true });
     return { addedRoleIds, removedRoleIds, isStaff };
   });
 }
 
-export async function setDashboardRoleAssignment(roleId, userId, assigned) {
+export async function setDashboardRoleAssignment(roleId, userId, assigned, supportOptions) {
   const result = await updateUserDashboardRoles(userId, {
     addRoleIds: assigned ? [roleId] : [],
     removeRoleIds: assigned ? [] : [roleId],
+    supportOptions,
   });
   return Boolean(result && !result.missingRoles);
 }
