@@ -85,9 +85,9 @@ function filenamePart(value, limit, fallback) {
   return result || fallback;
 }
 
-function resumeFilename(name, email, index) {
+function resumeFilename(name, email) {
   const prefix = `${filenamePart(name, 80, 'applicant')}_`;
-  const suffix = `_resume${index ? `_${index + 1}` : ''}.job`;
+  const suffix = '_resume.job';
   const safeEmail = filenamePart(email, 210 - Buffer.byteLength(prefix + suffix), 'account');
   return prefix + safeEmail + suffix;
 }
@@ -112,12 +112,10 @@ export async function saveJobApplication(jobId, user, application, countryCode) 
         data_json: serializeJsonParam({ ...details, accountName: user.name, email: user.email, countryCode, resumeIds }),
       });
       const validSince = new Date(Date.now() - STAGED_RESUME_TTL);
-      for (const [index, id] of resumeIds.entries()) {
-        const updated = await resumes.update({ id, job_id: jobId, user_id: user.id, state: 'staged', created_at: MoreThan(validSince) }, {
-          state: 'queued', filename: resumeFilename(details.name, user.email, index),
-        });
-        if (!updated.affected) throw Object.assign(new Error('A CV upload is unavailable. Select the file and upload it again.'), { statusCode: 400 });
-      }
+      const updated = await resumes.update({ id: resumeIds[0], job_id: jobId, user_id: user.id, state: 'staged', created_at: MoreThan(validSince) }, {
+        state: 'queued', filename: resumeFilename(details.name, user.email),
+      });
+      if (!updated.affected) throw Object.assign(new Error('The CV upload is unavailable. Select the file and upload it again.'), { statusCode: 400 });
     });
     return true;
   } catch (error) {

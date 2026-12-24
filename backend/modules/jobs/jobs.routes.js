@@ -1,7 +1,8 @@
 import { raw, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { getJobCountry, isJobUuid, isRemoteJob, JOB_RESUME_LIMIT, normalizeJobApplication, normalizeJobCountry, normalizeJobListing } from '../../shared/jobListings.js';
+import { getJobCountry, isJobUuid, isRemoteJob, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB,
+  normalizeJobApplication, normalizeJobCountry, normalizeJobListing } from '../../shared/jobListings.js';
 import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
 import { discardStagedResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
@@ -76,11 +77,24 @@ jobsRouter.patch('/:id/country', requireSuperAdmin, asyncHandler(async (req, res
   return job ? sendSuccess(res, job, 'Job country saved.') : sendError(res, 'Job not found.', 404);
 }));
 
-jobsRouter.post('/:id/resume-uploads', requireAuth, limitUploads, requireEligibleJob, raw({ type: 'application/octet-stream', limit: JOB_RESUME_LIMIT }),
-  asyncHandler(async (req, res) => {
+jobsRouter.get('/:id/application-status', requireAuth, asyncHandler(async (req, res) => {
+  const jobId = req.params.id.toLowerCase();
+  if (!await getJob(jobId)) return sendError(res, 'Job not found.', 404);
+  return sendSuccess(res, { alreadyApplied: await hasJobApplication(jobId, req.user.id) });
+}));
+
+jobsRouter.post('/:id/resume-uploads', requireAuth, limitUploads, requireEligibleJob,
+  asyncHandler(async (req, res, next) => {
     if (await hasJobApplication(res.locals.jobId, req.user.id)) return sendError(res, 'You already applied for this job.', 409);
+    return next();
+  }),
+  raw({ type: 'application/octet-stream', limit: JOB_RESUME_LIMIT }),
+  asyncHandler(async (req, res) => {
     return sendSuccess(res, await stageResume(res.locals.jobId, req.user.id, res.locals.applicantCountry, req.body), 'CV uploaded.', 201);
-  }));
+  }),
+  (error, _req, res, next) => error.type === 'entity.too.large'
+    ? sendError(res, `The CV file must be ${JOB_RESUME_MAX_MB} MB or smaller.`, 413)
+    : next(error));
 
 jobsRouter.delete('/:id/resume-uploads/:resumeId', requireAuth, asyncHandler(async (req, res) => {
   const { id, resumeId } = req.params;

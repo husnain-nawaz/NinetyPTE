@@ -8,8 +8,8 @@ export const JOB_SOCIAL_FIELDS = [
   { name: 'xUrl', label: 'X', hosts: ['x.com', 'twitter.com'] },
 ].map((field) => ({ ...field, type: 'url', maxLength: 512 }));
 
-export const JOB_RESUME_LIMIT = 8 * 1024 * 1024;
-export const JOB_RESUME_MAX_FILES = 2;
+export const JOB_RESUME_MAX_MB = 5;
+export const JOB_RESUME_LIMIT = JOB_RESUME_MAX_MB * 1024 * 1024;
 export const JOB_RESUME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 export const JOB_RESUME_DIRECTORY = 'jobs';
 export const JOB_RESUME_FOLDER = `/media-storage/${JOB_RESUME_DIRECTORY}`;
@@ -102,9 +102,8 @@ export function normalizeJobApplication(input) {
   if (typeof phone !== 'string' || phone.trim().length > 40 || !/^[+\d(). -]+$/.test(phone.trim()) || !/\d/.test(phone)) {
     return { error: 'Enter a valid contact phone number.' };
   }
-  if (!Array.isArray(resumeIds) || !resumeIds.length || resumeIds.length > JOB_RESUME_MAX_FILES ||
-      !resumeIds.every(isJobUuid) || new Set(resumeIds).size !== resumeIds.length) {
-    return { error: 'Upload one or two CV files before submitting.' };
+  if (!Array.isArray(resumeIds) || resumeIds.length !== 1 || !isJobUuid(resumeIds[0])) {
+    return { error: 'Upload exactly one CV file before submitting.' };
   }
   if (experience !== '' && !JOB_APPLICATION_EXPERIENCE.includes(experience)) return { error: 'Choose a valid experience range.' };
   if (pteScore !== '' && !JOB_APPLICATION_SCORES.includes(pteScore)) return { error: 'Choose a valid PTE score band.' };

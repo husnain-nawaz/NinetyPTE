@@ -3,7 +3,7 @@ import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { LessThan } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
-import { JOB_RESUME_DIRECTORY, JOB_RESUME_LIMIT } from '../../shared/jobListings.js';
+import { JOB_RESUME_DIRECTORY, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { MEDIA_STORAGE_ROOT } from '../media/voiceStorage.service.js';
 import { ensureJobTables, STAGED_RESUME_TTL } from './jobs.model.js';
@@ -31,7 +31,7 @@ function ensureResumeStorage() {
 
 export async function stageResume(jobId, userId, countryCode, bytes) {
   if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > JOB_RESUME_LIMIT) {
-    throw Object.assign(new Error('Choose a CV file up to 8 MB.'), { statusCode: 400 });
+    throw Object.assign(new Error(`Choose a CV file up to ${JOB_RESUME_MAX_MB} MB.`), { statusCode: 400 });
   }
   const mimeType = resumeType(bytes);
   if (!mimeType) throw Object.assign(new Error('Choose a valid PDF, JPEG, PNG, WebP, or GIF CV.'), { statusCode: 415 });
