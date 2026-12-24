@@ -8,7 +8,7 @@ import ScrollRestoration from './components/common/ScrollRestoration';
 import Navbar from './components/navbar/Navbar';
 import Footer from './components/landing/Footer';
 import { EVENT_THEME_PREVIEW_PARAM, useEventRoutePreview } from './theme/useEventRoutePreview';
-import FloatingWidgets from './components/landing/FloatingWidgets';
+import PublicSupportChat from './components/landing/PublicSupportChat';
 import LandingPage from './pages/LandingPage';
 import PricingPage from './pages/PricingPage';
 import BookExamPage from './pages/BookExamPage';
@@ -1075,8 +1075,7 @@ function AppContent() {
       {/* Comprehensive Site Footer (hidden on dedicated auth and minimal legal pages) */}
       {!hideChrome && <Footer />}
 
-      {/* Floating WhatsApp and Scroll-to-Top Widgets (hidden on dedicated auth and minimal legal pages) */}
-      {!hideChrome && <FloatingWidgets showSupportChat={Boolean(seoPath) && !embedded && !auditPreview} />}
+      {!hideChrome && seoPath && !embedded && !auditPreview && <PublicSupportChat />}
 
       {/* Targeted Promotional Popup Modals & Floating Cards */}
       {!auditPreview && !basePagePreview && <PromoOverlayRenderer />}

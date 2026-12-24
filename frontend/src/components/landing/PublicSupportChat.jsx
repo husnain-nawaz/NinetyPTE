@@ -33,7 +33,7 @@ function loadTawkWidget(chatUrl) {
   return widgetLoad;
 }
 
-export default function PublicSupportChat({ onReady }) {
+export default function PublicSupportChat() {
   useEffect(() => {
     const controller = new AbortController();
     let pending;
@@ -55,20 +55,18 @@ export default function PublicSupportChat({ onReady }) {
         pending.resumeVisible = null;
         widget.start?.({ showWidget: resumeVisible });
       }
-      onReady(resumeVisible ?? (widget.isChatHidden?.() !== true));
     }
 
     load().catch(() => {});
     return () => {
       controller.abort();
-      onReady(false);
       pending?.ready.then((widget) => {
         pending.resumeVisible = widget.isChatHidden?.() !== true;
         widget.hideWidget?.();
         widget.shutdown?.();
       }).catch(() => {});
     };
-  }, [onReady]);
+  }, []);
 
   return null;
 }
