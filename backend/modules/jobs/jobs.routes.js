@@ -6,7 +6,8 @@ import { getJobCountry, isJobUuid, isRemoteJob, JOB_RESUME_LIMIT, JOB_RESUME_MAX
 import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
 import { discardStagedResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
-import { createJobListing, getJob, hasJobApplication, listJobApplications, listJobListings, saveJobApplication, setJobCountry } from './jobs.model.js';
+import { changeJobStatus, createJobListing, editJobListing, getJob, hasJobApplication, listJobApplications, listJobListings,
+  listManagedJobs, purgeJobListing, saveJobApplication, setJobCountry } from './jobs.model.js';
 
 const jobsRouter = Router();
 const limitUploads = rateLimit({
@@ -24,6 +25,13 @@ function readPage(value) {
   return Number.isSafeInteger(page) && page > 0 && page < 1_000_000 ? page : 1;
 }
 
+function readRevision(value) {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw Object.assign(new Error('Refresh the job before making changes.'), { statusCode: 400 });
+  }
+  return value;
+}
+
 const requireEligibleJob = asyncHandler(async (req, res, next) => {
   const jobId = req.params.id.toLowerCase();
   const job = await getJob(jobId);
@@ -37,11 +45,12 @@ const requireEligibleJob = asyncHandler(async (req, res, next) => {
   }
   res.locals.applicantCountry = countryCode;
   res.locals.jobId = jobId;
-  res.locals.jobTitle = job.title;
   return next();
 });
 
 jobsRouter.get('/', asyncHandler(async (_req, res) => sendSuccess(res, await listJobListings())));
+
+jobsRouter.get('/manage', requireSuperAdmin, asyncHandler(async (_req, res) => sendSuccess(res, await listManagedJobs())));
 
 jobsRouter.post('/', requireSuperAdmin, asyncHandler(async (req, res) => {
   const id = typeof req.body?.id === 'string' ? req.body.id.toLowerCase() : '';
@@ -50,6 +59,23 @@ jobsRouter.post('/', requireSuperAdmin, asyncHandler(async (req, res) => {
   if (error) return sendError(res, error);
   const saved = await createJobListing(id, job);
   return saved ? sendSuccess(res, saved, 'Job published.', 201) : sendError(res, 'This job ID is already in use.', 409);
+}));
+
+jobsRouter.put('/:id', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const { job, error } = normalizeJobListing(req.body);
+  if (error) return sendError(res, error);
+  const saved = await editJobListing(req.params.id.toLowerCase(), readRevision(req.body?.revision), job);
+  return saved ? sendSuccess(res, saved, 'Job updated.') : sendError(res, 'Job not found.', 404);
+}));
+
+jobsRouter.patch('/:id/status', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const saved = await changeJobStatus(req.params.id.toLowerCase(), readRevision(req.body?.revision), req.body?.action);
+  return saved ? sendSuccess(res, saved) : sendError(res, 'Job not found.', 404);
+}));
+
+jobsRouter.delete('/:id', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const deleted = await purgeJobListing(req.params.id.toLowerCase(), readRevision(req.body?.revision));
+  return deleted ? sendSuccess(res, deleted, 'Job permanently deleted.') : sendError(res, 'Job not found.', 404);
 }));
 
 jobsRouter.get('/resumes', requireSuperAdmin, asyncHandler(async (req, res) => {
@@ -113,15 +139,15 @@ jobsRouter.delete('/:id/resume-uploads/:resumeId', requireAuth, asyncHandler(asy
 jobsRouter.post('/:id/applications', requireAuth, requireEligibleJob, asyncHandler(async (req, res) => {
   const { application, error } = normalizeJobApplication(req.body);
   if (error) return sendError(res, error);
-  const { jobId, jobTitle, applicantCountry } = res.locals;
-  const created = await saveJobApplication(jobId, req.user, application, applicantCountry, jobTitle);
+  const { jobId, applicantCountry } = res.locals;
+  const created = await saveJobApplication(jobId, req.user, application, applicantCountry);
   if (created) setImmediate(() => void processJobResumes());
   return sendSuccess(res, { alreadyApplied: !created }, created ? 'Application submitted.' : 'You already applied for this job.', created ? 201 : 200);
 }));
 
 jobsRouter.get('/:id/applications', requireSuperAdmin, asyncHandler(async (req, res) => {
   const id = req.params.id.toLowerCase();
-  if (!await getJob(id)) return sendError(res, 'Job not found.', 404);
+  if (!await getJob(id, { includeHidden: true })) return sendError(res, 'Job not found.', 404);
   return sendSuccess(res, await listJobApplications(id, readPage(req.query.page)));
 }));
 

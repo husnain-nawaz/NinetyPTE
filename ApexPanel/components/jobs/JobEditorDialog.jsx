@@ -3,6 +3,7 @@ import { Eye, X } from 'lucide-react';
 import { getJobCountry, isRemoteJob, JOB_FIELDS, JOB_SOCIAL_FIELDS, JOB_TYPES, normalizeJobListing } from '../../../backend/shared/jobListings.js';
 import PublicJobDetails from '../../../frontend/src/jobs/PublicJobDetails';
 import { countryOptions } from '../../../frontend/src/utils/countryRegions';
+import AccountConfirmationDialog from '../AccountConfirmationDialog';
 
 const inputClass = 'w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
 const button = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary disabled:cursor-default disabled:opacity-50';
@@ -34,20 +35,25 @@ function JobField({ field, value, onChange }) {
   );
 }
 
-function initialJobDraft() {
-  return Object.fromEntries([...JOB_FIELDS, ...JOB_SOCIAL_FIELDS].map(({ name }) => [name, name === 'type' ? JOB_TYPES[0] : '']));
+function initialJobDraft(job) {
+  const draft = Object.fromEntries([...JOB_FIELDS, ...JOB_SOCIAL_FIELDS].map(({ name }) => {
+    const value = job?.[name];
+    return [name, Array.isArray(value) ? value.join('\n') : value ?? (name === 'type' ? JOB_TYPES[0] : '')];
+  }));
+  return { ...draft, countryCode: job ? getJobCountry(job) : '' };
 }
 
-export default function JobEditorDialog({ onPublish, onClose }) {
+export default function JobEditorDialog({ job, onPublish, onClose }) {
   const dialogRef = useRef(null);
   const bodyRef = useRef(null);
   const headingRef = useRef(null);
   const request = useRef(null);
   const submitting = useRef(false);
   const titleId = useId();
-  const [draft, setDraft] = useState(initialJobDraft);
+  const [draft, setDraft] = useState(() => initialJobDraft(job));
   const [preview, setPreview] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [confirmEdit, setConfirmEdit] = useState(false);
   const [error, setError] = useState('');
 
   useLayoutEffect(() => {
@@ -63,28 +69,37 @@ export default function JobEditorDialog({ onPublish, onClose }) {
 
   useEffect(() => { headingRef.current?.focus(); }, [preview]);
 
-  async function publish(event) {
-    event.preventDefault();
-    if (preview || submitting.current) return;
-    const { job, error: validationError } = normalizeJobListing(draft);
-    if (validationError) { setError(validationError); return; }
-    const content = JSON.stringify(job);
-    if (request.current?.content !== content) request.current = { content, id: crypto.randomUUID() };
+  async function save(payload) {
+    if (submitting.current) return;
     submitting.current = true;
     setPublishing(true);
     setError('');
     try {
-      await onPublish({ ...draft, id: request.current.id });
+      await onPublish(payload);
     } catch (failure) {
-      setError(failure.message || 'Could not publish this job.');
+      setError(failure.message || 'Could not save this job.');
       setPublishing(false);
       submitting.current = false;
     }
   }
 
+  function submit(event) {
+    event.preventDefault();
+    if (preview || submitting.current || confirmEdit) return;
+    const { job: normalized, error: validationError } = normalizeJobListing(draft);
+    if (validationError) { setError(validationError); return; }
+    if (job) {
+      setConfirmEdit(true);
+      return;
+    }
+    const content = JSON.stringify(normalized);
+    if (request.current?.content !== content) request.current = { content, id: crypto.randomUUID() };
+    void save({ ...draft, id: request.current.id });
+  }
+
   const previewJob = {
     ...draft,
-    postedDaysAgo: 0,
+    postedDaysAgo: job?.postedDaysAgo ?? 0,
     responsibilities: draft.responsibilities.split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
     requirements: draft.requirements.split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
   };
@@ -92,9 +107,9 @@ export default function JobEditorDialog({ onPublish, onClose }) {
   return (
     <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!publishing) onClose(); }}
       className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-[#14171c] dark:text-zinc-100">
-      <form onSubmit={publish} className="flex max-h-[calc(100dvh-1.5rem)] flex-col">
+      <form onSubmit={submit} className="flex max-h-[calc(100dvh-1.5rem)] flex-col">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-2.5 sm:px-5 dark:border-zinc-700">
-          <h2 id={titleId} ref={headingRef} tabIndex={-1} className="text-lg font-extrabold">{preview ? 'Public job preview' : 'Add Job'}</h2>
+          <h2 id={titleId} ref={headingRef} tabIndex={-1} className="text-lg font-extrabold">{preview ? 'Public job preview' : job ? 'Edit Job' : 'Add Job'}</h2>
           <button type="button" onClick={onClose} disabled={publishing} aria-label="Close job editor" className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-zinc-800">
             <X aria-hidden="true" className="size-5" />
           </button>
@@ -125,10 +140,15 @@ export default function JobEditorDialog({ onPublish, onClose }) {
             <button type="button" className={secondary} disabled={publishing} onClick={() => changeMode(true)}>
               <Eye aria-hidden="true" className="size-4" /> Preview
             </button>
-            <button type="submit" className={primary} disabled={publishing}>{publishing ? 'Publishing…' : 'Publish Job'}</button>
+            <button type="submit" className={primary} disabled={publishing}>{publishing ? 'Saving…' : job ? 'Save changes' : 'Publish Job'}</button>
           </>}
         </footer>
       </form>
+      {confirmEdit && <AccountConfirmationDialog title="Save changes to this job?" description={`Save the updated details for ${job.title}.`}
+        confirmLabel="Confirm changes" onCancel={() => setConfirmEdit(false)} onConfirm={() => {
+          setConfirmEdit(false);
+          void save({ ...draft, revision: job.revision });
+        }} />}
     </dialog>
   );
 }

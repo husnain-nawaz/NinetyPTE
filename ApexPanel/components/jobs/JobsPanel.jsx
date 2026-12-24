@@ -1,15 +1,20 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, ChevronRight, ExternalLink, Link2, Mail, MapPin, Phone, Plus, Search, UsersRound } from 'lucide-react';
-import { getJobCountry, isJobUuid, isRemoteJob } from '../../../backend/shared/jobListings.js';
+import { Briefcase, ChevronRight, CirclePause, ExternalLink, Link2, Mail, MapPin, Pencil, Phone, Play, Plus, RotateCcw, Search, Trash2, UsersRound } from 'lucide-react';
+import { getJobCountry, JOB_LISTING_LIFETIME_DAYS } from '../../../backend/shared/jobListings.js';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
-import { formatJobPosted, jobApplicationMailto, PTE_JOB_LISTINGS, publicJobPath } from '../../../frontend/src/jobs/pteJobs.js';
+import { formatJobPosted, jobApplicationMailto, publicJobPath } from '../../../frontend/src/jobs/pteJobs.js';
 import JobSocialLinks from '../../../frontend/src/jobs/JobSocialLinks';
 import usePublishedJobs from '../../../frontend/src/jobs/usePublishedJobs';
 import { notify } from '../../../frontend/src/notifications';
 import { apiRequest } from '../../services/adminApiRequest';
-import JobEditorDialog, { JobCountryField } from './JobEditorDialog';
+import AccountConfirmationDialog from '../AccountConfirmationDialog';
+import AdminDateRangeField from '../AdminDateRangeField';
+import { formatCalendarDate } from '../adminCalendarDates';
+import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
+import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
+import JobEditorDialog from './JobEditorDialog';
 import JobApplicationsDialog from './JobApplicationsDialog';
 import { TablePagination } from '../PaginatedTable';
 
@@ -22,6 +27,14 @@ const field = `h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-5
 const button = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-3.5 text-sm font-semibold ${focus}`;
 const secondary = `${button} border border-slate-200 bg-white hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800`;
 const primary = `${button} bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover`;
+const emptyRange = { from: '', through: '' };
+const prompts = {
+  deactivate: { title: 'Make job inactive?', label: 'Make inactive', description: 'Hide this job from the public board and close applications.', icon: CirclePause },
+  reactivate: { title: 'Make job active?', label: 'Make active', description: 'Show this job on the public board for the rest of its original listing period.', icon: Play },
+  trash: { title: 'Move job to the Recycle Bin?', label: 'Move to Recycle Bin', description: 'You can restore this listing from the Recycle Bin.', icon: Trash2, danger: true },
+  restore: { title: 'Restore job?', label: 'Restore job', description: 'Return this listing to Inactive Jobs.', icon: RotateCcw },
+  purge: { title: 'Delete job permanently?', label: 'Delete permanently', description: 'This permanently removes the listing. Applicant CVs are available in Advanced File Manager.', icon: Trash2, danger: true },
+};
 
 function JobCard({ job, selected, detailsId, onSelect }) {
   const color = selected
@@ -47,25 +60,9 @@ function JobCard({ job, selected, detailsId, onSelect }) {
   );
 }
 
-function JobDetails({ job, id, headingRef, onApplications, onSetCountry }) {
-  const [countryCode, setCountryCode] = useState('');
-  const [savingCountry, setSavingCountry] = useState(false);
-  const [countryError, setCountryError] = useState('');
+function JobDetails({ job, id, headingRef, onApplications, onEdit, onAction, actionBusy }) {
   const jobCountry = getJobCountry(job);
-
-  async function saveCountry(event) {
-    event.preventDefault();
-    if (savingCountry || !countryCode) return;
-    setSavingCountry(true);
-    setCountryError('');
-    try {
-      await onSetCountry(countryCode);
-    } catch (error) {
-      setCountryError(error.message || 'Could not save the job country.');
-    } finally {
-      setSavingCountry(false);
-    }
-  }
+  const status = job.status || 'active';
 
   async function copyLink() {
     try {
@@ -86,10 +83,10 @@ function JobDetails({ job, id, headingRef, onApplications, onSetCountry }) {
             </p>
             <h2 id={`${id}-heading`} ref={headingRef} tabIndex={-1} className="scroll-mt-24 break-words text-xl font-extrabold leading-snug tracking-tight sm:text-2xl">{job.title}</h2>
           </div>
-          <button type="button" onClick={copyLink} aria-label="Copy job link" title="Copy job link"
+          {status === 'active' && <button type="button" onClick={copyLink} aria-label="Copy job link" title="Copy job link"
             className={`${secondary} size-11 shrink-0 px-0`}>
             <Link2 aria-hidden="true" className="size-4" />
-          </button>
+          </button>}
         </div>
         <p className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-sm ${muted}`}>
           <span className="font-semibold">{job.company}</span>
@@ -99,15 +96,24 @@ function JobDetails({ job, id, headingRef, onApplications, onSetCountry }) {
       </header>
 
       <div className="space-y-5 p-4 sm:p-5">
-        {onSetCountry && !isRemoteJob(job) && !jobCountry && <form onSubmit={saveCountry} className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-zinc-700">
-          <p className={`text-xs ${muted}`}>Choose the country where applicants can apply for this job.</p>
-          <JobCountryField value={countryCode} onChange={setCountryCode} disabled={savingCountry} />
-          {countryError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{countryError}</p>}
-          <button type="submit" className={secondary} disabled={!countryCode || savingCountry}>Save country</button>
-        </form>}
+        {onAction && <div aria-label="Job actions" role="group" className="flex flex-wrap items-center gap-2">
+          {status !== 'trashed' && <button type="button" aria-label="Edit job" title="Edit job" aria-haspopup="dialog" onClick={onEdit}
+            disabled={actionBusy} className={`${secondary} max-sm:size-11 max-sm:px-0`}>
+            <Pencil aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Edit job</span>
+          </button>}
+          {(status === 'active' ? ['deactivate'] : status === 'inactive' ? (job.expired ? ['trash'] : ['reactivate', 'trash']) : ['restore']).map((action) => {
+            const { icon: Icon, label } = prompts[action];
+            return <button key={action} type="button" aria-haspopup="dialog" disabled={actionBusy} onClick={() => onAction(action)} className={secondary}>
+              <Icon aria-hidden="true" className="size-4" />{label}
+            </button>;
+          })}
+          {status === 'trashed' && <PermanentDeleteButton label={job.title} disabled={actionBusy} onClick={() => onAction('purge')} />}
+          {status === 'inactive' && job.expired && <p className={`text-xs ${muted}`}>Listing period ended after {JOB_LISTING_LIFETIME_DAYS} days.</p>}
+        </div>}
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
           {[
-            ['Compensation', job.salary || 'Not specified'], ['Experience', job.experience || 'Not specified'], ['Posted', formatJobPosted(job.postedDaysAgo)],
+            ['Compensation', job.salary || 'Not specified'], ['Experience', job.experience || 'Not specified'],
+            ['Created', formatCalendarDate(job.createdAt?.slice(0, 10) || '') || formatJobPosted(job.postedDaysAgo)],
           ].map(([label, value]) => (
             <div key={label} className="min-w-0 rounded-xl bg-slate-50 p-3 dark:bg-zinc-900">
               <dt className={`text-xs ${muted}`}>{label}</dt>
@@ -149,24 +155,33 @@ function JobDetails({ job, id, headingRef, onApplications, onSetCountry }) {
 export default function JobsPanel({ canPublish }) {
   const detailsId = useId();
   const headingRef = useRef(null);
-  const { jobs: publishedJobs, loading, loadError, addPublishedJob } = usePublishedJobs();
-  const [editorOpen, setEditorOpen] = useState(false);
+  const { jobs: listings, loading, loadError, updateJob, refresh } = usePublishedJobs(canPublish);
+  const [editorJob, setEditorJob] = useState();
+  const [status, setStatus] = useState('active');
+  const [confirmation, setConfirmation] = useState(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [applicationsJob, setApplicationsJob] = useState(null);
   const [draftSearch, setDraftSearch] = useState('');
   const [search, setSearch] = useState('');
   const [location, setLocation] = useState('');
   const [posted, setPosted] = useState('');
+  const [dateRange, setDateRange] = useState(emptyRange);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(pageSizes[0]);
   const [selectedId, setSelectedId] = useState(null);
 
-  const listings = [...publishedJobs, ...PTE_JOB_LISTINGS];
   const locations = [...new Set(listings.map(({ location }) => location))].sort();
-  const filtered = listings.filter((job) => (
-    (!location || job.location === location) && (!posted || job.postedDaysAgo <= Number(posted)) &&
-    (!search || [job.title, job.company, job.description, job.location].some((text) => text.toLowerCase().includes(search)))
-  ));
-  const jobs = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const postedFrom = posted ? Date.now() - Number(posted) * 86_400_000 : null;
+  const filtered = listings.filter((job) => {
+    const createdDay = job.createdAt?.slice(0, 10) || '';
+    return (job.status || 'active') === status &&
+      (!location || job.location === location) && (postedFrom === null || Date.parse(job.createdAt) >= postedFrom) &&
+      (!dateRange.from || createdDay >= dateRange.from) && (!dateRange.through || createdDay <= dateRange.through) &&
+      (!search || [job.title, job.company, job.description, job.location].some((text) => text.toLowerCase().includes(search)));
+  });
+  const totalPages = Math.ceil(filtered.length / pageSize);
+  const currentPage = Math.min(page, Math.max(totalPages, 1));
+  const jobs = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const selected = jobs.find(({ id }) => id === selectedId) ?? jobs[0];
 
   function selectJob(id, card) {
@@ -185,24 +200,59 @@ export default function JobsPanel({ canPublish }) {
     setSearch('');
     setLocation('');
     setPosted('');
+    setDateRange(emptyRange);
     setPage(1);
   }
 
   async function publishJob(draft) {
     const job = await apiRequest('/api/cms/jobs', { method: 'POST', body: JSON.stringify(draft) });
-    addPublishedJob(job);
+    updateJob(job);
+    refresh();
     resetFilters();
+    setStatus('active');
     setSelectedId(job.id);
-    setEditorOpen(false);
+    setEditorJob(undefined);
     notify.success('Job published on the public job board.');
   }
 
-  async function updateJobCountry(job, countryCode) {
-    const saved = await apiRequest(`/api/cms/jobs/${encodeURIComponent(job.id)}/country`, {
-      method: 'PATCH', body: JSON.stringify({ countryCode }),
+  async function editJob(draft) {
+    const saved = await apiRequest(`/api/cms/jobs/${encodeURIComponent(editorJob.id)}`, {
+      method: 'PUT', body: JSON.stringify(draft),
     });
-    addPublishedJob(saved);
-    notify.success('Job country saved.');
+    updateJob(saved);
+    refresh();
+    setEditorJob(undefined);
+    notify.success('Job updated.');
+  }
+
+  function changeStatus(next) {
+    setStatus(next);
+    setSelectedId(null);
+    setPage(1);
+  }
+
+  async function confirmAction() {
+    const { job, action } = confirmation;
+    setConfirmation(null);
+    setActionBusy(true);
+    const path = `/api/cms/jobs/${encodeURIComponent(job.id)}`;
+    try {
+      if (action === 'purge') {
+        await apiRequest(path, { method: 'DELETE', body: JSON.stringify({ revision: job.revision }) });
+        updateJob(null, job.id);
+        notify.success('Job permanently deleted.');
+      } else {
+        const saved = await apiRequest(path + '/status', { method: 'PATCH', body: JSON.stringify({ action, revision: job.revision }) });
+        updateJob(saved);
+        notify.success(saved.status === 'trashed' ? 'Job moved to the Recycle Bin.' : saved.status === 'active' ? 'Job is active.' : 'Job is inactive.');
+      }
+      setSelectedId(null);
+    } catch (error) {
+      notify.error(error.message || 'Could not change the job status.');
+    } finally {
+      refresh();
+      setActionBusy(false);
+    }
   }
 
   return (
@@ -213,16 +263,26 @@ export default function JobsPanel({ canPublish }) {
           <Link to={publicJobPath()} aria-label="Public job board" title="Public job board" className={`${secondary} max-sm:size-11 max-sm:px-0`}>
             <ExternalLink aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Public job board</span>
           </Link>
-          {canPublish && <button type="button" aria-haspopup="dialog" className={primary} onClick={() => setEditorOpen(true)}>
+          {canPublish && <RecycleBinToggle active={status === 'trashed'} onClick={() => changeStatus(status === 'trashed' ? 'active' : 'trashed')} />}
+          {canPublish && <button type="button" aria-haspopup="dialog" className={primary} onClick={() => setEditorJob(null)}>
             <Plus aria-hidden="true" className="size-4" /> Add Job
           </button>}
         </div>
       </header>
-      {canPublish && editorOpen && <JobEditorDialog onPublish={publishJob} onClose={() => setEditorOpen(false)} />}
+      {canPublish && editorJob !== undefined && <JobEditorDialog job={editorJob} onPublish={editorJob ? editJob : publishJob} onClose={() => setEditorJob(undefined)} />}
       {canPublish && applicationsJob && <JobApplicationsDialog job={applicationsJob} onClose={() => setApplicationsJob(null)} />}
-      {loadError && <p role="status" className={`text-sm ${muted}`}>Recently published jobs could not be loaded.</p>}
+      {confirmation && <AccountConfirmationDialog title={prompts[confirmation.action].title}
+        description={`${confirmation.job.title}. ${prompts[confirmation.action].description}`} confirmLabel={prompts[confirmation.action].label}
+        icon={prompts[confirmation.action].icon} danger={prompts[confirmation.action].danger}
+        onCancel={() => setConfirmation(null)} onConfirm={confirmAction} />}
+      {canPublish && status !== 'trashed' && <div role="group" aria-label="Job status" className="flex flex-wrap gap-2">
+        {[['active', 'Active'], ['inactive', 'Inactive']].map(([key, label]) => <button type="button" key={key}
+          aria-pressed={status === key} onClick={() => changeStatus(key)} className={status === key ? primary : secondary}>{label}</button>)}
+      </div>}
+      {status === 'trashed' && <h2 className="text-lg font-bold">Recycle Bin</h2>}
+      {loadError && <p role="status" className={`text-sm ${muted}`}>Jobs could not be loaded.</p>}
 
-      <form aria-label="Filter jobs" className={`${surface} grid gap-3 p-3.5 @xs:grid-cols-2 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] @3xl:items-end`}
+      <form aria-label="Filter jobs" className={`${surface} grid gap-3 p-3.5 @xs:grid-cols-2 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] @4xl:items-end`}
         onSubmit={(event) => { event.preventDefault(); setSearch(draftSearch.trim().toLowerCase()); setPage(1); }}>
         <label className="block min-w-0 space-y-1 text-xs font-semibold @xs:col-span-2 @3xl:col-span-1">
           <span>Search jobs</span>
@@ -241,10 +301,13 @@ export default function JobsPanel({ canPublish }) {
         </label>
         <label className="block min-w-0 space-y-1 text-xs font-semibold">
           <span>Posted</span>
-          <select className={field} value={posted} onChange={(event) => { setPosted(event.target.value); setPage(1); }}>
+          <select className={field} value={posted} onChange={(event) => { setPosted(event.target.value); setDateRange(emptyRange); setPage(1); }}>
             {postedOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
+        <AdminDateRangeField label="Created date (UTC)" title="Filter by job creation date" emptyLabel="All dates"
+          dateFrom={dateRange.from} dateThrough={dateRange.through}
+          onRangeChange={(from, through) => { setDateRange({ from, through }); setPosted(''); setPage(1); }} />
         <button type="submit" className={`${primary} @xs:col-span-2 @3xl:col-span-1`}><Search aria-hidden="true" className="size-4" /> Search</button>
       </form>
 
@@ -255,14 +318,15 @@ export default function JobsPanel({ canPublish }) {
               onSelect={(event) => selectJob(job.id, event.currentTarget)} />)}
           </ul>
           <div className={`${surface} overflow-hidden [&>nav]:border-t-0 max-sm:[&_nav_button]:min-h-11 max-sm:[&_nav_button]:min-w-11 @3xl:[&>nav]:flex-col @3xl:[&>nav]:items-stretch`}>
-            <TablePagination label="Job pages" itemName="job" page={page} pageSize={pageSize} pageSizeLabel="Jobs per page" pageSizeOptions={pageSizes}
-              data={{ items: jobs, page, pageSize, total: filtered.length, totalPages: Math.ceil(filtered.length / pageSize) }}
+            <TablePagination label="Job pages" itemName="job" page={currentPage} pageSize={pageSize} pageSizeLabel="Jobs per page" pageSizeOptions={pageSizes}
+              data={{ items: jobs, page: currentPage, pageSize, total: filtered.length, totalPages }}
               onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
           </div>
         </div>
         <JobDetails key={selected.id} job={selected} id={detailsId} headingRef={headingRef}
           onApplications={canPublish ? () => setApplicationsJob(selected) : undefined}
-          onSetCountry={canPublish && isJobUuid(selected.id) ? (country) => updateJobCountry(selected, country) : undefined} />
+          onEdit={() => setEditorJob(selected)} actionBusy={actionBusy}
+          onAction={canPublish ? (action) => setConfirmation({ job: selected, action }) : undefined} />
       </div> : loading ? <ListRowsSkeleton label="Loading job listings" className={`${surface} p-2`} /> : <div className={`${surface} space-y-3 p-6 text-center`}>
         <p role="status" className={`text-sm ${muted}`}>No jobs match these filters.</p>
         <button type="button" onClick={resetFilters} className={secondary}>Clear filters</button>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { JOB_TYPES } from '../../../backend/shared/jobListings.js';
-import { jobApplicationMailto, PTE_JOB_LISTINGS, publicJobPath } from '../jobs/pteJobs.js';
+import { jobApplicationMailto, publicJobPath } from '../jobs/pteJobs.js';
 import JobApplicationDialog from '../jobs/JobApplicationDialog';
 import JobSocialLinks from '../jobs/JobSocialLinks';
 import PublicJobDetails from '../jobs/PublicJobDetails';
@@ -51,9 +51,9 @@ export default function PTEJobsPage() {
     description: ''
   });
 
-  const { jobs: publishedJobs } = usePublishedJobs();
+  const { jobs: publishedJobs, loading: jobsLoading, loadError: jobsError } = usePublishedJobs();
   const [localJobs, setLocalJobs] = useState([]);
-  const jobs = useMemo(() => [...localJobs, ...publishedJobs, ...PTE_JOB_LISTINGS], [localJobs, publishedJobs]);
+  const jobs = useMemo(() => [...localJobs, ...publishedJobs], [localJobs, publishedJobs]);
   const locations = [...new Set(jobs.map(({ location }) => location))].sort();
 
   // Filtered jobs logic
@@ -297,6 +297,9 @@ export default function PTEJobsPage() {
             {/* LEFT COLUMN: LIST OF JOB CARDS (1:1 styling from user screenshot)   */}
             {/* ------------------------------------------------------------------- */}
             <div role="region" aria-label="Job listings" tabIndex={0} className="min-w-0 space-y-4 p-1 lg:col-span-5 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
+              {(jobsError || filteredJobs.length === 0) && <p role="status" className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">
+                {jobsError ? 'Job listings could not be loaded.' : jobsLoading ? 'Loading jobs…' : 'No active jobs match these filters.'}
+              </p>}
               
               {filteredJobs.map((job) => {
                 const isSelected = activeJob?.id === job.id;

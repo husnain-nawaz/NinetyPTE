@@ -6,7 +6,7 @@ import { getDataSource } from '../../config/database.js';
 import { getJobResumeExtension, isJobUuid, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { MEDIA_STORAGE_ROOT } from '../media/voiceStorage.service.js';
-import { ensureJobTables, STAGED_RESUME_TTL } from './jobs.model.js';
+import { ensureJobTables, expireJobListings, STAGED_RESUME_TTL } from './jobs.model.js';
 
 const jobsRoot = path.join(MEDIA_STORAGE_ROOT, JOB_RESUME_DIRECTORY);
 const incomingRoot = path.join(jobsRoot, '.incoming');
@@ -147,8 +147,8 @@ export async function processJobResumes() {
   if (running) return;
   running = true;
   try {
+    await expireJobListings();
     await ensureResumeStorage();
-    await ensureJobTables();
     const source = await getDataSource('cms');
     const resumes = source.getRepository('job_resumes');
     const pending = await resumes.find({

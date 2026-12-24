@@ -18,6 +18,7 @@ const addedColumns = {
   support_cases: ['retention_state', 'trashed_at', 'trash_reason', 'agent_bin_dismissals'],
   support_case_events: ['activity_class'],
   job_resumes: ['country_code', 'flat_storage'],
+  job_listings: ['status', 'revision'],
 };
 
 export async function ensureTables(dbKey, names) {

@@ -6,8 +6,15 @@ export const JobListings = new EntitySchema({
     id: { type: 'varchar', length: 36, primary: true },
     data_json: { type: 'longtext' },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+    status: { type: 'enum', enum: ['active', 'inactive', 'trashed'], default: 'active' },
+    revision: { type: 'int', unsigned: true, default: 1 },
   },
   indices: [{ name: 'idx_job_listings_created', columns: ['created_at', 'id'] }],
+});
+
+export const JobBoardSetup = new EntitySchema({
+  name: 'job_board_setup',
+  columns: { id: { type: 'tinyint', unsigned: true, primary: true } },
 });
 
 export const JobApplications = new EntitySchema({

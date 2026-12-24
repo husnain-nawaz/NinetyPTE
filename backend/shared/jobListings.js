@@ -1,4 +1,5 @@
 export const JOB_TYPES = ['Remote Work', 'Full Time', 'Part Time', 'Contract'];
+export const JOB_LISTING_LIFETIME_DAYS = 30;
 
 export const JOB_SOCIAL_FIELDS = [
   { name: 'whatsappUrl', label: 'WhatsApp', hosts: ['whatsapp.com', 'wa.me'] },

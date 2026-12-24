@@ -1,33 +1,97 @@
 import { extname } from 'node:path';
-import { MoreThan } from 'typeorm';
+import { In, LessThanOrEqual, MoreThan } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
-import { getJobCountry, getJobResumeExtension, isJobUuid, isRemoteJob } from '../../shared/jobListings.js';
+import { getJobCountry, getJobResumeExtension, isJobUuid, isRemoteJob, JOB_LISTING_LIFETIME_DAYS } from '../../shared/jobListings.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { PTE_JOB_LISTINGS } from '../../shared/publicJobListings.js';
 
 let jobTablesReady;
 export const STAGED_RESUME_TTL = 24 * 60 * 60 * 1000;
+const DAY_MS = 86_400_000;
+const JOB_LIFETIME_MS = JOB_LISTING_LIFETIME_DAYS * DAY_MS;
+// The first committed public job board snapshot (de4ab93), before the listings had stored dates.
+const legacyJobBoardDate = Date.parse('2026-11-23T21:13:09Z');
+const builtInJobIds = new Set(PTE_JOB_LISTINGS.map(({ id }) => String(id)));
+const transitions = new Map([
+  ['deactivate', ['active', 'inactive']],
+  ['reactivate', ['inactive', 'active']],
+  ['trash', ['inactive', 'trashed']],
+  ['restore', ['trashed', 'inactive']],
+]);
 
 export function ensureJobTables() {
-  jobTablesReady ??= ensureTables('cms', ['job_listings', 'job_applications', 'job_resumes']).catch((error) => {
+  jobTablesReady ??= ensureTables('cms', ['job_listings', 'job_applications', 'job_resumes', 'job_board_setup']).then(seedBuiltInJobs).catch((error) => {
     jobTablesReady = undefined;
     throw error;
   });
   return jobTablesReady;
 }
 
+async function seedBuiltInJobs() {
+  const source = await getDataSource('cms');
+  await source.transaction(async (manager) => {
+    const setup = manager.getRepository('job_board_setup');
+    if (await setup.existsBy({ id: 1 })) return;
+    try {
+      await setup.insert({ id: 1 });
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') return;
+      throw error;
+    }
+    const listings = manager.getRepository('job_listings');
+    const existing = await listings.find({ where: { id: In([...builtInJobIds]) }, select: { id: true } });
+    const existingIds = new Set(existing.map(({ id }) => id));
+    const seeds = PTE_JOB_LISTINGS.filter(({ id }) => !existingIds.has(String(id))).map(({ id, postedDaysAgo, ...job }) => ({
+      id: String(id), data_json: serializeJsonParam(job), created_at: new Date(legacyJobBoardDate - postedDaysAgo * DAY_MS),
+    }));
+    if (seeds.length) await listings.insert(seeds);
+  });
+}
+
+function hasExpired(row, now = Date.now()) {
+  return new Date(row.created_at).getTime() + JOB_LIFETIME_MS <= now;
+}
+
+function jobStatus(row, now) {
+  return row.status === 'active' && hasExpired(row, now) ? 'inactive' : row.status;
+}
+
 function publicListing(row) {
-  const postedDaysAgo = Math.max(0, Math.floor((Date.now() - new Date(row.created_at).getTime()) / 86_400_000));
+  const postedDaysAgo = Math.max(0, Math.floor((Date.now() - new Date(row.created_at).getTime()) / DAY_MS));
   const job = parseJsonColumn(row.data_json, {});
-  return { ...job, countryCode: getJobCountry(job), id: row.id, postedDaysAgo };
+  return { ...job, countryCode: getJobCountry(job), id: row.id, postedDaysAgo, createdAt: row.created_at };
+}
+
+function managedListing(row, now = Date.now()) {
+  return { ...publicListing(row), status: jobStatus(row, now), expired: hasExpired(row, now), revision: row.revision };
 }
 
 export async function listJobListings() {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  const rows = await source.getRepository('job_listings').find({ order: { created_at: 'DESC', id: 'DESC' } });
+  const rows = await source.getRepository('job_listings').find({
+    where: { status: 'active', created_at: MoreThan(new Date(Date.now() - JOB_LIFETIME_MS)) },
+    order: { created_at: 'DESC', id: 'DESC' },
+  });
   return rows.map(publicListing);
+}
+
+export async function listManagedJobs() {
+  await ensureJobTables();
+  const source = await getDataSource('cms');
+  const rows = await source.getRepository('job_listings').find({ order: { created_at: 'DESC', id: 'DESC' } });
+  const now = Date.now();
+  return rows.map((row) => managedListing(row, now));
+}
+
+export async function expireJobListings() {
+  await ensureJobTables();
+  const source = await getDataSource('cms');
+  await source.getRepository('job_listings').update(
+    { status: 'active', created_at: LessThanOrEqual(new Date(Date.now() - JOB_LIFETIME_MS)) },
+    { status: 'inactive', revision: () => 'revision + 1' },
+  );
 }
 
 export async function createJobListing(id, job) {
@@ -41,36 +105,78 @@ export async function createJobListing(id, job) {
     if (error.code !== 'ER_DUP_ENTRY') throw error;
   }
   const saved = await listings.findOneByOrFail({ id });
-  if (saved.data_json === data) return publicListing(saved);
+  if (saved.data_json === data) return managedListing(saved);
   const previous = parseJsonColumn(saved.data_json, {});
   const inheritedCountry = getJobCountry(previous);
   return !previous.countryCode && inheritedCountry && serializeJsonParam({ ...previous, countryCode: inheritedCountry }) === data
-    ? publicListing(saved) : null;
+    ? managedListing(saved) : null;
 }
 
-export async function getJob(id) {
-  const builtIn = PTE_JOB_LISTINGS.find((job) => String(job.id) === id);
-  if (builtIn) return { ...builtIn, countryCode: getJobCountry(builtIn) };
-  if (!isJobUuid(id)) return null;
+export async function getJob(id, { includeHidden = false } = {}) {
+  if (!isJobUuid(id) && !builtInJobIds.has(id)) return null;
   await ensureJobTables();
   const source = await getDataSource('cms');
   const listing = await source.getRepository('job_listings').findOneBy({ id });
-  return listing ? publicListing(listing) : null;
+  return listing && (includeHidden || jobStatus(listing) === 'active') ? publicListing(listing) : null;
 }
 
-export async function setJobCountry(id, countryCode) {
-  if (!isJobUuid(id)) return null;
+function conflict(message) {
+  return Object.assign(new Error(message), { statusCode: 409 });
+}
+
+async function withLockedJob(id, revision, action) {
+  if (!isJobUuid(id) && !builtInJobIds.has(id)) return null;
   await ensureJobTables();
   const source = await getDataSource('cms');
   return source.transaction(async (manager) => {
     const listings = manager.getRepository('job_listings');
     const row = await listings.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
     if (!row) return null;
+    if (revision !== undefined && row.revision !== revision) throw conflict('This job has changed. Refresh the list and try again.');
+    return action(row, listings);
+  });
+}
+
+async function updateListing(row, listings, changes) {
+  const update = { ...changes, revision: row.revision + 1 };
+  await listings.update({ id: row.id }, update);
+  return managedListing({ ...row, ...update });
+}
+
+export async function setJobCountry(id, countryCode) {
+  return withLockedJob(id, undefined, async (row, listings) => {
+    if (row.status === 'trashed') throw conflict('Restore this job from the Recycle Bin before editing it.');
     const job = parseJsonColumn(row.data_json, {});
-    if (isRemoteJob(job)) return publicListing(row);
-    row.data_json = serializeJsonParam({ ...job, countryCode });
-    await listings.update({ id }, { data_json: row.data_json });
-    return publicListing(row);
+    if (isRemoteJob(job)) return managedListing(row);
+    return updateListing(row, listings, { data_json: serializeJsonParam({ ...job, countryCode }) });
+  });
+}
+
+export async function editJobListing(id, revision, job) {
+  return withLockedJob(id, revision, (row, listings) => {
+    if (row.status === 'trashed') throw conflict('Restore this job from the Recycle Bin before editing it.');
+    return updateListing(row, listings, { data_json: serializeJsonParam(job) });
+  });
+}
+
+export async function changeJobStatus(id, revision, action) {
+  const transition = transitions.get(action);
+  if (!transition) throw Object.assign(new Error('Choose a valid job action.'), { statusCode: 400 });
+  return withLockedJob(id, revision, (row, listings) => {
+    const [from, to] = transition;
+    if (jobStatus(row) !== from) {
+      throw conflict(action === 'trash' ? 'Make this job inactive before moving it to the Recycle Bin.' : 'This job is no longer in the required status.');
+    }
+    if (action === 'reactivate' && hasExpired(row)) throw conflict('This job has passed its 30-day listing period.');
+    return updateListing(row, listings, { status: to });
+  });
+}
+
+export async function purgeJobListing(id, revision) {
+  return withLockedJob(id, revision, async (row, listings) => {
+    if (row.status !== 'trashed') throw conflict('Move this job to the Recycle Bin before deleting it permanently.');
+    await listings.delete({ id });
+    return { id };
   });
 }
 
@@ -100,12 +206,18 @@ export async function hasJobApplication(jobId, userId) {
   return source.getRepository('job_applications').existsBy({ job_id: jobId, user_id: userId });
 }
 
-export async function saveJobApplication(jobId, user, application, countryCode, jobTitle) {
+export async function saveJobApplication(jobId, user, application, countryCode) {
   await ensureJobTables();
   const source = await getDataSource('cms');
   const { resumeIds, ...details } = application;
   try {
     await source.transaction(async (manager) => {
+      const listing = await manager.getRepository('job_listings').findOne({ where: { id: jobId }, lock: { mode: 'pessimistic_write' } });
+      if (!listing || jobStatus(listing) !== 'active') throw conflict('This job is no longer accepting applications.');
+      const job = parseJsonColumn(listing.data_json, {});
+      if (!isRemoteJob(job) && (!countryCode || getJobCountry(job) !== countryCode)) {
+        throw Object.assign(new Error('This job accepts applications from its listed country only.'), { statusCode: 403 });
+      }
       const applications = manager.getRepository('job_applications');
       const resumes = manager.getRepository('job_resumes');
       await applications.insert({
@@ -120,7 +232,7 @@ export async function saveJobApplication(jobId, user, application, countryCode, 
       });
       if (!staged) throw Object.assign(new Error('The CV upload is unavailable. Select the file and upload it again.'), { statusCode: 400 });
       const extension = getJobResumeExtension(staged.mime_type, extname(staged.filename || ''));
-      const filename = resumeFilename(details.name, user.email, jobTitle, staged.id, extension);
+      const filename = resumeFilename(details.name, user.email, job.title, staged.id, extension);
       await resumes.update({ id: staged.id }, { state: 'queued', filename });
     });
     return true;

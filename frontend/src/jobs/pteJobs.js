@@ -15,5 +15,3 @@ export function formatJobPosted(days) {
   if (days === 7) return '1 week ago';
   return `${days} days ago`;
 }
-
-export { PTE_JOB_LISTINGS } from '../../../backend/shared/publicJobListings.js';
