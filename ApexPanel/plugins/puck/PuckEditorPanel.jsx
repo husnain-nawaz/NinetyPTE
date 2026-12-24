@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Puck, usePuck } from '@puckeditor/core';
-import { ArrowUpRight, Eye, Layers, Menu, Moon, Pencil, SearchCheck, Settings2, Sun, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Eye, Layers, Menu, Moon, Pencil, SearchCheck, Sun, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import '@puckeditor/core/no-external.css';
 import './puckEditorTheme.css';
@@ -52,19 +52,9 @@ function EditorHeaderActions({ children, onRequestClear, hasContent, canClear, b
   const { appState, dispatch } = usePuck();
   const isPreview = appState.ui.previewMode === 'interactive';
   const hasSeo = Object.values(appState.data.root?.props?.seo || {}).some(Boolean);
-  const pageSettingsOpen = appState.ui.leftSideBarVisible && appState.ui.plugin?.current === 'seo';
 
   return (
     <div className="flex items-center gap-2">
-      <button type="button" onClick={() => dispatch({ type: 'setUi', ui: {
-        plugin: { current: 'seo' }, leftSideBarVisible: true, mobilePanelExpanded: true,
-        ...(hasRoomForFields() && { rightSideBarVisible: true }),
-      } })}
-        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--puck-color-border)] px-2.5 text-xs font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)]"
-        aria-label="Page settings" aria-expanded={pageSettingsOpen} title="Page settings">
-        <Settings2 aria-hidden="true" className="size-3.5" />
-        <span className="hidden sm:inline">Page settings</span>
-      </button>
       <button
         type="button"
         onClick={() => dispatch({ type: 'setUi', ui: { previewMode: isPreview ? 'edit' : 'interactive' } })}
