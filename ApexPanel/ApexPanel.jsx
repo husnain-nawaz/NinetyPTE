@@ -465,7 +465,7 @@ export default function ApexPanel() {
 
             {activeView === 'blog' && <BlogPanel />}
 
-            {activeView === 'jobs' && <JobsPanel />}
+            {activeView === 'jobs' && <JobsPanel canPublish={superAdmin} />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 

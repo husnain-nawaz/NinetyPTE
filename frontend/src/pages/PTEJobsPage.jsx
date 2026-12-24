@@ -1,21 +1,17 @@
 import { useState, useMemo } from 'react';
-import { formatJobPosted, PTE_JOB_LISTINGS } from '../jobs/pteJobs.js';
+import { JOB_TYPES } from '../../../backend/shared/jobListings.js';
+import { jobApplicationMailto, PTE_JOB_LISTINGS, publicJobPath } from '../jobs/pteJobs.js';
+import PublicJobDetails from '../jobs/PublicJobDetails';
+import usePublishedJobs from '../jobs/usePublishedJobs';
 import { 
   Search, 
-  MapPin, 
-  Calendar, 
   Mail, 
   Phone, 
   Share2, 
-  Briefcase, 
-  DollarSign, 
-  Clock, 
   CheckCircle2, 
   ChevronRight, 
   ChevronLeft, 
   X, 
-  Send, 
-  Building2, 
   PlusCircle, 
   ArrowRight,
   Filter,
@@ -27,10 +23,7 @@ export default function PTEJobsPage() {
   const [locationFilter, setLocationFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
-  const [selectedJobId, setSelectedJobId] = useState(() => {
-    const id = new URLSearchParams(window.location.search).get('job');
-    return PTE_JOB_LISTINGS.find((job) => String(job.id) === id)?.id ?? null;
-  });
+  const [selectedJobId, setSelectedJobId] = useState(() => new URLSearchParams(window.location.search).get('job'));
   const [copiedId, setCopiedId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [isPostJobModalOpen, setIsPostJobModalOpen] = useState(false);
@@ -60,7 +53,10 @@ export default function PTEJobsPage() {
     description: ''
   });
 
-  const [jobs, setJobs] = useState(PTE_JOB_LISTINGS);
+  const { jobs: publishedJobs } = usePublishedJobs();
+  const [localJobs, setLocalJobs] = useState([]);
+  const jobs = useMemo(() => [...localJobs, ...publishedJobs, ...PTE_JOB_LISTINGS], [localJobs, publishedJobs]);
+  const locations = [...new Set(jobs.map(({ location }) => location))].sort();
 
   // Filtered jobs logic
   const filteredJobs = useMemo(() => {
@@ -72,7 +68,7 @@ export default function PTEJobsPage() {
       
       const matchesLocation = 
         locationFilter === 'All' || 
-        job.location.toLowerCase().includes(locationFilter.toLowerCase());
+        job.location === locationFilter;
 
       const matchesType = 
         typeFilter === 'All' || 
@@ -83,11 +79,11 @@ export default function PTEJobsPage() {
   }, [jobs, searchTerm, locationFilter, typeFilter]);
 
   // Selected Job Details Object
-  const activeJob = jobs.find(j => j.id === selectedJobId);
+  const activeJob = jobs.find((job) => String(job.id) === String(selectedJobId));
 
   const handleShare = (job, e) => {
     e.stopPropagation();
-    navigator.clipboard?.writeText(window.location.href);
+    navigator.clipboard?.writeText(new URL(publicJobPath(job.id), window.location.origin).href);
     setCopiedId(job.id);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -123,7 +119,7 @@ export default function PTEJobsPage() {
         'Deliver structured mock tests and provide actionable diagnostics'
       ]
     };
-    setJobs([newEntry, ...jobs]);
+    setLocalJobs((current) => [newEntry, ...current]);
     setPostJobSuccess(true);
     setTimeout(() => {
       setIsPostJobModalOpen(false);
@@ -193,10 +189,7 @@ export default function PTEJobsPage() {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-700 focus:outline-hidden focus:border-[#00c2cb] cursor-pointer"
               >
                 <option value="All">Location (All)</option>
-                <option value="Remote Work">Remote Work</option>
-                <option value="Melbourne">Melbourne, Australia</option>
-                <option value="Sydney">Sydney, Australia</option>
-                <option value="Ludhiana">Ludhiana, India</option>
+                {locations.map((location) => <option key={location} value={location}>{location}</option>)}
               </select>
             </div>
 
@@ -229,7 +222,7 @@ export default function PTEJobsPage() {
             <span className="text-slate-400 font-semibold mr-1 flex items-center gap-1">
               <Filter className="w-3 h-3" /> Filter by:
             </span>
-            {['All', 'Remote Work', 'Full Time', 'Part Time', 'Contract'].map((type) => (
+            {['All', ...JOB_TYPES].map((type) => (
               <button
                 key={type}
                 onClick={() => setTypeFilter(type)}
@@ -264,7 +257,7 @@ export default function PTEJobsPage() {
             <div className="lg:col-span-5 space-y-4">
               
               {filteredJobs.map((job) => {
-                const isSelected = selectedJobId === job.id;
+                const isSelected = activeJob?.id === job.id;
 
                 return (
                   <div
@@ -306,14 +299,14 @@ export default function PTEJobsPage() {
                       <div className="flex items-center gap-2">
                         <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <a 
-                          href={`mailto:${job.email}`}
+                          href={jobApplicationMailto(job)}
                           onClick={(e) => e.stopPropagation()}
                           className="hover:text-cyan-600 transition truncate"
                         >
                           {job.email}
                         </a>
                       </div>
-                      <div className="flex items-center gap-2">
+                      {job.phone && <div className="flex items-center gap-2">
                         <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <a 
                           href={`tel:${job.phone}`}
@@ -322,7 +315,7 @@ export default function PTEJobsPage() {
                         >
                           {job.phone}
                         </a>
-                      </div>
+                      </div>}
                     </div>
 
                     {/* Job Snippet */}
@@ -401,130 +394,7 @@ export default function PTEJobsPage() {
               <div className="rounded-3xl border border-cyan-200/90 bg-white p-6 sm:p-8 min-h-[560px] shadow-sm flex flex-col justify-between relative overflow-hidden">
                 
                 {activeJob ? (
-                  /* Full Detailed Job Description View */
-                  <div className="space-y-6">
-                    
-                    {/* Header Controls */}
-                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-                      <div className="space-y-1">
-                        <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-cyan-50 text-[#00c2cb] text-[11px] font-black uppercase tracking-wider border border-cyan-100">
-                          {activeJob.type}
-                        </div>
-                        <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                          {activeJob.title}
-                        </h2>
-                        <div className="text-xs sm:text-sm font-bold text-slate-700">
-                          {activeJob.company} • <span className="text-slate-500 font-normal">{activeJob.location}</span>
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => setSelectedJobId(null)}
-                        className="text-xs text-slate-400 hover:text-slate-800 transition p-1"
-                        title="Close preview"
-                      >
-                        <X className="w-5 h-5" />
-                      </button>
-                    </div>
-
-                    {/* Key Meta Badges */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100">
-                        <div className="text-[10px] text-slate-400 uppercase font-bold">Compensation</div>
-                        <div className="text-xs font-black text-slate-900 mt-0.5">{activeJob.salary}</div>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100">
-                        <div className="text-[10px] text-slate-400 uppercase font-bold">Experience</div>
-                        <div className="text-xs font-black text-slate-900 mt-0.5">{activeJob.experience}</div>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100">
-                        <div className="text-[10px] text-slate-400 uppercase font-bold">Posted</div>
-                        <div className="text-xs font-black text-slate-900 mt-0.5">{formatJobPosted(activeJob.postedDaysAgo)}</div>
-                      </div>
-                    </div>
-
-                    {/* About the Position */}
-                    <div className="space-y-2">
-                      <h4 className="text-xs font-black uppercase text-slate-900 tracking-wider">
-                        Role Overview
-                      </h4>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-normal">
-                        {activeJob.description}
-                      </p>
-                    </div>
-
-                    {/* Key Responsibilities */}
-                    {activeJob.responsibilities && (
-                      <div className="space-y-2">
-                        <h4 className="text-xs font-black uppercase text-slate-900 tracking-wider">
-                          Key Responsibilities:
-                        </h4>
-                        <ul className="space-y-1.5 text-xs text-slate-600 font-normal">
-                          {activeJob.responsibilities.map((r, i) => (
-                            <li key={i} className="flex items-start gap-2">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-[#00c2cb] shrink-0 mt-0.5" />
-                              <span>{r}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {/* Requirements */}
-                    {activeJob.requirements && (
-                      <div className="space-y-2">
-                        <h4 className="text-xs font-black uppercase text-slate-900 tracking-wider">
-                          Candidate Requirements:
-                        </h4>
-                        <ul className="space-y-1.5 text-xs text-slate-600 font-normal">
-                          {activeJob.requirements.map((r, i) => (
-                            <li key={i} className="flex items-start gap-2">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                              <span>{r}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {/* Recruiter Direct Contact Box */}
-                    <div className="p-4 rounded-2xl bg-cyan-50/50 border border-cyan-100 space-y-2">
-                      <div className="text-xs font-black text-slate-900">Direct Recruiter Contact:</div>
-                      <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700">
-                        <div className="flex items-center gap-1.5">
-                          <Mail className="w-3.5 h-3.5 text-cyan-600" />
-                          <a href={`mailto:${activeJob.email}`} className="text-cyan-700 hover:underline">
-                            {activeJob.email}
-                          </a>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-cyan-600" />
-                          <a href={`tel:${activeJob.phone}`} className="text-cyan-700 hover:underline">
-                            {activeJob.phone}
-                          </a>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Application CTA Buttons */}
-                    <div className="pt-2 flex flex-wrap items-center gap-3">
-                      <button
-                        onClick={() => setIsApplyModalOpen(true)}
-                        className="px-8 py-3 rounded-full bg-[#00c2cb] hover:bg-[#00a8b5] text-white font-extrabold text-xs sm:text-sm shadow-md transition active:scale-95 cursor-pointer flex items-center gap-1.5"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Apply for this Job</span>
-                      </button>
-
-                      <a
-                        href={`mailto:${activeJob.email}?subject=Application for ${activeJob.title} position on NinetyPTE`}
-                        className="px-6 py-3 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm shadow-2xs transition cursor-pointer"
-                      >
-                        Email Directly
-                      </a>
-                    </div>
-
-                  </div>
+                  <PublicJobDetails job={activeJob} onClose={() => setSelectedJobId(null)} onApply={() => setIsApplyModalOpen(true)} />
                 ) : (
                   /* Empty State Matching Screenshot 1:1 */
                   <div className="flex flex-col items-center justify-center flex-1 py-12 text-center space-y-6">

@@ -3,12 +3,14 @@ import { canEditDashboardPage, hasDashboardPermission } from '../../shared/dashb
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getLegacyBlogPost } from '../../shared/blogPages.js';
 import { BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPermalink, getManagedPuckPagePath, getPublicCmsPagePath, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX } from '../../shared/cmsPages.js';
+import { normalizeJobListing } from '../../shared/jobListings.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
 import { normalizeSeoRedirects } from '../../shared/seoRedirects.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
+import { createJobListing, listJobListings } from './jobListings.model.js';
 import { getSeoRedirectSettings, saveSeoRedirectSettings } from './seoRedirects.model.js';
 import {
   createManagedPuckPage,
@@ -36,6 +38,22 @@ const requireBlog = requireDashboardPermission('blog');
 const requirePages = requireDashboardPermission('pages');
 const requirePageEditor = requireDashboardPermission('pages', 'puck-editor');
 const requireSeo = requireDashboardPermission('power-seo');
+
+cmsRouter.get('/jobs', asyncHandler(async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return sendSuccess(res, await listJobListings());
+}));
+
+cmsRouter.post('/jobs', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const id = typeof req.body?.id === 'string' ? req.body.id.toLowerCase() : '';
+  if (!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(id)) {
+    return sendError(res, 'A valid job ID is required.');
+  }
+  const { job, error } = normalizeJobListing(req.body);
+  if (error) return sendError(res, error);
+  const saved = await createJobListing(id, job);
+  return saved ? sendSuccess(res, saved, 'Job published.', 201) : sendError(res, 'This job ID is already in use.', 409);
+}));
 
 function requirePuckEditor(req, res, next) {
   return (getBlogPagePath(res.locals.cmsPagePath) ? requireBlog : requirePageEditor)(req, res, next);

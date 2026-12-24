@@ -1,5 +1,15 @@
 import { EntitySchema } from 'typeorm';
 
+export const JobListings = new EntitySchema({
+  name: 'job_listings',
+  columns: {
+    id: { type: 'varchar', length: 36, primary: true },
+    data_json: { type: 'longtext' },
+    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+  },
+  indices: [{ name: 'idx_job_listings_created', columns: ['created_at', 'id'] }],
+});
+
 export const PuckPages = new EntitySchema({
   name: 'puck_pages',
   columns: {

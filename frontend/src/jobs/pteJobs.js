@@ -1,7 +1,12 @@
 const PTE_JOBS_PATH = '/pte-jobs';
 
 export function publicJobPath(id) {
-  return id ? `${PTE_JOBS_PATH}?job=${id}` : PTE_JOBS_PATH;
+  return id ? `${PTE_JOBS_PATH}?job=${encodeURIComponent(id)}` : PTE_JOBS_PATH;
+}
+
+export function jobApplicationMailto(job, subject) {
+  const address = encodeURIComponent(job.email).replace('%40', '@');
+  return `mailto:${address}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`;
 }
 
 export function formatJobPosted(days) {

@@ -1,11 +1,14 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, ChevronRight, ExternalLink, Link2, Mail, MapPin, Phone, Search } from 'lucide-react';
-import { formatJobPosted, PTE_JOB_LISTINGS, publicJobPath } from '../../frontend/src/jobs/pteJobs.js';
+import { Briefcase, ChevronRight, ExternalLink, Link2, Mail, MapPin, Phone, Plus, Search } from 'lucide-react';
+import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
+import { formatJobPosted, jobApplicationMailto, PTE_JOB_LISTINGS, publicJobPath } from '../../frontend/src/jobs/pteJobs.js';
+import usePublishedJobs from '../../frontend/src/jobs/usePublishedJobs';
 import { notify } from '../../frontend/src/notifications';
+import { apiRequest } from '../services/adminApiRequest';
+import JobEditorDialog from './JobEditorDialog';
 import { TablePagination } from './PaginatedTable';
 
-const locations = [...new Set(PTE_JOB_LISTINGS.map(({ location }) => location))].sort();
 const postedOptions = [['', 'Any time'], ['1', 'Past 24 hours'], ['3', 'Past 3 days'], ['7', 'Past week']];
 const pageSizes = [3, 6];
 const surface = 'rounded-2xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-[#14171c]';
@@ -73,7 +76,7 @@ function JobDetails({ job, id, headingRef }) {
       <div className="space-y-5 p-4 sm:p-5">
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
           {[
-            ['Compensation', job.salary], ['Experience', job.experience], ['Posted', formatJobPosted(job.postedDaysAgo)],
+            ['Compensation', job.salary || 'Not specified'], ['Experience', job.experience || 'Not specified'], ['Posted', formatJobPosted(job.postedDaysAgo)],
           ].map(([label, value]) => (
             <div key={label} className="min-w-0 rounded-xl bg-slate-50 p-3 dark:bg-zinc-900">
               <dt className={`text-xs ${muted}`}>{label}</dt>
@@ -82,24 +85,24 @@ function JobDetails({ job, id, headingRef }) {
           ))}
         </dl>
         <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-200 pb-4 dark:border-zinc-800">
-          <a href={`mailto:${job.email}?subject=${encodeURIComponent(`Application: ${job.title}`)}`} className={`${primary} max-w-full`}>
+          <a href={jobApplicationMailto(job, `Application: ${job.title}`)} className={`${primary} max-w-full`}>
             <Mail aria-hidden="true" className="size-4 shrink-0" /><span className="min-w-0 break-all">{job.email}</span>
           </a>
-          <a href={`tel:${job.phone}`} className={secondary}>
+          {job.phone && <a href={`tel:${job.phone}`} className={secondary}>
             <Phone aria-hidden="true" className="size-4 shrink-0" /> {job.phone}
-          </a>
+          </a>}
         </div>
         <div className="space-y-2">
           <h3 className="font-bold">Job description</h3>
-          <p className={`text-sm leading-relaxed ${muted}`}>{job.description}</p>
+          <p className={`text-sm leading-relaxed whitespace-pre-line ${muted}`}>{job.description}</p>
         </div>
         {[
           ['Responsibilities', job.responsibilities], ['Requirements', job.requirements],
-        ].map(([label, items]) => (
+        ].filter(([, items]) => items.length).map(([label, items]) => (
           <div key={label} className="space-y-2">
             <h3 className="font-bold">{label}</h3>
             <ul className={`list-disc space-y-1.5 pl-5 text-sm leading-relaxed marker:text-theme-primary dark:marker:text-theme-dark-accent ${muted}`}>
-              {items.map((item) => <li key={item}>{item}</li>)}
+              {items.map((item, index) => <li key={index}>{item}</li>)}
             </ul>
           </div>
         ))}
@@ -108,9 +111,11 @@ function JobDetails({ job, id, headingRef }) {
   );
 }
 
-export default function JobsPanel() {
+export default function JobsPanel({ canPublish }) {
   const detailsId = useId();
   const headingRef = useRef(null);
+  const { jobs: publishedJobs, loading, loadError, addPublishedJob } = usePublishedJobs();
+  const [editorOpen, setEditorOpen] = useState(false);
   const [draftSearch, setDraftSearch] = useState('');
   const [search, setSearch] = useState('');
   const [location, setLocation] = useState('');
@@ -119,7 +124,9 @@ export default function JobsPanel() {
   const [pageSize, setPageSize] = useState(pageSizes[0]);
   const [selectedId, setSelectedId] = useState(null);
 
-  const filtered = PTE_JOB_LISTINGS.filter((job) => (
+  const listings = [...publishedJobs, ...PTE_JOB_LISTINGS];
+  const locations = [...new Set(listings.map(({ location }) => location))].sort();
+  const filtered = listings.filter((job) => (
     (!location || job.location === location) && (!posted || job.postedDaysAgo <= Number(posted)) &&
     (!search || [job.title, job.company, job.description, job.location].some((text) => text.toLowerCase().includes(search)))
   ));
@@ -145,14 +152,30 @@ export default function JobsPanel() {
     setPage(1);
   }
 
+  async function publishJob(draft) {
+    const job = await apiRequest('/api/cms/jobs', { method: 'POST', body: JSON.stringify(draft) });
+    addPublishedJob(job);
+    resetFilters();
+    setSelectedId(job.id);
+    setEditorOpen(false);
+    notify.success('Job published on the public job board.');
+  }
+
   return (
     <section className="@container min-w-0 space-y-4" aria-labelledby="jobs-heading">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 id="jobs-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Jobs</h1>
-        <Link to={publicJobPath()} className={secondary}>
-          <ExternalLink aria-hidden="true" className="size-4" /> Public job board
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={publicJobPath()} aria-label="Public job board" title="Public job board" className={`${secondary} max-sm:size-11 max-sm:px-0`}>
+            <ExternalLink aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Public job board</span>
+          </Link>
+          {canPublish && <button type="button" aria-haspopup="dialog" className={primary} onClick={() => setEditorOpen(true)}>
+            <Plus aria-hidden="true" className="size-4" /> Add Job
+          </button>}
+        </div>
       </header>
+      {canPublish && editorOpen && <JobEditorDialog onPublish={publishJob} onClose={() => setEditorOpen(false)} />}
+      {loadError && <p role="status" className={`text-sm ${muted}`}>Recently published jobs could not be loaded.</p>}
 
       <form aria-label="Filter jobs" className={`${surface} grid gap-3 p-3.5 @xs:grid-cols-2 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] @3xl:items-end`}
         onSubmit={(event) => { event.preventDefault(); setSearch(draftSearch.trim().toLowerCase()); setPage(1); }}>
@@ -193,7 +216,7 @@ export default function JobsPanel() {
           </div>
         </div>
         <JobDetails job={selected} id={detailsId} headingRef={headingRef} />
-      </div> : <div className={`${surface} space-y-3 p-6 text-center`}>
+      </div> : loading ? <ListRowsSkeleton label="Loading job listings" className={`${surface} p-2`} /> : <div className={`${surface} space-y-3 p-6 text-center`}>
         <p role="status" className={`text-sm ${muted}`}>No jobs match these filters.</p>
         <button type="button" onClick={resetFilters} className={secondary}>Clear filters</button>
       </div>}
