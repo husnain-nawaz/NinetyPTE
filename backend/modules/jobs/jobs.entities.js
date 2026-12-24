@@ -1,4 +1,5 @@
 import { EntitySchema } from 'typeorm';
+import { JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
 
 export const JobListings = new EntitySchema({
   name: 'job_listings',
@@ -24,8 +25,30 @@ export const JobApplications = new EntitySchema({
     user_id: { type: 'int', unsigned: true, primary: true },
     data_json: { type: 'longtext' },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+    stage: { type: 'enum', enum: Object.keys(JOB_RECRUITMENT_STAGES), default: 'applied' },
+    revision: { type: 'int', unsigned: true, default: 1 },
   },
   indices: [{ name: 'idx_job_applications_job_date', columns: ['job_id', 'created_at', 'user_id'] }],
+});
+
+export const JobApplicationUpdates = new EntitySchema({
+  name: 'job_application_updates',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    job_id: { type: 'varchar', length: 36 },
+    user_id: { type: 'int', unsigned: true },
+    updated_by: { type: 'int', unsigned: true },
+    job_title: { type: 'varchar', length: 180 },
+    stage: { type: 'enum', enum: Object.keys(JOB_RECRUITMENT_STAGES) },
+    comment: { type: 'text' },
+    is_read: { type: Boolean, default: false },
+    dismissed: { type: Boolean, default: false },
+    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+  },
+  indices: [
+    { name: 'idx_job_update_application', columns: ['job_id', 'user_id', 'id'] },
+    { name: 'idx_job_update_inbox', columns: ['user_id', 'dismissed', 'id'] },
+  ],
 });
 
 export const JobResumes = new EntitySchema({

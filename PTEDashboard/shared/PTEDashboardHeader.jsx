@@ -29,6 +29,7 @@ import LogoutConfirmModal from './profile/LogoutConfirmModal';
 import NotificationsDrawer from './NotificationsDrawer';
 import { INITIAL_NOTIFICATIONS } from './notificationsData';
 import { usePortal } from './portalContext';
+import useRecruitmentNotifications from './useRecruitmentNotifications';
 
 const EXAM_TRACK_OPTIONS = [
   { id: 'academic', label: 'PTE A / UKVI' },
@@ -56,6 +57,8 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
   const [variantOpen, setVariantOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const recruitmentInbox = useRecruitmentNotifications(currentUser?.id);
+  const allNotifications = [...recruitmentInbox.notifications, ...notifications];
 
   useEffect(() => {
     if (!canAccessApexPanel(currentUser)) return;
@@ -79,7 +82,39 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
   const [idCopied, setIdCopied] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
 
-  const unreadCount = notifications.filter((item) => item.unread).length;
+  const unreadCount = allNotifications.filter((item) => item.unread).length;
+
+  function openNotifications() {
+    recruitmentInbox.refresh();
+    setNotifOpen(true);
+  }
+
+  async function deleteNotification(id) {
+    const item = recruitmentInbox.notifications.find((notification) => notification.id === id);
+    if (item) return recruitmentInbox.update('dismiss', item.recruitmentId);
+    setNotifications((previous) => previous.filter((notification) => notification.id !== id));
+    return true;
+  }
+
+  async function deleteAllNotifications() {
+    if (recruitmentInbox.notifications.length && !await recruitmentInbox.update('dismiss')) return false;
+    setNotifications([]);
+    return true;
+  }
+
+  function markNotificationRead(id) {
+    const item = recruitmentInbox.notifications.find((notification) => notification.id === id);
+    if (item) {
+      if (item.unread) void recruitmentInbox.update('read', item.recruitmentId);
+      return;
+    }
+    setNotifications((previous) => previous.map((notification) => notification.id === id ? { ...notification, unread: false } : notification));
+  }
+
+  function readAllNotifications() {
+    if (recruitmentInbox.notifications.some((item) => item.unread)) void recruitmentInbox.update('read');
+    setNotifications((previous) => previous.map((item) => ({ ...item, unread: false })));
+  }
   const isCoreMode = portalMode === 'core';
   const activeTrackLabel = isCoreMode ? 'PTE Core' : 'PTE A / UKVI';
 
@@ -265,7 +300,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
               {/* Notifications Bell */}
               <button
                 type="button"
-                onClick={() => setNotifOpen(true)}
+                onClick={openNotifications}
                 aria-label="Open notifications"
                 className={`p-2 rounded-lg relative transition cursor-pointer ${
                   darkMode
@@ -619,19 +654,11 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
       <NotificationsDrawer
         isOpen={notifOpen}
         onClose={() => setNotifOpen(false)}
-        notifications={notifications}
-        onDeleteOne={(id) =>
-          setNotifications((prev) => prev.filter((item) => item.id !== id))
-        }
-        onDeleteAll={() => setNotifications([])}
-        onMarkOneRead={(id) =>
-          setNotifications((prev) =>
-            prev.map((item) => (item.id === id ? { ...item, unread: false } : item))
-          )
-        }
-        onReadAll={() =>
-          setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })))
-        }
+        notifications={allNotifications}
+        onDeleteOne={deleteNotification}
+        onDeleteAll={deleteAllNotifications}
+        onMarkOneRead={markNotificationRead}
+        onReadAll={readAllNotifications}
       />
 
       <LogoutConfirmModal

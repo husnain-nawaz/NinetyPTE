@@ -18,6 +18,7 @@ export default function NotificationsDrawer({
 }) {
   const [filterTab, setFilterTab] = useState('all');
   const [confirmTarget, setConfirmTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const closeButtonRef = useRef(null);
   const listRef = useRef(null);
 
@@ -158,7 +159,7 @@ export default function NotificationsDrawer({
                     )}
                     {item.message && (
                       <p
-                        className={`text-xs leading-snug ${
+                        className={`whitespace-pre-wrap wrap-anywhere text-xs leading-snug ${
                           item.unread
                             ? 'font-bold text-slate-900'
                             : 'font-normal text-slate-500'
@@ -218,16 +219,23 @@ export default function NotificationsDrawer({
         }
         itemLabel={confirmTarget?.item?.title || ''}
         confirmLabel={confirmTarget?.mode === 'all' ? 'Yes, Delete All' : 'Yes, Delete'}
+        busy={deleting}
         onCancel={() => setConfirmTarget(null)}
-        onConfirm={() => {
-          if (confirmTarget?.mode === 'all') {
-            onDeleteAll?.();
-            notify.deleted('Deleted all notifications.');
-          } else if (confirmTarget?.item?.id) {
-            onDeleteOne?.(confirmTarget.item.id);
-            notify.deleted(`Deleted notification "${confirmTarget.item.title}".`);
+        onConfirm={async () => {
+          if (!confirmTarget || deleting) return;
+          setDeleting(true);
+          try {
+            if (confirmTarget.mode === 'all') {
+              if (await onDeleteAll?.() === false) return;
+              notify.deleted('Deleted all notifications.');
+            } else if (confirmTarget.item?.id) {
+              if (await onDeleteOne?.(confirmTarget.item.id) === false) return;
+              notify.deleted(`Deleted notification "${confirmTarget.item.title}".`);
+            }
+            setConfirmTarget(null);
+          } finally {
+            setDeleting(false);
           }
-          setConfirmTarget(null);
         }}
       />
     </div>

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
+import { listRecruitmentNotifications, updateRecruitmentNotifications } from '../jobs/recruitment.model.js';
 import {
   createContactMessage,
   createSupportTicket,
@@ -10,6 +11,22 @@ import {
 } from './notifications.model.js';
 
 const notificationsRouter = Router();
+
+notificationsRouter.get('/job-applications', requireStudentPortal, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await listRecruitmentNotifications(req.user.id));
+}));
+
+notificationsRouter.patch('/job-applications', requireStudentPortal, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { action, id } = req.body || {};
+  if (!['read', 'dismiss'].includes(action)) return sendError(res, 'Choose a valid notification action.');
+  if (id !== undefined && (!Number.isInteger(id) || id < 1 || id > 4_294_967_295)) {
+    return sendError(res, 'Choose a valid notification.');
+  }
+  await updateRecruitmentNotifications(req.user.id, action, id);
+  return sendSuccess(res, { updated: true });
+}));
 
 notificationsRouter.get(
   '/',

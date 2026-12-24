@@ -20,7 +20,7 @@ const transitions = new Map([
 ]);
 
 export function ensureJobTables() {
-  jobTablesReady ??= ensureTables('cms', ['job_listings', 'job_applications', 'job_resumes', 'job_board_setup']).then(archiveSampleJobs).catch((error) => {
+  jobTablesReady ??= ensureTables('cms', ['job_listings', 'job_applications', 'job_application_updates', 'job_resumes', 'job_board_setup']).then(archiveSampleJobs).catch((error) => {
     jobTablesReady = undefined;
     throw error;
   });
@@ -228,7 +228,7 @@ export async function saveJobApplication(jobId, user, application, countryCode) 
       await applications.insert({
         job_id: jobId,
         user_id: user.id,
-        data_json: serializeJsonParam({ ...details, accountName: user.name, email: user.email, countryCode, resumeIds }),
+        data_json: serializeJsonParam({ ...details, accountName: user.name, email: user.email, countryCode, resumeIds, jobTitle: job.title }),
       });
       const validSince = new Date(Date.now() - STAGED_RESUME_TTL);
       const staged = await resumes.findOne({

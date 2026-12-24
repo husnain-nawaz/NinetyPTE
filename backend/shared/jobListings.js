@@ -1,6 +1,18 @@
 export const JOB_TYPES = ['Remote Work', 'Full Time', 'Part Time', 'Contract'];
 export const JOB_LISTING_LIFETIME_DAYS = 30;
 
+export const JOB_RECRUITMENT_STAGES = Object.freeze({
+  applied: 'Applied',
+  in_review: 'Under review',
+  shortlisted: 'Shortlisted',
+  interview_invited: 'Interview invited',
+  interviewed: 'Interview completed',
+  offer_sent: 'Offer sent',
+  hired: 'Hired',
+  rejected: 'Rejected',
+});
+export const JOB_RECRUITMENT_COMMENT_LIMIT = 1000;
+
 export const JOB_SOCIAL_FIELDS = [
   { name: 'whatsappUrl', label: 'WhatsApp', hosts: ['whatsapp.com', 'wa.me'] },
   { name: 'linkedinUrl', label: 'LinkedIn', hosts: ['linkedin.com'] },

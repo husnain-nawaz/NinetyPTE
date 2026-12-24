@@ -1,13 +1,14 @@
 import { raw, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { getJobCountry, isJobUuid, isRemoteJob, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB,
+import { getJobCountry, isJobUuid, isRemoteJob, JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB,
   normalizeJobApplication, normalizeJobCountry, normalizeJobListing } from '../../shared/jobListings.js';
 import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
 import { discardStagedResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
 import { changeJobStatus, createJobListing, editJobListing, getJob, hasJobApplication, listJobApplications, listJobListings,
   listManagedJobs, purgeJobListing, saveJobApplication, setJobCountry } from './jobs.model.js';
+import { getRecruitmentApplication, listRecruitmentApplications, updateRecruitmentStage } from './recruitment.model.js';
 
 const jobsRouter = Router();
 const limitUploads = rateLimit({
@@ -32,6 +33,26 @@ function readRevision(value) {
   return value;
 }
 
+function readApplicationJobId(value) {
+  if (typeof value === 'string' && /^[a-z0-9-]{1,36}$/i.test(value)) return value.toLowerCase();
+  throw Object.assign(new Error('Choose a valid job.'), { statusCode: 400 });
+}
+
+function readApplicantId(value) {
+  const id = Number(value);
+  if (Number.isInteger(id) && id > 0 && id <= 4_294_967_295) return id;
+  throw Object.assign(new Error('Choose a valid applicant.'), { statusCode: 400 });
+}
+
+function readApplicationDate(value) {
+  if (!value) return null;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const day = new Date(`${value}T00:00:00Z`);
+    if (Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value) return day;
+  }
+  throw Object.assign(new Error('Choose a valid application date.'), { statusCode: 400 });
+}
+
 const requireEligibleJob = asyncHandler(async (req, res, next) => {
   const jobId = req.params.id.toLowerCase();
   const job = await getJob(jobId);
@@ -51,6 +72,40 @@ const requireEligibleJob = asyncHandler(async (req, res, next) => {
 jobsRouter.get('/', asyncHandler(async (_req, res) => sendSuccess(res, await listJobListings())));
 
 jobsRouter.get('/manage', requireSuperAdmin, asyncHandler(async (_req, res) => sendSuccess(res, await listManagedJobs())));
+
+jobsRouter.get('/applicants', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const { job, stage, search, from, through, page, pageSize } = req.query;
+  if (stage && (typeof stage !== 'string' || !Object.hasOwn(JOB_RECRUITMENT_STAGES, stage))) {
+    return sendError(res, 'Choose a valid recruitment status.');
+  }
+  const start = readApplicationDate(from);
+  const end = readApplicationDate(through);
+  if (start && end && start > end) return sendError(res, 'Choose an end date on or after the start date.');
+  if (end) end.setUTCDate(end.getUTCDate() + 1);
+  return sendSuccess(res, await listRecruitmentApplications({
+    jobId: job ? readApplicationJobId(job) : '', stage,
+    search: typeof search === 'string' ? search.trim().slice(0, 120) : '',
+    from: start, before: end, page: readPage(page), pageSize: [10, 20, 50].find((size) => size === Number(pageSize)) || 20,
+  }));
+}));
+
+jobsRouter.get('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const application = await getRecruitmentApplication(readApplicationJobId(req.params.jobId), readApplicantId(req.params.userId));
+  return application ? sendSuccess(res, application) : sendError(res, 'Application not found.', 404);
+}));
+
+jobsRouter.patch('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const { stage, comment = '', revision } = req.body || {};
+  if (typeof stage !== 'string' || !Object.hasOwn(JOB_RECRUITMENT_STAGES, stage)) return sendError(res, 'Choose a valid recruitment status.');
+  if (typeof comment !== 'string' || comment.trim().length > JOB_RECRUITMENT_COMMENT_LIMIT) {
+    return sendError(res, `Enter a comment of up to ${JOB_RECRUITMENT_COMMENT_LIMIT} characters.`);
+  }
+  const updated = await updateRecruitmentStage({
+    jobId: readApplicationJobId(req.params.jobId), userId: readApplicantId(req.params.userId), editorId: req.user.id,
+    stage, comment: comment.trim(), revision: readRevision(revision),
+  });
+  return updated ? sendSuccess(res, updated, 'Application updated and notification sent.') : sendError(res, 'Application not found.', 404);
+}));
 
 jobsRouter.post('/', requireSuperAdmin, asyncHandler(async (req, res) => {
   const id = typeof req.body?.id === 'string' ? req.body.id.toLowerCase() : '';

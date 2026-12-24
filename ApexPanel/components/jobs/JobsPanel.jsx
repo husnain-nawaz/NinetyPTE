@@ -17,7 +17,7 @@ import { formatCalendarDate } from '../adminCalendarDates';
 import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import JobEditorDialog from './JobEditorDialog';
-import JobApplicationsDialog from './JobApplicationsDialog';
+import JobApplicantsDialog from './JobApplicantsDialog';
 import { TablePagination } from '../PaginatedTable';
 
 const postedOptions = [['', 'Any time'], ['1', 'Past 24 hours'], ['3', 'Past 3 days'], ['7', 'Past week']];
@@ -108,7 +108,7 @@ function JobDetails({ job, id, headingRef, onApplications, onEdit, onAction, act
             <Phone aria-hidden="true" className="size-4 shrink-0" /> {job.phone}
           </a>}
           {onApplications && <button type="button" aria-haspopup="dialog" className={secondary} onClick={onApplications}>
-            <UsersRound aria-hidden="true" className="size-4" /> Applications
+            <UsersRound aria-hidden="true" className="size-4" /> Applied Users
           </button>}
           <JobSocialLinks job={job} />
         </div>
@@ -139,7 +139,7 @@ export default function JobsPanel({ canPublish }) {
   const [status, setStatus] = useState('active');
   const [confirmation, setConfirmation] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
-  const [applicationsJob, setApplicationsJob] = useState(null);
+  const [applicationsJob, setApplicationsJob] = useState();
   const [draftSearch, setDraftSearch] = useState('');
   const [search, setSearch] = useState('');
   const [location, setLocation] = useState('');
@@ -251,6 +251,9 @@ export default function JobsPanel({ canPublish }) {
           <Link to={publicJobPath()} target="_blank" rel="noopener noreferrer" aria-label="Public job board" title="Public job board" className={`${secondary} max-sm:size-11 max-sm:px-0`}>
             <ExternalLink aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Public job board</span>
           </Link>
+          {canPublish && <button type="button" aria-haspopup="dialog" className={secondary} onClick={() => setApplicationsJob(null)}>
+            <UsersRound aria-hidden="true" className="size-4" /> Applied Users
+          </button>}
           {canPublish && <RecycleBinToggle className={secondary} active={status === 'trashed'} onClick={() => changeStatus(status === 'trashed' ? 'active' : 'trashed')} />}
           {canPublish && <button type="button" aria-haspopup="dialog" className={primary} onClick={() => setEditorJob(null)}>
             <Plus aria-hidden="true" className="size-4" /> Add Job
@@ -258,7 +261,7 @@ export default function JobsPanel({ canPublish }) {
         </div>
       </header>
       {canPublish && editorJob !== undefined && <JobEditorDialog job={editorJob} onPublish={editorJob ? editJob : publishJob} onClose={() => setEditorJob(undefined)} />}
-      {canPublish && applicationsJob && <JobApplicationsDialog job={applicationsJob} onClose={() => setApplicationsJob(null)} />}
+      {canPublish && applicationsJob !== undefined && <JobApplicantsDialog jobs={listings} initialJob={applicationsJob} onClose={() => setApplicationsJob(undefined)} />}
       {confirmation && <AccountConfirmationDialog title={prompts[confirmation.action].title}
         description={`${confirmation.job.title}. ${prompts[confirmation.action].description}`} confirmLabel={prompts[confirmation.action].label}
         icon={prompts[confirmation.action].icon} danger={prompts[confirmation.action].danger}

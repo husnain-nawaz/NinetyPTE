@@ -217,7 +217,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   );
 }
 
-function PrivateResumePreview({ file }) {
+export function PrivateResumePreview({ file }) {
   const [preview, setPreview] = useState(null);
   useEffect(() => {
     const request = new AbortController();

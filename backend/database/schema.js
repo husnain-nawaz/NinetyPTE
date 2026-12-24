@@ -19,6 +19,7 @@ const addedColumns = {
   support_case_events: ['activity_class'],
   job_resumes: ['country_code', 'flat_storage'],
   job_listings: ['status', 'revision'],
+  job_applications: ['stage', 'revision'],
 };
 
 export async function ensureTables(dbKey, names) {
