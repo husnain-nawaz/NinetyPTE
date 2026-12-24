@@ -1,4 +1,5 @@
 import { extname } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { In, LessThanOrEqual, MoreThan } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
@@ -10,9 +11,7 @@ let jobTablesReady;
 export const STAGED_RESUME_TTL = 24 * 60 * 60 * 1000;
 const DAY_MS = 86_400_000;
 const JOB_LIFETIME_MS = JOB_LISTING_LIFETIME_DAYS * DAY_MS;
-// The first committed public job board snapshot (de4ab93), before the listings had stored dates.
-const legacyJobBoardDate = Date.parse('2026-11-23T21:13:09Z');
-const builtInJobIds = new Set(PTE_JOB_LISTINGS.map(({ id }) => String(id)));
+const sampleJobs = new Map(PTE_JOB_LISTINGS.map(({ id, postedDaysAgo: _postedDaysAgo, ...job }) => [String(id), job]));
 const transitions = new Map([
   ['deactivate', ['active', 'inactive']],
   ['reactivate', ['inactive', 'active']],
@@ -21,31 +20,37 @@ const transitions = new Map([
 ]);
 
 export function ensureJobTables() {
-  jobTablesReady ??= ensureTables('cms', ['job_listings', 'job_applications', 'job_resumes', 'job_board_setup']).then(seedBuiltInJobs).catch((error) => {
+  jobTablesReady ??= ensureTables('cms', ['job_listings', 'job_applications', 'job_resumes', 'job_board_setup']).then(archiveSampleJobs).catch((error) => {
     jobTablesReady = undefined;
     throw error;
   });
   return jobTablesReady;
 }
 
-async function seedBuiltInJobs() {
+async function archiveSampleJobs() {
   const source = await getDataSource('cms');
   await source.transaction(async (manager) => {
     const setup = manager.getRepository('job_board_setup');
-    if (await setup.existsBy({ id: 1 })) return;
+    // Step 1 installed the legacy examples. Step 2 removes only unedited examples from the job lists.
+    if (await setup.existsBy({ id: 2 })) return;
     try {
-      await setup.insert({ id: 1 });
+      await setup.insert({ id: 2 });
     } catch (error) {
       if (error.code === 'ER_DUP_ENTRY') return;
       throw error;
     }
     const listings = manager.getRepository('job_listings');
-    const existing = await listings.find({ where: { id: In([...builtInJobIds]) }, select: { id: true } });
-    const existingIds = new Set(existing.map(({ id }) => id));
-    const seeds = PTE_JOB_LISTINGS.filter(({ id }) => !existingIds.has(String(id))).map(({ id, postedDaysAgo, ...job }) => ({
-      id: String(id), data_json: serializeJsonParam(job), created_at: new Date(legacyJobBoardDate - postedDaysAgo * DAY_MS),
-    }));
-    if (seeds.length) await listings.insert(seeds);
+    const candidates = await listings.find({
+      where: { id: In([...sampleJobs.keys()]), status: In(['active', 'inactive']) },
+      lock: { mode: 'pessimistic_write' },
+    });
+    for (const row of candidates) {
+      if (!isDeepStrictEqual(parseJsonColumn(row.data_json), sampleJobs.get(row.id))) continue;
+      if (row.status === 'active') {
+        await listings.update({ id: row.id, status: 'active' }, { status: 'inactive', revision: () => 'revision + 1' });
+      }
+      await listings.update({ id: row.id, status: 'inactive' }, { status: 'trashed', revision: () => 'revision + 1' });
+    }
   });
 }
 
@@ -113,7 +118,7 @@ export async function createJobListing(id, job) {
 }
 
 export async function getJob(id, { includeHidden = false } = {}) {
-  if (!isJobUuid(id) && !builtInJobIds.has(id)) return null;
+  if (!isJobUuid(id) && !sampleJobs.has(id)) return null;
   await ensureJobTables();
   const source = await getDataSource('cms');
   const listing = await source.getRepository('job_listings').findOneBy({ id });
@@ -125,7 +130,7 @@ function conflict(message) {
 }
 
 async function withLockedJob(id, revision, action) {
-  if (!isJobUuid(id) && !builtInJobIds.has(id)) return null;
+  if (!isJobUuid(id) && !sampleJobs.has(id)) return null;
   await ensureJobTables();
   const source = await getDataSource('cms');
   return source.transaction(async (manager) => {
