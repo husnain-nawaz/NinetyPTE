@@ -16,6 +16,7 @@ import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import JobEditorDialog from './JobEditorDialog';
 import JobApplicationsDialog from './JobApplicationsDialog';
+import JobLocationFilter from './JobLocationFilter';
 import { TablePagination } from '../PaginatedTable';
 
 const postedOptions = [['', 'Any time'], ['1', 'Past 24 hours'], ['3', 'Past 3 days'], ['7', 'Past week']];
@@ -28,6 +29,7 @@ const button = `inline-flex min-h-11 cursor-pointer items-center justify-center 
 const secondary = `${button} border border-slate-200 bg-white hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800`;
 const primary = `${button} bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover`;
 const emptyRange = { from: '', through: '' };
+const locationKey = (location) => location?.trim().toLowerCase() || '';
 const prompts = {
   deactivate: { title: 'Make job inactive?', label: 'Make inactive', description: 'Hide this job from the public board and close applications.', icon: CirclePause },
   reactivate: { title: 'Make job active?', label: 'Make active', description: 'Show this job on the public board for the rest of its original listing period.', icon: Play },
@@ -170,15 +172,24 @@ export default function JobsPanel({ canPublish }) {
   const [pageSize, setPageSize] = useState(pageSizes[0]);
   const [selectedId, setSelectedId] = useState(null);
 
-  const locations = [...new Set(listings.map(({ location }) => location))].sort();
   const postedFrom = posted ? Date.now() - Number(posted) * 86_400_000 : null;
-  const filtered = listings.filter((job) => {
+  const matchingJobs = listings.filter((job) => {
     const createdDay = job.createdAt?.slice(0, 10) || '';
     return (job.status || 'active') === status &&
-      (!location || job.location === location) && (postedFrom === null || Date.parse(job.createdAt) >= postedFrom) &&
+      (postedFrom === null || Date.parse(job.createdAt) >= postedFrom) &&
       (!dateRange.from || createdDay >= dateRange.from) && (!dateRange.through || createdDay <= dateRange.through) &&
-      (!search || [job.title, job.company, job.description, job.location].some((text) => text.toLowerCase().includes(search)));
+      (!search || [job.title, job.company, job.description, job.location].some((text) => text?.toLowerCase().includes(search)));
   });
+  const locations = new Map();
+  for (const job of matchingJobs) {
+    const key = locationKey(job.location);
+    if (key && !locations.has(key)) locations.set(key, job.location.trim());
+  }
+  if (location && !locations.has(location)) {
+    setLocation('');
+    setPage(1);
+  }
+  const filtered = location ? matchingJobs.filter((job) => locationKey(job.location) === location) : matchingJobs;
   const totalPages = Math.ceil(filtered.length / pageSize);
   const currentPage = Math.min(page, Math.max(totalPages, 1));
   const jobs = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -292,13 +303,8 @@ export default function JobsPanel({ canPublish }) {
               if (!event.target.value) { setSearch(''); setPage(1); }
             }} />
         </label>
-        <label className="block min-w-0 space-y-1 text-xs font-semibold">
-          <span>Location</span>
-          <select className={field} value={location} onChange={(event) => { setLocation(event.target.value); setPage(1); }}>
-            <option value="">All locations</option>
-            {locations.map((value) => <option key={value}>{value}</option>)}
-          </select>
-        </label>
+        <JobLocationFilter locations={locations} value={location} fieldClassName={field}
+          onChange={(value) => { setLocation(value); setPage(1); }} />
         <label className="block min-w-0 space-y-1 text-xs font-semibold">
           <span>Posted</span>
           <select className={field} value={posted} onChange={(event) => { setPosted(event.target.value); setDateRange(emptyRange); setPage(1); }}>
