@@ -26,6 +26,7 @@ import ApexPanelSidebar from './components/ApexPanelSidebar';
 import ApexPanelOverview from './components/ApexPanelOverview';
 import BlogPanel from './components/pages/BlogPanel';
 import PagesPanel from './components/pages/PagesPanel';
+import PaymentsPanel from './components/payments/PaymentsPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
@@ -40,7 +41,6 @@ import './apexPanelSelects.css';
 import './apexPanelActions.css';
 
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
-const PaymentsPanel = lazy(() => import('./components/payments/PaymentsPanel'));
 const DiscountsPanel = lazy(() => import('./components/discounts/DiscountsPanel'));
 const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
 const DASHBOARD_VIEWS = new Set(['settings', ...DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : [])]);
@@ -399,6 +399,7 @@ export default function ApexPanel() {
           questionTrack={questionTrack}
           questionGroups={questionGroups}
           summaryCounts={canUse('questions') ? summaryCounts : undefined}
+          summaryLoading={canUse('questions') && summaryLoading}
           collapsed={sidebarCollapsed}
           setCollapsed={setSidebarCollapsed}
           drawerOpen={navigationDrawerOpen}
@@ -421,7 +422,7 @@ export default function ApexPanel() {
         />
 
         <main data-event-admin-main={editorActive ? undefined : ''} data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
-          questionBankActive ? 'lg:[scrollbar-gutter:stable]' : ''
+          questionBankActive || activeView === 'payments' ? 'lg:[scrollbar-gutter:stable]' : ''
         }`}>
           <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `apexpanel-panel-enter mx-auto ${plugin?.wide || activeView === 'payments' ? 'max-w-[1440px]' : 'max-w-5xl'} ${
             questionBankActive ? 'lg:flex lg:h-full lg:flex-col' : ''
@@ -464,9 +465,7 @@ export default function ApexPanel() {
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 
             {activeView === 'payments' && (
-              <Suspense fallback={<CyanBarsLoader label="Loading payments" />}>
-                <PaymentsPanel darkMode={darkMode} canRecycle={superAdmin} />
-              </Suspense>
+              <PaymentsPanel darkMode={darkMode} canRecycle={superAdmin} />
             )}
 
             {activeView === 'vouchers' && <VouchersPanel canManage={canUse('vouchers.manage')} canRecycle={superAdmin} />}

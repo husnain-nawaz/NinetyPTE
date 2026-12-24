@@ -21,11 +21,27 @@ export function LoadingSkeleton({ label, children, className = '' }) {
   );
 }
 
-export function TableRowsSkeleton({ cells, count = 5, cellClassName = 'px-4 py-3' }) {
+export function ListRowsSkeleton({ label, count = 3, className = '' }) {
+  return (
+    <LoadingSkeleton label={label} className={`divide-y divide-slate-100 dark:divide-zinc-800 ${className}`}>
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="flex min-h-14 items-center justify-between gap-4 px-2 py-2.5">
+          <div className="w-full max-w-72 space-y-2">
+            <Shimmer className="h-4 w-4/5" />
+            <Shimmer className="h-3 w-2/3" />
+          </div>
+          <Shimmer className="h-7 w-16 shrink-0" />
+        </div>
+      ))}
+    </LoadingSkeleton>
+  );
+}
+
+export function TableRowsSkeleton({ cells, count = 5, cellClassName = 'px-4 py-3', columnClassNames = [] }) {
   return Array.from({ length: count }, (_, row) => (
     <tr key={row} aria-hidden="true">
       {cells.map((className, column) => (
-        <td key={column} className={cellClassName}>
+        <td key={column} className={`${cellClassName} ${columnClassNames[column] ?? ''}`}>
           <Shimmer className={className} />
         </td>
       ))}

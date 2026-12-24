@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import {
   BookOpen,
   ChevronDown,
@@ -68,6 +69,7 @@ export default function ApexPanelSidebar({
   questionTrack,
   questionGroups,
   summaryCounts,
+  summaryLoading,
   collapsed,
   setCollapsed,
   drawerOpen = false,
@@ -309,8 +311,8 @@ export default function ApexPanelSidebar({
                         }`}
                       >
                         <span className="truncate">{task.title}</span>
-                        {summaryCounts && <span className="min-w-5 shrink-0 text-right">
-                          <span
+                        <span className="min-w-[5ch] shrink-0 text-right">
+                          {summaryLoading ? <LoadingNumber loading /> : summaryCounts && <span
                             className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                               isSelected
                                 ? 'bg-white/25 text-white'
@@ -320,8 +322,8 @@ export default function ApexPanelSidebar({
                             }`}
                           >
                             {count}
-                          </span>
-                        </span>}
+                          </span>}
+                        </span>
                       </button>
                     );
                   })}

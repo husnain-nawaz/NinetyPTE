@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
+import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { ArrowUpRight, Files, Globe, LayoutDashboard, Plus, RotateCcw, Search, SquarePen } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DASHBOARD_PAGE_GROUPS } from '../../../backend/shared/dashboardPages.js';
@@ -190,7 +190,7 @@ export default function PagesPanel({ archiveOnly = false }) {
             ))}
           </ul>
         </section>
-      )) : bin.loading ? <CyanBarsLoader label="Loading pages" /> : (
+      )) : bin.loading ? <ListRowsSkeleton label="Loading pages" /> : (
         <p role="status" className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-600 dark:border-zinc-700 dark:text-zinc-300">
           {bin.error || (showDeleted && !query ? 'No deleted pages.' : 'No pages match your search.')}
           {bin.error && <button type="button" className="ml-2 font-semibold underline" onClick={bin.reload}>Retry</button>}

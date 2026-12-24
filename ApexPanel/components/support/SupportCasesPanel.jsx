@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
+import { ListRowsSkeleton, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { FilePlus, Pencil } from 'lucide-react';
 import { SUPPORT_CASE_VIEWS, SUPPORT_LIMITS, SUPPORT_TIME_ZONE } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
@@ -236,7 +236,7 @@ function CaseActivity({ record, path, refresh, busy, setBusy }) {
           </li>
         ))}
       </ol>
-      {loadingOlder ? <CyanBarsLoader compact label="Loading older case activity" />
+      {loadingOlder ? <ListRowsSkeleton label="Loading older case activity" count={2} />
         : nextBefore && <button type="button" className={BUTTON} disabled={busy} onClick={loadOlder}>Load older activity</button>}
     </section>
   );
@@ -255,7 +255,7 @@ function CaseDialog({ id, startEditing, isAdmin, today, onClose, onSaved }) {
 
   return (
     <SupportDialog title={`${showEditor ? 'Edit support case' : 'Support case'} #${id}`} busy={busy} onClose={onClose}>
-      {error ? <SupportError>{error.message}</SupportError> : !record ? <CyanBarsLoader compact label="Loading case" /> : showEditor ? (
+      {error ? <SupportError>{error.message}</SupportError> : !record ? <ListRowsSkeleton label="Loading case" /> : showEditor ? (
         <CaseForm record={record} today={today} busy={busy} setBusy={setBusy} onSaved={onSaved}
           onClose={startEditing ? onClose : () => setEditing(false)} />
       ) : <>
@@ -355,7 +355,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
         onReset={() => { setDraftSearch(''); setQuery((previous) => ({ ...emptyFilters, view: previous.view })); }} />
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
       <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-zinc-800">
-        <TableViewport label={`${caseViewLabels[query.view]} table`} loading={waitingForResults} loadingLabel="Loading cases">
+        <TableViewport label={`${caseViewLabels[query.view]} table`} loading={waitingForResults}>
           <table className="w-full table-fixed text-left text-sm" aria-labelledby="support-cases-heading" aria-busy={pending}>
             <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
               <tr>
@@ -368,6 +368,10 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+              {waitingForResults && <TableRowsSkeleton
+                cells={['h-4 w-4/5', 'h-3 w-2/3', ...(isAdmin ? ['h-3 w-3/4'] : []), 'h-5 w-16 max-w-full', 'h-3 w-3/4', ...(active ? ['ml-auto size-7'] : [])]}
+                columnClassNames={['', 'hidden @md:table-cell', ...(isAdmin ? ['hidden @2xl:table-cell'] : []), '', 'hidden @xl:table-cell']}
+                cellClassName={`${cellClass} h-18 @xl:h-14`} />}
               {data?.items.map((item) => {
                 const assignedTo = `${item.agentName || 'Unassigned'}${Number(item.collaboratorCount) ? ` +${item.collaboratorCount}` : ''}`;
                 const date = listDate(item, query.dateField);

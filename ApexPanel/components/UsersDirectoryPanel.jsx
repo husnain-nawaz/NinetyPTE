@@ -11,7 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { fetchAdminUsers } from '../services/apexPanelApi';
-import { TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
+import { LoadingNumber, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { TablePagination, TableViewport } from './PaginatedTable';
 import UserRolesDialog from './UserRolesDialog';
 import { formatDateTime, ModerationBadges, PlanBadge, UserAvatar, UserRoleBadge } from './UserIdentity';
@@ -224,7 +224,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBi
                 <dt className="text-xs leading-tight font-semibold text-slate-600 dark:text-zinc-400">{label}</dt>
                 <dd className="flex min-w-0 items-center justify-between gap-1.5">
                   <span className="min-w-0 text-xl leading-none font-black tabular-nums [overflow-wrap:anywhere] sm:text-2xl">
-                    {!initialLoading && (value?.toLocaleString() ?? '—')}
+                    <LoadingNumber loading={initialLoading} value={value?.toLocaleString()} fallback="Unavailable" className="w-12 max-w-full" />
                   </span>
                   <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${accent}`}>
                     <Icon aria-hidden="true" className="size-4" />

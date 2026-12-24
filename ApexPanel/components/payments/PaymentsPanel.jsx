@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import AdminDateRangePicker from '../AdminDateRangePicker';
 import { formatCalendarRange } from '../adminCalendarDates';
 import { TablePagination, TableViewport } from '../PaginatedTable';
@@ -17,6 +18,7 @@ import {
 
 const initialFilters = { search: '', status: '', provider: '', currency: '', dateFrom: '', dateThrough: '' };
 const columns = ['Transaction', 'Customer', 'Amount', 'Source', 'Status', 'Recorded at (UTC)'];
+const transactionPlaceholders = ['h-4 w-3/4', 'h-4 w-4/5', 'h-4 w-3/4', 'h-4 w-3/4', 'h-6 w-16 max-w-full', 'h-3 w-4/5'];
 const fieldLabel = 'block space-y-1.5 text-xs font-semibold text-slate-700 dark:text-zinc-300';
 const actionMessages = {
   restore: { confirmation: 'This transaction will return to the main list with its recorded status.', notice: 'Transaction restored.' },
@@ -41,17 +43,17 @@ function TransactionRow({ payment, trashed, canRecycle, loading, onOpen, onRecyc
         >
           #{payment.id}
         </button>
-        <span className="block max-w-44 truncate text-xs font-normal text-slate-600 dark:text-zinc-400" title={payment.planName || payment.planCode}>{payment.planName || payment.planCode}</span>
+        <span className="block truncate text-xs font-normal text-slate-600 dark:text-zinc-400" title={payment.planName || payment.planCode}>{payment.planName || payment.planCode}</span>
       </th>
       <td className="px-3 py-3">
-        <span className="block max-w-44 truncate font-medium" title={payment.customer?.name}>{payment.customer?.name || fallbackCustomer}</span>
-        {payment.customer?.email && <span className="block max-w-44 truncate text-xs text-slate-600 dark:text-zinc-400" title={payment.customer.email}>{payment.customer.email}</span>}
+        <span className="block truncate font-medium" title={payment.customer?.name}>{payment.customer?.name || fallbackCustomer}</span>
+        {payment.customer?.email && <span className="block truncate text-xs text-slate-600 dark:text-zinc-400" title={payment.customer.email}>{payment.customer.email}</span>}
       </td>
-      <td className="px-3 py-3 font-semibold whitespace-nowrap tabular-nums">{formatAmount(payment.amount, payment.currency)}</td>
+      <td className="break-words px-3 py-3 font-semibold tabular-nums">{formatAmount(payment.amount, payment.currency)}</td>
       <td className="px-3 py-3">
-        <span className="block max-w-40 truncate font-medium" title={formatProvider(payment.provider)}>{formatProvider(payment.provider)}</span>
+        <span className="block truncate font-medium" title={formatProvider(payment.provider)}>{formatProvider(payment.provider)}</span>
         {payment.providerReference && (
-          <span className="block max-w-40 truncate font-mono text-xs text-slate-600 dark:text-zinc-400" title={payment.providerReference}>{payment.providerReference}</span>
+          <span className="block truncate font-mono text-xs text-slate-600 dark:text-zinc-400" title={payment.providerReference}>{payment.providerReference}</span>
         )}
       </td>
       <td className="px-3 py-3">
@@ -60,7 +62,7 @@ function TransactionRow({ payment, trashed, canRecycle, loading, onOpen, onRecyc
           {status?.label || payment.status}
         </span>
       </td>
-      <td className="px-3 py-3 text-xs whitespace-nowrap text-slate-600 dark:text-zinc-400">{formatPaymentDate(payment.createdAt)}</td>
+      <td className="px-3 py-3 text-xs text-slate-600 dark:text-zinc-400">{formatPaymentDate(payment.createdAt)}</td>
       {canRecycle && <td className="px-3 py-3 text-right">
         <div className="flex justify-end gap-1">
           <button type="button" className={`${recycleAction} ${trashed ? 'text-cyan-800 dark:text-cyan-300' : 'text-rose-700 dark:text-rose-300'}`}
@@ -140,8 +142,8 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
       </header>
       {notice && <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">{notice}</p>}
 
-      <div className={paymentSurface + ' flex flex-wrap items-end gap-3 p-3.5 sm:p-4'}>
-        <form className="flex min-w-0 flex-1 basis-64 items-end gap-1.5" onSubmit={(event) => {
+      <div className={paymentSurface + ' grid grid-cols-2 items-end gap-3 p-3.5 sm:grid-cols-3 sm:p-4 xl:grid-cols-7'}>
+        <form className="col-span-2 flex min-w-0 items-end gap-1.5" onSubmit={(event) => {
           event.preventDefault();
           applyFilters({ search: search.trim() });
         }}>
@@ -153,28 +155,28 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
             <Search aria-hidden="true" className="size-4" />
           </button>
         </form>
-        <label className={fieldLabel + ' min-w-[7rem] flex-1 basis-24'}>
+        <label className={fieldLabel + ' min-w-0'}>
           <span>Status</span>
           <select value={filters.status} onChange={(event) => applyFilters({ status: event.target.value })} className={paymentInput}>
             <option value="">All statuses</option>
             {Object.entries(paymentStatuses).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
-        <label className={fieldLabel + ' min-w-[7rem] flex-1 basis-24'}>
+        <label className={fieldLabel + ' min-w-0'}>
           <span>Provider</span>
           <select value={filters.provider} onChange={(event) => applyFilters({ provider: event.target.value })} className={paymentInput}>
             <option value="">All providers</option>
             {sourceOptions.map((provider) => <option key={provider} value={provider}>{formatProvider(provider)}</option>)}
           </select>
         </label>
-        <label className={fieldLabel + ' min-w-32 flex-1 basis-28'}>
+        <label className={fieldLabel + ' min-w-0'}>
           <span>Currency</span>
           <select value={filters.currency} onChange={(event) => applyFilters({ currency: event.target.value })} className={paymentInput}>
             <option value="">All currencies</option>
             {currencies.map((currency) => <option key={currency} value={currency}>{currency === 'UNKNOWN' ? 'Unspecified' : currency}</option>)}
           </select>
         </label>
-        <div className={fieldLabel + ' min-w-0 flex-1 basis-32'}>
+        <div className={fieldLabel + ' min-w-0'}>
           <span>Date range (UTC)</span>
           <button
             ref={dateTrigger}
@@ -189,12 +191,10 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
             <span className="min-w-0 truncate">{dateRange}</span>
           </button>
         </div>
-        {hasFilters && (
-          <button type="button" onClick={() => {
+        <button type="button" disabled={!hasFilters} onClick={() => {
             setSearch('');
             setRequest((current) => ({ ...current, page: 1, filters: initialFilters }));
-          }} className={paymentButton}>Clear filters</button>
-        )}
+          }} className={paymentButton + ' min-w-0 whitespace-nowrap'}>Clear filters</button>
       </div>
 
       {calendarOpen && (
@@ -208,17 +208,17 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
         />
       )}
 
-      {error ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">
-          {error}
-          <button type="button" onClick={reload} className={paymentButton}>Retry</button>
-        </div>
-      ) : <PaymentAnalytics report={analytics} darkMode={darkMode} provider={filters.provider} onSelectProvider={(provider) => applyFilters({ provider })} />}
+      <PaymentAnalytics report={analytics} loading={loading && !analytics} error={error} onRetry={reload}
+        darkMode={darkMode} provider={filters.provider} onSelectProvider={(provider) => applyFilters({ provider })} />
 
       <section aria-labelledby="payment-transactions" className={paymentSurface + ' overflow-hidden'}>
         <h2 id="payment-transactions" className="border-b border-slate-200 px-4 py-3 text-base font-bold dark:border-zinc-800">Transactions</h2>
-        <TableViewport label="Payments table" loading={loading && !report} loadingLabel={analytics ? 'Loading payments' : undefined}>
-          <table className="w-full min-w-[46rem] text-left text-sm" aria-busy={loading}>
+        <TableViewport label="Payments table" loading={loading && !report}>
+          <table className="w-full min-w-[50rem] table-fixed text-left text-sm" aria-busy={loading}>
+            <colgroup>
+              {['w-[15%]', 'w-[18%]', 'w-[13%]', 'w-[15%]', 'w-[11%]', 'w-[16%]'].map((width, index) => <col key={columns[index]} className={width} />)}
+              {canRecycle && <col className="w-[12%]" />}
+            </colgroup>
             <thead className="sticky top-0 z-1 bg-slate-50 text-xs font-bold text-slate-600 dark:bg-zinc-900 dark:text-zinc-300">
               <tr>
                 {columns.map((label) => <th key={label} scope="col" className="px-3 py-3">{label}</th>)}
@@ -226,6 +226,8 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+              {loading && !report && <TableRowsSkeleton cellClassName="h-15 px-3"
+                cells={[...transactionPlaceholders, ...(canRecycle ? ['ml-auto size-7'] : [])]} />}
               {report?.items.map((payment) => <TransactionRow key={payment.id} payment={payment} trashed={trashed} canRecycle={canRecycle} loading={loading} onOpen={() => setSelected(payment)}
                 onRecycle={() => setTarget({ payment, action: trashed ? 'restore' : 'trash' })} onPurge={() => setTarget({ payment, action: 'purge' })} />)}
               {!loading && !report?.items.length && (

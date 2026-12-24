@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronRight, Database, Folder, HardDrive } from 'lucide-react';
 import { APEX_PANEL_NAME } from '../../../backend/shared/apexPanel.js';
-import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { LoadingNumber, LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { FILE_COLLECTIONS } from './fileManagerCollections';
 
 const itemClass = 'flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800';
@@ -89,7 +89,7 @@ export default function FileManagerNavigation({
         <AllFilesIcon aria-hidden="true" className="size-4 shrink-0 text-teal-600 dark:text-teal-400" />
         <span className="flex-1">All files</span>
         <span className={countClass}>
-          {root?.count}
+          <LoadingNumber loading={countsLoading} value={root?.count} fallback="" />
         </span>
       </button>
 
@@ -103,7 +103,7 @@ export default function FileManagerNavigation({
               <span className="flex-1">{id === 'all' ? 'All types' : label}</span>
               {id !== 'all' && (
                 <span className={countClass}>
-                  {count}
+                  <LoadingNumber loading={countsLoading && count == null} value={count} fallback="" />
                 </span>
               )}
             </button>

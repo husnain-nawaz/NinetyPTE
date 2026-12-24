@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
+import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { CalendarDays, Pencil, Plus, Search, UserRound, UserRoundCheck, UserRoundX } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SUPPORT_LIMITS, supportDay } from '../../../backend/shared/supportWorkspace.js';
@@ -171,7 +171,7 @@ function SupportTeamPanel({ roleId, agents, day, today, onDayChange, onRefresh, 
       </header>
       <SupportError>{error}</SupportError>
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
-      {pending ? <CyanBarsLoader className="min-h-40" label="Loading support agents" /> : loadError ? <div className="space-y-2">
+      {pending ? <ListRowsSkeleton label="Loading support agents" /> : loadError ? <div className="space-y-2">
         <SupportError>{loadError.message}</SupportError><button type="button" className={BUTTON} onClick={onRefresh}>Retry</button>
       </div> : !agents.length ? <p className={MUTED}>No agents assigned yet.</p> : (
         <ul className="divide-y divide-slate-200 dark:divide-zinc-800">

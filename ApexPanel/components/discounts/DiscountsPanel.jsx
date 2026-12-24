@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
+import { ListRowsSkeleton, LoadingNumber, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { ArrowLeft, ArrowUpRight, Copy, Megaphone, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, Search, Tags, TicketCheck, Trash2, UsersRound, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
@@ -38,7 +38,9 @@ function Metric({ label, value, loading, Icon }) {
   return <div className={`${discountCard} min-w-0 space-y-2 p-3.5 sm:p-4`}>
     <dt className="text-xs font-semibold text-slate-600 dark:text-zinc-400">{label}</dt>
     <dd className="flex items-center justify-between gap-2">
-      <span className="min-h-7 min-w-0 break-all text-xl font-black tabular-nums sm:text-2xl">{!loading && formatNumber(value)}</span>
+      <span className="min-h-7 min-w-0 break-all text-xl font-black tabular-nums sm:text-2xl">
+        <LoadingNumber loading={loading} value={value == null ? null : formatNumber(value)} fallback="Unavailable" className="w-12 max-w-full" />
+      </span>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-theme-accent-soft text-theme-primary dark:bg-zinc-800 dark:text-theme-dark-accent">
         <Icon aria-hidden="true" className="size-4" />
       </span>
@@ -106,7 +108,7 @@ function CouponList({ request, params, archived, system, onFilter, canRecycle, o
         onFilter({ q: null, status: null, page: null });
       }}><X aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Reset filters</span></button>}
     </form>
-    <TableViewport label={`${listLabel} table`} loading={loading} loadingLabel={`Loading ${listLabel.toLowerCase()}`}>
+    <TableViewport label={`${listLabel} table`} loading={loading && !data}>
       <table className="w-full table-fixed text-left text-sm">
         <thead className={discountHead}>
           <tr>
@@ -118,6 +120,9 @@ function CouponList({ request, params, archived, system, onFilter, canRecycle, o
           </tr>
         </thead>
         <tbody aria-busy={loading} className={discountRows}>
+          {loading && !data && <TableRowsSkeleton cellClassName="h-20 px-3"
+            cells={['h-4 w-4/5', 'h-4 w-3/4', 'h-3 w-4/5', 'h-5 w-3/4', ...(hasActions ? ['size-7'] : [])]}
+            columnClassNames={['', '', 'hidden @2xl:table-cell', 'hidden @2xl:table-cell']} />}
           {data?.items.map((coupon) => (
             <tr key={coupon.id} className="align-top hover:bg-slate-50 dark:hover:bg-zinc-900">
               <td className="min-w-0 px-4 py-3">
@@ -315,7 +320,7 @@ export default function DiscountsPanel({ canManage, canRecycle, canRedeem, canSe
         detailData ? <CouponDetails key={couponId} data={detailData} params={params} access={access}
           onEdit={openEditor} onArchive={setArchiveTarget} onStatus={setStatusTarget} onChanged={changes} revision={revision} />
           : <><BackToDiscountCodes params={params} />{request.error ? <div className={`${discountCard} p-4`}><DiscountLoadError request={request} /></div>
-            : <CyanBarsLoader compact label="Loading discount" />}</>
+            : <ListRowsSkeleton label="Loading discount" className={discountCard} />}</>
       ) : view === 'redemptions' ? <DiscountRedemptions revision={revision} {...access} onChanged={changes} />
         : <CouponList key={`${view}:${archived}`} request={request} params={params} archived={archived} system={view === 'system'}
           onFilter={navigate} canRecycle={canRecycle} onArchive={setArchiveTarget} />}

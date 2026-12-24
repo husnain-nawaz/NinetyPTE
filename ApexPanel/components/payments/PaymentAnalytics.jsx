@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { CircleDollarSign, Clock3, ReceiptText, RotateCcw } from 'lucide-react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
-import BarChart from '../../plugins/chart-js/BarChart';
-import { formatAmount, formatCount, formatProvider, paymentInput, paymentStatuses, paymentSurface } from './paymentDisplay';
+import { ChartSkeleton, LoadingNumber, LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { formatAmount, formatCount, formatProvider, paymentButton, paymentInput, paymentStatuses, paymentSurface } from './paymentDisplay';
+
+const BarChart = lazy(() => import('../../plugins/chart-js/BarChart'));
+const chartHeight = 'h-56 sm:h-64';
 
 const chartDates = {
   day: new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }),
@@ -29,7 +31,7 @@ function trendBuckets(trend, period) {
   return buckets;
 }
 
-function PaymentTotals({ report }) {
+function PaymentTotals({ report, loading }) {
   const summary = report?.summary || [];
   const totals = Object.fromEntries(Object.keys(paymentStatuses).map((status) => [
     status,
@@ -39,30 +41,32 @@ function PaymentTotals({ report }) {
   const refunded = summary.filter(({ status }) => status === 'refunded');
 
   const cards = [
-    { label: 'Transactions', Icon: ReceiptText, count: report ? Object.values(totals).reduce((total, count) => total + count, 0) : null, detail: formatCount(totals.failed) + ' failed' },
+    { label: 'Transactions', Icon: ReceiptText, count: Object.values(totals).reduce((total, count) => total + count, 0), detail: formatCount(totals.failed) + ' failed' },
     { label: 'Paid', Icon: CircleDollarSign, count: totals.paid, detail: paid.map(({ amount, currency }) => formatAmount(amount, currency)).join(' · ') },
     { label: 'Pending', Icon: Clock3, count: totals.pending },
     { label: 'Refunded', Icon: RotateCcw, count: totals.refunded, detail: refunded.map(({ amount, currency }) => formatAmount(amount, currency)).join(' · ') },
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div aria-label="Payment totals" aria-busy={loading} role="group" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {cards.map(({ label, Icon, count, detail }) => (
-        <div key={label} className={paymentSurface + ' space-y-2 p-3.5 sm:p-4'}>
+        <div key={label} className={paymentSurface + ' min-w-0 space-y-2 p-3.5 sm:p-4'}>
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-zinc-300">
             <Icon aria-hidden="true" className="size-4 shrink-0 text-cyan-700 dark:text-cyan-300" />
             {label}
           </div>
-          <p className="min-h-8 text-2xl font-bold tracking-tight tabular-nums">
-            {report && formatCount(count ?? 0)}
+          <p className="h-8 truncate text-2xl font-bold tracking-tight tabular-nums" title={report ? formatCount(count) : undefined}>
+            <LoadingNumber loading={loading} value={report ? formatCount(count) : null} fallback="Unavailable" className="w-14 max-w-full" />
           </p>
-          {report && detail && <p className="text-xs font-medium text-slate-600 [overflow-wrap:anywhere] dark:text-zinc-400">{detail}</p>}
+          <p className="h-8 overflow-y-auto text-xs font-medium text-slate-600 [overflow-wrap:anywhere] dark:text-zinc-400">
+            {loading && detail !== undefined ? <Shimmer className="mt-0.5 h-3 w-20 max-w-full" /> : report && detail}
+          </p>
         </div>
       ))}
     </div>
   );
 }
 
-function PaymentActivity({ report, darkMode }) {
+function PaymentActivity({ report, loading, error, onRetry, darkMode }) {
   const [measure, setMeasure] = useState('transactions');
   const [currency, setCurrency] = useState('');
   const trend = report?.trend;
@@ -98,68 +102,75 @@ function PaymentActivity({ report, darkMode }) {
 
   return (
     <section aria-labelledby="payment-activity" className={paymentSurface + ' space-y-4 p-4 sm:p-5'}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
         <div>
           <h2 id="payment-activity" className="text-base font-bold">Payment activity</h2>
           <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">By transaction date in UTC</p>
         </div>
-        {report?.trend?.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            <select aria-label="Chart measure" value={money ? 'amount' : 'transactions'} onChange={(event) => setMeasure(event.target.value)} className={paymentInput + ' w-auto!'}>
-              <option value="transactions">Transactions</option>
-              <option value="amount" disabled={!currencies.length}>Paid amount</option>
-            </select>
-            {money && currencies.length > 1 && (
-              <select aria-label="Chart currency" value={chartCurrency} onChange={(event) => setCurrency(event.target.value)} className={paymentInput + ' w-auto!'}>
-                {currencies.map((code) => <option key={code} value={code}>{code}</option>)}
-              </select>
-            )}
+        <div className="grid min-w-0 grid-cols-2 gap-2">
+          <select aria-label="Chart measure" disabled={!trend?.length} value={money ? 'amount' : 'transactions'} onChange={(event) => setMeasure(event.target.value)} className={paymentInput + ' px-2'}>
+            <option value="transactions">Transactions</option>
+            <option value="amount" disabled={!currencies.length}>Paid amount</option>
+          </select>
+          <select aria-label="Chart currency" disabled={!money || currencies.length < 2} value={chartCurrency || ''} onChange={(event) => setCurrency(event.target.value)}
+            className={paymentInput + ' px-2' + (money && currencies.length > 1 ? '' : ' invisible')}>
+            {!currencies.length && <option value="">Currency</option>}
+            {currencies.map((code) => <option key={code} value={code}>{code}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className={chartHeight}>
+        {loading ? <ChartSkeleton label="Loading payment activity" className="h-full" /> : error ? (
+          <div role="alert" className="grid h-full place-content-center justify-items-center gap-3 overflow-auto text-center text-sm text-rose-800 dark:text-rose-300">
+            <p>{error}</p><button type="button" onClick={onRetry} className={paymentButton}>Retry</button>
           </div>
+        ) : !chart.buckets.length ? <p className="grid h-full place-items-center text-center text-sm text-slate-600 dark:text-zinc-400">No transactions in this view.</p>
+        : (
+          <Suspense fallback={<ChartSkeleton label="Loading payment chart" className="h-full" />}>
+            <BarChart
+              labels={chart.captions}
+              datasets={chart.series}
+              darkMode={darkMode}
+              stacked={!money}
+              formatValue={money ? valueFormatter : undefined}
+              description={money ? 'Paid amount by transaction date in ' + chartCurrency : 'Transactions by date and payment status'}
+              className="h-full"
+            />
+          </Suspense>
         )}
       </div>
-      {!report ? <CyanBarsLoader compact label="Loading payment activity" className="h-56 sm:h-64" />
-        : !chart.buckets.length ? <p className="py-14 text-center text-sm text-slate-600 dark:text-zinc-400">No transactions in this view.</p>
-          : (
-            <>
-              <BarChart
-                labels={chart.captions}
-                datasets={chart.series}
-                darkMode={darkMode}
-                stacked={!money}
-                formatValue={money ? valueFormatter : undefined}
-                description={money ? 'Paid amount by transaction date in ' + chartCurrency : 'Transactions by date and payment status'}
-                className="h-56 sm:h-64"
-              />
-              <details className="text-xs">
-                <summary className="cursor-pointer font-semibold text-cyan-800 dark:text-cyan-300">View chart data</summary>
-                <div className="mt-2 max-h-64 overflow-auto rounded-lg border border-slate-200 dark:border-zinc-800">
-                  <table aria-label="Payment activity data" className="w-full min-w-max text-left tabular-nums">
-                    <thead className="bg-slate-50 dark:bg-zinc-900">
-                      <tr>
-                        <th scope="col" className="px-3 py-2">Date</th>
-                        {chart.series.map(({ label }) => <th key={label} scope="col" className="px-3 py-2">{label}</th>)}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                      {chart.buckets.map((key, index) => (
-                        <tr key={key}>
-                          <th scope="row" className="px-3 py-2 font-medium">{chart.captions[index]}</th>
-                          {chart.series.map(({ label, data }) => (
-                            <td key={label} className="px-3 py-2">{money ? formatAmount(data[index], chartCurrency) : formatCount(data[index])}</td>
-                          ))}
-                        </tr>
+      <div className="min-h-4">
+        {chart.buckets.length > 0 && (
+          <details className="text-xs">
+            <summary className="cursor-pointer font-semibold text-cyan-800 dark:text-cyan-300">View chart data</summary>
+            <div className="mt-2 max-h-64 overflow-auto rounded-lg border border-slate-200 dark:border-zinc-800">
+              <table aria-label="Payment activity data" className="w-full min-w-max text-left tabular-nums">
+                <thead className="bg-slate-50 dark:bg-zinc-900">
+                  <tr>
+                    <th scope="col" className="px-3 py-2">Date</th>
+                    {chart.series.map(({ label }) => <th key={label} scope="col" className="px-3 py-2">{label}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+                  {chart.buckets.map((key, index) => (
+                    <tr key={key}>
+                      <th scope="row" className="px-3 py-2 font-medium">{chart.captions[index]}</th>
+                      {chart.series.map(({ label, data }) => (
+                        <td key={label} className="px-3 py-2">{money ? formatAmount(data[index], chartCurrency) : formatCount(data[index])}</td>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
-            </>
-          )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+      </div>
     </section>
   );
 }
 
-function PaymentSources({ report, provider, onSelectProvider }) {
+function PaymentSources({ report, loading, provider, onSelectProvider }) {
   const sources = report?.sources.filter((source) => !provider || source.provider === provider) || [];
   const total = sources.reduce((count, source) => count + source.count, 0);
   const leading = sources.slice(0, 7);
@@ -171,8 +182,19 @@ function PaymentSources({ report, provider, onSelectProvider }) {
         <h2 id="payment-sources" className="text-base font-bold">Payment sources</h2>
         <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">Transactions by recorded provider</p>
       </div>
-      {report && (!leading.length ? <p className="py-14 text-center text-sm text-slate-600 dark:text-zinc-400">No sources in this view.</p>
-          : (
+      <div className="h-64 overflow-y-auto sm:h-72">
+        {loading ? (
+          <LoadingSkeleton label="Loading payment sources" className="space-y-5 p-2">
+            {[0, 1, 2, 3].map((row) => <div key={row} className="space-y-2.5">
+              <div className="flex justify-between"><Shimmer className="h-4 w-24" /><Shimmer className="h-4 w-8" /></div>
+              <Shimmer className="h-1.5 w-full" />
+            </div>)}
+          </LoadingSkeleton>
+        ) : !leading.length ? (
+          <p className="grid h-full place-items-center text-center text-sm text-slate-600 dark:text-zinc-400">
+            {report ? 'No sources in this view.' : 'Payment sources unavailable.'}
+          </p>
+        ) : (
             <ul className="space-y-2">
               {leading.map(({ provider: source, count }) => {
                 const label = source ? formatProvider(source) : 'Other providers';
@@ -204,18 +226,19 @@ function PaymentSources({ report, provider, onSelectProvider }) {
                 );
               })}
             </ul>
-          ))}
+        )}
+      </div>
     </section>
   );
 }
 
-export default function PaymentAnalytics({ report, darkMode, provider, onSelectProvider }) {
+export default function PaymentAnalytics({ report, loading, error, onRetry, darkMode, provider, onSelectProvider }) {
   return (
     <>
-      <PaymentTotals report={report} />
+      <PaymentTotals report={report} loading={loading} />
       <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <PaymentActivity report={report} darkMode={darkMode} />
-        <PaymentSources report={report} provider={provider} onSelectProvider={onSelectProvider} />
+        <PaymentActivity report={report} loading={loading} error={error} onRetry={onRetry} darkMode={darkMode} />
+        <PaymentSources report={report} loading={loading} provider={provider} onSelectProvider={onSelectProvider} />
       </div>
     </>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { TablePagination, TableViewport } from '../PaginatedTable';
+import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 import RecycleRecordConfirmation from '../recycle-bin/RecycleRecordConfirmation';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
@@ -81,7 +82,7 @@ export default function CommerceRecordsPanel({ definition, Editor, canManage, ca
         </p>
       )}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-[#14171c]">
-        <TableViewport label={`${title} table`} loading={loading} loadingLabel={`Loading ${title.toLowerCase()}`}>
+        <TableViewport label={`${title} table`} loading={loading}>
           <table className="w-full min-w-[34rem] text-left text-sm" aria-busy={loading}>
             <thead className="sticky top-0 bg-slate-50 text-xs font-bold text-slate-600 dark:bg-zinc-900 dark:text-zinc-300">
               <tr>
@@ -90,6 +91,8 @@ export default function CommerceRecordsPanel({ definition, Editor, canManage, ca
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+              {loading && <TableRowsSkeleton cellClassName="h-14 px-4"
+                cells={[...columns.map((_, index) => index ? 'h-3 w-3/4' : 'h-4 w-4/5'), ...(showActions ? ['ml-auto size-7'] : [])]} />}
               {!loading && !error && data?.items.map((row) => (
                 <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-zinc-900">
                   {columns.map(([label, getValue]) => <td key={label} className="px-4 py-3">{getValue(row)}</td>)}

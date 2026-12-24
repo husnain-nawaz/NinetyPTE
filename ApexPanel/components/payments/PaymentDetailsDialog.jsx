@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { Receipt, X } from 'lucide-react';
 import { formatAmount, formatPaymentDate, formatProvider, paymentButton, paymentStatuses } from './paymentDisplay';
 import { fetchAdminPayment } from './paymentsApi';
@@ -42,7 +42,7 @@ export default function PaymentDetailsDialog({ transaction, onClose }) {
     ['Recorded at (UTC)', formatPaymentDate(payment.createdAt)],
     ['Recorded provider', formatProvider(payment.provider)],
     ['Provider reference', payment.providerReference],
-    ...(current?.payment ? [
+    ...(!current || current.payment ? [
       ['Recorded payment method', payment.paymentMethod],
       ['Channel', payment.channel],
       ...(payment.discountCode ? [
@@ -74,15 +74,16 @@ export default function PaymentDetailsDialog({ transaction, onClose }) {
           <p className="text-xl font-bold tabular-nums">{formatAmount(payment.amount, payment.currency)}</p>
           <span className={'rounded-full px-2.5 py-1 text-xs font-semibold ' + (status?.style || '')}>{status?.label || payment.status}</span>
         </div>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-4 rounded-xl border border-slate-200 p-4 dark:border-zinc-800">
+        <dl aria-busy={!current} className="grid grid-cols-2 gap-x-3 gap-y-4 rounded-xl border border-slate-200 p-4 dark:border-zinc-800">
           {records.map(([label, value]) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs font-medium text-slate-600 dark:text-zinc-400">{label}</dt>
-              <dd className="mt-0.5 text-sm font-semibold [overflow-wrap:anywhere]">{value || 'Not recorded'}</dd>
+              <dd className="mt-0.5 flex min-h-5 items-center text-sm font-semibold [overflow-wrap:anywhere]">
+                {!current && !value ? <Shimmer className="h-3 w-24 max-w-full" /> : value || 'Not recorded'}
+              </dd>
             </div>
           ))}
         </dl>
-        {!current && <CyanBarsLoader compact label="Loading payment source details" />}
         {current?.error && (
           <div className="flex flex-wrap items-center gap-3">
             <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{current.error}</p>

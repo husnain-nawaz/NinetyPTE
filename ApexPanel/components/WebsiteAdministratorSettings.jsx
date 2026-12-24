@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
+import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../services/adminApiRequest';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
 
@@ -96,7 +96,7 @@ export default function WebsiteAdministratorSettings() {
           ))}
         </ul>
       )}
-      {!accounts && !loadError && <CyanBarsLoader compact label="Loading administrators" />}
+      {!accounts && !loadError && <ListRowsSkeleton label="Loading administrators" count={2} />}
       {loadError && <div className="flex flex-wrap items-center gap-2">
         <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{loadError}</p>
         <button type="button" onClick={() => { setLoadError(''); setRevision((value) => value + 1); }} className={secondaryButton}>Reload administrators</button>

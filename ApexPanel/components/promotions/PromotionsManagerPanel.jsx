@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
+import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
@@ -414,7 +414,7 @@ export default function PromotionsManagerPanel({ darkMode, canSeeDiscounts }) {
           </ul>
         )}
 
-        {listLoading && !visiblePromotions.length && <CyanBarsLoader label="Loading promotions" />}
+        {listLoading && !visiblePromotions.length && <ListRowsSkeleton label="Loading promotions" />}
         {!listLoading && !visiblePromotions.length && (
           <div className="grid justify-items-center gap-3 px-4 py-12 text-center">
             <span className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-300">

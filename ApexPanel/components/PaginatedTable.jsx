@@ -1,10 +1,10 @@
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
+import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 
 const buttonClass = 'grid h-8 min-w-8 cursor-pointer place-items-center rounded-lg border border-slate-200 px-2 font-semibold hover:border-cyan-500 focus-visible:outline-2 focus-visible:outline-cyan-600 aria-disabled:cursor-default aria-disabled:opacity-40 dark:border-zinc-700';
 
-export function TableViewport({ label, loading, loadingLabel, fillHeight = false, fitContent = false, children }) {
+export function TableViewport({ label, loading, fillHeight = false, fitContent = false, children }) {
   const scrollRef = useRef(null);
   useLayoutEffect(() => {
     if (loading) scrollRef.current.scrollTop = 0;
@@ -15,6 +15,7 @@ export function TableViewport({ label, loading, loadingLabel, fillHeight = false
       ref={scrollRef}
       role="region"
       aria-label={label}
+      aria-busy={Boolean(loading)}
       tabIndex={0}
       className={`relative @container overflow-auto outline-offset-[-2px] [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:outline-cyan-600 ${
         fillHeight ? 'h-[clamp(22rem,55svh,28rem)] lg:h-0 lg:min-h-[min(26rem,65svh)] lg:flex-1 lg:[contain:size]'
@@ -22,7 +23,6 @@ export function TableViewport({ label, loading, loadingLabel, fillHeight = false
       }`}
     >
       {children}
-      {loading && loadingLabel && <CyanBarsLoader compact label={loadingLabel} className="pointer-events-none absolute inset-x-0 top-10 bottom-0" />}
     </div>
   );
 }
@@ -35,6 +35,7 @@ export function TablePagination({
   const pages = [...new Set([1, Math.max(1, page - 1), page, Math.min(totalPages, page + 1), totalPages])];
   const first = data ? (data.page - 1) * data.pageSize + 1 : 0;
   const last = data ? first + data.items.length - 1 : 0;
+  const showRange = data && (!loading || (data.page === page && data.pageSize === pageSize));
   const unavailable = loading || Boolean(error) || !data;
   const plural = `${itemName}s`;
   const range = data?.items.length
@@ -47,7 +48,7 @@ export function TablePagination({
 
   return (
     <nav aria-label={label} className="flex flex-col justify-between gap-2.5 border-t border-slate-200 px-4 py-3 text-xs sm:flex-row sm:items-center dark:border-zinc-800">
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <label className="inline-flex shrink-0 items-center gap-2 font-medium">
           {pageSizeLabel}
           <select
@@ -58,9 +59,9 @@ export function TablePagination({
             {pageSizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>
-        {(error || data) && <p role="status" className="truncate tabular-nums text-slate-500 dark:text-zinc-400">
-          {error ? 'Results unavailable' : range}
-        </p>}
+        <p role="status" className="min-h-4 min-w-0 truncate tabular-nums text-slate-500 dark:text-zinc-400">
+          <LoadingNumber loading={loading && !showRange} value={error ? 'Results unavailable' : showRange ? range : null} fallback="" className="w-16 max-w-full" />
+        </p>
       </div>
       <div className="flex shrink-0 items-center justify-end gap-1" aria-label={`Page ${page} of ${totalPages}`}>
         <button type="button" aria-label="Previous page" aria-disabled={unavailable || page <= 1} onClick={() => goTo(page - 1)} className={buttonClass}>

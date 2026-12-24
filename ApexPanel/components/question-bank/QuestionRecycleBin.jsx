@@ -5,6 +5,7 @@ import { formatQuestionReference } from '../../../backend/shared/questionReferen
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { fetchQuestionRecycleBin, updateQuestionRecycleBin } from '../../services/apexPanelApi';
 import { TablePagination, TableViewport } from '../PaginatedTable';
+import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import QuestionActionButton from './QuestionActionButton';
 
@@ -90,7 +91,7 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
         </div>
         {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'text-xs font-semibold text-rose-700 dark:text-rose-300' : 'text-xs font-semibold text-emerald-700 dark:text-emerald-300'}>{notice.text}</p>}
       </div>
-      <TableViewport label="Recycled questions" loading={loading} loadingLabel="Loading questions">
+      <TableViewport label="Recycled questions" loading={loading}>
         <table className="w-full table-fixed text-left text-xs">
           <thead className="sticky top-0 bg-slate-50 text-[10px] uppercase dark:bg-[#0d0f12]">
             <tr>
@@ -101,7 +102,10 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
             </tr>
           </thead>
           <tbody aria-busy={loading} className="divide-y divide-slate-200 dark:divide-zinc-800">
-            {data?.items.length ? data.items.map((item) => (
+            {loading ? <TableRowsSkeleton
+              cells={['h-4 w-4/5', 'h-3 w-3/4', 'h-3 w-3/4', ...(canDelete ? ['h-8 w-20'] : [])]}
+              columnClassNames={['', 'hidden @xl:table-cell', 'hidden @xl:table-cell']}
+              cellClassName={`${cellClass} h-18 @xl:h-14`} /> : data?.items.length ? data.items.map((item) => (
               <tr key={item.id}>
                 <th scope="row" className={cellClass}>
                   <span className="[overflow-wrap:anywhere]">{item.title || 'Untitled draft'}</span>
@@ -137,7 +141,7 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
                   </td>
                 )}
               </tr>
-            )) : !loading && (
+            )) : (
               <tr>
                 <td colSpan={canDelete ? 4 : 3} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-300">
                   {loaded?.error

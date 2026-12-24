@@ -10,7 +10,7 @@ Use `ApexPanel` for the staff workspace name and `/apexpanel` as its direct entr
 
 ## ApexPanel loading states
 
-Keep static controls and usable results visible during requests. Use one scoped loading indicator for a sustained wait when needed, with an accessible label. Show empty states after the request completes.
+Keep static controls and usable results visible during requests. Reserve space for fetched counts and use inline shimmer placeholders while they load. Use shimmer rows inside tables with missing results. Keep Power SEO and the Puck SEO sidebar's count presentation as it is. Show empty states after the request completes.
 
 ## PTE Core question workflow
 

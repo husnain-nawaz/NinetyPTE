@@ -1,5 +1,6 @@
 import { BookOpen, Cpu, CreditCard, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
+import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { DEFAULT_THEME, useTheme } from '../../frontend/src/theme';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
@@ -78,7 +79,7 @@ export default function ApexPanelOverview({
           <div className={cardClass}>
             <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Academic Bank</p>
             <p aria-busy={summaryLoading} className={`mt-2 min-h-8 text-2xl font-black tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {totalAcad?.toLocaleString() ?? '—'}
+              <LoadingNumber loading={summaryLoading} value={totalAcad?.toLocaleString()} fallback="Unavailable" className="w-16 max-w-full" />
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               u340392193_npte_q_acad
@@ -87,7 +88,7 @@ export default function ApexPanelOverview({
           <div className={cardClass}>
             <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Core Bank</p>
             <p aria-busy={summaryLoading} className={`mt-2 min-h-8 text-2xl font-black tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {totalCore?.toLocaleString() ?? '—'}
+              <LoadingNumber loading={summaryLoading} value={totalCore?.toLocaleString()} fallback="Unavailable" className="w-16 max-w-full" />
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               u340392193_npte_q_core
@@ -121,7 +122,9 @@ export default function ApexPanelOverview({
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase text-cyan-500">Promotional Modals &amp; Banners</p>
             <p className={`mt-1 min-h-6 text-base font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {promotionsAvailable ? `${activePromoCount} Active · ${promotions.length} Saved` : !promotionsLoading && '—'}
+              <LoadingNumber loading={promotionsLoading && !promotionsAvailable}
+                value={promotionsAvailable ? `${activePromoCount} Active · ${promotions.length} Saved` : null}
+                fallback="Unavailable" className="w-24 max-w-full" />
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Create offer banners, popups for any/specific page, countdown timers &amp; image embeds.
@@ -158,6 +161,7 @@ export default function ApexPanelOverview({
         {canUse('questions') && questionGroups.map((group) => {
           const Icon = ICONS[group.skill] || BookOpen;
           const firstTask = group.tasks[0];
+          const count = countForSkill(group.skill);
           return (
             <div key={group.skill} className={`${cardClass} space-y-3`}>
               <div className="flex items-center justify-between">
@@ -170,7 +174,8 @@ export default function ApexPanelOverview({
                       {group.label} ({group.tasks.length} Task Types)
                     </h2>
                     <p aria-busy={summaryLoading} className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                      {`${countForSkill(group.skill)?.toLocaleString() ?? '—'} saved DB questions`}
+                      <LoadingNumber loading={summaryLoading} value={count == null ? null : `${count.toLocaleString()} saved DB questions`}
+                        fallback="Question count unavailable" className="w-24 max-w-full" />
                     </p>
                   </div>
                 </div>

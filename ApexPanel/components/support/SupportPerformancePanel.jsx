@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
+import { ChartSkeleton, LoadingNumber, LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { BarChart3, Pencil, Plus } from 'lucide-react';
 import { SUPPORT_LIMITS, isSupportQuotaRange, nextSupportDate, supportQuotaRange } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
@@ -55,8 +55,8 @@ function chartBuckets(days, from, to) {
   return values;
 }
 
-function ActivityGraph({ report, from, to }) {
-  const buckets = chartBuckets(report.days, from, to);
+function ActivityGraph({ report, from, to, loading }) {
+  const buckets = report ? chartBuckets(report.days, from, to) : [];
   const max = Math.max(1, ...buckets.map(({ worked }) => worked));
   return <figure className="space-y-2 rounded-xl bg-slate-50 p-3 dark:bg-zinc-800/60">
     <figcaption className="flex flex-wrap items-center justify-between gap-2">
@@ -66,7 +66,7 @@ function ActivityGraph({ report, from, to }) {
         <span><span aria-hidden="true" className="mr-1 inline-block size-2 rounded-sm bg-emerald-500" />Resolved</span>
       </span>
     </figcaption>
-    <div className="flex h-20 items-end gap-1 border-b border-slate-300 dark:border-zinc-600" role="img"
+    {loading ? <ChartSkeleton label="Loading case activity" className="h-20" /> : <div className="flex h-20 items-end gap-1 border-b border-slate-300 dark:border-zinc-600" role="img"
       aria-label={buckets.map((bucket) => `${dateLabel(bucket.from, bucket.to)}: ${bucket.worked} worked, ${bucket.resolved} resolved`).join('. ')}>
       {buckets.map((bucket) => (
         <div key={bucket.from} className="flex h-full min-w-0 flex-1 items-end justify-center gap-px"
@@ -75,10 +75,11 @@ function ActivityGraph({ report, from, to }) {
           <span className="max-w-5 flex-1 rounded-t-sm bg-emerald-500" style={{ height: `${bucket.resolved / max * 100}%` }} />
         </div>
       ))}
-    </div>
+    </div>}
     <div aria-hidden="true" className="flex justify-between text-xs text-slate-600 dark:text-zinc-400"><span>{formatDay(from)}</span><span>{formatDay(to)}</span></div>
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
-      <p>{report.worked} cases worked</p><p>{report.resolved} cases resolved</p>
+      <p><LoadingNumber loading={loading} value={report?.worked} /> cases worked</p>
+      <p><LoadingNumber loading={loading} value={report?.resolved} /> cases resolved</p>
     </div>
     <p className="text-xs text-slate-600 dark:text-zinc-400">Totals count distinct cases. Each bar counts activity within its date range.</p>
   </figure>;
@@ -188,15 +189,19 @@ export default function SupportPerformancePanel({ isAdmin, agents, today, initia
     </form>
     {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
     <div className="space-y-3" aria-label="Performance results">
-    {loading ? <CyanBarsLoader className="min-h-52" label="Loading performance" /> : agentsError || error ? <div className="space-y-2">
+    {agentsError || error ? <div className="space-y-2">
       <SupportError>{(agentsError || error).message}</SupportError>
       <button type="button" className={BUTTON} onClick={agentsError ? onRetryAgents : () => setRevision((previous) => previous + 1)}>Retry report</button>
-    </div> : isAdmin && !agent ? <p className={MUTED}>Add a support agent in Roles to assign a quota.</p> : data && <>
-      <ActivityGraph report={data} from={range.startsOn} to={range.endsOn} />
+    </div> : isAdmin && !agent && !loading ? <p className={MUTED}>Add a support agent in Roles to assign a quota.</p> : (data || loading) && <>
+      <ActivityGraph report={data} loading={loading} from={range.startsOn} to={range.endsOn} />
       <h3 className="font-semibold">Assigned quotas</h3>
-      {!data.quotas.length && <p className={MUTED}>No quotas in this report period.</p>}
+      {loading && <LoadingSkeleton label="Loading quotas" className="space-y-2 py-3">
+        <div className="flex justify-between gap-3"><Shimmer className="h-4 w-28" /><Shimmer className="h-4 w-16" /></div>
+        <Shimmer className="h-2 w-full" />
+      </LoadingSkeleton>}
+      {data?.quotas.length === 0 && <p className={MUTED}>No quotas in this report period.</p>}
       <ul className="divide-y divide-slate-200 dark:divide-zinc-800">
-        {data.quotas.map((quota) => <li key={quota.id} className="flex items-center gap-3 py-3">
+        {data?.quotas.map((quota) => <li key={quota.id} className="flex items-center gap-3 py-3">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <p className="text-sm font-semibold">{metricLabels[quota.metric]}</p>

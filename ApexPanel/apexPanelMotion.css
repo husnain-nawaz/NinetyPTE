@@ -1,16 +1,23 @@
 .apexpanel-route-loader .ninetypte-cyan-bars,
 [data-apexpanel] .ninetypte-cyan-bars,
-[data-apexpanel] .loading-shimmer {
+[data-apexpanel] .seo-workspace .loading-shimmer {
   animation: apexpanel-show-loading 0s 350ms both;
 }
 
-[data-apexpanel] .loading-shimmer {
+[data-apexpanel] .seo-workspace .loading-shimmer {
   background: var(--skeleton-base);
 }
 
-[data-apexpanel] .loading-shimmer--number {
+[data-apexpanel] .seo-workspace .loading-shimmer--number {
   visibility: hidden;
   animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-apexpanel] .loading-shimmer--number:not(.seo-workspace *) {
+    background: linear-gradient(105deg, var(--skeleton-base) 25%, var(--skeleton-highlight) 50%, var(--skeleton-base) 75%) 100% 0 / 240% 100%;
+    animation: loading-sweep 3.4s linear infinite;
+  }
 }
 
 @keyframes apexpanel-show-loading {
