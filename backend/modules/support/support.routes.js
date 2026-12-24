@@ -138,8 +138,9 @@ router.put('/agents/:id/daily-total', adminOnly, asyncHandler(async (req, res) =
 router.get('/cases', asyncHandler(async (req, res) => {
   const { status, kind, agent, search, view, binState, dateField, from, to, sort } = req.query;
   const page = req.query.page === undefined ? 1 : readNumber(readId(req.query.page), 'page', 1, 0xffffffff);
+  const pageSize = req.query.pageSize === undefined ? 25 : readNumber(readId(req.query.pageSize), 'page size', 1, 50);
   const filters = {
-    page,
+    page, pageSize,
     view: readEnum(view ?? 'active', SUPPORT_CASE_VIEWS, 'case view'),
     binState: binState ? readEnum(binState, SUPPORT_CASE_BIN_STATES, 'Recycle Bin stage') : null,
     status: status ? readEnum(status, SUPPORT_CASE_STATUSES, 'status') : null,

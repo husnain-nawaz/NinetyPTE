@@ -9,7 +9,7 @@ const writeLock = { mode: 'pessimistic_write' };
 const accountColumns = {
   id: true, name: true, email: true, role: true, deletedAt: true, dashboardRestricted: true, dashboardRestrictedUntil: true,
 };
-const pageSize = 25;
+const historyPageSize = 25;
 const caseDateColumns = { updated: 'updatedAt', created: 'createdAt', resolved: 'resolvedOn', trashed: 'trashedAt' };
 const agentRemovalActivity = 'Removed from the agent’s Recycle Bin';
 
@@ -176,10 +176,14 @@ async function latestRemovalRequests(source, cases) {
   return new Map(requests.map(({ caseId, ...request }) => [Number(caseId), request]));
 }
 
-export async function listSupportCases(user, { page, view, binState, status, kind, agent, search, dateField, from, to, sort }) {
+export async function listSupportCases(user, filters) {
   const source = await getSupportSource();
-  await requireSupportAgent(source.manager, user);
-  const query = caseQuery(source, user);
+  return source.transaction('REPEATABLE READ', (manager) => readCasePage(manager, user, filters));
+}
+
+async function readCasePage(manager, user, { page: requestedPage, pageSize, view, binState, status, kind, agent, search, dateField, from, to, sort }) {
+  await requireSupportAgent(manager, user);
+  const query = caseQuery(manager, user);
   const isAdmin = user.role === 'superadmin';
   const inRecycleBin = view === 'recycle_bin';
   const states = inRecycleBin ? SUPPORT_CASE_BIN_STATES : ['active'];
@@ -196,19 +200,21 @@ export async function listSupportCases(user, { page, view, binState, status, kin
   if (from) query.andWhere(`${dateColumn} >= :from`, { from: isDateOnly ? from : supportDayBoundary(from) });
   if (to) query.andWhere(`${dateColumn} ${isDateOnly ? '<=' : '<'} :to`, { to: isDateOnly ? to : supportDayBoundary(nextSupportDate(to)) });
   const direction = sort === 'oldest' ? 'ASC' : 'DESC';
-  const rows = await query.leftJoin(User, 'agent', 'agent.id = supportCase.agentId').select([
+  const total = await query.getCount();
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const items = total ? await query.leftJoin(User, 'agent', 'agent.id = supportCase.agentId').select([
     'supportCase.id AS id', 'supportCase.kind AS kind', 'supportCase.status AS status', 'supportCase.title AS title',
     'supportCase.customerName AS customerName', 'supportCase.agentId AS agentId', 'supportCase.updatedAt AS updatedAt',
     'supportCase.retentionState AS retentionState', 'supportCase.createdAt AS createdAt',
     'supportCase.resolvedOn AS resolvedOn', 'supportCase.trashedAt AS trashedAt', 'agent.name AS agentName',
     '(SELECT COUNT(*) FROM support_case_collaborators collaborator WHERE collaborator.case_id = supportCase.id) AS collaboratorCount',
   ]).orderBy(dateColumn, direction).addOrderBy('supportCase.id', direction)
-    .offset((page - 1) * pageSize).limit(pageSize + 1).getRawMany();
-  const items = rows.slice(0, pageSize);
-  const requests = isAdmin && inRecycleBin ? await latestRemovalRequests(source, items) : null;
+    .offset((page - 1) * pageSize).limit(pageSize).getRawMany() : [];
+  const requests = isAdmin && inRecycleBin ? await latestRemovalRequests(manager, items) : null;
   return {
     items: requests ? items.map((item) => ({ ...item, removalRequest: requests.get(Number(item.id)) ?? null })) : items,
-    page, hasMore: rows.length > pageSize,
+    page, pageSize, total, totalPages, hasMore: page < totalPages,
   };
 }
 
@@ -221,7 +227,7 @@ export async function readSupportCase(user, id, before) {
     .leftJoin(User, 'author', 'author.id = event.authorId')
     .select('event.id', 'id').addSelect('event.kind', 'kind').addSelect('event.body', 'body')
     .addSelect('event.createdAt', 'createdAt').addSelect('event.authorId', 'authorId').addSelect('author.name', 'authorName')
-    .where('event.caseId = :id', { id }).orderBy('event.id', 'DESC').limit(pageSize + 1);
+    .where('event.caseId = :id', { id }).orderBy('event.id', 'DESC').limit(historyPageSize + 1);
   if (before) query.andWhere('event.id < :before', { before });
   const canAssign = !before && record.retentionState === 'active' && canAssignCase(user, record);
   const [entries, ids, roster, requests] = await Promise.all([
@@ -229,8 +235,8 @@ export async function readSupportCase(user, id, before) {
     canAssign ? supportAgentAccounts(source).where('agent.active = TRUE').getRawMany() : [],
     !before && user.role === 'superadmin' ? latestRemovalRequests(source, [record]) : null,
   ]);
-  const events = entries.slice(0, pageSize);
-  const history = { events, nextBefore: entries.length > pageSize ? events.at(-1).id : null };
+  const events = entries.slice(0, historyPageSize);
+  const history = { events, nextBefore: entries.length > historyPageSize ? events.at(-1).id : null };
   if (before) return history;
   const accounts = ids.length ? await source.getRepository(User).find({ where: { id: In(ids) }, select: { id: true, name: true } }) : [];
   const names = new Map(accounts.map(({ id: accountId, name }) => [accountId, name]));

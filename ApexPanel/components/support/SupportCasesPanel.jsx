@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
 import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
-import { ChevronLeft, ChevronRight, FilePlus } from 'lucide-react';
+import { FilePlus, Pencil } from 'lucide-react';
 import { SUPPORT_CASE_VIEWS, SUPPORT_LIMITS, SUPPORT_TIME_ZONE } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
+import { TablePagination, TableViewport } from '../PaginatedTable';
 import SupportCaseFilters from './SupportCaseFilters';
 import SupportCaseRetention from './SupportCaseRetention';
 import { SupportDialog, SupportError } from './SupportDialog';
@@ -18,6 +19,9 @@ const statusClasses = {
 const emptyFilters = { search: '', status: '', kind: '', agent: '', binState: '', dateField: 'updated', from: '', to: '', sort: 'newest', page: 1 };
 const caseViewLabels = { active: 'Active cases', recycle_bin: 'Recycle Bin' };
 const rowDateKeys = { updated: 'updatedAt', created: 'createdAt', resolved: 'resolvedOn', trashed: 'trashedAt' };
+const pageSizes = [10, 25, 50];
+const cellClass = 'px-2 py-3 align-top @lg:px-3';
+const rowMetaClass = 'text-xs text-slate-600 dark:text-zinc-400';
 
 function listDate(item, dateField) {
   const value = item[rowDateKeys[dateField]];
@@ -238,24 +242,30 @@ function CaseActivity({ record, path, refresh, busy, setBusy }) {
   );
 }
 
-function CaseDialog({ id, isAdmin, today, onClose, onSaved }) {
+function CaseDialog({ id, startEditing, isAdmin, today, onClose, onSaved }) {
   const [revision, setRevision] = useState(0);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
   const [busy, setBusy] = useState(false);
   const path = `${SUPPORT_API}/cases/${id}`;
   const { data: record, error } = useSupportData(path, revision);
   const refresh = () => setRevision((value) => value + 1);
   const contact = record && [record.customerEmail, record.customerPhone].filter(Boolean).join(' · ');
   const active = record?.retentionState === 'active';
+  const showEditor = editing && active;
 
   return (
-    <SupportDialog title={`Support case #${id}`} busy={busy} onClose={onClose}>
-      {error ? <SupportError>{error.message}</SupportError> : !record ? <CyanBarsLoader compact label="Loading case" /> : <>
-        {editing && active ? <CaseForm record={record} today={today} busy={busy} setBusy={setBusy}
-          onSaved={onSaved} onClose={() => setEditing(false)} /> : <div className="space-y-3 break-words">
+    <SupportDialog title={`${showEditor ? 'Edit support case' : 'Support case'} #${id}`} busy={busy} onClose={onClose}>
+      {error ? <SupportError>{error.message}</SupportError> : !record ? <CyanBarsLoader compact label="Loading case" /> : showEditor ? (
+        <CaseForm record={record} today={today} busy={busy} setBusy={setBusy} onSaved={onSaved}
+          onClose={startEditing ? onClose : () => setEditing(false)} />
+      ) : <>
+        <div className="space-y-3 break-words">
           <header className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0"><h3 className="text-lg font-bold">{record.title}</h3><p className={MUTED}>{KIND_LABELS[record.kind]}</p></div>
-            <Status value={record.status} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Status value={record.status} />
+              {active && <button type="button" className={BUTTON} disabled={busy} onClick={() => setEditing(true)}>Edit case</button>}
+            </div>
           </header>
           <p className={MUTED}>{record.assignees.length ? `Assigned agents · ${record.assignees.map(({ name }) => name).join(', ')}` : 'Unassigned'}</p>
           <div className="rounded-lg bg-slate-100 p-3 dark:bg-zinc-800">
@@ -279,11 +289,8 @@ function CaseDialog({ id, isAdmin, today, onClose, onSaved }) {
               <p className="whitespace-pre-wrap text-sm">{record.trashReason}</p>
             </>}
           </div>}
-          <div className="flex flex-wrap gap-2">
-            {active && <button type="button" className={BUTTON} disabled={busy} onClick={() => setEditing(true)}>Edit case</button>}
-            <SupportCaseRetention record={record} isAdmin={isAdmin} busy={busy} setBusy={setBusy} onSaved={onSaved} />
-          </div>
-        </div>}
+          <SupportCaseRetention record={record} isAdmin={isAdmin} busy={busy} setBusy={setBusy} onSaved={onSaved} />
+        </div>
         <CaseActivity record={record} path={path} refresh={refresh} busy={busy} setBusy={setBusy} />
       </>}
     </SupportDialog>
@@ -292,13 +299,16 @@ function CaseDialog({ id, isAdmin, today, onClose, onSaved }) {
 
 export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent, revision, onRefresh }) {
   const [query, setQuery] = useState({ ...emptyFilters, view: 'active', agent: initialAgent || '' });
+  const [pageSize, setPageSize] = useState(25);
   const [draftSearch, setDraftSearch] = useState('');
   const [dialog, setDialog] = useState(null);
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState('');
-  const params = new URLSearchParams(query);
-  const { data: loadedCases, pending, error } = useSupportData(`${SUPPORT_API}/cases?${params}`, revision);
-  const data = query.view === 'recycle_bin' && pending ? undefined : loadedCases;
+  const params = new URLSearchParams({ ...query, pageSize });
+  const { data, pending, error } = useSupportData(`${SUPPORT_API}/cases?${params}`, revision);
+  const active = query.view === 'active';
+  const columnCount = 4 + Number(isAdmin) + Number(active);
+  const setPage = (page) => setQuery((previous) => ({ ...previous, page }));
 
   function updateFilter(event) {
     const { name, value } = event.target;
@@ -321,9 +331,9 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
   }
 
   function saved(message) {
+    setPage(dialog === 'new' ? 1 : data?.page ?? query.page);
     setDialog(null);
     setNotice(message);
-    setQuery((previous) => ({ ...previous, page: 1 }));
     onRefresh();
   }
 
@@ -331,7 +341,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
     <section aria-labelledby="support-cases-heading" className={`${CARD} space-y-4`}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="support-cases-heading" className="font-bold">{isAdmin ? 'Support cases' : 'My support cases'}</h2>
-        {query.view === 'active' && <button type="button" className={PRIMARY} onClick={() => setDialog('new')}>
+        {active && <button type="button" aria-haspopup="dialog" className={PRIMARY} onClick={() => setDialog('new')}>
           <FilePlus aria-hidden="true" className="size-4" /> New case
         </button>}
       </header>
@@ -343,39 +353,73 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
         onSearch={search} onSearchInput={updateSearch} onChange={updateFilter}
         onReset={() => { setDraftSearch(''); setQuery((previous) => ({ ...emptyFilters, view: previous.view })); }} />
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
-      <SupportError>{error?.message}</SupportError>
-      {!data && pending && <CyanBarsLoader label="Loading cases" />}
-      {error && <button type="button" className={BUTTON} onClick={onRefresh}>Reload cases</button>}
-      {data && !data.items.length && <p className={MUTED}>No cases match these filters.</p>}
-      {data?.items.length > 0 && (
-        <ul className="divide-y divide-slate-200 dark:divide-zinc-800">
-          {data.items.map((item) => (
-            <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-              <div className="min-w-0 flex-1 break-words">
-                <button type="button" onClick={() => setDialog(item.id)} className="cursor-pointer text-left text-sm font-semibold text-cyan-800 hover:underline dark:text-cyan-300">
-                  #{item.id} {item.title}
-                </button>
-                <p className="text-xs text-slate-600 dark:text-zinc-400">{item.customerName} · {KIND_LABELS[item.kind]}{isAdmin && ` · ${item.agentName || 'Unassigned'}${Number(item.collaboratorCount) ? ` +${item.collaboratorCount}` : ''}`}</p>
-                {query.view === 'recycle_bin' && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{RETENTION_LABELS[item.retentionState]}</p>}
-                <RemovalRequest request={item.removalRequest} />
-              </div>
-              <Status value={item.status} />
-              <span className="text-xs text-slate-600 dark:text-zinc-400">{listDate(item, query.dateField)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(query.page > 1 || data?.hasMore) && <div className="flex flex-wrap items-center justify-end gap-2">
-        <button type="button" className={BUTTON} aria-label="Previous page" disabled={pending || query.page === 1}
-          onClick={() => setQuery({ ...query, page: query.page - 1 })}><ChevronLeft aria-hidden="true" className="size-4" /></button>
-        <span className={MUTED}>Page {query.page}</span>
-        <button type="button" className={BUTTON} aria-label="Next page" disabled={pending || !data?.hasMore}
-          onClick={() => setQuery({ ...query, page: query.page + 1 })}><ChevronRight aria-hidden="true" className="size-4" /></button>
-      </div>}
+      <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-zinc-800">
+        <TableViewport label={`${caseViewLabels[query.view]} table`} loading={pending}>
+          <table className="w-full table-fixed text-left text-sm" aria-labelledby="support-cases-heading" aria-busy={pending}>
+            <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
+              <tr>
+                <th scope="col" className={cellClass}>Case</th>
+                <th scope="col" className={`${cellClass} hidden w-28 @md:table-cell`}>Type</th>
+                {isAdmin && <th scope="col" className={`${cellClass} hidden w-[18%] @2xl:table-cell`}>Assigned to</th>}
+                <th scope="col" className={`${cellClass} w-23`}>Status</th>
+                <th scope="col" className={`${cellClass} hidden w-32 @xl:table-cell`}>Date</th>
+                {active && <th scope="col" className={`${cellClass} w-14 text-right @lg:w-23`}><span className="sr-only @lg:not-sr-only">Actions</span></th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+              {!pending && data?.items.map((item) => {
+                const assignedTo = `${item.agentName || 'Unassigned'}${Number(item.collaboratorCount) ? ` +${item.collaboratorCount}` : ''}`;
+                const date = listDate(item, query.dateField);
+                return (
+                  <tr key={item.id} className="hover:bg-slate-50 focus-within:bg-slate-50 dark:hover:bg-zinc-800/50 dark:focus-within:bg-zinc-800/50">
+                    <th scope="row" className={`${cellClass} font-normal [overflow-wrap:anywhere]`}>
+                      <button type="button" aria-haspopup="dialog" onClick={() => setDialog({ id: item.id, editing: false })}
+                        className="min-h-6 cursor-pointer rounded text-left font-semibold text-cyan-800 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-cyan-300">
+                        #{item.id} {item.title}
+                      </button>
+                      <p className={rowMetaClass}>{item.customerName}</p>
+                      <p className={`${rowMetaClass} @md:hidden`}>{KIND_LABELS[item.kind]}</p>
+                      {isAdmin && <p className={`${rowMetaClass} @2xl:hidden`}>{assignedTo}</p>}
+                      {date && <p className={`${rowMetaClass} @xl:hidden`}>{date}</p>}
+                      {!active && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{RETENTION_LABELS[item.retentionState]}</p>}
+                      <RemovalRequest request={item.removalRequest} />
+                    </th>
+                    <td className={`${cellClass} hidden @md:table-cell`}>{KIND_LABELS[item.kind]}</td>
+                    {isAdmin && <td className={`${cellClass} hidden [overflow-wrap:anywhere] @2xl:table-cell`}>{assignedTo}</td>}
+                    <td className={cellClass}><Status value={item.status} /></td>
+                    <td className={`${cellClass} ${rowMetaClass} hidden @xl:table-cell`}>{date || '—'}</td>
+                    {active && <td className={`${cellClass} text-right`}>
+                      <button type="button" aria-label={`Edit case #${item.id}`} aria-haspopup="dialog" title="Edit case"
+                        className={`${BUTTON} size-11 px-0 @lg:w-auto @lg:px-2`}
+                        onClick={() => setDialog({ id: item.id, editing: true })}>
+                        <Pencil aria-hidden="true" className="size-4" /><span className="hidden @lg:inline">Edit</span>
+                      </button>
+                    </td>}
+                  </tr>
+                );
+              })}
+              {(pending || error || !data?.items.length) && <tr>
+                <td colSpan={columnCount} className="px-3 py-10 text-center">
+                  {pending ? <CyanBarsLoader compact label="Loading cases" /> : error ? <div className="space-y-2">
+                    <SupportError>{error.message}</SupportError>
+                    <button type="button" className={BUTTON} onClick={onRefresh}>Reload cases</button>
+                  </div> : <p className={MUTED}>No cases match these filters.</p>}
+                </td>
+              </tr>}
+            </tbody>
+          </table>
+        </TableViewport>
+        <TablePagination label="Case pages" itemName="case" data={data} page={data?.page ?? query.page}
+          pageSize={pageSize} loading={pending} error={error} pageSizeOptions={pageSizes} onPageChange={setPage} onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }} />
+      </div>
       {dialog === 'new' && <SupportDialog title="New support case" busy={creating} onClose={() => setDialog(null)}>
         <CaseForm today={today} busy={creating} setBusy={setCreating} onSaved={saved} onClose={() => setDialog(null)} />
       </SupportDialog>}
-      {typeof dialog === 'number' && <CaseDialog key={dialog} id={dialog} isAdmin={isAdmin} today={today} onSaved={saved} onClose={() => setDialog(null)} />}
+      {dialog && dialog !== 'new' && <CaseDialog key={dialog.id} id={dialog.id} startEditing={dialog.editing}
+        isAdmin={isAdmin} today={today} onSaved={saved} onClose={() => setDialog(null)} />}
     </section>
   );
 }
