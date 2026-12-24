@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { Plus, Star, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { getFocusKeywords, MAX_FOCUS_KEYWORDS, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
 
 const chipColors = {
@@ -126,16 +126,13 @@ export default function FocusKeywordsField({ seo, onChange, readOnly, disabled }
       </p>}
       <div className="min-w-0 space-y-1.5 rounded-lg border border-slate-300 bg-white p-2 transition-colors focus-within:border-cyan-600 dark:border-zinc-700 dark:bg-zinc-950 dark:focus-within:border-cyan-400">
         {keywords.length > 0 ? (
-          <ol ref={listRef} aria-label="Focus keyword order" className="flex flex-wrap items-start gap-1.5 pt-2.5">
+          <ol ref={listRef} aria-label="Focus keyword order" className="flex flex-wrap items-start gap-1.5">
             {keywords.map((keyword, index) => (
               <li key={keyword} data-keyword-index={index} aria-label={index === 0 ? `Primary keyword: ${keyword}` : keyword}
                 tabIndex={canReorder ? 0 : undefined} aria-describedby={canReorder ? `${id}-help` : undefined}
                 aria-keyshortcuts={canReorder ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined}
                 onKeyDown={canReorder ? (event) => moveWithKeyboard(event, index) : undefined}
-                className={`relative flex min-w-0 max-w-full items-stretch rounded-md border ${index === 0 ? chipColors.primary : chipColors.secondary} ${dropIndex === index ? 'outline-2 outline-cyan-600 dark:outline-cyan-400' : ''}`}>
-                {index === 0 && <span aria-hidden="true" className="pointer-events-none absolute -top-2.5 left-1/2 grid size-5 -translate-x-1/2 place-items-center rounded-full bg-teal-900 text-amber-300 dark:bg-teal-950">
-                  <Star className="size-3 fill-current" />
-                </span>}
+                className={`flex min-w-0 max-w-full items-stretch rounded-md border ${index === 0 ? chipColors.primary : chipColors.secondary} ${dropIndex === index ? 'outline-2 outline-cyan-600 dark:outline-cyan-400' : ''}`}>
                 <span title={canReorder ? 'Drag to reorder' : undefined}
                   className={`flex min-h-10 min-w-0 items-center px-2 py-1.5 text-xs font-semibold [overflow-wrap:anywhere] ${canReorder ? 'touch-none cursor-grab select-none active:cursor-grabbing' : ''}`}
                   onPointerDown={canReorder ? (event) => startDrag(event, index) : undefined}
