@@ -10,15 +10,19 @@ export default function BrowserTabPreview({ title, address, description, iconSrc
 
   if (address) {
     return (
-      <section aria-label="Browser tab preview" className="mx-auto w-full max-w-sm rounded-xl border border-slate-200 bg-white p-3.5 text-start shadow-md dark:border-zinc-700 dark:bg-zinc-900">
-        <div className="flex items-start gap-2.5">
-          <span className="mt-0.5">{favicon}</span>
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            <p className="text-sm font-semibold leading-snug text-slate-900 dark:text-zinc-100">{title}</p>
-            <p title={address} className="mt-1 text-xs text-slate-600 dark:text-zinc-400">{new URL(address).host}</p>
+      <section aria-label="Browser tab preview" className="mx-auto w-full min-w-0 max-w-sm text-start">
+        <div aria-hidden="true" className="flex rounded-t-xl border border-slate-200 bg-slate-100 px-2 pt-2 dark:border-zinc-700 dark:bg-zinc-800">
+          <div className="flex h-8 w-64 min-w-0 items-center gap-2 rounded-t-lg bg-white px-2.5 text-xs text-slate-800 dark:bg-zinc-950 dark:text-zinc-100">
+            {favicon}
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <X className="size-3 shrink-0 text-slate-500 dark:text-zinc-400" />
           </div>
         </div>
-        {description && <p className="mt-2 text-xs leading-relaxed text-slate-700 [overflow-wrap:anywhere] dark:text-zinc-200">{description}</p>}
+        <div className="ml-2 mt-1 w-80 max-w-[calc(100%-1rem)] rounded-xl border border-slate-200 bg-white p-3.5 shadow-md [overflow-wrap:anywhere] dark:border-zinc-700 dark:bg-zinc-900">
+          <p className="text-sm font-semibold leading-snug text-slate-900 dark:text-zinc-100">{title}</p>
+          <p title={address} className="mt-1 text-xs text-slate-600 dark:text-zinc-400">{new URL(address).host}</p>
+          {description && <p className="mt-2 text-xs leading-relaxed text-slate-700 dark:text-zinc-200">{description}</p>}
+        </div>
       </section>
     );
   }
