@@ -202,7 +202,7 @@ export function SeoPreviewDialog({ mode, network, head, page, browserUrl, browse
 
   return (
     <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}
-      className={`seo-workspace ${CARD} m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-4xl overflow-hidden p-0 open:flex open:flex-col backdrop:bg-slate-950/65 [&_.seo-tab]:min-h-11`}>
+      className={`seo-workspace ${CARD} m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] ${mode === 'browser' ? 'max-w-md' : 'max-w-4xl'} overflow-hidden p-0 open:flex open:flex-col backdrop:bg-slate-950/65 [&_.seo-tab]:min-h-11`}>
       <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-2 sm:px-5">
         <h2 id={titleId} className="text-base font-bold">{title}</h2>
         <button type="button" aria-label="Close SEO preview" onClick={onClose} className="seo-button grid size-11 cursor-pointer place-items-center rounded-lg">

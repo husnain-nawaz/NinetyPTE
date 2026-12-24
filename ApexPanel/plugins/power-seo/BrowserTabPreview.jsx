@@ -1,36 +1,37 @@
-import { ArrowLeft, ArrowRight, Globe2, MoreVertical, Plus, RotateCw, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { DEFAULT_SITE_FAVICON_PATH, SITE_FAVICON_PATH } from '../../../backend/shared/siteFavicon.js';
 
 export default function BrowserTabPreview({ title, address, description, iconSrc = `${SITE_FAVICON_PATH}?preview=1` }) {
+  const favicon = (
+    <img src={iconSrc} alt="" className="size-4 shrink-0 object-contain" onError={({ currentTarget }) => {
+      if (currentTarget.getAttribute('src') !== DEFAULT_SITE_FAVICON_PATH) currentTarget.src = DEFAULT_SITE_FAVICON_PATH;
+    }} />
+  );
+
+  if (address) {
+    return (
+      <section aria-label="Browser tab preview" className="mx-auto w-full max-w-sm rounded-xl border border-slate-200 bg-white p-3.5 text-start shadow-md dark:border-zinc-700 dark:bg-zinc-900">
+        <div className="flex items-start gap-2.5">
+          <span className="mt-0.5">{favicon}</span>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <p className="text-sm font-semibold leading-snug text-slate-900 dark:text-zinc-100">{title}</p>
+            <p title={address} className="mt-1 text-xs text-slate-600 dark:text-zinc-400">{new URL(address).host}</p>
+          </div>
+        </div>
+        {description && <p className="mt-2 text-xs leading-relaxed text-slate-700 [overflow-wrap:anywhere] dark:text-zinc-200">{description}</p>}
+      </section>
+    );
+  }
+
   return (
-    <section aria-label="Browser tab preview" className={`mx-auto w-full min-w-0 overflow-hidden rounded-xl border border-slate-200 text-start dark:border-zinc-700 ${address ? 'max-w-3xl bg-white shadow-sm dark:bg-zinc-950' : 'max-w-md'}`}>
+    <section aria-label="Browser tab preview" className="mx-auto w-full min-w-0 max-w-md overflow-hidden rounded-xl border border-slate-200 text-start dark:border-zinc-700">
       <div className="flex items-end bg-slate-100 px-2 pt-2 dark:bg-zinc-800">
-        <div title={title} className={`flex h-9 max-w-full min-w-0 items-center gap-2 rounded-t-lg bg-white px-2.5 text-xs font-medium text-slate-800 dark:bg-zinc-950 dark:text-zinc-100 ${address ? 'w-full max-w-sm' : 'w-64'}`}>
-          <img src={iconSrc} alt="" className="size-4 shrink-0 object-contain" onError={({ currentTarget }) => {
-            if (currentTarget.getAttribute('src') !== DEFAULT_SITE_FAVICON_PATH) currentTarget.src = DEFAULT_SITE_FAVICON_PATH;
-          }} />
+        <div title={title} className="flex h-9 w-64 max-w-full min-w-0 items-center gap-2 rounded-t-lg bg-white px-2.5 text-xs font-medium text-slate-800 dark:bg-zinc-950 dark:text-zinc-100">
+          {favicon}
           <span className="min-w-0 flex-1 truncate">{title}</span>
           <X aria-hidden="true" className="size-3.5 shrink-0 text-slate-500 dark:text-zinc-400" />
         </div>
-        {address && <Plus aria-hidden="true" className="m-2.5 size-4 shrink-0 text-slate-500 dark:text-zinc-400" />}
       </div>
-      {address && <>
-        <div className="flex min-w-0 items-center gap-2 px-2.5 py-2.5 sm:gap-3 sm:px-3">
-          <div aria-hidden="true" className="flex shrink-0 items-center gap-1.5 text-slate-500 sm:gap-2.5 dark:text-zinc-400">
-            <ArrowLeft className="size-3.5" />
-            <ArrowRight className="size-3.5" />
-            <RotateCw className="size-3.5" />
-          </div>
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-slate-100 px-2.5 py-1.5 text-xs text-slate-800 dark:bg-zinc-800 dark:text-zinc-100">
-            <Globe2 aria-hidden="true" className="size-3.5 shrink-0 text-slate-500 dark:text-zinc-400" />
-            <p className="min-w-0 [overflow-wrap:anywhere]"><span className="sr-only">Page address </span>{address}</p>
-          </div>
-          <MoreVertical aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-zinc-400" />
-        </div>
-        {description && <p className="px-3 pb-2.5 text-xs leading-relaxed text-slate-700 [overflow-wrap:anywhere] dark:text-zinc-200">
-          {description}
-        </p>}
-      </>}
     </section>
   );
 }
