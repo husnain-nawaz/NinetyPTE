@@ -1,8 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { CalendarDays, X } from 'lucide-react';
 import { toDatetimeLocalValue } from '../../frontend/src/promotions/promoPresets';
 import AdminCalendar from './AdminCalendar';
 import { formatCalendarDate, formatCalendarRange, parseCalendarDay } from './adminCalendarDates';
+import useAnchoredDialog from './useAnchoredDialog';
 
 export default function AdminDateRangePicker({
   triggerRef, title, dateFrom, dateThrough, onRangeChange, onDismiss,
@@ -22,35 +23,7 @@ export default function AdminDateRangePicker({
   const changed = selection !== null && (from !== dateFrom || through !== dateThrough || (allowReapply && Boolean(from)));
   const rangeLabel = formatCalendarRange(from, through);
 
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    const trigger = triggerRef.current;
-    function position() {
-      const anchor = trigger.getBoundingClientRect();
-      const margin = 12;
-      const gap = 8;
-      const anchorLeft = alignStart ? anchor.left : anchor.right - dialog.offsetWidth;
-      const left = Math.min(anchorLeft, window.innerWidth - dialog.offsetWidth - margin);
-      const below = anchor.bottom + gap;
-      const above = anchor.top - gap - dialog.offsetHeight;
-      const bottomLimit = window.innerHeight - dialog.offsetHeight - margin;
-      dialog.style.left = `${Math.max(margin, left)}px`;
-      dialog.style.top = `${Math.max(margin, Math.min(bottomLimit, below <= bottomLimit ? below : above))}px`;
-    }
-
-    dialog.showModal();
-    position();
-    dialog.querySelector('[data-calendar-day][tabindex="0"]')?.focus({ preventScroll: true });
-    window.addEventListener('resize', position);
-    const observer = new ResizeObserver(position);
-    observer.observe(dialog);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', position);
-      dialog.close();
-      trigger.focus({ preventScroll: true });
-    };
-  }, [alignStart, triggerRef]);
+  useAnchoredDialog(dialogRef, triggerRef, { alignStart, focusSelector: '[data-calendar-day][tabindex="0"]' });
 
   function dismiss() {
     if (!dialogRef.current?.open) return;

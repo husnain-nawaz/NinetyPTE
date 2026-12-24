@@ -2,10 +2,11 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown } from 'lucide-react';
 import { toDatetimeLocalValue } from '../../frontend/src/promotions/promoPresets';
 import AdminCalendar from './AdminCalendar';
+import AdminTimeField from './AdminTimeField';
 import { parseCalendarDay } from './adminCalendarDates';
 
 const VALUE_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const INPUT_CLASS = 'mt-1 block min-w-0 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-medium text-slate-900 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:scheme-dark';
+const INPUT_CLASS = 'mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-[var(--admin-picker-border)] bg-[var(--admin-picker-surface)] px-2.5 py-2 text-sm font-medium text-[var(--admin-picker-text)] focus-visible:outline-2 focus-visible:outline-[var(--admin-picker-ring)]';
 const SECONDARY_BUTTON = 'cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-300 dark:hover:bg-zinc-800';
 
 function CalendarDialog({ label, value, required, onCancel, onApply }) {
@@ -68,7 +69,7 @@ function CalendarDialog({ label, value, required, onCancel, onApply }) {
       <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2 dark:border-zinc-800 dark:bg-zinc-950/40">
         <AdminCalendar focusedDay={focusedDay} onFocusDay={setFocusedDay} startDate={date} onSelectDay={setDate} />
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid grid-cols-2 items-start gap-2">
         <label className="min-w-0 text-xs font-semibold">
           Date
           <input
@@ -87,17 +88,7 @@ function CalendarDialog({ label, value, required, onCancel, onApply }) {
             }}
           />
         </label>
-        <label className="min-w-0 text-xs font-semibold">
-          Time
-          <input
-            type="time"
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-            aria-invalid={invalidTime || undefined}
-            aria-describedby={invalidTime ? errorId : undefined}
-            className={INPUT_CLASS}
-          />
-        </label>
+        <AdminTimeField label="Time" value={time} onChange={setTime} invalid={invalidTime} describedBy={invalidTime ? errorId : undefined} />
       </div>
       {(invalidDate || invalidTime) && (
         <p id={errorId} className="mt-2 text-xs text-rose-700 dark:text-rose-300">

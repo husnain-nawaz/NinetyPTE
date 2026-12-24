@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
 import { countryNames, countryOptions } from '../../../frontend/src/utils/countryRegions';
 import AdminDateRangeField from '../AdminDateRangeField';
+import AdminTimeField from '../AdminTimeField';
 
 const timeFields = [{ key: 'startTime', label: 'Start time' }, { key: 'endTime', label: 'End time' }];
 const fieldClass = 'mt-1 block min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-theme-primary dark:scheme-dark dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
@@ -129,16 +130,7 @@ export default function ThemeScheduleEditor({ schedule, preset, themes, onSubmit
             />
             <div className="grid grid-cols-2 gap-3">
               {timeFields.map(({ key, label }) => (
-                <label key={key} className="block min-w-0 text-xs font-semibold">
-                  {label}
-                  <input
-                    type="time"
-                    className={fieldClass}
-                    value={draft[key]}
-                    onChange={(event) => update({ [key]: event.target.value })}
-                    required
-                  />
-                </label>
+                <AdminTimeField key={key} label={label} value={draft[key]} onChange={(value) => update({ [key]: value })} />
               ))}
             </div>
           </fieldset>

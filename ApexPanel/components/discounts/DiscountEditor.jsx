@@ -2,6 +2,7 @@ import { MAX_COMMERCE_INTEGER, readCommerceRecordId } from '../../../backend/sha
 import { DEFAULT_NEW_USER_DAYS, DISCOUNT_AUDIENCES, MAX_NEW_USER_DAYS, MAX_SELECTED_DISCOUNT_USERS } from '../../../backend/shared/discountAudience';
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
 import AdminDateRangeField from '../AdminDateRangeField';
+import AdminTimeField from '../AdminTimeField';
 import CommerceRecordEditor from '../commerce/CommerceRecordEditor';
 import { fieldClass, labelClass } from '../commerce/recordDisplay';
 
@@ -70,12 +71,8 @@ function DiscountFields({ draft, update, record }) {
           <fieldset>
             <legend className="text-xs text-slate-600 dark:text-zinc-400">Times use {Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}</legend>
             <div className="mt-1 grid grid-cols-2 gap-3">
-              {draft.startDate && <label className={labelClass}>Start time
-                <input type="time" required className={`${fieldClass} dark:scheme-dark`} value={draft.startTime} onChange={(event) => update('startTime', event.target.value)} />
-              </label>}
-              {draft.expiryDate && <label className={labelClass}>Expiry time
-                <input type="time" required className={`${fieldClass} dark:scheme-dark`} value={draft.expiryTime} onChange={(event) => update('expiryTime', event.target.value)} />
-              </label>}
+              {draft.startDate && <AdminTimeField label="Start time" value={draft.startTime} onChange={(value) => update('startTime', value)} />}
+              {draft.expiryDate && <AdminTimeField label="Expiry time" value={draft.expiryTime} onChange={(value) => update('expiryTime', value)} />}
             </div>
           </fieldset>
         )}
@@ -109,6 +106,9 @@ function prepareSave(draft, record) {
   const eligibleUserIds = selectedUsers ? draft.eligibleUserIds.trim().split(/[\s,]+/).map(readCommerceRecordId) : null;
   if (selectedUsers && (eligibleUserIds.includes(null) || eligibleUserIds.length > MAX_SELECTED_DISCOUNT_USERS)) {
     return { error: `Enter up to ${MAX_SELECTED_DISCOUNT_USERS} valid account IDs.` };
+  }
+  if ((draft.startDate && !draft.startTime) || (draft.expiryDate && !draft.expiryTime)) {
+    return { error: 'Choose a time for each selected date.' };
   }
   const startsAt = draft.startDate ? `${draft.startDate}T${draft.startTime}` : '';
   const expiresAt = draft.expiryDate ? `${draft.expiryDate}T${draft.expiryTime}` : '';
