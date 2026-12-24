@@ -1,21 +1,8 @@
 import { useEffect } from 'react';
 import { getTawkChatUrl, SITE_SUPPORT_ENDPOINT } from '../../../../backend/shared/siteSupport.js';
 import { fetchWithServiceRetry } from '../../utils/fetchWithServiceRetry';
-import './publicSupportChat.css';
 
 let widgetLoad;
-const ATTENTION_GRABBER_STYLESHEET = 'link[rel="stylesheet"][href^="https://embed.tawk.to/"][href$="/bubble-widget.css"]';
-
-function hideAttentionGrabber(event) {
-  const frame = event.target;
-  if (!(frame instanceof HTMLIFrameElement) || frame.getAttribute('src') !== 'about:blank') return;
-  // Tawk gives its launcher and Attention Grabber the same title. Each has its own stylesheet.
-  setTimeout(() => {
-    if (!frame.contentDocument?.querySelector(ATTENTION_GRABBER_STYLESHEET)) return;
-    frame.setAttribute('data-ninetypte-tawk-attention-grabber', '');
-    frame.inert = true;
-  }, 0);
-}
 
 function loadTawkWidget(chatUrl) {
   const src = chatUrl.replace('https://tawk.to/chat/', 'https://embed.tawk.to/');
@@ -50,7 +37,6 @@ export default function PublicSupportChat() {
   useEffect(() => {
     const controller = new AbortController();
     let pending;
-    document.addEventListener('load', hideAttentionGrabber, true);
 
     async function load() {
       const response = await fetchWithServiceRetry(SITE_SUPPORT_ENDPOINT, { cache: 'no-store', signal: controller.signal }, { timeoutMs: 10000 });
@@ -74,7 +60,6 @@ export default function PublicSupportChat() {
     load().catch(() => {});
     return () => {
       controller.abort();
-      document.removeEventListener('load', hideAttentionGrabber, true);
       pending?.ready.then((widget) => {
         pending.resumeVisible = widget.isChatHidden?.() !== true;
         widget.hideWidget?.();
