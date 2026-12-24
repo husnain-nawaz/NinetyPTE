@@ -218,7 +218,7 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
       {report ? (
         <SeoChecks report={report} contentState={!baseContent ? 'loading' : baseContent.failed ? 'failed' : 'ready'} />
       ) : <p role="alert" className="text-xs text-rose-700">The draft could not be analyzed.</p>}
-      {previewRequest && <SeoPreviewDialog {...previewRequest} head={head}
+      {previewRequest && <SeoPreviewDialog {...previewRequest} head={head} browserUrl={new URL(previewPath, origin).href}
         page={{ path, status: published ? 'published' : 'draft', canEditContent: true }} onClose={() => setPreviewRequest(null)} />}
       {imageField && <Suspense fallback={<CyanBarsLoader label="Loading File Manager" />}>
         <SeoImagePicker darkMode={portalDarkMode} onClose={() => setImageField('')} onSelect={(fileUrl) => {

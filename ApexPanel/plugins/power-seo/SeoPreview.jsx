@@ -132,7 +132,7 @@ function SocialPreview({ head, device, imageOnly, initialNetwork = 'social' }) {
   );
 }
 
-function PreviewCanvas({ mode, head, page, revision, initialNetwork }) {
+function PreviewCanvas({ mode, head, page, revision, initialNetwork, browserUrl }) {
   const [size, setSize] = useState('desktop');
   const device = DEVICES[size];
   const draft = page.status !== 'published';
@@ -146,7 +146,7 @@ function PreviewCanvas({ mode, head, page, revision, initialNetwork }) {
         ))}
       </div>}
       {mode === 'search' && <SearchPreview head={head} device={device} />}
-      {mode === 'browser' && <BrowserTabPreview title={head.title} />}
+      {mode === 'browser' && <BrowserTabPreview title={head.title} address={browserUrl} />}
       {(mode === 'social' || mode === 'image') && <SocialPreview head={head} device={device} imageOnly={mode === 'image'} initialNetwork={initialNetwork} />}
       {mode === 'page' && (draft && !page.canEditContent ? <p className={MUTED}>Draft content requires access to the page editor.</p>
         : <DeviceFrame key={revision} path={page.path} device={device} draft={draft} />)}
@@ -174,7 +174,7 @@ export default function SeoPreview({ mode, onMode, head, page, revision }) {
   );
 }
 
-export function SeoPreviewDialog({ mode, network, head, page, onClose }) {
+export function SeoPreviewDialog({ mode, network, head, page, browserUrl, onClose }) {
   const dialogRef = useRef(null);
   const titleId = useId();
   const title = mode === 'image' ? 'Sharing image preview' : mode === 'page' && page.status !== 'published'
@@ -196,7 +196,7 @@ export function SeoPreviewDialog({ mode, network, head, page, onClose }) {
         </button>
       </header>
       <div className="min-h-0 overflow-y-auto overscroll-contain">
-        <PreviewCanvas mode={mode} initialNetwork={network} head={head} page={page} />
+        <PreviewCanvas mode={mode} initialNetwork={network} head={head} page={page} browserUrl={browserUrl} />
       </div>
     </dialog>
   );
