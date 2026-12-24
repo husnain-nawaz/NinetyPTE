@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { ExternalLink, LockKeyhole } from 'lucide-react';
 import { getTawkChatUrl, SITE_SUPPORT_ENDPOINT, TAWK_INBOX_URL } from '../../../backend/shared/siteSupport.js';
 import { apiRequest } from '../../services/adminApiRequest';
@@ -73,7 +74,7 @@ function ConnectionSettings({ record, onSaved, setBusy }) {
 function AdminConnectionSettings(props) {
   const [attempt, setAttempt] = useState(0);
   const { data, error, pending } = useSupportData(`${SUPPORT_API}/connection`, attempt);
-  if (pending) return <p role="status" className={MUTED}>Loading chat settings…</p>;
+  if (pending) return <CyanBarsLoader compact label="Loading chat settings" />;
   if (error) return <div className="space-y-2"><SupportError>{error.message}</SupportError>
     <button type="button" className={BUTTON} onClick={() => setAttempt(attempt + 1)}>Retry</button></div>;
   return data && <ConnectionSettings record={data} {...props} />;

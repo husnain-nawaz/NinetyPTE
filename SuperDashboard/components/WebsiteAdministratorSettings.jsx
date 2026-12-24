@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { apiRequest } from '../services/adminApiRequest';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
 
@@ -95,7 +96,7 @@ export default function WebsiteAdministratorSettings() {
           ))}
         </ul>
       )}
-      {!accounts && !loadError && <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">Loading administrators…</p>}
+      {!accounts && !loadError && <CyanBarsLoader compact label="Loading administrators" />}
       {loadError && <div className="flex flex-wrap items-center gap-2">
         <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{loadError}</p>
         <button type="button" onClick={() => { setLoadError(''); setRevision((value) => value + 1); }} className={secondaryButton}>Reload administrators</button>

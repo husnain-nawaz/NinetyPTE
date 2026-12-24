@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { Inbox } from 'lucide-react';
 import SupportInboxDialog from './support/SupportInboxDialog';
@@ -40,7 +41,7 @@ export default function SupportPanel({ isAdmin }) {
         </button>}
       </header>
       {error && <div className="space-y-2"><SupportError>{error.message}</SupportError><button type="button" className={BUTTON} onClick={refresh}>Retry</button></div>}
-      {!data && !error && <p role="status" className={MUTED}>Loading support workspace…</p>}
+      {!data && !error && <CyanBarsLoader label="Loading support workspace" />}
       {data && <>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Support workspace views">
           <button type="button" className={performance ? BUTTON : PRIMARY} aria-pressed={!performance} onClick={() => selectTab('cases')}>Cases</button>

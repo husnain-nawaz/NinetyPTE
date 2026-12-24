@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Camera, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { fetchSuperAdminProfile, saveSuperAdminProfile, updateSuperAdminPassword } from '../../frontend/src/utils/auth';
 import { DashboardAvatar } from './DashboardProfileCard';
@@ -309,7 +310,7 @@ export default function SuperAdminProfilePanel() {
                 setAttempt((previous) => previous + 1);
               }}>Try again</button>
             </>
-          ) : <p role="status" className={`text-sm ${mutedClass}`}>Loading your profile…</p>}
+          ) : <CyanBarsLoader label="Loading your profile" />}
         </div>
       )}
     </div>

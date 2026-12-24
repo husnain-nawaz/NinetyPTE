@@ -345,6 +345,12 @@ html.dark .cyan-scrollbar::-webkit-scrollbar-track {
   animation-delay: 0.3s;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .ninetypte-cyan-bars span {
+    animation: none;
+  }
+}
+
 @keyframes ninetypte-toast-shrink {
   from {
     transform: scaleX(1);

@@ -1,4 +1,5 @@
 import { discountStatus } from '../../../backend/modules/discounts/discountStatus';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { promotionInput, promotionSecondary } from './PromotionEditorLayout';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -27,7 +28,7 @@ export default function PromotionDiscountField({ discountId, options, startsAt, 
         </select>
       </label>
       {loading ? (
-        <p role="status" className="text-xs text-slate-600 dark:text-zinc-400">Loading discounts…</p>
+        <CyanBarsLoader compact label="Loading discounts" />
       ) : error ? (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{error}</p>

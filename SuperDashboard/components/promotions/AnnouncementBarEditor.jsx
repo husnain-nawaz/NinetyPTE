@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { CalendarDays, FileText, Globe, Monitor, Palette, Smartphone } from 'lucide-react';
 import {
   ANNOUNCEMENT_BAR_STYLES,
@@ -163,7 +164,7 @@ export default function AnnouncementBarEditor({ initialPromo, discountOptions, d
           )}
           <div className="space-y-1.5">
             <p id="announcement-message-label" className="text-sm font-medium">Announcement text</p>
-            <Suspense fallback={<div role="status" className="text-sm text-slate-600 dark:text-zinc-400">Loading message editor…</div>}>
+            <Suspense fallback={<CyanBarsLoader compact label="Loading message editor" />}>
               <QuestionPassageEditor
                 key={editorRevision}
                 id="announcement-message"

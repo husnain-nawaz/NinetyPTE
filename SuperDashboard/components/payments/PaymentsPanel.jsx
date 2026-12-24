@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { CalendarDays, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
 import AdminDateRangePicker from '../AdminDateRangePicker';
 import { formatCalendarRange } from '../adminCalendarDates';
@@ -229,7 +230,7 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
               {!report?.items.length && (
                 <tr>
                   <td colSpan={columns.length + Number(canRecycle)} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
-                    {loading ? <span role="status">Loading payments…</span>
+                    {loading ? <CyanBarsLoader compact label="Loading payments" />
                       : error ? 'Payment records unavailable.' : emptyMessage}
                   </td>
                 </tr>

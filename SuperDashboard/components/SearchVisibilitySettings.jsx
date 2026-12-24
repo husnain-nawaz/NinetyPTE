@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Search, SearchX } from 'lucide-react';
 import { SITE_SEARCH_VISIBILITY_ENDPOINT } from '../../backend/shared/siteSearchVisibility.js';
 import { apiRequest } from '../services/adminApiRequest';
@@ -50,7 +51,7 @@ export default function SearchVisibilitySettings() {
         setRetry((attempt) => attempt + 1);
       }}>Retry</button>
     </div>
-  ) : <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">Loading search visibility…</p>;
+  ) : <CyanBarsLoader compact label="Loading search visibility" />;
 
   const action = blocked ? 'Allow search indexing' : 'Prevent search indexing';
   const Icon = blocked ? Search : SearchX;

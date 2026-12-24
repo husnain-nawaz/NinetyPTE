@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { PUCK_BASE_PREVIEW_PARAM } from './puckEditorRoute';
 import usePuckPreviewTheme from './usePuckPreviewTheme';
 
 export default function BuiltInPagePreview({ path }) {
   const resizeObserver = useRef(null);
-  const [previewDocument, setPreviewDocument] = useState(null);
+  const [previewDocument, setPreviewDocument] = useState();
   usePuckPreviewTheme(previewDocument);
 
   useEffect(() => () => resizeObserver.current?.disconnect(), []);
@@ -29,6 +30,7 @@ export default function BuiltInPagePreview({ path }) {
       <summary className="cursor-pointer bg-[var(--puck-color-surface-subtle)] px-5 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--puck-color-focus-ring)]">
         Existing page <span className="ml-2 text-xs font-normal text-[color:var(--puck-color-text-muted)]">View only</span>
       </summary>
+      {previewDocument === undefined && <CyanBarsLoader compact label="Loading existing public page content" />}
       <iframe
         src={`${path}?${PUCK_BASE_PREVIEW_PARAM}=1`}
         title="Existing public page content"

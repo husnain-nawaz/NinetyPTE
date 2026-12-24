@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { ArrowUpRight, ChartNoAxesCombined, Check, FileText, Monitor, ScanSearch, Save, SearchCheck, Settings2, SquarePen } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getBlogPagePath, getLandingPagePath, getManagedPermalink, getManagedPuckPagePath, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
@@ -19,7 +21,7 @@ import { buildSiteReport, inspectPage } from './seoInspection';
 import SeoPreview from './SeoPreview';
 import SeoSiteAudit, { SeoAuditFrames } from './SeoSiteAudit';
 import SeoSiteTools from './SeoSiteTools';
-import { BUTTON, CARD, MUTED, PRIMARY, TAB } from './seoStyles';
+import { BUTTON, CARD, PRIMARY, TAB } from './seoStyles';
 import './powerSeo.css';
 
 const PUBLIC_GROUPS = PUBLIC_PAGE_GROUPS.map(({ label, pages }) => ({
@@ -240,7 +242,7 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
         {pageToolbar}
         <div className={`${CARD} p-5`}>
           {page?.error ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-rose-700 dark:text-rose-300">{page.error}<button type="button" className={BUTTON} onClick={reloadSettings}>Retry</button></div>
-            : <div role="status" className="flex items-center gap-3"><span aria-hidden="true" className="seo-section-icon loading-shimmer" /><p className={MUTED}>Loading SEO settings for {title}…</p></div>}
+            : <div role="status" aria-label={`Loading SEO settings for ${title}`} className="flex items-center gap-3"><span aria-hidden="true" className="seo-section-icon loading-shimmer" /><Shimmer className="h-4 w-40" /></div>}
         </div>
       </div>
     );
@@ -277,10 +279,10 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
       )}
       <SeoAudit audit={audit} report={report} canRun={canRunAudit} canEdit={page.canEdit} keyphrase={draft.focusKeyphrase || ''}
         onKeyphrase={(value) => update('focusKeyphrase', value)} state={auditState} headingRef={auditHeading} onRun={runAudit} saving={saving} />
-      <Suspense fallback={null}><SeoAssistant head={head} html={snapshot?.html} keyphrase={keyphrase} report={report} canEdit={page.canEdit && !saving}
+      <Suspense fallback={<CyanBarsLoader compact label="Loading SEO assistant" />}><SeoAssistant head={head} html={snapshot?.html} keyphrase={keyphrase} report={report} canEdit={page.canEdit && !saving}
         onApply={(field, value) => { update(field, value); setSection('search'); setMode('search'); setPane('editor'); }} /></Suspense>
       {imageField && (
-        <Suspense fallback={<p role="status" className={MUTED}>Loading File Manager…</p>}>
+        <Suspense fallback={<CyanBarsLoader label="Loading File Manager" />}>
           <SeoImagePicker darkMode={darkMode} onSelect={selectImage} onClose={() => setImageField('')} />
         </Suspense>
       )}
@@ -389,9 +391,9 @@ export default function PowerSeoPanel({ darkMode, canUseMedia }) {
         <PageWorkspace key={path} selected={selected} groups={groups} pickerTrigger={pagePickerTrigger} onSelectPage={(url) => navigate('pages', url)} onPageSaved={handlePageSaved}
           onDirty={onDirty} darkMode={darkMode} canUseMedia={canUseMedia} previouslyUsedKeyphrases={previouslyUsedKeyphrases}
           inboundInternalLinkCount={siteReport?.graph.nodes.get(new URL(path, window.location.origin).href)?.inboundCount}
-          pageListFeedback={!pending && error && <p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">Managed pages could not be listed. <button type="button" className="cursor-pointer font-semibold underline" onClick={refresh}>Retry</button></p>} />
+          pageListFeedback={pending ? <CyanBarsLoader compact label="Loading managed pages" /> : error && <p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">Managed pages could not be listed. <button type="button" className="cursor-pointer font-semibold underline" onClick={refresh}>Retry</button></p>} />
       ) : view === 'audit' ? <SeoSiteAudit pages={published} groups={groups} crawl={crawl} onStart={startCrawl} onCancel={() => setCrawl((current) => ({ ...current, queue: [], cancelled: true }))} report={siteReport} onOpenPage={(url) => navigate('pages', url)} />
-        : view === 'performance' ? <Suspense fallback={<p role="status" className={MUTED}>Loading performance report…</p>}><SeoSearchPerformance auditResults={siteReport?.audit.pageResults} imports={searchImports} setImports={setSearchImports} /></Suspense>
+        : view === 'performance' ? <Suspense fallback={<CyanBarsLoader label="Loading performance report" />}><SeoSearchPerformance auditResults={siteReport?.audit.pageResults} imports={searchImports} setImports={setSearchImports} /></Suspense>
           : <SeoSiteTools groups={groups} onDirty={onDirty} />}
     </section>
   );

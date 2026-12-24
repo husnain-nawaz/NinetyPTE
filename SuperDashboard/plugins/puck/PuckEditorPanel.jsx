@@ -1,4 +1,5 @@
 import { cloneElement, isValidElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { Puck, usePuck } from '@puckeditor/core';
 import { ArrowUpRight, Eye, History, Layers, Menu, Moon, Pencil, SearchCheck, Settings2, Sun, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -128,7 +129,7 @@ function PageEditor({
     label: 'Page & SEO',
     icon: <SearchCheck className="size-4" />,
     render: () => (
-      <Suspense fallback={null}>
+      <Suspense fallback={<CyanBarsLoader compact label="Loading Page and SEO settings" />}>
         <PuckSeoPanel path={path} standalone={managed} canEditPermalink={canEditPermalink} published={published} />
       </Suspense>
     ),
@@ -274,7 +275,7 @@ function PageEditor({
       return (
         <>
           <ScrollRestoration targetDocument={previewDocument ?? null} scope="puck-canvas" />
-          {builtInPath && <BuiltInPagePreview path={builtInPath} />}
+          {builtInPath && <BuiltInPagePreview key={builtInPath} path={builtInPath} />}
           {children}
         </>
       );
@@ -454,7 +455,7 @@ function PageEditor({
         </div>
       )}
       {!page.error && !page.data && (
-        <div aria-busy="true" className="min-h-0 flex-1 bg-[var(--puck-color-surface-muted)]" />
+        <CyanBarsLoader label="Loading page editor" className="min-h-0 flex-1 bg-[var(--puck-color-surface-muted)]" />
       )}
       {page.data && (
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--puck-color-surface)] text-[color:var(--puck-color-text)]">

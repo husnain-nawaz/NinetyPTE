@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { CalendarDays, Pencil, Plus, Search, UserRound, UserRoundCheck, UserRoundX } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SUPPORT_LIMITS, supportDay } from '../../../backend/shared/supportWorkspace.js';
@@ -216,7 +217,7 @@ export default function SupportRoleAssignments({ roleId }) {
   const [revision, setRevision] = useState(0);
   const { data, error } = useSupportData(`${SUPPORT_API}/workspace?day=${day}`, revision);
   const refresh = () => setRevision((value) => value + 1);
-  if (!data && !error) return <p role="status" className={MUTED}>Loading support agents…</p>;
+  if (!data && !error) return <CyanBarsLoader label="Loading support agents" />;
   return <>
     {error && <div className="space-y-2"><SupportError>{error.message}</SupportError><button type="button" className={BUTTON} onClick={refresh}>Retry</button></div>}
     {data && <SupportTeamPanel roleId={roleId} agents={data.agents} day={data.day} today={data.today} onDayChange={setDay} onRefresh={refresh} />}

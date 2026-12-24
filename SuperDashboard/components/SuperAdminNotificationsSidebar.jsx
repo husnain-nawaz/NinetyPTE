@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import {
   Bell,
   CheckCheck,
@@ -51,6 +52,7 @@ export default function SuperAdminNotificationsSidebar({
   isOpen,
   darkMode,
   notifications = [],
+  loading,
   lastReadAt = 0,
   onClose,
   onMarkAllRead,
@@ -156,7 +158,7 @@ export default function SuperAdminNotificationsSidebar({
 
         {/* Notification List (Max 10 per page) */}
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3">
-          {visibleItems.length === 0 ? (
+          {loading && visibleItems.length === 0 ? <CyanBarsLoader label="Loading notifications" /> : visibleItems.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-4 py-12 space-y-2">
               <div className="w-10 h-10 rounded-2xl bg-cyan-500/10 text-cyan-500 flex items-center justify-center">
                 <Bell className="w-5 h-5" />

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Ellipsis, Eye, Megaphone, PanelTop, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { PROMO_COUNTRIES, usePromotions } from '../../../frontend/src/promotions';
@@ -413,16 +414,16 @@ export default function PromotionsManagerPanel({ darkMode, canSeeDiscounts }) {
           </ul>
         )}
 
-        {!visiblePromotions.length && (
+        {listLoading && !visiblePromotions.length && <CyanBarsLoader label="Loading promotions" />}
+        {!listLoading && !visiblePromotions.length && (
           <div className="grid justify-items-center gap-3 px-4 py-12 text-center">
             <span className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-300">
               {isAnnouncements ? <PanelTop aria-hidden="true" className="size-5" /> : <Megaphone aria-hidden="true" className="size-5" />}
             </span>
-            <h2 className="text-sm font-semibold text-slate-950 dark:text-white" role={listLoading ? 'status' : listError ? 'alert' : undefined}>
-              {listLoading ? 'Loading promotions…'
-                : listError ? 'Promotions could not be loaded.'
-                  : groupPromotions.length ? 'No results match your filters'
-                    : isAnnouncements ? 'No announcement bars yet' : 'No campaigns yet'}
+            <h2 className="text-sm font-semibold text-slate-950 dark:text-white" role={listError ? 'alert' : undefined}>
+              {listError ? 'Promotions could not be loaded.'
+                : groupPromotions.length ? 'No results match your filters'
+                  : isAnnouncements ? 'No announcement bars yet' : 'No campaigns yet'}
             </h2>
             {showDeleted && listError && <button type="button" onClick={bin.reload} className={promotionSecondary}>Retry</button>}
             {groupPromotions.length > 0 && <button type="button" onClick={resetFilters} className={promotionSecondary}>Clear filters</button>}

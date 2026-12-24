@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Eye, Upload } from 'lucide-react';
 import {
   DEFAULT_SITE_FAVICON_PATH,
@@ -114,7 +115,7 @@ export default function FaviconSettings() {
         setRetry((attempt) => attempt + 1);
       }}>Retry</button>
     </div>
-  ) : <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">Loading favicon…</p>;
+  ) : <CyanBarsLoader compact label="Loading favicon" />;
 
   const iconSrc = draftImage || DEFAULT_SITE_FAVICON_PATH;
   return (

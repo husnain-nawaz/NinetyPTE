@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { Archive, RotateCcw, Trash2, Unlink2 } from 'lucide-react';
 import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
@@ -140,7 +141,7 @@ export default function QuestionRecycleBin({ track, skill, taskSlug, darkMode, c
             )) : (
               <tr>
                 <td colSpan={canDelete ? 4 : 3} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-300">
-                  {loading ? 'Loading questions…' : loaded?.error
+                  {loading ? <CyanBarsLoader compact label="Loading questions" /> : loaded?.error
                     ? <span role="alert">{loaded.error} <button type="button" className="underline" onClick={() => setRevision((current) => current + 1)}>Retry</button></span>
                     : `No ${kind} questions in this module.`}
                 </td>

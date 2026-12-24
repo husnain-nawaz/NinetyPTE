@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Flag, ShieldAlert, Trash2 } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
@@ -147,7 +148,7 @@ export default function UserModerationPanel({ account, onUpdated }) {
   return (
     <section aria-label="Account moderation" className="space-y-4 border-t border-slate-200 px-4 py-4 sm:px-6 dark:border-zinc-800">
       <h3 className="flex items-center gap-2 text-sm font-bold"><ShieldAlert aria-hidden="true" className="size-4" /> Account moderation</h3>
-      {!record && !error && <p role="status" className="text-sm text-slate-500 dark:text-zinc-400">Loading moderation details…</p>}
+      {!record && !error && <CyanBarsLoader compact label="Loading moderation details" />}
       {error && <div className="space-y-1 text-sm text-rose-700 dark:text-rose-300"><p role="alert">{error.message}</p>{error.reload && <button type="button" onClick={reload} className="cursor-pointer font-semibold underline">Reload moderation details</button>}</div>}
       {notice && <p role="status" className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-300">{notice}</p>}
       {record && (
@@ -219,7 +220,8 @@ export default function UserModerationPanel({ account, onUpdated }) {
                 ))}
               </ul>
             )}
-            {record.beforeId && <button type="button" aria-busy={loadingHistory} disabled={loadingHistory || busy || error?.reload} onClick={loadOlder} className={buttonClass}>Older activity</button>}
+            {loadingHistory ? <CyanBarsLoader compact label="Loading older moderation activity" />
+              : record.beforeId && <button type="button" disabled={busy || error?.reload} onClick={loadOlder} className={buttonClass}>Older activity</button>}
           </div>
         </>
       )}

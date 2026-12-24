@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { ArrowUpRight, FileCode2, GitBranch, ListTree, Plus, Save, Trash2 } from 'lucide-react';
 import { validateSitemapUrl } from '@power-seo/sitemap';
 import { SEO_REDIRECT_CODES, SEO_REDIRECT_LIMIT, normalizeSeoRedirects } from '../../../backend/shared/seoRedirects.js';
@@ -124,7 +125,7 @@ export default function SeoSiteTools({ groups, onDirty }) {
               setFeedback(null);
             }}><Plus aria-hidden="true" className="size-4" /> Add redirect</button>}
         </div>
-        {!result && <p role="status" className={MUTED}>Loading redirects…</p>}
+        {!result && <CyanBarsLoader compact label="Loading redirects" />}
         {result?.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{result.error} <button type="button" className="cursor-pointer font-semibold underline" onClick={reload}>Retry</button></p>}
         {result?.rules && rules.length === 0 && <p className="seo-subtle seo-divider seo-muted rounded-xl border border-dashed p-4 text-center text-sm">No redirects configured.</p>}
         {rules.length > 0 && (

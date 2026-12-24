@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { CheckCircle2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
@@ -122,7 +123,7 @@ export default function CommerceRecordsPanel({ definition, Editor, canManage, ca
               {(loading || error || !data?.items.length) && (
                 <tr>
                   <td colSpan={columns.length + Number(showActions)} className="px-4 py-10 text-center text-slate-600 dark:text-zinc-400">
-                    {loading ? <span role="status">Loading {title.toLowerCase()}…</span> : error ? (
+                    {loading ? <CyanBarsLoader compact label={`Loading ${title.toLowerCase()}`} /> : error ? (
                       <div role="alert">
                         {error}{' '}
                         <button type="button" onClick={() => setRefresh((current) => current + 1)} className="cursor-pointer font-bold text-theme-primary underline dark:text-theme-dark-accent">Retry</button>

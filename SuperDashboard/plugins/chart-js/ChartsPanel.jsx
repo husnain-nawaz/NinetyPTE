@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { ChartSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { PRACTICE_SKILL_GROUPS } from '../../../backend/shared/practiceTasksMeta.js';
 import BarChart from './BarChart';
 
@@ -46,6 +47,7 @@ export default function ChartsPanel({ darkMode, summary, pending, error, onRetry
             <button type="button" onClick={onRetry} className="cursor-pointer font-semibold underline">Retry</button>
           </div>
         )}
+        {pending && <ChartSkeleton label="Loading question counts by skill" />}
         {!pending && !error && summary && (
           <>
             {rows.some(({ academic, core }) => academic > 0 || core > 0) ? (

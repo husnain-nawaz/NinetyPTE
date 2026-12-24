@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { CheckCircle2, Cpu, Play, Save, ShieldAlert } from 'lucide-react';
 import { notify } from '../../frontend/src/notifications';
 import {
@@ -13,7 +14,7 @@ import useSuccessNotice from './useSuccessNotice';
  * and a quick evaluation tester backed by `u340392193_npte_ai_eval`.
  */
 export default function AiScoringPanel({ darkMode }) {
-  const [status, setStatus] = useState(null);
+  const [status, setStatus] = useState();
   const [dailyLimitInput, setDailyLimitInput] = useState('10');
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [samplePrompt, setSamplePrompt] = useState(
@@ -32,12 +33,15 @@ export default function AiScoringPanel({ darkMode }) {
     try {
       const data = await fetchAiScoringStatus({ signal });
       if (signal?.aborted) return;
-      setStatus(data);
+      setStatus(data ?? null);
       if (data?.quota?.dailyLimit != null) {
         setDailyLimitInput(String(data.quota.dailyLimit));
       }
     } catch (err) {
-      if (!signal?.aborted) setError(err.message || 'Unable to inspect AI scoring status.');
+      if (!signal?.aborted) {
+        setStatus((previous) => previous ?? null);
+        setError(err.message || 'Unable to inspect AI scoring status.');
+      }
     }
   }, []);
 
@@ -101,6 +105,8 @@ export default function AiScoringPanel({ darkMode }) {
   const inputClass = darkMode
     ? 'w-full rounded-xl border border-zinc-700 bg-[#0d0f12] px-3.5 py-2 text-xs text-zinc-100 focus:outline-none focus:border-cyan-400'
     : 'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:outline-none focus:border-cyan-500';
+
+  if (status === undefined) return <CyanBarsLoader label="Loading AI scoring settings" />;
 
   return (
     <div className="space-y-6">

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { usePuck } from '@puckeditor/core';
 import { Eye, FolderOpen, Globe2, PanelTop, Search, Share2 } from 'lucide-react';
@@ -74,7 +75,7 @@ function SeoChecks({ report, contentState }) {
         <h2 className="text-sm font-bold">SEO checks</h2>
         <p aria-label={`SEO score ${report.score} out of 100`} className="text-sm font-bold tabular-nums">{report.score}/100</p>
       </div>
-      {contentState === 'loading' && <p role="status" className="sr-only">Loading built-in page content…</p>}
+      {contentState === 'loading' && <CyanBarsLoader compact label="Loading built-in page content" />}
       {contentState === 'failed' && <p role="status" className="text-xs text-slate-600">Built-in page content is unavailable. Content checks cover the Puck draft.</p>}
       <details className="text-xs"><summary className="cursor-pointer font-semibold">Checks to review ({checks.length})</summary>
         <ul className="divide-y divide-slate-100">
@@ -219,7 +220,7 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
       ) : <p role="alert" className="text-xs text-rose-700">The draft could not be analyzed.</p>}
       {previewRequest && <SeoPreviewDialog {...previewRequest} head={head}
         page={{ path, status: published ? 'published' : 'draft', canEditContent: true }} onClose={() => setPreviewRequest(null)} />}
-      {imageField && <Suspense fallback={<p role="status" className="text-xs">Loading File Manager…</p>}>
+      {imageField && <Suspense fallback={<CyanBarsLoader label="Loading File Manager" />}>
         <SeoImagePicker darkMode={portalDarkMode} onClose={() => setImageField('')} onSelect={(fileUrl) => {
           updateSeo(imageField, fileUrl);
           setImageField('');

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, BookOpen, CreditCard, Headphones, ShieldCheck, UserRound } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
@@ -205,7 +206,7 @@ function Access({ account, onUpdated, onRolesSaved }) {
         ]} />
         {eligible && <div className="space-y-2">
           <h3 className="text-sm font-bold">Assigned roles</h3>
-          {assigned === null ? <p role="status" className={`text-sm ${muted}`}>Loading assigned roles…</p>
+          {assigned === null ? <CyanBarsLoader compact label="Loading assigned roles" />
             : assigned === false ? <p className={`text-sm ${muted}`}>Role assignments unavailable.</p>
             : assigned.length ? <ul className="flex flex-wrap gap-2">{assigned.map(({ id, name }) => (
               <li key={id} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-zinc-800">{name}</li>

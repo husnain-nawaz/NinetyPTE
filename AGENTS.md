@@ -6,6 +6,10 @@ After completing and verifying repository changes, commit them and push the work
 
 Use icon-only buttons on mobile when the icon and surrounding context make the action clear. Keep visible labels for primary, sensitive, or ambiguous actions that need text. Give icon-only controls accessible names and comfortable touch targets.
 
+## ApexPanel loading states
+
+Show the existing shimmer or the shared `CyanBarsLoader` while a page, dialog, or results area waits for data. Keep loading labels accessible and visually hidden. Show empty states after the request completes.
+
 ## PTE Core question workflow
 
 Focus new question and resource work on PTE Core. Use the existing PTE Academic question bank as the source for shared content.

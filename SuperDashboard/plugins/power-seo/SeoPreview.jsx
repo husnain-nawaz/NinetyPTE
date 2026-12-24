@@ -1,4 +1,5 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { Globe2, Image, Monitor, PanelTop, Search, Share2, Smartphone, Tablet, X } from 'lucide-react';
 import { generateOgPreview, generateSerpPreview, generateTwitterPreview, truncateAtPixelWidth } from '@power-seo/preview';
 import { SITE_FAVICON_PATH } from '../../../backend/shared/siteFavicon.js';
@@ -46,7 +47,7 @@ function DeviceFrame({ device, path, draft }) {
         <div className="relative overflow-hidden" style={{ height: scale * device.height }}>
           <PublicPagePreview path={path} draft={draft} onReady={handleReady} onError={handleError} visible
             style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: 'top left' }} />
-          {!result && <div role="status" className="seo-preview-sheet seo-muted absolute inset-0 grid place-items-center border-0 text-sm font-semibold">Loading page preview…</div>}
+          {!result && <CyanBarsLoader label="Loading page preview" className="seo-preview-sheet absolute inset-0 border-0" />}
           {result?.error && <div role="alert" className="seo-preview-sheet absolute inset-0 grid place-items-center border-0 p-3 text-sm font-semibold text-rose-700 dark:text-rose-300">{result.error}</div>}
         </div>
       </div>

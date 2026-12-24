@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../PTEDashboard/shared/CyanBarsLoader';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { getRequiredQuestionTrack } from '../backend/modules/question-bank/questionTracks.js';
@@ -128,7 +129,7 @@ export default function SuperDashboard() {
   const [lastReadAt, setLastReadAt] = useState(readNotifReadAt);
   const [hiddenNotifIds, setHiddenNotifIds] = useState(readHiddenNotifIds);
   const [questionSummary, setQuestionSummary] = useState({ pending: true });
-  const [aiStatus, setAiStatus] = useState(null);
+  const [aiStatus, setAiStatus] = useState();
   const metadataRequest = useRef(null);
   const mobileNavigationTrigger = useRef(null);
   const summaryCounts = questionSummary.data;
@@ -155,8 +156,10 @@ export default function SuperDashboard() {
         if (!signal.aborted) setQuestionSummary((previous) => ({ data: previous.data, error: true }));
       }),
       canSeeAiScoring && fetchAiScoringStatus({ signal }).then((status) => {
-        if (!signal.aborted && status) setAiStatus(status);
-      }).catch(() => {}),
+        if (!signal.aborted) setAiStatus((previous) => status ?? previous ?? null);
+      }).catch(() => {
+        if (!signal.aborted) setAiStatus((previous) => previous ?? null);
+      }),
       canSeeNotifications && fetchAdminAuditLogs({ signal }).then((audit) => {
         if (!signal.aborted) setAuditLogs(Array.isArray(audit) ? audit.map(normalizeAuditLogEntry).filter(Boolean) : []);
       }).catch(() => {
@@ -465,7 +468,7 @@ export default function SuperDashboard() {
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 
             {activeView === 'payments' && (
-              <Suspense fallback={<p role="status" className="text-sm">Loading payments…</p>}>
+              <Suspense fallback={<CyanBarsLoader label="Loading payments" />}>
                 <PaymentsPanel darkMode={darkMode} canRecycle={superAdmin} />
               </Suspense>
             )}
@@ -473,7 +476,7 @@ export default function SuperDashboard() {
             {activeView === 'vouchers' && <VouchersPanel canManage={canUse('vouchers.manage')} canRecycle={superAdmin} />}
 
             {activeView === 'discounts' && (
-              <Suspense fallback={<p role="status" className="text-sm">Loading discounts…</p>}>
+              <Suspense fallback={<CyanBarsLoader label="Loading discounts" />}>
                 <DiscountsPanel canManage={canUse('discounts.manage')} canRecycle={superAdmin} canRedeem={canUse('discounts.redeem')}
                   canSeeUsers={canUse('users')} canSeeUserBilling={canUse('users.billing')} canSeePromotions={canUse('promotions')} />
               </Suspense>
@@ -482,7 +485,7 @@ export default function SuperDashboard() {
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 
             {PluginPanel && (
-              <Suspense fallback={null}>
+              <Suspense fallback={<CyanBarsLoader label={`Loading ${plugin.label}`} className={editorActive ? 'flex-1' : ''} />}>
                 <PluginPanel {...pluginProps[activeView]} />
               </Suspense>
             )}
@@ -508,6 +511,7 @@ export default function SuperDashboard() {
         isOpen={canSeeNotifications && notificationsOpen}
         darkMode={darkMode}
         notifications={combinedNotifications}
+        loading={auditLogs === null}
         lastReadAt={lastReadAt}
         onClose={() => setNotificationsOpen(false)}
         onMarkAllRead={markNotificationsRead}

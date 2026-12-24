@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { LockKeyhole } from 'lucide-react';
 import { fetchUserDashboardRoles, updateUserDashboardRoles } from '../services/superAdminApi';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
@@ -100,7 +101,7 @@ export default function UserRolesDialog({ user, onClose, onSaved }) {
           <p className="break-all text-sm text-slate-600 dark:text-zinc-400">{user.email}</p>
         </header>
         <div className="min-h-0 space-y-3 overflow-y-auto p-5">
-          {!roles && !error && <p role="status" className="sr-only">Loading roles…</p>}
+          {!roles && !error && <CyanBarsLoader compact label="Loading roles" />}
           {roles?.length === 0 && <p className="text-sm text-slate-600 dark:text-zinc-400">Create a dashboard role in Roles to assign it here.</p>}
           {roles?.length > 0 && (
             <fieldset disabled={saving} className="space-y-2">

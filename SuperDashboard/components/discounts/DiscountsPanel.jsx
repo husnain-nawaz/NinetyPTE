@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { ArrowLeft, ArrowUpRight, Copy, Megaphone, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, Search, Tags, TicketCheck, Trash2, UsersRound, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
@@ -318,7 +319,7 @@ export default function DiscountsPanel({ canManage, canRecycle, canRedeem, canSe
         detailData ? <CouponDetails key={couponId} data={detailData} loading={request.loading} params={params} access={access}
           onEdit={openEditor} onArchive={setArchiveTarget} onStatus={setStatusTarget} onChanged={changes} revision={revision} />
           : <><BackToDiscountCodes params={params} />{request.error ? <div className={`${discountCard} p-4`}><DiscountLoadError request={request} /></div>
-            : <p role="status" className={discountMuted}>Loading discount…</p>}</>
+            : <CyanBarsLoader compact label="Loading discount" />}</>
       ) : view === 'redemptions' ? <DiscountRedemptions revision={revision} {...access} onChanged={changes} />
         : <CouponList key={`${view}:${archived}`} request={request} params={params} archived={archived} system={view === 'system'}
           onFilter={navigate} canRecycle={canRecycle} onArchive={setArchiveTarget} />}

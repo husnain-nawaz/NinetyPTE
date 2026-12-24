@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { ChevronLeft, ChevronRight, FilePlus } from 'lucide-react';
 import { SUPPORT_LIMITS, SUPPORT_TIME_ZONE } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
@@ -165,6 +166,7 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
 function CaseActivity({ record, path, refresh, busy, setBusy }) {
   const [note, setNote] = useState('');
   const [older, setOlder] = useState(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState('');
   const nextBefore = older ? older.nextBefore : record.nextBefore;
 
@@ -186,6 +188,7 @@ function CaseActivity({ record, path, refresh, busy, setBusy }) {
   }
 
   async function loadOlder() {
+    setLoadingOlder(true);
     setBusy(true);
     setError('');
     try {
@@ -194,6 +197,7 @@ function CaseActivity({ record, path, refresh, busy, setBusy }) {
     } catch (err) {
       setError(err.message);
     } finally {
+      setLoadingOlder(false);
       setBusy(false);
     }
   }
@@ -221,7 +225,8 @@ function CaseActivity({ record, path, refresh, busy, setBusy }) {
           </li>
         ))}
       </ol>
-      {nextBefore && <button type="button" className={BUTTON} disabled={busy} onClick={loadOlder}>Load older activity</button>}
+      {loadingOlder ? <CyanBarsLoader compact label="Loading older case activity" />
+        : nextBefore && <button type="button" className={BUTTON} disabled={busy} onClick={loadOlder}>Load older activity</button>}
     </section>
   );
 }
@@ -238,7 +243,7 @@ function CaseDialog({ id, isAdmin, today, onClose, onSaved }) {
 
   return (
     <SupportDialog title={`Support case #${id}`} busy={busy} onClose={onClose}>
-      {error ? <SupportError>{error.message}</SupportError> : !record ? <p role="status" className={MUTED}>Loading case…</p> : <>
+      {error ? <SupportError>{error.message}</SupportError> : !record ? <CyanBarsLoader compact label="Loading case" /> : <>
         {editing && active ? <CaseForm record={record} today={today} busy={busy} setBusy={setBusy}
           onSaved={onSaved} onClose={() => setEditing(false)} /> : <div className="space-y-3 break-words">
           <header className="flex flex-wrap items-start justify-between gap-2">
@@ -327,7 +332,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
         onReset={() => { setDraftSearch(''); setQuery((previous) => ({ ...emptyFilters, view: previous.view })); }} />
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
       <SupportError>{error?.message}</SupportError>
-      {!data && pending && <p role="status" className={MUTED}>Loading cases…</p>}
+      {!data && pending && <CyanBarsLoader label="Loading cases" />}
       {error && <button type="button" className={BUTTON} onClick={onRefresh}>Reload cases</button>}
       {data && !data.items.length && <p className={MUTED}>No cases match these filters.</p>}
       {data?.items.length > 0 && (

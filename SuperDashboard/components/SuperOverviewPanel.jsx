@@ -35,7 +35,7 @@ export default function SuperOverviewPanel({
   onSelectTheme,
 }) {
   const { promotions, promotionsLoading, promotionsAvailable } = usePromotions();
-  const { activeTheme } = useTheme();
+  const { activeTheme, themeLoading } = useTheme();
   const activePromoCount = (promotions || []).filter((item) => item.enabled).length;
   const sumRows = (rows = []) => rows.reduce((acc, r) => acc + Number(r.total || 0), 0);
   const totalAcad = summaryCounts ? sumRows(summaryCounts.academic) : null;
@@ -103,10 +103,10 @@ export default function SuperOverviewPanel({
             <Cpu className="w-4 h-4 text-cyan-500" />
           </div>
           <p className={`text-base font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            {aiStatus?.model || 'gemini-3.5-flash-lite'}
+            <LoadingNumber loading={aiStatus === undefined} value={aiStatus?.model || 'gemini-3.5-flash-lite'} className="w-40" />
           </p>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            {aiStatus?.configured ? 'Active · Free Tier Ready' : 'Configure GEMINI_API_KEY'}
+            <LoadingNumber loading={aiStatus === undefined} value={aiStatus?.configured ? 'Active · Free Tier Ready' : aiStatus ? 'Configure GEMINI_API_KEY' : 'Status unavailable'} className="w-28" />
           </p>
         </button>}
       </div>
@@ -141,7 +141,7 @@ export default function SuperOverviewPanel({
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase text-cyan-500">Website Theme &amp; Dark Mode</p>
             <p className={`text-base font-black mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {activeTheme?.name || DEFAULT_THEME.name}
+              <LoadingNumber loading={themeLoading} value={activeTheme?.name || DEFAULT_THEME.name} className="w-28" />
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Built-in and event presets, custom themes &amp; site-wide appearance.

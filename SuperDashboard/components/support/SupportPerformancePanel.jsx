@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { BarChart3, Pencil, Plus } from 'lucide-react';
 import { SUPPORT_LIMITS, isSupportQuotaRange, nextSupportDate, supportQuotaRange } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
@@ -182,7 +183,7 @@ export default function SupportPerformancePanel({ isAdmin, agents, today, initia
       <SupportError>{formError}</SupportError>
     </form>
     {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
-    {pending && !data && <p role="status" className={MUTED}>Loading performance…</p>}
+    {pending && !data && <CyanBarsLoader label="Loading performance" />}
     {error && <SupportError>{error.message}</SupportError>}
     {data && <>
       <ActivityGraph report={data} from={range.startsOn} to={range.endsOn} />

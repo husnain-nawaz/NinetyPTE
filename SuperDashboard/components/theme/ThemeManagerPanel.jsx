@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import {
   CalendarDays,
   CheckCircle2,
@@ -140,6 +141,7 @@ export default function ThemeManagerPanel({ darkMode }) {
     if (action === 'restore') await refreshWebsiteTheme({ force: true });
   });
   const displayedCustomThemes = showDeleted ? bin.items : siteThemeConfig.customThemes;
+  const customThemesLoading = (showDeleted ? bin.loading : themeLoading) && !displayedCustomThemes.length;
 
   useEffect(() => () => setPreviewTheme(null), [setPreviewTheme]);
 
@@ -423,7 +425,8 @@ export default function ThemeManagerPanel({ darkMode }) {
   };
 
   const previewTokens = sanitizeDraftTokens();
-  const feedback = (statusMessage || errorMessage || previewTheme) && (
+  const previewLoading = !errorMessage && previewTheme && eventDesignStatus === 'loading';
+  const feedback = previewLoading ? <CyanBarsLoader compact label={`Loading ${previewTheme.name} preview`} /> : (statusMessage || errorMessage || previewTheme) && (
     <p
       role="status"
       className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
@@ -438,9 +441,7 @@ export default function ThemeManagerPanel({ darkMode }) {
       <span className="min-w-0 break-words">
         {errorMessage || (previewTheme && eventDesignStatus === 'error'
           ? `Could not load "${previewTheme.name}". Stop the preview and try again.`
-          : previewTheme && eventDesignStatus === 'loading'
-            ? `Loading "${previewTheme.name}" preview…`
-            : previewTheme ? `Previewing "${previewTheme.name}" on this page.` : statusMessage)}
+          : previewTheme ? `Previewing "${previewTheme.name}" on this page.` : statusMessage)}
       </span>
       {!errorMessage && previewTheme?.isEventPreset && eventDesignStatus === 'ready' && (
         <span className="flex flex-wrap gap-x-3 gap-y-1">
@@ -624,7 +625,7 @@ export default function ThemeManagerPanel({ darkMode }) {
       <div {...sectionPanel('custom')} className={cardClass}>
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            Custom Themes ({displayedCustomThemes.length})
+            Custom Themes{!customThemesLoading && ` (${displayedCustomThemes.length})`}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <RecycleBinToggle active={showDeleted} disabled={themeBusy} onClick={() => {
@@ -661,9 +662,9 @@ export default function ThemeManagerPanel({ darkMode }) {
               />
             ))}
           </div>
-        ) : (
+        ) : customThemesLoading ? <CyanBarsLoader label="Loading custom themes" /> : (
           <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-600 dark:border-zinc-700 dark:text-zinc-400">
-            {bin.loading ? 'Loading custom themes…' : showDeleted ? (bin.error || 'No deleted custom themes.') : 'No custom themes saved yet.'}
+            {showDeleted ? (bin.error || 'No deleted custom themes.') : 'No custom themes saved yet.'}
             {showDeleted && bin.error && <button type="button" className="ml-2 font-semibold underline" onClick={bin.reload}>Retry</button>}
           </p>
         )}

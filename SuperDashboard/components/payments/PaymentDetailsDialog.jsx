@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { Receipt, X } from 'lucide-react';
 import { formatAmount, formatPaymentDate, formatProvider, paymentButton, paymentStatuses } from './paymentDisplay';
 import { fetchAdminPayment } from './paymentsApi';
@@ -81,7 +82,7 @@ export default function PaymentDetailsDialog({ transaction, onClose }) {
             </div>
           ))}
         </dl>
-        {!current && <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">Loading payment source details…</p>}
+        {!current && <CyanBarsLoader compact label="Loading payment source details" />}
         {current?.error && (
           <div className="flex flex-wrap items-center gap-3">
             <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{current.error}</p>
