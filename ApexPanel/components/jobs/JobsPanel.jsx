@@ -271,10 +271,10 @@ export default function JobsPanel({ canPublish }) {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 id="jobs-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Jobs</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={publicJobPath()} aria-label="Public job board" title="Public job board" className={`${secondary} max-sm:size-11 max-sm:px-0`}>
+          <Link to={publicJobPath()} target="_blank" rel="noopener noreferrer" aria-label="Public job board" title="Public job board" className={`${secondary} max-sm:size-11 max-sm:px-0`}>
             <ExternalLink aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Public job board</span>
           </Link>
-          {canPublish && <RecycleBinToggle active={status === 'trashed'} onClick={() => changeStatus(status === 'trashed' ? 'active' : 'trashed')} />}
+          {canPublish && <RecycleBinToggle className={secondary} active={status === 'trashed'} onClick={() => changeStatus(status === 'trashed' ? 'active' : 'trashed')} />}
           {canPublish && <button type="button" aria-haspopup="dialog" className={primary} onClick={() => setEditorJob(null)}>
             <Plus aria-hidden="true" className="size-4" /> Add Job
           </button>}
@@ -295,8 +295,8 @@ export default function JobsPanel({ canPublish }) {
 
       <form aria-label="Filter jobs" className={`${surface} grid gap-3 p-3.5 @xs:grid-cols-2 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] @4xl:items-end`}
         onSubmit={(event) => { event.preventDefault(); setSearch(draftSearch.trim().toLowerCase()); setPage(1); }}>
-        <label className="block min-w-0 space-y-1 text-xs font-semibold @xs:col-span-2 @3xl:col-span-1">
-          <span>Search jobs</span>
+        <label className="block min-w-0 @xs:col-span-2 @3xl:col-span-1">
+          <span className="mb-1 block text-xs font-semibold">Search jobs</span>
           <input type="search" className={field} placeholder="Job title, company or keyword" value={draftSearch}
             onChange={(event) => {
               setDraftSearch(event.target.value);
@@ -305,13 +305,13 @@ export default function JobsPanel({ canPublish }) {
         </label>
         <JobLocationFilter locations={locations} value={location} fieldClassName={field}
           onChange={(value) => { setLocation(value); setPage(1); }} />
-        <label className="block min-w-0 space-y-1 text-xs font-semibold">
-          <span>Posted</span>
+        <label className="block min-w-0">
+          <span className="mb-1 block text-xs font-semibold">Posted</span>
           <select className={field} value={posted} onChange={(event) => { setPosted(event.target.value); setDateRange(emptyRange); setPage(1); }}>
             {postedOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <AdminDateRangeField label="Created date (UTC)" title="Filter by job creation date" emptyLabel="All dates"
+        <AdminDateRangeField label="Created date (UTC)" title="Filter by job creation date" emptyLabel="All dates" triggerClassName={`${field} [&>span]:truncate`}
           dateFrom={dateRange.from} dateThrough={dateRange.through}
           onRangeChange={(from, through) => { setDateRange({ from, through }); setPosted(''); setPage(1); }} />
         <button type="submit" className={`${primary} @xs:col-span-2 @3xl:col-span-1`}><Search aria-hidden="true" className="size-4" /> Search</button>
