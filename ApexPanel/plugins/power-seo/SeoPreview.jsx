@@ -138,7 +138,7 @@ function SocialPreview({ head, device, imageOnly, initialNetwork = 'social', sta
   );
 }
 
-function PreviewCanvas({ mode, head, page, revision, initialNetwork, browserUrl, deviceSize, onDeviceChange, unavailable, stableLayout }) {
+function PreviewCanvas({ mode, head, page, revision, initialNetwork, browserUrl, browserDescription, deviceSize, onDeviceChange, unavailable, stableLayout }) {
   const [localSize, setLocalSize] = useState('desktop');
   const size = deviceSize ?? localSize;
   const setSize = onDeviceChange ?? setLocalSize;
@@ -156,7 +156,7 @@ function PreviewCanvas({ mode, head, page, revision, initialNetwork, browserUrl,
       </div>}
       <div className={unavailable ? 'min-w-0 invisible' : 'min-w-0'} inert={unavailable}>
         {mode === 'search' && <SearchPreview head={head} device={device} stableLayout={stableLayout} />}
-        {mode === 'browser' && <BrowserTabPreview title={head.title} address={browserUrl} />}
+        {mode === 'browser' && <BrowserTabPreview title={head.title} address={browserUrl} description={browserDescription} />}
         {(mode === 'social' || mode === 'image') && <SocialPreview head={head} device={device} imageOnly={mode === 'image'} initialNetwork={initialNetwork}
           stableLayout={stableLayout} unavailable={unavailable} />}
         {mode === 'page' && (!unavailable && draft && !page.canEditContent ? <p className={MUTED}>Draft content requires access to the page editor.</p>
@@ -188,7 +188,7 @@ export default function SeoPreview({ mode, onMode, head, page, revision, deviceS
   );
 }
 
-export function SeoPreviewDialog({ mode, network, head, page, browserUrl, onClose }) {
+export function SeoPreviewDialog({ mode, network, head, page, browserUrl, browserDescription, onClose }) {
   const dialogRef = useRef(null);
   const titleId = useId();
   const title = mode === 'image' ? 'Sharing image preview' : mode === 'page' && page.status !== 'published'
@@ -210,7 +210,7 @@ export function SeoPreviewDialog({ mode, network, head, page, browserUrl, onClos
         </button>
       </header>
       <div className="min-h-0 overflow-y-auto overscroll-contain">
-        <PreviewCanvas mode={mode} initialNetwork={network} head={head} page={page} browserUrl={browserUrl} />
+        <PreviewCanvas mode={mode} initialNetwork={network} head={head} page={page} browserUrl={browserUrl} browserDescription={browserDescription} />
       </div>
     </dialog>
   );

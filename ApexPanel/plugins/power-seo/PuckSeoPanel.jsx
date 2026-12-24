@@ -243,7 +243,7 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
       {report ? (
         <SeoChecks report={report} contentState={!baseContent ? 'loading' : baseContent.failed ? 'failed' : 'ready'} />
       ) : <p role="alert" className="text-xs text-rose-700">The draft could not be analyzed.</p>}
-      {previewRequest && <SeoPreviewDialog {...previewRequest} head={head} browserUrl={new URL(previewPath, origin).href}
+      {previewRequest && <SeoPreviewDialog {...previewRequest} head={head} browserUrl={new URL(previewPath, origin).href} browserDescription={preview.description}
         page={{ path, status: published ? 'published' : 'draft', canEditContent: true }} onClose={() => setPreviewRequest(null)} />}
       {confirmRestore && pendingDraft && <AccountConfirmationDialog icon={History} title="Restore unsaved draft?" confirmLabel="Restore draft"
         description="This opens the draft saved in this browser and replaces what is currently open in the editor. Publish when you are ready to apply it to the live page."
