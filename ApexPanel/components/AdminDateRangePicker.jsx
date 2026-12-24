@@ -3,7 +3,7 @@ import { CalendarDays, X } from 'lucide-react';
 import { toDatetimeLocalValue } from '../../frontend/src/promotions/promoPresets';
 import AdminCalendar from './AdminCalendar';
 import { formatCalendarDate, formatCalendarRange, parseCalendarDay } from './adminCalendarDates';
-import useAnchoredDialog from './useAnchoredDialog';
+import useAnchoredDialog from '../../frontend/src/hooks/useAnchoredDialog';
 
 export default function AdminDateRangePicker({
   triggerRef, title, dateFrom, dateThrough, onRangeChange, onDismiss,

@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
-import useAnchoredDialog from '../useAnchoredDialog';
+import useAnchoredDialog from '../hooks/useAnchoredDialog';
 
 const searchThreshold = 8;
 const allLocations = 'All locations';
@@ -49,7 +49,7 @@ function LocationPicker({ id, triggerRef, locations, value, onSelect, onDismiss 
   );
 }
 
-export default function JobLocationFilter({ locations, value, onChange, fieldClassName }) {
+export default function JobLocationFilter({ locations, value, onChange, fieldClassName, hideLabel = false }) {
   const labelId = useId();
   const valueId = useId();
   const dialogId = useId();
@@ -58,7 +58,7 @@ export default function JobLocationFilter({ locations, value, onChange, fieldCla
 
   return (
     <div className="min-w-0">
-      <span id={labelId} className="mb-1 block text-xs font-semibold">Location</span>
+      <span id={labelId} className={hideLabel ? 'sr-only' : 'mb-1 block text-xs font-semibold'}>Location</span>
       <button ref={triggerRef} type="button" aria-labelledby={labelId} aria-describedby={valueId}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? dialogId : undefined}
         disabled={locations.size === 0} onClick={() => setOpen(true)}

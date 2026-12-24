@@ -3,7 +3,7 @@ import { CheckCircle2, Eye, FileUp, LoaderCircle, X } from 'lucide-react';
 import { JOB_APPLICATION_EXPERIENCE, JOB_APPLICATION_SCORES, JOB_RESUME_EXTENSIONS,
   JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../../backend/shared/jobListings.js';
 import { useFileDrop } from '../hooks/useFileDrop';
-import { getAuthToken } from '../utils/auth';
+import { getJobApplicationStatus, jobApplicationPath, jobRequest } from './jobApplicationApi';
 import ResumePdfPreview from './ResumePdfPreview';
 
 const field = 'w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cyan-600';
@@ -13,21 +13,7 @@ const iconButton = 'grid size-11 shrink-0 cursor-pointer place-items-center roun
 const acceptedFiles = [...new Set(Object.values(JOB_RESUME_EXTENSIONS)), ...Object.keys(JOB_RESUME_EXTENSIONS)].join(',');
 const alreadyApplied = 'You already applied for this job';
 
-async function jobRequest(path, options = {}) {
-  const token = getAuthToken();
-  const response = await fetch(path, {
-    credentials: 'include', ...options,
-    headers: { ...options.headers, ...(token && { Authorization: 'Bearer ' + token }) },
-  });
-  if (response.status === 204) return null;
-  const payload = await response.json().catch(() => null);
-  if (!response.ok || !payload?.success) {
-    throw Object.assign(new Error(payload?.message || 'Could not complete the request. Try again.'), { status: response.status });
-  }
-  return payload.data;
-}
-
-export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
+export default function JobApplicationDialog({ job, user, onClose, onSignIn, onApplied }) {
   const ref = useRef(null);
   const previewButton = useRef(null);
   const closePreviewButton = useRef(null);
@@ -38,7 +24,7 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
   const [checking, setChecking] = useState(true);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
-  const jobPath = '/api/cms/jobs/' + encodeURIComponent(job.id);
+  const jobPath = jobApplicationPath(job.id);
   const uploadPath = jobPath + '/resume-uploads';
   const fileRef = useRef(null);
   const [file, setFile] = useState(null);
@@ -52,14 +38,17 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    jobRequest(jobPath + '/application-status', { signal: controller.signal })
+    getJobApplicationStatus(job.id, controller.signal)
       .then((status) => {
-        if (!controller.signal.aborted && status.alreadyApplied) setResult(alreadyApplied);
+        if (!controller.signal.aborted && status.alreadyApplied) {
+          setResult(alreadyApplied);
+          onApplied(job.id, user.id);
+        }
       })
       .catch(() => {})
       .finally(() => { if (!controller.signal.aborted) setChecking(false); });
     return () => controller.abort();
-  }, [jobPath]);
+  }, [job.id, user.id, onApplied]);
 
   useEffect(() => () => {
     const selected = fileRef.current;
@@ -83,7 +72,10 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
     } catch (failure) {
       const selected = fileRef.current;
       if (selected?.controller === entry.controller) {
-        if (failure.status === 409) setResult(alreadyApplied);
+        if (failure.status === 409) {
+          setResult(alreadyApplied);
+          onApplied(job.id, user.id);
+        }
         updateFile({ ...selected, error: failure.message, uploading: false });
       }
       return null;
@@ -148,6 +140,7 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
       });
       if (!saved.alreadyApplied) fileRef.current = { ...fileRef.current, uploadId: null };
       setResult(saved.alreadyApplied ? alreadyApplied : 'Application submitted');
+      onApplied(job.id, user.id);
     } catch (failure) {
       if (failure.status === 401) { await onSignIn(); return; }
       setError(failure.message || 'Could not submit your application. Try again.');

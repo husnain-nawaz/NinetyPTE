@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, Clock, X } from 'lucide-react';
 import { toDatetimeLocalValue } from '../../frontend/src/promotions/promoPresets';
-import useAnchoredDialog from './useAnchoredDialog';
+import useAnchoredDialog from '../../frontend/src/hooks/useAnchoredDialog';
 
 const twoDigits = (value) => String(value).padStart(2, '0');
 const hours = Array.from({ length: 12 }, (_, index) => twoDigits(index + 1));

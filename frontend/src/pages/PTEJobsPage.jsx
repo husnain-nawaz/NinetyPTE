@@ -1,24 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { JOB_TYPES } from '../../../backend/shared/jobListings.js';
-import { jobApplicationMailto, publicJobPath } from '../jobs/pteJobs.js';
+import { publicJobPath } from '../jobs/pteJobs.js';
 import JobApplicationDialog from '../jobs/JobApplicationDialog';
-import JobSocialLinks from '../jobs/JobSocialLinks';
+import JobListingCard from '../jobs/JobListingCard';
+import JobLocationFilter from '../jobs/JobLocationFilter';
 import PublicJobDetails from '../jobs/PublicJobDetails';
+import { getJobApplicationStatus } from '../jobs/jobApplicationApi';
 import usePublishedJobs from '../jobs/usePublishedJobs';
 import { useStoredAuthUser } from '../hooks/useStoredAuthUser';
 import { restoreOrVerifySession } from '../utils/auth';
+import { notify } from '../notifications';
 import { 
   Search, 
-  Mail, 
-  Phone, 
+  Briefcase,
   Share2, 
   CheckCircle2, 
   ChevronRight, 
   ChevronLeft, 
   X, 
   PlusCircle, 
-  ArrowRight,
   Filter,
   Check
 } from 'lucide-react';
@@ -27,9 +28,10 @@ export default function PTEJobsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const user = useStoredAuthUser();
+  const detailsId = useId();
   const detailsRef = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [locationFilter, setLocationFilter] = useState('All');
+  const [locationFilter, setLocationFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
   const selectedJobId = searchParams.get('job');
@@ -37,6 +39,7 @@ export default function PTEJobsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [isPostJobModalOpen, setIsPostJobModalOpen] = useState(false);
   const [openedApplication, setOpenedApplication] = useState(null);
+  const [applicationStatus, setApplicationStatus] = useState(null);
   const [postJobSuccess, setPostJobSuccess] = useState(false);
 
   // Post Job Form State
@@ -54,7 +57,12 @@ export default function PTEJobsPage() {
   const { jobs: publishedJobs, loading: jobsLoading, loadError: jobsError } = usePublishedJobs();
   const [localJobs, setLocalJobs] = useState([]);
   const jobs = useMemo(() => [...localJobs, ...publishedJobs], [localJobs, publishedJobs]);
-  const locations = [...new Set(jobs.map(({ location }) => location))].sort();
+  const locations = new Map();
+  for (const job of jobs) {
+    const label = job.location?.trim();
+    if (label && !locations.has(label.toLowerCase())) locations.set(label.toLowerCase(), label);
+  }
+  const selectedLocation = locations.has(locationFilter) ? locationFilter : '';
 
   // Filtered jobs logic
   const filteredJobs = useMemo(() => {
@@ -65,8 +73,7 @@ export default function PTEJobsPage() {
         job.description.toLowerCase().includes(searchTerm.toLowerCase());
       
       const matchesLocation = 
-        locationFilter === 'All' || 
-        job.location === locationFilter;
+        !selectedLocation || job.location?.trim().toLowerCase() === selectedLocation;
 
       const matchesType = 
         typeFilter === 'All' || 
@@ -74,13 +81,37 @@ export default function PTEJobsPage() {
 
       return matchesSearch && matchesLocation && matchesType;
     });
-  }, [jobs, searchTerm, locationFilter, typeFilter]);
+  }, [jobs, searchTerm, selectedLocation, typeFilter]);
 
   // Selected Job Details Object
   const activeJob = jobs.find((job) => String(job.id) === selectedJobId);
   const activeJobId = activeJob?.id;
   const returnToApplication = searchParams.get('apply') === '1' && !activeJob?.localOnly;
   const applicationJob = openedApplication ?? (returnToApplication ? activeJob : null);
+  const applicationJobId = activeJob?.localOnly ? null : activeJobId;
+  const accountId = user?.id;
+  const currentStatus = applicationStatus?.jobId === applicationJobId && applicationStatus?.accountId === accountId ? applicationStatus : null;
+  const alreadyApplied = currentStatus?.applied === true;
+  const checkingApplication = Boolean(applicationJobId && accountId != null && !currentStatus);
+
+  const markApplied = useCallback((jobId, applicantId) => {
+    setApplicationStatus({ jobId, accountId: applicantId, applied: true });
+  }, []);
+
+  useEffect(() => {
+    if (!applicationJobId || accountId == null || alreadyApplied) return;
+    const controller = new AbortController();
+    getJobApplicationStatus(applicationJobId, controller.signal)
+      .then((status) => Boolean(status?.alreadyApplied), () => false)
+      .then((applied) => {
+        if (controller.signal.aborted) return;
+        setApplicationStatus((previous) => {
+          if (previous?.jobId === applicationJobId && previous.accountId === accountId && previous.applied) return previous;
+          return { jobId: applicationJobId, accountId, applied };
+        });
+      });
+    return () => controller.abort();
+  }, [applicationJobId, accountId, alreadyApplied]);
 
   useEffect(() => {
     const details = detailsRef.current;
@@ -131,11 +162,14 @@ export default function PTEJobsPage() {
     } };
   }
 
-  const handleShare = (job, e) => {
-    e.stopPropagation();
-    navigator.clipboard?.writeText(new URL(publicJobPath(job.id), window.location.origin).href);
-    setCopiedId(job.id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handleShare = async (job) => {
+    try {
+      await navigator.clipboard.writeText(new URL(publicJobPath(job.id), window.location.origin).href);
+      setCopiedId(job.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      notify.error('Could not copy the job link.');
+    }
   };
 
   const handlePostJobSubmit = (e) => {
@@ -225,14 +259,8 @@ export default function PTEJobsPage() {
 
             {/* Location Dropdown */}
             <div className="w-full md:w-48">
-              <select
-                value={locationFilter}
-                onChange={(e) => setLocationFilter(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-700 focus:outline-hidden focus:border-[#00c2cb] cursor-pointer"
-              >
-                <option value="All">Location (All)</option>
-                {locations.map((location) => <option key={location} value={location}>{location}</option>)}
-              </select>
+              <JobLocationFilter locations={locations} value={selectedLocation} onChange={setLocationFilter} hideLabel
+                fieldClassName="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" />
             </div>
 
             {/* Posted Date Dropdown */}
@@ -296,101 +324,23 @@ export default function PTEJobsPage() {
             {/* ------------------------------------------------------------------- */}
             {/* LEFT COLUMN: LIST OF JOB CARDS (1:1 styling from user screenshot)   */}
             {/* ------------------------------------------------------------------- */}
-            <div role="region" aria-label="Job listings" tabIndex={0} className="min-w-0 space-y-4 p-1 lg:col-span-5 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
+            <div role="region" aria-label="Job listings" tabIndex={0} className="min-w-0 space-y-4 p-1 dark:text-zinc-100 lg:col-span-5 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
               {(jobsError || filteredJobs.length === 0) && <p role="status" className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">
                 {jobsError ? 'Job listings could not be loaded.' : jobsLoading ? 'Loading jobs…' : 'No active jobs match these filters.'}
               </p>}
               
-              {filteredJobs.map((job) => {
-                const isSelected = activeJob?.id === job.id;
-
-                return (
-                  <div
-                    key={job.id}
-                    onClick={() => selectJob(job.id)}
-                    className={`rounded-2xl border p-5 transition-all cursor-pointer relative bg-white ${
-                      isSelected
-                        ? 'border-[#00c2cb] ring-2 ring-cyan-500/20 shadow-md'
-                        : 'border-slate-200/90 hover:border-cyan-300 hover:shadow-xs'
-                    }`}
-                  >
-                    {/* Top Row: Job Title + Share Button */}
-                    <div className="flex items-start justify-between gap-3 mb-2.5">
-                      <div>
-                        <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">
-                          {job.title}
-                        </h2>
-                        <div className="text-xs text-[#00c2cb] font-extrabold mt-0.5">
-                          {job.company}
-                        </div>
-                      </div>
-
-                      {/* Share Button with copy feedback */}
-                      <button
-                        onClick={(e) => handleShare(job, e)}
-                        title="Share / Copy Link"
-                        className="p-1.5 rounded-full text-cyan-600 hover:bg-cyan-50 transition cursor-pointer shrink-0"
-                      >
-                        {copiedId === job.id ? (
-                          <Check className="w-4 h-4 text-emerald-600" />
-                        ) : (
-                          <Share2 className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Contact Rows: Email + Phone matching screenshot 1:1 */}
-                    <div className="space-y-1 text-xs text-slate-600 font-medium mb-3">
-                      <div className="flex items-center gap-2">
-                        <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <a 
-                          {...contactProps(job, jobApplicationMailto(job))}
-                          className="hover:text-cyan-600 transition truncate"
-                        >
-                          {job.email}
-                        </a>
-                      </div>
-                      {job.phone && <div className="flex items-center gap-2">
-                        <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <a 
-                          {...contactProps(job, `tel:${job.phone}`)}
-                          className="hover:text-cyan-600 transition"
-                        >
-                          {job.phone}
-                        </a>
-                      </div>}
-                      <JobSocialLinks job={job} getContactProps={(href, external) => contactProps(job, href, external)} />
-                    </div>
-
-                    {/* Job Snippet */}
-                    <p className="text-xs text-slate-600 leading-relaxed font-normal mb-4 line-clamp-3">
-                      {job.description}
-                    </p>
-
-                    {/* Bottom Row: Job Type Pill + View Button matching screenshot 1:1 */}
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                      <span className="text-xs font-semibold text-slate-700">
-                        {job.type}
-                      </span>
-
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          selectJob(job.id);
-                        }}
-                        className={`px-5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#00c2cb] text-white border-[#00c2cb] shadow-2xs'
-                            : 'bg-white hover:bg-cyan-50 text-[#00c2cb] border-[#00c2cb]'
-                        }`}
-                      >
-                        View
-                      </button>
-                    </div>
-
-                  </div>
-                );
-              })}
+              {filteredJobs.length > 0 && <ul className="space-y-2.5">
+                {filteredJobs.map((job) => (
+                  <JobListingCard key={job.id} job={job} selected={activeJob?.id === job.id} detailsId={detailsId}
+                    onSelect={() => selectJob(job.id)} getContactProps={(href, external) => contactProps(job, href, external)}
+                    trailingAction={<button type="button" onClick={() => handleShare(job)}
+                      aria-label={copiedId === job.id ? 'Link copied' : 'Copy job link'} title={copiedId === job.id ? 'Link copied' : 'Copy job link'}
+                      className="absolute top-2 right-2 grid size-11 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-theme-primary sm:size-8 dark:text-zinc-400 dark:hover:bg-zinc-800">
+                      {copiedId === job.id ? <Check aria-hidden="true" className="size-4 text-emerald-600" /> : <Share2 aria-hidden="true" className="size-4" />}
+                    </button>}
+                  />
+                ))}
+              </ul>}
 
               {/* Pagination matching screenshot: ← Previous [1] 2 3 4 Next → */}
               <div className="pt-4 flex items-center justify-between text-xs font-bold text-slate-600">
@@ -435,64 +385,19 @@ export default function PTEJobsPage() {
             {/* ------------------------------------------------------------------- */}
             <div className={`min-w-0 lg:sticky lg:top-24 lg:col-span-7 ${activeJob ? 'max-lg:order-first' : ''}`}>
               
-              <div ref={detailsRef} role="region" aria-label="Job details" tabIndex={0}
-                className="relative flex scroll-mt-24 flex-col rounded-3xl border border-cyan-200/90 bg-white p-6 shadow-sm focus-visible:outline-2 focus-visible:outline-cyan-600 sm:p-8 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+              <div ref={detailsRef} id={detailsId} role="region" aria-label="Job details" tabIndex={0}
+                className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white shadow-xs focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-800 dark:bg-[#14171c] lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
                 
                 {activeJob ? (
                   <PublicJobDetails job={activeJob} onClose={() => selectJob(null)} onApply={activeJob.localOnly ? undefined : () => beginApplication(activeJob)}
+                    alreadyApplied={alreadyApplied} checkingApplication={checkingApplication}
                     getContactProps={(href, external) => contactProps(activeJob, href, external)} />
                 ) : (
-                  /* Empty State Matching Screenshot 1:1 */
-                  <div className="flex flex-col items-center justify-center flex-1 py-12 text-center space-y-6">
-                    
-                    {/* Top instruction line matching screenshot */}
-                    <div className="w-full text-left space-y-0.5 border-b border-slate-100 pb-3">
-                      <div className="flex items-center gap-2 text-sm font-black text-slate-800">
-                        <ArrowRight className="w-4 h-4 text-[#00c2cb]" />
-                        <span>Select a Job</span>
-                      </div>
-                      <div className="text-xs text-slate-400 font-medium">
-                        Display details here
-                      </div>
-                    </div>
-
-                    {/* Center Job Phone Illustration representation */}
-                    <div className="py-8 flex flex-col items-center justify-center space-y-4">
-                      
-                      {/* Stylized Phone & Recruiter Mockup */}
-                      <div className="w-56 h-72 rounded-3xl border-4 border-slate-200 bg-slate-50/60 p-3 shadow-inner relative flex flex-col justify-between">
-                        {/* Phone Camera Notch */}
-                        <div className="w-16 h-2 rounded-full bg-slate-300 mx-auto"></div>
-                        
-                        {/* Mock Job Rows inside phone */}
-                        <div className="space-y-2 py-4">
-                          <div className="h-4 w-3/4 bg-slate-200 rounded-md animate-pulse"></div>
-                          <div className="h-3 w-1/2 bg-slate-200 rounded-md"></div>
-                          <div className="h-2 w-full bg-slate-100 rounded-md"></div>
-                          <div className="h-2 w-5/6 bg-slate-100 rounded-md"></div>
-                          
-                          <div className="pt-2">
-                            <div className="h-8 w-full bg-cyan-100/60 rounded-xl flex items-center justify-center">
-                              <span className="text-[10px] font-bold text-[#00c2cb]">Active Job Postings</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Phone Home Bar */}
-                        <div className="w-12 h-1 rounded-full bg-slate-300 mx-auto"></div>
-                      </div>
-
-                      <div className="max-w-xs space-y-1">
-                        <div className="text-xs font-bold text-slate-700">
-                          Click on any job card from the left
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          Review compensation, requirements, and submit applications directly to hiring institutes.
-                        </div>
-                      </div>
-
-                    </div>
-
+                  <div className="flex flex-col items-center gap-3 p-8 text-center text-sm text-slate-600 dark:text-zinc-400">
+                    <span className="grid size-11 place-items-center rounded-xl bg-theme-accent-soft text-theme-primary dark:bg-theme-primary/15 dark:text-theme-dark-accent">
+                      <Briefcase aria-hidden="true" className="size-5" />
+                    </span>
+                    Select a job to see its details.
                   </div>
                 )}
 
@@ -508,7 +413,7 @@ export default function PTEJobsPage() {
       {/* ========================================================================= */}
       {/* 4. MODAL: APPLY FOR JOB                                                  */}
       {/* ========================================================================= */}
-      {applicationJob && user && <JobApplicationDialog key={`${applicationJob.id}:${user.id}`} job={applicationJob} user={user}
+      {applicationJob && user && <JobApplicationDialog key={`${applicationJob.id}:${user.id}`} job={applicationJob} user={user} onApplied={markApplied}
         onClose={closeApplication} onSignIn={async () => {
           await restoreOrVerifySession({ force: true }).catch(() => null);
           signInForJob(applicationJob, true);
