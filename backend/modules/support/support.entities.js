@@ -1,5 +1,5 @@
 import { EntitySchema } from 'typeorm';
-import { SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_LIMITS } from '../../shared/supportWorkspace.js';
+import { SUPPORT_CASE_RETENTION_STATES, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_LIMITS } from '../../shared/supportWorkspace.js';
 
 const accountId = (name, options = {}) => ({ name, type: 'int', unsigned: true, ...options });
 const id = { type: 'int', unsigned: true, primary: true, generated: 'increment' };
@@ -37,6 +37,9 @@ export const SupportCase = new EntitySchema({
     resolvedBy: accountId('resolved_by', { nullable: true }),
     resolvedAgentId: accountId('resolved_agent_id', { nullable: true }),
     resolvedOn: { name: 'resolved_on', type: 'date', nullable: true },
+    retentionState: { name: 'retention_state', type: 'enum', enum: SUPPORT_CASE_RETENTION_STATES, default: 'active' },
+    trashedAt: { name: 'trashed_at', type: 'datetime', precision: 3, nullable: true },
+    trashReason: { name: 'trash_reason', type: 'varchar', length: SUPPORT_LIMITS.trashReason, nullable: true },
     version,
     createdAt,
     updatedAt,

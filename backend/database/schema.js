@@ -15,6 +15,7 @@ const addedColumns = {
   payment_transactions: ['trashed_at', 'checkout_key', 'discount_coupon_id', 'discount_code', 'discount_saved', 'discount_offer_id'],
   ui_controls: ['recycle_bin_json'],
   dashboard_roles: ['trashed_at', 'system_key'],
+  support_cases: ['retention_state', 'trashed_at', 'trash_reason'],
 };
 
 export async function ensureTables(dbKey, names) {

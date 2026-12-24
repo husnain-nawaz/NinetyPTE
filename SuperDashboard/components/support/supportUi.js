@@ -7,10 +7,12 @@ export const FIELD = 'mt-1 block min-h-11 w-full min-w-0 rounded-lg border borde
 const CONTROL = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold disabled:cursor-default disabled:opacity-50';
 export const BUTTON = `${CONTROL} border border-slate-300 hover:bg-slate-100 dark:border-zinc-700 dark:hover:bg-zinc-800`;
 export const PRIMARY = `${CONTROL} bg-cyan-700 text-white hover:bg-cyan-800`;
+export const DANGER = `${CONTROL} bg-rose-700 text-white hover:bg-rose-800`;
 export const MUTED = 'text-sm text-slate-600 dark:text-zinc-400';
 
 export const STATUS_LABELS = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' };
 export const KIND_LABELS = { chat: 'Tawk chat', ticket: 'Support ticket' };
+export const RETENTION_LABELS = { recycle_bin: 'Recycle Bin', admin_review: 'Awaiting Super Admin review', final_bin: 'Final Recycle Bin' };
 
 export function useSupportData(path, revision = 0) {
   const [result, setResult] = useState(null);

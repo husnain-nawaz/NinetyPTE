@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
-import { SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_LIMITS, supportDay } from '../../shared/supportWorkspace.js';
+import { SUPPORT_CASE_DATE_FIELDS, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS, supportDay } from '../../shared/supportWorkspace.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { readSupportConnection } from '../ui-control/uiControl.model.js';
 import {
-  addSupportCaseNote, findAgentCandidate, listSupportAgents, listSupportCases, readSupportCase,
+  addSupportCaseNote, changeCaseRetention, findAgentCandidate, listSupportAgents, listSupportCases, readSupportCase,
   saveSupportCase, setSupportDailyTotal, supportError, updateSupportAgentTarget,
 } from './support.model.js';
 
@@ -95,15 +95,22 @@ router.put('/agents/:id/daily-total', adminOnly, asyncHandler(async (req, res) =
 }));
 
 router.get('/cases', asyncHandler(async (req, res) => {
-  const { status, kind, agent, search } = req.query;
+  const { status, kind, agent, search, view, binState, dateField, from, to, sort } = req.query;
   const page = req.query.page === undefined ? 1 : readNumber(readId(req.query.page), 'page', 1, 0xffffffff);
   const filters = {
     page,
+    view: readEnum(view ?? 'active', SUPPORT_CASE_VIEWS, 'case view'),
+    binState: binState ? readEnum(binState, ['recycle_bin', 'admin_review'], 'Recycle Bin stage') : null,
     status: status ? readEnum(status, SUPPORT_CASE_STATUSES, 'status') : null,
     kind: kind ? readEnum(kind, SUPPORT_CASE_TYPES, 'case type') : null,
     agent: agent && req.user.role === 'superadmin' ? (agent === 'unassigned' ? agent : readId(agent)) : null,
     search: readText(search, 'search term', 120),
+    dateField: readEnum(dateField ?? 'updated', SUPPORT_CASE_DATE_FIELDS, 'date field'),
+    from: from ? readDay(from) : null,
+    to: to ? readDay(to) : null,
+    sort: readEnum(sort ?? 'newest', ['newest', 'oldest'], 'sort order'),
   };
+  if (filters.from && filters.to && filters.from > filters.to) return sendError(res, 'Choose an end date on or after the start date.');
   return sendSuccess(res, await listSupportCases(req.user, filters));
 }));
 
@@ -114,7 +121,8 @@ router.get('/cases/:id', asyncHandler(async (req, res) => {
 function writeCase(editing) {
   return asyncHandler(async (req, res) => {
     const body = req.body ?? {};
-    const { agentId, contactEmail, contactPhone, description, kind, reference, resolution, resolvedOn, status, title, customerName, version } = body;
+    const { agentId, contactEmail, contactPhone, description, kind, reference, resolution, resolvedOn,
+      status, title, customerName, version, confirmedStatus } = body;
     if (req.user.role !== 'superadmin' && agentId !== undefined) return sendError(res, 'Only a Super Admin can assign cases.', 403);
     const email = readText(contactEmail, 'customer email', SUPPORT_LIMITS.email);
     if (email && !emailPattern.test(email)) return sendError(res, 'Enter a valid customer email.');
@@ -131,7 +139,7 @@ function writeCase(editing) {
       description: readText(description, 'case summary', SUPPORT_LIMITS.description, true),
       resolution: caseStatus === 'resolved' ? readText(resolution, 'resolution summary', SUPPORT_LIMITS.resolution, true) : null,
       resolvedOn: caseStatus === 'resolved' && resolvedOn ? readDay(resolvedOn) : null,
-      ...(editing && { version: readNumber(version, 'record version', 0, 0xffffffff) }),
+      ...(editing && { version: readNumber(version, 'record version', 0, 0xffffffff), confirmedStatus }),
     };
     const saved = await saveSupportCase(req.user, editing ? readId(req.params.id) : null, details);
     return sendSuccess(res, saved, editing ? 'Case updated.' : 'Case created.', editing ? 200 : 201);
@@ -140,6 +148,17 @@ function writeCase(editing) {
 
 router.post('/cases', writeCase(false));
 router.patch('/cases/:id', writeCase(true));
+router.post('/cases/:id/retention', asyncHandler(async (req, res) => {
+  const { action, confirmed, version, reason } = req.body ?? {};
+  if (confirmed !== true) return sendError(res, 'Confirm this case action first.');
+  const result = await changeCaseRetention(req.user, readId(req.params.id), {
+    action,
+    version: readNumber(version, 'record version', 0, 0xffffffff),
+    reason: action === 'trash' ? readText(reason, 'deletion reason', SUPPORT_LIMITS.trashReason, true) : '',
+  });
+  if (req.user.role === 'superadmin') audit(req, `support_case_${action}`, result.id, { retentionState: result.retentionState });
+  return sendSuccess(res, result);
+}));
 router.post('/cases/:id/notes', asyncHandler(async (req, res) => {
   const note = readText(req.body?.note, 'internal note', SUPPORT_LIMITS.note, true);
   return sendSuccess(res, await addSupportCaseNote(req.user, readId(req.params.id), note), 'Internal note added.', 201);

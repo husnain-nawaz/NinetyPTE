@@ -1,5 +1,6 @@
+import { In } from 'typeorm';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
-import { supportDay } from '../../shared/supportWorkspace.js';
+import { SUPPORT_TIME_ZONE, supportDay } from '../../shared/supportWorkspace.js';
 import { User } from '../auth/user.entity.js';
 import { getSupportSource } from './supportAccess.js';
 import { SupportAgent, SupportCase, SupportCaseEvent, SupportDailyTotal } from './support.entities.js';
@@ -9,6 +10,16 @@ const accountColumns = {
   id: true, name: true, email: true, role: true, deletedAt: true, dashboardRestricted: true, dashboardRestrictedUntil: true,
 };
 const pageSize = 25;
+const agentVisibleStates = ['active', 'recycle_bin'];
+const caseDateColumns = { updated: 'updatedAt', created: 'createdAt', resolved: 'resolvedOn', trashed: 'trashedAt' };
+const localOffset = new Intl.DateTimeFormat('en-US', { timeZone: SUPPORT_TIME_ZONE, timeZoneName: 'longOffset' });
+
+function dayBoundary(day, nextDay = false) {
+  const date = new Date(`${day}T00:00:00Z`);
+  if (nextDay) date.setUTCDate(date.getUTCDate() + 1);
+  const zone = localOffset.formatToParts(date).find(({ type }) => type === 'timeZoneName').value;
+  return new Date(`${date.toISOString().slice(0, 10)}T00:00:00${zone.slice(3) || 'Z'}`);
+}
 
 export function supportError(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode });
@@ -100,6 +111,7 @@ export async function listSupportAgents(user, day) {
   const recordedQuery = source.getRepository(SupportCase).createQueryBuilder('record')
     .select('record.resolvedAgentId', 'agentId').addSelect('COUNT(*)', 'total')
     .where("record.kind = 'chat' AND record.status = 'resolved' AND record.resolvedOn = :day AND record.resolvedAgentId IS NOT NULL", { day })
+    .andWhere("record.retentionState = 'active'")
     .groupBy('record.resolvedAgentId');
   if (agentId) {
     agentsQuery.where('agent.userId = :agentId', { agentId });
@@ -129,25 +141,39 @@ function caseQuery(source, user) {
   const query = source.getRepository(SupportCase).createQueryBuilder('supportCase')
     .leftJoin(User, 'agent', 'agent.id = supportCase.agentId')
     .addSelect('agent.name', 'agentName');
-  if (user.role !== 'superadmin') query.where('supportCase.agentId = :actorId', { actorId: user.id });
+  if (user.role !== 'superadmin') {
+    query.where('supportCase.agentId = :actorId', { actorId: user.id })
+      .andWhere('supportCase.retentionState IN (:...visibleStates)', { visibleStates: agentVisibleStates });
+  }
   return query;
 }
 
-export async function listSupportCases(user, { page, status, kind, agent, search }) {
+export async function listSupportCases(user, { page, view, binState, status, kind, agent, search, dateField, from, to, sort }) {
   const source = await getSupportSource();
   await requireSupportAgent(source.manager, user);
   const query = caseQuery(source, user);
+  const isAdmin = user.role === 'superadmin';
+  if (!isAdmin && view === 'final_bin') throw supportError('Super Admin access is required.', 403);
+  const states = view === 'recycle_bin' && isAdmin ? ['recycle_bin', 'admin_review'] : [view];
+  query.andWhere('supportCase.retentionState IN (:...states)', { states });
+  if (isAdmin && view === 'recycle_bin' && binState) query.andWhere('supportCase.retentionState = :binState', { binState });
   if (status) query.andWhere('supportCase.status = :status', { status });
   if (kind) query.andWhere('supportCase.kind = :kind', { kind });
-  if (user.role === 'superadmin' && agent === 'unassigned') query.andWhere('supportCase.agentId IS NULL');
-  else if (user.role === 'superadmin' && agent) query.andWhere('supportCase.agentId = :agent', { agent });
+  if (isAdmin && agent === 'unassigned') query.andWhere('supportCase.agentId IS NULL');
+  else if (isAdmin && agent) query.andWhere('supportCase.agentId = :agent', { agent });
   if (search) query.andWhere(`LOCATE(:search, CONCAT_WS(' ', supportCase.id, supportCase.title, supportCase.customerName,
     supportCase.customerEmail, supportCase.customerPhone, supportCase.reference)) > 0`, { search });
+  const dateColumn = `supportCase.${caseDateColumns[dateField]}`;
+  const isDateOnly = dateField === 'resolved';
+  if (from) query.andWhere(`${dateColumn} >= :from`, { from: isDateOnly ? from : dayBoundary(from) });
+  if (to) query.andWhere(`${dateColumn} ${isDateOnly ? '<=' : '<'} :to`, { to: isDateOnly ? to : dayBoundary(to, true) });
+  const direction = sort === 'oldest' ? 'ASC' : 'DESC';
   const rows = await query.select([
     'supportCase.id AS id', 'supportCase.kind AS kind', 'supportCase.status AS status', 'supportCase.title AS title',
     'supportCase.customerName AS customerName', 'supportCase.agentId AS agentId', 'supportCase.updatedAt AS updatedAt',
-    'agent.name AS agentName',
-  ]).orderBy('supportCase.updatedAt', 'DESC').addOrderBy('supportCase.id', 'DESC')
+    'supportCase.retentionState AS retentionState', 'supportCase.createdAt AS createdAt',
+    'supportCase.resolvedOn AS resolvedOn', 'supportCase.trashedAt AS trashedAt', 'agent.name AS agentName',
+  ]).orderBy(dateColumn, direction).addOrderBy('supportCase.id', direction)
     .offset((page - 1) * pageSize).limit(pageSize + 1).getRawMany();
   return { items: rows.slice(0, pageSize), page, hasMore: rows.length > pageSize };
 }
@@ -170,10 +196,14 @@ export async function readSupportCase(user, id, before) {
 
 async function lockCase(manager, user, id) {
   const record = await manager.getRepository(SupportCase).findOne({
-    where: { id, ...(user.role !== 'superadmin' && { agentId: user.id }) }, lock: writeLock,
+    where: { id, ...(user.role !== 'superadmin' && { agentId: user.id, retentionState: In(agentVisibleStates) }) }, lock: writeLock,
   });
   if (!record) throw supportError('Support case not found.', 404);
   return record;
+}
+
+function requireActiveCase(record) {
+  if (record.retentionState !== 'active') throw supportError('Restore this case before changing it.', 409);
 }
 
 async function requireAssignableAgent(manager, agentId) {
@@ -205,10 +235,16 @@ export async function saveSupportCase(user, id, details) {
   return source.transaction(async (manager) => {
     const record = id ? await lockCase(manager, user, id) : null;
     await requireSupportAgent(manager, user, writeLock);
-    if (record) checkVersion(record, details.version);
+    if (record) {
+      requireActiveCase(record);
+      checkVersion(record, details.version);
+      if (record.status !== details.status && details.confirmedStatus !== details.status) {
+        throw supportError('Confirm the case status change before saving.', 409);
+      }
+    }
     const agentId = user.role === 'superadmin' ? details.agentId : user.id;
     if (user.role === 'superadmin' && (!record || record.agentId !== agentId)) await requireAssignableAgent(manager, agentId);
-    const { version: _version, ...fields } = details;
+    const { version: _version, confirmedStatus: _confirmedStatus, ...fields } = details;
     const cases = manager.getRepository(SupportCase);
     const changes = { ...fields, agentId, ...resolutionFields(record, details, user, agentId), updatedAt: new Date() };
     if (!record) {
@@ -234,10 +270,54 @@ export async function saveSupportCase(user, id, details) {
 export async function addSupportCaseNote(user, id, note) {
   const source = await getSupportSource();
   return source.transaction(async (manager) => {
-    await lockCase(manager, user, id);
+    const record = await lockCase(manager, user, id);
     await requireSupportAgent(manager, user, writeLock);
+    requireActiveCase(record);
     await addCaseEvent(manager, id, user.id, 'note', note);
     await manager.getRepository(SupportCase).update({ id }, { updatedAt: new Date() });
     return { id };
+  });
+}
+
+const retentionActions = new Map(Object.entries({
+  trash: { from: ['active'], to: 'recycle_bin', activity: 'Moved to the Recycle Bin.' },
+  restore: { from: ['recycle_bin', 'admin_review'], to: 'active', activity: 'Restored from the Recycle Bin.' },
+  request_deletion: { from: ['recycle_bin'], to: 'admin_review', agentOnly: true, activity: 'Removed from the agent’s Recycle Bin and sent for Super Admin review.' },
+  move_to_final_bin: { from: ['recycle_bin', 'admin_review'], to: 'final_bin', adminOnly: true, activity: 'Moved to the Final Recycle Bin.' },
+  return_to_bin: { from: ['final_bin'], to: 'admin_review', adminOnly: true, activity: 'Returned to the Super Admin review queue.' },
+  purge: { from: ['final_bin'], to: null, adminOnly: true },
+}));
+
+export async function changeCaseRetention(user, id, { action, version, reason }) {
+  const transition = retentionActions.get(action);
+  if (!transition) throw supportError('Choose a valid case action.');
+  const isAdmin = user.role === 'superadmin';
+  if ((transition.adminOnly && !isAdmin) || (transition.agentOnly && isAdmin)) {
+    throw supportError('This action is unavailable for your support role.', 403);
+  }
+  const source = await getSupportSource();
+  return source.transaction(async (manager) => {
+    const record = await lockCase(manager, user, id);
+    await requireSupportAgent(manager, user, writeLock);
+    checkVersion(record, version);
+    if (!transition.from.includes(record.retentionState)) {
+      throw supportError('This action is unavailable in the current Recycle Bin stage.', 409);
+    }
+    const cases = manager.getRepository(SupportCase);
+    if (action === 'purge') {
+      await manager.getRepository(SupportCaseEvent).delete({ caseId: id });
+      await cases.delete({ id });
+    } else {
+      const now = new Date();
+      await cases.update({ id }, {
+        retentionState: transition.to,
+        version: version + 1,
+        updatedAt: now,
+        ...(action === 'trash' && { trashedAt: now, trashReason: reason }),
+        ...(action === 'restore' && { trashedAt: null, trashReason: null }),
+      });
+      await addCaseEvent(manager, id, user.id, 'activity', reason ? `${transition.activity}\nReason: ${reason}` : transition.activity);
+    }
+    return { id, retentionState: transition.to };
   });
 }

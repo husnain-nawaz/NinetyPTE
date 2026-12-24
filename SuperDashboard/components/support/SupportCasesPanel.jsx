@@ -1,9 +1,12 @@
 import { useId, useState } from 'react';
-import { ChevronLeft, ChevronRight, FilePlus, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FilePlus } from 'lucide-react';
 import { SUPPORT_LIMITS, SUPPORT_TIME_ZONE } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
+import AccountConfirmationDialog from '../AccountConfirmationDialog';
+import SupportCaseFilters from './SupportCaseFilters';
+import SupportCaseRetention from './SupportCaseRetention';
 import { SupportDialog, SupportError } from './SupportDialog';
-import { BUTTON, CARD, FIELD, KIND_LABELS, MUTED, PRIMARY, STATUS_LABELS, SUPPORT_API, useSupportData } from './supportUi';
+import { BUTTON, CARD, FIELD, KIND_LABELS, MUTED, PRIMARY, RETENTION_LABELS, STATUS_LABELS, SUPPORT_API, useSupportData } from './supportUi';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: SUPPORT_TIME_ZONE });
 const statusClasses = {
@@ -11,6 +14,15 @@ const statusClasses = {
   in_progress: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
   resolved: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
 };
+const emptyFilters = { search: '', status: '', kind: '', agent: '', binState: '', dateField: 'updated', from: '', to: '', sort: 'newest', page: 1 };
+const caseViews = [['active', 'Active cases'], ['recycle_bin', 'Recycle Bin'], ['final_bin', 'Final Recycle Bin']];
+const rowDateKeys = { updated: 'updatedAt', created: 'createdAt', resolved: 'resolvedOn', trashed: 'trashedAt' };
+
+function listDate(item, dateField) {
+  const value = item[rowDateKeys[dateField]];
+  if (!value) return '';
+  return dateField === 'resolved' ? value.slice(0, 10) : dateTime.format(new Date(value));
+}
 
 function Status({ value }) {
   return <span className={`inline-flex w-fit rounded-full px-2 py-1 text-xs font-semibold ${statusClasses[value]}`}>{STATUS_LABELS[value]}</span>;
@@ -25,21 +37,27 @@ function CaseForm({ record, agents, isAdmin, today, busy, setBusy, onSaved, onCl
     description: record?.description || '', resolution: record?.resolution || '', resolvedOn: record?.resolvedOn || today,
   }));
   const [error, setError] = useState('');
+  const [confirmStatus, setConfirmStatus] = useState(false);
   const update = (event) => {
     const { name, value } = event.target;
     setDraft((previous) => ({ ...previous, [name]: value }));
   };
 
-  async function save(event) {
+  function submit(event) {
     event.preventDefault();
     if (busy) return;
+    if (record && draft.status !== record.status) setConfirmStatus(true);
+    else save();
+  }
+
+  async function save(confirmedStatus) {
     setBusy(true);
     setError('');
     const { agentId, ...details } = draft;
     try {
       await apiRequest(`${SUPPORT_API}/cases${record ? `/${record.id}` : ''}`, {
         method: record ? 'PATCH' : 'POST',
-        body: JSON.stringify({ ...details, ...(isAdmin && { agentId }), ...(record && { version: record.version }) }),
+        body: JSON.stringify({ ...details, ...(isAdmin && { agentId }), ...(record && { version: record.version, confirmedStatus }) }),
       });
       onSaved(record ? 'Case updated.' : 'Case created.');
     } catch (err) {
@@ -56,8 +74,8 @@ function CaseForm({ record, agents, isAdmin, today, busy, setBusy, onSaved, onCl
     ['contactPhone', 'Customer phone', SUPPORT_LIMITS.phone, 'tel'],
     ['reference', 'Tawk conversation reference', SUPPORT_LIMITS.reference, 'text'],
   ];
-  return (
-    <form onSubmit={save} className="space-y-3">
+  return <>
+    <form onSubmit={submit} className="space-y-3">
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         <label className="block text-sm font-semibold">Subject
           <input name="title" className={FIELD} value={draft.title} onChange={update} maxLength={SUPPORT_LIMITS.title} required />
@@ -106,7 +124,10 @@ function CaseForm({ record, agents, isAdmin, today, busy, setBusy, onSaved, onCl
         <button type="submit" className={PRIMARY} disabled={busy}>{busy ? 'Saving…' : record ? 'Save changes' : 'Create case'}</button>
       </div>
     </form>
-  );
+    {confirmStatus && <AccountConfirmationDialog title="Change case status?" confirmLabel="Confirm status change"
+      description={`Change case #${record.id} from ${STATUS_LABELS[record.status]} to ${STATUS_LABELS[draft.status]} and save the case.`}
+      onCancel={() => setConfirmStatus(false)} onConfirm={() => { setConfirmStatus(false); save(draft.status); }} />}
+  </>;
 }
 
 function CaseActivity({ record, path, refresh, busy, setBusy }) {
@@ -148,12 +169,12 @@ function CaseActivity({ record, path, refresh, busy, setBusy }) {
   return (
     <section aria-label="Case activity" className="space-y-3 border-t border-slate-200 pt-4 dark:border-zinc-700">
       <h3 className="font-semibold">Case activity</h3>
-      <form onSubmit={addNote} className="space-y-2">
+      {record.retentionState === 'active' && <form onSubmit={addNote} className="space-y-2">
         <label className="block text-sm font-semibold">Internal note
           <textarea className={FIELD} rows={2} required value={note} onChange={(event) => setNote(event.target.value)} maxLength={SUPPORT_LIMITS.note} disabled={busy} />
         </label>
         <button type="submit" className={BUTTON} disabled={busy || !note.trim()}>Add note</button>
-      </form>
+      </form>}
       <SupportError>{error}</SupportError>
       <ol className="divide-y divide-slate-200 dark:divide-zinc-700">
         {[...record.events, ...(older?.events || [])].map((entry) => (
@@ -176,11 +197,12 @@ function CaseDialog({ id, agents, isAdmin, today, onClose, onSaved }) {
   const { data: record, error } = useSupportData(path, revision);
   const refresh = () => setRevision((value) => value + 1);
   const contact = record && [record.customerEmail, record.customerPhone].filter(Boolean).join(' · ');
+  const active = record?.retentionState === 'active';
 
   return (
     <SupportDialog title={`Support case #${id}`} busy={busy} onClose={onClose}>
       {error ? <SupportError>{error.message}</SupportError> : !record ? <p role="status" className={MUTED}>Loading case…</p> : <>
-        {editing ? <CaseForm record={record} agents={agents} isAdmin={isAdmin} today={today} busy={busy} setBusy={setBusy}
+        {editing && active ? <CaseForm record={record} agents={agents} isAdmin={isAdmin} today={today} busy={busy} setBusy={setBusy}
           onSaved={onSaved} onClose={() => setEditing(false)} /> : <div className="space-y-3 break-words">
           <header className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0"><h3 className="text-lg font-bold">{record.title}</h3><p className={MUTED}>{KIND_LABELS[record.kind]} · {record.agentName || 'Unassigned'}</p></div>
@@ -196,7 +218,15 @@ function CaseDialog({ id, agents, isAdmin, today, onClose, onSaved }) {
             <p className="text-xs font-semibold">Resolution · {record.resolvedOn}</p>
             <p className="whitespace-pre-wrap text-sm">{record.resolution}</p>
           </div>}
-          <button type="button" className={BUTTON} disabled={busy} onClick={() => setEditing(true)}>Edit case</button>
+          {!active && <div className="space-y-1 rounded-lg bg-slate-100 p-3 dark:bg-zinc-800">
+            <p className="text-xs font-semibold">{RETENTION_LABELS[record.retentionState]} · {dateTime.format(new Date(record.trashedAt))}</p>
+            <p className="text-xs font-semibold">Reason for deleting</p>
+            <p className="whitespace-pre-wrap text-sm">{record.trashReason}</p>
+          </div>}
+          <div className="flex flex-wrap gap-2">
+            {active && <button type="button" className={BUTTON} disabled={busy} onClick={() => setEditing(true)}>Edit case</button>}
+            <SupportCaseRetention record={record} isAdmin={isAdmin} busy={busy} setBusy={setBusy} onSaved={onSaved} />
+          </div>
         </div>}
         <CaseActivity record={record} path={path} refresh={refresh} busy={busy} setBusy={setBusy} />
       </>}
@@ -205,8 +235,7 @@ function CaseDialog({ id, agents, isAdmin, today, onClose, onSaved }) {
 }
 
 export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent, revision, onRefresh }) {
-  const filterId = useId();
-  const [query, setQuery] = useState({ search: '', status: '', kind: '', agent: initialAgent || '', page: 1 });
+  const [query, setQuery] = useState({ ...emptyFilters, view: 'active', agent: initialAgent || '' });
   const [draftSearch, setDraftSearch] = useState('');
   const [dialog, setDialog] = useState(null);
   const [creating, setCreating] = useState(false);
@@ -224,9 +253,20 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
     setQuery((previous) => ({ ...previous, search: draftSearch.trim(), page: 1 }));
   }
 
+  function updateSearch(value) {
+    setDraftSearch(value);
+    if (!value && query.search) setQuery((previous) => ({ ...previous, search: '', page: 1 }));
+  }
+
+  function selectView(view) {
+    setNotice('');
+    setQuery((previous) => ({ ...previous, view, page: 1 }));
+  }
+
   function saved(message) {
     setDialog(null);
     setNotice(message);
+    setQuery((previous) => ({ ...previous, page: 1 }));
     onRefresh();
   }
 
@@ -234,39 +274,19 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
     <section aria-labelledby="support-cases-heading" className={`${CARD} space-y-4`}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="support-cases-heading" className="font-bold">{isAdmin ? 'Support cases' : 'My support cases'}</h2>
-        <button type="button" className={PRIMARY} onClick={() => setDialog('new')}><FilePlus aria-hidden="true" className="size-4" /> New case</button>
+        {query.view === 'active' && <button type="button" className={PRIMARY} onClick={() => setDialog('new')}>
+          <FilePlus aria-hidden="true" className="size-4" /> New case
+        </button>}
       </header>
-      <form onSubmit={search} className="flex flex-wrap items-end gap-2">
-        <label className="min-w-44 flex-1 text-xs font-semibold">Search cases
-          <input className={FIELD} type="search" maxLength={120} placeholder="Subject, customer or reference" value={draftSearch}
-            onChange={(event) => { setDraftSearch(event.target.value); if (!event.target.value && query.search) setQuery({ ...query, search: '', page: 1 }); }} />
-        </label>
-        <button type="submit" aria-label="Search cases" className={BUTTON}><Search aria-hidden="true" className="size-4" /></button>
-      </form>
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-28 flex-1 text-xs font-semibold">
-          <label htmlFor={`${filterId}-status`}>Status</label>
-          <select id={`${filterId}-status`} className={FIELD} name="status" value={query.status} onChange={updateFilter}>
-            <option value="">All statuses</option>
-            {Object.entries(STATUS_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </div>
-        <div className="min-w-28 flex-1 text-xs font-semibold">
-          <label htmlFor={`${filterId}-kind`}>Type</label>
-          <select id={`${filterId}-kind`} className={FIELD} name="kind" value={query.kind} onChange={updateFilter}>
-            <option value="">All types</option>
-            {Object.entries(KIND_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </div>
-        {isAdmin && <div className="min-w-32 flex-1 text-xs font-semibold">
-          <label htmlFor={`${filterId}-agent`}>Agent</label>
-          <select id={`${filterId}-agent`} className={FIELD} name="agent" value={query.agent} onChange={updateFilter}>
-            <option value="">All agents</option>
-            <option value="unassigned">Unassigned</option>
-            {agents.map((agent) => <option key={agent.userId} value={agent.userId}>{agent.name}</option>)}
-          </select>
-        </div>}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Case views">
+        {caseViews.filter(([view]) => isAdmin || view !== 'final_bin').map(([view, label]) => (
+          <button key={view} type="button" className={query.view === view ? PRIMARY : BUTTON} aria-pressed={query.view === view}
+            onClick={() => selectView(view)}>{label}</button>
+        ))}
       </div>
+      <SupportCaseFilters query={query} draftSearch={draftSearch} isAdmin={isAdmin} agents={agents} today={today}
+        onSearch={search} onSearchInput={updateSearch} onChange={updateFilter}
+        onReset={() => { setDraftSearch(''); setQuery((previous) => ({ ...emptyFilters, view: previous.view })); }} />
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
       <SupportError>{error?.message}</SupportError>
       {!data && pending && <p role="status" className={MUTED}>Loading cases…</p>}
@@ -281,9 +301,10 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
                   #{item.id} {item.title}
                 </button>
                 <p className="text-xs text-slate-600 dark:text-zinc-400">{item.customerName} · {KIND_LABELS[item.kind]}{isAdmin && ` · ${item.agentName || 'Unassigned'}`}</p>
+                {item.retentionState === 'admin_review' && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{RETENTION_LABELS.admin_review}</p>}
               </div>
               <Status value={item.status} />
-              <span className="text-xs text-slate-600 dark:text-zinc-400">{dateTime.format(new Date(item.updatedAt))}</span>
+              <span className="text-xs text-slate-600 dark:text-zinc-400">{listDate(item, query.dateField)}</span>
             </li>
           ))}
         </ul>
