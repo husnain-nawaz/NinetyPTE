@@ -3,7 +3,7 @@ import { DailyProgressStats, SkillAnalyticsSnapshots } from '../modules/analytic
 import { User } from '../modules/auth/user.entity.js';
 import { UserProfiles, PasswordResets, UserModerationEvents } from '../modules/auth/auth.entities.js';
 import { SubscriptionPlans, UserSubscriptions } from '../modules/billing/billing.entities.js';
-import { BlogPosts, JobListings, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
+import { BlogPosts, JobApplications, JobListings, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
 import { DiscountRedemptions, PromoCoupons, SystemDiscountOffers } from '../modules/discounts/discounts.entities.js';
 import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/logs/logs.entities.js';
 import { MediaAssets } from '../modules/media/media.entities.js';
@@ -25,7 +25,7 @@ export const entitiesByDatabase = {
   auth: [User, UserProfiles, PasswordResets, UserModerationEvents, DashboardRole, DashboardRoleAssignment,
     SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota],
   billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders],
-  cms: [BlogPosts, JobListings, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos],
+  cms: [BlogPosts, JobApplications, JobListings, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],
   media: [MediaAssets],
   mockCatalog: [MockBlueprints],

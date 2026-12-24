@@ -4,6 +4,7 @@ import { ensureStatsTables } from '../modules/analytics/analytics.model.js';
 import { ensureUsersTable } from '../modules/auth/auth.model.js';
 import { ensureBillingTables } from '../modules/billing/billing.model.js';
 import { ensureCmsTables } from '../modules/cms/cms.model.js';
+import { ensureJobTables } from '../modules/cms/jobListings.model.js';
 import { ensureLogTables } from '../modules/logs/logs.model.js';
 import { ensureMediaTables } from '../modules/media/media.model.js';
 import { ensureMockTestTables } from '../modules/mock-tests/mockTests.model.js';
@@ -39,6 +40,7 @@ export async function initializeDatabase({ force = false } = {}) {
       ['aiEval', ensureAiEvaluationTables],
       ['stats', ensureStatsTables],
       ['cms', ensureCmsTables],
+      ['job board', ensureJobTables],
       ['media', ensureMediaTables],
       ['billing', ensureBillingTables],
       ['promo', ensurePromoTables],

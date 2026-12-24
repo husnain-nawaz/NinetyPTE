@@ -1,8 +1,11 @@
 import { CheckCircle2, Mail, Phone, Send, X } from 'lucide-react';
+import JobSocialLinks from './JobSocialLinks';
 import { formatJobPosted, jobApplicationMailto } from './pteJobs.js';
 
-export default function PublicJobDetails({ job, onClose, onApply, preview = false }) {
-  const emailLink = preview || !job.email ? undefined : jobApplicationMailto(job);
+export default function PublicJobDetails({ job, onClose, onApply, getContactProps, preview = false }) {
+  function contact(href) {
+    return preview ? {} : getContactProps?.(href) ?? { href };
+  }
   return (
     <div className="space-y-6 text-slate-800 [overflow-wrap:anywhere]">
       <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-4">
@@ -57,20 +60,21 @@ export default function PublicJobDetails({ job, onClose, onApply, preview = fals
         <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700">
           {job.email && <div className="flex min-w-0 items-center gap-1.5">
             <Mail aria-hidden="true" className="size-3.5 shrink-0 text-cyan-600" />
-            <a href={emailLink} className="min-w-0 text-cyan-700 hover:underline">{job.email}</a>
+            <a {...contact(jobApplicationMailto(job))} className="min-w-0 text-cyan-700 hover:underline">{job.email}</a>
           </div>}
           {job.phone && <div className="flex items-center gap-1.5">
             <Phone aria-hidden="true" className="size-3.5 shrink-0 text-cyan-600" />
-            <a href={preview ? undefined : `tel:${job.phone}`} className="text-cyan-700 hover:underline">{job.phone}</a>
+            <a {...contact(`tel:${job.phone}`)} className="text-cyan-700 hover:underline">{job.phone}</a>
           </div>}
         </div>
       </div>}
+      <JobSocialLinks job={job} preview={preview} getContactProps={getContactProps} />
 
       <div className="flex flex-wrap items-center gap-3 pt-2">
-        <button type="button" onClick={onApply} disabled={preview} className="flex items-center gap-1.5 rounded-full bg-[#00c2cb] px-8 py-3 text-xs font-extrabold text-white shadow-md transition enabled:cursor-pointer enabled:hover:bg-[#00a8b5] enabled:active:scale-95 sm:text-sm">
+        {(onApply || preview) && <button type="button" onClick={onApply} disabled={preview} className="flex items-center gap-1.5 rounded-full bg-[#00c2cb] px-8 py-3 text-xs font-extrabold text-white shadow-md transition enabled:cursor-pointer enabled:hover:bg-[#00a8b5] enabled:active:scale-95 sm:text-sm">
           <Send aria-hidden="true" className="size-3.5" /><span>Apply for this Job</span>
-        </button>
-        {job.email && <a href={preview ? undefined : jobApplicationMailto(job, `Application for ${job.title} position on NinetyPTE`)} className="rounded-full bg-slate-900 px-6 py-3 text-xs font-extrabold text-white shadow-2xs transition hover:bg-slate-800 sm:text-sm">
+        </button>}
+        {job.email && <a {...contact(jobApplicationMailto(job, `Application for ${job.title} position on NinetyPTE`))} className="rounded-full bg-slate-900 px-6 py-3 text-xs font-extrabold text-white shadow-2xs transition hover:bg-slate-800 sm:text-sm">
           Email Directly
         </a>}
       </div>

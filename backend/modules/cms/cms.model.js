@@ -120,7 +120,7 @@ function ensurePuckPagesTable() {
 }
 
 export async function ensureCmsTables() {
-  await ensureTables('cms', ['blog_posts', 'study_tools_items', 'strategy_videos', 'job_listings']);
+  await ensureTables('cms', ['blog_posts', 'study_tools_items', 'strategy_videos']);
 }
 
 export async function getPuckPage(requestedPath, { editor = false } = {}) {

@@ -1,5 +1,16 @@
 export const JOB_TYPES = ['Remote Work', 'Full Time', 'Part Time', 'Contract'];
 
+export const JOB_SOCIAL_FIELDS = [
+  { name: 'whatsappUrl', label: 'WhatsApp', hosts: ['whatsapp.com', 'wa.me'] },
+  { name: 'linkedinUrl', label: 'LinkedIn', hosts: ['linkedin.com'] },
+  { name: 'facebookUrl', label: 'Facebook', hosts: ['facebook.com', 'fb.me', 'messenger.com', 'm.me'] },
+  { name: 'instagramUrl', label: 'Instagram', hosts: ['instagram.com'] },
+  { name: 'xUrl', label: 'X', hosts: ['x.com', 'twitter.com'] },
+].map((field) => ({ ...field, type: 'url', maxLength: 512 }));
+
+export const JOB_APPLICATION_EXPERIENCE = ['Less than 1 year', '1-3 years', '3-5 years', '5+ years'];
+export const JOB_APPLICATION_SCORES = ['Overall 90', 'Overall 85+', 'Overall 79+', 'Overall 65+'];
+
 export const JOB_FIELDS = [
   { name: 'title', label: 'Job title', maxLength: 180, required: true },
   { name: 'company', label: 'Company', maxLength: 160, required: true },
@@ -16,13 +27,21 @@ export const JOB_FIELDS = [
 
 export function normalizeJobListing(input) {
   const job = {};
-  for (const { name, label, maxLength, required, options, list } of JOB_FIELDS) {
+  for (const { name, label, maxLength, required, options, list, hosts } of [...JOB_FIELDS, ...JOB_SOCIAL_FIELDS]) {
     const raw = input?.[name];
     if (raw != null && typeof raw !== 'string') return { error: `Enter a valid value for ${label.toLowerCase()}.` };
     const value = raw?.trim() ?? '';
     if (required && !value) return { error: `${label} is required.` };
     if (value.length > maxLength) return { error: `${label} must be ${maxLength} characters or fewer.` };
     if (options && !options.includes(value)) return { error: `Choose a valid ${label.toLowerCase()}.` };
+    if (hosts) {
+      if (!value) continue;
+      const url = URL.canParse(value) ? new URL(value) : null;
+      if (url?.protocol !== 'https:' || url.username || url.password || url.port ||
+          !hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))) {
+        return { error: `Enter a valid HTTPS link for ${label}.` };
+      }
+    }
     job[name] = list ? value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean) : value;
   }
   if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(job.email)) {
@@ -32,4 +51,15 @@ export function normalizeJobListing(input) {
     return { error: 'Enter a valid recruiter phone number.' };
   }
   return { job };
+}
+
+export function normalizeJobApplication(input) {
+  const { phone, experience = '', pteScore = '', notes = '' } = input ?? {};
+  if (typeof phone !== 'string' || phone.trim().length > 40 || !/^[+\d(). -]+$/.test(phone.trim()) || !/\d/.test(phone)) {
+    return { error: 'Enter a valid contact phone number.' };
+  }
+  if (experience !== '' && !JOB_APPLICATION_EXPERIENCE.includes(experience)) return { error: 'Choose a valid experience range.' };
+  if (pteScore !== '' && !JOB_APPLICATION_SCORES.includes(pteScore)) return { error: 'Choose a valid PTE score band.' };
+  if (typeof notes !== 'string' || notes.trim().length > 3000) return { error: 'Keep the cover note to 3000 characters or fewer.' };
+  return { application: { phone: phone.trim(), experience, pteScore, notes: notes.trim() } };
 }

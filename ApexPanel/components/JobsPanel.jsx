@@ -1,12 +1,14 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, ChevronRight, ExternalLink, Link2, Mail, MapPin, Phone, Plus, Search } from 'lucide-react';
+import { Briefcase, ChevronRight, ExternalLink, Link2, Mail, MapPin, Phone, Plus, Search, UsersRound } from 'lucide-react';
 import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { formatJobPosted, jobApplicationMailto, PTE_JOB_LISTINGS, publicJobPath } from '../../frontend/src/jobs/pteJobs.js';
+import JobSocialLinks from '../../frontend/src/jobs/JobSocialLinks';
 import usePublishedJobs from '../../frontend/src/jobs/usePublishedJobs';
 import { notify } from '../../frontend/src/notifications';
 import { apiRequest } from '../services/adminApiRequest';
 import JobEditorDialog from './JobEditorDialog';
+import JobApplicationsDialog from './JobApplicationsDialog';
 import { TablePagination } from './PaginatedTable';
 
 const postedOptions = [['', 'Any time'], ['1', 'Past 24 hours'], ['3', 'Past 3 days'], ['7', 'Past week']];
@@ -38,11 +40,12 @@ function JobCard({ job, selected, detailsId, onSelect }) {
         </span>
         <ChevronRight aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${muted} group-aria-pressed:text-theme-primary dark:group-aria-pressed:text-theme-dark-accent`} />
       </button>
+      <div className="px-2 empty:hidden [&:not(:empty)]:pt-1.5"><JobSocialLinks job={job} /></div>
     </li>
   );
 }
 
-function JobDetails({ job, id, headingRef }) {
+function JobDetails({ job, id, headingRef, onApplications }) {
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(new URL(publicJobPath(job.id), window.location.origin).href);
@@ -53,7 +56,7 @@ function JobDetails({ job, id, headingRef }) {
   }
 
   return (
-    <article id={id} aria-labelledby={`${id}-heading`} className={`${surface} min-w-0 self-start shadow-xs`}>
+    <article id={id} aria-labelledby={`${id}-heading`} tabIndex={0} className={`${surface} min-w-0 self-start shadow-xs @3xl:max-h-[calc(100dvh-10rem)] @3xl:overflow-y-auto`}>
       <header className="space-y-3 rounded-t-2xl border-b border-slate-200 bg-theme-accent-soft/70 p-4 sm:p-5 dark:border-zinc-800 dark:bg-theme-primary/15">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-2">
@@ -91,6 +94,10 @@ function JobDetails({ job, id, headingRef }) {
           {job.phone && <a href={`tel:${job.phone}`} className={secondary}>
             <Phone aria-hidden="true" className="size-4 shrink-0" /> {job.phone}
           </a>}
+          {onApplications && <button type="button" aria-haspopup="dialog" className={secondary} onClick={onApplications}>
+            <UsersRound aria-hidden="true" className="size-4" /> Applications
+          </button>}
+          <JobSocialLinks job={job} />
         </div>
         <div className="space-y-2">
           <h3 className="font-bold">Job description</h3>
@@ -116,6 +123,7 @@ export default function JobsPanel({ canPublish }) {
   const headingRef = useRef(null);
   const { jobs: publishedJobs, loading, loadError, addPublishedJob } = usePublishedJobs();
   const [editorOpen, setEditorOpen] = useState(false);
+  const [applicationsJob, setApplicationsJob] = useState(null);
   const [draftSearch, setDraftSearch] = useState('');
   const [search, setSearch] = useState('');
   const [location, setLocation] = useState('');
@@ -175,6 +183,7 @@ export default function JobsPanel({ canPublish }) {
         </div>
       </header>
       {canPublish && editorOpen && <JobEditorDialog onPublish={publishJob} onClose={() => setEditorOpen(false)} />}
+      {canPublish && applicationsJob && <JobApplicationsDialog job={applicationsJob} onClose={() => setApplicationsJob(null)} />}
       {loadError && <p role="status" className={`text-sm ${muted}`}>Recently published jobs could not be loaded.</p>}
 
       <form aria-label="Filter jobs" className={`${surface} grid gap-3 p-3.5 @xs:grid-cols-2 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] @3xl:items-end`}
@@ -215,7 +224,8 @@ export default function JobsPanel({ canPublish }) {
               onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
           </div>
         </div>
-        <JobDetails job={selected} id={detailsId} headingRef={headingRef} />
+        <JobDetails key={selected.id} job={selected} id={detailsId} headingRef={headingRef}
+          onApplications={canPublish ? () => setApplicationsJob(selected) : undefined} />
       </div> : loading ? <ListRowsSkeleton label="Loading job listings" className={`${surface} p-2`} /> : <div className={`${surface} space-y-3 p-6 text-center`}>
         <p role="status" className={`text-sm ${muted}`}>No jobs match these filters.</p>
         <button type="button" onClick={resetFilters} className={secondary}>Clear filters</button>

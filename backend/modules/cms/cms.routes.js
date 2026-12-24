@@ -3,14 +3,14 @@ import { canEditDashboardPage, hasDashboardPermission } from '../../shared/dashb
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getLegacyBlogPost } from '../../shared/blogPages.js';
 import { BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getManagedPermalink, getManagedPuckPagePath, getPublicCmsPagePath, LANDING_NAME_MAX_LENGTH, LANDING_PAGE_PREFIX } from '../../shared/cmsPages.js';
-import { normalizeJobListing } from '../../shared/jobListings.js';
+import { normalizeJobApplication, normalizeJobListing } from '../../shared/jobListings.js';
 import { normalizePageSeo } from '../../shared/pageSeo.js';
 import { normalizePuckContent } from '../../shared/puckContent.js';
 import { normalizeSeoRedirects } from '../../shared/seoRedirects.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
-import { requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireAuth, requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
-import { createJobListing, listJobListings } from './jobListings.model.js';
+import { createJobListing, getJobApplicationStore, listJobApplications, listJobListings, saveJobApplication } from './jobListings.model.js';
 import { getSeoRedirectSettings, saveSeoRedirectSettings } from './seoRedirects.model.js';
 import {
   createManagedPuckPage,
@@ -53,6 +53,26 @@ cmsRouter.post('/jobs', requireSuperAdmin, asyncHandler(async (req, res) => {
   if (error) return sendError(res, error);
   const saved = await createJobListing(id, job);
   return saved ? sendSuccess(res, saved, 'Job published.', 201) : sendError(res, 'This job ID is already in use.', 409);
+}));
+
+cmsRouter.post('/jobs/:id/applications', requireAuth, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { application, error } = normalizeJobApplication(req.body);
+  if (error) return sendError(res, error);
+  const id = req.params.id.toLowerCase();
+  const store = await getJobApplicationStore(id);
+  if (!store) return sendError(res, 'Job not found.', 404);
+  const created = await saveJobApplication(store, id, req.user, application);
+  return sendSuccess(res, { alreadyApplied: !created }, created ? 'Application submitted.' : 'You already applied for this job.', created ? 201 : 200);
+}));
+
+cmsRouter.get('/jobs/:id/applications', requireSuperAdmin, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = req.params.id.toLowerCase();
+  const store = await getJobApplicationStore(id);
+  if (!store) return sendError(res, 'Job not found.', 404);
+  const page = Number(req.query.page);
+  return sendSuccess(res, await listJobApplications(store, id, Number.isSafeInteger(page) && page > 0 && page < 1_000_000 ? page : 1));
 }));
 
 function requirePuckEditor(req, res, next) {

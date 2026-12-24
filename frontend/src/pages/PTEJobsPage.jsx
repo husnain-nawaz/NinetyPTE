@@ -1,8 +1,13 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { JOB_TYPES } from '../../../backend/shared/jobListings.js';
 import { jobApplicationMailto, PTE_JOB_LISTINGS, publicJobPath } from '../jobs/pteJobs.js';
+import JobApplicationDialog from '../jobs/JobApplicationDialog';
+import JobSocialLinks from '../jobs/JobSocialLinks';
 import PublicJobDetails from '../jobs/PublicJobDetails';
 import usePublishedJobs from '../jobs/usePublishedJobs';
+import { useStoredAuthUser } from '../hooks/useStoredAuthUser';
+import { restoreOrVerifySession } from '../utils/auth';
 import { 
   Search, 
   Mail, 
@@ -19,27 +24,20 @@ import {
 } from 'lucide-react';
 
 export default function PTEJobsPage() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const user = useStoredAuthUser();
+  const detailsRef = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [locationFilter, setLocationFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
-  const [selectedJobId, setSelectedJobId] = useState(() => new URLSearchParams(window.location.search).get('job'));
+  const selectedJobId = searchParams.get('job');
   const [copiedId, setCopiedId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [isPostJobModalOpen, setIsPostJobModalOpen] = useState(false);
-  const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
-  const [applySuccess, setApplySuccess] = useState(false);
+  const [openedApplication, setOpenedApplication] = useState(null);
   const [postJobSuccess, setPostJobSuccess] = useState(false);
-
-  // Application Form State
-  const [appForm, setAppForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    experience: '1-3 years',
-    pteScore: 'Overall 79+',
-    notes: ''
-  });
 
   // Post Job Form State
   const [newJobForm, setNewJobForm] = useState({
@@ -79,7 +77,59 @@ export default function PTEJobsPage() {
   }, [jobs, searchTerm, locationFilter, typeFilter]);
 
   // Selected Job Details Object
-  const activeJob = jobs.find((job) => String(job.id) === String(selectedJobId));
+  const activeJob = jobs.find((job) => String(job.id) === selectedJobId);
+  const activeJobId = activeJob?.id;
+  const returnToApplication = searchParams.get('apply') === '1' && !activeJob?.localOnly;
+  const applicationJob = openedApplication ?? (returnToApplication ? activeJob : null);
+
+  useEffect(() => {
+    const details = detailsRef.current;
+    if (!details || activeJobId == null) return undefined;
+    details.scrollTop = 0;
+    if (!window.matchMedia('(max-width: 1023px)').matches) return undefined;
+    const frame = requestAnimationFrame(() => details.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [activeJobId]);
+
+  function selectJob(id) {
+    const next = new URLSearchParams(searchParams);
+    if (id == null) next.delete('job');
+    else next.set('job', String(id));
+    next.delete('apply');
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+    if (id != null && String(id) === selectedJobId && window.matchMedia('(max-width: 1023px)').matches) {
+      detailsRef.current?.scrollIntoView({ block: 'start' });
+    }
+  }
+
+  function signInForJob(job, apply = false) {
+    const [pathname, search] = publicJobPath(job.id).split('?');
+    navigate('/login', { state: { from: { pathname, search: `?${search}${apply ? '&apply=1' : ''}` } } });
+  }
+
+  async function beginApplication(job) {
+    const account = await restoreOrVerifySession().catch(() => null);
+    if (!account) { signInForJob(job, true); return; }
+    setOpenedApplication(job);
+  }
+
+  function closeApplication() {
+    setOpenedApplication(null);
+    if (searchParams.has('apply')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('apply');
+      setSearchParams(next, { replace: true, preventScrollReset: true });
+    }
+  }
+
+  function contactProps(job, href, external = false) {
+    if (user) return { href, onClick: (event) => event.stopPropagation(), ...(external && { target: '_blank', rel: 'noopener noreferrer' }) };
+    return { href: '/login', onClick: (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      signInForJob(job);
+    } };
+  }
 
   const handleShare = (job, e) => {
     e.stopPropagation();
@@ -88,19 +138,11 @@ export default function PTEJobsPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleApplySubmit = (e) => {
-    e.preventDefault();
-    setApplySuccess(true);
-    setTimeout(() => {
-      setIsApplyModalOpen(false);
-      setApplySuccess(false);
-    }, 2500);
-  };
-
   const handlePostJobSubmit = (e) => {
     e.preventDefault();
     const newEntry = {
       id: Date.now(),
+      localOnly: true,
       title: newJobForm.title || 'PTE Coaching Specialist',
       company: newJobForm.company || 'Partner Academy',
       email: newJobForm.email || 'jobs@ninetypte.com',
@@ -124,7 +166,7 @@ export default function PTEJobsPage() {
     setTimeout(() => {
       setIsPostJobModalOpen(false);
       setPostJobSuccess(false);
-      setSelectedJobId(newEntry.id);
+      selectJob(newEntry.id);
     }, 1800);
   };
 
@@ -249,12 +291,12 @@ export default function PTEJobsPage() {
       <section className="py-6 bg-white pb-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-8">
           
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
             
             {/* ------------------------------------------------------------------- */}
             {/* LEFT COLUMN: LIST OF JOB CARDS (1:1 styling from user screenshot)   */}
             {/* ------------------------------------------------------------------- */}
-            <div className="lg:col-span-5 space-y-4">
+            <div role="region" aria-label="Job listings" tabIndex={0} className="min-w-0 space-y-4 p-1 lg:col-span-5 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
               
               {filteredJobs.map((job) => {
                 const isSelected = activeJob?.id === job.id;
@@ -262,7 +304,7 @@ export default function PTEJobsPage() {
                 return (
                   <div
                     key={job.id}
-                    onClick={() => setSelectedJobId(job.id)}
+                    onClick={() => selectJob(job.id)}
                     className={`rounded-2xl border p-5 transition-all cursor-pointer relative bg-white ${
                       isSelected
                         ? 'border-[#00c2cb] ring-2 ring-cyan-500/20 shadow-md'
@@ -299,8 +341,7 @@ export default function PTEJobsPage() {
                       <div className="flex items-center gap-2">
                         <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <a 
-                          href={jobApplicationMailto(job)}
-                          onClick={(e) => e.stopPropagation()}
+                          {...contactProps(job, jobApplicationMailto(job))}
                           className="hover:text-cyan-600 transition truncate"
                         >
                           {job.email}
@@ -309,13 +350,13 @@ export default function PTEJobsPage() {
                       {job.phone && <div className="flex items-center gap-2">
                         <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <a 
-                          href={`tel:${job.phone}`}
-                          onClick={(e) => e.stopPropagation()}
+                          {...contactProps(job, `tel:${job.phone}`)}
                           className="hover:text-cyan-600 transition"
                         >
                           {job.phone}
                         </a>
                       </div>}
+                      <JobSocialLinks job={job} getContactProps={(href, external) => contactProps(job, href, external)} />
                     </div>
 
                     {/* Job Snippet */}
@@ -332,7 +373,7 @@ export default function PTEJobsPage() {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedJobId(job.id);
+                          selectJob(job.id);
                         }}
                         className={`px-5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
                           isSelected
@@ -389,12 +430,14 @@ export default function PTEJobsPage() {
             {/* ------------------------------------------------------------------- */}
             {/* RIGHT COLUMN: DETAIL PREVIEW PANE (1:1 with user screenshot)        */}
             {/* ------------------------------------------------------------------- */}
-            <div className="lg:col-span-7 sticky top-24">
+            <div className={`min-w-0 lg:sticky lg:top-24 lg:col-span-7 ${activeJob ? 'max-lg:order-first' : ''}`}>
               
-              <div className="rounded-3xl border border-cyan-200/90 bg-white p-6 sm:p-8 min-h-[560px] shadow-sm flex flex-col justify-between relative overflow-hidden">
+              <div ref={detailsRef} role="region" aria-label="Job details" tabIndex={0}
+                className="relative flex scroll-mt-24 flex-col rounded-3xl border border-cyan-200/90 bg-white p-6 shadow-sm focus-visible:outline-2 focus-visible:outline-cyan-600 sm:p-8 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
                 
                 {activeJob ? (
-                  <PublicJobDetails job={activeJob} onClose={() => setSelectedJobId(null)} onApply={() => setIsApplyModalOpen(true)} />
+                  <PublicJobDetails job={activeJob} onClose={() => selectJob(null)} onApply={activeJob.localOnly ? undefined : () => beginApplication(activeJob)}
+                    getContactProps={(href, external) => contactProps(activeJob, href, external)} />
                 ) : (
                   /* Empty State Matching Screenshot 1:1 */
                   <div className="flex flex-col items-center justify-center flex-1 py-12 text-center space-y-6">
@@ -462,134 +505,11 @@ export default function PTEJobsPage() {
       {/* ========================================================================= */}
       {/* 4. MODAL: APPLY FOR JOB                                                  */}
       {/* ========================================================================= */}
-      {isApplyModalOpen && activeJob && (
-        <div data-page-scroll-lock="always" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-100 relative space-y-5">
-            
-            <button
-              onClick={() => setIsApplyModalOpen(false)}
-              className="absolute top-5 right-5 p-2 rounded-full text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {!applySuccess ? (
-              <form onSubmit={handleApplySubmit} className="space-y-4">
-                <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#00c2cb]">
-                    Direct Application
-                  </span>
-                  <h3 className="text-xl font-black text-slate-900 leading-snug">
-                    Apply for {activeJob.title}
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    To: {activeJob.company} ({activeJob.email})
-                  </p>
-                </div>
-
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Your Full Name *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. John Doe"
-                      value={appForm.name}
-                      onChange={(e) => setAppForm({ ...appForm, name: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#00c2cb]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">Email Address *</label>
-                      <input
-                        type="email"
-                        required
-                        placeholder="you@domain.com"
-                        value={appForm.email}
-                        onChange={(e) => setAppForm({ ...appForm, email: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#00c2cb]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">Contact Phone *</label>
-                      <input
-                        type="tel"
-                        required
-                        placeholder="+61 / +91..."
-                        value={appForm.phone}
-                        onChange={(e) => setAppForm({ ...appForm, phone: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#00c2cb]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">PTE Teaching Experience</label>
-                      <select
-                        value={appForm.experience}
-                        onChange={(e) => setAppForm({ ...appForm, experience: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"
-                      >
-                        <option value="Less than 1 year">Less than 1 year</option>
-                        <option value="1-3 years">1-3 years</option>
-                        <option value="3-5 years">3-5 years</option>
-                        <option value="5+ years">5+ years</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">PTE Score Band</label>
-                      <select
-                        value={appForm.pteScore}
-                        onChange={(e) => setAppForm({ ...appForm, pteScore: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"
-                      >
-                        <option value="Overall 90">Overall 90 (Perfect Score)</option>
-                        <option value="Overall 85+">Overall 85+</option>
-                        <option value="Overall 79+">Overall 79+</option>
-                        <option value="Overall 65+">Overall 65+</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Cover Note / Brief Pitch</label>
-                    <textarea
-                      rows={3}
-                      placeholder="Briefly describe your coaching methodology or availability..."
-                      value={appForm.notes}
-                      onChange={(e) => setAppForm({ ...appForm, notes: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#00c2cb]"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full py-3 rounded-full bg-[#00c2cb] hover:bg-[#00a8b5] text-white font-extrabold text-sm shadow-md transition active:scale-95 cursor-pointer"
-                >
-                  Submit Application to Recruiter
-                </button>
-              </form>
-            ) : (
-              <div className="text-center py-6 space-y-3">
-                <div className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto shadow-2xs">
-                  <CheckCircle2 className="w-8 h-8" />
-                </div>
-                <h3 className="text-xl font-black text-slate-900">
-                  Application Sent Successfully!
-                </h3>
-                <p className="text-xs text-slate-600 leading-relaxed max-w-sm mx-auto">
-                  Your credentials have been dispatched directly to <strong className="text-slate-900">{activeJob.company}</strong>. The hiring coordinator will review your profile and reach out via email or phone.
-                </p>
-              </div>
-            )}
-
-          </div>
-        </div>
-      )}
+      {applicationJob && user && <JobApplicationDialog key={`${applicationJob.id}:${user.id}`} job={applicationJob} user={user}
+        onClose={closeApplication} onSignIn={async () => {
+          await restoreOrVerifySession({ force: true }).catch(() => null);
+          signInForJob(applicationJob, true);
+        }} />}
 
       {/* ========================================================================= */}
       {/* 5. MODAL: POST A JOB (For Recruiters & Institutes)                         */}
@@ -723,7 +643,7 @@ export default function PTEJobsPage() {
                   type="submit"
                   className="w-full py-3 rounded-full bg-[#00c2cb] hover:bg-[#00a8b5] text-white font-extrabold text-sm shadow-md transition active:scale-95 cursor-pointer"
                 >
-                  Publish Job Free
+                  Preview Job Listing
                 </button>
               </form>
             ) : (
@@ -732,10 +652,10 @@ export default function PTEJobsPage() {
                   <CheckCircle2 className="w-8 h-8" />
                 </div>
                 <h3 className="text-xl font-black text-slate-900">
-                  Job Published Successfully!
+                  Job Listing Preview Ready
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed max-w-sm mx-auto">
-                  Your job listing is now live on the NinetyPTE Job Board. Candidate applications will be routed directly to your inbox.
+                  Your listing preview is ready. An ApexPanel administrator can publish it on the public job board.
                 </p>
               </div>
             )}

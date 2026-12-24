@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Eye, X } from 'lucide-react';
-import { JOB_FIELDS, JOB_TYPES, normalizeJobListing } from '../../backend/shared/jobListings.js';
+import { JOB_FIELDS, JOB_SOCIAL_FIELDS, JOB_TYPES, normalizeJobListing } from '../../backend/shared/jobListings.js';
 import PublicJobDetails from '../../frontend/src/jobs/PublicJobDetails';
 
 const inputClass = 'w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
@@ -24,7 +24,7 @@ function JobField({ field, value, onChange }) {
 }
 
 function initialJobDraft() {
-  return Object.fromEntries(JOB_FIELDS.map(({ name }) => [name, name === 'type' ? JOB_TYPES[0] : '']));
+  return Object.fromEntries([...JOB_FIELDS, ...JOB_SOCIAL_FIELDS].map(({ name }) => [name, name === 'type' ? JOB_TYPES[0] : '']));
 }
 
 export default function JobEditorDialog({ onPublish, onClose }) {
@@ -95,6 +95,11 @@ export default function JobEditorDialog({ onPublish, onClose }) {
           </div> : <>
             <fieldset disabled={publishing} className="grid min-w-0 gap-4 sm:grid-cols-2">
               {JOB_FIELDS.map((field) => <JobField key={field.name} field={field} value={draft[field.name]}
+                onChange={(event) => setDraft({ ...draft, [field.name]: event.target.value })} />)}
+            </fieldset>
+            <fieldset disabled={publishing} className="grid min-w-0 gap-4 border-t border-slate-200 pt-3 sm:grid-cols-2 dark:border-zinc-700">
+              <legend className="pr-2 text-sm font-bold">Recruiter social links</legend>
+              {JOB_SOCIAL_FIELDS.map((field) => <JobField key={field.name} field={field} value={draft[field.name]}
                 onChange={(event) => setDraft({ ...draft, [field.name]: event.target.value })} />)}
             </fieldset>
             <p className="text-xs text-slate-600 dark:text-zinc-400">The recruiter contact will be visible on the public job board.</p>
