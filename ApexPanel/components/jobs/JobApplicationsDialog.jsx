@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
-import { jobApplicationMailto } from '../../frontend/src/jobs/pteJobs.js';
-import { apiRequest } from '../services/adminApiRequest';
+import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { jobApplicationMailto } from '../../../frontend/src/jobs/pteJobs.js';
+import { apiRequest } from '../../services/adminApiRequest';
 
 const control = 'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-slate-200 px-3 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-theme-primary disabled:cursor-default disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800';
 

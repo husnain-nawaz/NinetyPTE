@@ -2,6 +2,7 @@ import app from './app.js';
 import { closeDatabasePool } from './config/database.js';
 import { env } from './config/env.js';
 import { initializeDatabase } from './database/initDatabase.js';
+import { startJobResumeWorker, stopJobResumeWorker } from './modules/jobs/jobResumes.js';
 import { closeQuestionBankUpdateStreams } from './modules/question-bank/questionBankUpdates.js';
 
 let serverInstance = null;
@@ -25,11 +26,13 @@ async function startServer() {
       `[NinetyPTE DB] MySQL not connected yet (${err.message}). Server stays online; verify DB_HOST/DB_USER/DB_PASSWORD/DB_NAME env vars.`
     );
   }
+  startJobResumeWorker();
 }
 
 async function shutdown(signal) {
   console.log(`[NinetyPTE API] Received ${signal}, shutting down cleanly...`);
   closeQuestionBankUpdateStreams();
+  stopJobResumeWorker();
   if (serverInstance) {
     await new Promise((resolve) => serverInstance.close(resolve));
   }

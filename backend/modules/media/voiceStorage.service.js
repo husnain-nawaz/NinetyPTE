@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { JOB_RESUME_DIRECTORY } from '../../shared/jobListings.js';
 import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX } from './managedMediaReference.js';
 import { isQuestionMediaStoragePath } from './questionMediaPaths.js';
 import { GENERAL_MEDIA_FOLDER, GENERAL_MEDIA_LIMIT, MEDIA_PURPOSE_LABELS, QUESTION_MEDIA_LIMIT, QUESTION_VIDEO_LIMIT, questionUploadTarget } from './mediaUploadTargets.js';
@@ -304,7 +305,7 @@ function registeredMediaPath(storagePath, assetKey) {
 }
 
 const managedStorageRoots = new Set([MEDIA_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR]);
-const privateStorageFolders = new Set(['voice-attempts', 'question-bank-updates']);
+const privateStorageFolders = new Set(['voice-attempts', 'question-bank-updates', JOB_RESUME_DIRECTORY]);
 
 function isManagedPath(relative) {
   return relative && relative.split('/').every((segment) => segment && segment !== '.') &&
@@ -319,7 +320,7 @@ async function resolveLocalMediaFile(relative, assetKey, roots, { strict = false
       const canonicalRoot = await fs.promises.realpath(root);
       const fromRoot = path.relative(canonicalRoot, filePath);
       if (!fromRoot || path.isAbsolute(fromRoot) || fromRoot.startsWith(`..${path.sep}`) || fromRoot === '..' ||
-          path.parse(filePath).name !== assetKey) continue;
+          fromRoot.split(path.sep)[0].toLowerCase() === JOB_RESUME_DIRECTORY || path.parse(filePath).name !== assetKey) continue;
       const stat = await fs.promises.stat(filePath);
       if (stat.isFile()) return { fullPath: filePath, relativePath: fromRoot.split(path.sep).join('/'), root, stat };
     } catch (error) {

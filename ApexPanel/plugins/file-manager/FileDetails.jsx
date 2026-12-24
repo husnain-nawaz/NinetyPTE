@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FileManagerDialog from './FileManagerDialog';
-import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
+import { downloadMedia, fetchResumeBlob, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
 import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
 
 const MEDIA_INFO = {
@@ -14,6 +14,7 @@ const MEDIA_INFO = {
 const downloadClass = 'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold transition hover:border-teal-500 hover:text-teal-700 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:text-teal-300';
 const primaryFileActionClass = 'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800';
 const modifiedTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const countryNames = new Intl.DisplayNames(undefined, { type: 'region' });
 
 export default function FileDetails({ file: selectedFile, onPreview, onQuestionUsage, onDelete, onRestore, recycled, selection, loadFileDetails, showQuestionUsage }) {
   const [copyStatus, setCopyStatus] = useState('');
@@ -86,7 +87,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
           onClick={() => onPreview(file)}
           className={`grid size-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border border-slate-200 transition hover:border-teal-500 disabled:cursor-default dark:border-zinc-700 xl:h-24 xl:w-full ${look}`}
         >
-          {file.purpose === 'image' && !file.purging ? (
+          {file.purpose === 'image' && !file.resume && !file.purging ? (
             <img src={file.url} alt="" className="h-full w-full object-contain p-1.5" />
           ) : <Icon aria-hidden="true" className="size-7 xl:size-10" />}
         </button>
@@ -107,6 +108,19 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         <dt className="text-slate-500 dark:text-zinc-400">{recycled ? 'Moved to bin' : 'Uploaded'}</dt>
         <dd className="text-right font-semibold">{formatMediaDate(file.date)}</dd>
       </dl>
+      {file.resume && <dl className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs [overflow-wrap:anywhere] dark:border-zinc-700 dark:bg-zinc-950/50">
+        {[
+          ['Applicant name', file.resume.name],
+          ['Website account', file.resume.accountName],
+          ['Account email', file.resume.email],
+          ['Account ID', file.resume.userId],
+          ['Upload country', file.resume.countryCode ? countryNames.of(file.resume.countryCode) : 'Not detected'],
+          ['File format', file.mimeType.split('/').at(-1).toUpperCase()],
+        ].map(([name, value]) => <div key={name}>
+          <dt className="text-slate-500 dark:text-zinc-400">{name}</dt>
+          <dd className="mt-0.5 font-semibold">{value || 'Unavailable'}</dd>
+        </div>)}
+      </dl>}
       {file.storage && (
         <dl className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-950/50">
           <div>
@@ -148,10 +162,10 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
           <Download aria-hidden="true" className="size-4" />
           Download
         </button>
-        <button type="button" onClick={copyLink} className={`${downloadClass} xl:flex-1`}>
+        {!file.resume && <button type="button" onClick={copyLink} className={`${downloadClass} xl:flex-1`}>
           <Link2 aria-hidden="true" className="size-4" />
           Copy link
-        </button>
+        </button>}
       </div>}
       {copyStatus && <p role="status" className="text-xs text-slate-600 dark:text-zinc-300">{copyStatus}</p>}
       {showQuestionUsage && (loadingUsage ? (
@@ -202,12 +216,34 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   );
 }
 
+function PrivateResumePreview({ file }) {
+  const [preview, setPreview] = useState(null);
+  useEffect(() => {
+    const request = new AbortController();
+    let url;
+    fetchResumeBlob(file, request.signal).then((blob) => {
+      if (request.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setPreview({ url });
+    }).catch((error) => { if (!request.signal.aborted) setPreview({ error: error.message }); });
+    return () => {
+      request.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [file]);
+  if (!preview) return <LoadingSkeleton label="Loading CV preview"><Shimmer className="h-48 w-full" /></LoadingSkeleton>;
+  if (preview.error) return <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{preview.error}</p>;
+  return file.mimeType === 'application/pdf' ? <iframe title="CV PDF preview" src={preview.url} className="h-[55dvh] w-full rounded-xl border border-slate-200" />
+    : <img src={preview.url} alt={file.name} className="mx-auto max-h-[63dvh] max-w-full object-contain" />;
+}
+
 export function FilePreview({ file, onClose }) {
   const { Icon, label, look } = MEDIA_INFO[file.purpose];
 
   return (
     <FileManagerDialog title={file.name} onClose={onClose} wide={file.purpose !== 'question_audio'}>
-      {file.purpose === 'image' && (
+      {file.resume && <PrivateResumePreview file={file} />}
+      {file.purpose === 'image' && !file.resume && (
         <div className="grid place-items-center rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-zinc-700 dark:bg-zinc-950">
           <img src={file.url} alt={file.name} className="max-h-[63dvh] max-w-full object-contain" />
         </div>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { fetchFileManagerStorageFolders } from './fileManagerMedia';
 import { buildStorageTree } from './fileManagerStorage';
 
-export default function useFileManagerStorage(enabled) {
+export default function useFileManagerStorage(enabled, showJobResumes) {
   const [storage, setStorage] = useState(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -24,7 +25,12 @@ export default function useFileManagerStorage(enabled) {
       try {
         const data = await fetchFileManagerStorageFolders({ signal: request.signal, refreshStorage });
         if (!request.signal.aborted) {
-          setStorage({ tree: buildStorageTree(data.folders), checkedAt: new Date(data.checkedAt) });
+          const parent = '/media-storage';
+          const folders = showJobResumes ? [
+            ...data.folders.map((item) => item.id === parent ? { ...item, children: [...item.children, JOB_RESUME_FOLDER] } : item),
+            { id: JOB_RESUME_FOLDER, label: 'Jobs', parentId: parent, children: [], counts: {} },
+          ] : data.folders;
+          setStorage({ tree: buildStorageTree(folders), checkedAt: new Date(data.checkedAt) });
           setError('');
         }
       } catch (failure) {
@@ -41,7 +47,7 @@ export default function useFileManagerStorage(enabled) {
       request.abort();
       window.clearInterval(timer);
     };
-  }, [enabled, revision]);
+  }, [enabled, revision, showJobResumes]);
 
   return { ...storage, error, refresh };
 }

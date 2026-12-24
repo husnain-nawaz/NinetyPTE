@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
+import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import { updateMediaRecycleBin } from '../../services/apexPanelApi';
@@ -19,8 +20,9 @@ export default function FileManagerBrowser({
   recycled = false,
 }) {
   const user = useStoredAuthUser();
+  const jobResumes = advanced && folderId === JOB_RESUME_FOLDER;
   const canDelete = hasDashboardPermission(user, 'file-manager.delete') && allowDelete !== false;
-  const canReadUsage = hasDashboardPermission(user, 'questions') || hasDashboardPermission(user, 'file-manager');
+  const canReadUsage = !jobResumes && (hasDashboardPermission(user, 'questions') || hasDashboardPermission(user, 'file-manager'));
   const [previewFile, setPreviewFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
   const [deleteFile, setDeleteFile] = useState(null);
@@ -88,7 +90,7 @@ export default function FileManagerBrowser({
         page={{ ...page, refresh }}
         className={explorerClassName}
         darkMode={darkMode}
-        loadFileDetails={!recycled && (canReadUsage || advanced) ? loadDetails : undefined}
+        loadFileDetails={!recycled && !jobResumes && (canReadUsage || advanced) ? loadDetails : undefined}
         showQuestionUsage={!recycled && canReadUsage}
         onUpload={recycled ? undefined : onUpload}
         onPreview={setPreviewFile}

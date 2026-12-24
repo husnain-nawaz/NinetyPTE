@@ -16,7 +16,7 @@ import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModa
 import AiScoringPanel from './components/AiScoringPanel';
 import DashboardProfileCard from './components/DashboardProfileCard';
 import DashboardToolbarAction from './components/DashboardToolbarAction';
-import JobsPanel from './components/JobsPanel';
+import JobsPanel from './components/jobs/JobsPanel';
 import QuestionBankManager from './components/QuestionBankManager';
 import RolesPanel from './components/RolesPanel';
 import SettingsPanel from './components/SettingsPanel';
@@ -36,6 +36,7 @@ import { getPracticeSkillGroupsForTrack } from '../backend/shared/practiceTasksM
 import { DASHBOARD_PLUGINS } from './plugins/dashboardPlugins';
 import { getFileCollection } from './plugins/file-manager/fileManagerCollections';
 import useFileManagerStorage from './plugins/file-manager/useFileManagerStorage';
+import { JOB_RESUME_FOLDER } from '../backend/shared/jobListings.js';
 import { fetchAdminAuditLogs, fetchAiScoringStatus, fetchQuestionSummary } from './services/apexPanelApi';
 import './apexPanelMotion.css';
 import './apexPanelSelects.css';
@@ -114,9 +115,10 @@ export default function ApexPanel() {
   const plugin = Object.hasOwn(DASHBOARD_PLUGINS, activeView) ? DASHBOARD_PLUGINS[activeView] : null;
   const PluginPanel = plugin?.Panel;
   const advancedFiles = activeView === 'file-manager' && canOpenRequestedView && searchParams.get('mode') === 'advanced';
-  const fileFolderId = advancedFiles ? searchParams.get('folder') || '/' : '/';
+  const requestedFileFolder = advancedFiles ? searchParams.get('folder') || '/' : '/';
+  const fileFolderId = requestedFileFolder === JOB_RESUME_FOLDER && !superAdmin ? '/' : requestedFileFolder;
   const fileCollection = getFileCollection(searchParams.get('media')).id;
-  const fileStorage = useFileManagerStorage(advancedFiles);
+  const fileStorage = useFileManagerStorage(advancedFiles, superAdmin);
   const activeFileFolder = fileStorage.tree?.get(fileFolderId) ?? fileStorage.tree?.get('/');
   const editorActive = plugin?.fullscreen === true;
   const { adminEvents } = useNotify();

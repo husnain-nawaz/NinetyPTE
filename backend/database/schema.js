@@ -17,6 +17,7 @@ const addedColumns = {
   dashboard_roles: ['trashed_at', 'system_key'],
   support_cases: ['retention_state', 'trashed_at', 'trash_reason', 'agent_bin_dismissals'],
   support_case_events: ['activity_class'],
+  job_resumes: ['country_code'],
 };
 
 export async function ensureTables(dbKey, names) {

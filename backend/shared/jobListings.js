@@ -8,8 +8,44 @@ export const JOB_SOCIAL_FIELDS = [
   { name: 'xUrl', label: 'X', hosts: ['x.com', 'twitter.com'] },
 ].map((field) => ({ ...field, type: 'url', maxLength: 512 }));
 
+export const JOB_RESUME_LIMIT = 8 * 1024 * 1024;
+export const JOB_RESUME_MAX_FILES = 2;
+export const JOB_RESUME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+export const JOB_RESUME_DIRECTORY = 'jobs';
+export const JOB_RESUME_FOLDER = `/media-storage/${JOB_RESUME_DIRECTORY}`;
 export const JOB_APPLICATION_EXPERIENCE = ['Less than 1 year', '1-3 years', '3-5 years', '5+ years'];
 export const JOB_APPLICATION_SCORES = ['Overall 90', 'Overall 85+', 'Overall 79+', 'Overall 65+'];
+
+const regions = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+const countryCodes = new Map([['uk', 'GB'], ['usa', 'US'], ['uae', 'AE']]);
+for (const first of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+  for (const second of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    const code = first + second;
+    if (code === 'ZZ') continue;
+    const name = regions.of(code);
+    if (name) countryCodes.set(name.toLowerCase(), code);
+  }
+}
+
+export function normalizeJobCountry(value) {
+  if (typeof value !== 'string') return '';
+  const code = value.trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(code) && code !== 'ZZ' && regions.of(code) ? code : '';
+}
+
+export function isRemoteJob(job) {
+  return job.type === 'Remote Work' || /^remote(?: work)?$/i.test(job.location?.trim() ?? '');
+}
+
+export function getJobCountry(job) {
+  if (isRemoteJob(job)) return '';
+  const location = job.location?.split(',').at(-1)?.trim() ?? '';
+  return normalizeJobCountry(job.countryCode) || countryCodes.get(location.toLowerCase()) || '';
+}
+
+export function isJobUuid(value) {
+  return typeof value === 'string' && /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(value);
+}
 
 export const JOB_FIELDS = [
   { name: 'title', label: 'Job title', maxLength: 180, required: true },
@@ -50,16 +86,28 @@ export function normalizeJobListing(input) {
   if (job.phone && (!/^[+\d(). -]+$/.test(job.phone) || !/\d/.test(job.phone))) {
     return { error: 'Enter a valid recruiter phone number.' };
   }
+  if (!isRemoteJob(job)) {
+    const countryCode = getJobCountry({ ...job, countryCode: input?.countryCode });
+    if (!countryCode) return { error: 'Choose the country for this on-site job.' };
+    job.countryCode = countryCode;
+  }
   return { job };
 }
 
 export function normalizeJobApplication(input) {
-  const { phone, experience = '', pteScore = '', notes = '' } = input ?? {};
+  const { name, phone, resumeIds, experience = '', pteScore = '', notes = '' } = input ?? {};
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 120 || /[\u0000-\u001f\u007f]/u.test(name)) {
+    return { error: 'Enter your full name.' };
+  }
   if (typeof phone !== 'string' || phone.trim().length > 40 || !/^[+\d(). -]+$/.test(phone.trim()) || !/\d/.test(phone)) {
     return { error: 'Enter a valid contact phone number.' };
+  }
+  if (!Array.isArray(resumeIds) || !resumeIds.length || resumeIds.length > JOB_RESUME_MAX_FILES ||
+      !resumeIds.every(isJobUuid) || new Set(resumeIds).size !== resumeIds.length) {
+    return { error: 'Upload one or two CV files before submitting.' };
   }
   if (experience !== '' && !JOB_APPLICATION_EXPERIENCE.includes(experience)) return { error: 'Choose a valid experience range.' };
   if (pteScore !== '' && !JOB_APPLICATION_SCORES.includes(pteScore)) return { error: 'Choose a valid PTE score band.' };
   if (typeof notes !== 'string' || notes.trim().length > 3000) return { error: 'Keep the cover note to 3000 characters or fewer.' };
-  return { application: { phone: phone.trim(), experience, pteScore, notes: notes.trim() } };
+  return { application: { name: name.trim(), phone: phone.trim(), resumeIds, experience, pteScore, notes: notes.trim() } };
 }

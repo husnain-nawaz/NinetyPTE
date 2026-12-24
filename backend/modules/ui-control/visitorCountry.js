@@ -30,7 +30,7 @@ function lookupCountry(ip) {
   return countryDatabase.then((reader) => normalizeCountry(reader?.get(ip)?.country?.iso_code));
 }
 
-export async function resolveVisitorCountry(req) {
+export async function resolveVisitorCountry(req, { requireNetwork = false } = {}) {
   const peer = normalizeIp(req.socket?.remoteAddress);
   const localSocket = req.socket && !req.socket.remoteAddress && !req.socket.remoteFamily;
   const localProxy = localSocket || peer === '::1' || peer?.startsWith('127.');
@@ -40,6 +40,7 @@ export async function resolveVisitorCountry(req) {
   const ip = localProxy ? normalizeIp(realIp) || normalizeIp(forwardedFor?.split(',').at(-1))
     : forwardedFor || realIp ? null : peer;
   const networkCountry = await lookupCountry(ip);
+  if (requireNetwork) return networkCountry ? { countryCode: networkCountry, source: 'ip-database' } : unknownCountry;
   const edgeCountry = localProxy ? edgeHeaders.map((header) => normalizeCountry(req.get(header))).find(Boolean) : null;
 
   if (edgeCountry && networkCountry && edgeCountry !== networkCountry) return unknownCountry;

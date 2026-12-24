@@ -1,0 +1,105 @@
+import { raw, Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { getJobCountry, isJobUuid, isRemoteJob, JOB_RESUME_LIMIT, normalizeJobApplication, normalizeJobCountry, normalizeJobListing } from '../../shared/jobListings.js';
+import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
+import { discardStagedResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
+import { createJobListing, getJob, hasJobApplication, listJobApplications, listJobListings, saveJobApplication, setJobCountry } from './jobs.model.js';
+
+const jobsRouter = Router();
+const limitUploads = rateLimit({
+  windowMs: 60 * 60 * 1000, limit: 24, keyGenerator: (req) => String(req.user.id),
+  message: { success: false, message: 'Too many CV uploads. Try again later.' },
+});
+
+jobsRouter.use((_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+
+function readPage(value) {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 0 && page < 1_000_000 ? page : 1;
+}
+
+const requireEligibleJob = asyncHandler(async (req, res, next) => {
+  const jobId = req.params.id.toLowerCase();
+  const job = await getJob(jobId);
+  if (!job) return sendError(res, 'Job not found.', 404);
+  const { countryCode } = await resolveVisitorCountry(req, { requireNetwork: true });
+  if (!isRemoteJob(job)) {
+    const jobCountry = getJobCountry(job);
+    if (!jobCountry) return sendError(res, 'Applications open after the job’s country is confirmed.', 403);
+    if (!countryCode) return sendError(res, 'We could not verify your country. Your country must be verified for on-site jobs.', 403);
+    if (jobCountry !== countryCode) return sendError(res, 'This job accepts applications from its listed country only.', 403);
+  }
+  res.locals.applicantCountry = countryCode;
+  res.locals.jobId = jobId;
+  return next();
+});
+
+jobsRouter.get('/', asyncHandler(async (_req, res) => sendSuccess(res, await listJobListings())));
+
+jobsRouter.post('/', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const id = typeof req.body?.id === 'string' ? req.body.id.toLowerCase() : '';
+  if (!isJobUuid(id)) return sendError(res, 'A valid job ID is required.');
+  const { job, error } = normalizeJobListing(req.body);
+  if (error) return sendError(res, error);
+  const saved = await createJobListing(id, job);
+  return saved ? sendSuccess(res, saved, 'Job published.', 201) : sendError(res, 'This job ID is already in use.', 409);
+}));
+
+jobsRouter.get('/resumes', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const page = readPage(req.query.page);
+  const pageSize = [12, 24, 48].includes(Number(req.query.pageSize)) ? Number(req.query.pageSize) : 12;
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 150) : '';
+  const sort = ['oldest', 'name', 'reverseName', 'largest', 'smallest'].find((value) => value === req.query.sort);
+  return sendSuccess(res, await listStoredResumes({ page, pageSize, search, sort }));
+}));
+
+jobsRouter.get('/resumes/:resumeId/file', requireSuperAdmin, asyncHandler(async (req, res, next) => {
+  const id = req.params.resumeId;
+  const file = isJobUuid(id) ? await getStoredResume(id) : null;
+  if (!file) return sendError(res, 'CV file not found.', 404);
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'self'");
+  if (req.query.download === '1') res.attachment(file.filename);
+  res.type(file.mime_type);
+  return res.sendFile(file.path, (error) => { if (error) next(error); });
+}));
+
+jobsRouter.patch('/:id/country', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const countryCode = normalizeJobCountry(req.body?.countryCode);
+  if (!countryCode) return sendError(res, 'Choose a valid country.');
+  const job = await setJobCountry(req.params.id.toLowerCase(), countryCode);
+  return job ? sendSuccess(res, job, 'Job country saved.') : sendError(res, 'Job not found.', 404);
+}));
+
+jobsRouter.post('/:id/resume-uploads', requireAuth, limitUploads, requireEligibleJob, raw({ type: 'application/octet-stream', limit: JOB_RESUME_LIMIT }),
+  asyncHandler(async (req, res) => {
+    if (await hasJobApplication(res.locals.jobId, req.user.id)) return sendError(res, 'You already applied for this job.', 409);
+    return sendSuccess(res, await stageResume(res.locals.jobId, req.user.id, res.locals.applicantCountry, req.body), 'CV uploaded.', 201);
+  }));
+
+jobsRouter.delete('/:id/resume-uploads/:resumeId', requireAuth, asyncHandler(async (req, res) => {
+  const { id, resumeId } = req.params;
+  if (isJobUuid(resumeId)) await discardStagedResume(id.toLowerCase(), req.user.id, resumeId);
+  return res.sendStatus(204);
+}));
+
+jobsRouter.post('/:id/applications', requireAuth, requireEligibleJob, asyncHandler(async (req, res) => {
+  const { application, error } = normalizeJobApplication(req.body);
+  if (error) return sendError(res, error);
+  const created = await saveJobApplication(res.locals.jobId, req.user, application, res.locals.applicantCountry);
+  if (created) setImmediate(() => void processJobResumes());
+  return sendSuccess(res, { alreadyApplied: !created }, created ? 'Application submitted.' : 'You already applied for this job.', created ? 201 : 200);
+}));
+
+jobsRouter.get('/:id/applications', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const id = req.params.id.toLowerCase();
+  if (!await getJob(id)) return sendError(res, 'Job not found.', 404);
+  return sendSuccess(res, await listJobApplications(id, readPage(req.query.page)));
+}));
+
+export default jobsRouter;

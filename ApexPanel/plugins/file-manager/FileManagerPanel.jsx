@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { FolderOpen, SlidersHorizontal, Upload } from 'lucide-react';
 import { questionUploadFolder } from '../../../backend/modules/media/mediaUploadTargets.js';
+import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import RecycleBinToggle from '../../components/recycle-bin/RecycleBinToggle';
 import FileManagerBrowser from './FileManagerBrowser';
@@ -16,7 +17,8 @@ export default function FileManagerPanel({
   const [recycleBinOpen, setRecycleBinOpen] = useState(false);
   const [upload, setUpload] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const showRecycleBin = canDelete && recycleBinOpen;
+  const jobResumes = advanced && folderId === JOB_RESUME_FOLDER;
+  const showRecycleBin = canDelete && recycleBinOpen && !jobResumes;
   const refreshFiles = () => {
     setRefreshVersion((version) => version + 1);
     onRefreshStorage?.();
@@ -25,8 +27,8 @@ export default function FileManagerPanel({
     files,
     destination: advanced ? questionUploadFolder(folderId) : null,
   });
-  const { dragging, handlers } = useFileDrop(openUpload, Boolean(upload) || showRecycleBin);
-  const currentCollection = getFileCollection(advanced ? advancedCollection : basicCollection);
+  const { dragging, handlers } = useFileDrop(openUpload, Boolean(upload) || showRecycleBin || jobResumes);
+  const currentCollection = jobResumes ? { ...getFileCollection('all'), label: 'Job CVs' } : getFileCollection(advanced ? advancedCollection : basicCollection);
   const folderPath = [];
   for (let folder = activeFolder; folder?.parent; folder = folder.parent) folderPath.unshift(folder.label);
   const storagePath = folderPath.join(' / ');
@@ -36,10 +38,10 @@ export default function FileManagerPanel({
       <FileManagerBrowser
         collection={currentCollection}
         darkMode={darkMode}
-        onUpload={() => openUpload()}
-        canDelete={canDelete}
-        allowBulkDownload
-        showSummary
+        onUpload={jobResumes ? undefined : () => openUpload()}
+        canDelete={canDelete && !jobResumes}
+        allowBulkDownload={!jobResumes}
+        showSummary={!jobResumes}
         recycled={showRecycleBin}
         advanced={advanced}
         folderId={folderId}
@@ -71,7 +73,7 @@ export default function FileManagerPanel({
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {canDelete && (
+                    {canDelete && !jobResumes && (
                       <RecycleBinToggle active={showRecycleBin} backLabel="Back to files" onClick={() => setRecycleBinOpen(open => !open)}
                         className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-4" />
                     )}
@@ -81,7 +83,7 @@ export default function FileManagerPanel({
                         Advanced File Manager
                       </button>
                     )}
-                    {!showRecycleBin && <button type="button" onClick={() => openUpload()} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#b5f5df] px-4 py-2.5 text-sm font-bold text-[#113d32] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
+                    {!showRecycleBin && !jobResumes && <button type="button" onClick={() => openUpload()} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#b5f5df] px-4 py-2.5 text-sm font-bold text-[#113d32] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
                       <Upload aria-hidden="true" className="size-4" />
                       Upload files
                     </button>}
@@ -89,7 +91,7 @@ export default function FileManagerPanel({
                 </div>
               </header>
 
-              <div hidden={showRecycleBin}>
+              <div hidden={showRecycleBin || jobResumes}>
                 <div className="apexpanel-file-collections -mx-1" inert={advanced}>
                   <div className="min-h-0 overflow-hidden">
                     <div role="group" aria-label="File collections" className="grid grid-cols-2 gap-2.5 px-1 pt-3 sm:grid-cols-3 sm:pt-4 lg:grid-cols-5">

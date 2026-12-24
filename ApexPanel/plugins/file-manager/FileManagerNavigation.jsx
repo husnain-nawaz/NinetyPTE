@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronRight, Database, Folder, HardDrive } from 'lucide-react';
 import { APEX_PANEL_NAME } from '../../../backend/shared/apexPanel.js';
+import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { LoadingNumber, LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { FILE_COLLECTIONS } from './fileManagerCollections';
 
@@ -93,7 +94,7 @@ export default function FileManagerNavigation({
         </span>
       </button>
 
-      <p className={sectionLabelClass}>File type</p>
+      {folderId !== JOB_RESUME_FOLDER && <><p className={sectionLabelClass}>File type</p>
       <div role="group" aria-label="Filter files by type" className="space-y-0.5">
         {FILE_COLLECTIONS.map(({ id, label, Icon }) => {
           const count = activeFolder ? activeFolder.counts[id] ?? 0 : null;
@@ -109,7 +110,7 @@ export default function FileManagerNavigation({
             </button>
           );
         })}
-      </div>
+      </div></>}
 
       <p className={sectionLabelClass}>Storage folders</p>
       {root?.children.length > 0 && (

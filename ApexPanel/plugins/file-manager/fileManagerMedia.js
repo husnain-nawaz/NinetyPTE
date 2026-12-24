@@ -1,6 +1,10 @@
 import { fetchManagedMedia, fetchMediaRecycleBin } from '../../services/apexPanelApi';
 import { MEDIA_ARCHIVE_NAME } from '../../../backend/shared/mediaDownload.js';
+import { JOB_RESUME_DIRECTORY, JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
+import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { notify } from '../../../frontend/src/notifications';
+import { apiRequest } from '../../services/adminApiRequest';
 
 const MEDIA_FILE_URL = /^\/api\/media\/file\/[a-z0-9_-]{6,96}$/i;
 export const MEDIA_TYPES = {
@@ -40,6 +44,22 @@ function managedFile(asset) {
 }
 
 export async function fetchFileManagerPage({ recycled, ...options }) {
+  if (!recycled && options.folder === JOB_RESUME_FOLDER) {
+    const params = new URLSearchParams({
+      page: options.page, pageSize: options.pageSize, sort: options.sort, search: options.search,
+    });
+    const result = await apiRequest('/api/cms/jobs/resumes?' + params, { signal: options.signal });
+    const filePath = uniqueFilePaths();
+    return { ...result, items: result.items.map((resume) => {
+      const purpose = resume.mimeType.startsWith('image/') ? 'image' : 'resource';
+      const fileUrl = '/api/cms/jobs/resumes/' + resume.id + '/file';
+      return {
+        ...toFile({ ...resume, purpose, fileUrl }, filePath(resume.filename), resume.filename),
+        resume,
+        storage: { source: 'media-storage', registeredProvider: 'local', status: 'available', relativePath: `${JOB_RESUME_DIRECTORY}/${resume.id}/${resume.filename}` },
+      };
+    }) };
+  }
   const page = recycled ? await fetchMediaRecycleBin(options) : await fetchManagedMedia({ view: 'browser', ...options });
   return { ...page, items: toUniqueFiles(page.items) };
 }
@@ -67,14 +87,10 @@ export async function fetchFileManagerDetails({ purpose, assetId, signal, includ
   };
 }
 
-function toUniqueFiles(assets) {
+function uniqueFilePaths() {
   const paths = new Set();
   const nextSuffix = new Map();
-  const files = [];
-  for (const asset of assets) {
-    if (!managedFile(asset)) continue;
-
-    const name = displayName(asset);
+  return (name) => {
     const dot = name.lastIndexOf('.');
     const base = dot > 0 ? name.slice(0, dot) : name;
     const extension = dot > 0 ? name.slice(dot) : '';
@@ -86,9 +102,16 @@ function toUniqueFiles(assets) {
     }
     paths.add(id);
     nextSuffix.set(name, suffix);
-    files.push(toFile(asset, id, id.slice(1)));
-  }
-  return files;
+    return id;
+  };
+}
+
+function toUniqueFiles(assets) {
+  const filePath = uniqueFilePaths();
+  return assets.filter(managedFile).map((asset) => {
+    const id = filePath(displayName(asset));
+    return toFile(asset, id, id.slice(1));
+  });
 }
 
 export function questionUsageStatus(file) {
@@ -116,10 +139,28 @@ export function formatMediaDate(date) {
 }
 
 export function downloadMedia(file) {
+  if (file.resume) {
+    void fetchResumeBlob(file).then((blob) => {
+      const url = URL.createObjectURL(blob);
+      downloadMedia({ url, name: file.name });
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    }).catch((error) => notify.error(error.message || 'Could not download this CV.'));
+    return;
+  }
   const link = document.createElement('a');
   link.href = file.url;
   link.download = file.name;
   link.click();
+}
+
+export async function fetchResumeBlob(file, signal) {
+  const token = getAuthToken();
+  const response = await fetch(file.url, {
+    credentials: 'include', cache: 'no-store', signal,
+    headers: token ? { Authorization: 'Bearer ' + token } : undefined,
+  });
+  if (!response.ok) throw new Error('Could not access this CV. Check your session and try again.');
+  return response.blob();
 }
 
 export async function downloadMediaArchive(ids, signal) {

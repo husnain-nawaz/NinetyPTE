@@ -1,12 +1,23 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Eye, X } from 'lucide-react';
-import { JOB_FIELDS, JOB_SOCIAL_FIELDS, JOB_TYPES, normalizeJobListing } from '../../backend/shared/jobListings.js';
-import PublicJobDetails from '../../frontend/src/jobs/PublicJobDetails';
+import { getJobCountry, isRemoteJob, JOB_FIELDS, JOB_SOCIAL_FIELDS, JOB_TYPES, normalizeJobListing } from '../../../backend/shared/jobListings.js';
+import PublicJobDetails from '../../../frontend/src/jobs/PublicJobDetails';
+import { countryOptions } from '../../../frontend/src/utils/countryRegions';
 
 const inputClass = 'w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
 const button = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary disabled:cursor-default disabled:opacity-50';
 const secondary = `${button} border border-slate-200 hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800`;
 const primary = `${button} bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover`;
+
+export function JobCountryField({ value, onChange, disabled }) {
+  return <label className="block min-w-0 space-y-1 text-xs font-semibold">
+    <span>Job country</span>
+    <select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} required className={inputClass}>
+      <option value="">Choose a country</option>
+      {countryOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    </select>
+  </label>;
+}
 
 function JobField({ field, value, onChange }) {
   const { label, name, type = 'text', maxLength, required, options, rows, list } = field;
@@ -96,6 +107,7 @@ export default function JobEditorDialog({ onPublish, onClose }) {
             <fieldset disabled={publishing} className="grid min-w-0 gap-4 sm:grid-cols-2">
               {JOB_FIELDS.map((field) => <JobField key={field.name} field={field} value={draft[field.name]}
                 onChange={(event) => setDraft({ ...draft, [field.name]: event.target.value })} />)}
+              {!isRemoteJob(draft) && <JobCountryField value={getJobCountry(draft)} onChange={(countryCode) => setDraft({ ...draft, countryCode })} />}
             </fieldset>
             <fieldset disabled={publishing} className="grid min-w-0 gap-4 border-t border-slate-200 pt-3 sm:grid-cols-2 dark:border-zinc-700">
               <legend className="pr-2 text-sm font-bold">Recruiter social links</legend>

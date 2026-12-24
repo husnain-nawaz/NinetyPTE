@@ -1,15 +1,17 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Briefcase, ChevronRight, ExternalLink, Link2, Mail, MapPin, Phone, Plus, Search, UsersRound } from 'lucide-react';
-import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
-import { formatJobPosted, jobApplicationMailto, PTE_JOB_LISTINGS, publicJobPath } from '../../frontend/src/jobs/pteJobs.js';
-import JobSocialLinks from '../../frontend/src/jobs/JobSocialLinks';
-import usePublishedJobs from '../../frontend/src/jobs/usePublishedJobs';
-import { notify } from '../../frontend/src/notifications';
-import { apiRequest } from '../services/adminApiRequest';
-import JobEditorDialog from './JobEditorDialog';
+import { getJobCountry, isJobUuid, isRemoteJob } from '../../../backend/shared/jobListings.js';
+import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { countryNames } from '../../../frontend/src/utils/countryRegions';
+import { formatJobPosted, jobApplicationMailto, PTE_JOB_LISTINGS, publicJobPath } from '../../../frontend/src/jobs/pteJobs.js';
+import JobSocialLinks from '../../../frontend/src/jobs/JobSocialLinks';
+import usePublishedJobs from '../../../frontend/src/jobs/usePublishedJobs';
+import { notify } from '../../../frontend/src/notifications';
+import { apiRequest } from '../../services/adminApiRequest';
+import JobEditorDialog, { JobCountryField } from './JobEditorDialog';
 import JobApplicationsDialog from './JobApplicationsDialog';
-import { TablePagination } from './PaginatedTable';
+import { TablePagination } from '../PaginatedTable';
 
 const postedOptions = [['', 'Any time'], ['1', 'Past 24 hours'], ['3', 'Past 3 days'], ['7', 'Past week']];
 const pageSizes = [3, 6];
@@ -45,7 +47,26 @@ function JobCard({ job, selected, detailsId, onSelect }) {
   );
 }
 
-function JobDetails({ job, id, headingRef, onApplications }) {
+function JobDetails({ job, id, headingRef, onApplications, onSetCountry }) {
+  const [countryCode, setCountryCode] = useState('');
+  const [savingCountry, setSavingCountry] = useState(false);
+  const [countryError, setCountryError] = useState('');
+  const jobCountry = getJobCountry(job);
+
+  async function saveCountry(event) {
+    event.preventDefault();
+    if (savingCountry || !countryCode) return;
+    setSavingCountry(true);
+    setCountryError('');
+    try {
+      await onSetCountry(countryCode);
+    } catch (error) {
+      setCountryError(error.message || 'Could not save the job country.');
+    } finally {
+      setSavingCountry(false);
+    }
+  }
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(new URL(publicJobPath(job.id), window.location.origin).href);
@@ -73,10 +94,17 @@ function JobDetails({ job, id, headingRef, onApplications }) {
         <p className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-sm ${muted}`}>
           <span className="font-semibold">{job.company}</span>
           <span className="inline-flex items-center gap-1"><MapPin aria-hidden="true" className="size-4 shrink-0" />{job.location}</span>
+          {jobCountry && <span>Applications in {countryNames.of(jobCountry)}</span>}
         </p>
       </header>
 
       <div className="space-y-5 p-4 sm:p-5">
+        {onSetCountry && !isRemoteJob(job) && !jobCountry && <form onSubmit={saveCountry} className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-zinc-700">
+          <p className={`text-xs ${muted}`}>Choose the country where applicants can apply for this job.</p>
+          <JobCountryField value={countryCode} onChange={setCountryCode} disabled={savingCountry} />
+          {countryError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{countryError}</p>}
+          <button type="submit" className={secondary} disabled={!countryCode || savingCountry}>Save country</button>
+        </form>}
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
           {[
             ['Compensation', job.salary || 'Not specified'], ['Experience', job.experience || 'Not specified'], ['Posted', formatJobPosted(job.postedDaysAgo)],
@@ -169,6 +197,14 @@ export default function JobsPanel({ canPublish }) {
     notify.success('Job published on the public job board.');
   }
 
+  async function updateJobCountry(job, countryCode) {
+    const saved = await apiRequest(`/api/cms/jobs/${encodeURIComponent(job.id)}/country`, {
+      method: 'PATCH', body: JSON.stringify({ countryCode }),
+    });
+    addPublishedJob(saved);
+    notify.success('Job country saved.');
+  }
+
   return (
     <section className="@container min-w-0 space-y-4" aria-labelledby="jobs-heading">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -225,7 +261,8 @@ export default function JobsPanel({ canPublish }) {
           </div>
         </div>
         <JobDetails key={selected.id} job={selected} id={detailsId} headingRef={headingRef}
-          onApplications={canPublish ? () => setApplicationsJob(selected) : undefined} />
+          onApplications={canPublish ? () => setApplicationsJob(selected) : undefined}
+          onSetCountry={canPublish && isJobUuid(selected.id) ? (country) => updateJobCountry(selected, country) : undefined} />
       </div> : loading ? <ListRowsSkeleton label="Loading job listings" className={`${surface} p-2`} /> : <div className={`${surface} space-y-3 p-6 text-center`}>
         <p role="status" className={`text-sm ${muted}`}>No jobs match these filters.</p>
         <button type="button" onClick={resetFilters} className={secondary}>Clear filters</button>

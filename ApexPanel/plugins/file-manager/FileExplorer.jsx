@@ -35,7 +35,7 @@ function fileMenuOptions(mode) {
 }
 
 function imagePreview(file) {
-  return file.purpose === 'image' && !file.purging ? file.url : null;
+  return file.purpose === 'image' && !file.purging && !file.resume ? file.url : null;
 }
 
 export default function FileExplorer({
