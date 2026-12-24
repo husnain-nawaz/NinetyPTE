@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { Download, FolderOpen, Grid2X2, Link2, List, RefreshCw, Search, X } from 'lucide-react';
 import { Filemanager, Willow, WillowDark, getMenuOptions } from '@svar-ui/react-filemanager';
 import '@svar-ui/react-filemanager/all.css';
-import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { TablePagination } from '../../components/PaginatedTable';
 import BulkFileDownload from './BulkFileDownload';
 import FileDetails from './FileDetails';
@@ -115,13 +114,8 @@ export default function FileExplorer({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-zinc-800 sm:px-5">
         <div className="min-w-32">
           <h2 className="text-base font-extrabold">{collection.label}</h2>
-          <p className="text-xs text-slate-500 dark:text-zinc-400">
-            <LoadingNumber
-              loading={loading && total == null}
-              value={total == null ? null : `${total} ${total === 1 ? 'file' : 'files'}`}
-              fallback="Count unavailable"
-              className="w-[8ch]"
-            />
+          <p className="min-h-4 text-xs text-slate-500 dark:text-zinc-400">
+            {total != null ? `${total} ${total === 1 ? 'file' : 'files'}` : !loading && 'Count unavailable'}
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -174,7 +168,7 @@ export default function FileExplorer({
               <span aria-hidden="true" className={`size-1.5 rounded-full ${dot}`} />
               {label}
               <span className="hidden min-w-[5ch] text-right tabular-nums opacity-75 sm:inline">
-                <LoadingNumber loading={page.countsLoading && counts[id] == null} value={counts[id]} fallback={null} className="w-[5ch]" />
+                {counts[id]}
               </span>
             </button>
           ))}

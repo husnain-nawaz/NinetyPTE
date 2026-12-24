@@ -24,7 +24,7 @@ const actionMessages = {
   purge: { confirmation: 'This permanently deletes the transaction and removes it from payment reports.', notice: 'Transaction permanently deleted.' },
 };
 
-function TransactionRow({ payment, trashed, canRecycle, onOpen, onRecycle, onPurge }) {
+function TransactionRow({ payment, trashed, canRecycle, loading, onOpen, onRecycle, onPurge }) {
   const status = paymentStatuses[payment.status];
   const RecycleIcon = trashed ? RotateCcw : Trash2;
   const fallbackCustomer = 'User #' + payment.userId;
@@ -35,6 +35,7 @@ function TransactionRow({ payment, trashed, canRecycle, onOpen, onRecycle, onPur
           type="button"
           aria-label={'View payment #' + payment.id}
           aria-haspopup="dialog"
+          disabled={loading}
           onClick={onOpen}
           className="cursor-pointer rounded-sm font-bold text-cyan-800 underline decoration-cyan-600/50 underline-offset-2 tabular-nums hover:decoration-current focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-cyan-300"
         >
@@ -64,10 +65,10 @@ function TransactionRow({ payment, trashed, canRecycle, onOpen, onRecycle, onPur
         <div className="flex justify-end gap-1">
           <button type="button" className={`${recycleAction} ${trashed ? 'text-cyan-800 dark:text-cyan-300' : 'text-rose-700 dark:text-rose-300'}`}
             aria-label={`${trashed ? 'Restore' : 'Delete'} payment #${payment.id}`} aria-haspopup="dialog"
-            title={trashed ? `Restore · Deleted ${formatPaymentDate(payment.trashedAt)}` : 'Move to Recycle Bin'} onClick={onRecycle}>
+            title={trashed ? `Restore · Deleted ${formatPaymentDate(payment.trashedAt)}` : 'Move to Recycle Bin'} disabled={loading} onClick={onRecycle}>
             <RecycleIcon aria-hidden="true" className="size-4" />
           </button>
-          {trashed && <PermanentDeleteButton label={`payment #${payment.id}`} onClick={onPurge} />}
+          {trashed && <PermanentDeleteButton label={`payment #${payment.id}`} disabled={loading} onClick={onPurge} />}
         </div>
       </td>}
     </tr>
@@ -86,7 +87,8 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
   const { filters, page, pageSize, trashed } = request;
   const result = response?.request === request ? response : null;
   const analytics = response?.request.filters === filters && response.request.trashed === trashed ? response.report : null;
-  const report = result?.report;
+  const samePage = analytics && response.request.page === page && response.request.pageSize === pageSize;
+  const report = result?.report ?? (!result && samePage ? analytics : undefined);
   const loading = !result;
   const error = result?.error;
   const sourceOptions = [...new Set([
@@ -215,7 +217,7 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
 
       <section aria-labelledby="payment-transactions" className={paymentSurface + ' overflow-hidden'}>
         <h2 id="payment-transactions" className="border-b border-slate-200 px-4 py-3 text-base font-bold dark:border-zinc-800">Transactions</h2>
-        <TableViewport label="Payments table" loading={loading} loadingLabel={analytics ? 'Loading payments' : undefined}>
+        <TableViewport label="Payments table" loading={loading && !report} loadingLabel={analytics ? 'Loading payments' : undefined}>
           <table className="w-full min-w-[46rem] text-left text-sm" aria-busy={loading}>
             <thead className="sticky top-0 z-1 bg-slate-50 text-xs font-bold text-slate-600 dark:bg-zinc-900 dark:text-zinc-300">
               <tr>
@@ -224,7 +226,7 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-              {report?.items.map((payment) => <TransactionRow key={payment.id} payment={payment} trashed={trashed} canRecycle={canRecycle} onOpen={() => setSelected(payment)}
+              {report?.items.map((payment) => <TransactionRow key={payment.id} payment={payment} trashed={trashed} canRecycle={canRecycle} loading={loading} onOpen={() => setSelected(payment)}
                 onRecycle={() => setTarget({ payment, action: trashed ? 'restore' : 'trash' })} onPurge={() => setTarget({ payment, action: 'purge' })} />)}
               {!loading && !report?.items.length && (
                 <tr>

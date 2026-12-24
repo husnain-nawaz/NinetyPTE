@@ -1,7 +1,6 @@
 import { BookOpen, Cpu, CreditCard, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
 import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
-import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { usePromotions } from '../../frontend/src/promotions';
 import { DEFAULT_THEME, useTheme } from '../../frontend/src/theme';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
@@ -36,7 +35,7 @@ export default function ApexPanelOverview({
   onSelectTheme,
 }) {
   const { promotions, promotionsLoading, promotionsAvailable } = usePromotions();
-  const { activeTheme, themeLoading } = useTheme();
+  const { activeTheme } = useTheme();
   const activePromoCount = (promotions || []).filter((item) => item.enabled).length;
   const sumRows = (rows = []) => rows.reduce((acc, r) => acc + Number(r.total || 0), 0);
   const totalAcad = summaryCounts ? sumRows(summaryCounts.academic) : null;
@@ -106,8 +105,8 @@ export default function ApexPanelOverview({
             <p className="text-[11px] font-bold uppercase text-cyan-500">AI Scoring Engine</p>
             <Cpu className="w-4 h-4 text-cyan-500" />
           </div>
-          <p className={`text-base font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            <LoadingNumber loading={aiStatus === undefined} value={aiStatus?.model || 'gemini-3.5-flash-lite'} className="w-40" />
+          <p className={`mt-2 min-h-6 text-base font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {aiStatus !== undefined && (aiStatus?.model || 'gemini-3.5-flash-lite')}
           </p>
           <p className={`mt-1 min-h-4 text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             {aiStatus !== undefined && (aiStatus?.configured ? 'Active · Free Tier Ready' : aiStatus ? 'Configure GEMINI_API_KEY' : 'Status unavailable')}
@@ -123,8 +122,8 @@ export default function ApexPanelOverview({
         >
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase text-cyan-500">Promotional Modals &amp; Banners</p>
-            <p className={`text-base font-black mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              <LoadingNumber loading={promotionsLoading} value={promotionsAvailable ? `${activePromoCount} Active · ${promotions.length} Saved` : null} className="w-24" />
+            <p className={`mt-1 min-h-6 text-base font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {promotionsAvailable ? `${activePromoCount} Active · ${promotions.length} Saved` : !promotionsLoading && '—'}
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Create offer banners, popups for any/specific page, countdown timers &amp; image embeds.
@@ -144,7 +143,7 @@ export default function ApexPanelOverview({
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase text-cyan-500">Website Theme &amp; Dark Mode</p>
             <p className={`text-base font-black mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              <LoadingNumber loading={themeLoading} value={activeTheme?.name || DEFAULT_THEME.name} className="w-28" />
+              {activeTheme?.name || DEFAULT_THEME.name}
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Built-in and event presets, custom themes &amp; site-wide appearance.

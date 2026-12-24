@@ -1,5 +1,4 @@
 import { useEffect, useId, useState } from 'react';
-import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Eye, Upload } from 'lucide-react';
 import {
   DEFAULT_SITE_FAVICON_PATH,
@@ -86,7 +85,7 @@ export default function FaviconSettings() {
 
   async function save(event) {
     event.preventDefault();
-    if (pending || savedImage === draftImage) return;
+    if (savedImage === null || pending || savedImage === draftImage) return;
     setPending('save');
     setError('');
     setNotice('');
@@ -107,35 +106,27 @@ export default function FaviconSettings() {
     }
   }
 
-  if (savedImage === null) return error ? (
-    <div className="space-y-2">
-      <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>
-      <button type="button" className={secondaryButton} onClick={() => {
-        setError('');
-        setRetry((attempt) => attempt + 1);
-      }}>Retry</button>
-    </div>
-  ) : <CyanBarsLoader compact label="Loading favicon" />;
-
-  const iconSrc = draftImage || DEFAULT_SITE_FAVICON_PATH;
+  const ready = savedImage !== null;
+  const iconSrc = ready ? draftImage || DEFAULT_SITE_FAVICON_PATH : SITE_FAVICON_PATH;
   return (
     <form onSubmit={save} className="space-y-3">
+      {!ready && !error && <p role="status" className="sr-only">Loading favicon settings</p>}
       <div className="flex items-center gap-3">
         <img src={iconSrc} alt="" className="size-10 rounded-lg border border-slate-200 p-1.5 object-contain dark:border-zinc-700" />
-        <p className="text-sm text-slate-600 dark:text-zinc-400">{draftImage !== savedImage ? 'Unsaved change' : savedImage ? 'Custom favicon' : 'Default favicon'}</p>
+        <p className="text-sm text-slate-600 dark:text-zinc-400">{!ready ? 'Current website favicon' : draftImage !== savedImage ? 'Unsaved change' : savedImage ? 'Custom favicon' : 'Default favicon'}</p>
       </div>
       <p className="text-xs text-slate-600 dark:text-zinc-400">PNG, JPEG, WebP, SVG, or ICO up to 2 MB.</p>
       <div className="flex flex-wrap items-center gap-2">
         <label className={`${secondaryButton} focus-within:outline-2 focus-within:outline-cyan-600 has-disabled:cursor-default has-disabled:opacity-50`}>
           <Upload aria-hidden="true" className="size-4" />
           {pending === 'prepare' ? 'Preparing…' : 'Choose image'}
-          <input type="file" className="sr-only" accept={ACCEPTED_FILES} onChange={selectFile} disabled={Boolean(pending)} />
+          <input type="file" className="sr-only" accept={ACCEPTED_FILES} onChange={selectFile} disabled={!ready || Boolean(pending)} />
         </label>
         <button type="button" title="Preview favicon" aria-controls={previewId} aria-expanded={previewOpen} className={secondaryButton}
           onClick={() => setPreviewOpen((open) => !open)}>
           <Eye aria-hidden="true" className="size-4" /><span className="sr-only sm:not-sr-only">Preview</span>
         </button>
-        <button type="submit" disabled={Boolean(pending) || draftImage === savedImage}
+        <button type="submit" disabled={!ready || Boolean(pending) || draftImage === savedImage}
           className="min-h-11 cursor-pointer rounded-lg bg-theme-primary px-3 text-sm font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:cursor-default disabled:opacity-50">
           {pending === 'save' ? 'Saving…' : 'Save favicon'}
         </button>
@@ -149,6 +140,10 @@ export default function FaviconSettings() {
         {previewOpen && <BrowserTabPreview title="NinetyPTE" iconSrc={iconSrc} />}
       </div>
       {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+      {!ready && error && <button type="button" className={secondaryButton} onClick={() => {
+        setError('');
+        setRetry((attempt) => attempt + 1);
+      }}>Retry</button>}
       {notice && <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">{notice}</p>}
     </form>
   );

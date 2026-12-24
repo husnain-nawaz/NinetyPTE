@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Search, SearchX } from 'lucide-react';
 import { SITE_SEARCH_VISIBILITY_ENDPOINT } from '../../backend/shared/siteSearchVisibility.js';
 import { apiRequest } from '../services/adminApiRequest';
@@ -43,27 +42,23 @@ export default function SearchVisibilitySettings() {
     }
   }
 
-  if (blocked === null) return error ? (
-    <div className="space-y-2">
-      <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>
-      <button type="button" className={`${buttonClass} border-slate-200 hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800`} onClick={() => {
-        setError('');
-        setRetry((attempt) => attempt + 1);
-      }}>Retry</button>
-    </div>
-  ) : <CyanBarsLoader compact label="Loading search visibility" />;
-
-  const action = blocked ? 'Allow search indexing' : 'Prevent search indexing';
-  const Icon = blocked ? Search : SearchX;
+  const ready = blocked !== null;
+  const action = !ready ? 'Search indexing' : blocked ? 'Allow search indexing' : 'Prevent search indexing';
+  const Icon = blocked === false ? SearchX : Search;
 
   return (
     <div className="space-y-3">
-      <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">{blocked ? 'Indexing is blocked for public pages.' : 'Indexing follows each public page’s SEO settings.'}</p>
-      <button type="button" disabled={saving} onClick={() => setConfirming(true)}
-        className={`${buttonClass} ${blocked ? 'border-cyan-200 text-cyan-800 hover:bg-cyan-50 dark:border-cyan-800 dark:text-cyan-300 dark:hover:bg-cyan-950' : 'border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950'}`}>
+      {ready ? <p role="status" className="text-sm text-slate-600 dark:text-zinc-400">{blocked ? 'Indexing is blocked for public pages.' : 'Indexing follows each public page’s SEO settings.'}</p>
+        : !error && <p role="status" className="sr-only">Loading search visibility</p>}
+      <button type="button" disabled={!ready || saving} onClick={() => setConfirming(true)}
+        className={`${buttonClass} ${!ready ? 'border-slate-200 dark:border-zinc-700' : blocked ? 'border-cyan-200 text-cyan-800 hover:bg-cyan-50 dark:border-cyan-800 dark:text-cyan-300 dark:hover:bg-cyan-950' : 'border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950'}`}>
         <Icon aria-hidden="true" className="size-4" /> {saving ? 'Saving…' : action}
       </button>
       {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+      {!ready && error && <button type="button" className={`${buttonClass} border-slate-200 hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800`} onClick={() => {
+        setError('');
+        setRetry((attempt) => attempt + 1);
+      }}>Retry</button>}
       {confirming && <AccountConfirmationDialog
         title={`${action}?`}
         description={blocked

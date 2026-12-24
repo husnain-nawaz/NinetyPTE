@@ -306,6 +306,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
   const [notice, setNotice] = useState('');
   const params = new URLSearchParams({ ...query, pageSize });
   const { data, pending, error } = useSupportData(`${SUPPORT_API}/cases?${params}`, revision);
+  const waitingForResults = pending && !data;
   const active = query.view === 'active';
   const columnCount = 4 + Number(isAdmin) + Number(active);
   const setPage = (page) => setQuery((previous) => ({ ...previous, page }));
@@ -354,7 +355,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
         onReset={() => { setDraftSearch(''); setQuery((previous) => ({ ...emptyFilters, view: previous.view })); }} />
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
       <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-zinc-800">
-        <TableViewport label={`${caseViewLabels[query.view]} table`} loading={pending} loadingLabel="Loading cases">
+        <TableViewport label={`${caseViewLabels[query.view]} table`} loading={waitingForResults} loadingLabel="Loading cases">
           <table className="w-full table-fixed text-left text-sm" aria-labelledby="support-cases-heading" aria-busy={pending}>
             <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
               <tr>
@@ -367,14 +368,14 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-              {!pending && data?.items.map((item) => {
+              {data?.items.map((item) => {
                 const assignedTo = `${item.agentName || 'Unassigned'}${Number(item.collaboratorCount) ? ` +${item.collaboratorCount}` : ''}`;
                 const date = listDate(item, query.dateField);
                 return (
                   <tr key={item.id} className="hover:bg-slate-50 focus-within:bg-slate-50 dark:hover:bg-zinc-800/50 dark:focus-within:bg-zinc-800/50">
                     <th scope="row" className={`${cellClass} font-normal [overflow-wrap:anywhere]`}>
-                      <button type="button" aria-haspopup="dialog" onClick={() => setDialog({ id: item.id, editing: false })}
-                        className="min-h-6 cursor-pointer rounded text-left font-semibold text-cyan-800 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-cyan-300">
+                      <button type="button" aria-haspopup="dialog" disabled={pending} onClick={() => setDialog({ id: item.id, editing: false })}
+                        className="min-h-6 cursor-pointer rounded text-left font-semibold text-cyan-800 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:cursor-default dark:text-cyan-300">
                         #{item.id} {item.title}
                       </button>
                       <p className={rowMetaClass}>{item.customerName}</p>
@@ -389,7 +390,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
                     <td className={cellClass}><Status value={item.status} /></td>
                     <td className={`${cellClass} ${rowMetaClass} hidden @xl:table-cell`}>{date || '—'}</td>
                     {active && <td className={`${cellClass} text-right`}>
-                      <button type="button" aria-label={`Edit case #${item.id}`} aria-haspopup="dialog" title="Edit case"
+                      <button type="button" aria-label={`Edit case #${item.id}`} aria-haspopup="dialog" title="Edit case" disabled={pending}
                         className={`${BUTTON} size-11 px-0 @lg:w-auto @lg:px-2`}
                         onClick={() => setDialog({ id: item.id, editing: true })}>
                         <Pencil aria-hidden="true" className="size-4" /><span className="hidden @lg:inline">Edit</span>

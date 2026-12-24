@@ -4,7 +4,6 @@ import { ArrowLeft, ArrowUpRight, Copy, Megaphone, Pause, Pencil, Play, Plus, Re
 import { Link, useSearchParams } from 'react-router-dom';
 import { DISCOUNT_AUDIENCES } from '../../../backend/shared/discountAudience';
 import { SYSTEM_DISCOUNTS, SYSTEM_OFFER_ACTIVITY_WINDOW_DAYS, SYSTEM_OFFER_COOLDOWN_DAYS, SYSTEM_OFFER_MAX_IMPRESSIONS, SYSTEM_OFFER_PRACTICE_DAYS, SYSTEM_OFFER_WINDOW_DAYS } from '../../../backend/shared/systemDiscounts';
-import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
@@ -202,7 +201,7 @@ function SystemOfferSettings({ coupon, delivery }) {
   </section>;
 }
 
-function CouponDetails({ data, loading, params, access, onEdit, onArchive, onStatus, onChanged, revision }) {
+function CouponDetails({ data, params, access, onEdit, onArchive, onStatus, onChanged, revision }) {
   const [recording, setRecording] = useState(false);
   const { coupon, summary, promotions, promotionsUnavailable } = data;
   const system = SYSTEM_DISCOUNTS[coupon.system_key];
@@ -242,7 +241,7 @@ function CouponDetails({ data, loading, params, access, onEdit, onArchive, onSta
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Total usage limit</dt><dd className="mt-1"><UsageMeter used={coupon.used_count} limit={coupon.max_uses} /></dd></div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Per-user limit</dt><dd className="mt-1 text-sm font-bold">{coupon.system_key === 'renewal' ? 'Once per expired plan' : coupon.max_uses_per_user ?? 'Unlimited'}</dd><dd className={`mt-1 ${discountMuted}`}>{summary.users} tracked {summary.users === 1 ? 'user' : 'users'}</dd></div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Validity</dt><dd className="mt-1 text-sm font-bold">{discountDate(coupon.starts_at, 'Starts immediately')}</dd><dd className={`mt-1 ${discountMuted}`}>{coupon.expires_at ? `Expires ${discountDate(coupon.expires_at)}` : 'No expiry'}</dd></div>
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Confirmed redemptions</dt><dd className="mt-1 text-sm font-bold"><LoadingNumber loading={loading} value={formatNumber(summary.uses)} /></dd><dd className={`mt-1 ${discountMuted}`}><LoadingNumber loading={loading} value={formatNumber(summary.promotionUses)} /> attributed to promotions</dd></div>
+          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Confirmed redemptions</dt><dd className="mt-1 text-sm font-bold">{formatNumber(summary.uses)}</dd><dd className={`mt-1 ${discountMuted}`}>{formatNumber(summary.promotionUses)} attributed to promotions</dd></div>
         </dl>
         {unlinkedUses > 0 && <p className={discountMuted}>The total includes {formatNumber(unlinkedUses)} earlier uses with no recorded user or promotion details.</p>}
       </section>
@@ -313,7 +312,7 @@ export default function DiscountsPanel({ canManage, canRecycle, canRedeem, canSe
       </nav>}
       {couponId === null && <Summary summary={request.data?.summary} archived={archived} loading={request.loading} />}
       {couponId !== null ? (
-        detailData ? <CouponDetails key={couponId} data={detailData} loading={request.loading} params={params} access={access}
+        detailData ? <CouponDetails key={couponId} data={detailData} params={params} access={access}
           onEdit={openEditor} onArchive={setArchiveTarget} onStatus={setStatusTarget} onChanged={changes} revision={revision} />
           : <><BackToDiscountCodes params={params} />{request.error ? <div className={`${discountCard} p-4`}><DiscountLoadError request={request} /></div>
             : <CyanBarsLoader compact label="Loading discount" />}</>

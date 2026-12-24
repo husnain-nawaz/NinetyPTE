@@ -10,7 +10,7 @@ Use `ApexPanel` for the staff workspace name and `/apexpanel` as its direct entr
 
 ## ApexPanel loading states
 
-Show the existing shimmer or the shared `CyanBarsLoader` while a page, dialog, or results area waits for data. Keep loading labels accessible and visually hidden. Show empty states after the request completes.
+Keep static controls and usable results visible during requests. Use one scoped loading indicator for a sustained wait when needed, with an accessible label. Show empty states after the request completes.
 
 ## PTE Core question workflow
 

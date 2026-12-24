@@ -307,6 +307,7 @@ export default function ApexPanel() {
 
   return (
     <div
+      data-apexpanel=""
       data-event-admin
       className={`flex flex-col transition-colors ${dashboardHeight} ${
         darkMode ? 'bg-[#090b0f] text-zinc-100' : 'bg-slate-50 text-slate-800'

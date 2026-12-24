@@ -39,7 +39,7 @@ export default function WebsiteAdministratorSettings() {
 
   async function findAccount(event) {
     event.preventDefault();
-    if (working || !email.trim()) return;
+    if (!accounts || working || !email.trim()) return;
     setWorking(true);
     setMessage('');
     setError('');
@@ -101,15 +101,15 @@ export default function WebsiteAdministratorSettings() {
         <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{loadError}</p>
         <button type="button" onClick={() => { setLoadError(''); setRevision((value) => value + 1); }} className={secondaryButton}>Reload administrators</button>
       </div>}
-      {accounts && <form onSubmit={findAccount} className="space-y-1.5">
+      <form onSubmit={findAccount} className="space-y-1.5">
         <label htmlFor="apex-administrator-email" className="block text-sm font-semibold">Account email</label>
         <div className="flex flex-wrap gap-2">
           <input id="apex-administrator-email" type="email" inputMode="email" autoComplete="off" maxLength={190} required value={email}
-            onChange={(event) => setEmail(event.target.value)} disabled={working}
+            onChange={(event) => setEmail(event.target.value)} disabled={!accounts || working}
             className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm focus-visible:outline-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:bg-zinc-950 dark:focus-visible:outline-cyan-400" />
-          <button type="submit" disabled={working} className="min-h-11 cursor-pointer rounded-lg bg-cyan-700 px-3 text-sm font-semibold text-white hover:bg-cyan-800 disabled:cursor-default disabled:opacity-50">Find account</button>
+          <button type="submit" disabled={!accounts || working} className="min-h-11 cursor-pointer rounded-lg bg-cyan-700 px-3 text-sm font-semibold text-white hover:bg-cyan-800 disabled:cursor-default disabled:opacity-50">Find account</button>
         </div>
-      </form>}
+      </form>
       {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
       {message && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
       {confirmation && (

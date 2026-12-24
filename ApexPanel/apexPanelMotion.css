@@ -1,3 +1,23 @@
+.apexpanel-route-loader .ninetypte-cyan-bars,
+[data-apexpanel] .ninetypte-cyan-bars,
+[data-apexpanel] .loading-shimmer {
+  animation: apexpanel-show-loading 0s 350ms both;
+}
+
+[data-apexpanel] .loading-shimmer {
+  background: var(--skeleton-base);
+}
+
+[data-apexpanel] .loading-shimmer--number {
+  visibility: hidden;
+  animation: none;
+}
+
+@keyframes apexpanel-show-loading {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+
 .apexpanel-file-collections {
   display: grid;
   grid-template-rows: 1fr;

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { FolderOpen, SlidersHorizontal, Upload } from 'lucide-react';
-import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { questionUploadFolder } from '../../../backend/modules/media/mediaUploadTargets.js';
 import RecycleBinToggle from '../../components/recycle-bin/RecycleBinToggle';
 import FileManagerBrowser from './FileManagerBrowser';
@@ -64,14 +63,7 @@ export default function FileManagerPanel({
                         <span key={String(advanced)} className="apexpanel-panel-enter inline-block">{advanced ? 'Advanced File Manager' : 'File Manager'}</span>
                       </h1>
                       {!showRecycleBin && <p title={storagePath || undefined} className="mt-1 min-h-5 truncate text-sm text-teal-50/85">
-                        {storagePath || (
-                          <LoadingNumber
-                            loading={summaryLoading}
-                            value={summary && `${total} ${total === 1 ? 'file' : 'files'} · ${formatMediaSize(summary.bytes)}`}
-                            fallback={null}
-                            className="w-[16ch] [--skeleton-base:#ffffff55]"
-                          />
-                        )}
+                        {storagePath || (summary && `${total} ${total === 1 ? 'file' : 'files'} · ${formatMediaSize(summary.bytes)}`)}
                       </p>}
                     </div>
                   </div>
@@ -113,13 +105,8 @@ export default function FileManagerPanel({
                             </span>
                             <span className="min-w-0">
                               <span className="block truncate text-sm font-bold">{label}</span>
-                              <span className="block truncate text-xs tabular-nums text-slate-500 dark:text-zinc-400">
-                                <LoadingNumber
-                                  loading={summaryLoading}
-                                  value={count == null ? null : `${count} ${count === 1 ? 'file' : 'files'}`}
-                                  fallback="Count unavailable"
-                                  className="w-[8ch]"
-                                />
+                              <span className="block min-h-4 truncate text-xs tabular-nums text-slate-500 dark:text-zinc-400">
+                                {count != null ? `${count} ${count === 1 ? 'file' : 'files'}` : !summaryLoading && 'Count unavailable'}
                               </span>
                             </span>
                           </button>
