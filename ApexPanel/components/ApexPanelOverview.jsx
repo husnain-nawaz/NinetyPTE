@@ -1,6 +1,5 @@
 import { BookOpen, Cpu, CreditCard, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
-import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { usePromotions } from '../../frontend/src/promotions';
 import { DEFAULT_THEME, useTheme } from '../../frontend/src/theme';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
@@ -75,11 +74,11 @@ export default function ApexPanelOverview({
       </div>
 
       <div data-event-admin-metrics className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="relative grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
           <div className={cardClass}>
             <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Academic Bank</p>
-            <p className={`mt-2 min-h-8 text-2xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {!summaryLoading && (totalAcad?.toLocaleString() ?? '—')}
+            <p aria-busy={summaryLoading} className={`mt-2 min-h-8 text-2xl font-black tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {totalAcad?.toLocaleString() ?? '—'}
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               u340392193_npte_q_acad
@@ -87,14 +86,13 @@ export default function ApexPanelOverview({
           </div>
           <div className={cardClass}>
             <p className="text-[11px] font-bold uppercase text-cyan-500">PTE Core Bank</p>
-            <p className={`mt-2 min-h-8 text-2xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {!summaryLoading && (totalCore?.toLocaleString() ?? '—')}
+            <p aria-busy={summaryLoading} className={`mt-2 min-h-8 text-2xl font-black tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {totalCore?.toLocaleString() ?? '—'}
             </p>
             <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               u340392193_npte_q_core
             </p>
           </div>
-          {summaryLoading && <CyanBarsLoader compact label="Loading question totals" className="pointer-events-none absolute inset-0" />}
         </div>
         {canUse('ai-scoring') && <button
           type="button"
@@ -171,8 +169,8 @@ export default function ApexPanelOverview({
                     <h2 className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                       {group.label} ({group.tasks.length} Task Types)
                     </h2>
-                    <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                      {!summaryLoading && `${countForSkill(group.skill)?.toLocaleString() ?? '—'} saved DB questions`}
+                    <p aria-busy={summaryLoading} className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      {`${countForSkill(group.skill)?.toLocaleString() ?? '—'} saved DB questions`}
                     </p>
                   </div>
                 </div>
