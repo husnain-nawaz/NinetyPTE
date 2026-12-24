@@ -4,6 +4,7 @@ import { JOB_APPLICATION_EXPERIENCE, JOB_APPLICATION_SCORES, JOB_RESUME_EXTENSIO
   JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../../backend/shared/jobListings.js';
 import { useFileDrop } from '../hooks/useFileDrop';
 import { jobApplicationPath, jobRequest } from './jobApplicationApi';
+import ResumeImagePreview from './ResumeImagePreview';
 import ResumePdfPreview from './ResumePdfPreview';
 
 const field = 'w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cyan-600';
@@ -210,7 +211,7 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn, onA
           <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
             {file.type === 'application/pdf'
               ? <ResumePdfPreview key={file.url} url={file.url} />
-              : <img src={file.url} alt={file.name} className="absolute inset-0 size-full object-scale-down p-2" />}
+              : <ResumeImagePreview key={file.url} url={file.url} name={file.name} />}
           </div>
           {file.type === 'application/pdf' && <a href={file.url} target="_blank" rel="noopener noreferrer"
             className="shrink-0 self-start rounded py-2 text-sm font-semibold text-cyan-800 underline focus-visible:outline-2 focus-visible:outline-cyan-600">Open PDF in a new tab</a>}
