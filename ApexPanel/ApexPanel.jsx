@@ -16,6 +16,7 @@ import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModa
 import AiScoringPanel from './components/AiScoringPanel';
 import DashboardProfileCard from './components/DashboardProfileCard';
 import DashboardToolbarAction from './components/DashboardToolbarAction';
+import JobsPanel from './components/JobsPanel';
 import QuestionBankManager from './components/QuestionBankManager';
 import RolesPanel from './components/RolesPanel';
 import SettingsPanel from './components/SettingsPanel';
@@ -43,7 +44,7 @@ import './apexPanelActions.css';
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const DiscountsPanel = lazy(() => import('./components/discounts/DiscountsPanel'));
 const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
-const DASHBOARD_VIEWS = new Map([['settings', 'settings'], ...DASHBOARD_PERMISSIONS.flatMap(({ view, id }) => view ? [[view, id]] : [])]);
+const DASHBOARD_VIEWS = new Map([['settings', null], ['jobs', null], ...DASHBOARD_PERMISSIONS.flatMap(({ view, id }) => view ? [[view, id]] : [])]);
 const LEGACY_VIEWS = new Map([['library', 'file-manager'], ['charts', 'analytics']]);
 
 function readSidebarCollapsed() {
@@ -83,7 +84,7 @@ export default function ApexPanel() {
   const user = useStoredAuthUser();
   const superAdmin = isSuperAdmin(user);
   const canAccessStudentPortal = !isPortalRestricted(user, 'student');
-  const canUse = useCallback((permission) => permission === 'settings' || (SUPER_ADMIN_VIEWS.has(permission)
+  const canUse = useCallback((permission) => DASHBOARD_VIEWS.get(permission) === null || (SUPER_ADMIN_VIEWS.has(permission)
     ? superAdmin
     : hasDashboardPermission(user, DASHBOARD_VIEWS.get(permission) ?? permission)), [user, superAdmin]);
   const canSeeNotifications = canUse('notifications');
@@ -463,6 +464,8 @@ export default function ApexPanel() {
             {activeView === 'pages' && <PagesPanel archiveOnly={!canUse('pages')} />}
 
             {activeView === 'blog' && <BlogPanel />}
+
+            {activeView === 'jobs' && <JobsPanel />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 
