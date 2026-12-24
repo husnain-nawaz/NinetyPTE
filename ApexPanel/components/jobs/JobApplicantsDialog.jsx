@@ -79,7 +79,7 @@ export default function JobApplicantsDialog({ jobs, initialJob, onClose }) {
             {Object.entries(JOB_RECRUITMENT_STAGES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
-        <AdminDateRangeField label="Applied date (UTC)" title="Filter by application date" emptyLabel="All dates" allowOpenEnds
+        <AdminDateRangeField label="Applied date (UTC)" title="Filter by application date" emptyLabel="All dates"
           dateFrom={filters.from} dateThrough={filters.through} triggerClassName={`${field} [&>span]:truncate`}
           onRangeChange={(from, through) => changeFilters({ from, through })} />
         <button type="button" className={button} onClick={() => { setDraftSearch(''); changeFilters({ ...startFilters, pageSize: filters.pageSize }); }}>Clear filters</button>
