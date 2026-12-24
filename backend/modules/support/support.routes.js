@@ -162,14 +162,12 @@ router.get('/cases/:id', asyncHandler(async (req, res) => {
 function writeCase(editing) {
   return asyncHandler(async (req, res) => {
     const body = req.body ?? {};
-    const { agentId, agentIds, contactEmail, contactPhone, description, kind, reference, resolution, resolvedOn,
+    const { agentIds, contactEmail, contactPhone, description, kind, reference, resolution, resolvedOn,
       status, title, customerName, version, confirmedStatus, statusReason } = body;
     if (agentIds !== undefined && (!Array.isArray(agentIds) || agentIds.length > SUPPORT_LIMITS.caseAssignees)) {
       return sendError(res, `Choose up to ${SUPPORT_LIMITS.caseAssignees} agents.`);
     }
-    const assignees = agentIds === undefined
-      ? (agentId === undefined ? undefined : agentId == null || agentId === '' ? [] : [readId(agentId)])
-      : [...new Set(agentIds.map(readId))];
+    const assignees = agentIds && [...new Set(agentIds.map(readId))];
     const email = readText(contactEmail, 'customer email', SUPPORT_LIMITS.email);
     if (email && !emailPattern.test(email)) return sendError(res, 'Enter a valid customer email.');
     const caseStatus = readEnum(status, SUPPORT_CASE_STATUSES, 'case status');
