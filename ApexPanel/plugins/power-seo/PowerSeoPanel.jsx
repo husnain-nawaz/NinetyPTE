@@ -217,12 +217,13 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
   }
 
   const toolbarError = page?.error || feedback?.error;
+  const toolbarMessage = feedback?.saved || (dirty ? 'Unsaved changes' : '');
   const openLive = pageReady && page.status === 'published';
   const editContent = pageReady && page.canEditContent;
 
   return (
     <div className="space-y-4">
-      <div className={`${CARD} space-y-2 px-3 py-2.5 sm:px-4`}>
+      <div className={`${CARD} px-3 py-2 sm:px-4 lg:mx-4`} aria-busy={!page}>
         <div className="seo-page-toolbar">
           <SeoPagePicker groups={groups} selected={selected} status={pageLayout.status} trigger={pickerTrigger} onSelect={onSelectPage} pageList={pageList} />
           <div className="flex min-h-10 items-center justify-end gap-2">
@@ -240,14 +241,16 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
             </button>
           </div>
         </div>
-        <div className="min-h-5 text-xs leading-5">
-          {toolbarError ? <div role="alert" className="flex flex-wrap gap-x-2 text-rose-800 dark:text-rose-200">{toolbarError}
+        {toolbarError ? (
+          <div role="alert" className="mt-2 flex flex-wrap gap-x-2 text-xs leading-5 text-rose-800 dark:text-rose-200">{toolbarError}
             {(page?.error || feedback?.conflict) && <button type="button" className="cursor-pointer font-semibold underline" onClick={reloadSettings}>{page?.error ? 'Retry' : 'Reload settings'}</button>}
-          </div> : <p role="status" className="seo-muted flex items-center gap-1.5">
+          </div>
+        ) : (
+          <p role="status" className={toolbarMessage ? 'seo-muted mt-2 flex items-center gap-1.5 text-xs leading-5' : 'sr-only'}>
             {feedback?.saved && <Check aria-hidden="true" className="size-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />}
-            {feedback?.saved || (!pageReady ? 'Loading page settings…' : dirty ? 'Unsaved changes' : '')}
-          </p>}
-        </div>
+            {toolbarMessage}
+          </p>
+        )}
       </div>
 
       <div role="group" aria-label="Page editor layout" className="seo-mobile-layout seo-editor-tabs">
