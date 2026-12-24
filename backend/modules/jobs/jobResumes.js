@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { LessThan, Like } from 'typeorm';
+import { LessThan } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
-import { getJobResumeExtension, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
+import { getJobResumeExtension, isJobUuid, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { MEDIA_STORAGE_ROOT } from '../media/voiceStorage.service.js';
 import { ensureJobTables, STAGED_RESUME_TTL } from './jobs.model.js';
@@ -11,7 +11,6 @@ import { ensureJobTables, STAGED_RESUME_TTL } from './jobs.model.js';
 const jobsRoot = path.join(MEDIA_STORAGE_ROOT, JOB_RESUME_DIRECTORY);
 const incomingRoot = path.join(jobsRoot, '.incoming');
 const incomingPath = (id) => path.join(incomingRoot, id);
-const storedPath = (file) => path.join(jobsRoot, file.id, file.filename);
 let worker;
 let running = false;
 
@@ -85,18 +84,28 @@ export async function discardStagedResume(jobId, userId, id) {
 
 async function finalizeResume(source, id) {
   await lockResume(source, id, async (resumes, file) => {
-    const filename = resumeStorageFilename(file);
-    const hasLegacyName = filename !== file.filename;
-    if (file.state !== 'queued' && !(file.state === 'ready' && hasLegacyName)) return;
-    const target = storedPath({ ...file, filename });
-    if (file.state === 'queued') await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-    const moved = (file.state === 'queued' && await moveResume(incomingPath(id), target)) ||
-      (hasLegacyName && await moveResume(storedPath(file), target));
-    if (!moved) {
-      const existing = await stat(target);
-      if (!existing.isFile() || existing.size !== file.byte_size) throw new Error('Stored CV size does not match.');
+    if (file.state !== 'queued' && !(file.state === 'ready' && !file.flat_storage)) return;
+    const { filename, flatPath, legacyPaths } = resumePaths(file);
+    const candidates = file.state === 'queued' ? [incomingPath(id), ...legacyPaths] : legacyPaths;
+    const targetExists = await isStoredFile(flatPath, file.byte_size);
+    let sourcePath;
+    for (const candidate of candidates) {
+      if (await isStoredFile(candidate, file.byte_size)) {
+        sourcePath = candidate;
+        break;
+      }
     }
-    await resumes.update({ id }, { state: 'ready', filename, last_attempt_at: new Date() });
+    if (sourcePath) {
+      if (targetExists) throw new Error('A CV already exists at the storage destination.');
+      await rename(sourcePath, flatPath);
+    } else if (!targetExists) {
+      throw new Error('CV file is missing from storage.');
+    }
+    // A completed rename can survive a restart before the database update.
+    await rmdir(path.join(jobsRoot, id)).catch((error) => {
+      if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
+    });
+    await resumes.update({ id }, { state: 'ready', filename, flat_storage: true, last_attempt_at: new Date() });
   });
 }
 
@@ -105,9 +114,26 @@ function resumeStorageFilename(file) {
   return file.filename.slice(0, -4) + getJobResumeExtension(file.mime_type);
 }
 
-async function moveResume(from, to) {
+function resumePaths(file) {
+  const filename = resumeStorageFilename(file);
+  if (!isJobUuid(file.id) || !filename || !file.filename || /[/\\]/.test(file.filename)) {
+    throw new Error('Invalid CV storage location.');
+  }
+  const extension = path.extname(filename);
+  const storageName = path.basename(filename, extension) + '-' + file.id + extension;
+  const legacyNames = [...new Set([file.filename, filename])];
+  return {
+    filename,
+    storageName,
+    flatPath: path.join(jobsRoot, storageName),
+    legacyPaths: legacyNames.map((name) => path.join(jobsRoot, file.id, name)),
+  };
+}
+
+async function isStoredFile(filename, expectedBytes) {
   try {
-    await rename(from, to);
+    const details = await lstat(filename);
+    if (!details.isFile() || details.size !== expectedBytes) throw new Error('Stored CV size or type does not match.');
     return true;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
@@ -124,7 +150,7 @@ export async function processJobResumes() {
     const source = await getDataSource('cms');
     const resumes = source.getRepository('job_resumes');
     const pending = await resumes.find({
-      where: [{ state: 'queued' }, { state: 'ready', filename: Like('%.job') }],
+      where: [{ state: 'queued' }, { state: 'ready', flat_storage: false }],
       order: { last_attempt_at: 'ASC', created_at: 'ASC' }, take: 30, select: { id: true },
     });
     for (const { id } of pending) {
@@ -132,7 +158,7 @@ export async function processJobResumes() {
         await finalizeResume(source, id);
       } catch (error) {
         await resumes.update({ id }, { last_attempt_at: new Date() }).catch(() => {});
-        console.error('[Job resumes] Could not finish saving a queued CV.', error.code || 'Storage error');
+        console.error('[Job resumes] Could not finish saving a CV.', error.code || error.message);
       }
     }
     const cutoff = new Date(Date.now() - STAGED_RESUME_TTL);
@@ -172,13 +198,15 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
     smallest: ['resume.byte_size', 'ASC'], reverseName: ['resume.filename', 'DESC'],
   })[sort] || ['resume.created_at', 'DESC'];
   const rows = await query.select([
-    'resume.id AS id', 'resume.filename AS filename', 'resume.mime_type AS mimeType', 'resume.byte_size AS byteSize',
+    'resume.id AS id', 'resume.filename AS filename', 'resume.flat_storage AS flatStorage', 'resume.mime_type AS mimeType', 'resume.byte_size AS byteSize',
     'resume.user_id AS userId', 'resume.country_code AS countryCode', 'resume.created_at AS createdAt', 'application.data_json AS application',
   ]).orderBy(column, direction).addOrderBy('resume.id', 'ASC').offset((page - 1) * pageSize).limit(pageSize).getRawMany();
   return {
-    items: rows.map(({ application, ...row }) => {
+    items: rows.map(({ application, flatStorage, ...row }) => {
       const { name, accountName, email } = parseJsonColumn(application, {});
-      return { ...row, name, accountName, email };
+      const { storageName } = resumePaths({ ...row, mime_type: row.mimeType });
+      const relativePath = path.posix.join(JOB_RESUME_DIRECTORY, ...(Number(flatStorage) ? [storageName] : [row.id, row.filename]));
+      return { ...row, name, accountName, email, relativePath };
     }), page, pageSize, total, totalPages: Math.ceil(total / pageSize),
   };
 }
@@ -188,7 +216,6 @@ export async function getStoredResume(id) {
   const source = await getDataSource('cms');
   const file = await source.getRepository('job_resumes').findOneBy({ id, state: 'ready' });
   if (!file) return null;
-  const filename = resumeStorageFilename(file);
-  return { ...file, filename, path: storedPath({ ...file, filename }),
-    ...(filename !== file.filename && { legacyPath: storedPath(file) }) };
+  const { filename, flatPath, legacyPaths } = resumePaths(file);
+  return { filename, mime_type: file.mime_type, paths: file.flat_storage ? [flatPath] : [...legacyPaths, flatPath] };
 }

@@ -31,6 +31,7 @@ export const JobResumes = new EntitySchema({
     mime_type: { type: 'varchar', length: 48 },
     byte_size: { type: 'int', unsigned: true },
     filename: { type: 'varchar', length: 210, nullable: true },
+    flat_storage: { type: Boolean, default: false },
     state: { type: 'enum', enum: ['staged', 'queued', 'ready'], default: 'staged' },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
     last_attempt_at: { type: 'datetime', nullable: true },

@@ -67,14 +67,13 @@ jobsRouter.get('/resumes/:resumeId/file', requireSuperAdmin, asyncHandler(async 
   res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'self'");
   if (req.query.download === '1') res.attachment(file.filename);
   res.type(file.mime_type);
-  const handleSendError = (error) => { if (error) next(error); };
-  if (file.legacyPath) {
-    return res.sendFile(file.legacyPath, (error) => {
-      if (error?.code === 'ENOENT' && !res.headersSent) return res.sendFile(file.path, handleSendError);
-      handleSendError(error);
+  function sendFrom(index) {
+    return res.sendFile(file.paths[index], (error) => {
+      if (error?.code === 'ENOENT' && !res.headersSent && index + 1 < file.paths.length) return sendFrom(index + 1);
+      if (error) next(error);
     });
   }
-  return res.sendFile(file.path, handleSendError);
+  return sendFrom(0);
 }));
 
 jobsRouter.patch('/:id/country', requireSuperAdmin, asyncHandler(async (req, res) => {

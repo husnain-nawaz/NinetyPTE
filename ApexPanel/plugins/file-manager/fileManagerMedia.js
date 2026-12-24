@@ -1,6 +1,6 @@
 import { fetchManagedMedia, fetchMediaRecycleBin } from '../../services/apexPanelApi';
 import { MEDIA_ARCHIVE_NAME } from '../../../backend/shared/mediaDownload.js';
-import { JOB_RESUME_DIRECTORY, JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
+import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 import { getAuthToken } from '../../../frontend/src/utils/auth';
 import { notify } from '../../../frontend/src/notifications';
@@ -56,7 +56,7 @@ export async function fetchFileManagerPage({ recycled, ...options }) {
       return {
         ...toFile({ ...resume, purpose, fileUrl }, filePath(resume.filename), resume.filename),
         resume,
-        storage: { source: 'media-storage', registeredProvider: 'local', status: 'available', relativePath: `${JOB_RESUME_DIRECTORY}/${resume.id}/${resume.filename}` },
+        storage: { source: 'media-storage', registeredProvider: 'local', status: 'available', relativePath: resume.relativePath },
       };
     }) };
   }
