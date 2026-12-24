@@ -189,7 +189,7 @@ function AppContent() {
 
       {/* Dynamic Route View */}
       <main className={basePagePreview ? 'flex-1 [&>.min-h-screen]:min-h-0' : 'flex-1'} inert={basePagePreview || undefined}>
-        <Suspense fallback={<CyanBarsLoader fullScreen />}>
+        <Suspense fallback={basePagePreview ? null : <CyanBarsLoader fullScreen />}>
           <Routes>
           <Route path={ACCOUNT_RESTRICTED_PATH} element={<AccountRestrictedPage />} />
           <Route path="/" element={<LandingPage />} />

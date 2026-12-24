@@ -12,7 +12,10 @@ export default function ApexPanelRoute({ children }) {
   const user = useStoredAuthUser();
   const checking = usePortalSession();
 
-  if (checking) return <CyanBarsLoader fullScreen label="Checking ApexPanel access" className="apexpanel-route-loader" />;
+  if (checking) {
+    return new URLSearchParams(location.search).get('view') === 'puck-editor'
+      ? null : <CyanBarsLoader fullScreen label="Checking ApexPanel access" className="apexpanel-route-loader" />;
+  }
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }

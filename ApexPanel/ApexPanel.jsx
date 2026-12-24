@@ -482,7 +482,7 @@ export default function ApexPanel() {
             {activeView === 'theme' && <ThemeManagerPanel darkMode={darkMode} />}
 
             {PluginPanel && (
-              <Suspense fallback={<CyanBarsLoader label={`Loading ${plugin.label}`} className={editorActive ? 'flex-1' : ''} />}>
+              <Suspense fallback={activeView === 'puck-editor' ? null : <CyanBarsLoader label={`Loading ${plugin.label}`} className={editorActive ? 'flex-1' : ''} />}>
                 <PluginPanel {...pluginProps[activeView]} />
               </Suspense>
             )}

@@ -71,12 +71,11 @@ function SeoChecks({ report, contentState }) {
   const checks = report.results.filter(({ status }) => status === 'poor' || status === 'ok')
     .sort((left, right) => Number(right.status === 'poor') - Number(left.status === 'poor'));
   return (
-    <section aria-label="Draft SEO analysis" className="space-y-2 border-t border-slate-200 pt-3">
+    <section aria-label="Draft SEO analysis" aria-busy={contentState === 'loading'} className="space-y-2 border-t border-slate-200 pt-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-bold">SEO checks</h2>
         <p aria-label={`SEO score ${report.score} out of 100`} className="text-sm font-bold tabular-nums">{report.score}/100</p>
       </div>
-      {contentState === 'loading' && <CyanBarsLoader compact label="Loading built-in page content" />}
       {contentState === 'failed' && <p role="status" className="text-xs text-slate-600">Built-in page content is unavailable. Content checks cover the Puck draft.</p>}
       <details className="text-xs"><summary className="cursor-pointer font-semibold">Checks to review ({checks.length})</summary>
         <ul className="divide-y divide-slate-100">
