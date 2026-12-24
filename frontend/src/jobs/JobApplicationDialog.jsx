@@ -3,7 +3,7 @@ import { CheckCircle2, Eye, FileUp, LoaderCircle, X } from 'lucide-react';
 import { JOB_APPLICATION_EXPERIENCE, JOB_APPLICATION_SCORES, JOB_RESUME_EXTENSIONS,
   JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../../backend/shared/jobListings.js';
 import { useFileDrop } from '../hooks/useFileDrop';
-import { getJobApplicationStatus, jobApplicationPath, jobRequest } from './jobApplicationApi';
+import { jobApplicationPath, jobRequest } from './jobApplicationApi';
 import ResumePdfPreview from './ResumePdfPreview';
 
 const field = 'w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cyan-600';
@@ -11,9 +11,9 @@ const label = 'block space-y-1 text-xs font-bold text-slate-700';
 const primary = 'min-h-11 cursor-pointer rounded-full bg-cyan-700 px-5 text-sm font-bold text-white hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700 disabled:opacity-50';
 const iconButton = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-50';
 const acceptedFiles = [...new Set(Object.values(JOB_RESUME_EXTENSIONS)), ...Object.keys(JOB_RESUME_EXTENSIONS)].join(',');
-const alreadyApplied = 'You already applied for this job';
+const alreadyAppliedMessage = 'You already applied for this job';
 
-export default function JobApplicationDialog({ job, user, onClose, onSignIn, onApplied }) {
+export default function JobApplicationDialog({ job, user, alreadyApplied, onClose, onSignIn, onApplied }) {
   const ref = useRef(null);
   const previewButton = useRef(null);
   const closePreviewButton = useRef(null);
@@ -21,34 +21,19 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn, onA
   const fileHintId = useId();
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [checking, setChecking] = useState(true);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState(alreadyApplied ? alreadyAppliedMessage : null);
   const [error, setError] = useState('');
   const jobPath = jobApplicationPath(job.id);
   const uploadPath = jobPath + '/resume-uploads';
   const fileRef = useRef(null);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
-  const { dragging, handlers } = useFileDrop(chooseFile, checking || busy || Boolean(file || result));
+  const { dragging, handlers } = useFileDrop(chooseFile, busy || Boolean(file || result));
 
   function updateFile(next) {
     fileRef.current = next;
     setFile(next);
   }
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getJobApplicationStatus(job.id, controller.signal)
-      .then((status) => {
-        if (!controller.signal.aborted && status.alreadyApplied) {
-          setResult(alreadyApplied);
-          onApplied(job.id, user.id);
-        }
-      })
-      .catch(() => {})
-      .finally(() => { if (!controller.signal.aborted) setChecking(false); });
-    return () => controller.abort();
-  }, [job.id, user.id, onApplied]);
 
   useEffect(() => () => {
     const selected = fileRef.current;
@@ -73,7 +58,7 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn, onA
       const selected = fileRef.current;
       if (selected?.controller === entry.controller) {
         if (failure.status === 409) {
-          setResult(alreadyApplied);
+          setResult(alreadyAppliedMessage);
           onApplied(job.id, user.id);
         }
         updateFile({ ...selected, error: failure.message, uploading: false });
@@ -139,7 +124,7 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn, onA
         body: JSON.stringify({ ...application, resumeIds: [resumeId] }),
       });
       if (!saved.alreadyApplied) fileRef.current = { ...fileRef.current, uploadId: null };
-      setResult(saved.alreadyApplied ? alreadyApplied : 'Application submitted');
+      setResult(saved.alreadyApplied ? alreadyAppliedMessage : 'Application submitted');
       onApplied(job.id, user.id);
     } catch (failure) {
       if (failure.status === 401) { await onSignIn(); return; }
@@ -166,9 +151,6 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn, onA
         {result ? <div role="status" className="mx-4 mt-4 space-y-3 rounded-xl bg-emerald-50 p-4 text-emerald-900 sm:mx-6">
           <p className="flex items-center gap-2 font-bold"><CheckCircle2 aria-hidden="true" className="size-5" />{result}</p>
           <button type="button" onClick={onClose} className={primary}>Done</button>
-        </div> : checking ? <div role="status" className="grid h-full place-items-center text-cyan-700">
-          <LoaderCircle aria-hidden="true" className="size-6 animate-spin motion-reduce:animate-none" />
-          <span className="sr-only">Checking application status</span>
         </div> : <form onSubmit={submit} inert={preview === true} className="flex h-full flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-gutter:stable] sm:px-6">
             <label className={label}>Full name<input className={field} name="name" autoComplete="name" defaultValue={user.name || ''} maxLength={120} required /></label>

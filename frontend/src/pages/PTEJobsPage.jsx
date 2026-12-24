@@ -3,10 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { JOB_TYPES } from '../../../backend/shared/jobListings.js';
 import { publicJobPath } from '../jobs/pteJobs.js';
 import JobApplicationDialog from '../jobs/JobApplicationDialog';
-import JobListingCard from '../jobs/JobListingCard';
+import JobListingCard, { JobListingCardsSkeleton } from '../jobs/JobListingCard';
 import JobLocationFilter from '../jobs/JobLocationFilter';
-import PublicJobDetails from '../jobs/PublicJobDetails';
+import PublicJobDetails, { PublicJobDetailsSkeleton } from '../jobs/PublicJobDetails';
 import { getJobApplicationStatus } from '../jobs/jobApplicationApi';
+import pollJobData from '../jobs/pollJobData';
+import { Shimmer } from '../components/common/LoadingSkeleton';
 import usePublishedJobs from '../jobs/usePublishedJobs';
 import { useStoredAuthUser } from '../hooks/useStoredAuthUser';
 import { restoreOrVerifySession } from '../utils/auth';
@@ -40,6 +42,7 @@ export default function PTEJobsPage() {
   const [isPostJobModalOpen, setIsPostJobModalOpen] = useState(false);
   const [openedApplication, setOpenedApplication] = useState(null);
   const [applicationStatus, setApplicationStatus] = useState(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
   const [postJobSuccess, setPostJobSuccess] = useState(false);
 
   // Post Job Form State
@@ -54,7 +57,7 @@ export default function PTEJobsPage() {
     description: ''
   });
 
-  const { jobs: publishedJobs, loading: jobsLoading, loadError: jobsError } = usePublishedJobs();
+  const { jobs: publishedJobs, loading: jobsLoading } = usePublishedJobs(false, { retry: true });
   const [localJobs, setLocalJobs] = useState([]);
   const jobs = useMemo(() => [...localJobs, ...publishedJobs], [localJobs, publishedJobs]);
   const locations = new Map();
@@ -86,41 +89,49 @@ export default function PTEJobsPage() {
   // Selected Job Details Object
   const activeJob = jobs.find((job) => String(job.id) === selectedJobId);
   const activeJobId = activeJob?.id;
+  const displayedJobId = activeJobId ?? (jobsLoading ? selectedJobId : null);
   const returnToApplication = searchParams.get('apply') === '1' && !activeJob?.localOnly;
   const applicationJob = openedApplication ?? (returnToApplication ? activeJob : null);
   const applicationJobId = activeJob?.localOnly ? null : activeJobId;
   const accountId = user?.id;
   const currentStatus = applicationStatus?.jobId === applicationJobId && applicationStatus?.accountId === accountId ? applicationStatus : null;
   const alreadyApplied = currentStatus?.applied === true;
-  const checkingApplication = Boolean(applicationJobId && accountId != null && !currentStatus);
+  const checkingApplication = Boolean(applicationJobId && (accountId == null ? !sessionChecked : !currentStatus));
+
+  if (applicationStatus && !currentStatus) setApplicationStatus(null);
 
   const markApplied = useCallback((jobId, applicantId) => {
     setApplicationStatus({ jobId, accountId: applicantId, applied: true });
   }, []);
 
   useEffect(() => {
+    if (!applicationJobId || accountId != null || sessionChecked) return;
+    let active = true;
+    function finish() {
+      if (active) setSessionChecked(true);
+    }
+    restoreOrVerifySession().then(finish, finish);
+    return () => { active = false; };
+  }, [applicationJobId, accountId, sessionChecked]);
+
+  useEffect(() => {
     if (!applicationJobId || accountId == null || alreadyApplied) return;
-    const controller = new AbortController();
-    getJobApplicationStatus(applicationJobId, controller.signal)
-      .then((status) => Boolean(status?.alreadyApplied), () => false)
-      .then((applied) => {
-        if (controller.signal.aborted) return;
-        setApplicationStatus((previous) => {
-          if (previous?.jobId === applicationJobId && previous.accountId === accountId && previous.applied) return previous;
-          return { jobId: applicationJobId, accountId, applied };
-        });
+    return pollJobData((signal) => getJobApplicationStatus(applicationJobId, signal), (applied) => {
+      setApplicationStatus((previous) => {
+        if (previous?.jobId === applicationJobId && previous.accountId === accountId && previous.applied) return previous;
+        return { jobId: applicationJobId, accountId, applied };
       });
-    return () => controller.abort();
+    });
   }, [applicationJobId, accountId, alreadyApplied]);
 
   useEffect(() => {
     const details = detailsRef.current;
-    if (!details || activeJobId == null) return undefined;
+    if (!details || displayedJobId == null) return undefined;
     details.scrollTop = 0;
     if (!window.matchMedia('(max-width: 1023px)').matches) return undefined;
     const frame = requestAnimationFrame(() => details.scrollIntoView({ block: 'start' }));
     return () => cancelAnimationFrame(frame);
-  }, [activeJobId]);
+  }, [displayedJobId]);
 
   function selectJob(id) {
     const next = new URLSearchParams(searchParams);
@@ -305,9 +316,9 @@ export default function PTEJobsPage() {
                 {type}
               </button>
             ))}
-            <span className="ml-auto text-slate-400 font-medium">
-              Showing {filteredJobs.length} position{filteredJobs.length === 1 ? '' : 's'}
-            </span>
+            <div className="ml-auto flex min-h-4 min-w-28 items-center justify-end font-medium text-slate-400">
+              {jobsLoading ? <Shimmer className="h-3 w-24" /> : <>Showing {filteredJobs.length} position{filteredJobs.length === 1 ? '' : 's'}</>}
+            </div>
           </div>
 
         </div>
@@ -325,22 +336,24 @@ export default function PTEJobsPage() {
             {/* LEFT COLUMN: LIST OF JOB CARDS (1:1 styling from user screenshot)   */}
             {/* ------------------------------------------------------------------- */}
             <div role="region" aria-label="Job listings" tabIndex={0} className="min-w-0 space-y-4 p-1 dark:text-zinc-100 lg:col-span-5 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
-              {(jobsError || filteredJobs.length === 0) && <p role="status" className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">
-                {jobsError ? 'Job listings could not be loaded.' : jobsLoading ? 'Loading jobs…' : 'No active jobs match these filters.'}
-              </p>}
-              
-              {filteredJobs.length > 0 && <ul className="space-y-2.5">
-                {filteredJobs.map((job) => (
-                  <JobListingCard key={job.id} job={job} selected={activeJob?.id === job.id} detailsId={detailsId}
-                    onSelect={() => selectJob(job.id)} getContactProps={(href, external) => contactProps(job, href, external)}
-                    trailingAction={<button type="button" onClick={() => handleShare(job)}
-                      aria-label={copiedId === job.id ? 'Link copied' : 'Copy job link'} title={copiedId === job.id ? 'Link copied' : 'Copy job link'}
-                      className="absolute top-2 right-2 grid size-11 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-theme-primary sm:size-8 dark:text-zinc-400 dark:hover:bg-zinc-800">
-                      {copiedId === job.id ? <Check aria-hidden="true" className="size-4 text-emerald-600" /> : <Share2 aria-hidden="true" className="size-4" />}
-                    </button>}
-                  />
-                ))}
-              </ul>}
+              <div className="min-h-82">
+                {filteredJobs.length > 0 ? <ul className="space-y-2.5">
+                  {filteredJobs.map((job) => (
+                    <JobListingCard key={job.id} job={job} selected={activeJob?.id === job.id} detailsId={detailsId}
+                      onSelect={() => selectJob(job.id)} getContactProps={(href, external) => contactProps(job, href, external)}
+                      trailingAction={<button type="button" onClick={() => handleShare(job)}
+                        aria-label={copiedId === job.id ? 'Link copied' : 'Copy job link'} title={copiedId === job.id ? 'Link copied' : 'Copy job link'}
+                        className="absolute top-2 right-2 grid size-11 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-theme-primary sm:size-8 dark:text-zinc-400 dark:hover:bg-zinc-800">
+                        {copiedId === job.id ? <Check aria-hidden="true" className="size-4 text-emerald-600" /> : <Share2 aria-hidden="true" className="size-4" />}
+                      </button>}
+                    />
+                  ))}
+                </ul> : jobsLoading ? <JobListingCardsSkeleton /> : (
+                  <p role="status" className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600 dark:border-zinc-800 dark:text-zinc-400">
+                    No active jobs match these filters.
+                  </p>
+                )}
+              </div>
 
               {/* Pagination matching screenshot: ← Previous [1] 2 3 4 Next → */}
               <div className="pt-4 flex items-center justify-between text-xs font-bold text-slate-600">
@@ -383,16 +396,16 @@ export default function PTEJobsPage() {
             {/* ------------------------------------------------------------------- */}
             {/* RIGHT COLUMN: DETAIL PREVIEW PANE (1:1 with user screenshot)        */}
             {/* ------------------------------------------------------------------- */}
-            <div className={`min-w-0 lg:sticky lg:top-24 lg:col-span-7 ${activeJob ? 'max-lg:order-first' : ''}`}>
+            <div className={`min-w-0 lg:sticky lg:top-24 lg:col-span-7 ${displayedJobId != null ? 'max-lg:order-first' : ''}`}>
               
               <div ref={detailsRef} id={detailsId} role="region" aria-label="Job details" tabIndex={0}
-                className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white shadow-xs focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-800 dark:bg-[#14171c] lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+                className={`scroll-mt-24 rounded-2xl border border-slate-200 bg-white shadow-xs focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-800 dark:bg-[#14171c] lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto ${displayedJobId != null ? 'min-h-80' : ''}`}>
                 
                 {activeJob ? (
                   <PublicJobDetails job={activeJob} onClose={() => selectJob(null)} onApply={activeJob.localOnly ? undefined : () => beginApplication(activeJob)}
                     alreadyApplied={alreadyApplied} checkingApplication={checkingApplication}
                     getContactProps={(href, external) => contactProps(activeJob, href, external)} />
-                ) : (
+                ) : jobsLoading && selectedJobId ? <PublicJobDetailsSkeleton /> : (
                   <div className="flex flex-col items-center gap-3 p-8 text-center text-sm text-slate-600 dark:text-zinc-400">
                     <span className="grid size-11 place-items-center rounded-xl bg-theme-accent-soft text-theme-primary dark:bg-theme-primary/15 dark:text-theme-dark-accent">
                       <Briefcase aria-hidden="true" className="size-5" />
@@ -413,7 +426,8 @@ export default function PTEJobsPage() {
       {/* ========================================================================= */}
       {/* 4. MODAL: APPLY FOR JOB                                                  */}
       {/* ========================================================================= */}
-      {applicationJob && user && <JobApplicationDialog key={`${applicationJob.id}:${user.id}`} job={applicationJob} user={user} onApplied={markApplied}
+      {applicationJob && user && currentStatus?.jobId === applicationJob.id && <JobApplicationDialog key={`${applicationJob.id}:${user.id}`} job={applicationJob} user={user}
+        alreadyApplied={alreadyApplied} onApplied={markApplied}
         onClose={closeApplication} onSignIn={async () => {
           await restoreOrVerifySession({ force: true }).catch(() => null);
           signInForJob(applicationJob, true);

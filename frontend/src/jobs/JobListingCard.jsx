@@ -1,6 +1,25 @@
 import { ChevronRight } from 'lucide-react';
+import { LoadingSkeleton, Shimmer } from '../components/common/LoadingSkeleton';
 import JobSocialLinks from './JobSocialLinks';
 import { formatJobPosted } from './pteJobs.js';
+
+export function JobListingCardsSkeleton() {
+  return (
+    <LoadingSkeleton label="Loading job listings" className="space-y-2.5">
+      {[0, 1].map((card) => (
+        <div key={card} className="h-39 space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#14171c]">
+          <Shimmer className="h-4 w-1/2" />
+          <Shimmer className="h-3 w-1/3" />
+          <div className="space-y-2 pt-1">
+            <Shimmer className="h-3 w-full" />
+            <Shimmer className="h-3 w-4/5" />
+          </div>
+          <Shimmer className="h-6 w-24" />
+        </div>
+      ))}
+    </LoadingSkeleton>
+  );
+}
 
 export default function JobListingCard({ job, selected, detailsId, onSelect, getContactProps, trailingAction }) {
   const color = selected

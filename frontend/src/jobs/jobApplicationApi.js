@@ -1,4 +1,5 @@
 import { getAuthToken } from '../utils/auth';
+import { readRetryAfterMs } from '../utils/fetchWithServiceRetry';
 
 export function jobApplicationPath(jobId) {
   return '/api/cms/jobs/' + encodeURIComponent(jobId);
@@ -13,11 +14,16 @@ export async function jobRequest(path, options = {}) {
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload?.success) {
-    throw Object.assign(new Error(payload?.message || 'Could not complete the request. Try again.'), { status: response.status });
+    throw Object.assign(new Error(payload?.message || 'Could not complete the request. Try again.'), {
+      status: response.status,
+      retryAfterMs: readRetryAfterMs(response),
+    });
   }
   return payload.data;
 }
 
-export function getJobApplicationStatus(jobId, signal) {
-  return jobRequest(jobApplicationPath(jobId) + '/application-status', { signal, cache: 'no-store' });
+export async function getJobApplicationStatus(jobId, signal) {
+  const status = await jobRequest(jobApplicationPath(jobId) + '/application-status', { signal, cache: 'no-store' });
+  if (typeof status?.alreadyApplied !== 'boolean') throw new Error('Could not verify application status.');
+  return status.alreadyApplied;
 }

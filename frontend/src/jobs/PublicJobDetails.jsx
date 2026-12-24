@@ -1,10 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
 import { Briefcase, CheckCircle2, Mail, MapPin, Phone, Send, X } from 'lucide-react';
+import { LoadingSkeleton, Shimmer } from '../components/common/LoadingSkeleton';
 import JobSocialLinks from './JobSocialLinks';
 import { formatJobPosted, jobApplicationMailto } from './pteJobs.js';
 
 const contactAction = 'inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800';
 const iconAction = `${contactAction} w-11 shrink-0`;
+const applyButtonSize = 'h-11 w-44 shrink-0 rounded-xl';
+
+export function PublicJobDetailsSkeleton() {
+  return (
+    <LoadingSkeleton label="Loading job details">
+      <div className="space-y-3 rounded-t-2xl border-b border-slate-200 bg-theme-accent-soft/70 p-4 sm:p-5 dark:border-zinc-800 dark:bg-theme-primary/15">
+        <Shimmer className="h-6 w-24" />
+        <Shimmer className="h-6 w-3/5" />
+        <Shimmer className="h-4 w-1/3" />
+        <div className="flex gap-2 pt-1">
+          <Shimmer className={applyButtonSize} />
+          <Shimmer className="size-11 rounded-xl" />
+        </div>
+      </div>
+      <div className="space-y-4 p-4 sm:p-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Shimmer className="h-14 rounded-xl" />
+          <Shimmer className="h-14 rounded-xl" />
+          <Shimmer className="hidden h-14 rounded-xl sm:block" />
+        </div>
+        <Shimmer className="h-4 w-32" />
+        <Shimmer className="h-3 w-full" />
+        <Shimmer className="h-3 w-4/5" />
+      </div>
+    </LoadingSkeleton>
+  );
+}
 
 function RecruiterEmailLink({ link }) {
   const holdTimer = useRef(null);
@@ -64,11 +92,15 @@ export default function PublicJobDetails({ job, onClose, onApply, alreadyApplied
           </button>}
         </div>
         <div className="flex flex-wrap items-center gap-2 empty:hidden">
-          {(onApply || preview) && <button type="button" onClick={onApply} disabled={preview || alreadyApplied || checkingApplication}
-            className={`inline-flex min-h-11 min-w-40 items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary ${alreadyApplied ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200' : 'border-transparent bg-theme-primary text-theme-on-primary enabled:cursor-pointer enabled:hover:bg-theme-primary-hover enabled:hover:text-theme-on-primary-hover'}`}>
-            {alreadyApplied ? <CheckCircle2 aria-hidden="true" className="size-4" /> : <Send aria-hidden="true" className="size-4" />}
-            {alreadyApplied ? 'Already Applied' : 'Apply for this Job'}
-          </button>}
+          {checkingApplication ? <LoadingSkeleton label="Checking application status" className="shrink-0">
+            <Shimmer className={applyButtonSize} />
+          </LoadingSkeleton> : (onApply || preview) && (
+            <button type="button" onClick={onApply} disabled={preview || alreadyApplied}
+              className={`${applyButtonSize} inline-flex items-center justify-center gap-2 border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary ${alreadyApplied ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200' : 'border-transparent bg-theme-primary text-theme-on-primary enabled:cursor-pointer enabled:hover:bg-theme-primary-hover enabled:hover:text-theme-on-primary-hover'}`}>
+              {alreadyApplied ? <CheckCircle2 aria-hidden="true" className="size-4" /> : <Send aria-hidden="true" className="size-4" />}
+              {alreadyApplied ? 'Already Applied' : 'Apply for this Job'}
+            </button>
+          )}
           {job.email && <RecruiterEmailLink key={job.id} link={contact(jobApplicationMailto(job, `Application for ${job.title} position on NinetyPTE`))} />}
           {job.phone && <a {...contact(`tel:${job.phone}`)} aria-label={`Call recruiter at ${job.phone}`} className={`${contactAction} max-w-full gap-2 px-3 text-sm font-semibold`}>
             <Phone aria-hidden="true" className="size-4 shrink-0" /><span>{job.phone}</span>
