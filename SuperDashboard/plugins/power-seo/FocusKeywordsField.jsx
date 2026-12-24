@@ -1,9 +1,9 @@
 import { useId, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, Star, X } from 'lucide-react';
 import { getFocusKeywords, MAX_FOCUS_KEYWORDS, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
 
 const chipColors = {
-  primary: 'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-700 dark:bg-teal-950/80 dark:text-teal-100',
+  primary: 'border-teal-800 bg-teal-900 text-white dark:border-teal-700 dark:bg-teal-950',
   secondary: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200',
 };
 
@@ -126,13 +126,16 @@ export default function FocusKeywordsField({ seo, onChange, readOnly, disabled }
       </p>}
       <div className="min-w-0 space-y-1.5 rounded-lg border border-slate-300 bg-white p-2 transition-colors focus-within:border-cyan-600 dark:border-zinc-700 dark:bg-zinc-950 dark:focus-within:border-cyan-400">
         {keywords.length > 0 ? (
-          <ol ref={listRef} aria-label="Focus keyword order" className="flex flex-wrap items-start gap-1.5">
+          <ol ref={listRef} aria-label="Focus keyword order" className="flex flex-wrap items-start gap-1.5 pt-2.5">
             {keywords.map((keyword, index) => (
               <li key={keyword} data-keyword-index={index} aria-label={index === 0 ? `Primary keyword: ${keyword}` : keyword}
                 tabIndex={canReorder ? 0 : undefined} aria-describedby={canReorder ? `${id}-help` : undefined}
                 aria-keyshortcuts={canReorder ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined}
                 onKeyDown={canReorder ? (event) => moveWithKeyboard(event, index) : undefined}
-                className={`flex min-w-0 max-w-full items-stretch overflow-hidden rounded-md border ${index === 0 ? chipColors.primary : chipColors.secondary} ${dropIndex === index ? 'outline-2 outline-cyan-600 dark:outline-cyan-400' : ''}`}>
+                className={`relative flex min-w-0 max-w-full items-stretch rounded-md border ${index === 0 ? chipColors.primary : chipColors.secondary} ${dropIndex === index ? 'outline-2 outline-cyan-600 dark:outline-cyan-400' : ''}`}>
+                {index === 0 && <span aria-hidden="true" className="pointer-events-none absolute -top-2.5 left-1/2 grid size-5 -translate-x-1/2 place-items-center rounded-full bg-teal-900 text-amber-300 dark:bg-teal-950">
+                  <Star className="size-3 fill-current" />
+                </span>}
                 <span title={canReorder ? 'Drag to reorder' : undefined}
                   className={`flex min-h-10 min-w-0 items-center px-2 py-1.5 text-xs font-semibold [overflow-wrap:anywhere] ${canReorder ? 'touch-none cursor-grab select-none active:cursor-grabbing' : ''}`}
                   onPointerDown={canReorder ? (event) => startDrag(event, index) : undefined}
@@ -140,7 +143,7 @@ export default function FocusKeywordsField({ seo, onChange, readOnly, disabled }
                   onPointerCancel={canReorder ? clearDrag : undefined} onLostPointerCapture={canReorder ? clearDrag : undefined}>
                   {keyword}
                 </span>
-                {!readOnly && <button type="button" className="grid w-9 shrink-0 cursor-pointer place-items-center hover:bg-black/10 disabled:cursor-default disabled:opacity-40 dark:hover:bg-white/10"
+                {!readOnly && <button type="button" className={`grid w-9 shrink-0 cursor-pointer place-items-center rounded-r-md disabled:cursor-default disabled:opacity-40 ${index === 0 ? 'hover:bg-white/15' : 'hover:bg-black/10 dark:hover:bg-white/10'}`}
                   aria-label={`Remove ${keyword}`} title={`Remove ${keyword}`} disabled={disabled} onClick={() => removeKeyword(keyword)}>
                   <X aria-hidden="true" className="size-3.5" />
                 </button>}
