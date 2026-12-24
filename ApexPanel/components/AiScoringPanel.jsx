@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { CheckCircle2, Cpu, Play, Save, ShieldAlert } from 'lucide-react';
 import { notify } from '../../frontend/src/notifications';
 import {
@@ -15,7 +14,7 @@ import useSuccessNotice from './useSuccessNotice';
  */
 export default function AiScoringPanel({ darkMode }) {
   const [status, setStatus] = useState();
-  const [dailyLimitInput, setDailyLimitInput] = useState('10');
+  const [dailyLimitInput, setDailyLimitInput] = useState('');
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [samplePrompt, setSamplePrompt] = useState(
     'Some cities offer free public transportation to cut traffic congestion and carbon emissions.'
@@ -28,6 +27,8 @@ export default function AiScoringPanel({ darkMode }) {
   const [notice, setNotice] = useSuccessNotice();
   const [error, setError] = useState('');
   const statusRequest = useRef(null);
+  const statusPending = status === undefined;
+  const dailyLimit = status?.quota?.dailyLimit;
 
   const loadStatus = useCallback(async (signal) => {
     try {
@@ -54,6 +55,7 @@ export default function AiScoringPanel({ darkMode }) {
 
   const handleSaveLimit = async (e) => {
     e.preventDefault();
+    if (statusPending || busy || !dailyLimitInput) return;
     setNotice('');
     setError('');
     setBusy(true);
@@ -76,6 +78,7 @@ export default function AiScoringPanel({ darkMode }) {
   };
 
   const handleTestScore = async () => {
+    if (statusPending || busy) return;
     setNotice('');
     setError('');
     setTestResult(null);
@@ -106,8 +109,6 @@ export default function AiScoringPanel({ darkMode }) {
     ? 'w-full rounded-xl border border-zinc-700 bg-[#0d0f12] px-3.5 py-2 text-xs text-zinc-100 focus:outline-none focus:border-cyan-400'
     : 'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:outline-none focus:border-cyan-500';
 
-  if (status === undefined) return <CyanBarsLoader label="Loading AI scoring settings" />;
-
   return (
     <div className="space-y-6">
       <div>
@@ -125,22 +126,27 @@ export default function AiScoringPanel({ darkMode }) {
         </div>
       )}
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-400">
-          {error}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-400">
+          <p role="alert">{error}</p>
+          {status === null && <button type="button" className="cursor-pointer underline" onClick={() => {
+            setStatus(undefined);
+            setError('');
+            loadStatus(statusRequest.current?.signal);
+          }}>Retry status</button>}
         </div>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className={cardClass}>
+        <div className={cardClass} aria-busy={statusPending}>
           <p className="text-[11px] font-bold uppercase text-cyan-500">Provider Status</p>
-          <div className="flex items-center gap-2 mt-2">
-            {status?.configured ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+          <div className="mt-2 flex min-h-5 items-center gap-2">
+            {status && (status.configured ? (
+              <CheckCircle2 aria-hidden="true" className="w-5 h-5 text-emerald-500" />
             ) : (
-              <ShieldAlert className="w-5 h-5 text-amber-500" />
-            )}
+              <ShieldAlert aria-hidden="true" className="w-5 h-5 text-amber-500" />
+            ))}
             <span className={`text-sm font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              {status?.configured ? 'Gemini Key Active' : 'Key Missing'}
+              {statusPending ? 'Checking status…' : status?.configured ? 'Gemini Key Active' : status ? 'Key Missing' : 'Status unavailable'}
             </span>
           </div>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
@@ -157,13 +163,13 @@ export default function AiScoringPanel({ darkMode }) {
           </p>
         </div>
 
-        <div className={cardClass}>
+        <div className={cardClass} aria-busy={statusPending}>
           <p className="text-[11px] font-bold uppercase text-cyan-500">Free User Daily Cap</p>
-          <p className={`text-xl font-black mt-2 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            {status?.quota?.dailyLimit || dailyLimitInput} / day
+          <p className={`mt-2 min-h-7 text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {!statusPending && (dailyLimit == null ? 'Unavailable' : `${dailyLimit} / day`)}
           </p>
-          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            Key Source: {status?.keySource || 'env'}
+          <p className={`mt-1 min-h-4 text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            {!statusPending && `Key Source: ${status?.keySource ?? 'Unavailable'}`}
           </p>
         </div>
       </div>
@@ -174,11 +180,13 @@ export default function AiScoringPanel({ darkMode }) {
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
           <div className="md:col-span-2">
-            <label className="block text-[11px] font-bold mb-1 opacity-80">
-              Gemini API Key {status?.maskedKey ? `(Current: ${status.maskedKey})` : '(Required on Hostinger)'}
+            <label htmlFor="apexpanel-gemini-key" className="block text-[11px] font-bold mb-1 opacity-80">
+              Gemini API Key {!statusPending && (status?.maskedKey ? `(Current: ${status.maskedKey})` : '(Required on Hostinger)')}
             </label>
             <input
+              id="apexpanel-gemini-key"
               type="password"
+              disabled={statusPending}
               value={apiKeyInput}
               onChange={(e) => setApiKeyInput(e.target.value)}
               placeholder="Paste new AIza... key only to update"
@@ -195,20 +203,23 @@ export default function AiScoringPanel({ darkMode }) {
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold mb-1 opacity-80">Free User Daily Cap</label>
+            <label htmlFor="apexpanel-ai-daily-cap" className="block text-[11px] font-bold mb-1 opacity-80">Free User Daily Cap</label>
             <div className="flex items-center gap-2">
               <input
+                id="apexpanel-ai-daily-cap"
                 type="number"
                 min="1"
                 max="200"
+                required
+                disabled={statusPending}
                 value={dailyLimitInput}
                 onChange={(e) => setDailyLimitInput(e.target.value)}
                 className={inputClass}
               />
               <button
                 type="submit"
-                disabled={busy}
-                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-bold shrink-0 cursor-pointer"
+                disabled={busy || statusPending || !dailyLimitInput}
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-bold shrink-0 cursor-pointer disabled:cursor-default disabled:opacity-60"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Save</span>
@@ -250,7 +261,7 @@ export default function AiScoringPanel({ darkMode }) {
         <button
           type="button"
           onClick={handleTestScore}
-          disabled={busy}
+          disabled={busy || statusPending}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-black cursor-pointer disabled:opacity-60"
         >
           <Play className="w-3.5 h-3.5" />
