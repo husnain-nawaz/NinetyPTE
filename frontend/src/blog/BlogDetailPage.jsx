@@ -5,12 +5,12 @@ import BlogCover from './BlogCover';
 import BlogSidebar from './BlogSidebar';
 import { getBlogPageSeo, getBlogPageSummary, getLegacyBlogPost } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath } from '../../../backend/shared/cmsPages.js';
-import { applyPageHead } from '../../../SuperDashboard/plugins/power-seo/applyPageHead';
-import { isSeoDraftPreview } from '../../../SuperDashboard/plugins/power-seo/auditPreview';
-import { fetchPuckPage } from '../../../SuperDashboard/plugins/puck/puckPageApi';
+import { applyPageHead } from '../../../ApexPanel/plugins/power-seo/applyPageHead';
+import { isSeoDraftPreview } from '../../../ApexPanel/plugins/power-seo/auditPreview';
+import { fetchPuckPage } from '../../../ApexPanel/plugins/puck/puckPageApi';
 import useBlogPosts, { countBlogCategories, formatBlogPost } from './useBlogPosts';
 
-const PuckPageContent = lazy(() => import('../../../SuperDashboard/plugins/puck/PuckPageContent'));
+const PuckPageContent = lazy(() => import('../../../ApexPanel/plugins/puck/PuckPageContent'));
 
 export default function BlogDetailPage({ auditPreview }) {
   const { slug } = useParams();

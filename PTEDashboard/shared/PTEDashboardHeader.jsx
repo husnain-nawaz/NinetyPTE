@@ -22,7 +22,7 @@ import {
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
 import { APEX_PANEL_NAME, APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
 import DashboardPromoSlot from '../../frontend/src/promotions/DashboardPromoSlot';
-import { canAccessSuperDashboard, clearUserSession, verifyDashboardSession } from '../../frontend/src/utils/auth';
+import { canAccessApexPanel, clearUserSession, verifyDashboardSession } from '../../frontend/src/utils/auth';
 import AcademicPracticeMegaMenu from '../PTEAcademic/navigation/AcademicPracticeMegaMenu';
 import CorePracticeMegaMenu from '../PTECore/navigation/CorePracticeMegaMenu';
 import LogoutConfirmModal from './profile/LogoutConfirmModal';
@@ -58,7 +58,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
 
   useEffect(() => {
-    if (!canAccessSuperDashboard(currentUser)) return;
+    if (!canAccessApexPanel(currentUser)) return;
     const request = new AbortController();
     verifyDashboardSession(currentUser.id, request.signal).then((verified) => {
       if (!request.signal.aborted) setVerifiedAdminUser(verified ? currentUser : null);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getLegacyBlogPost } from '../../../backend/shared/blogPages.js';
 import { BLOG_POSTS } from '../../../backend/shared/publicBlogData.js';
-import { fetchPublishedBlogPages } from '../../../SuperDashboard/plugins/puck/puckPageApi';
+import { fetchPublishedBlogPages } from '../../../ApexPanel/plugins/puck/puckPageApi';
 
 const DEFAULT_COVER = {
   bg: 'from-[#dff4fc] via-[#effaff] to-[#cfeffc]',

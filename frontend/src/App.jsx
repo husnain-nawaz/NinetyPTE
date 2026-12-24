@@ -84,13 +84,13 @@ import {
   CyanBarsLoader,
   ProtectedRoute,
 } from '../../PTEDashboard';
-import { SuperDashboard, SuperAdminRoute } from '../../SuperDashboard';
+import { ApexPanel, ApexPanelRoute } from '../../ApexPanel';
 import { getPublicPagePath } from '../../backend/shared/publicPages.js';
 import { getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath } from '../../backend/shared/cmsPages.js';
-import { SEO_PREVIEW_PARAM } from '../../SuperDashboard/plugins/power-seo/auditPreview';
-import { applyPageHead } from '../../SuperDashboard/plugins/power-seo/applyPageHead';
-import PublishedPageSections from '../../SuperDashboard/plugins/puck/PublishedPageSections';
-import { PUCK_BASE_PREVIEW_PARAM } from '../../SuperDashboard/plugins/puck/puckEditorRoute';
+import { SEO_PREVIEW_PARAM } from '../../ApexPanel/plugins/power-seo/auditPreview';
+import { applyPageHead } from '../../ApexPanel/plugins/power-seo/applyPageHead';
+import PublishedPageSections from '../../ApexPanel/plugins/puck/PublishedPageSections';
+import { PUCK_BASE_PREVIEW_PARAM } from '../../ApexPanel/plugins/puck/puckEditorRoute';
 
 function AppContent() {
   const location = useLocation();
@@ -1006,9 +1006,9 @@ function AppContent() {
           <Route
             path={APEX_PANEL_PATH}
             element={
-              <SuperAdminRoute>
-                <SuperDashboard />
-              </SuperAdminRoute>
+              <ApexPanelRoute>
+                <ApexPanel />
+              </ApexPanelRoute>
             }
           />
           {LEGACY_APEX_PANEL_PATHS.map((path) => (

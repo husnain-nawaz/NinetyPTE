@@ -6,7 +6,7 @@ import ProductsMegaMenu from './ProductsMegaMenu';
 import LanguageDropdown from './LanguageDropdown';
 import { usePortal } from '../../../../PTEDashboard/shared/portalContext';
 import { useStoredAuthUser } from '../../hooks/useStoredAuthUser';
-import { canAccessSuperDashboard } from '../../utils/auth';
+import { canAccessApexPanel } from '../../utils/auth';
 
 export default function Navbar() {
   const location = useLocation();
@@ -15,7 +15,7 @@ export default function Navbar() {
   const [productsOpen, setProductsOpen] = useState(false);
   const hoverTimeoutRef = useRef(null);
   const currentUser = useStoredAuthUser();
-  const showSuperDashboard = canAccessSuperDashboard(currentUser);
+  const showApexPanel = canAccessApexPanel(currentUser);
 
   // Check if on Business / Institute routes
   const isBusiness = 
@@ -110,10 +110,10 @@ export default function Navbar() {
 
             {currentUser ? (
               <Link
-                to={showSuperDashboard ? APEX_PANEL_PATH : '/dashboard'}
+                to={showApexPanel ? APEX_PANEL_PATH : '/dashboard'}
                 className="px-5 py-2 rounded-full bg-[#00c2cb] hover:bg-[#00a8b5] text-white font-extrabold text-xs sm:text-sm shadow-xs transition flex items-center gap-1"
               >
-                <span>{showSuperDashboard ? APEX_PANEL_NAME : 'Dashboard'}</span>
+                <span>{showApexPanel ? APEX_PANEL_NAME : 'Dashboard'}</span>
                 <ChevronRight className="w-3.5 h-3.5 stroke-[3]" />
               </Link>
             ) : (
@@ -171,11 +171,11 @@ export default function Navbar() {
               
               {currentUser ? (
                 <Link
-                  to={showSuperDashboard ? APEX_PANEL_PATH : '/dashboard'}
+                  to={showApexPanel ? APEX_PANEL_PATH : '/dashboard'}
                   onClick={() => setMobileMenuOpen(false)}
                   className="w-full py-2.5 rounded-full bg-[#00c2cb] text-white font-extrabold text-center text-sm shadow-md block"
                 >
-                  {showSuperDashboard ? APEX_PANEL_NAME : 'Dashboard'} &gt;
+                  {showApexPanel ? APEX_PANEL_NAME : 'Dashboard'} &gt;
                 </Link>
               ) : (
                 <button 
@@ -276,7 +276,7 @@ export default function Navbar() {
           {/* User Auth / Dashboard Button */}
           {currentUser ? (
             <div className="flex items-center gap-2">
-              {showSuperDashboard && (
+              {showApexPanel && (
                 <Link
                   to={APEX_PANEL_PATH}
                   className="px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-400/40 font-extrabold text-xs sm:text-sm shadow-sm transition flex items-center gap-1.5"
@@ -354,7 +354,7 @@ export default function Navbar() {
 
             {currentUser ? (
               <div className="flex flex-col gap-2">
-                {showSuperDashboard && (
+                {showApexPanel && (
                   <Link
                     to={APEX_PANEL_PATH}
                     onClick={() => setMobileMenuOpen(false)}

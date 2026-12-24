@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @source "../../PTEDashboard";
-@source "../../SuperDashboard";
+@source "../../ApexPanel";
 @source "../../backend/shared/practiceTasksMeta.js";
 @source "../../backend/shared/publicBlogData.js";
 

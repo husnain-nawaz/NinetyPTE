@@ -51,7 +51,7 @@ export function resolvePostAuthDestination(user, requestedLocation = null) {
 
   const [pathname] = rawPathname.split(/[?#]/, 1);
   const isApexPanel = isApexPanelPath(pathname);
-  if (!canAccessSuperDashboard(user) && isApexPanel) {
+  if (!canAccessApexPanel(user) && isApexPanel) {
     return fallback;
   }
   if (!isApexPanel && isPortalRestricted(user, 'student')) return fallback;
@@ -175,7 +175,7 @@ export function isSuperAdmin(user = getStoredUser()) {
   return Boolean(user?.isLoggedIn && user.role === 'superadmin');
 }
 
-export function canAccessSuperDashboard(user = getStoredUser()) {
+export function canAccessApexPanel(user = getStoredUser()) {
   return Boolean(user?.isLoggedIn && hasDashboardAccess(user));
 }
 
