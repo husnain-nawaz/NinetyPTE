@@ -1,16 +1,28 @@
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { usePuck } from '@puckeditor/core';
-import { normalizePageSeo, resolvePageHead, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
+import { Eye, FolderOpen, Globe2, PanelTop, Search, Share2 } from 'lucide-react';
+import { resolvePageHead, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
 import { getBlogPageSeo } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath, getLandingPageSeo, getManagedPermalink, LANDING_NAME_MAX_LENGTH } from '../../../backend/shared/cmsPages.js';
+import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import PermalinkField from '../puck/PermalinkField';
 import PuckPageContent from '../puck/PuckPageContent';
 import { analyzePageContent, contentAnalysisSettings } from './analyzePublicPage';
-import BrowserTabPreview from './BrowserTabPreview';
 import PublicPagePreview from './PublicPagePreview';
+import { prepareSeo } from './seoDraft';
+import { SeoPreviewDialog } from './SeoPreview';
 
 const FIELD_CLASS = 'w-full rounded-md border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] px-2.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--puck-color-focus-ring)]';
+const BUTTON_CLASS = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] px-2 py-1.5 text-xs font-semibold hover:bg-[var(--puck-color-interactive-neutral-hover)] disabled:cursor-default disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--puck-color-focus-ring)]';
+const PREVIEWS = [
+  { mode: 'search', label: 'Search result', Icon: Search },
+  { mode: 'browser', label: 'Browser tab', Icon: PanelTop },
+  { mode: 'social', label: 'Social card', Icon: Share2 },
+  { mode: 'page', label: 'Page layout', Icon: Globe2 },
+];
+const EMPTY_SEO = {};
+const SeoImagePicker = lazy(() => import('./SeoImagePicker'));
 const STATUS_COLORS = { good: 'text-emerald-700 dark:text-emerald-300', ok: 'text-amber-700 dark:text-amber-300', poor: 'text-rose-700 dark:text-rose-300' };
 const STATUS_LABELS = { good: 'Passed', ok: 'Review', poor: 'Needs work' };
 
@@ -33,6 +45,22 @@ function SeoField({ name, label, seo, onChange, multiline = false, invalid = fal
       />
       {invalid && <span className="block text-rose-700 dark:text-rose-300">Enter a site path or a full HTTPS URL.</span>}
     </label>
+  );
+}
+
+function SeoImageField({ name, label, placeholder, seo, onChange, invalid, onChoose, onPreview }) {
+  return (
+    <div className="space-y-1.5">
+      <SeoField name={name} label={label} placeholder={placeholder} seo={seo} onChange={onChange} invalid={invalid} />
+      <div className="flex flex-wrap gap-1.5">
+        <button type="button" onClick={onChoose} aria-haspopup="dialog" className={BUTTON_CLASS}>
+          <FolderOpen aria-hidden="true" className="size-3.5" /> Choose image
+        </button>
+        <button type="button" onClick={onPreview} aria-haspopup="dialog" disabled={invalid} className={BUTTON_CLASS}>
+          <Eye aria-hidden="true" className="size-3.5" /> Preview image
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -66,13 +94,16 @@ function SeoChecks({ report, contentState }) {
 
 export default function PuckSeoPanel({ path, standalone, canEditPermalink, published }) {
   const { appState, dispatch } = usePuck();
+  const { portalDarkMode } = usePortal();
   const data = appState.data;
   const props = data.root?.props || {};
-  const seo = props.seo || {};
+  const seo = props.seo || EMPTY_SEO;
   const blog = Boolean(getBlogPagePath(path));
   const slug = props.permalinkSlug ?? path.split('/').at(-1);
   const previewPath = canEditPermalink ? getManagedPermalink(path, slug) || path : path;
   const origin = window.location.origin;
+  const [previewRequest, setPreviewRequest] = useState(null);
+  const [imageField, setImageField] = useState('');
   const [baseContent, setBaseContent] = useState(standalone ? { html: '' } : null);
   const handleBaseContent = useCallback((_document, main) => {
     const page = main.cloneNode(true);
@@ -92,14 +123,9 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
     }
   }, [content, zones]);
 
-  const invalidCanonical = normalizePageSeo({ canonicalUrl: seo.canonicalUrl }) === null;
-  const invalidImage = normalizePageSeo({ socialImage: seo.socialImage }) === null;
-  const previewSeo = normalizePageSeo({
-    ...seo,
-    canonicalUrl: invalidCanonical ? '' : seo.canonicalUrl,
-    socialImage: invalidImage ? '' : seo.socialImage,
-  }) || {};
-  if (previewSeo.canonicalUrl === path) previewSeo.canonicalUrl = previewPath;
+  const { preview, invalid } = useMemo(() => prepareSeo(seo), [seo]);
+  const invalidCanonical = invalid.has('canonicalUrl');
+  const previewSeo = preview.canonicalUrl === path ? { ...preview, canonicalUrl: previewPath } : preview;
   const previewData = { root: { props: { ...props, seo: previewSeo } } };
   const metadata = blog ? getBlogPageSeo(path, previewData) : standalone ? getLandingPageSeo(previewData) : previewSeo;
   const head = resolvePageHead({ path: previewPath, origin, seo: metadata });
@@ -131,7 +157,7 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
   }
 
   return (
-    <div className="space-y-4 p-3 text-slate-900">
+    <div className="space-y-4 p-3 text-[color:var(--puck-color-text)]">
       {!baseContent && <PublicPagePreview path={path} onReady={handleBaseContent} onError={handleUnavailable} />}
 
       <section aria-label="Page settings" className="space-y-3 rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface)] p-3">
@@ -145,21 +171,20 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
           onChange={(value) => updateProps(() => ({ permalinkSlug: value }))} />
       </section>
 
-      <div className="space-y-3">
-        <SeoField name="title" label="Browser tab and search title" seo={seo} onChange={updateSeo} placeholder={head.title} />
-        <SeoField name="description" label="Meta description" seo={seo} onChange={updateSeo} placeholder={head.description} multiline />
-        <BrowserTabPreview title={head.title} description={head.description} />
-      </div>
-
-      <section aria-label="Search preview" className="space-y-1 rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface-muted)] p-3">
-        <h2 className="text-xs font-bold text-slate-700">Search preview</h2>
-        <p className="truncate text-xs text-slate-600" title={head.canonicalUrl}>{head.canonicalUrl}</p>
-        <p className="line-clamp-2 break-words text-sm font-semibold text-blue-800">{head.title}</p>
-        <p className="line-clamp-3 break-words text-xs text-slate-700">{head.description}</p>
-        {seo.noIndex && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Search indexing is disabled for this page.</p>}
+      <section aria-label="SEO previews" className="space-y-2 rounded-lg border border-[var(--puck-color-border)] bg-[var(--puck-color-surface-muted)] p-2.5">
+        <h2 className="text-xs font-bold">SEO previews</h2>
+        <div className="grid grid-cols-2 gap-1.5">
+          {PREVIEWS.map(({ mode, label, Icon }) => (
+            <button key={mode} type="button" aria-haspopup="dialog" onClick={() => setPreviewRequest({ mode })} className={BUTTON_CLASS}>
+              <Icon aria-hidden="true" className="size-3.5 shrink-0" /> {label}
+            </button>
+          ))}
+        </div>
       </section>
 
       <div className="space-y-3">
+        <SeoField name="title" label="Browser tab and search title" seo={seo} onChange={updateSeo} placeholder={head.title} />
+        <SeoField name="description" label="Meta description" seo={seo} onChange={updateSeo} placeholder={head.description} multiline />
         <SeoField name="focusKeyphrase" label="Focus keyphrase" seo={seo} onChange={updateSeo} />
       </div>
 
@@ -172,12 +197,30 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
         </label>
         <SeoField name="socialTitle" label="Social title" seo={seo} onChange={updateSeo} placeholder={head.title} />
         <SeoField name="socialDescription" label="Social description" seo={seo} onChange={updateSeo} placeholder={head.description} multiline />
-        <SeoField name="socialImage" label="Social image URL" seo={seo} onChange={updateSeo} invalid={invalidImage} placeholder="/images/example.jpg" />
+        <SeoImageField name="socialImage" label="Social image URL" seo={seo} onChange={updateSeo} invalid={invalid.has('socialImage')} placeholder={head.social.image}
+          onChoose={() => setImageField('socialImage')} onPreview={() => setPreviewRequest({ mode: 'image', network: 'social' })} />
+        <SeoField name="socialImageAlt" label="Social image description" seo={seo} onChange={updateSeo} placeholder={head.social.alt} />
+        <details className="space-y-2 rounded-lg border border-[var(--puck-color-border)] p-2">
+          <summary className="cursor-pointer text-xs font-bold">X card overrides</summary>
+          <SeoField name="twitterTitle" label="X title" seo={seo} onChange={updateSeo} placeholder={head.social.title} />
+          <SeoField name="twitterDescription" label="X description" seo={seo} onChange={updateSeo} placeholder={head.social.description} multiline />
+          <SeoImageField name="twitterImage" label="X image URL" seo={seo} onChange={updateSeo} invalid={invalid.has('twitterImage')} placeholder={head.social.image}
+            onChoose={() => setImageField('twitterImage')} onPreview={() => setPreviewRequest({ mode: 'image', network: 'twitter' })} />
+          <SeoField name="twitterImageAlt" label="X image description" seo={seo} onChange={updateSeo} placeholder={head.twitter.alt} />
+        </details>
       </details>
 
       {report ? (
         <SeoChecks report={report} contentState={!baseContent ? 'loading' : baseContent.failed ? 'failed' : 'ready'} />
       ) : <p role="alert" className="text-xs text-rose-700">The draft could not be analyzed.</p>}
+      {previewRequest && <SeoPreviewDialog {...previewRequest} head={head}
+        page={{ path, status: published ? 'published' : 'draft', canEditContent: true }} onClose={() => setPreviewRequest(null)} />}
+      {imageField && <Suspense fallback={<p role="status" className="text-xs">Loading File Manager…</p>}>
+        <SeoImagePicker darkMode={portalDarkMode} onClose={() => setImageField('')} onSelect={(fileUrl) => {
+          updateSeo(imageField, fileUrl);
+          setImageField('');
+        }} />
+      </Suspense>}
     </div>
   );
 }

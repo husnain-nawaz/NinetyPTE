@@ -2,6 +2,8 @@ import { APEX_PANEL_NAME, isApexPanelPath } from './apexPanel.js';
 
 export const DEFAULT_SEO_TITLE = 'NinetyPTE - AI Powered PTE Academic & Core Practice Platform';
 export const DEFAULT_SEO_DESCRIPTION = 'Master PTE Academic & Core with official exam simulation, real question bank, instant AI scoring, and full-length mock tests.';
+export const DEFAULT_SOCIAL_IMAGE_PATH = '/images/ninetypte-social-card.jpg';
+const DEFAULT_SOCIAL_IMAGE_ALT = 'NinetyPTE PTE Academic & Core Practice';
 export const NON_PUBLIC_ROBOTS = 'noindex, nofollow';
 export const SEO_SCHEMA_TYPES = ['none', 'WebPage', 'AboutPage', 'ContactPage', 'Article', 'BlogPosting', 'custom'];
 export const IMAGE_PREVIEW_SIZES = ['none', 'standard', 'large'];
@@ -155,17 +157,19 @@ export function resolvePageHead({ path, origin, seo = {}, missing = false, block
 
   const canonical = new URL(seo.canonicalUrl || path, origin);
   canonical.hash = '';
-  const image = seo.socialImage ? new URL(seo.socialImage, origin).href : '';
-  const social = { title: seo.socialTitle || title, description: seo.socialDescription || description, image };
+  const pageImage = seo.socialImage ? new URL(seo.socialImage, origin).href : '';
+  const image = pageImage || (missing ? '' : new URL(DEFAULT_SOCIAL_IMAGE_PATH, origin).href);
+  const alt = image && (pageImage ? seo.socialImageAlt || '' : DEFAULT_SOCIAL_IMAGE_ALT);
+  const social = { title: seo.socialTitle || title, description: seo.socialDescription || description, image, alt };
   const twitter = {
     title: seo.twitterTitle || social.title,
     description: seo.twitterDescription || social.description,
     image: seo.twitterImage ? new URL(seo.twitterImage, origin).href : image,
-    alt: seo.twitterImageAlt || (seo.twitterImage ? '' : seo.socialImageAlt),
+    alt: seo.twitterImageAlt || (seo.twitterImage ? '' : alt),
   };
   const schemaType = seo.schemaType || (path.startsWith('/blog/') ? 'BlogPosting' : 'WebPage');
   const schema = missing || schemaType === 'none' ? '' : schemaType === 'custom' ? seo.schemaJson
-    : structuredData({ type: schemaType, canonical: canonical.href, title, description, image });
+    : structuredData({ type: schemaType, canonical: canonical.href, title, description, image: pageImage });
   const tags = [
     ['link', { rel: 'canonical', href: canonical.href }],
     robotsTag,
@@ -179,7 +183,7 @@ export function resolvePageHead({ path, origin, seo = {}, missing = false, block
     ['meta', { name: 'twitter:description', content: twitter.description }],
   ];
   if (image) tags.push(['meta', { property: 'og:image', content: image }]);
-  if (image && seo.socialImageAlt) tags.push(['meta', { property: 'og:image:alt', content: seo.socialImageAlt }]);
+  if (alt) tags.push(['meta', { property: 'og:image:alt', content: alt }]);
   if (twitter.image) tags.push(['meta', { name: 'twitter:image', content: twitter.image }]);
   if (twitter.image && twitter.alt) tags.push(['meta', { name: 'twitter:image:alt', content: twitter.alt }]);
   if (schema) tags.push(['script', { type: 'application/ld+json' }, schema]);

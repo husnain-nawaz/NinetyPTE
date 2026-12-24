@@ -1,10 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { Globe2, Image, Monitor, PanelTop, Search, Share2, Smartphone, Tablet } from 'lucide-react';
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Globe2, Image, Monitor, PanelTop, Search, Share2, Smartphone, Tablet, X } from 'lucide-react';
 import { generateOgPreview, generateSerpPreview, generateTwitterPreview, truncateAtPixelWidth } from '@power-seo/preview';
 import { SITE_FAVICON_PATH } from '../../../backend/shared/siteFavicon.js';
 import BrowserTabPreview from './BrowserTabPreview';
 import PublicPagePreview from './PublicPagePreview';
 import { CARD, MUTED, TAB } from './seoStyles';
+import './powerSeo.css';
 
 const DEVICES = {
   desktop: { label: 'Desktop', Icon: Monitor, width: 1440, height: 900, snippet: 'max-w-full' },
@@ -62,15 +63,15 @@ function SearchPreview({ head, device }) {
   return (
     <div className={`seo-preview-sheet mx-auto w-full ${device.snippet} min-w-0 overflow-hidden rounded-[.9rem] text-left`}>
       <div className="p-4 sm:p-5">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <img src={SITE_FAVICON_PATH} alt="" className="seo-subtle size-8 shrink-0 rounded-full p-1" />
-        <div className="min-w-0">
-          <p className="text-xs font-semibold">NinetyPTE</p>
-          <p title={head.canonicalUrl} className="seo-muted truncate text-[11px]">{url.host}{url.pathname === '/' ? '' : ` › ${url.pathname.slice(1).replaceAll('/', ' › ')}`}</p>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <img src={SITE_FAVICON_PATH} alt="" className="seo-subtle size-8 shrink-0 rounded-full p-1" />
+          <div className="min-w-0">
+            <p className="text-xs font-semibold">NinetyPTE</p>
+            <p title={head.canonicalUrl} className="seo-muted truncate text-[11px]">{url.host}{url.pathname === '/' ? '' : ` › ${url.pathname.slice(1).replaceAll('/', ' › ')}`}</p>
+          </div>
         </div>
-      </div>
-      <p className="mt-2.5 line-clamp-2 break-words text-base font-semibold leading-snug text-indigo-700 dark:text-indigo-300">{title.text}</p>
-      {!head.robots.includes('nosnippet') && <p className="seo-muted mt-1.5 line-clamp-3 break-words text-xs leading-relaxed">{snippet.description}</p>}
+        <p className="mt-2.5 line-clamp-2 break-words text-base font-semibold leading-snug text-indigo-700 dark:text-indigo-300">{title.text}</p>
+        {!head.robots.includes('nosnippet') && <p className="seo-muted mt-1.5 line-clamp-3 break-words text-xs leading-relaxed">{snippet.description}</p>}
       </div>
       <div className="seo-subtle seo-divider seo-muted flex flex-wrap gap-x-3 gap-y-1 border-t px-4 py-2.5 text-[11px] tabular-nums sm:px-5">
         <span>Title {Math.round(snippet.titleValidation.pixelWidth)} px</span><span>Description {Math.round(snippet.descriptionValidation.pixelWidth)} px</span>
@@ -80,76 +81,122 @@ function SearchPreview({ head, device }) {
   );
 }
 
-function SocialPreview({ head, device }) {
-  const [network, setNetwork] = useState('social');
-  const [failedImage, setFailedImage] = useState('');
+function ShareCard({ head, device, network, imageOnly }) {
+  const [failedImage, setFailedImage] = useState(false);
   const [dimensions, setDimensions] = useState(null);
   const card = head[network];
-  const image = card.image ? { url: card.image, ...(dimensions?.url === card.image ? dimensions : {}) } : undefined;
+  const image = card.image ? { url: card.image, ...dimensions } : undefined;
   const preview = network === 'social'
     ? generateOgPreview({ title: card.title, description: card.description, image, url: head.canonicalUrl, siteName: 'NinetyPTE' })
     : generateTwitterPreview({ title: card.title, description: card.description, image, cardType: image ? 'summary_large_image' : 'summary' });
+  const imageClass = imageOnly ? 'max-h-[55dvh] w-full object-contain' : 'aspect-[1.91] w-full object-cover';
   return (
-    <div className="space-y-3">
-      <div role="group" aria-label="Social card format" className="flex flex-wrap justify-center gap-1.5">
-        {[['social', 'Open Graph'], ['twitter', 'X card']].map(([id, label]) => (
-          <button key={id} type="button" onClick={() => setNetwork(id)} aria-pressed={network === id}
-            className={`${TAB} rounded-full px-3 py-1.5`}>{label}</button>
-        ))}
-      </div>
-      <div className={`seo-preview-sheet mx-auto w-full ${device.snippet} overflow-hidden rounded-xl`}>
-        {card.image && failedImage !== card.image ? (
-          <img src={card.image} alt="" referrerPolicy="no-referrer" className="aspect-[1.91] w-full object-cover" onError={() => setFailedImage(card.image)}
-            onLoad={({ currentTarget }) => setDimensions({ url: card.image, width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })} />
-        ) : (
-          <div className="seo-subtle seo-muted flex min-h-28 items-center justify-center gap-2 px-3 text-xs font-medium">
-            <Image aria-hidden="true" className="size-4" /> {card.image ? 'Image unavailable' : 'No social image set'}
-          </div>
-        )}
+    <div className={`seo-preview-sheet mx-auto w-full ${imageOnly ? 'max-w-3xl' : device.snippet} overflow-hidden rounded-xl`}>
+      {card.image && !failedImage ? (
+        <img src={card.image} alt={card.alt || (imageOnly ? 'Social sharing image' : '')} referrerPolicy="no-referrer"
+          className={imageClass} onError={() => setFailedImage(true)}
+          onLoad={({ currentTarget }) => setDimensions({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })} />
+      ) : (
+        <div className="seo-subtle seo-muted flex min-h-28 items-center justify-center gap-2 px-3 text-xs font-medium">
+          <Image aria-hidden="true" className="size-4" /> {card.image ? 'Image unavailable' : 'No social image set'}
+        </div>
+      )}
+      {imageOnly ? dimensions && <div className="seo-muted space-y-1 px-4 py-3 text-xs">
+        <p>{dimensions.width} × {dimensions.height} px</p>
+        {preview.image?.message && <p>{preview.image.message}</p>}
+      </div> : (
         <div className="space-y-1 p-4">
           <p className="seo-muted text-[10px] font-bold uppercase">{new URL(head.canonicalUrl).host}</p>
           <p className="line-clamp-2 break-words text-sm font-bold">{preview.title}</p>
           <p className="seo-muted line-clamp-2 break-words text-xs leading-relaxed">{preview.description}</p>
           {preview.image?.message && <p className="text-xs text-amber-800 dark:text-amber-300">{preview.image.message}</p>}
         </div>
+      )}
+    </div>
+  );
+}
+
+function SocialPreview({ head, device, imageOnly, initialNetwork = 'social' }) {
+  const [network, setNetwork] = useState(initialNetwork);
+  return (
+    <div className="space-y-3">
+      <div role="group" aria-label={imageOnly ? 'Sharing image format' : 'Social card format'} className="flex flex-wrap justify-center gap-1.5">
+        {[['social', 'Open Graph'], ['twitter', 'X card']].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setNetwork(id)} aria-pressed={network === id}
+            className={`${TAB} rounded-full px-3 py-1.5`}>{label}</button>
+        ))}
       </div>
+      <ShareCard key={`${network}:${head[network].image}`} head={head} device={device} network={network} imageOnly={imageOnly} />
+    </div>
+  );
+}
+
+function PreviewCanvas({ mode, head, page, revision, initialNetwork }) {
+  const [size, setSize] = useState('desktop');
+  const device = DEVICES[size];
+  const draft = page.status !== 'published';
+  return (
+    <div className="seo-preview-canvas p-4 sm:p-5">
+      {mode !== 'browser' && mode !== 'image' && <div role="group" aria-label="Preview device" className="seo-editor-tabs mx-auto w-fit justify-center gap-0.5 p-0.5">
+        {Object.entries(DEVICES).map(([id, { Icon, label }]) => (
+          <button key={id} type="button" aria-pressed={size === id} onClick={() => setSize(id)} className={`${TAB} px-2.5 py-1.5`}>
+            <Icon aria-hidden="true" className="size-3.5" /> {label}
+          </button>
+        ))}
+      </div>}
+      {mode === 'search' && <SearchPreview head={head} device={device} />}
+      {mode === 'browser' && <BrowserTabPreview title={head.title} description={head.description} />}
+      {(mode === 'social' || mode === 'image') && <SocialPreview head={head} device={device} imageOnly={mode === 'image'} initialNetwork={initialNetwork} />}
+      {mode === 'page' && (draft && !page.canEditContent ? <p className={MUTED}>Draft content requires access to the page editor.</p>
+        : <DeviceFrame key={revision} path={page.path} device={device} draft={draft} />)}
+      {mode === 'search' && head.robots.startsWith('noindex') && <p role="status" className="text-center text-xs font-semibold text-amber-800 dark:text-amber-300">Search indexing is disabled.</p>}
     </div>
   );
 }
 
 export default function SeoPreview({ mode, onMode, head, page, revision }) {
-  const [size, setSize] = useState('desktop');
-  const device = DEVICES[size];
   const draft = page.status !== 'published';
   return (
     <section aria-labelledby="seo-preview-title" className={`${CARD} self-start overflow-hidden`}>
       <div className="space-y-3 p-4 sm:px-5">
         <div className="seo-section-label"><span className="seo-section-icon"><PanelTop aria-hidden="true" /></span><h2 id="seo-preview-title" className="seo-section-title">Preview</h2></div>
         <div role="group" aria-label="Preview format" className="seo-editor-tabs">
-        {MODES.map(({ id, label, Icon }) => (
-          <button key={id} type="button" aria-pressed={mode === id} onClick={() => onMode(id)}
-            className={TAB}>
-            <Icon aria-hidden="true" className="size-4" /> {id === 'page' && draft ? 'Draft page' : label}
-          </button>
-        ))}
-        </div>
-      </div>
-      <div className="seo-preview-canvas p-4 sm:p-5">
-        {mode !== 'browser' && <div role="group" aria-label="Preview device" className="seo-editor-tabs mx-auto w-fit justify-center gap-0.5 p-0.5">
-          {Object.entries(DEVICES).map(([id, { Icon, label }]) => (
-            <button key={id} type="button" aria-pressed={size === id} onClick={() => setSize(id)}
-              className={`${TAB} px-2.5 py-1.5`}>
-              <Icon aria-hidden="true" className="size-3.5" /> {label}
+          {MODES.map(({ id, label, Icon }) => (
+            <button key={id} type="button" aria-pressed={mode === id} onClick={() => onMode(id)} className={TAB}>
+              <Icon aria-hidden="true" className="size-4" /> {id === 'page' && draft ? 'Draft page' : label}
             </button>
           ))}
-        </div>}
-        {mode === 'search' && <SearchPreview head={head} device={device} />}
-        {mode === 'browser' && <BrowserTabPreview title={head.title} description={head.description} />}
-        {mode === 'social' && <SocialPreview head={head} device={device} />}
-        {mode === 'page' && (draft && !page.canEditContent ? <p className={MUTED}>Draft content requires access to the page editor.</p>
-          : <DeviceFrame key={revision} path={page.path} device={device} draft={draft} />)}
-        {mode === 'search' && head.robots.startsWith('noindex') && <p role="status" className="text-center text-xs font-semibold text-amber-800 dark:text-amber-300">Search indexing is disabled.</p>}
+        </div>
       </div>
+      <PreviewCanvas mode={mode} head={head} page={page} revision={revision} />
     </section>
+  );
+}
+
+export function SeoPreviewDialog({ mode, network, head, page, onClose }) {
+  const dialogRef = useRef(null);
+  const titleId = useId();
+  const title = mode === 'image' ? 'Sharing image preview' : mode === 'page' && page.status !== 'published'
+    ? 'Saved draft preview' : `${MODES.find(({ id }) => id === mode).label} preview`;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  return (
+    <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}
+      className={`seo-workspace ${CARD} m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-4xl overflow-hidden p-0 open:flex open:flex-col backdrop:bg-slate-950/65 [&_.seo-tab]:min-h-11`}>
+      <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-2 sm:px-5">
+        <h2 id={titleId} className="text-base font-bold">{title}</h2>
+        <button type="button" aria-label="Close SEO preview" onClick={onClose} className="seo-button grid size-11 cursor-pointer place-items-center rounded-lg">
+          <X aria-hidden="true" className="size-5" />
+        </button>
+      </header>
+      <div className="min-h-0 overflow-y-auto overscroll-contain">
+        <PreviewCanvas mode={mode} initialNetwork={network} head={head} page={page} />
+      </div>
+    </dialog>
   );
 }

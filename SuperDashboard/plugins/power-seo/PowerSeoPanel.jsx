@@ -2,10 +2,9 @@ import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useR
 import { ArrowUpRight, ChartNoAxesCombined, Check, FileText, Monitor, ScanSearch, Save, SearchCheck, Settings2, SquarePen } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getBlogPagePath, getLandingPagePath, getManagedPermalink, getManagedPuckPagePath, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
-import { normalizePageSeo, resolvePageHead } from '../../../backend/shared/pageSeo.js';
+import { resolvePageHead } from '../../../backend/shared/pageSeo.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { notify } from '../../../frontend/src/notifications';
-import { uploadMediaFile } from '../../services/superAdminApi';
 import { fetchPageSeo, fetchSeoRedirects, savePageSeo } from '../puck/puckPageApi';
 import { moveLocalPuckDraft } from '../puck/puckDraftStorage';
 import { puckEditorSearch } from '../puck/puckEditorRoute';
@@ -15,6 +14,7 @@ import PageAuditRunner from './PageAuditRunner';
 import SeoAudit, { SeoHealth } from './SeoAudit';
 import SeoFields from './SeoFields';
 import SeoPagePicker from './SeoPagePicker';
+import { prepareSeo } from './seoDraft';
 import { buildSiteReport, inspectPage } from './seoInspection';
 import SeoPreview from './SeoPreview';
 import SeoSiteAudit, { SeoAuditFrames } from './SeoSiteAudit';
@@ -33,36 +33,13 @@ const WORKSPACE_VIEWS = [
   ['pages', 'Pages', FileText], ['audit', 'Site audit', ScanSearch],
   ['performance', 'Performance', ChartNoAxesCombined], ['tools', 'Site tools', Settings2],
 ];
-const FileManagerPicker = lazy(() => import('../file-manager/FileManagerPicker'));
+const SeoImagePicker = lazy(() => import('./SeoImagePicker'));
 const SeoAssistant = lazy(() => import('./SeoAssistant'));
 const SeoSearchPerformance = lazy(() => import('./SeoSearchPerformance'));
 
 function listedGroup(label, pages, matches) {
   const entries = pages.filter(({ path }) => matches(path)).map(({ path, pageTitle, status, focusKeyphrase, excludeFromSitemap }) => ({ path, title: pageTitle || path, status, focusKeyphrase, excludeFromSitemap }));
   return entries.length ? [{ label, pages: entries }] : [];
-}
-
-function prepareSeo(draft) {
-  const preview = { ...draft };
-  const invalid = new Set();
-  for (const field of ['canonicalUrl', 'socialImage', 'twitterImage']) {
-    if (normalizePageSeo({ [field]: draft[field] }) === null) {
-      invalid.add(field);
-      delete preview[field];
-    }
-  }
-  if (draft.schemaType === 'custom' && !normalizePageSeo({ schemaType: 'custom', schemaJson: draft.schemaJson })) {
-    invalid.add('schemaJson');
-    preview.schemaType = 'none';
-  }
-  if (draft.analysis) {
-    preview.analysis = {};
-    for (const [field, value] of Object.entries(draft.analysis)) {
-      if (normalizePageSeo({ analysis: { [field]: value } })) preview.analysis[field] = value;
-      else invalid.add(field);
-    }
-  }
-  return { normalized: normalizePageSeo(draft), preview: normalizePageSeo(preview) || {}, invalid };
 }
 
 function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSaved, pageListFeedback, onDirty, darkMode, canUseMedia, previouslyUsedKeyphrases, inboundInternalLinkCount }) {
@@ -78,7 +55,6 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
   const [feedback, setFeedback] = useState(null);
   const [audit, setAudit] = useState(null);
   const [imageField, setImageField] = useState('');
-  const [media, setMedia] = useState({});
   const auditHeading = useRef(null);
   const { normalized, preview, invalid } = useMemo(() => prepareSeo(draft), [draft]);
   const pageTitle = identity.pageTitle.trim();
@@ -188,29 +164,9 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
     setFeedback(null);
   }
 
-  function pickImage(field) {
-    setMedia({});
-    setImageField(field);
-  }
-
   function selectImage(fileUrl) {
     update(imageField, fileUrl);
     setImageField('');
-  }
-
-  async function uploadImage(file) {
-    if (media.pending) return false;
-    setMedia({ pending: true });
-    try {
-      const uploaded = await uploadMediaFile(file, { purpose: 'image' });
-      if (!uploaded?.fileUrl) throw new Error('No image URL was returned.');
-      selectImage(uploaded.fileUrl);
-      setMedia({});
-      return true;
-    } catch (error) {
-      setMedia({ error: error.message || 'Could not upload the image.' });
-      return false;
-    }
   }
 
   function reloadSettings() {
@@ -304,7 +260,7 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
           <SeoFields section={section} onSection={(next) => { setSection(next); if (next === 'search' || next === 'social') setMode(next); }} draft={draft} onChange={update} onPatch={patchDraft}
             defaults={defaults} head={head} page={page} path={previewPath} pageName={title} identity={identity} onIdentityChange={updateIdentity}
             heading={snapshot?.heading} readOnly={!page.canEdit} disabled={saving} invalid={invalid}
-            onPickImage={canUseMedia && page.canEdit && !saving ? pickImage : undefined} />
+            onPickImage={canUseMedia && page.canEdit && !saving ? setImageField : undefined} />
         </div>
         <div id="seo-preview-pane" className="seo-preview-pane min-w-0 space-y-3">
           <SeoPreview mode={mode} onMode={setMode} head={head} page={page} revision={page.revision} />
@@ -324,8 +280,7 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
         onApply={(field, value) => { update(field, value); setSection('search'); setMode('search'); setPane('editor'); }} /></Suspense>
       {imageField && (
         <Suspense fallback={<p role="status" className={MUTED}>Loading File Manager…</p>}>
-          <FileManagerPicker purpose="image" darkMode={darkMode} uploading={media.pending} uploadError={media.error}
-            onSelect={({ fileUrl }) => selectImage(fileUrl)} onClose={() => setImageField('')} onUpload={uploadImage} />
+          <SeoImagePicker darkMode={darkMode} onSelect={selectImage} onClose={() => setImageField('')} />
         </Suspense>
       )}
     </div>

@@ -123,7 +123,7 @@ function PageEditor({
   const blogStatus = listedBlogStatus === 'published' ? 'published' : blogPost?.status;
   const published = blog ? blogStatus === 'published' : !standalone || Object.hasOwn(publishedCounts, path);
   const canScheduleBlog = blog && page.data && blogStatus !== 'published';
-  const plugins = useMemo(() => [...PUCK_PLUGINS, {
+  const plugins = useMemo(() => [{
     name: 'seo',
     label: 'Page & SEO',
     icon: <SearchCheck className="size-4" />,
@@ -132,7 +132,7 @@ function PageEditor({
         <PuckSeoPanel path={path} standalone={managed} canEditPermalink={canEditPermalink} published={published} />
       </Suspense>
     ),
-  }], [path, managed, canEditPermalink, published]);
+  }, ...PUCK_PLUGINS], [path, managed, canEditPermalink, published]);
   const selectedTitle = (page.title ?? page.data?.root?.props?.pageTitle) || findPageTitle(path, groups);
 
   useEffect(() => {
