@@ -2,7 +2,7 @@ import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { isAuthRoutePath, restoreOrVerifySession } from './utils/auth';
 import { ACCOUNT_RESTRICTED_PATH } from '../../backend/shared/accountAccess.js';
-import { APEX_PANEL_PATH, isApexPanelPath, LEGACY_APEX_PANEL_PATHS } from '../../backend/shared/apexPanel.js';
+import { APEX_PANEL_PATH, isApexPanelPath } from '../../backend/shared/apexPanel.js';
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
 import ScrollRestoration from './components/common/ScrollRestoration';
 import Navbar from './components/navbar/Navbar';
@@ -1011,11 +1011,6 @@ function AppContent() {
               </ApexPanelRoute>
             }
           />
-          {LEGACY_APEX_PANEL_PATHS.map((path) => (
-            <Route key={path} path={path} element={
-              <Navigate replace to={{ pathname: APEX_PANEL_PATH, search: location.search, hash: location.hash }} />
-            } />
-          ))}
           <Route path="/mock-tests" element={<MockTestsPage />} />
           <Route path="/pte-mock-test" element={<MockTestsPage />} />
           <Route path="/free-mock-test" element={<MockTestsPage />} />

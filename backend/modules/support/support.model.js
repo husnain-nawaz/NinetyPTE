@@ -162,7 +162,7 @@ export async function listSupportCases(user, { page, view, binState, status, kin
   await requireSupportAgent(source.manager, user);
   const query = caseQuery(source, user);
   const isAdmin = user.role === 'superadmin';
-  if (!isAdmin && view === 'final_bin') throw supportError('Super Admin access is required.', 403);
+  if (!isAdmin && view === 'final_bin') throw supportError('ApexPanel administrator access is required.', 403);
   const states = view === 'recycle_bin' ? ['recycle_bin', 'admin_review'] : [view];
   query.andWhere('supportCase.retentionState IN (:...states)', { states });
   if (isAdmin && view === 'recycle_bin' && binState) query.andWhere('supportCase.retentionState = :binState', { binState });
@@ -267,7 +267,7 @@ export async function saveSupportCase(user, id, details) {
     const { version, confirmedStatus, statusReason, agentIds, ...fields } = details;
     const statusChanged = record && record.status !== fields.status;
     if (agentIds && (!record || !canAssignCase(user, record))) {
-      throw supportError('The case creator or a Super Admin can assign an existing case.', 403);
+      throw supportError('The case creator or an ApexPanel administrator can assign an existing case.', 403);
     }
     if (record) {
       requireActiveCase(record);
@@ -338,9 +338,9 @@ export async function addSupportCaseNote(user, id, note) {
 const retentionActions = new Map(Object.entries({
   trash: { from: ['active'], to: 'recycle_bin', activity: 'Moved to the Recycle Bin.' },
   restore: { from: ['recycle_bin', 'admin_review'], to: 'active', activity: 'Restored from the Recycle Bin.' },
-  request_deletion: { from: ['recycle_bin', 'admin_review'], to: 'admin_review', agentOnly: true, activity: 'Removed from the agent’s Recycle Bin and sent for Super Admin review.' },
+  request_deletion: { from: ['recycle_bin', 'admin_review'], to: 'admin_review', agentOnly: true, activity: 'Removed from the agent’s Recycle Bin and sent for administrator review.' },
   move_to_final_bin: { from: ['recycle_bin', 'admin_review'], to: 'final_bin', adminOnly: true, activity: 'Moved to the Final Recycle Bin.' },
-  return_to_bin: { from: ['final_bin'], to: 'admin_review', adminOnly: true, activity: 'Returned to the Super Admin review queue.' },
+  return_to_bin: { from: ['final_bin'], to: 'admin_review', adminOnly: true, activity: 'Returned to the administrator review queue.' },
   purge: { from: ['final_bin'], to: null, adminOnly: true },
 }));
 

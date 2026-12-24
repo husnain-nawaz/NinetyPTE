@@ -14,7 +14,7 @@ import { getSeoRedirectMap } from './modules/cms/seoRedirects.model.js';
 import { serveSiteFavicon } from './modules/ui-control/siteFavicon.js';
 import { getSiteSearchIndexingBlocked } from './modules/ui-control/siteSearchVisibility.js';
 import { asyncHandler } from './shared/apiResponse.js';
-import { APEX_PANEL_PATH, isApexPanelPath, LEGACY_APEX_PANEL_PATHS } from './shared/apexPanel.js';
+import { APEX_PANEL_PATH, isApexPanelPath } from './shared/apexPanel.js';
 import { getBlogPageSeo, getLegacyBlogPost } from './shared/blogPages.js';
 import { getManagedPuckPagePath, getPublicCmsPagePath } from './shared/cmsPages.js';
 import { getPortalHomePath } from './shared/dashboardPermissions.js';
@@ -89,12 +89,6 @@ app.use('/api', apiRouter);
 app.use('/api', notFoundHandler);
 
 app.get(SITE_FAVICON_PATH, serveSiteFavicon);
-
-app.get(LEGACY_APEX_PANEL_PATHS, (req, res) => {
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
-  return res.redirect(302, `${APEX_PANEL_PATH}${req.url.slice(req.path.length)}`);
-});
 
 app.get('/robots.txt', (req, res) => {
   const origin = requestOrigin(req);

@@ -21,7 +21,7 @@ function isPromoHidden(promo, dismissedIds) {
 
 /**
  * Globally mounts inside AppContent to display targeted center popup modals and floating
- * promotional cards anywhere on the website (all pages or specific Super Admin routes).
+ * promotional cards on public pages selected in ApexPanel.
  */
 export default function PromoOverlayRenderer() {
   const { pathname } = useLocation();

@@ -35,7 +35,7 @@ export async function readSupportPerformance(user, requestedAgent, from, to) {
   const source = await getSupportSource();
   await requireSupportAgent(source.manager, user);
   const isAdmin = user.role === 'superadmin';
-  if (!isAdmin && requestedAgent && requestedAgent !== user.id) throw supportError('Only a Super Admin can view another agent’s performance.', 403);
+  if (!isAdmin && requestedAgent && requestedAgent !== user.id) throw supportError('Only an ApexPanel administrator can view another agent’s performance.', 403);
   const agentId = isAdmin ? requestedAgent : user.id;
   if (isAdmin && (!agentId || !await source.getRepository(SupportAgent).existsBy({ userId: agentId }))) {
     throw supportError('Choose a support agent.', 404);

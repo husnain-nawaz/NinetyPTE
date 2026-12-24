@@ -206,7 +206,7 @@ function parseShortAnswersList(raw = '') {
 }
 
 /**
- * Super Admin practice question manager for adding, uploading audio/image,
+ * ApexPanel practice question manager for adding questions, uploading audio and images,
  * editing, and deleting track-specific questions stored in `qAcad` and `qCore`.
  */
 const VISUAL_ATTACHMENTS = {

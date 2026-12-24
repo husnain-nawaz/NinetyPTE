@@ -17,17 +17,17 @@ const actions = {
   },
   request_deletion: {
     label: 'Remove from my Recycle Bin', title: 'Remove case from your Recycle Bin?', danger: true,
-    description: 'The case will be hidden from your workspace and sent to a Super Admin for review.',
+    description: 'The case will be hidden from your workspace and sent to an ApexPanel administrator for review.',
     notice: 'Case removed from your Recycle Bin and sent for review.',
   },
   move_to_final_bin: {
     label: 'Move to Final Recycle Bin', title: 'Move case to Final Recycle Bin?', danger: true,
-    description: 'A Super Admin can review the case again in the Final Recycle Bin before permanent deletion.',
+    description: 'An administrator can review the case again in the Final Recycle Bin before permanent deletion.',
     notice: 'Case moved to the Final Recycle Bin.',
   },
   return_to_bin: {
     label: 'Return to Recycle Bin', title: 'Return case to Recycle Bin?',
-    description: 'The case will return to the Super Admin review section of the Recycle Bin.',
+    description: 'The case will return to the administrator review section of the Recycle Bin.',
     notice: 'Case returned to the Recycle Bin for review.',
   },
   purge: {

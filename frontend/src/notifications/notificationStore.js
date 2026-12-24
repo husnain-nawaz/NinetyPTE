@@ -1,6 +1,6 @@
 import { APEX_PANEL_NAME } from '../../../backend/shared/apexPanel.js';
+import { APEX_PANEL_STORAGE } from '../utils/apexPanelStorage';
 
-const ADMIN_EVENTS_KEY = 'ninetypte_superadmin_activity_v1';
 const MAX_LOCAL_ADMIN_EVENTS = 150;
 
 let toastCounter = 0;
@@ -13,7 +13,7 @@ const adminEventListeners = new Set();
 function readInitialAdminEvents() {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(ADMIN_EVENTS_KEY);
+    const raw = window.localStorage.getItem(APEX_PANEL_STORAGE.activity);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.map((item) => item?.section === 'Super Admin'
       ? { ...item, section: APEX_PANEL_NAME }
@@ -26,7 +26,7 @@ function readInitialAdminEvents() {
 function persistAdminEvents(list) {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(ADMIN_EVENTS_KEY, JSON.stringify(list.slice(0, MAX_LOCAL_ADMIN_EVENTS)));
+    window.localStorage.setItem(APEX_PANEL_STORAGE.activity, JSON.stringify(list.slice(0, MAX_LOCAL_ADMIN_EVENTS)));
   } catch {
     // Ignore quota errors
   }
@@ -66,7 +66,7 @@ export function dismissToast(id) {
 
 /**
  * Displays a smooth 3-second side toast notification anywhere on the website
- * and optionally logs Super Admin activity entries.
+ * and optionally logs ApexPanel activity entries.
  */
 export function pushNotification({
   title = 'Saved',

@@ -61,7 +61,7 @@ export default function FileManagerPanel({
                     </div>
                     <div className="min-w-0">
                       <h1 id="file-manager-heading" className="text-xl font-extrabold tracking-tight sm:text-2xl">
-                        <span key={String(advanced)} className="super-admin-panel-enter inline-block">{advanced ? 'Advanced File Manager' : 'File Manager'}</span>
+                        <span key={String(advanced)} className="apexpanel-panel-enter inline-block">{advanced ? 'Advanced File Manager' : 'File Manager'}</span>
                       </h1>
                       {!showRecycleBin && <p title={storagePath || undefined} className="mt-1 min-h-5 truncate text-sm text-teal-50/85">
                         {storagePath || (
@@ -95,7 +95,7 @@ export default function FileManagerPanel({
               </header>
 
               <div hidden={showRecycleBin}>
-                <div className="super-admin-file-collections -mx-1" inert={advanced}>
+                <div className="apexpanel-file-collections -mx-1" inert={advanced}>
                   <div className="min-h-0 overflow-hidden">
                     <div role="group" aria-label="File collections" className="grid grid-cols-2 gap-2.5 px-1 pt-3 sm:grid-cols-3 sm:pt-4 lg:grid-cols-5">
                       {FILE_COLLECTIONS.map(({ id, label, Icon, accent }) => {

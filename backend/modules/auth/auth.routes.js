@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import { APEX_PANEL_PROFILE_PATH } from '../../shared/apexPanel.js';
 import {
-  changeSuperAdminPassword,
+  changeApexPanelPassword,
   changeWebsiteAdministrator,
   getAuthConfig,
   getCurrentUser,
   getSessionStatus,
-  getSuperAdminProfile,
-  getSuperAdminProfilePhoto,
+  getApexPanelProfile,
+  getApexPanelProfilePhoto,
   getWebsiteAdministratorCandidate,
   getWebsiteAdministrators,
   googleDirectAuth,
@@ -20,7 +21,7 @@ import {
   logoutUser,
   registerUser,
   requestPasswordReset,
-  saveSuperAdminProfile,
+  saveApexPanelProfile,
 } from './auth.controller.js';
 import { readSessionUser, requireAuth, requireDashboardPermission, requireSuperAdmin, requireWebsiteOwner } from './auth.middleware.js';
 import { changeUserModeration, readUserModeration } from './userModeration.controller.js';
@@ -65,10 +66,10 @@ authRouter.post('/login', authTrafficLimit, loginAttempts, loginUser);
 authRouter.post('/google', authTrafficLimit, googleDirectAuth);
 authRouter.post('/forgot-password', authTrafficLimit, requestPasswordReset);
 authRouter.get('/me', requireAuth, getCurrentUser);
-authRouter.get('/me/super-admin-profile', requireSuperAdmin, getSuperAdminProfile);
-authRouter.patch('/me/super-admin-profile', authTrafficLimit, requireSuperAdmin, saveSuperAdminProfile);
-authRouter.get('/me/super-admin-profile/photo/:photoKey', requireSuperAdmin, getSuperAdminProfilePhoto);
-authRouter.post('/me/super-admin-profile/password', authTrafficLimit, requireSuperAdmin, passwordChangeAttempts, changeSuperAdminPassword);
+authRouter.get(APEX_PANEL_PROFILE_PATH, requireSuperAdmin, getApexPanelProfile);
+authRouter.patch(APEX_PANEL_PROFILE_PATH, authTrafficLimit, requireSuperAdmin, saveApexPanelProfile);
+authRouter.get(`${APEX_PANEL_PROFILE_PATH}/photo/:photoKey`, requireSuperAdmin, getApexPanelProfilePhoto);
+authRouter.post(`${APEX_PANEL_PROFILE_PATH}/password`, authTrafficLimit, requireSuperAdmin, passwordChangeAttempts, changeApexPanelPassword);
 authRouter.use('/website-administrators', requireWebsiteOwner);
 authRouter.get('/website-administrators', getWebsiteAdministrators);
 authRouter.get('/website-administrators/candidate', getWebsiteAdministratorCandidate);

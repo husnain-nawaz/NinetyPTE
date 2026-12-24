@@ -1,5 +1,5 @@
 import { isPortalRestricted } from '../../../backend/shared/accountAccess.js';
-import { APEX_PANEL_PATH, isApexPanelPath } from '../../../backend/shared/apexPanel.js';
+import { APEX_PANEL_PATH, APEX_PANEL_PROFILE_PATH, isApexPanelPath } from '../../../backend/shared/apexPanel.js';
 import { getPortalHomePath, hasDashboardAccess } from '../../../backend/shared/dashboardPermissions.js';
 import { fetchWithServiceRetry } from './fetchWithServiceRetry';
 
@@ -8,7 +8,7 @@ export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
 const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
 const GOOGLE_GSI_SCRIPT_ID = 'ninetypte-google-gsi';
 const GOOGLE_GSI_SRC = 'https://accounts.google.com/gsi/client';
-const SUPER_ADMIN_PROFILE_API = '/api/auth/me/super-admin-profile';
+const APEX_PANEL_PROFILE_API = `/api/auth${APEX_PANEL_PROFILE_PATH}`;
 
 let googleScriptPromise = null;
 let syncSessionPromise = null;
@@ -272,14 +272,14 @@ export async function verifyDashboardSession(userId, signal) {
   return Boolean(result.ok && authenticated && user?.id === userId && hasDashboardAccess(user));
 }
 
-export async function fetchSuperAdminProfile(signal) {
-  const result = await apiFetchJson(SUPER_ADMIN_PROFILE_API, { cache: 'no-store', signal });
+export async function fetchApexPanelProfile(signal) {
+  const result = await apiFetchJson(APEX_PANEL_PROFILE_API, { cache: 'no-store', signal });
   return result.ok && result.data?.user ? { profile: result.data } : { error: result.message };
 }
 
-export async function saveSuperAdminProfile(details) {
+export async function saveApexPanelProfile(details) {
   const session = getStoredUser();
-  const result = await apiFetchJson(SUPER_ADMIN_PROFILE_API, { method: 'PATCH', body: JSON.stringify(details) });
+  const result = await apiFetchJson(APEX_PANEL_PROFILE_API, { method: 'PATCH', body: JSON.stringify(details) });
   if (!result.ok || !result.data?.user) return { error: result.message };
   const active = getStoredUser();
   if (active?.id === session?.id && active?.id === result.data.user.id && active.sessionVersion === result.data.user.sessionVersion) {
@@ -288,9 +288,9 @@ export async function saveSuperAdminProfile(details) {
   return { profile: result.data, message: result.message };
 }
 
-export async function updateSuperAdminPassword(currentPassword, newPassword) {
+export async function updateApexPanelPassword(currentPassword, newPassword) {
   const session = getStoredUser();
-  const result = await apiFetchJson(`${SUPER_ADMIN_PROFILE_API}/password`, {
+  const result = await apiFetchJson(`${APEX_PANEL_PROFILE_API}/password`, {
     method: 'POST', body: JSON.stringify({ currentPassword, newPassword }),
   });
   if (!result.ok || !result.data?.user || !result.data.token) return { error: result.message };

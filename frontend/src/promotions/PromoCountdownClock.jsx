@@ -73,7 +73,7 @@ export default function PromoCountdownClock({
 }
 
 /**
- * Live ticking Super Admin badge showing exact remaining time left until a promotion ends.
+ * ApexPanel countdown badge showing the time remaining before a promotion ends.
  */
 export function PromoRemainingClockBadge({ promo, darkMode = false }) {
   const [mountedAt] = useState(() => Date.now());

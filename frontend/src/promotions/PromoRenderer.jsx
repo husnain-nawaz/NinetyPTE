@@ -283,7 +283,7 @@ export function RightRailPromoCard({ promo, onDismiss, isPreview = false }) {
 }
 
 /**
- * Centered Promotional Popup Modal usable anywhere on the website AND in Super Admin live preview.
+ * Centered promotional popup modal for the website and ApexPanel live preview.
  */
 export function PopupPromoModal({ promo, onClose, isPreview = false }) {
   const openTarget = usePromoNavigation(onClose);

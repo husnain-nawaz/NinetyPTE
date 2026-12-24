@@ -14,7 +14,7 @@ import { DashboardPromoBanner, RightRailPromoCard } from './PromoRenderer';
 import TopAnnouncementBar from './TopAnnouncementBar';
 
 /**
- * Renders active Super Admin promotional banners or right-rail cards inside the Student Dashboard.
+ * Renders active promotional banners or right-rail cards from ApexPanel in the Student Dashboard.
  */
 export default function DashboardPromoSlot({ placement = 'dashboard-banner', fallback = null }) {
   const { pathname } = useLocation();

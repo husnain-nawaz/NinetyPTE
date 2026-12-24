@@ -18,7 +18,7 @@ const SHORTCUTS = [
 ];
 
 /**
- * Super Admin overview showing question bank totals per skill & track and shortcuts into tasks.
+ * ApexPanel overview showing question bank totals by skill and track, with shortcuts into tasks.
  */
 export default function ApexPanelOverview({
   darkMode,

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Camera, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
-import { fetchSuperAdminProfile, saveSuperAdminProfile, updateSuperAdminPassword } from '../../frontend/src/utils/auth';
+import { fetchApexPanelProfile, saveApexPanelProfile, updateApexPanelPassword } from '../../frontend/src/utils/auth';
 import { DashboardAvatar } from './DashboardProfileCard';
 
 const SIGN_IN_METHODS = { local: 'Email and password', google: 'Google', both: 'Email and Google' };
@@ -90,7 +90,7 @@ function PasswordForm({ canChangePassword, busy, changingPassword, onPendingChan
     onPendingChange(true);
     setResult(null);
     try {
-      const response = await updateSuperAdminPassword(currentPassword, newPassword);
+      const response = await updateApexPanelPassword(currentPassword, newPassword);
       if (!response.error) {
         form.reset();
         setVisiblePasswords({});
@@ -160,7 +160,7 @@ function ProfileDetails({ initialProfile }) {
     setSaving(true);
     setResult(null);
     try {
-      const response = await saveSuperAdminProfile({ ...details, photoData });
+      const response = await saveApexPanelProfile({ ...details, photoData });
       if (response.profile) {
         setProfile(response.profile);
         setDetails(contactDetails(response.profile));
@@ -291,7 +291,7 @@ export default function ApexPanelProfile() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchSuperAdminProfile(controller.signal).then((result) => {
+    fetchApexPanelProfile(controller.signal).then((result) => {
       if (!controller.signal.aborted) setLoading(result);
     });
     return () => controller.abort();

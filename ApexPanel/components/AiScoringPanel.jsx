@@ -10,7 +10,7 @@ import {
 import useSuccessNotice from './useSuccessNotice';
 
 /**
- * Super Admin panel displaying Gemini Free Tier status, live free-user daily limits,
+ * ApexPanel settings for Gemini Free Tier status, live free-user daily limits,
  * and a quick evaluation tester backed by `u340392193_npte_ai_eval`.
  */
 export default function AiScoringPanel({ darkMode }) {

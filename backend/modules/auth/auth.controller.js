@@ -9,8 +9,8 @@ import {
   createLocalUser,
   createPasswordResetRequest,
   ensureUsersTable,
-  findSuperAdminProfile,
-  findSuperAdminProfilePhoto,
+  findApexPanelProfile,
+  findApexPanelProfilePhoto,
   findUserByEmailWithSecret,
   findUserById,
   findDirectoryAccount,
@@ -21,8 +21,8 @@ import {
   parseDirectoryAccountId,
   sanitizePublicUser,
   setWebsiteAdministrator,
-  updateSuperAdminPassword,
-  updateSuperAdminProfile,
+  updateApexPanelPassword,
+  updateApexPanelProfile,
   upsertGoogleUser,
 } from './auth.model.js';
 import { getAccountBilling, getAccountLearning } from './userDirectoryData.js';
@@ -38,7 +38,7 @@ import {
 } from './auth.service.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const EDITABLE_SUPER_ADMIN_PROFILE_FIELDS = new Set(['name', 'phoneCode', 'phone', 'address', 'photoData']);
+const EDITABLE_APEX_PANEL_PROFILE_FIELDS = new Set(['name', 'phoneCode', 'phone', 'address', 'photoData']);
 const MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024;
 const PROFILE_PHOTO_TYPES = {
   'image/jpeg': (bytes) => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
@@ -245,17 +245,17 @@ export const getCurrentUser = asyncHandler(async (req, res) => {
   return sendSuccess(res, { user: await withSessionDashboardPermissions(req.user) }, 'Authenticated user loaded');
 });
 
-export const getSuperAdminProfile = asyncHandler(async (req, res) => {
+export const getApexPanelProfile = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  const profile = await findSuperAdminProfile(req.user);
+  const profile = await findApexPanelProfile(req.user);
   if (!profile) return sendError(res, 'Your session has changed. Please sign in again.', 401);
   return sendSuccess(res, profile);
 });
 
-export const saveSuperAdminProfile = asyncHandler(async (req, res) => {
+export const saveApexPanelProfile = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const body = req.body || {};
-  if (Object.keys(body).some((field) => !EDITABLE_SUPER_ADMIN_PROFILE_FIELDS.has(field))) {
+  if (Object.keys(body).some((field) => !EDITABLE_APEX_PANEL_PROFILE_FIELDS.has(field))) {
     return sendError(res, 'Only your name, phone details, address, and profile photo can be edited here.', 400);
   }
 
@@ -281,23 +281,23 @@ export const saveSuperAdminProfile = asyncHandler(async (req, res) => {
     }
   }
 
-  const profile = await updateSuperAdminProfile(req.user, {
+  const profile = await updateApexPanelProfile(req.user, {
     name: displayName, phoneCode: phoneCode.trim(), phone: phone.trim(), address: address.trim(), photo,
   });
   if (!profile) return sendError(res, 'Your session has changed. Please sign in again.', 401);
   return sendSuccess(res, profile, 'Profile saved.');
 });
 
-export const getSuperAdminProfilePhoto = asyncHandler(async (req, res) => {
+export const getApexPanelProfilePhoto = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const { photoKey } = req.params;
-  const bytes = /^[a-f0-9-]{36}$/.test(photoKey) && await findSuperAdminProfilePhoto(req.user, photoKey);
+  const bytes = /^[a-f0-9-]{36}$/.test(photoKey) && await findApexPanelProfilePhoto(req.user, photoKey);
   const contentType = bytes && Object.keys(PROFILE_PHOTO_TYPES).find((type) => PROFILE_PHOTO_TYPES[type](bytes));
   if (!contentType) return sendError(res, 'Profile photo not found.', 404);
   return res.type(contentType).send(bytes);
 });
 
-export const changeSuperAdminPassword = asyncHandler(async (req, res) => {
+export const changeApexPanelPassword = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const { currentPassword, newPassword } = req.body || {};
   if (typeof currentPassword !== 'string' || !currentPassword || currentPassword.length > 256) {
@@ -319,7 +319,7 @@ export const changeSuperAdminPassword = asyncHandler(async (req, res) => {
     logAuthEvent(req, 'password_change_failed', req.user.email, { userId: req.user.id });
     return sendError(res, 'The current password is incorrect.', 400);
   }
-  if (!await updateSuperAdminPassword(req.user, record.passwordHash, hashPassword(newPassword))) {
+  if (!await updateApexPanelPassword(req.user, record.passwordHash, hashPassword(newPassword))) {
     return sendError(res, 'Your session has changed. Please sign in again.', 401);
   }
 

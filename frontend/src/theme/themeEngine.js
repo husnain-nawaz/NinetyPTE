@@ -67,7 +67,7 @@ function tokensDifferFromOceanCyan(tokens, keys) {
 
 /**
  * Applies all theme CSS variables and dataset flags to `document.documentElement`
- * so changes reflect instantaneously across public pages, student portal, and Super Admin.
+ * so changes apply across public pages, the Student Portal, and ApexPanel.
  */
 export function applyThemeToDocument(themeLike, targetDocument = globalThis.document) {
   const root = targetDocument?.documentElement;

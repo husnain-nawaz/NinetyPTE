@@ -45,7 +45,7 @@ function formatTimeAgo(isoString) {
 }
 
 /**
- * Right-side 20%-width Super Admin Notifications drawer storing admin create/update/delete activity
+ * Right-side ApexPanel notifications drawer storing administrator activity
  * capped at strictly 10 items per page with clean pagination and delete confirmation.
  */
 export default function ApexPanelNotificationsSidebar({
@@ -85,7 +85,7 @@ export default function ApexPanelNotificationsSidebar({
   return (
     <dialog
       ref={drawerRef}
-      className="super-admin-notifications fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none justify-end overflow-clip bg-transparent p-0 open:flex"
+      className="apexpanel-notifications fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none justify-end overflow-clip bg-transparent p-0 open:flex"
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
@@ -95,7 +95,7 @@ export default function ApexPanelNotificationsSidebar({
       aria-label={`${APEX_PANEL_NAME} notifications`}
     >
       <aside
-        className={`super-admin-notifications-panel flex h-full w-[88vw] flex-col border-l shadow-2xl sm:w-[320px] lg:w-[20%] lg:min-w-[270px] ${
+        className={`apexpanel-notifications-panel flex h-full w-[88vw] flex-col border-l shadow-2xl sm:w-[320px] lg:w-[20%] lg:min-w-[270px] ${
           darkMode
             ? 'border-zinc-800 bg-[#0d0f12] text-zinc-100'
             : 'border-slate-200 bg-white text-slate-900'

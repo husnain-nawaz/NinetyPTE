@@ -166,7 +166,7 @@ html:has([data-practice-word-drag-preview]) * {
   }
 
   @media (width >= 64rem) {
-    html:has([data-super-admin-topbar]) {
+    html:has([data-apexpanel-topbar]) {
       @apply scroll-pt-16;
     }
 

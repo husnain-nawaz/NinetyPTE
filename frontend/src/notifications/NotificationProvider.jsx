@@ -9,7 +9,7 @@ import {
 } from './notificationStore';
 
 /**
- * Provides global right-side 3-second action notifications and Super Admin activity log stream.
+ * Provides global action notifications and the ApexPanel activity stream.
  */
 export default function NotificationProvider({ children }) {
   const [toasts, setToasts] = useState([]);

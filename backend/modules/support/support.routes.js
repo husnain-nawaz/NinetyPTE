@@ -21,7 +21,7 @@ router.use((_req, res, next) => {
 }, requireAuth);
 
 function adminOnly(req, res, next) {
-  return req.user.role === 'superadmin' ? next() : sendError(res, 'Super Admin access is required.', 403);
+  return req.user.role === 'superadmin' ? next() : sendError(res, 'ApexPanel administrator access is required.', 403);
 }
 
 function readId(value) {

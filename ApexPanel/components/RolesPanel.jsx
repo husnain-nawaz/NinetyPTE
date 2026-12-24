@@ -311,10 +311,10 @@ export default function RolesPanel({ darkMode }) {
               ? <SupportRoleAssignments key={selectedRole.id} roleId={selectedRole.id} />
               : <RoleAssignments key={selectedRole.id} role={selectedRole} />)}
             {!showDeleted && <details className={CARD}>
-              <summary className="cursor-pointer text-sm font-bold">Website Owner and Super Admin access</summary>
+              <summary className="cursor-pointer text-sm font-bold">Website Owner and ApexPanel administrator access</summary>
               <ul className={`mt-3 list-disc space-y-1 pl-5 ${MUTED}`}>
                 <li>The Website Owner manages website administrators in Settings.</li>
-                <li>Super Admins manage roles, Support agents and their targets, and the Tawk connection.</li>
+                <li>Administrators manage roles, Support agents and their targets, and the Tawk connection.</li>
                 <li>Moderate accounts, end sign-in sessions, and view security history.</li>
                 <li>Change website theme, favicon, search engine visibility, or sign-up settings.</li>
                 <li>Delete, restore, or permanently remove payments, voucher orders, and discounts.</li>

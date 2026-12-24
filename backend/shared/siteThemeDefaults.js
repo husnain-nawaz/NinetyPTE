@@ -59,7 +59,7 @@ export const OCEAN_CYAN_THEME = {
 };
 
 /**
- * 3 pre-built theme templates available directly inside Super Admin.
+ * Three built-in theme templates available in ApexPanel.
  * Each template coordinates both Light Mode and Dark Mode across the entire website.
  */
 export const PREBUILT_THEME_TEMPLATES = [

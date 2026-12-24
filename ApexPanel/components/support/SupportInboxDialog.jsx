@@ -86,7 +86,7 @@ export default function SupportInboxDialog({ isAdmin, connected, onClose, onSave
   return (
     <SupportDialog title="Support inbox" busy={busy} onClose={onClose}>
       <div className="space-y-2">
-        <p className={MUTED}>{connected ? 'Use your own tawk.to account to read and reply to chats.' : 'A Super Admin must connect the website chat before opening the inbox here.'}</p>
+        <p className={MUTED}>{connected ? 'Use your own tawk.to account to read and reply to chats.' : 'An ApexPanel administrator must connect the website chat before opening the inbox here.'}</p>
         <button type="button" className={PRIMARY} disabled={!connected || busy} onClick={() => setConfirmOpen(true)}>
           <ExternalLink aria-hidden="true" className="size-4" /> Open tawk.to inbox
         </button>

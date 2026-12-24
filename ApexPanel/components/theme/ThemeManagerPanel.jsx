@@ -104,7 +104,7 @@ function createSlugId(name) {
 }
 
 /**
- * Super Admin Theme Studio: switch between 3 pre-built templates, create/edit custom themes,
+ * ApexPanel Theme Studio: switch between 3 pre-built templates, create/edit custom themes,
  * configure site-wide Dark Mode behavior & palette, and persist everything in MySQL.
  */
 export default function ThemeManagerPanel({ darkMode }) {

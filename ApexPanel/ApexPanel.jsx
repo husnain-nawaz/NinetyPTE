@@ -9,6 +9,7 @@ import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission } f
 import { isPortalRestricted } from '../backend/shared/accountAccess.js';
 import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
+import { APEX_PANEL_STORAGE } from '../frontend/src/utils/apexPanelStorage';
 import { usePortal } from '../PTEDashboard/shared/portalContext';
 import { clearUserSession, isSuperAdmin } from '../frontend/src/utils/auth';
 import LogoutConfirmModal from '../PTEDashboard/shared/profile/LogoutConfirmModal';
@@ -39,9 +40,6 @@ import './apexPanelSelects.css';
 import './apexPanelActions.css';
 
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
-const NOTIF_READ_AT_KEY = 'ninetypte_superadmin_notif_read_at';
-const NOTIF_HIDDEN_KEY = 'ninetypte_superadmin_notif_hidden_v1';
-const SIDEBAR_PREFERENCE = 'ninetypte:superadmin-sidebar-collapsed';
 const PaymentsPanel = lazy(() => import('./components/payments/PaymentsPanel'));
 const DiscountsPanel = lazy(() => import('./components/discounts/DiscountsPanel'));
 const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
@@ -49,7 +47,7 @@ const DASHBOARD_VIEWS = new Set(['settings', ...DASHBOARD_PERMISSIONS.flatMap(({
 
 function readSidebarCollapsed() {
   try {
-    return localStorage.getItem(SIDEBAR_PREFERENCE) === 'true';
+    return localStorage.getItem(APEX_PANEL_STORAGE.sidebarCollapsed) === 'true';
   } catch {
     return false;
   }
@@ -57,7 +55,7 @@ function readSidebarCollapsed() {
 
 function readNotifReadAt() {
   try {
-    return Number(localStorage.getItem(NOTIF_READ_AT_KEY) || '0');
+    return Number(localStorage.getItem(APEX_PANEL_STORAGE.notificationsReadAt) || '0');
   } catch {
     return 0;
   }
@@ -65,7 +63,7 @@ function readNotifReadAt() {
 
 function readHiddenNotifIds() {
   try {
-    const raw = localStorage.getItem(NOTIF_HIDDEN_KEY);
+    const raw = localStorage.getItem(APEX_PANEL_STORAGE.hiddenNotifications);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -74,8 +72,7 @@ function readHiddenNotifIds() {
 }
 
 /**
- * ApexPanel — Super Admin workspace with sidebar navigation for managing
- * PTE Academic & Core practice questions (text/audio/images/answers) and AI scoring.
+ * Staff workspace for managing PTE Academic and Core resources, AI scoring, and support.
  */
 export default function ApexPanel() {
   const navigate = useNavigate();
@@ -137,7 +134,7 @@ export default function ApexPanel() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(SIDEBAR_PREFERENCE, String(sidebarCollapsed));
+      localStorage.setItem(APEX_PANEL_STORAGE.sidebarCollapsed, String(sidebarCollapsed));
     } catch {
       // The sidebar still responds when storage is unavailable.
     }
@@ -205,7 +202,7 @@ export default function ApexPanel() {
     const now = Date.now();
     setLastReadAt(now);
     try {
-      localStorage.setItem(NOTIF_READ_AT_KEY, String(now));
+      localStorage.setItem(APEX_PANEL_STORAGE.notificationsReadAt, String(now));
     } catch {
       // Ignore storage errors
     }
@@ -224,7 +221,7 @@ export default function ApexPanel() {
     setHiddenNotifIds((prev) => {
       const next = [...new Set([...prev, ...ids])].slice(-300);
       try {
-        localStorage.setItem(NOTIF_HIDDEN_KEY, JSON.stringify(next));
+        localStorage.setItem(APEX_PANEL_STORAGE.hiddenNotifications, JSON.stringify(next));
       } catch {
         // Ignore storage errors
       }
@@ -316,10 +313,10 @@ export default function ApexPanel() {
         darkMode ? 'bg-[#090b0f] text-zinc-100' : 'bg-slate-50 text-slate-800'
       }`}
     >
-      {/* Super Admin Topbar */}
+      {/* ApexPanel topbar */}
       <header
         data-event-nav="admin"
-        data-super-admin-topbar={editorActive ? undefined : ''}
+        data-apexpanel-topbar={editorActive ? undefined : ''}
         className={`${editorActive ? 'hidden' : 'flex lg:sticky lg:top-0 lg:z-30'} shrink-0 flex-col justify-between gap-2.5 border-b px-3 py-2.5 shadow-xs transition-colors sm:px-6 md:h-16 md:flex-row md:items-center ${
           darkMode ? 'bg-[#0d0f12] border-zinc-800' : 'bg-white border-slate-200'
         }`}
@@ -427,7 +424,7 @@ export default function ApexPanel() {
         <main data-event-admin-main={editorActive ? undefined : ''} data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
           questionBankActive ? 'lg:[scrollbar-gutter:stable]' : ''
         }`}>
-          <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `super-admin-panel-enter mx-auto ${plugin?.wide || activeView === 'payments' ? 'max-w-[1440px]' : 'max-w-5xl'} ${
+          <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `apexpanel-panel-enter mx-auto ${plugin?.wide || activeView === 'payments' ? 'max-w-[1440px]' : 'max-w-5xl'} ${
             questionBankActive ? 'lg:flex lg:h-full lg:flex-col' : ''
           }`}>
             {routeView && !canOpenRequestedView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}

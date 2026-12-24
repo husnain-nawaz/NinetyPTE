@@ -4,7 +4,7 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
-import { APEX_PANEL_NAME } from '../../shared/apexPanel.js';
+import { APEX_PANEL_NAME, APEX_PANEL_PROFILE_PATH } from '../../shared/apexPanel.js';
 import { ensureDashboardRoleTables } from '../roles/roles.model.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 import { User } from './user.entity.js';
@@ -36,7 +36,7 @@ function accountIdentity(row) {
     email: row.email,
     phoneCode: row.phoneCode || '+92',
     phone: row.phone || '',
-    avatarUrl: profilePhoto ? `/api/auth/me/super-admin-profile/photo/${profilePhoto}` : row.avatarUrl || null,
+    avatarUrl: profilePhoto ? `/api/auth${APEX_PANEL_PROFILE_PATH}/photo/${profilePhoto}` : row.avatarUrl || null,
     authProvider: row.authProvider || 'local',
     role: row.role || 'student',
     emailVerified: Boolean(row.emailVerified),
@@ -125,7 +125,7 @@ function superAdminSessionParams({ id, sessionVersion }) {
   return { id, sessionVersion };
 }
 
-export async function findSuperAdminProfile(user) {
+export async function findApexPanelProfile(user) {
   const row = await (await getUsers()).createQueryBuilder('user')
     .addSelect(['user.profileAddress', 'user.passwordHash'])
     .where(currentSuperAdmin, superAdminSessionParams(user))
@@ -139,7 +139,7 @@ export async function findSuperAdminProfile(user) {
   };
 }
 
-export async function updateSuperAdminProfile(user, { name, phoneCode, phone, address, photo }) {
+export async function updateApexPanelProfile(user, { name, phoneCode, phone, address, photo }) {
   await (await getUsers()).createQueryBuilder().update(User)
     .set(scalarFields({
       name, phoneCode, phone, profileAddress: address || null,
@@ -147,10 +147,10 @@ export async function updateSuperAdminProfile(user, { name, phoneCode, phone, ad
     }))
     .where(currentSuperAdmin, superAdminSessionParams(user))
     .execute();
-  return findSuperAdminProfile(user);
+  return findApexPanelProfile(user);
 }
 
-export async function findSuperAdminProfilePhoto(user, photoKey) {
+export async function findApexPanelProfilePhoto(user, photoKey) {
   const row = await (await getUsers()).createQueryBuilder('user')
     .select(['user.id', 'user.profilePhoto'])
     .where(`${currentSuperAdmin} AND profile_photo_key = :photoKey`, { ...superAdminSessionParams(user), photoKey })
@@ -158,7 +158,7 @@ export async function findSuperAdminProfilePhoto(user, photoKey) {
   return row?.profilePhoto || null;
 }
 
-export async function updateSuperAdminPassword(user, currentHash, passwordHash) {
+export async function updateApexPanelPassword(user, currentHash, passwordHash) {
   const result = await (await getUsers()).createQueryBuilder().update(User)
     .set({ passwordHash, sessionVersion: () => 'session_version + 1' })
     .where(`${currentSuperAdmin} AND password_hash = :currentHash`, { ...superAdminSessionParams(user), currentHash })
