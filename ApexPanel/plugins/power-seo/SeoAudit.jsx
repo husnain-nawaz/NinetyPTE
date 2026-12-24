@@ -55,22 +55,22 @@ function Metrics({ items }) {
   );
 }
 
-export function SeoHealth({ report, state, onReview }) {
+export function SeoHealth({ report, state, unavailable, onReview }) {
   const { score, results } = report;
   const issues = results.filter(({ status }) => status === 'poor' || status === 'ok').length;
   const tone = score >= 80 ? 'good' : score >= 60 ? 'review' : 'poor';
   return (
     <section aria-label="Page health" className={`${CARD} flex flex-wrap items-center justify-between gap-3 px-4 py-3.5`}>
       <div className="flex min-w-0 items-center gap-3">
-        <div role="img" aria-label={state === 'loading' ? 'Audit in progress' : `SEO score ${score} of 100`} className="seo-score-ring" data-score-tone={tone} style={{ '--seo-score': state === 'loading' ? '0%' : `${score}%` }}>
-          {state === 'loading' ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <span aria-hidden="true" className="text-base font-extrabold tabular-nums">{score}</span>}
+        <div role="img" aria-label={unavailable ? 'Score unavailable' : state === 'loading' ? 'Audit in progress' : `SEO score ${score} of 100`} className="seo-score-ring" data-score-tone={tone} style={{ '--seo-score': unavailable || state === 'loading' ? '0%' : `${score}%` }}>
+          {state === 'loading' ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <span aria-hidden="true" className="text-base font-extrabold tabular-nums">{!unavailable && score}</span>}
         </div>
         <div>
           <h2 className="text-sm font-bold">{state === 'idle' || state === 'error' ? 'Draft metadata score' : 'Page health'}</h2>
-          <p className="seo-muted text-xs">{state === 'loading' ? 'Checking page content…' : `${issues} ${issues === 1 ? 'item' : 'items'} to review`}</p>
+          <p className="seo-muted min-h-4 text-xs">{!unavailable && (state === 'loading' ? 'Checking page content…' : `${issues} ${issues === 1 ? 'item' : 'items'} to review`)}</p>
         </div>
       </div>
-      <button type="button" className={`${BUTTON} text-xs`} onClick={onReview}>View audit<ArrowDown aria-hidden="true" className="size-3.5" /></button>
+      <button type="button" disabled={unavailable} className={`${BUTTON} text-xs`} onClick={onReview}>View audit<ArrowDown aria-hidden="true" className="size-3.5" /></button>
     </section>
   );
 }

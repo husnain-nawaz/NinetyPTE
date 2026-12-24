@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
-import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { ArrowUpRight, ChartNoAxesCombined, Check, FileText, Monitor, ScanSearch, Save, SearchCheck, Settings2, SquarePen } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { getLegacyBlogPost } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath, getLandingPagePath, getManagedPermalink, getManagedPuckPagePath, getPublicCmsPagePath } from '../../../backend/shared/cmsPages.js';
+import { canEditDashboardPage, hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
 import { resolvePageHead } from '../../../backend/shared/pageSeo.js';
 import { PUBLIC_PAGE_GROUPS } from '../../../backend/shared/publicPages.js';
 import { notify } from '../../../frontend/src/notifications';
@@ -44,20 +45,20 @@ function listedGroup(label, pages, matches) {
   return entries.length ? [{ label, pages: entries }] : [];
 }
 
-function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSaved, pageListFeedback, onDirty, darkMode, canUseMedia, previouslyUsedKeyphrases, inboundInternalLinkCount }) {
+function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSaved, pageList, onDirty, darkMode, canUseMedia, access, layout, onLayoutChange, previouslyUsedKeyphrases, inboundInternalLinkCount }) {
   const { path, title } = selected;
   const [page, setPage] = useState(null);
   const [draft, setDraft] = useState({});
   const [identity, setIdentity] = useState({ pageTitle: '', slug: path.split('/').at(-1) });
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [section, setSection] = useState('search');
-  const [mode, setMode] = useState('search');
-  const [pane, setPane] = useState('editor');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [audit, setAudit] = useState(null);
   const [imageField, setImageField] = useState('');
   const auditHeading = useRef(null);
+  const { section, mode, pane, device } = layout;
+  const pageReady = Boolean(page && !page.error);
+  const pageLayout = pageReady ? page : { path, status: selected.status, ...access };
   const { normalized, preview, invalid } = useMemo(() => prepareSeo(draft), [draft]);
   const pageTitle = identity.pageTitle.trim();
   const nextPath = page?.canEditPermalink ? getManagedPermalink(path, identity.slug) : path;
@@ -183,17 +184,15 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
   async function save() {
     if (!page?.canEdit || !dirty || saving) return;
     if (!nextPath || (titleChanged && getManagedPuckPagePath(path) && !pageTitle)) {
-      setPane('editor');
-      setSection('search');
+      onLayoutChange({ pane: 'editor', section: 'search' });
       setFeedback({ error: !nextPath ? 'Enter a valid URL slug.' : 'Enter a page name.' });
       return;
     }
     if (!normalized) {
-      setPane('editor');
-      if (invalid.has('canonicalUrl')) setSection('indexing');
-      else if (invalid.has('socialImage') || invalid.has('twitterImage')) setSection('social');
-      else if (invalid.has('schemaJson')) setSection('schema');
-      else setSection('analysis');
+      const invalidSection = invalid.has('canonicalUrl') ? 'indexing'
+        : invalid.has('socialImage') || invalid.has('twitterImage') ? 'social'
+          : invalid.has('schemaJson') ? 'schema' : 'analysis';
+      onLayoutChange({ pane: 'editor', section: invalidSection });
       setFeedback({ error: 'Check the highlighted SEO fields before saving.' });
       return;
     }
@@ -217,57 +216,55 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
     }
   }
 
-  const pageToolbar = (
-    <div className={`${CARD} flex flex-wrap items-center justify-between gap-x-5 gap-y-3 px-3 py-2.5 sm:px-4`}>
-      <div className="min-w-0 max-w-md flex-1 basis-64 space-y-1">
-        <SeoPagePicker groups={groups} selected={selected} status={page?.status || selected.status} trigger={pickerTrigger} onSelect={onSelectPage} />
-        {pageListFeedback}
-      </div>
-      {page && !page.error && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {dirty && <span role="status" className="seo-muted text-xs font-medium">Unsaved changes</span>}
-          {page.status === 'published' && <a href={path} target="_blank" rel="noreferrer" aria-label="Open live" title="Open live" className={BUTTON}><ArrowUpRight aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Open live</span></a>}
-          {page.canEditContent && <Link to={puckEditorSearch(path)} className={BUTTON} onClick={(event) => {
-            if (saving || (dirty && !window.confirm('Open the page editor and discard unsaved SEO changes?'))) event.preventDefault();
-          }}><SquarePen aria-hidden="true" className="size-4" />Edit content</Link>}
-          {page.canEdit && <button type="button" disabled={!dirty || saving} onClick={save} className={PRIMARY}><Save aria-hidden="true" className="size-4" />{saving ? 'Saving…' : 'Save SEO'}</button>}
-        </div>
-      )}
-    </div>
-  );
-
-  if (!page || page.error) {
-    return (
-      <div className="space-y-4">
-        {pageToolbar}
-        <div className={`${CARD} p-5`}>
-          {page?.error ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-rose-700 dark:text-rose-300">{page.error}<button type="button" className={BUTTON} onClick={reloadSettings}>Retry</button></div>
-            : <div role="status" aria-label={`Loading SEO settings for ${title}`} className="flex items-center gap-3"><span aria-hidden="true" className="seo-section-icon loading-shimmer" /><Shimmer className="h-4 w-40" /></div>}
-        </div>
-      </div>
-    );
-  }
+  const toolbarError = page?.error || feedback?.error;
+  const openLive = pageReady && page.status === 'published';
+  const editContent = pageReady && page.canEditContent;
 
   return (
     <div className="space-y-4">
-      {pageToolbar}
-      {feedback?.saved && <p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"><Check aria-hidden="true" className="size-4 shrink-0" />{feedback.saved}</p>}
-      {feedback?.error && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-800 dark:bg-rose-950 dark:text-rose-200">{feedback.error} {feedback.conflict && <button type="button" className="cursor-pointer underline" onClick={reloadSettings}>Reload settings</button>}</p>}
+      <div className={`${CARD} space-y-2 px-3 py-2.5 sm:px-4`}>
+        <div className="seo-page-toolbar">
+          <SeoPagePicker groups={groups} selected={selected} status={pageLayout.status} trigger={pickerTrigger} onSelect={onSelectPage} pageList={pageList} />
+          <div className="flex min-h-10 items-center justify-end gap-2">
+            <a href={openLive ? path : undefined} target="_blank" rel="noreferrer" aria-label="Open live" title="Open live"
+              className={`${BUTTON} max-sm:w-11 max-sm:px-0 ${openLive ? '' : 'invisible'}`}>
+              <ArrowUpRight aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Open live</span>
+            </a>
+            <Link to={puckEditorSearch(path)} aria-label="Edit content" title="Edit content"
+              className={`${BUTTON} max-sm:w-11 max-sm:px-0 ${editContent ? '' : 'invisible'}`} onClick={(event) => {
+                if (!editContent || saving || (dirty && !window.confirm('Open the page editor and discard unsaved SEO changes?'))) event.preventDefault();
+              }}><SquarePen aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Edit content</span></Link>
+            <button type="button" disabled={!pageReady || !dirty || saving} onClick={save}
+              className={`${PRIMARY} min-w-28 ${pageLayout.canEdit ? '' : 'invisible'}`}>
+              <Save aria-hidden="true" className="size-4" />{saving ? 'Saving…' : 'Save SEO'}
+            </button>
+          </div>
+        </div>
+        <div className="min-h-5 text-xs leading-5">
+          {toolbarError ? <div role="alert" className="flex flex-wrap gap-x-2 text-rose-800 dark:text-rose-200">{toolbarError}
+            {(page?.error || feedback?.conflict) && <button type="button" className="cursor-pointer font-semibold underline" onClick={reloadSettings}>{page?.error ? 'Retry' : 'Reload settings'}</button>}
+          </div> : <p role="status" className="seo-muted flex items-center gap-1.5">
+            {feedback?.saved && <Check aria-hidden="true" className="size-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />}
+            {feedback?.saved || (!pageReady ? 'Loading page settings…' : dirty ? 'Unsaved changes' : '')}
+          </p>}
+        </div>
+      </div>
 
       <div role="group" aria-label="Page editor layout" className="seo-mobile-layout seo-editor-tabs">
-        <button type="button" aria-pressed={pane === 'editor'} aria-controls="seo-editor-pane" className={`${TAB} flex-1`} onClick={() => setPane('editor')}><SquarePen aria-hidden="true" className="size-4" /> Editor</button>
-        <button type="button" aria-pressed={pane === 'preview'} aria-controls="seo-preview-pane" className={`${TAB} flex-1`} onClick={() => setPane('preview')}><Monitor aria-hidden="true" className="size-4" /> Preview</button>
+        <button type="button" aria-pressed={pane === 'editor'} aria-controls="seo-editor-pane" className={`${TAB} flex-1`} onClick={() => onLayoutChange({ pane: 'editor' })}><SquarePen aria-hidden="true" className="size-4" /> Editor</button>
+        <button type="button" aria-pressed={pane === 'preview'} aria-controls="seo-preview-pane" className={`${TAB} flex-1`} onClick={() => onLayoutChange({ pane: 'preview' })}><Monitor aria-hidden="true" className="size-4" /> Preview</button>
       </div>
       <div className="seo-editing-grid" data-pane={pane}>
         <div id="seo-editor-pane" className="seo-editor-pane min-w-0">
-          <SeoFields section={section} onSection={(next) => { setSection(next); if (next === 'search' || next === 'social') setMode(next); }} draft={draft} onChange={update} onPatch={patchDraft}
-            defaults={defaults} head={head} page={page} path={previewPath} pageName={title} identity={identity} onIdentityChange={updateIdentity}
-            heading={snapshot?.heading} readOnly={!page.canEdit} disabled={saving} invalid={invalid}
-            onPickImage={canUseMedia && page.canEdit && !saving ? setImageField : undefined} />
+          <SeoFields section={section} onSection={(next) => onLayoutChange({ section: next, ...(next === 'search' || next === 'social' ? { mode: next } : {}) })} draft={draft} onChange={update} onPatch={patchDraft}
+            defaults={defaults} head={head} page={pageLayout} path={previewPath} pageName={title} identity={identity} onIdentityChange={updateIdentity}
+            heading={snapshot?.heading} readOnly={!pageLayout.canEdit} disabled={!pageReady || saving} unavailable={!pageReady} invalid={invalid}
+            onPickImage={canUseMedia && pageLayout.canEdit ? setImageField : undefined} />
         </div>
         <div id="seo-preview-pane" className="seo-preview-pane min-w-0 space-y-3">
-          <SeoPreview mode={mode} onMode={setMode} head={head} page={page} revision={page.revision} />
-          <SeoHealth report={report} state={auditState} onReview={() => {
+          <SeoPreview mode={mode} onMode={(mode) => onLayoutChange({ mode })} head={head} page={pageLayout} revision={page?.revision}
+            deviceSize={device} onDeviceChange={(device) => onLayoutChange({ device })} unavailable={!pageReady} />
+          <SeoHealth report={report} state={auditState} unavailable={!pageReady} onReview={() => {
             auditHeading.current?.scrollIntoView({ block: 'start' });
             auditHeading.current?.focus({ preventScroll: true });
           }} />
@@ -277,10 +274,12 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
       {run && (
         <PageAuditRunner key={run.id} path={path} draft={run.draft} auditId={run.id} onRender={renderAuditPage} onFinish={finishAudit} />
       )}
-      <SeoAudit audit={audit} report={report} canRun={canRunAudit} canEdit={page.canEdit} keyphrase={draft.focusKeyphrase || ''}
-        onKeyphrase={(value) => update('focusKeyphrase', value)} state={auditState} headingRef={auditHeading} onRun={runAudit} saving={saving} />
-      <Suspense fallback={<CyanBarsLoader compact label="Loading SEO assistant" />}><SeoAssistant head={head} html={snapshot?.html} keyphrase={keyphrase} report={report} canEdit={page.canEdit && !saving}
-        onApply={(field, value) => { update(field, value); setSection('search'); setMode('search'); setPane('editor'); }} /></Suspense>
+      {pageReady && <>
+        <SeoAudit audit={audit} report={report} canRun={canRunAudit} canEdit={page.canEdit} keyphrase={draft.focusKeyphrase || ''}
+          onKeyphrase={(value) => update('focusKeyphrase', value)} state={auditState} headingRef={auditHeading} onRun={runAudit} saving={saving} />
+        <Suspense fallback={<CyanBarsLoader compact label="Loading SEO assistant" />}><SeoAssistant head={head} html={snapshot?.html} keyphrase={keyphrase} report={report} canEdit={page.canEdit && !saving}
+          onApply={(field, value) => { update(field, value); onLayoutChange({ section: 'search', mode: 'search', pane: 'editor' }); }} /></Suspense>
+      </>}
       {imageField && (
         <Suspense fallback={<CyanBarsLoader label="Loading File Manager" />}>
           <SeoImagePicker darkMode={darkMode} onSelect={selectImage} onClose={() => setImageField('')} />
@@ -290,9 +289,10 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
   );
 }
 
-export default function PowerSeoPanel({ darkMode, canUseMedia }) {
+export default function PowerSeoPanel({ darkMode, canUseMedia, user }) {
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState('pages');
+  const [layout, setLayout] = useState({ section: 'search', mode: 'search', pane: 'editor', device: 'desktop' });
   const [crawl, setCrawl] = useState(null);
   const [searchImports, setSearchImports] = useState({});
   const dirty = useRef(false);
@@ -311,6 +311,12 @@ export default function PowerSeoPanel({ darkMode, canUseMedia }) {
   const siteReport = useMemo(() => crawl && !crawl.queue.length ? buildSiteReport(crawl.outcomes, published, window.location.origin) : null, [crawl, published]);
   const listed = groups.flatMap((group) => group.pages).find((entry) => entry.path === path);
   const selected = listed || { path, title: path };
+  const canEditContent = canEditDashboardPage(user, Boolean(getBlogPagePath(path)));
+  const access = {
+    canEditContent,
+    canEditPermalink: canEditContent && Boolean(getManagedPuckPagePath(path)) && !getLegacyBlogPost(path),
+    canEdit: canEditContent || hasDashboardPermission(user, 'power-seo.edit'),
+  };
 
   const finish = useCallback((id, pagePath, outcome) => setCrawl((current) => {
     if (current?.id !== id || !current.queue.includes(pagePath)) return current;
@@ -350,7 +356,7 @@ export default function PowerSeoPanel({ darkMode, canUseMedia }) {
         next.set('page', nextPath);
         return next;
       });
-      requestAnimationFrame(() => pagePickerTrigger.current?.focus());
+      requestAnimationFrame(() => pagePickerTrigger.current?.focus({ preventScroll: true }));
     }
     return true;
   }
@@ -391,7 +397,7 @@ export default function PowerSeoPanel({ darkMode, canUseMedia }) {
         <PageWorkspace key={path} selected={selected} groups={groups} pickerTrigger={pagePickerTrigger} onSelectPage={(url) => navigate('pages', url)} onPageSaved={handlePageSaved}
           onDirty={onDirty} darkMode={darkMode} canUseMedia={canUseMedia} previouslyUsedKeyphrases={previouslyUsedKeyphrases}
           inboundInternalLinkCount={siteReport?.graph.nodes.get(new URL(path, window.location.origin).href)?.inboundCount}
-          pageListFeedback={pending ? <CyanBarsLoader compact label="Loading managed pages" /> : error && <p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">Managed pages could not be listed. <button type="button" className="cursor-pointer font-semibold underline" onClick={refresh}>Retry</button></p>} />
+          pageList={{ pending, error, refresh }} access={access} layout={layout} onLayoutChange={(update) => setLayout((current) => ({ ...current, ...update }))} />
       ) : view === 'audit' ? <SeoSiteAudit pages={published} groups={groups} crawl={crawl} onStart={startCrawl} onCancel={() => setCrawl((current) => ({ ...current, queue: [], cancelled: true }))} report={siteReport} onOpenPage={(url) => navigate('pages', url)} />
         : view === 'performance' ? <Suspense fallback={<CyanBarsLoader label="Loading performance report" />}><SeoSearchPerformance auditResults={siteReport?.audit.pageResults} imports={searchImports} setImports={setSearchImports} /></Suspense>
           : <SeoSiteTools groups={groups} onDirty={onDirty} />}

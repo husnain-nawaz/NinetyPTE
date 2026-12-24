@@ -59,7 +59,7 @@ function Toggle({ label, help, name, draft, onChange }) {
   );
 }
 
-export default function SeoFields({ section, onSection, draft, onChange, onPatch, defaults, head, page, path, pageName, identity, onIdentityChange, heading, readOnly, disabled, invalid, onPickImage }) {
+export default function SeoFields({ section, onSection, draft, onChange, onPatch, defaults, head, page, path, pageName, identity, onIdentityChange, heading, readOnly, disabled, unavailable, invalid, onPickImage }) {
   const fields = { draft, onChange };
   const analysis = { draft: draft.analysis || {}, onChange: (field, value) => onChange('analysis', { ...draft.analysis, [field]: value }) };
   return (
@@ -78,7 +78,7 @@ export default function SeoFields({ section, onSection, draft, onChange, onPatch
         </div>
       </div>
 
-      <fieldset disabled={readOnly || disabled} className="min-w-0 space-y-5 p-4 sm:p-5">
+      <fieldset disabled={readOnly || disabled} inert={unavailable} className={`min-w-0 space-y-5 p-4 sm:p-5 ${unavailable ? '[&_.tabular-nums]:invisible' : ''}`}>
         {section === 'search' && (
           <>
             <div className="space-y-4 rounded-xl border border-slate-200 p-3 dark:border-zinc-700 sm:p-4">

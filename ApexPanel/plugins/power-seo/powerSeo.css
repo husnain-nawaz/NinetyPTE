@@ -216,6 +216,12 @@
 .seo-picker-option:hover { background: var(--seo-sunken); }
 .seo-picker-option[data-selected='true'] { background: var(--seo-accent-soft); color: var(--seo-accent); }
 
+.seo-page-toolbar { display: grid; align-items: center; gap: 0.5rem 1rem; }
+
+@container seo (min-width: 42rem) {
+  .seo-page-toolbar { grid-template-columns: minmax(0, 28rem) 1fr; }
+}
+
 .seo-editing-grid { display: grid; min-width: 0; gap: 1rem; }
 .seo-mobile-layout { display: flex; }
 .seo-editing-grid[data-pane='preview'] > .seo-editor-pane,
@@ -241,6 +247,7 @@
 }
 
 .seo-preview-sheet { background: var(--seo-surface); border: 1px solid var(--seo-border); box-shadow: 0 14px 28px -21px #29235984; }
+.seo-preview-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
 
 .seo-score-ring {
   --seo-score-fill: #ac4f18;

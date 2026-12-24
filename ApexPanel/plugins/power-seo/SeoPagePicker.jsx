@@ -4,7 +4,7 @@ import { CARD } from './seoStyles';
 
 const PAGE_STATUS = { published: 'Published', draft: 'Draft', scheduled: 'Scheduled' };
 
-export default function SeoPagePicker({ groups, selected, status, onSelect, trigger }) {
+export default function SeoPagePicker({ groups, selected, status, onSelect, trigger, pageList }) {
   const id = useId();
   const dialog = useRef(null);
   const search = useRef(null);
@@ -51,8 +51,8 @@ export default function SeoPagePicker({ groups, selected, status, onSelect, trig
         </span>
         <ChevronsUpDown aria-hidden="true" className="seo-muted size-4 shrink-0" />
       </button>
-      <dialog id={id} ref={dialog} onClose={() => trigger.current?.focus()} aria-labelledby={`${id}-title`}
-        className={`seo-picker-dialog ${CARD} m-auto max-h-[min(36rem,85dvh)] w-[calc(100%-2rem)] max-w-lg overflow-hidden p-0 open:flex open:flex-col`}>
+      <dialog id={id} ref={dialog} onClose={() => trigger.current?.focus({ preventScroll: true })} aria-labelledby={`${id}-title`}
+        className={`seo-picker-dialog ${CARD} m-auto h-[min(36rem,85dvh)] w-[calc(100%-2rem)] max-w-lg overflow-hidden p-0 open:flex open:flex-col`}>
         <div className="seo-divider flex items-center justify-between gap-3 border-b px-4 py-3.5 sm:px-5">
           <h2 id={`${id}-title`} className="seo-section-title">Choose a page</h2>
           <button type="button" onClick={() => dialog.current.close()} aria-label="Close page picker" className="seo-button grid size-8 cursor-pointer place-items-center rounded-lg"><X aria-hidden="true" className="size-4" /></button>
@@ -68,8 +68,11 @@ export default function SeoPagePicker({ groups, selected, status, onSelect, trig
               }} />
           </div>
         </div>
-        <div ref={list} onKeyDown={browse} className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3">
-          {!firstMatch && <p role="status" className="seo-muted px-2 py-5 text-center text-sm">No pages match your search.</p>}
+        <div ref={list} onKeyDown={browse} className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3 [scrollbar-gutter:stable]">
+          {pageList.pending ? <p role="status" className="seo-muted px-2 text-xs">Loading managed pages…</p> : pageList.error && (
+            <p role="alert" className="px-2 text-xs text-rose-700 dark:text-rose-300">Managed pages could not be listed. <button type="button" className="cursor-pointer font-semibold underline" onClick={pageList.refresh}>Retry</button></p>
+          )}
+          {!firstMatch && !pageList.pending && <p role="status" className="seo-muted px-2 py-5 text-center text-sm">No pages match your search.</p>}
           {filtered.map(({ label, pages }) => (
             <div key={label}>
               <h3 className="seo-muted px-2.5 pb-1 text-xs font-semibold">{label}</h3>
