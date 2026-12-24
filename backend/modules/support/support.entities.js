@@ -1,5 +1,6 @@
 import { EntitySchema } from 'typeorm';
-import { SUPPORT_CASE_RETENTION_STATES, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_LIMITS } from '../../shared/supportWorkspace.js';
+import { SUPPORT_CASE_RETENTION_STATES, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_LIMITS,
+  SUPPORT_QUOTA_METRICS, SUPPORT_QUOTA_PERIODS } from '../../shared/supportWorkspace.js';
 
 const accountId = (name, options = {}) => ({ name, type: 'int', unsigned: true, ...options });
 const id = { type: 'int', unsigned: true, primary: true, generated: 'increment' };
@@ -40,6 +41,7 @@ export const SupportCase = new EntitySchema({
     retentionState: { name: 'retention_state', type: 'enum', enum: SUPPORT_CASE_RETENTION_STATES, default: 'active' },
     trashedAt: { name: 'trashed_at', type: 'datetime', precision: 3, nullable: true },
     trashReason: { name: 'trash_reason', type: 'varchar', length: SUPPORT_LIMITS.trashReason, nullable: true },
+    agentBinDismissals: { name: 'agent_bin_dismissals', type: 'simple-json', nullable: true },
     version,
     createdAt,
     updatedAt,
@@ -58,9 +60,41 @@ export const SupportCaseEvent = new EntitySchema({
     authorId: accountId('author_id'),
     kind: { type: 'enum', enum: ['note', 'activity'] },
     body: { type: 'text' },
+    activityClass: { name: 'activity_class', type: 'enum', enum: ['worked', 'resolved', 'administrative'], nullable: true },
     createdAt,
   },
-  indices: [{ name: 'idx_support_event_case', columns: ['caseId', 'id'] }],
+  indices: [
+    { name: 'idx_support_event_case', columns: ['caseId', 'id'] },
+    { name: 'idx_support_event_author_date', columns: ['authorId', 'createdAt'] },
+  ],
+});
+
+export const SupportCaseCollaborator = new EntitySchema({
+  name: 'support_case_collaborators',
+  columns: {
+    caseId: accountId('case_id', { primary: true }),
+    agentId: accountId('agent_id', { primary: true }),
+  },
+  foreignKeys: [{ target: 'support_cases', columnNames: ['case_id'], referencedColumnNames: ['id'], onDelete: 'CASCADE' }],
+  indices: [{ name: 'idx_support_collaborator_agent', columns: ['agentId', 'caseId'] }],
+});
+
+export const SupportQuota = new EntitySchema({
+  name: 'support_quotas',
+  columns: {
+    id,
+    agentId: accountId('agent_id'),
+    metric: { type: 'enum', enum: SUPPORT_QUOTA_METRICS },
+    period: { type: 'enum', enum: SUPPORT_QUOTA_PERIODS },
+    startsOn: { name: 'starts_on', type: 'date' },
+    endsOn: { name: 'ends_on', type: 'date' },
+    target: { type: 'smallint', unsigned: true },
+    updatedBy: accountId('updated_by'),
+    version,
+    createdAt,
+    updatedAt,
+  },
+  indices: [{ name: 'uq_support_quota_window', columns: ['agentId', 'metric', 'startsOn', 'endsOn'], unique: true }],
 });
 
 export const SupportDailyTotal = new EntitySchema({

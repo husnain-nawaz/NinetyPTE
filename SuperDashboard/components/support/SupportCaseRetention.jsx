@@ -40,7 +40,6 @@ const actions = {
 function retentionActions(state, isAdmin) {
   if (state === 'active') return ['trash'];
   if (state === 'final_bin') return isAdmin ? ['return_to_bin', 'purge'] : [];
-  if (state === 'admin_review' && !isAdmin) return [];
   return ['restore', isAdmin ? 'move_to_final_bin' : 'request_deletion'];
 }
 

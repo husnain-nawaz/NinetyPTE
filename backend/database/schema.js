@@ -15,7 +15,8 @@ const addedColumns = {
   payment_transactions: ['trashed_at', 'checkout_key', 'discount_coupon_id', 'discount_code', 'discount_saved', 'discount_offer_id'],
   ui_controls: ['recycle_bin_json'],
   dashboard_roles: ['trashed_at', 'system_key'],
-  support_cases: ['retention_state', 'trashed_at', 'trash_reason'],
+  support_cases: ['retention_state', 'trashed_at', 'trash_reason', 'agent_bin_dismissals'],
+  support_case_events: ['activity_class'],
 };
 
 export async function ensureTables(dbKey, names) {
@@ -45,6 +46,13 @@ export async function ensureTables(dbKey, names) {
           await runner.addColumn(name, table.findColumnByName(columnName));
         } catch (error) {
           if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+        }
+      }
+      if (name === 'support_case_events' && !existing.indices.some(({ name }) => name === 'idx_support_event_author_date')) {
+        try {
+          await runner.createIndex(name, table.indices.find(({ name }) => name === 'idx_support_event_author_date'));
+        } catch (error) {
+          if (error.code !== 'ER_DUP_KEYNAME') throw error;
         }
       }
       if (name === 'media_assets') {

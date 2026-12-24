@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
-import { SUPPORT_CASE_DATE_FIELDS, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS, supportDay } from '../../shared/supportWorkspace.js';
+import { SUPPORT_CASE_DATE_FIELDS, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS,
+  SUPPORT_QUOTA_METRICS, SUPPORT_QUOTA_PERIODS, supportDay, supportQuotaRange } from '../../shared/supportWorkspace.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { readSupportConnection } from '../ui-control/uiControl.model.js';
+import { readSupportPerformance, saveSupportQuota, validateSupportRange } from './supportPerformance.model.js';
 import {
   addSupportCaseNote, changeCaseRetention, findAgentCandidate, listSupportAgents, listSupportCases, readSupportCase,
   saveSupportCase, setSupportDailyTotal, supportError, updateSupportAgentTarget,
@@ -41,13 +43,17 @@ function readText(value, label, max, required = false) {
   return text;
 }
 
-function readDay(value) {
+function readCalendarDay(value) {
   if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) throw supportError('Choose a valid date.');
   const date = new Date(`${value}T00:00:00Z`);
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value || value > supportDay()) {
-    throw supportError('Choose today or an earlier date.');
-  }
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw supportError('Choose a valid date.');
   return value;
+}
+
+function readDay(value) {
+  const day = readCalendarDay(value);
+  if (day > supportDay()) throw supportError('Choose today or an earlier date.');
+  return day;
 }
 
 function readEnum(value, options, label) {
@@ -67,6 +73,37 @@ router.get('/workspace', asyncHandler(async (req, res) => {
   const [agents, connection] = await Promise.all([listSupportAgents(req.user, day), readSupportConnection()]);
   return sendSuccess(res, { day, today: supportDay(), agents, connected: Boolean(connection.chatUrl) });
 }));
+
+router.get('/performance', asyncHandler(async (req, res) => {
+  const from = readCalendarDay(req.query.from ?? supportDay());
+  const to = readCalendarDay(req.query.to ?? from);
+  validateSupportRange(from, to);
+  const agentId = req.query.agentId ? readId(req.query.agentId) : null;
+  return sendSuccess(res, await readSupportPerformance(req.user, agentId, from, to));
+}));
+
+function writeQuota(editing) {
+  return asyncHandler(async (req, res) => {
+    const { metric, period, anchor, endsOn, target, version } = req.body ?? {};
+    const agentId = readId(req.params.id);
+    const quotaId = editing ? readId(req.params.quotaId) : null;
+    const quotaPeriod = readEnum(period, SUPPORT_QUOTA_PERIODS, 'quota period');
+    const range = supportQuotaRange(quotaPeriod, readCalendarDay(anchor), quotaPeriod === 'custom' ? readCalendarDay(endsOn) : null);
+    readCalendarDay(range.startsOn);
+    readCalendarDay(range.endsOn);
+    validateSupportRange(range.startsOn, range.endsOn);
+    const fields = { ...range, period: quotaPeriod, metric: readEnum(metric, SUPPORT_QUOTA_METRICS, 'quota metric'),
+      target: readNumber(target, 'quota target', 1, SUPPORT_LIMITS.quotaTarget) };
+    const saved = await saveSupportQuota(req.user, agentId, quotaId, {
+      ...fields, ...(editing && { version: readNumber(version, 'quota version', 0, 0xffffffff) }),
+    });
+    audit(req, editing ? 'update_support_quota' : 'assign_support_quota', saved.id, { agentId, ...fields });
+    return sendSuccess(res, saved, 'Support quota saved.', editing ? 200 : 201);
+  });
+}
+
+router.post('/agents/:id/quotas', adminOnly, writeQuota(false));
+router.patch('/agents/:id/quotas/:quotaId', adminOnly, writeQuota(true));
 
 router.get('/agent-candidate', adminOnly, asyncHandler(async (req, res) => {
   const email = readText(req.query.email, 'account email', SUPPORT_LIMITS.email, true).toLowerCase();
@@ -121,14 +158,19 @@ router.get('/cases/:id', asyncHandler(async (req, res) => {
 function writeCase(editing) {
   return asyncHandler(async (req, res) => {
     const body = req.body ?? {};
-    const { agentId, contactEmail, contactPhone, description, kind, reference, resolution, resolvedOn,
-      status, title, customerName, version, confirmedStatus } = body;
-    if (req.user.role !== 'superadmin' && agentId !== undefined) return sendError(res, 'Only a Super Admin can assign cases.', 403);
+    const { agentId, agentIds, contactEmail, contactPhone, description, kind, reference, resolution, resolvedOn,
+      status, title, customerName, version, confirmedStatus, statusReason } = body;
+    if (agentIds !== undefined && (!Array.isArray(agentIds) || agentIds.length > SUPPORT_LIMITS.caseAssignees)) {
+      return sendError(res, `Choose up to ${SUPPORT_LIMITS.caseAssignees} agents.`);
+    }
+    const assignees = agentIds === undefined
+      ? (agentId === undefined ? undefined : agentId == null || agentId === '' ? [] : [readId(agentId)])
+      : [...new Set(agentIds.map(readId))];
     const email = readText(contactEmail, 'customer email', SUPPORT_LIMITS.email);
     if (email && !emailPattern.test(email)) return sendError(res, 'Enter a valid customer email.');
     const caseStatus = readEnum(status, SUPPORT_CASE_STATUSES, 'case status');
     const details = {
-      agentId: agentId == null || agentId === '' ? null : readId(agentId),
+      agentIds: assignees,
       kind: readEnum(kind, SUPPORT_CASE_TYPES, 'case type'),
       status: caseStatus,
       title: readText(title, 'case subject', SUPPORT_LIMITS.title, true),
@@ -139,7 +181,8 @@ function writeCase(editing) {
       description: readText(description, 'case summary', SUPPORT_LIMITS.description, true),
       resolution: caseStatus === 'resolved' ? readText(resolution, 'resolution summary', SUPPORT_LIMITS.resolution, true) : null,
       resolvedOn: caseStatus === 'resolved' && resolvedOn ? readDay(resolvedOn) : null,
-      ...(editing && { version: readNumber(version, 'record version', 0, 0xffffffff), confirmedStatus }),
+      ...(editing && { version: readNumber(version, 'record version', 0, 0xffffffff), confirmedStatus,
+        statusReason: readText(statusReason, 'status change reason', SUPPORT_LIMITS.statusReason) }),
     };
     const saved = await saveSupportCase(req.user, editing ? readId(req.params.id) : null, details);
     return sendSuccess(res, saved, editing ? 'Case updated.' : 'Case created.', editing ? 200 : 201);

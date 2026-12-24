@@ -5,7 +5,8 @@ import { SupportAgent } from './support.entities.js';
 let schemaReady;
 
 export function ensureSupportTables() {
-  schemaReady ??= ensureTables('auth', ['support_agents', 'support_cases', 'support_case_events', 'support_daily_totals'])
+  schemaReady ??= ensureTables('auth', ['support_agents', 'support_cases', 'support_case_collaborators',
+    'support_case_events', 'support_daily_totals', 'support_quotas'])
     .catch((error) => {
       schemaReady = undefined;
       throw error;

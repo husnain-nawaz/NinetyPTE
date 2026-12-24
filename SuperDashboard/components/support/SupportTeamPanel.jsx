@@ -184,6 +184,7 @@ function SupportTeamPanel({ roleId, agents, day, today, onDayChange, onRefresh }
               <AgentProgress agent={agent} />
               <div className="flex flex-wrap items-center gap-1.5 lg:justify-end">
                 <Link className={BUTTON} to={`?view=support&agent=${agent.userId}`}>View cases</Link>
+                <Link className={BUTTON} to={`?view=support&tab=performance&agent=${agent.userId}`}>Quotas</Link>
                 <button type="button" className={BUTTON} aria-label={`Edit target for ${agent.name}`} title="Edit target" onClick={() => setDialog({ kind: 'agent', agent })}>
                   <Pencil aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Target</span>
                 </button>

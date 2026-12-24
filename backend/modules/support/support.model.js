@@ -1,25 +1,16 @@
 import { In } from 'typeorm';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
-import { SUPPORT_TIME_ZONE, supportDay } from '../../shared/supportWorkspace.js';
+import { nextSupportDate, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
 import { User } from '../auth/user.entity.js';
 import { getSupportSource } from './supportAccess.js';
-import { SupportAgent, SupportCase, SupportCaseEvent, SupportDailyTotal } from './support.entities.js';
+import { SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal } from './support.entities.js';
 
 const writeLock = { mode: 'pessimistic_write' };
 const accountColumns = {
   id: true, name: true, email: true, role: true, deletedAt: true, dashboardRestricted: true, dashboardRestrictedUntil: true,
 };
 const pageSize = 25;
-const agentVisibleStates = ['active', 'recycle_bin'];
 const caseDateColumns = { updated: 'updatedAt', created: 'createdAt', resolved: 'resolvedOn', trashed: 'trashedAt' };
-const localOffset = new Intl.DateTimeFormat('en-US', { timeZone: SUPPORT_TIME_ZONE, timeZoneName: 'longOffset' });
-
-function dayBoundary(day, nextDay = false) {
-  const date = new Date(`${day}T00:00:00Z`);
-  if (nextDay) date.setUTCDate(date.getUTCDate() + 1);
-  const zone = localOffset.formatToParts(date).find(({ type }) => type === 'timeZoneName').value;
-  return new Date(`${date.toISOString().slice(0, 10)}T00:00:00${zone.slice(3) || 'Z'}`);
-}
 
 export function supportError(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode });
@@ -35,7 +26,7 @@ async function readAccount(manager, id, lock) {
   return manager.getRepository(User).findOne({ select: accountColumns, where: { id }, ...(lock && { lock }) });
 }
 
-async function requireSupportAgent(manager, user, lock) {
+export async function requireSupportAgent(manager, user, lock) {
   if (user.role === 'superadmin') return;
   if (isPortalRestricted(user, 'dashboard')) throw supportError('Your ApexPanel access is restricted.', 403);
   const agent = await manager.getRepository(SupportAgent).findOne({
@@ -100,14 +91,8 @@ export async function listSupportAgents(user, day) {
   const source = await getSupportSource();
   await requireSupportAgent(source.manager, user);
   const agentId = user.role === 'superadmin' ? null : user.id;
-  const agentsQuery = source.getRepository(SupportAgent).createQueryBuilder('agent')
-    .leftJoin(User, 'account', 'account.id = agent.userId')
-    .select('account.name', 'name').addSelect('account.email', 'email')
-    .addSelect('account.role', 'role').addSelect('account.deletedAt', 'deletedAt')
-    .addSelect('account.dashboardRestricted', 'dashboardRestricted').addSelect('account.dashboardRestrictedUntil', 'dashboardRestrictedUntil')
-    .addSelect('agent.userId', 'userId').addSelect('agent.dailyTarget', 'dailyTarget')
-    .addSelect('agent.active', 'active').addSelect('agent.version', 'version')
-    .orderBy('agent.active', 'DESC').addOrderBy('account.name', 'ASC').addOrderBy('agent.userId', 'ASC');
+  const agentsQuery = supportAgentAccounts(source).addSelect('account.email', 'email')
+    .addSelect('agent.dailyTarget', 'dailyTarget').addSelect('agent.version', 'version');
   const recordedQuery = source.getRepository(SupportCase).createQueryBuilder('record')
     .select('record.resolvedAgentId', 'agentId').addSelect('COUNT(*)', 'total')
     .where("record.kind = 'chat' AND record.status = 'resolved' AND record.resolvedOn = :day AND record.resolvedAgentId IS NOT NULL", { day })
@@ -130,11 +115,35 @@ export async function listSupportAgents(user, day) {
     const manualTotal = manualTotals.get(userId) ?? null;
     return {
       userId, name: row.name || `Account #${userId}`, email: row.email || '', active,
-      available: active && accountAvailable({ ...row, dashboardRestricted: Boolean(Number(row.dashboardRestricted)) }),
+      available: active && rosterAccountAvailable(row),
       dailyTarget: Number(row.dailyTarget), version: Number(row.version), recordedTotal, manualTotal,
       resolvedTotal: manualTotal ?? recordedTotal,
     };
   });
+}
+
+function supportAgentAccounts(source) {
+  return source.getRepository(SupportAgent).createQueryBuilder('agent')
+    .leftJoin(User, 'account', 'account.id = agent.userId')
+    .select('account.name', 'name').addSelect('agent.userId', 'userId').addSelect('agent.active', 'active')
+    .addSelect('account.role', 'role').addSelect('account.deletedAt', 'deletedAt')
+    .addSelect('account.dashboardRestricted', 'dashboardRestricted').addSelect('account.dashboardRestrictedUntil', 'dashboardRestrictedUntil')
+    .orderBy('agent.active', 'DESC').addOrderBy('account.name', 'ASC').addOrderBy('agent.userId', 'ASC');
+}
+
+function rosterAccountAvailable(row) {
+  return accountAvailable({ ...row, dashboardRestricted: Boolean(Number(row.dashboardRestricted)) });
+}
+
+const canAssignCase = (user, record) => user.role === 'superadmin' || record.createdBy === user.id;
+
+const caseMembership = `(supportCase.agentId = :memberId OR EXISTS (
+  SELECT 1 FROM support_case_collaborators collaborator WHERE collaborator.case_id = supportCase.id AND collaborator.agent_id = :memberId
+))`;
+
+async function caseAssignees(manager, id, primary) {
+  const rows = await manager.getRepository(SupportCaseCollaborator).findBy({ caseId: id });
+  return [primary, ...rows.map(({ agentId }) => agentId).sort((a, b) => a - b)].filter(Boolean);
 }
 
 function caseQuery(source, user) {
@@ -142,8 +151,10 @@ function caseQuery(source, user) {
     .leftJoin(User, 'agent', 'agent.id = supportCase.agentId')
     .addSelect('agent.name', 'agentName');
   if (user.role !== 'superadmin') {
-    query.where('supportCase.agentId = :actorId', { actorId: user.id })
-      .andWhere('supportCase.retentionState IN (:...visibleStates)', { visibleStates: agentVisibleStates });
+    query.where(caseMembership, { memberId: user.id }).andWhere(`(supportCase.retentionState IN ('active', 'recycle_bin') OR (
+      supportCase.retentionState = 'admin_review' AND supportCase.agentBinDismissals IS NOT NULL
+      AND JSON_CONTAINS(supportCase.agentBinDismissals, :memberJson) = 0
+    ))`, { memberJson: String(user.id) });
   }
   return query;
 }
@@ -154,25 +165,26 @@ export async function listSupportCases(user, { page, view, binState, status, kin
   const query = caseQuery(source, user);
   const isAdmin = user.role === 'superadmin';
   if (!isAdmin && view === 'final_bin') throw supportError('Super Admin access is required.', 403);
-  const states = view === 'recycle_bin' && isAdmin ? ['recycle_bin', 'admin_review'] : [view];
+  const states = view === 'recycle_bin' ? ['recycle_bin', 'admin_review'] : [view];
   query.andWhere('supportCase.retentionState IN (:...states)', { states });
   if (isAdmin && view === 'recycle_bin' && binState) query.andWhere('supportCase.retentionState = :binState', { binState });
   if (status) query.andWhere('supportCase.status = :status', { status });
   if (kind) query.andWhere('supportCase.kind = :kind', { kind });
   if (isAdmin && agent === 'unassigned') query.andWhere('supportCase.agentId IS NULL');
-  else if (isAdmin && agent) query.andWhere('supportCase.agentId = :agent', { agent });
+  else if (isAdmin && agent) query.andWhere(caseMembership, { memberId: agent });
   if (search) query.andWhere(`LOCATE(:search, CONCAT_WS(' ', supportCase.id, supportCase.title, supportCase.customerName,
     supportCase.customerEmail, supportCase.customerPhone, supportCase.reference)) > 0`, { search });
   const dateColumn = `supportCase.${caseDateColumns[dateField]}`;
   const isDateOnly = dateField === 'resolved';
-  if (from) query.andWhere(`${dateColumn} >= :from`, { from: isDateOnly ? from : dayBoundary(from) });
-  if (to) query.andWhere(`${dateColumn} ${isDateOnly ? '<=' : '<'} :to`, { to: isDateOnly ? to : dayBoundary(to, true) });
+  if (from) query.andWhere(`${dateColumn} >= :from`, { from: isDateOnly ? from : supportDayBoundary(from) });
+  if (to) query.andWhere(`${dateColumn} ${isDateOnly ? '<=' : '<'} :to`, { to: isDateOnly ? to : supportDayBoundary(nextSupportDate(to)) });
   const direction = sort === 'oldest' ? 'ASC' : 'DESC';
   const rows = await query.select([
     'supportCase.id AS id', 'supportCase.kind AS kind', 'supportCase.status AS status', 'supportCase.title AS title',
     'supportCase.customerName AS customerName', 'supportCase.agentId AS agentId', 'supportCase.updatedAt AS updatedAt',
     'supportCase.retentionState AS retentionState', 'supportCase.createdAt AS createdAt',
     'supportCase.resolvedOn AS resolvedOn', 'supportCase.trashedAt AS trashedAt', 'agent.name AS agentName',
+    '(SELECT COUNT(*) FROM support_case_collaborators collaborator WHERE collaborator.case_id = supportCase.id) AS collaboratorCount',
   ]).orderBy(dateColumn, direction).addOrderBy('supportCase.id', direction)
     .offset((page - 1) * pageSize).limit(pageSize + 1).getRawMany();
   return { items: rows.slice(0, pageSize), page, hasMore: rows.length > pageSize };
@@ -181,24 +193,39 @@ export async function listSupportCases(user, { page, view, binState, status, kin
 export async function readSupportCase(user, id, before) {
   const source = await getSupportSource();
   await requireSupportAgent(source.manager, user);
-  const { entities: [record], raw: [data] } = await caseQuery(source, user).andWhere('supportCase.id = :id', { id }).getRawAndEntities();
+  const record = await caseQuery(source, user).andWhere('supportCase.id = :id', { id }).getOne();
   if (!record) throw supportError('Support case not found.', 404);
   const query = source.getRepository(SupportCaseEvent).createQueryBuilder('event')
     .leftJoin(User, 'author', 'author.id = event.authorId')
     .select('event.id', 'id').addSelect('event.kind', 'kind').addSelect('event.body', 'body')
-    .addSelect('event.createdAt', 'createdAt').addSelect('author.name', 'authorName')
+    .addSelect('event.createdAt', 'createdAt').addSelect('event.authorId', 'authorId').addSelect('author.name', 'authorName')
     .where('event.caseId = :id', { id }).orderBy('event.id', 'DESC').limit(pageSize + 1);
   if (before) query.andWhere('event.id < :before', { before });
-  const entries = await query.getRawMany();
+  const canAssign = !before && record.retentionState === 'active' && canAssignCase(user, record);
+  const [entries, ids, roster] = await Promise.all([
+    query.getRawMany(), caseAssignees(source.manager, id, record.agentId),
+    canAssign ? supportAgentAccounts(source).where('agent.active = TRUE').getRawMany() : [],
+  ]);
+  const accounts = ids.length ? await source.getRepository(User).find({ where: { id: In(ids) }, select: { id: true, name: true } }) : [];
+  const names = new Map(accounts.map(({ id: accountId, name }) => [accountId, name]));
+  const assignees = ids.map((agentId) => ({ id: agentId, name: names.get(agentId) || `Account #${agentId}` }));
   const events = entries.slice(0, pageSize);
-  return { ...record, agentName: data.agentName || null, events, nextBefore: entries.length > pageSize ? events.at(-1).id : null };
+  const { agentBinDismissals: _dismissals, ...details } = record;
+  const assignmentOptions = canAssign ? roster.filter(rosterAccountAvailable).map(({ userId, name }) => ({ id: Number(userId), name })) : null;
+  return { ...details, assignees, assignmentOptions, agentName: assignees[0]?.name || null, events,
+    nextBefore: entries.length > pageSize ? events.at(-1).id : null };
 }
 
 async function lockCase(manager, user, id) {
-  const record = await manager.getRepository(SupportCase).findOne({
-    where: { id, ...(user.role !== 'superadmin' && { agentId: user.id, retentionState: In(agentVisibleStates) }) }, lock: writeLock,
-  });
+  const record = await manager.getRepository(SupportCase).findOne({ where: { id }, lock: writeLock });
   if (!record) throw supportError('Support case not found.', 404);
+  if (user.role !== 'superadmin') {
+    const hidden = record.retentionState === 'final_bin' || (record.retentionState === 'admin_review' &&
+      (!record.agentBinDismissals || record.agentBinDismissals.includes(user.id)));
+    if (hidden || (record.agentId !== user.id && !await manager.getRepository(SupportCaseCollaborator).existsBy({ caseId: id, agentId: user.id }))) {
+      throw supportError('Support case not found.', 404);
+    }
+  }
   return record;
 }
 
@@ -206,63 +233,94 @@ function requireActiveCase(record) {
   if (record.retentionState !== 'active') throw supportError('Restore this case before changing it.', 409);
 }
 
-async function requireAssignableAgent(manager, agentId) {
+export async function requireAssignableAgent(manager, agentId) {
   if (agentId === null) return;
   const account = await readAccount(manager, agentId, writeLock);
   const agent = await manager.getRepository(SupportAgent).findOne({ where: { userId: agentId }, lock: writeLock });
   if (!agent?.active || !accountAvailable(account)) throw supportError('Choose an active support agent.', 409);
 }
 
-function addCaseEvent(manager, caseId, userId, kind, body) {
-  return manager.getRepository(SupportCaseEvent).insert({ caseId, authorId: userId, kind, body });
+function addCaseEvent(manager, caseId, user, kind, body, activityClass = 'worked') {
+  return manager.getRepository(SupportCaseEvent).insert({ caseId, authorId: user.id, kind, body,
+    createdAt: new Date(), activityClass: user.role === 'superadmin' ? 'administrative' : activityClass });
 }
 
-function resolutionFields(record, details, user, agentId) {
+function resolutionFields(record, details, user) {
   if (details.status !== 'resolved') return { resolution: null, resolvedBy: null, resolvedAgentId: null, resolvedOn: null };
   const wasResolved = record?.status === 'resolved';
   return {
     resolution: details.resolution,
     resolvedOn: details.resolvedOn || record?.resolvedOn || supportDay(),
     resolvedBy: wasResolved ? record.resolvedBy : user.id,
-    resolvedAgentId: wasResolved ? record.resolvedAgentId : agentId,
+    resolvedAgentId: wasResolved ? record.resolvedAgentId : user.role === 'superadmin' ? null : user.id,
   };
 }
 
 const statusText = { open: 'open', in_progress: 'in progress', resolved: 'resolved' };
+const caseFieldLabels = { title: 'subject', kind: 'case type', customerName: 'customer name', customerEmail: 'customer email',
+  customerPhone: 'customer phone', reference: 'Tawk reference', description: 'case summary' };
+const agentList = (ids) => ids.map((id) => `#${id}`).join(', ') || 'unassigned';
 
 export async function saveSupportCase(user, id, details) {
   const source = await getSupportSource();
   return source.transaction(async (manager) => {
     const record = id ? await lockCase(manager, user, id) : null;
-    await requireSupportAgent(manager, user, writeLock);
+    if (record) await requireSupportAgent(manager, user);
+    const statusChanged = record && record.status !== details.status;
+    if (details.agentIds !== undefined && (!record || !canAssignCase(user, record))) {
+      throw supportError('The case creator or a Super Admin can assign an existing case.', 403);
+    }
     if (record) {
       requireActiveCase(record);
       checkVersion(record, details.version);
-      if (record.status !== details.status && details.confirmedStatus !== details.status) {
+      if (statusChanged && details.confirmedStatus !== details.status) {
         throw supportError('Confirm the case status change before saving.', 409);
       }
+      if (statusChanged && !details.statusReason) throw supportError('Enter a reason for changing the status.');
     }
-    const agentId = user.role === 'superadmin' ? details.agentId : user.id;
-    if (user.role === 'superadmin' && (!record || record.agentId !== agentId)) await requireAssignableAgent(manager, agentId);
-    const { version: _version, confirmedStatus: _confirmedStatus, ...fields } = details;
+    const previousAssignees = record ? await caseAssignees(manager, id, record.agentId) : [];
+    const isAdmin = user.role === 'superadmin';
+    const assignees = record ? details.agentIds ?? previousAssignees : isAdmin ? [] : [user.id];
+    const agentId = assignees[0] ?? null;
+    const assignmentChanged = previousAssignees[0] !== assignees[0] || previousAssignees.length !== assignees.length ||
+      assignees.some((value) => !previousAssignees.includes(value));
+    // Lock newly assigned accounts and the acting agent in ID order when cases are shared concurrently.
+    const added = record ? assignees.filter((value) => !previousAssignees.includes(value) && value !== user.id) : [];
+    const affectedAgents = isAdmin ? added : [...added, user.id];
+    for (const value of affectedAgents.sort((a, b) => a - b)) {
+      if (value === user.id) await requireSupportAgent(manager, user, writeLock);
+      else await requireAssignableAgent(manager, value);
+    }
+    const { version: _version, confirmedStatus: _confirmedStatus, statusReason, agentIds: _agentIds, ...fields } = details;
     const cases = manager.getRepository(SupportCase);
-    const changes = { ...fields, agentId, ...resolutionFields(record, details, user, agentId), updatedAt: new Date() };
+    const collaborators = manager.getRepository(SupportCaseCollaborator);
+    const changes = { ...fields, agentId, ...resolutionFields(record, details, user), updatedAt: new Date() };
+    const recordWork = details.status === 'resolved' && (!record || statusChanged) ? 'resolved' : 'worked';
     if (!record) {
       const saved = await cases.insert({ ...changes, createdBy: user.id });
       const caseId = saved.identifiers[0].id;
-      const event = `Case created as ${statusText[details.status]}.`;
-      await addCaseEvent(manager, caseId, user.id, 'activity', changes.resolution ? `${event}\nResolution: ${changes.resolution}` : event);
+      const event = [`Case created as ${statusText[details.status]}.`, `Assigned accounts: ${agentList(assignees)}.`];
+      if (changes.resolution) event.push(`Resolution: ${changes.resolution}`);
+      await addCaseEvent(manager, caseId, user, 'activity', event.join('\n'), recordWork);
       return { id: caseId };
     }
-    await cases.update({ id }, { ...changes, version: record.version + 1 });
     const activity = [];
-    if (record.status !== details.status) activity.push(`Status changed to ${statusText[details.status]}.`);
-    if (record.agentId !== agentId) activity.push(agentId ? `Assigned to account #${agentId}.` : 'Assignment removed.');
+    if (statusChanged) activity.push(`Status changed from ${statusText[record.status]} to ${statusText[details.status]}.`, `Reason: ${statusReason}`);
+    const editedFields = Object.entries(caseFieldLabels).filter(([field]) => record[field] !== changes[field]).map(([, label]) => label);
+    if (editedFields.length) activity.push(`Updated ${editedFields.join(', ')}.`);
     if (record.status === 'resolved' && details.status === 'resolved' && record.resolvedOn !== changes.resolvedOn) {
       activity.push(`Resolution date changed to ${changes.resolvedOn}.`);
     }
     if (changes.resolution && changes.resolution !== record.resolution) activity.push(`Resolution: ${changes.resolution}`);
-    await addCaseEvent(manager, id, user.id, 'activity', activity.join('\n') || 'Case details updated.');
+    const activityClass = activity.length ? recordWork : 'administrative';
+    if (assignmentChanged) activity.push(`Assigned accounts changed from ${agentList(previousAssignees)} to ${agentList(assignees)}.`);
+    if (!activity.length) return { id };
+    await cases.update({ id }, { ...changes, version: record.version + 1 });
+    if (assignmentChanged) {
+      await collaborators.delete({ caseId: id });
+      if (assignees.length > 1) await collaborators.insert(assignees.slice(1).map((agentId) => ({ caseId: id, agentId })));
+    }
+    await addCaseEvent(manager, id, user, 'activity', activity.join('\n'), activityClass);
     return { id };
   });
 }
@@ -273,7 +331,7 @@ export async function addSupportCaseNote(user, id, note) {
     const record = await lockCase(manager, user, id);
     await requireSupportAgent(manager, user, writeLock);
     requireActiveCase(record);
-    await addCaseEvent(manager, id, user.id, 'note', note);
+    await addCaseEvent(manager, id, user, 'note', note);
     await manager.getRepository(SupportCase).update({ id }, { updatedAt: new Date() });
     return { id };
   });
@@ -282,7 +340,7 @@ export async function addSupportCaseNote(user, id, note) {
 const retentionActions = new Map(Object.entries({
   trash: { from: ['active'], to: 'recycle_bin', activity: 'Moved to the Recycle Bin.' },
   restore: { from: ['recycle_bin', 'admin_review'], to: 'active', activity: 'Restored from the Recycle Bin.' },
-  request_deletion: { from: ['recycle_bin'], to: 'admin_review', agentOnly: true, activity: 'Removed from the agent’s Recycle Bin and sent for Super Admin review.' },
+  request_deletion: { from: ['recycle_bin', 'admin_review'], to: 'admin_review', agentOnly: true, activity: 'Removed from the agent’s Recycle Bin and sent for Super Admin review.' },
   move_to_final_bin: { from: ['recycle_bin', 'admin_review'], to: 'final_bin', adminOnly: true, activity: 'Moved to the Final Recycle Bin.' },
   return_to_bin: { from: ['final_bin'], to: 'admin_review', adminOnly: true, activity: 'Returned to the Super Admin review queue.' },
   purge: { from: ['final_bin'], to: null, adminOnly: true },
@@ -314,9 +372,10 @@ export async function changeCaseRetention(user, id, { action, version, reason })
         version: version + 1,
         updatedAt: now,
         ...(action === 'trash' && { trashedAt: now, trashReason: reason }),
-        ...(action === 'restore' && { trashedAt: null, trashReason: null }),
+        ...(action === 'restore' && { trashedAt: null, trashReason: null, agentBinDismissals: null }),
+        ...(action === 'request_deletion' && { agentBinDismissals: [...(record.agentBinDismissals ?? []), user.id] }),
       });
-      await addCaseEvent(manager, id, user.id, 'activity', reason ? `${transition.activity}\nReason: ${reason}` : transition.activity);
+      await addCaseEvent(manager, id, user, 'activity', reason ? `${transition.activity}\nReason: ${reason}` : transition.activity, 'administrative');
     }
     return { id, retentionState: transition.to };
   });

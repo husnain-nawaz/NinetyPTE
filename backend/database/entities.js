@@ -14,7 +14,7 @@ import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports
 import { ReferralProfiles, ReferralEvents, InstituteSalesLeads } from '../modules/promo/promo.entities.js';
 import { Questions, QuestionBankTags, QuestionRecycleBin } from '../modules/question-bank/questionBank.entities.js';
 import { DashboardRole, DashboardRoleAssignment } from '../modules/roles/roles.entities.js';
-import { SupportAgent, SupportCase, SupportCaseEvent, SupportDailyTotal } from '../modules/support/support.entities.js';
+import { SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota } from '../modules/support/support.entities.js';
 import { UiControls, AdminAnnouncements } from '../modules/ui-control/uiControl.entities.js';
 import { ExamVoucherOrders } from '../modules/vouchers/vouchers.entities.js';
 
@@ -23,7 +23,7 @@ export const entitiesByDatabase = {
   admin: [AdminAiConfig, UiControls, AdminAnnouncements],
   stats: [DailyProgressStats, SkillAnalyticsSnapshots],
   auth: [User, UserProfiles, PasswordResets, UserModerationEvents, DashboardRole, DashboardRoleAssignment,
-    SupportAgent, SupportCase, SupportCaseEvent, SupportDailyTotal],
+    SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota],
   billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders],
   cms: [BlogPosts, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],
