@@ -120,7 +120,9 @@ function resumePaths(file) {
     throw new Error('Invalid CV storage location.');
   }
   const extension = path.extname(filename);
-  const storageName = path.basename(filename, extension) + '-' + file.id + extension;
+  const basename = path.basename(filename, extension);
+  const idSuffix = '-' + file.id;
+  const storageName = basename.endsWith(idSuffix) ? filename : basename + idSuffix + extension;
   const legacyNames = [...new Set([file.filename, filename])];
   return {
     filename,

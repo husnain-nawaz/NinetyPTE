@@ -37,6 +37,7 @@ const requireEligibleJob = asyncHandler(async (req, res, next) => {
   }
   res.locals.applicantCountry = countryCode;
   res.locals.jobId = jobId;
+  res.locals.jobTitle = job.title;
   return next();
 });
 
@@ -112,7 +113,8 @@ jobsRouter.delete('/:id/resume-uploads/:resumeId', requireAuth, asyncHandler(asy
 jobsRouter.post('/:id/applications', requireAuth, requireEligibleJob, asyncHandler(async (req, res) => {
   const { application, error } = normalizeJobApplication(req.body);
   if (error) return sendError(res, error);
-  const created = await saveJobApplication(res.locals.jobId, req.user, application, res.locals.applicantCountry);
+  const { jobId, jobTitle, applicantCountry } = res.locals;
+  const created = await saveJobApplication(jobId, req.user, application, applicantCountry, jobTitle);
   if (created) setImmediate(() => void processJobResumes());
   return sendSuccess(res, { alreadyApplied: !created }, created ? 'Application submitted.' : 'You already applied for this job.', created ? 201 : 200);
 }));

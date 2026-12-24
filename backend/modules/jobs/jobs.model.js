@@ -75,7 +75,7 @@ export async function setJobCountry(id, countryCode) {
 }
 
 function filenamePart(value, limit, fallback) {
-  const cleaned = value.normalize('NFKC').replace(/[^\p{L}\p{M}\p{N}@.+-]+/gu, '_').replace(/^[._-]+|[._-]+$/g, '');
+  const cleaned = String(value ?? '').normalize('NFKC').replace(/[^\p{L}\p{M}\p{N}@.+-]+/gu, '_').replace(/^[._-]+|[._-]+$/g, '');
   let result = '';
   let size = 0;
   for (const character of cleaned) {
@@ -86,9 +86,10 @@ function filenamePart(value, limit, fallback) {
   return result || fallback;
 }
 
-function resumeFilename(name, email, extension) {
-  const prefix = `${filenamePart(name, 80, 'applicant')}_`;
-  const suffix = '_resume' + extension;
+function resumeFilename(name, email, jobTitle, resumeId, extension) {
+  const prefix = `${filenamePart(name, 50, 'applicant')}_`;
+  const vacancy = filenamePart(jobTitle, 70, 'job');
+  const suffix = `_resume_${vacancy}-${resumeId}${extension}`;
   const safeEmail = filenamePart(email, 210 - Buffer.byteLength(prefix + suffix), 'account');
   return prefix + safeEmail + suffix;
 }
@@ -99,7 +100,7 @@ export async function hasJobApplication(jobId, userId) {
   return source.getRepository('job_applications').existsBy({ job_id: jobId, user_id: userId });
 }
 
-export async function saveJobApplication(jobId, user, application, countryCode) {
+export async function saveJobApplication(jobId, user, application, countryCode, jobTitle) {
   await ensureJobTables();
   const source = await getDataSource('cms');
   const { resumeIds, ...details } = application;
@@ -119,7 +120,8 @@ export async function saveJobApplication(jobId, user, application, countryCode) 
       });
       if (!staged) throw Object.assign(new Error('The CV upload is unavailable. Select the file and upload it again.'), { statusCode: 400 });
       const extension = getJobResumeExtension(staged.mime_type, extname(staged.filename || ''));
-      await resumes.update({ id: staged.id }, { state: 'queued', filename: resumeFilename(details.name, user.email, extension) });
+      const filename = resumeFilename(details.name, user.email, jobTitle, staged.id, extension);
+      await resumes.update({ id: staged.id }, { state: 'queued', filename });
     });
     return true;
   } catch (error) {
