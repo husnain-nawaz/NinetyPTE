@@ -14,7 +14,7 @@ const ICONS = {
 const SHORTCUTS = [
   { id: 'payments', label: 'Payments', Icon: CreditCard },
   { id: 'blog', label: 'Blog', Icon: Newspaper },
-  ...['charts', 'power-seo'].map((id) => ({ id, ...DASHBOARD_PLUGINS[id] })),
+  ...['analytics', 'power-seo'].map((id) => ({ id, ...DASHBOARD_PLUGINS[id] })),
 ];
 
 /**

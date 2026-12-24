@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import { ChartNoAxesColumn, FolderOpen, SearchCheck, SquarePen } from 'lucide-react';
+import AnalyticsPanel from './analytics/AnalyticsPanel';
 
 export const DASHBOARD_PLUGINS = {
   'puck-editor': {
@@ -14,10 +15,11 @@ export const DASHBOARD_PLUGINS = {
     Panel: lazy(() => import('./file-manager/FileManagerPanel')),
     wide: true,
   },
-  charts: {
-    label: 'Charts',
+  analytics: {
+    label: 'Analytics',
     Icon: ChartNoAxesColumn,
-    Panel: lazy(() => import('./chart-js/ChartsPanel')),
+    Panel: AnalyticsPanel,
+    wide: true,
   },
   'power-seo': {
     label: 'Power SEO',

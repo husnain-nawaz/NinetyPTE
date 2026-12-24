@@ -43,7 +43,8 @@ import './apexPanelActions.css';
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const DiscountsPanel = lazy(() => import('./components/discounts/DiscountsPanel'));
 const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
-const DASHBOARD_VIEWS = new Set(['settings', ...DASHBOARD_PERMISSIONS.flatMap(({ view }) => view ? [view] : [])]);
+const DASHBOARD_VIEWS = new Map([['settings', 'settings'], ...DASHBOARD_PERMISSIONS.flatMap(({ view, id }) => view ? [[view, id]] : [])]);
+const LEGACY_VIEWS = new Map([['library', 'file-manager'], ['charts', 'analytics']]);
 
 function readSidebarCollapsed() {
   try {
@@ -84,16 +85,17 @@ export default function ApexPanel() {
   const canAccessStudentPortal = !isPortalRestricted(user, 'student');
   const canUse = useCallback((permission) => permission === 'settings' || (SUPER_ADMIN_VIEWS.has(permission)
     ? superAdmin
-    : hasDashboardPermission(user, permission)), [user, superAdmin]);
+    : hasDashboardPermission(user, DASHBOARD_VIEWS.get(permission) ?? permission)), [user, superAdmin]);
   const canSeeNotifications = canUse('notifications');
-  const canSeeSummary = ['overview', 'charts', 'questions'].some(canUse);
+  const canSeeSummary = ['overview', 'analytics', 'questions'].some(canUse);
   const canSeeAiScoring = canUse('ai-scoring');
 
   const requestedSkill = searchParams.get('skill');
   const requestedTask = searchParams.get('task');
   const requestedTrack = searchParams.get('track');
   const routeView = searchParams.get('view');
-  const requestedView = routeView === 'library' ? 'file-manager' : routeView || 'overview';
+  const legacyView = LEGACY_VIEWS.get(routeView);
+  const requestedView = legacyView ?? (routeView || 'overview');
   const requestedPage = getPublicCmsPagePath(searchParams.get('page'));
   const canOpenPageArchive = requestedView === 'pages' && searchParams.get('recycle') === '1' && canUse('puck-editor');
   const canOpenRequestedView = requestedView === 'puck-editor' && !superAdmin
@@ -170,13 +172,13 @@ export default function ApexPanel() {
   }, [refreshMetadata]);
 
   useEffect(() => {
-    if (routeView !== 'library' || !canUse('file-manager')) return;
+    if (!legacyView || !canOpenRequestedView) return;
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
-      next.set('view', 'file-manager');
+      next.set('view', legacyView);
       return next;
     }, { replace: true });
-  }, [routeView, canUse, setSearchParams]);
+  }, [legacyView, canOpenRequestedView, setSearchParams]);
 
   useEffect(() => {
     if (!requiredTrack || requestedTrack === requiredTrack) return;
@@ -298,7 +300,7 @@ export default function ApexPanel() {
       onRefreshStorage: advancedFiles ? fileStorage.refresh : undefined,
       onOpenAdvancedFiles: openAdvancedFiles,
     },
-    charts: {
+    analytics: {
       darkMode, summary: questionSummary.data, pending: questionSummary.pending, error: questionSummary.error, onRetry: retryMetadata,
     },
   };
