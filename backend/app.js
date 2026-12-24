@@ -13,6 +13,7 @@ import { renderPageHeadHtml, renderSitemapXml } from './modules/cms/pageHeadHtml
 import { getSeoRedirectMap } from './modules/cms/seoRedirects.model.js';
 import { serveSiteFavicon } from './modules/ui-control/siteFavicon.js';
 import { getSiteSearchIndexingBlocked } from './modules/ui-control/siteSearchVisibility.js';
+import { findUiControlByKey } from './modules/ui-control/uiControl.model.js';
 import { asyncHandler } from './shared/apiResponse.js';
 import { APEX_PANEL_PATH, isApexPanelPath } from './shared/apexPanel.js';
 import { getBlogPageSeo, getLegacyBlogPost } from './shared/blogPages.js';
@@ -171,7 +172,7 @@ function requestOrigin(req) {
   }
 }
 
-async function loadSeoData(promise) {
+async function loadPageData(promise) {
   let timer;
   try {
     return await Promise.race([
@@ -186,7 +187,7 @@ async function loadSeoData(promise) {
 }
 
 async function loadSearchIndexingBlocked() {
-  const blocked = await loadSeoData(getSiteSearchIndexingBlocked().catch(() => null));
+  const blocked = await loadPageData(getSiteSearchIndexingBlocked());
   return blocked !== false;
 }
 
@@ -200,21 +201,24 @@ app.get('*', asyncHandler(async (req, res, next) => {
   if (resolved) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     const indexFile = path.join(resolved.dir, 'index.html');
+    const siteTheme = loadPageData(findUiControlByKey('site_theme').then((control) => control?.config));
     if (!origin) {
       const path = apexPanel ? APEX_PANEL_PATH : '';
-      const [html, blockSearchIndexing] = await Promise.all([
+      const [html, blockSearchIndexing, theme] = await Promise.all([
         fs.promises.readFile(indexFile, 'utf8'),
         loadSearchIndexingBlocked(),
+        siteTheme,
       ]);
-      return res.type('html').send(renderPageHeadHtml(html, path, resolvePageHead({ path }), blockSearchIndexing));
+      return res.type('html').send(renderPageHeadHtml(html, path, resolvePageHead({ path }), blockSearchIndexing, theme));
     }
 
     const isPreview = Object.hasOwn(req.query, 'power-seo-preview');
-    const [html, published, redirects, blockSearchIndexing] = await Promise.all([
+    const [html, published, redirects, blockSearchIndexing, theme] = await Promise.all([
       fs.promises.readFile(indexFile, 'utf8'),
-      loadSeoData(getPublicPageHead(pagePath)),
-      isPreview ? null : loadSeoData(getSeoRedirectMap()),
+      loadPageData(getPublicPageHead(pagePath)),
+      isPreview ? null : loadPageData(getSeoRedirectMap()),
       loadSearchIndexingBlocked(),
+      siteTheme,
     ]);
     const redirect = redirects?.get(normalizeSeoRedirectPath(req.path));
     if (redirect?.status === 410) return res.status(410).type('text/plain').send('This page is no longer available.');
@@ -225,7 +229,7 @@ app.get('*', asyncHandler(async (req, res, next) => {
     const head = resolvePageHead({ path: pagePath, origin, seo, missing, blockSearchIndexing });
     if (isPreview) res.setHeader('X-Robots-Tag', NON_PUBLIC_ROBOTS);
     else if (head.robots.startsWith('noindex')) res.setHeader('X-Robots-Tag', head.robots);
-    return res.status(missing && published ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head, blockSearchIndexing));
+    return res.status(missing && published ? 404 : 200).type('html').send(renderPageHeadHtml(html, pagePath, head, blockSearchIndexing, theme));
   }
   if (req.path === '/' || AUTH_PAGE_PATH_RE.test(req.path) || apexPanel || /^\/dashboard(?:\/|$)/i.test(req.path)) {
     console.error('[NinetyPTE] Frontend build (dist/index.html) not found. Run "npm run build" to generate the UI bundle.');

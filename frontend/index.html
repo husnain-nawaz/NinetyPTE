@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" href="/favicon.ico" data-site-favicon />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script type="application/json" id="site-theme-config"></script>
     <script>
       try {
         if (window.self === window.top && 'scrollRestoration' in history) {
@@ -15,38 +16,25 @@
           }
         }
       } catch (e) {}
+      var themeJson = document.getElementById('site-theme-config').textContent;
+      var pageTheme;
+      var savedDark = false;
+      var savedRevision = 0;
+      try { pageTheme = JSON.parse(themeJson || localStorage.getItem('ninetypte_site_theme_v1')); } catch (e) {}
       try {
-        var cachedRaw = localStorage.getItem('ninetypte_site_theme_v1');
-        var cachedTheme = cachedRaw ? JSON.parse(cachedRaw) : null;
-        var mode = cachedTheme && cachedTheme.appearanceMode;
-        var rev = cachedTheme && Number(cachedTheme.modeRevision) || 1;
-        var userRev = Number(localStorage.getItem('ninetypte_portal_dark_revision') || '0');
-        var useDarkTheme = localStorage.getItem('ninetypte_portal_dark') === 'true';
-        if (mode === 'force-dark') useDarkTheme = true;
-        else if (mode === 'force-light') useDarkTheme = false;
-        else if (rev > userRev && (mode === 'user-dark' || mode === 'user-light')) {
-          useDarkTheme = mode === 'user-dark';
-        }
-        document.documentElement.classList.toggle('dark', useDarkTheme);
-        document.documentElement.style.colorScheme = useDarkTheme ? 'dark' : 'light';
-        if (cachedTheme && cachedTheme.activeTokens && (cachedTheme.activeThemeId !== 'ocean-cyan' || cachedTheme.updatedAt)) {
-          var rootStyle = document.documentElement.style;
-          var tk = cachedTheme.activeTokens;
-          if (cachedTheme.activeThemeId && cachedTheme.activeThemeId !== 'ocean-cyan') {
-            document.documentElement.dataset.customTheme = 'true';
-            document.documentElement.dataset.customDark = 'true';
-          }
-          if (tk.darkCanvas) rootStyle.setProperty('--theme-dark-canvas', tk.darkCanvas);
-          if (tk.darkSurface) rootStyle.setProperty('--theme-dark-surface', tk.darkSurface);
-          if (tk.darkElevated) rootStyle.setProperty('--theme-dark-elevated', tk.darkElevated);
-          if (tk.darkBorder) rootStyle.setProperty('--theme-dark-border', tk.darkBorder);
-          if (tk.darkText) rootStyle.setProperty('--theme-dark-text', tk.darkText);
-          if (tk.darkAccent) rootStyle.setProperty('--theme-dark-accent', tk.darkAccent);
-          if (tk.primary) rootStyle.setProperty('--theme-primary', tk.primary);
-          if (tk.primaryHover) rootStyle.setProperty('--theme-primary-hover', tk.primaryHover);
-          if (tk.secondary) rootStyle.setProperty('--theme-secondary', tk.secondary);
-        }
+        savedDark = localStorage.getItem('ninetypte_portal_dark') === 'true';
+        savedRevision = Number(localStorage.getItem('ninetypte_portal_dark_revision')) || 0;
       } catch (e) {}
+      var mode = pageTheme && pageTheme.appearanceMode || 'user-light';
+      var revision = pageTheme && Number(pageTheme.modeRevision) || 1;
+      var useDark = mode === 'force-dark' || (mode !== 'force-light' && (revision > savedRevision ? mode === 'user-dark' : savedDark));
+      var root = document.documentElement;
+      root.classList.toggle('dark', useDark);
+      root.style.colorScheme = useDark ? 'dark' : 'light';
+      var canvas = themeJson && pageTheme?.activeTokens?.[useDark ? 'darkCanvas' : 'lightBg'];
+      if (typeof canvas === 'string' && /^#[\da-f]{6}$/i.test(canvas)) {
+        root.style.setProperty(useDark ? '--theme-dark-canvas' : '--theme-light-bg', canvas);
+      }
     </script>
     <title>NinetyPTE - AI Powered PTE Academic & Core Practice Platform</title>
     <meta name="description" content="Master PTE Academic & Core with official exam simulation, real question bank, instant AI scoring, and full-length mock tests." />

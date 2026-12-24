@@ -130,6 +130,7 @@ html:has([data-practice-word-drag-preview]) * {
 
 @layer base {
   html {
+    background-color: var(--theme-light-bg, #f6f7fb);
     scrollbar-gutter: stable;
     overflow: var(--page-scroll-overflow, visible);
     overscroll-behavior: var(--page-overscroll, auto);
@@ -145,7 +146,7 @@ html:has([data-practice-word-drag-preview]) * {
   html.dark,
   html.dark body,
   html.dark #root {
-    background-color: var(--theme-dark-canvas, #090b0f);
+    background-color: var(--theme-dark-canvas, #080b14);
     color: var(--theme-dark-text, #e2e8f0);
   }
 

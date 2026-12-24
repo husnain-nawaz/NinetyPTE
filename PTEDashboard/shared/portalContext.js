@@ -5,6 +5,23 @@ export const PORTAL_TRACK_PARAM = 'portalTrack';
 export const PORTAL_DARK_MODE_KEY = 'ninetypte_portal_dark';
 export const PORTAL_DARK_REVISION_KEY = 'ninetypte_portal_dark_revision';
 
+export function readSavedAppearance() {
+  try {
+    return {
+      dark: localStorage.getItem(PORTAL_DARK_MODE_KEY) === 'true',
+      revision: Number(localStorage.getItem(PORTAL_DARK_REVISION_KEY)) || 0,
+    };
+  } catch {
+    return { dark: false, revision: 0 };
+  }
+}
+
+export function getPortalDarkMode({ appearanceMode, modeRevision }, saved) {
+  if (appearanceMode === 'force-dark') return true;
+  if (appearanceMode === 'force-light') return false;
+  return modeRevision > saved.revision ? appearanceMode === 'user-dark' : saved.dark;
+}
+
 export const PortalContext = createContext({
   portalMode: 'academic',
   setPortalMode: () => {},

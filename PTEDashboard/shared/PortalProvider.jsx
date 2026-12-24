@@ -4,11 +4,13 @@ import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../frontend/src/theme/themeContext';
 import { applyAppearanceToDocument } from '../../frontend/src/theme/themeEngine';
 import {
+  getPortalDarkMode,
   PORTAL_DARK_MODE_KEY,
   PORTAL_DARK_REVISION_KEY,
   PORTAL_MODE_KEY,
   PORTAL_TRACK_PARAM,
   PortalContext,
+  readSavedAppearance,
 } from './portalContext';
 
 function readInitialMode() {
@@ -17,17 +19,6 @@ function readInitialMode() {
     return saved === 'core' ? 'core' : 'academic';
   } catch {
     return 'academic';
-  }
-}
-
-function readSavedAppearance() {
-  try {
-    return {
-      dark: localStorage.getItem(PORTAL_DARK_MODE_KEY) === 'true',
-      revision: Number(localStorage.getItem(PORTAL_DARK_REVISION_KEY)) || 0,
-    };
-  } catch {
-    return { dark: false, revision: 0 };
   }
 }
 
@@ -56,7 +47,7 @@ export default function PortalProvider({ children }) {
   if (!appearanceLocked && modeRevision > savedAppearance.revision) {
     setSavedAppearance({ dark: appearanceMode === 'user-dark', revision: modeRevision });
   }
-  const portalDarkMode = appearanceLocked ? appearanceLocked === 'force-dark' : savedAppearance.dark;
+  const portalDarkMode = getPortalDarkMode({ appearanceMode, modeRevision }, savedAppearance);
   const appearanceRequest = useRef(null);
   const themeTransition = useRef(null);
 

@@ -1,6 +1,7 @@
 import { createDefaultSiteThemeConfig, DEFAULT_THEME, OCEAN_CYAN_THEME, PREBUILT_THEME_TEMPLATES } from '../../../backend/shared/siteThemeDefaults.js';
 import { EVENT_THEME_PRESETS } from '../../../backend/shared/eventThemePresets.js';
 import { APEX_PANEL_NAME } from '../../../backend/shared/apexPanel.js';
+import { getActiveThemeSchedule } from '../../../backend/shared/themeSchedules.js';
 
 export { createDefaultSiteThemeConfig, DEFAULT_THEME, EVENT_THEME_PRESETS, OCEAN_CYAN_THEME, PREBUILT_THEME_TEMPLATES };
 export const DEFAULT_THEME_TOKENS = DEFAULT_THEME.tokens;
@@ -102,4 +103,10 @@ export function resolveActiveThemeObject(config) {
     isCustom: Boolean(customMatch) || (!builtin),
     tokens: normalized.activeTokens,
   };
+}
+
+export function resolveScheduledTheme(config, country, time) {
+  const schedule = getActiveThemeSchedule(config.eventSchedules, country, time);
+  if (!schedule) return null;
+  return getBuiltinThemeById(schedule.themeId) || config.customThemes.find(({ id }) => id === schedule.themeId);
 }

@@ -1,54 +1,43 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { resolveLegacySiteThemeDefault } from '../../../backend/shared/siteThemeDefaults.js';
-import { getActiveThemeSchedule } from '../../../backend/shared/themeSchedules.js';
 import { usePromotions } from '../promotions/promoContext';
 import { fetchSiteTheme, saveSiteTheme } from './themeApi';
 import { loadEventThemeDesign } from './eventThemeLoader';
 import { ThemeContext } from './themeContext';
 import {
   applyThemeToDocument,
-  readCachedSiteTheme,
   SITE_THEME_CACHE_KEY,
   writeCachedSiteTheme,
 } from './themeEngine';
 import {
-  createDefaultSiteThemeConfig,
-  getBuiltinThemeById,
   normalizeSiteThemeConfig,
   resolveActiveThemeObject,
+  resolveScheduledTheme,
 } from './themePresets';
-
-function readInitialConfig() {
-  const cached = readCachedSiteTheme();
-  return cached ? normalizeSiteThemeConfig(resolveLegacySiteThemeDefault(cached)) : createDefaultSiteThemeConfig();
-}
 
 /**
  * Loads, caches, previews, and persists the global website & dark-mode theme
  * stored in MySQL (`ui_controls` -> `site_theme`).
  */
-export default function ThemeProvider({ children }) {
+export default function ThemeProvider({ children, initialTheme }) {
   const { regionalThemeCountry } = usePromotions();
-  const [siteThemeConfig, setSiteThemeConfig] = useState(readInitialConfig);
+  const [siteThemeConfig, setSiteThemeConfig] = useState(initialTheme.config);
   const [previewTheme, setPreviewTheme] = useState(null);
-  const [eventDesignState, setEventDesignState] = useState(null);
-  const [themeLoading, setThemeLoading] = useState(true);
+  const [eventDesignState, setEventDesignState] = useState(initialTheme.eventDesign);
+  const [themeLoading, setThemeLoading] = useState(!initialTheme.fromDocument);
   const [themeSaving, setThemeSaving] = useState(false);
-  const [scheduleTime, setScheduleTime] = useState(Date.now);
-  const lastFetchedAtRef = useRef(0);
+  const [scheduleTime, setScheduleTime] = useState(initialTheme.scheduleTime);
+  const lastFetchedAtRef = useRef(initialTheme.fromDocument ? initialTheme.scheduleTime : 0);
   const refreshRequestRef = useRef(null);
-  const lastRevisionRef = useRef(-1);
+  const lastRevisionRef = useRef(initialTheme.fromDocument ? initialTheme.config.revision : -1);
 
   const storedTheme = useMemo(
     () => resolveActiveThemeObject(siteThemeConfig),
     [siteThemeConfig]
   );
 
-  const { eventSchedules, customThemes } = siteThemeConfig;
-  const activeSchedule = getActiveThemeSchedule(eventSchedules, regionalThemeCountry, scheduleTime);
-  const scheduledTheme = activeSchedule && (
-    getBuiltinThemeById(activeSchedule.themeId) || customThemes.find((theme) => theme.id === activeSchedule.themeId)
-  );
+  const { eventSchedules } = siteThemeConfig;
+  const scheduledTheme = resolveScheduledTheme(siteThemeConfig, regionalThemeCountry, scheduleTime);
   const selectedTheme = previewTheme || scheduledTheme || storedTheme;
   const eventId = selectedTheme.isEventPreset ? selectedTheme.id : null;
   const selectedEventDesign = eventId && eventDesignState?.id === eventId ? eventDesignState : null;
@@ -63,7 +52,7 @@ export default function ThemeProvider({ children }) {
   const activeTheme = effectiveTheme.id === storedTheme.id && effectiveTheme.eventDesign ? effectiveTheme : storedTheme;
 
   useEffect(() => {
-    if (!eventId) return;
+    if (!eventId || selectedEventDesign) return;
     let current = true;
     loadEventThemeDesign(eventId).then(
       (design) => {
@@ -74,7 +63,7 @@ export default function ThemeProvider({ children }) {
       }
     );
     return () => { current = false; };
-  }, [eventId]);
+  }, [eventId, selectedEventDesign]);
 
   useLayoutEffect(() => {
     applyThemeToDocument(effectiveTheme);
@@ -126,9 +115,11 @@ export default function ThemeProvider({ children }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    queueMicrotask(() => {
-      if (!controller.signal.aborted) refreshWebsiteTheme({ signal: controller.signal, force: true });
-    });
+    if (!initialTheme.fromDocument) {
+      queueMicrotask(() => {
+        if (!controller.signal.aborted) refreshWebsiteTheme({ signal: controller.signal, force: true });
+      });
+    }
 
     const handleFocusRefresh = () => {
       if (!document.visibilityState || document.visibilityState === 'visible') {
@@ -161,7 +152,7 @@ export default function ThemeProvider({ children }) {
       document.removeEventListener('visibilitychange', handleFocusRefresh);
       window.removeEventListener('storage', handleStorageSync);
     };
-  }, [acceptConfig, refreshWebsiteTheme]);
+  }, [acceptConfig, initialTheme.fromDocument, refreshWebsiteTheme]);
 
   const saveWebsiteTheme = useCallback(async (nextConfig) => {
     setThemeSaving(true);

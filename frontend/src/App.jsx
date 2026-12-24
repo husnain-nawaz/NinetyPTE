@@ -1079,7 +1079,7 @@ function AppContent() {
   );
 }
 
-export default function App() {
+export default function App({ initialTheme }) {
   useEffect(() => {
     restoreOrVerifySession();
   }, []);
@@ -1087,7 +1087,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <PromotionsProvider>
-        <ThemeProvider>
+        <ThemeProvider initialTheme={initialTheme}>
           <NotificationProvider>
             <PortalProvider>
               <AppContent />
