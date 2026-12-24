@@ -93,7 +93,6 @@ function PageEditor({
   onRefreshPublishedList,
   onSelectPage,
   onRemoveLandingPage,
-  onOpenRecycleBin,
   onOpenNavigation,
   navigationOpen,
 }) {
@@ -181,11 +180,10 @@ function PageEditor({
     render: () => (
       <Suspense fallback={null}>
         <PuckSeoPanel path={path} standalone={managed} canEditPermalink={canEditPermalink} published={published}
-          hasRoomForFields={hasRoomForFields} busy={pageActionBusy} pendingDraft={pendingDraft} onDraftRestored={handleRestoredDraft}
-          onOpenRecycleBin={blog ? undefined : onOpenRecycleBin} />
+          hasRoomForFields={hasRoomForFields} busy={pageActionBusy} pendingDraft={pendingDraft} onDraftRestored={handleRestoredDraft} />
       </Suspense>
     ),
-  }], [path, managed, canEditPermalink, published, pageActionBusy, pendingDraft, handleRestoredDraft, blog, onOpenRecycleBin]);
+  }], [path, managed, canEditPermalink, published, pageActionBusy, pendingDraft, handleRestoredDraft]);
 
   async function handleSave(data, publicationMode = 'publish', publishAt) {
     if (publishing.current) return;
@@ -487,9 +485,6 @@ function PageEditor({
 export default function PuckEditorPanel({ path, onOpenNavigation, navigationOpen, canEditPages, canEditBlog }) {
   const [, setSearchParams] = useSearchParams();
   const { pages, refresh } = usePublishedPuckPages({ includeDrafts: true });
-  const openRecycleBin = useCallback(() => {
-    setSearchParams({ view: 'pages', scope: getLandingPagePath(path) ? 'landing' : 'public', recycle: '1', returnPage: path });
-  }, [path, setSearchParams]);
   const publishedCounts = Object.fromEntries(pages.filter(({ status }) => !status || status === 'published')
     .map(({ path: pagePath, blockCount }) => [pagePath, blockCount]));
   const landingPages = pages.filter(({ path: pagePath }) => getLandingPagePath(pagePath))
@@ -517,7 +512,6 @@ export default function PuckEditorPanel({ path, onOpenNavigation, navigationOpen
           onRefreshPublishedList={refresh}
           onSelectPage={(pagePath, options) => setSearchParams(puckEditorSearch(pagePath), options)}
           onRemoveLandingPage={() => setSearchParams({ view: 'pages', scope: 'landing' })}
-          onOpenRecycleBin={openRecycleBin}
           onOpenNavigation={onOpenNavigation}
           navigationOpen={navigationOpen}
         />

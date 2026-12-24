@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useS
 import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { usePuck } from '@puckeditor/core';
-import { Archive, Eye, FolderOpen, Globe2, History, PanelTop, Search, Share2 } from 'lucide-react';
+import { Eye, FolderOpen, Globe2, History, PanelTop, Search, Share2 } from 'lucide-react';
 import { focusKeywordPatch, resolvePageHead, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
 import { getBlogPageSeo } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath, getLandingPageSeo, getManagedPermalink, LANDING_NAME_MAX_LENGTH } from '../../../backend/shared/cmsPages.js';
@@ -94,7 +94,7 @@ function SeoChecks({ report, contentState }) {
   );
 }
 
-export default function PuckSeoPanel({ path, standalone, canEditPermalink, published, hasRoomForFields, busy, pendingDraft, onDraftRestored, onOpenRecycleBin }) {
+export default function PuckSeoPanel({ path, standalone, canEditPermalink, published, hasRoomForFields, busy, pendingDraft, onDraftRestored }) {
   const { appState, dispatch } = usePuck();
   const { portalDarkMode } = usePortal();
   const data = appState.data;
@@ -186,15 +186,12 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
         </label>
         <PermalinkField path={path} slug={slug} editable={canEditPermalink} published={published}
           onChange={(value) => updateProps(() => ({ permalinkSlug: value }))} />
-        {(pendingDraft || onOpenRecycleBin) && <details className="border-t border-[var(--puck-color-border)] pt-2.5">
+        {pendingDraft && <details className="border-t border-[var(--puck-color-border)] pt-2.5">
           <summary className="cursor-pointer text-xs font-semibold">Page actions</summary>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {onOpenRecycleBin && <button type="button" disabled={busy} onClick={onOpenRecycleBin} className={BUTTON_CLASS}>
-              <Archive aria-hidden="true" className="size-3.5" /> Pages Recycle Bin
-            </button>}
-            {pendingDraft && <button type="button" disabled={busy} onClick={() => setConfirmRestore(true)} aria-haspopup="dialog" className={BUTTON_CLASS}>
+            <button type="button" disabled={busy} onClick={() => setConfirmRestore(true)} aria-haspopup="dialog" className={BUTTON_CLASS}>
               <History aria-hidden="true" className="size-3.5" /> Restore unsaved draft
-            </button>}
+            </button>
           </div>
         </details>}
       </section>
