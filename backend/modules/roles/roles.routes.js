@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { isDashboardPermission } from '../../shared/dashboardPermissions.js';
+import { isRoleAssignablePermission } from '../../shared/dashboardPermissions.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
@@ -35,7 +35,7 @@ function saveRole(isNew) {
     const trimmedName = typeof name === 'string' ? name.trim() : '';
     if (!trimmedName || trimmedName.length > 80) return sendError(res, 'Enter a role name of up to 80 characters.');
     if (/^(super[\s_-]*admin(istrator)?|student)$/i.test(trimmedName)) return sendError(res, 'Choose a different name. This role name is reserved.');
-    if (!Array.isArray(permissions) || !permissions.length || !permissions.every(isDashboardPermission)) {
+    if (!Array.isArray(permissions) || !permissions.length || !permissions.every(isRoleAssignablePermission)) {
       return sendError(res, 'Select at least one valid dashboard permission.');
     }
     try {

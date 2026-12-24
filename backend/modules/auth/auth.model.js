@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
 import { APEX_PANEL_NAME } from '../../shared/apexPanel.js';
 import { ensureDashboardRoleTables } from '../roles/roles.model.js';
+import { ensureSupportTables } from '../support/supportAccess.js';
 import { User } from './user.entity.js';
 import { dateFromEpoch, getDirectorySummaries, matchDirectorySegment } from './userDirectoryData.js';
 import {
@@ -291,7 +292,8 @@ export async function markUserLastLogin(userId, sessionVersion) {
     .where('id = :id AND account_deleted_at IS NULL AND session_version = :sessionVersion', { id, sessionVersion }).execute();
 }
 
-const STAFF_ACCOUNT = 'EXISTS (SELECT 1 FROM dashboard_role_assignments assignment WHERE assignment.user_id = user.id)';
+const STAFF_ACCOUNT = `(EXISTS (SELECT 1 FROM dashboard_role_assignments assignment WHERE assignment.user_id = user.id)
+  OR EXISTS (SELECT 1 FROM support_agents agent WHERE agent.user_id = user.id AND agent.active = 1))`;
 const VALID_AUTH_PROVIDERS = new Set(['local', 'google', 'both']);
 const ACTIVITY_WINDOW_HOURS = new Map([
   ['24h', 24],
@@ -337,7 +339,7 @@ export function parseDirectoryAccountId(value) {
 }
 
 export async function findDirectoryAccount(id, includeModeration) {
-  await Promise.all([ensureUsersTable(), ensureDashboardRoleTables()]);
+  await Promise.all([ensureUsersTable(), ensureDashboardRoleTables(), ensureSupportTables()]);
   const qb = (await getUsers()).createQueryBuilder('user')
     .select(directoryColumns)
     .where('user.id = :id', { id });
@@ -389,7 +391,7 @@ export async function listAdminUsers({
   segment = '',
 } = {}) {
   await ensureUsersTable();
-  await ensureDashboardRoleTables();
+  await Promise.all([ensureDashboardRoleTables(), ensureSupportTables()]);
   const users = await getUsers();
 
   const safePageSize = Math.min(Math.max(Math.trunc(Number(pageSize)) || 10, 1), 50);

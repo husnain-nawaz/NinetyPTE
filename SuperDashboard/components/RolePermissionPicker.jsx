@@ -9,9 +9,9 @@ export default function RolePermissionPicker({ permissions, readOnly, disabled, 
   const [search, setSearch] = useState('');
   const selected = new Set(permissions);
   const filter = search.trim().toLowerCase();
-  const available = DASHBOARD_PERMISSIONS.filter(({ id, label, group, description }) => readOnly
+  const available = DASHBOARD_PERMISSIONS.filter(({ id, label, group, description, managedInSupport }) => !managedInSupport && (readOnly
     ? selected.has(id)
-    : `${label} ${group} ${description}`.toLowerCase().includes(filter));
+    : `${label} ${group} ${description}`.toLowerCase().includes(filter)));
   const needsBase = DASHBOARD_PERMISSIONS.some(({ id, requires }) => requires && selected.has(id) && !selected.has(requires));
 
   return (

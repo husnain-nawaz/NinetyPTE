@@ -14,8 +14,10 @@ import {
   listUiControls,
   listUiRecycleItems,
   purgeUiRecycleItem,
+  readSupportConnection,
   restoreUiRecycleItem,
   saveRecyclableUiControl,
+  saveSupportConnection,
   upsertUiControl,
 } from './uiControl.model.js';
 import { readFaviconPng } from './siteFavicon.js';
@@ -36,7 +38,7 @@ export const getVisitorGeoInfo = asyncHandler(async (req, res) => {
  */
 export const getAllUiControls = asyncHandler(async (_req, res) => {
   const controls = await listUiControls();
-  const decorated = await Promise.all(controls.map((control) =>
+  const decorated = await Promise.all(controls.filter(({ controlKey }) => controlKey !== SITE_SUPPORT_CONTROL).map((control) =>
     control.controlKey === 'site_promotions' ? promotionResponse(control) : control
   ));
   return sendSuccess(res, decorated, 'Loaded UI controls from database');
@@ -46,11 +48,12 @@ export const getAllUiControls = asyncHandler(async (_req, res) => {
  * GET /api/ui-control/:controlKey — returns one UI control entry by key.
  */
 export const getUiControlByKey = asyncHandler(async (req, res) => {
+  if (req.params.controlKey.toLowerCase() === SITE_SUPPORT_CONTROL) {
+    const { chatUrl, isEnabled } = await readSupportConnection();
+    return sendSuccess(res, { controlKey: SITE_SUPPORT_CONTROL, isEnabled, config: { chatUrl: isEnabled ? chatUrl : '' } });
+  }
   const control = await findUiControlByKey(req.params.controlKey);
   if (!control) {
-    if (req.params.controlKey === SITE_SUPPORT_CONTROL) {
-      return sendSuccess(res, { controlKey: SITE_SUPPORT_CONTROL, isEnabled: false, config: { chatUrl: '' } });
-    }
     if (req.params.controlKey === SITE_FAVICON_CONTROL) {
       return sendSuccess(res, { controlKey: SITE_FAVICON_CONTROL, isEnabled: false, config: { image: '' } });
     }
@@ -248,10 +251,17 @@ export const saveUiControlByKey = asyncHandler(async (req, res) => {
       : rawConfig;
   if (controlKey === SITE_SUPPORT_CONTROL) {
     const chatUrl = getTawkChatUrl(rawConfig.chatUrl);
-    if (!chatUrl && (rawConfig.chatUrl || isEnabled !== false)) {
+    const revision = rawConfig.revision;
+    if (typeof req.body?.isEnabled !== 'boolean' || !Number.isSafeInteger(revision) || revision < 0) {
+      return sendError(res, 'Reload the chat connection before saving.');
+    }
+    if (!chatUrl && (rawConfig.chatUrl || isEnabled)) {
       return sendError(res, 'Enter a valid tawk.to widget code or Direct Chat Link.', 400);
     }
-    sanitizedConfig = { chatUrl };
+    const connection = await saveSupportConnection({ chatUrl, isEnabled, revision });
+    writeAdminAuditLog({ adminUserId: req.user.id, action: 'update_support_connection', targetType: 'ui_controls',
+      targetKey: controlKey, details: { isEnabled }, ipAddress: req.ip }).catch(() => {});
+    return sendSuccess(res, connection, 'Support connection saved.');
   }
   if (controlKey === SITE_FAVICON_CONTROL) {
     const { image } = rawConfig;

@@ -1,8 +1,10 @@
 import { In, IsNull, Not } from 'typeorm';
-import { isDashboardPermission } from '../../shared/dashboardPermissions.js';
+import { isRoleAssignablePermission } from '../../shared/dashboardPermissions.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { User } from '../auth/user.entity.js';
+import { ensureSupportTables, isActiveSupportAgent } from '../support/supportAccess.js';
+import { SupportAgent } from '../support/support.entities.js';
 import { BUILT_IN_DASHBOARD_ROLES } from './builtInDashboardRoles.js';
 import { DashboardRole, DashboardRoleAssignment } from './roles.entities.js';
 
@@ -47,7 +49,7 @@ function roleDetails({ id, name, permissions, system_key }) {
   const definition = builtIns.get(system_key);
   return {
     id, name,
-    permissions: (system_key ? definition?.permissions ?? [] : permissions).filter(isDashboardPermission),
+    permissions: (system_key ? definition?.permissions ?? [] : permissions).filter(isRoleAssignablePermission),
     isSystem: Boolean(system_key),
     ...(definition && { description: definition.description }),
   };
@@ -64,13 +66,15 @@ async function customRoleChanged(roles, id, result) {
 export async function withDashboardPermissions(user) {
   if (!user || user.role === 'superadmin') return user;
   const source = await getRoleSource();
-  const roles = await source.getRepository(DashboardRole).createQueryBuilder('role')
+  const assignedRoles = source.getRepository(DashboardRole).createQueryBuilder('role')
     .innerJoin(DashboardRoleAssignment, 'assignment', 'assignment.role_id = role.id')
     .where('assignment.user_id = :userId', { userId: user.id })
     .andWhere('role.trashed_at IS NULL')
     .getMany();
-  const dashboardPermissions = [...new Set(roles.flatMap((role) => roleDetails(role).permissions))].sort();
-  return { ...user, dashboardPermissions };
+  const [roles, supportAgent] = await Promise.all([assignedRoles, isActiveSupportAgent(user.id)]);
+  const permissions = new Set(roles.flatMap((role) => roleDetails(role).permissions));
+  if (supportAgent) permissions.add('support');
+  return { ...user, dashboardPermissions: [...permissions].sort() };
 }
 
 export async function withSessionDashboardPermissions(user) {
@@ -169,6 +173,7 @@ export async function listUserDashboardRoles(userId) {
 
 export async function updateUserDashboardRoles(userId, { addRoleIds, removeRoleIds }) {
   const source = await getRoleSource();
+  await ensureSupportTables();
   return source.transaction(async (manager) => {
     const roleIds = [...addRoleIds, ...removeRoleIds];
     // FOR UPDATE works on both MySQL and MariaDB and serializes assignments with role deletion.
@@ -188,7 +193,8 @@ export async function updateUserDashboardRoles(userId, { addRoleIds, removeRoleI
     const removedRoleIds = removeRoleIds.filter((id) => assigned.has(id));
     if (removedRoleIds.length) await assignments.delete({ user_id: userId, role_id: In(removedRoleIds) });
     if (addedRoleIds.length) await assignments.insert(addedRoleIds.map((roleId) => ({ user_id: userId, role_id: roleId })));
-    const isStaff = await assignments.existsBy({ user_id: userId });
+    const isStaff = await assignments.existsBy({ user_id: userId }) ||
+      await manager.getRepository(SupportAgent).existsBy({ userId, active: true });
     return { addedRoleIds, removedRoleIds, isStaff };
   });
 }

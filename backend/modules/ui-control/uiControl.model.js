@@ -4,6 +4,7 @@ import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { createDefaultSiteThemeConfig, resolveLegacySiteThemeDefault, upgradeRoyalSapphirePalette } from '../../shared/siteThemeDefaults.js';
 import { validateThemeSchedules } from '../../shared/themeSchedules.js';
+import { getTawkChatUrl, SITE_SUPPORT_CONTROL } from '../../shared/siteSupport.js';
 import { archiveRemovedItems, readUiRecycleBin, removeUiRecycleItem, restoreUiItem, themeIds } from './uiControlRecycleBin.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
@@ -171,6 +172,32 @@ export async function upsertUiControl(control) {
     .orUpdate(['feature_group', 'label', 'is_enabled', 'config_json'])
     .updateEntity(false).execute();
   return findUiControlByKey(control.controlKey);
+}
+
+export async function readSupportConnection() {
+  const control = await findUiControlByKey(SITE_SUPPORT_CONTROL);
+  const chatUrl = getTawkChatUrl(control?.config?.chatUrl);
+  return { chatUrl, isEnabled: Boolean(chatUrl && control?.isEnabled), revision: control?.config?.revision ?? 0 };
+}
+
+export async function saveSupportConnection({ chatUrl, isEnabled, revision }) {
+  const source = await getDataSource('admin');
+  try {
+    return await source.transaction(async (manager) => {
+      const controls = manager.getRepository('ui_controls');
+      const current = await controls.findOne({ where: { control_key: SITE_SUPPORT_CONTROL }, lock: { mode: 'pessimistic_write' } });
+      const savedRevision = parseJsonColumn(current?.config_json, {}).revision ?? 0;
+      if (revision !== savedRevision) throw Object.assign(new Error('The chat connection changed. Reload its settings and try again.'), { statusCode: 409 });
+      const config = { chatUrl, revision: savedRevision + 1 };
+      const fields = { is_enabled: isEnabled ? 1 : 0, config_json: serializeJsonParam(config) };
+      if (current) await controls.update(current.id, fields);
+      else await controls.insert({ ...fields, control_key: SITE_SUPPORT_CONTROL, feature_group: 'support', label: 'Website Support' });
+      return { ...config, isEnabled };
+    });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') throw Object.assign(new Error('Reload the chat connection and try again.'), { statusCode: 409 });
+    throw error;
+  }
 }
 
 /** Serializes theme edits so simultaneous saves cannot overwrite or overlap schedules. */
