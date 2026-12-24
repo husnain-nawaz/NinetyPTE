@@ -2,7 +2,7 @@ import { fetchManagedMedia, fetchMediaRecycleBin } from '../../services/apexPane
 import { MEDIA_ARCHIVE_NAME } from '../../../backend/shared/mediaDownload.js';
 import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
-import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { fetchResumeBlob } from '../../../frontend/src/jobs/jobApplicationApi';
 import { notify } from '../../../frontend/src/notifications';
 import { apiRequest } from '../../services/adminApiRequest';
 
@@ -140,7 +140,7 @@ export function formatMediaDate(date) {
 
 export function downloadMedia(file) {
   if (file.resume) {
-    void fetchResumeBlob(file).then((blob) => {
+    void fetchResumeBlob(file.url).then((blob) => {
       const url = URL.createObjectURL(blob);
       downloadMedia({ url, name: file.name });
       window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
@@ -151,16 +151,6 @@ export function downloadMedia(file) {
   link.href = file.url;
   link.download = file.name;
   link.click();
-}
-
-export async function fetchResumeBlob(file, signal) {
-  const token = getAuthToken();
-  const response = await fetch(file.url, {
-    credentials: 'include', cache: 'no-store', signal,
-    headers: token ? { Authorization: 'Bearer ' + token } : undefined,
-  });
-  if (!response.ok) throw new Error('Could not access this CV. Check your session and try again.');
-  return response.blob();
 }
 
 export async function downloadMediaArchive(ids, signal) {

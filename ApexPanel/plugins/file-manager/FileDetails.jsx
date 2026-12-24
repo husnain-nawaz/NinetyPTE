@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
-import ResumePdfPreview from '../../../frontend/src/jobs/ResumePdfPreview';
+import PrivateResumePreview from '../../../frontend/src/jobs/PrivateResumePreview';
 import FileManagerDialog from './FileManagerDialog';
-import { downloadMedia, fetchResumeBlob, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
+import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
 import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
 
 const MEDIA_INFO = {
@@ -214,35 +214,6 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         {file.purging ? 'Retry permanent delete' : recycled ? 'Delete permanently' : 'Delete file'}
       </button>}
     </aside>
-  );
-}
-
-export function PrivateResumePreview({ file }) {
-  const [preview, setPreview] = useState(null);
-  useEffect(() => {
-    const request = new AbortController();
-    let url;
-    fetchResumeBlob(file, request.signal).then((blob) => {
-      if (request.signal.aborted) return;
-      url = URL.createObjectURL(blob);
-      setPreview({ url });
-    }).catch((error) => { if (!request.signal.aborted) setPreview({ error: error.message }); });
-    return () => {
-      request.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [file]);
-  const pdf = file.mimeType === 'application/pdf';
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-zinc-700 dark:bg-zinc-950">
-        {!preview ? <LoadingSkeleton label="Loading CV preview" className="absolute inset-0 grid place-items-center"><Shimmer className="h-8 w-24" /></LoadingSkeleton>
-          : preview.error ? <p role="alert" className="absolute inset-0 grid place-items-center p-4 text-center text-sm text-rose-700 dark:text-rose-300">{preview.error}</p>
-            : pdf ? <ResumePdfPreview url={preview.url} />
-              : <img src={preview.url} alt={file.name} className="absolute inset-0 size-full object-scale-down p-2" />}
-      </div>
-      {pdf && preview?.url && <a href={preview.url} target="_blank" rel="noopener noreferrer" className="shrink-0 self-start rounded py-1 text-sm font-semibold text-teal-800 underline focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-teal-300">Open PDF in a new tab</a>}
-    </div>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Briefcase, CheckCircle2, Mail, MapPin, Phone, Send, X } from 'lucide-react';
+import { Briefcase, CheckCircle2, Eye, Mail, MapPin, Phone, Send, X } from 'lucide-react';
 import { LoadingSkeleton, Shimmer } from '../components/common/LoadingSkeleton';
 import JobSocialLinks from './JobSocialLinks';
 import { formatJobPosted, jobApplicationMailto } from './pteJobs.js';
@@ -69,7 +69,7 @@ function RecruiterEmailLink({ link }) {
   );
 }
 
-export default function PublicJobDetails({ job, onClose, onApply, alreadyApplied = false, checkingApplication = false, getContactProps, preview = false }) {
+export default function PublicJobDetails({ job, onClose, onApply, onPreviewApplication, applicationPreviewButtonRef, alreadyApplied = false, checkingApplication = false, getContactProps, preview = false }) {
   function contact(href) {
     return preview ? {} : getContactProps?.(href) ?? { href };
   }
@@ -101,6 +101,10 @@ export default function PublicJobDetails({ job, onClose, onApply, alreadyApplied
               {alreadyApplied ? 'Already Applied' : 'Apply for this Job'}
             </button>
           )}
+          {alreadyApplied && onPreviewApplication && <button ref={applicationPreviewButtonRef} type="button" onClick={onPreviewApplication}
+            aria-haspopup="dialog" aria-label="Preview your application" title="Preview your application" className={`${iconAction} cursor-pointer`}>
+            <Eye aria-hidden="true" className="size-4" />
+          </button>}
           {job.email && <RecruiterEmailLink key={job.id} link={contact(jobApplicationMailto(job, `Application for ${job.title} position on NinetyPTE`))} />}
           {job.phone && <a {...contact(`tel:${job.phone}`)} aria-label={`Call recruiter at ${job.phone}`} className={`${contactAction} max-w-full gap-2 px-3 text-sm font-semibold`}>
             <Phone aria-hidden="true" className="size-4 shrink-0" /><span>{job.phone}</span>

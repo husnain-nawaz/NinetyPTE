@@ -4,7 +4,7 @@ import { JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, normalizeJobCoun
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
 import { notify } from '../../../frontend/src/notifications';
-import { PrivateResumePreview } from '../../plugins/file-manager/FileDetails';
+import PrivateResumePreview from '../../../frontend/src/jobs/PrivateResumePreview';
 import { apiRequest } from '../../services/adminApiRequest';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { formatCalendarDate } from '../adminCalendarDates';

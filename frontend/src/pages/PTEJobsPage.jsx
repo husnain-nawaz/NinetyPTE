@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { JOB_TYPES } from '../../../backend/shared/jobListings.js';
 import { publicJobPath } from '../jobs/pteJobs.js';
@@ -6,6 +6,7 @@ import JobApplicationDialog from '../jobs/JobApplicationDialog';
 import JobListingCard, { JobListingCardsSkeleton } from '../jobs/JobListingCard';
 import JobLocationFilter from '../jobs/JobLocationFilter';
 import PublicJobDetails, { PublicJobDetailsSkeleton } from '../jobs/PublicJobDetails';
+import SubmittedJobApplicationDialog from '../jobs/SubmittedJobApplicationDialog';
 import { getJobApplicationStatus } from '../jobs/jobApplicationApi';
 import pollJobData from '../jobs/pollJobData';
 import { Shimmer } from '../components/common/LoadingSkeleton';
@@ -32,6 +33,7 @@ export default function PTEJobsPage() {
   const user = useStoredAuthUser();
   const detailsId = useId();
   const detailsRef = useRef(null);
+  const applicationPreviewButton = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('All');
@@ -41,6 +43,7 @@ export default function PTEJobsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [isPostJobModalOpen, setIsPostJobModalOpen] = useState(false);
   const [openedApplication, setOpenedApplication] = useState(null);
+  const [applicationPreview, setApplicationPreview] = useState(null);
   const [applicationStatus, setApplicationStatus] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [postJobSuccess, setPostJobSuccess] = useState(false);
@@ -100,10 +103,6 @@ export default function PTEJobsPage() {
 
   if (applicationStatus && !currentStatus) setApplicationStatus(null);
 
-  const markApplied = useCallback((jobId, applicantId) => {
-    setApplicationStatus({ jobId, accountId: applicantId, applied: true });
-  }, []);
-
   useEffect(() => {
     if (!applicationJobId || accountId != null || sessionChecked) return;
     let active = true;
@@ -125,6 +124,15 @@ export default function PTEJobsPage() {
   }, [applicationJobId, accountId, alreadyApplied]);
 
   useEffect(() => {
+    if (!alreadyApplied || !returnToApplication) return;
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete('apply');
+      return next;
+    }, { replace: true, preventScrollReset: true });
+  }, [alreadyApplied, returnToApplication, setSearchParams]);
+
+  useEffect(() => {
     const details = detailsRef.current;
     if (!details || displayedJobId == null) return undefined;
     details.scrollTop = 0;
@@ -134,6 +142,7 @@ export default function PTEJobsPage() {
   }, [displayedJobId]);
 
   function selectJob(id) {
+    setApplicationPreview(null);
     const next = new URLSearchParams(searchParams);
     if (id == null) next.delete('job');
     else next.set('job', String(id));
@@ -162,6 +171,12 @@ export default function PTEJobsPage() {
       next.delete('apply');
       setSearchParams(next, { replace: true, preventScrollReset: true });
     }
+  }
+
+  function markApplied(jobId, applicantId) {
+    setApplicationStatus({ jobId, accountId: applicantId, applied: true });
+    closeApplication();
+    requestAnimationFrame(() => applicationPreviewButton.current?.focus({ preventScroll: true }));
   }
 
   function contactProps(job, href, external = false) {
@@ -404,6 +419,7 @@ export default function PTEJobsPage() {
                 {activeJob ? (
                   <PublicJobDetails job={activeJob} onClose={() => selectJob(null)} onApply={activeJob.localOnly ? undefined : () => beginApplication(activeJob)}
                     alreadyApplied={alreadyApplied} checkingApplication={checkingApplication}
+                    onPreviewApplication={() => setApplicationPreview({ jobId: activeJob.id, accountId })} applicationPreviewButtonRef={applicationPreviewButton}
                     getContactProps={(href, external) => contactProps(activeJob, href, external)} />
                 ) : jobsLoading && selectedJobId ? <PublicJobDetailsSkeleton /> : (
                   <div className="flex flex-col items-center gap-3 p-8 text-center text-sm text-slate-600 dark:text-zinc-400">
@@ -426,12 +442,15 @@ export default function PTEJobsPage() {
       {/* ========================================================================= */}
       {/* 4. MODAL: APPLY FOR JOB                                                  */}
       {/* ========================================================================= */}
-      {applicationJob && user && currentStatus?.jobId === applicationJob.id && <JobApplicationDialog key={`${applicationJob.id}:${user.id}`} job={applicationJob} user={user}
-        alreadyApplied={alreadyApplied} onApplied={markApplied}
+      {applicationJob && user && currentStatus?.jobId === applicationJob.id && !alreadyApplied && <JobApplicationDialog key={`${applicationJob.id}:${user.id}`} job={applicationJob} user={user}
+        onApplied={markApplied}
         onClose={closeApplication} onSignIn={async () => {
           await restoreOrVerifySession({ force: true }).catch(() => null);
           signInForJob(applicationJob, true);
         }} />}
+      {alreadyApplied && applicationPreview?.jobId === activeJobId && applicationPreview?.accountId === accountId && (
+        <SubmittedJobApplicationDialog key={`${activeJobId}:${accountId}`} job={activeJob} onClose={() => setApplicationPreview(null)} />
+      )}
 
       {/* ========================================================================= */}
       {/* 5. MODAL: POST A JOB (For Recruiters & Institutes)                         */}

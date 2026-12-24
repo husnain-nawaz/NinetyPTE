@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { CheckCircle2, Eye, FileUp, LoaderCircle, X } from 'lucide-react';
+import { Eye, FileUp, LoaderCircle, X } from 'lucide-react';
 import { JOB_APPLICATION_EXPERIENCE, JOB_APPLICATION_SCORES, JOB_RESUME_EXTENSIONS,
   JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../../backend/shared/jobListings.js';
 import { useFileDrop } from '../hooks/useFileDrop';
@@ -11,9 +11,7 @@ const label = 'block space-y-1 text-xs font-bold text-slate-700';
 const primary = 'min-h-11 cursor-pointer rounded-full bg-cyan-700 px-5 text-sm font-bold text-white hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700 disabled:opacity-50';
 const iconButton = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-50';
 const acceptedFiles = [...new Set(Object.values(JOB_RESUME_EXTENSIONS)), ...Object.keys(JOB_RESUME_EXTENSIONS)].join(',');
-const alreadyAppliedMessage = 'You already applied for this job';
-
-export default function JobApplicationDialog({ job, user, alreadyApplied, onClose, onSignIn, onApplied }) {
+export default function JobApplicationDialog({ job, user, onClose, onSignIn, onApplied }) {
   const ref = useRef(null);
   const previewButton = useRef(null);
   const closePreviewButton = useRef(null);
@@ -21,14 +19,13 @@ export default function JobApplicationDialog({ job, user, alreadyApplied, onClos
   const fileHintId = useId();
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(alreadyApplied ? alreadyAppliedMessage : null);
   const [error, setError] = useState('');
   const jobPath = jobApplicationPath(job.id);
   const uploadPath = jobPath + '/resume-uploads';
   const fileRef = useRef(null);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
-  const { dragging, handlers } = useFileDrop(chooseFile, busy || Boolean(file || result));
+  const { dragging, handlers } = useFileDrop(chooseFile, busy || Boolean(file));
 
   function updateFile(next) {
     fileRef.current = next;
@@ -58,8 +55,8 @@ export default function JobApplicationDialog({ job, user, alreadyApplied, onClos
       const selected = fileRef.current;
       if (selected?.controller === entry.controller) {
         if (failure.status === 409) {
-          setResult(alreadyAppliedMessage);
           onApplied(job.id, user.id);
+          return null;
         }
         updateFile({ ...selected, error: failure.message, uploading: false });
       }
@@ -124,7 +121,6 @@ export default function JobApplicationDialog({ job, user, alreadyApplied, onClos
         body: JSON.stringify({ ...application, resumeIds: [resumeId] }),
       });
       if (!saved.alreadyApplied) fileRef.current = { ...fileRef.current, uploadId: null };
-      setResult(saved.alreadyApplied ? alreadyAppliedMessage : 'Application submitted');
       onApplied(job.id, user.id);
     } catch (failure) {
       if (failure.status === 401) { await onSignIn(); return; }
@@ -148,10 +144,7 @@ export default function JobApplicationDialog({ job, user, alreadyApplied, onClos
         </button>
       </header>
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        {result ? <div role="status" className="mx-4 mt-4 space-y-3 rounded-xl bg-emerald-50 p-4 text-emerald-900 sm:mx-6">
-          <p className="flex items-center gap-2 font-bold"><CheckCircle2 aria-hidden="true" className="size-5" />{result}</p>
-          <button type="button" onClick={onClose} className={primary}>Done</button>
-        </div> : <form onSubmit={submit} inert={preview === true} className="flex h-full flex-col">
+        <form onSubmit={submit} inert={preview === true} className="flex h-full flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-gutter:stable] sm:px-6">
             <label className={label}>Full name<input className={field} name="name" autoComplete="name" defaultValue={user.name || ''} maxLength={120} required /></label>
             <label className={label}>Account email<input className={field + ' bg-slate-50'} type="email" value={user.email || ''} readOnly /></label>
@@ -204,8 +197,8 @@ export default function JobApplicationDialog({ job, user, alreadyApplied, onClos
               {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />} Submit application
             </button>
           </footer>
-        </form>}
-        {!result && file && preview !== null && <section aria-label="CV preview" inert={!preview}
+        </form>
+        {file && preview !== null && <section aria-label="CV preview" inert={!preview}
           className={`absolute inset-0 flex flex-col gap-3 bg-white px-4 py-3 transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:translate-y-0 motion-reduce:transition-none sm:px-6 ${preview ? 'visible translate-y-0 opacity-100 starting:translate-y-2 starting:opacity-0' : 'invisible pointer-events-none translate-y-2 opacity-0'}`}>
           <div className="flex shrink-0 items-center justify-between gap-2">
             <div className="min-w-0">

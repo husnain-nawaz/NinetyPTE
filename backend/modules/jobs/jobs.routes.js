@@ -6,7 +6,7 @@ import { getJobCountry, isJobUuid, isRemoteJob, JOB_RECRUITMENT_COMMENT_LIMIT, J
 import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
 import { discardStagedResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
-import { changeJobStatus, createJobListing, editJobListing, getJob, hasJobApplication, listJobApplications, listJobListings,
+import { changeJobStatus, createJobListing, editJobListing, getJob, getSubmittedJobApplication, hasJobApplication, listJobApplications, listJobListings,
   listManagedJobs, purgeJobListing, saveJobApplication, setJobCountry } from './jobs.model.js';
 import { getRecruitmentApplication, listRecruitmentApplications, updateRecruitmentStage } from './recruitment.model.js';
 
@@ -141,13 +141,11 @@ jobsRouter.get('/resumes', requireSuperAdmin, asyncHandler(async (req, res) => {
   return sendSuccess(res, await listStoredResumes({ page, pageSize, search, sort }));
 }));
 
-jobsRouter.get('/resumes/:resumeId/file', requireSuperAdmin, asyncHandler(async (req, res, next) => {
-  const id = req.params.resumeId;
-  const file = isJobUuid(id) ? await getStoredResume(id) : null;
+function sendResumeFile(res, next, file, download = false) {
   if (!file) return sendError(res, 'CV file not found.', 404);
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'self'");
-  if (req.query.download === '1') res.attachment(file.filename);
+  if (download) res.attachment(file.filename);
   res.type(file.mime_type);
   function sendFrom(index) {
     return res.sendFile(file.paths[index], (error) => {
@@ -156,6 +154,12 @@ jobsRouter.get('/resumes/:resumeId/file', requireSuperAdmin, asyncHandler(async 
     });
   }
   return sendFrom(0);
+}
+
+jobsRouter.get('/resumes/:resumeId/file', requireSuperAdmin, asyncHandler(async (req, res, next) => {
+  const id = req.params.resumeId;
+  const file = isJobUuid(id) ? await getStoredResume(id) : null;
+  return sendResumeFile(res, next, file, req.query.download === '1');
 }));
 
 jobsRouter.patch('/:id/country', requireSuperAdmin, asyncHandler(async (req, res) => {
@@ -169,6 +173,21 @@ jobsRouter.get('/:id/application-status', requireAuth, asyncHandler(async (req, 
   const jobId = req.params.id.toLowerCase();
   if (!await getJob(jobId)) return sendError(res, 'Job not found.', 404);
   return sendSuccess(res, { alreadyApplied: await hasJobApplication(jobId, req.user.id) });
+}));
+
+jobsRouter.get('/:id/my-application', requireAuth, asyncHandler(async (req, res) => {
+  const application = await getSubmittedJobApplication(readApplicationJobId(req.params.id), req.user.id);
+  if (!application) return sendError(res, 'Application not found.', 404);
+  const { resumeId, ...details } = application;
+  return sendSuccess(res, { ...details, hasResume: Boolean(resumeId) });
+}));
+
+jobsRouter.get('/:id/my-application/resume', requireAuth, asyncHandler(async (req, res, next) => {
+  const jobId = readApplicationJobId(req.params.id);
+  const userId = req.user.id;
+  const application = await getSubmittedJobApplication(jobId, userId);
+  const file = application?.resumeId ? await getStoredResume(application.resumeId, { jobId, userId }) : null;
+  return sendResumeFile(res, next, file);
 }));
 
 jobsRouter.post('/:id/resume-uploads', requireAuth, limitUploads, requireEligibleJob,

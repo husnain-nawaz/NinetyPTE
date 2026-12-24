@@ -27,3 +27,13 @@ export async function getJobApplicationStatus(jobId, signal) {
   if (typeof status?.alreadyApplied !== 'boolean') throw new Error('Could not verify application status.');
   return status.alreadyApplied;
 }
+
+export async function fetchResumeBlob(url, signal) {
+  const token = getAuthToken();
+  const response = await fetch(url, {
+    credentials: 'include', cache: 'no-store', signal,
+    headers: token ? { Authorization: 'Bearer ' + token } : undefined,
+  });
+  if (!response.ok) throw new Error('Could not access this CV. Check your session and try again.');
+  return response.blob();
+}

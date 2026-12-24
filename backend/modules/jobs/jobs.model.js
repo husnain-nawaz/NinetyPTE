@@ -211,6 +211,16 @@ export async function hasJobApplication(jobId, userId) {
   return source.getRepository('job_applications').existsBy({ job_id: jobId, user_id: userId });
 }
 
+export async function getSubmittedJobApplication(jobId, userId) {
+  await ensureJobTables();
+  const source = await getDataSource('cms');
+  const application = await source.getRepository('job_applications').findOneBy({ job_id: jobId, user_id: userId });
+  if (!application) return null;
+  const { name, email, phone, experience, pteScore, notes, jobTitle, resumeIds } = parseJsonColumn(application.data_json, {});
+  const resumeId = isJobUuid(resumeIds?.[0]) ? resumeIds[0] : null;
+  return { name, email, phone, experience, pteScore, notes, jobTitle, resumeId, createdAt: application.created_at };
+}
+
 export async function saveJobApplication(jobId, user, application, countryCode) {
   await ensureJobTables();
   const source = await getDataSource('cms');

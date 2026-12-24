@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { LessThan } from 'typeorm';
+import { In, LessThan } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { getJobResumeExtension, isJobUuid, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
@@ -213,11 +213,15 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
   };
 }
 
-export async function getStoredResume(id) {
+export async function getStoredResume(id, owner) {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  const file = await source.getRepository('job_resumes').findOneBy({ id, state: 'ready' });
+  const file = await source.getRepository('job_resumes').findOneBy(owner
+    ? { id, job_id: owner.jobId, user_id: owner.userId, state: In(['queued', 'ready']) }
+    : { id, state: 'ready' });
   if (!file) return null;
   const { filename, flatPath, legacyPaths } = resumePaths(file);
-  return { filename, mime_type: file.mime_type, paths: file.flat_storage ? [flatPath] : [...legacyPaths, flatPath] };
+  const paths = file.flat_storage ? [flatPath] : [...legacyPaths, flatPath];
+  if (file.state === 'queued') paths.unshift(incomingPath(id));
+  return { filename, mime_type: file.mime_type, paths };
 }
