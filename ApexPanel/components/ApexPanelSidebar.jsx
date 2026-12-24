@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import {
   BookOpen,
+  Briefcase,
   ChevronDown,
   ChevronRight,
   ClipboardList,
@@ -44,6 +45,7 @@ const MAIN_LINKS = [
   { view: 'roles', label: 'Roles', Icon: ShieldCheck },
   { view: 'pages', label: 'Pages', Icon: Files },
   { view: 'blog', label: 'Blog', Icon: Newspaper },
+  { view: 'jobs', label: 'Jobs', Icon: Briefcase, to: '/pte-jobs' },
   { view: 'ai-scoring', label: 'AI Scoring (Gemini)', Icon: Cpu },
   { view: 'promotions', label: 'Promotions', Icon: Megaphone },
   { view: 'payments', label: 'Payments', Icon: CreditCard },
@@ -237,7 +239,7 @@ export default function ApexPanelSidebar({
         className={`apexpanel-navigation-enter relative min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${compact ? 'p-2' : 'p-3'}`}
       >
         {fileNavigationActive ? <FileManagerNavigation {...fileNavigation} onNavigate={drawer ? onCloseDrawer : undefined} /> : <>
-        {MAIN_LINKS.filter(({ view }) => canUse(view)).map((link) => renderLink(link, compact))}
+        {MAIN_LINKS.filter(({ view, to }) => to || canUse(view)).map((link) => renderLink(link, compact))}
         {mockTestsPath && renderLink({ ...MOCK_TESTS_LINK, to: mockTestsPath }, compact)}
         {visiblePlugins.length > 0 && renderSectionLabel('Plugins', compact)}
         {visiblePlugins.map((link) => renderLink(link, compact))}
