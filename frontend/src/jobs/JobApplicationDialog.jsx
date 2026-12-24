@@ -28,6 +28,8 @@ async function jobRequest(path, options = {}) {
 
 export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
   const ref = useRef(null);
+  const previewButton = useRef(null);
+  const closePreviewButton = useRef(null);
   const titleId = useId();
   const fileHintId = useId();
   const submitting = useRef(false);
@@ -39,7 +41,7 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
   const uploadPath = jobPath + '/resume-uploads';
   const fileRef = useRef(null);
   const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(null);
   const { dragging, handlers } = useFileDrop(chooseFile, checking || busy || Boolean(file || result));
 
   function updateFile(next) {
@@ -109,7 +111,7 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
   function removeFile() {
     releaseFile(uploadPath, fileRef.current);
     updateFile(null);
-    setPreview(false);
+    setPreview(null);
     setError('');
   }
 
@@ -118,6 +120,11 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
     dialog.showModal();
     return () => dialog.close();
   }, []);
+
+  useLayoutEffect(() => {
+    if (preview === true) closePreviewButton.current?.focus({ preventScroll: true });
+    if (preview === false) previewButton.current?.focus({ preventScroll: true });
+  }, [preview]);
 
   async function submit(event) {
     event.preventDefault();
@@ -150,80 +157,96 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
   }
 
   return (
-    <dialog ref={ref} aria-labelledby={titleId} {...handlers} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xl backdrop:bg-slate-950/60 sm:p-6">
-      <header className="flex items-start justify-between gap-2">
-        <h2 id={titleId} className="min-w-0 break-words pt-2 text-xl font-black">Apply for {job.title}</h2>
+    <dialog ref={ref} aria-labelledby={titleId} {...handlers} onCancel={(event) => {
+      event.preventDefault();
+      if (preview) setPreview(false);
+      else if (!busy) onClose();
+    }} className="fixed inset-0 m-auto h-[38rem] max-h-[calc(100svh-1.5rem)] w-[calc(100%-1.5rem)] max-w-lg flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl open:flex backdrop:bg-slate-950/60">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-6">
+        <h2 id={titleId} className="line-clamp-2 min-w-0 break-words text-xl font-black">Apply for {job.title}</h2>
         <button type="button" disabled={busy} onClick={onClose} aria-label="Close application" className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-slate-100 disabled:opacity-50">
           <X aria-hidden="true" className="size-5" />
         </button>
       </header>
-      {result ? <div role="status" className="mt-4 space-y-3 rounded-xl bg-emerald-50 p-4 text-emerald-900">
-        <p className="flex items-center gap-2 font-bold"><CheckCircle2 aria-hidden="true" className="size-5" />{result}</p>
-        <button type="button" onClick={onClose} className={primary}>Done</button>
-      </div> : checking ? <div role="status" className="grid min-h-24 place-items-center text-cyan-700">
-        <LoaderCircle aria-hidden="true" className="size-6 animate-spin motion-reduce:animate-none" />
-        <span className="sr-only">Checking application status</span>
-      </div> : <form onSubmit={submit} className="mt-4 space-y-4">
-        <label className={label}>Full name<input className={field} name="name" autoComplete="name" defaultValue={user.name || ''} maxLength={120} required /></label>
-        <label className={label}>Account email<input className={field + ' bg-slate-50'} type="email" value={user.email || ''} readOnly /></label>
-        <label className={label}>Contact phone<input className={field} name="phone" type="tel" autoComplete="tel" defaultValue={user.phone || ''} maxLength={40} required /></label>
-        {!file ? <label className={`flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-3 text-center focus-within:ring-2 focus-within:ring-cyan-600 focus-within:ring-offset-2 ${dragging ? 'border-cyan-600 bg-cyan-100' : 'border-slate-300 bg-slate-50 hover:border-cyan-500 hover:bg-cyan-50'}`}>
-          <input className="sr-only" type="file" aria-label="CV file" aria-describedby={fileHintId} accept={acceptedFiles}
-            onChange={(event) => {
-              const chosen = Array.from(event.currentTarget.files);
-              event.currentTarget.value = '';
-              chooseFile(chosen);
-            }} />
-          <FileUp aria-hidden="true" className="size-5 text-cyan-800" />
-          <span className="text-sm font-semibold">Drop your CV here or <span className="text-cyan-800 underline underline-offset-2">choose a file</span></span>
-          <span id={fileHintId} className="text-xs text-slate-600">One PDF or image, up to {JOB_RESUME_MAX_MB} MB.</span>
-        </label> : <div className="flex min-w-0 items-center gap-1 rounded-xl border border-slate-200 px-2 py-1 text-sm">
-            <FileUp aria-hidden="true" className="mx-1 size-4 shrink-0 text-cyan-800" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-semibold" title={file.name}>{file.name}</p>
-              <div role="status" className={'text-xs ' + (file.error ? 'text-rose-700' : 'text-slate-600')}>
-                {file.uploading ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-                  <span className="sr-only">Uploading CV</span></> : file.error || 'Ready to submit'}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {result ? <div role="status" className="mx-4 mt-4 space-y-3 rounded-xl bg-emerald-50 p-4 text-emerald-900 sm:mx-6">
+          <p className="flex items-center gap-2 font-bold"><CheckCircle2 aria-hidden="true" className="size-5" />{result}</p>
+          <button type="button" onClick={onClose} className={primary}>Done</button>
+        </div> : checking ? <div role="status" className="grid h-full place-items-center text-cyan-700">
+          <LoaderCircle aria-hidden="true" className="size-6 animate-spin motion-reduce:animate-none" />
+          <span className="sr-only">Checking application status</span>
+        </div> : <form onSubmit={submit} inert={preview === true} className="flex h-full flex-col">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-gutter:stable] sm:px-6">
+            <label className={label}>Full name<input className={field} name="name" autoComplete="name" defaultValue={user.name || ''} maxLength={120} required /></label>
+            <label className={label}>Account email<input className={field + ' bg-slate-50'} type="email" value={user.email || ''} readOnly /></label>
+            <label className={label}>Contact phone<input className={field} name="phone" type="tel" autoComplete="tel" defaultValue={user.phone || ''} maxLength={40} required /></label>
+            {!file ? <label className={`flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-3 text-center focus-within:ring-2 focus-within:ring-cyan-600 focus-within:ring-offset-2 ${dragging ? 'border-cyan-600 bg-cyan-100' : 'border-slate-300 bg-slate-50 hover:border-cyan-500 hover:bg-cyan-50'}`}>
+              <input className="sr-only" type="file" aria-label="CV file" aria-describedby={fileHintId} accept={acceptedFiles}
+                onChange={(event) => {
+                  const chosen = Array.from(event.currentTarget.files);
+                  event.currentTarget.value = '';
+                  chooseFile(chosen);
+                }} />
+              <FileUp aria-hidden="true" className="size-5 text-cyan-800" />
+              <span className="text-sm font-semibold">Drop your CV here or <span className="text-cyan-800 underline underline-offset-2">choose a file</span></span>
+              <span id={fileHintId} className="text-xs text-slate-600">One PDF or image, up to {JOB_RESUME_MAX_MB} MB.</span>
+            </label> : <div className="flex min-h-28 min-w-0 items-center gap-1 rounded-xl border border-slate-200 px-2 py-1 text-sm">
+              <FileUp aria-hidden="true" className="mx-1 size-4 shrink-0 text-cyan-800" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold" title={file.name}>{file.name}</p>
+                <div role="status" className={'text-xs ' + (file.error ? 'text-rose-700' : 'text-slate-600')}>
+                  {file.uploading ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                    <span className="sr-only">Uploading CV</span></> : file.error || 'Ready to submit'}
+                </div>
               </div>
+              <button ref={previewButton} className={iconButton} type="button" aria-label={'Preview ' + file.name} onClick={() => setPreview(true)}>
+                <Eye aria-hidden="true" className="size-4" />
+              </button>
+              <button className={iconButton} type="button" aria-label={'Remove ' + file.name} disabled={busy} onClick={removeFile}>
+                <X aria-hidden="true" className="size-4" />
+              </button>
+            </div>}
+            <details className="rounded-xl border border-slate-200 p-3">
+              <summary className="cursor-pointer text-sm font-semibold">Additional information (optional)</summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className={label}>Experience<select className={field} name="experience" defaultValue="">
+                  <option value="">Select experience</option>
+                  {JOB_APPLICATION_EXPERIENCE.map((value) => <option key={value}>{value}</option>)}
+                </select></label>
+                <label className={label}>PTE score<select className={field} name="pteScore" defaultValue="">
+                  <option value="">Select score</option>
+                  {JOB_APPLICATION_SCORES.map((value) => <option key={value}>{value}</option>)}
+                </select></label>
+                <label className={`${label} sm:col-span-2`}>Cover note<textarea className={field} name="notes" rows={3} maxLength={3000} /></label>
+              </div>
+            </details>
+          </div>
+          <footer className="shrink-0 space-y-2 border-t border-slate-200 bg-white px-4 py-3 sm:px-6">
+            {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
+            <button type="submit" aria-busy={busy} className={`${primary} inline-flex w-full items-center justify-center gap-2`}
+              disabled={busy || !file || Boolean(file.error)}>
+              {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />} Submit application
+            </button>
+          </footer>
+        </form>}
+        {!result && file && preview !== null && <section aria-label="CV preview" inert={!preview}
+          className={`absolute inset-0 flex flex-col gap-3 bg-white px-4 py-3 transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:translate-y-0 motion-reduce:transition-none sm:px-6 ${preview ? 'visible translate-y-0 opacity-100 starting:translate-y-2 starting:opacity-0' : 'invisible pointer-events-none translate-y-2 opacity-0'}`}>
+          <div className="flex shrink-0 items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold">CV preview</h3>
+              <p title={file.name} className="truncate text-xs text-slate-600">{file.name}</p>
             </div>
-            <button className={iconButton} type="button" aria-label={'Preview ' + file.name} onClick={() => setPreview(true)}>
-              <Eye aria-hidden="true" className="size-4" />
-            </button>
-            <button className={iconButton} type="button" aria-label={'Remove ' + file.name} disabled={busy} onClick={removeFile}>
-              <X aria-hidden="true" className="size-4" />
-            </button>
-        </div>}
-        {preview && file && <section aria-label="CV preview" className="space-y-2 rounded-xl border border-slate-200 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate text-sm font-bold">{file.name}</h3>
-            <button type="button" className={iconButton} aria-label="Close CV preview" onClick={() => setPreview(false)}><X aria-hidden="true" className="size-4" /></button>
+            <button ref={closePreviewButton} type="button" className={iconButton} aria-label="Close CV preview" onClick={() => setPreview(false)}><X aria-hidden="true" className="size-4" /></button>
           </div>
-          {file.type === 'application/pdf' ? <>
-            <iframe className="h-80 w-full rounded-lg border border-slate-200" src={file.url} title={'PDF preview for ' + file.name} />
-            <a href={file.url} target="_blank" rel="noopener noreferrer" className="text-sm text-cyan-800 underline">Open PDF in a new tab</a>
-          </> : <img src={file.url} alt={file.name} className="mx-auto max-h-80 max-w-full object-contain" />}
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+            {file.type === 'application/pdf'
+              ? <iframe className="absolute inset-0 size-full" src={file.url} title={'PDF preview for ' + file.name} />
+              : <img src={file.url} alt={file.name} className="absolute inset-0 size-full object-scale-down p-2" />}
+          </div>
+          {file.type === 'application/pdf' && <a href={file.url} target="_blank" rel="noopener noreferrer"
+            className="shrink-0 self-start rounded py-2 text-sm font-semibold text-cyan-800 underline focus-visible:outline-2 focus-visible:outline-cyan-600">Open PDF in a new tab</a>}
         </section>}
-        <details className="rounded-xl border border-slate-200 p-3">
-          <summary className="cursor-pointer text-sm font-semibold">Additional information (optional)</summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className={label}>Experience<select className={field} name="experience" defaultValue="">
-              <option value="">Select experience</option>
-              {JOB_APPLICATION_EXPERIENCE.map((value) => <option key={value}>{value}</option>)}
-            </select></label>
-            <label className={label}>PTE score<select className={field} name="pteScore" defaultValue="">
-              <option value="">Select score</option>
-              {JOB_APPLICATION_SCORES.map((value) => <option key={value}>{value}</option>)}
-            </select></label>
-            <label className={`${label} sm:col-span-2`}>Cover note<textarea className={field} name="notes" rows={3} maxLength={3000} /></label>
-          </div>
-        </details>
-        {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
-        <button type="submit" aria-busy={busy} className={`${primary} inline-flex w-full items-center justify-center gap-2`}
-          disabled={busy || !file || Boolean(file.error)}>
-          {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />} Submit application
-        </button>
-      </form>}
+      </div>
     </dialog>
   );
 }
