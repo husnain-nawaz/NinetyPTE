@@ -2,13 +2,14 @@ import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { usePuck } from '@puckeditor/core';
 import { Eye, FolderOpen, Globe2, PanelTop, Search, Share2 } from 'lucide-react';
-import { resolvePageHead, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
+import { focusKeywordPatch, resolvePageHead, SEO_LIMITS } from '../../../backend/shared/pageSeo.js';
 import { getBlogPageSeo } from '../../../backend/shared/blogPages.js';
 import { getBlogPagePath, getLandingPageSeo, getManagedPermalink, LANDING_NAME_MAX_LENGTH } from '../../../backend/shared/cmsPages.js';
 import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import PermalinkField from '../puck/PermalinkField';
 import PuckPageContent from '../puck/PuckPageContent';
-import { analyzePageContent, contentAnalysisSettings } from './analyzePublicPage';
+import { analyzePageContent, contentAnalysisSettings, focusKeywordAnalysis } from './analyzePublicPage';
+import FocusKeywordsField from './FocusKeywordsField';
 import PublicPagePreview from './PublicPagePreview';
 import { prepareSeo } from './seoDraft';
 import { SeoPreviewDialog } from './SeoPreview';
@@ -124,6 +125,7 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
   }, [content, zones]);
 
   const { preview, invalid } = useMemo(() => prepareSeo(seo), [seo]);
+  const keywordSettings = useMemo(() => focusKeywordAnalysis(preview), [preview]);
   const invalidCanonical = invalid.has('canonicalUrl');
   const previewSeo = preview.canonicalUrl === path ? { ...preview, canonicalUrl: previewPath } : preview;
   const previewData = { root: { props: { ...props, seo: previewSeo } } };
@@ -133,12 +135,12 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
     title: head.title,
     metaDescription: head.description,
     canonicalUrl: invalidCanonical ? undefined : head.canonicalUrl,
-    focusKeyphrase: previewSeo.focusKeyphrase,
+    ...keywordSettings,
     content: baseContent || draftHtml ? (baseContent?.html || '') + draftHtml : undefined,
     siteUrl: origin,
     slug: previewPath,
     ...contentAnalysisSettings(previewSeo.analysis),
-  }), [head.title, head.description, previewSeo.focusKeyphrase, previewSeo.analysis, invalidCanonical, head.canonicalUrl, baseContent, draftHtml, origin, previewPath]);
+  }), [head.title, head.description, keywordSettings, previewSeo.analysis, invalidCanonical, head.canonicalUrl, baseContent, draftHtml, origin, previewPath]);
 
   function updateProps(change) {
     dispatch({
@@ -185,7 +187,9 @@ export default function PuckSeoPanel({ path, standalone, canEditPermalink, publi
       <div className="space-y-3">
         <SeoField name="title" label="Browser tab and search title" seo={seo} onChange={updateSeo} placeholder={head.title} />
         <SeoField name="description" label="Meta description" seo={seo} onChange={updateSeo} placeholder={head.description} multiline />
-        <SeoField name="focusKeyphrase" label="Focus keyphrase" seo={seo} onChange={updateSeo} />
+        <FocusKeywordsField seo={seo} onChange={(keywords) => updateProps((previous) => ({
+          seo: { ...previous?.seo, ...focusKeywordPatch(previous?.seo, keywords) },
+        }))} />
       </div>
 
       <details className="space-y-2 rounded-lg border border-slate-200 p-2.5">

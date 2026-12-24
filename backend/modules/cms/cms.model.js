@@ -8,7 +8,7 @@ import { getBlogPageSeo, getBlogPageStatus, getBlogPageSummary, getLegacyBlogDra
 import { applyLandingPageDetails, BLOG_PAGE_PREFIX, getBlogPagePath, getLandingPagePath, getLandingPageSeo, getManagedPuckPagePath, getPublicCmsPagePath, LEGACY_PUCK_REVISION } from '../../shared/cmsPages.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { countPuckBlocks } from '../../shared/puckContent.js';
-import { normalizePageSeo } from '../../shared/pageSeo.js';
+import { getFocusKeywords, MAX_FOCUS_KEYWORDS, normalizePageSeo } from '../../shared/pageSeo.js';
 import { BLOG_POSTS } from '../../shared/publicBlogData.js';
 import { PUBLIC_PAGE_GROUPS } from '../../shared/publicPages.js';
 import { ensureSeoRedirectTable, invalidateSeoRedirectMap, updatePermalinkRedirects } from './seoRedirects.model.js';
@@ -26,6 +26,15 @@ function requirePublicPagePath(path) {
 
 function pageRevision(page) {
   return page?.revision || LEGACY_PUCK_REVISION;
+}
+
+function validateFocusKeywords(seo, previousSeo) {
+  const keywords = getFocusKeywords(seo);
+  if (keywords.length <= MAX_FOCUS_KEYWORDS) return;
+  const previous = getFocusKeywords(previousSeo);
+  // Existing lists may be over the limit until their keywords are edited.
+  if (keywords.length === previous.length && keywords.every((keyword, index) => keyword === previous[index])) return;
+  throw Object.assign(new Error(`Use up to ${MAX_FOCUS_KEYWORDS} focus keywords per page.`), { statusCode: 400 });
 }
 
 function landingSummary(path, page) {
@@ -154,6 +163,7 @@ export async function savePageSeoSettings(requestedPath, seo, revision, { nextPa
   const path = requirePublicPagePath(requestedPath);
   nextPath ??= path;
   return withPagePermalink(path, nextPath, revision, async (pages, current, exists) => {
+    validateFocusKeywords(seo, current.root?.props?.seo);
     const props = { ...current.root?.props, seo: permalinkSeo(seo, path, nextPath) };
     if (pageTitle !== undefined) props.pageTitle = pageTitle;
     const data = {
@@ -232,12 +242,13 @@ export async function listPuckPages({ includeDrafts = false, includeKeyphrases =
     .map((row) => {
       const parsed = parseJsonColumn(row?.data_json);
       const seo = normalizePageSeo(parsed?.root?.props?.seo) || {};
+      const [focusKeyphrase] = includeKeyphrases ? getFocusKeywords(seo) : [];
       return {
         path: row.path,
         blockCount: countPuckBlocks(parsed),
         pageTitle: String(parsed?.root?.props?.pageTitle || '').trim(),
         hasSeo: Object.keys(seo).length > 0,
-        ...(includeKeyphrases && seo.focusKeyphrase ? { focusKeyphrase: seo.focusKeyphrase } : {}),
+        ...(focusKeyphrase && { focusKeyphrase }),
         ...(includeKeyphrases && seo.excludeFromSitemap ? { excludeFromSitemap: true } : {}),
         ...(parsed && getLandingPagePath(row.path) ? landingSummary(row.path, parsed) : {}),
         ...(getBlogPagePath(row.path) ? getBlogPageSummary(row.path, parsed, now) : {}),
@@ -305,6 +316,7 @@ export async function publishPuckPage(requestedPath, data, revision, { publicati
   const path = requirePublicPagePath(requestedPath);
   nextPath ??= path;
   return withPagePermalink(path, nextPath, revision, async (pages, current, exists) => {
+    validateFocusKeywords(data.root?.props?.seo, current.root?.props?.seo);
     const page = { ...data, revision: randomUUID() };
     if (getBlogPagePath(path)) {
       const now = Date.now();

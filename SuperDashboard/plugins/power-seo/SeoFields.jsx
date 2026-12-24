@@ -1,8 +1,9 @@
 import { useId } from 'react';
 import { AlignLeft, CodeXml, FolderOpen, Globe2, Search, Share2, SlidersHorizontal, SquarePen } from 'lucide-react';
 import { getBlogPagePath, LANDING_NAME_MAX_LENGTH } from '../../../backend/shared/cmsPages.js';
-import { IMAGE_PREVIEW_SIZES, SEO_ANALYSIS_LIMITS, SEO_INTENTS, SEO_JSON_LD_LIMIT, SEO_LIMITS, SEO_SCHEMA_TYPES } from '../../../backend/shared/pageSeo.js';
+import { focusKeywordPatch, IMAGE_PREVIEW_SIZES, SEO_ANALYSIS_LIMITS, SEO_INTENTS, SEO_JSON_LD_LIMIT, SEO_LIMITS, SEO_SCHEMA_TYPES } from '../../../backend/shared/pageSeo.js';
 import PermalinkField from '../puck/PermalinkField';
+import FocusKeywordsField from './FocusKeywordsField';
 import SeoSchemaTools from './SeoSchemaTools';
 import { BUTTON, CARD, INPUT, TAB } from './seoStyles';
 
@@ -92,8 +93,7 @@ export default function SeoFields({ section, onSection, draft, onChange, onPatch
               {heading && !readOnly && <button type="button" className="seo-link inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold hover:underline" onClick={() => onChange('title', heading.slice(0, SEO_LIMITS.title))}><AlignLeft aria-hidden="true" className="size-3.5" /> Use page heading</button>}
             </div>
             <Field {...fields} name="description" label="Meta description" recommended={160} multiline placeholder={defaults.description} />
-            <div className="space-y-1.5"><Field {...fields} name="focusKeyphrase" label="Focus keyphrase" placeholder="e.g. PTE Core speaking practice" />
-              <p className="seo-muted text-xs">Used to evaluate keyword coverage in the page audit.</p></div>
+            <FocusKeywordsField seo={draft} onChange={(keywords) => onPatch(focusKeywordPatch(draft, keywords))} readOnly={readOnly} disabled={disabled} />
           </>
         )}
         {section === 'social' && (
@@ -159,7 +159,6 @@ export default function SeoFields({ section, onSection, draft, onChange, onPatch
         )}
         {section === 'analysis' && (
           <>
-            <Field {...analysis} limits={SEO_ANALYSIS_LIMITS} name="secondaryKeyphrases" label="Secondary keyphrases" placeholder="Separate related phrases with commas" />
             <label className="block text-sm font-semibold">Target search intent
               <select className={INPUT} value={analysis.draft.expectedIntent || ''} onChange={(event) => analysis.onChange('expectedIntent', event.target.value)}>
                 <option value="">Detect from focus keyphrase</option>

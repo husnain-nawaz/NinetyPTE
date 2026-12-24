@@ -8,6 +8,7 @@ export const NON_PUBLIC_ROBOTS = 'noindex, nofollow';
 export const SEO_SCHEMA_TYPES = ['none', 'WebPage', 'AboutPage', 'ContactPage', 'Article', 'BlogPosting', 'custom'];
 export const IMAGE_PREVIEW_SIZES = ['none', 'standard', 'large'];
 export const SEO_JSON_LD_LIMIT = 16000;
+export const MAX_FOCUS_KEYWORDS = 5;
 export const SEO_INTENTS = ['informational', 'navigational', 'transactional', 'commercial-investigation'];
 export const SEO_ANALYSIS_LIMITS = {
   secondaryKeyphrases: 720, contentCategory: 80, language: 20,
@@ -34,6 +35,23 @@ export const SEO_LIMITS = {
 
 const URL_FIELDS = new Set(['canonicalUrl', 'socialImage', 'twitterImage']);
 const FLAGS = ['noIndex', 'noFollow', 'noSnippet', 'excludeFromSitemap'];
+
+export function getFocusKeywords(seo) {
+  const keywords = new Map();
+  for (const value of [seo?.focusKeyphrase, seo?.analysis?.secondaryKeyphrases]) {
+    if (typeof value !== 'string') continue;
+    for (const phrase of value.split(',')) {
+      const keyword = phrase.trim().replace(/\s+/g, ' ');
+      const key = keyword.toLowerCase();
+      if (key && !keywords.has(key)) keywords.set(key, keyword);
+    }
+  }
+  return [...keywords.values()];
+}
+
+export function focusKeywordPatch(seo, [focusKeyphrase = '', ...secondaryKeyphrases]) {
+  return { focusKeyphrase, analysis: { ...seo?.analysis, secondaryKeyphrases: secondaryKeyphrases.join(', ') } };
+}
 
 function isSeoUrl(value) {
   const hasControlCharacter = [...value].some((character) => character < ' ' || character.charCodeAt(0) === 127);

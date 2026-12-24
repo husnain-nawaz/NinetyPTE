@@ -145,7 +145,7 @@ function PreviewCanvas({ mode, head, page, revision, initialNetwork }) {
         ))}
       </div>}
       {mode === 'search' && <SearchPreview head={head} device={device} />}
-      {mode === 'browser' && <BrowserTabPreview title={head.title} description={head.description} />}
+      {mode === 'browser' && <BrowserTabPreview title={head.title} />}
       {(mode === 'social' || mode === 'image') && <SocialPreview head={head} device={device} imageOnly={mode === 'image'} initialNetwork={initialNetwork} />}
       {mode === 'page' && (draft && !page.canEditContent ? <p className={MUTED}>Draft content requires access to the page editor.</p>
         : <DeviceFrame key={revision} path={page.path} device={device} draft={draft} />)}

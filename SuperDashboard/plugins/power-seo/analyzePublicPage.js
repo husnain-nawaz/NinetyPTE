@@ -1,6 +1,7 @@
 import { analyzeContent, checkHeadings, checkSingleH1, detectIntent } from '@power-seo/content-analysis';
 import { calculateKeywordDensity, getTextStatistics } from '@power-seo/core';
 import { analyzeReadability, automatedReadability, colemanLiau, gunningFog } from '@power-seo/readability';
+import { getFocusKeywords, MAX_FOCUS_KEYWORDS } from '../../../backend/shared/pageSeo.js';
 
 const METADATA_CHECKS = new Set([
   'title-presence', 'title-keyphrase', 'meta-description-presence', 'meta-description-keyphrase', 'canonical-url',
@@ -14,6 +15,11 @@ export function readSeoPageContent(main) {
   const body = main.cloneNode(true);
   body.querySelectorAll('script, style, template, [data-power-seo-page]').forEach((element) => element.remove());
   return body.innerHTML;
+}
+
+export function focusKeywordAnalysis(seo) {
+  const [focusKeyphrase = '', ...secondaryKeyphrases] = getFocusKeywords(seo).slice(0, MAX_FOCUS_KEYWORDS);
+  return { focusKeyphrase, secondaryKeyphrases };
 }
 
 export function analyzePageContent(input) {
@@ -66,7 +72,6 @@ export function contentAnalysisSettings(analysis = {}, context = {}, snapshot) {
     knowsAbout: split(settings.authorTopics),
   } : undefined;
   return {
-    secondaryKeyphrases: split(settings.secondaryKeyphrases),
     expectedIntent: settings.expectedIntent,
     contentCategory: settings.contentCategory,
     locale: settings.language || snapshot?.locale || 'en',

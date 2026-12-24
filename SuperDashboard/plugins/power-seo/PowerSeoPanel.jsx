@@ -9,7 +9,7 @@ import { fetchPageSeo, fetchSeoRedirects, savePageSeo } from '../puck/puckPageAp
 import { moveLocalPuckDraft } from '../puck/puckDraftStorage';
 import { puckEditorSearch } from '../puck/puckEditorRoute';
 import usePublishedPuckPages from '../puck/usePublishedPuckPages';
-import { analyzePageContent, contentAnalysisSettings } from './analyzePublicPage';
+import { analyzePageContent, contentAnalysisSettings, focusKeywordAnalysis } from './analyzePublicPage';
 import PageAuditRunner from './PageAuditRunner';
 import SeoAudit, { SeoHealth } from './SeoAudit';
 import SeoFields from './SeoFields';
@@ -87,18 +87,19 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
   const head = useMemo(() => resolvePageHead({
     path: previewPath, origin, seo: { ...seoDefaults, ...preview, canonicalUrl: preview.canonicalUrl === path ? previewPath : preview.canonicalUrl },
   }), [origin, path, preview, previewPath, seoDefaults]);
-  const keyphrase = normalized?.focusKeyphrase || draft.focusKeyphrase?.trim() || '';
+  const keywordSettings = useMemo(() => focusKeywordAnalysis(preview), [preview]);
+  const keyphrase = keywordSettings.focusKeyphrase;
   const draftChecks = useDeferredValue(useMemo(() => ({
     title: head.title,
     metaDescription: head.description,
     canonicalUrl: head.canonicalUrl,
     siteUrl: origin,
     slug: previewPath,
-    focusKeyphrase: keyphrase,
+    ...keywordSettings,
     inboundInternalLinkCount,
     previouslyUsedKeyphrases,
     ...contentAnalysisSettings(preview.analysis, page?.analysisContext),
-  }), [head.canonicalUrl, head.description, head.title, inboundInternalLinkCount, keyphrase, origin, page?.analysisContext, preview.analysis, previewPath, previouslyUsedKeyphrases]));
+  }), [head.canonicalUrl, head.description, head.title, inboundInternalLinkCount, keywordSettings, origin, page?.analysisContext, preview.analysis, previewPath, previouslyUsedKeyphrases]));
   const metadataReport = useMemo(() => analyzePageContent(draftChecks), [draftChecks]);
   const { run, snapshot, report = metadataReport } = audit || {};
   const canRunAudit = Boolean(page && (page.status === 'published' || page.canEditContent));
@@ -142,7 +143,7 @@ function PageWorkspace({ selected, groups, pickerTrigger, onSelectPage, onPageSa
       run: {
         id: Date.now(),
         draft: draftPage,
-        settings: { siteUrl: origin, slug: path, focusKeyphrase: keyphrase, inboundInternalLinkCount, previouslyUsedKeyphrases },
+        settings: { siteUrl: origin, slug: path, ...keywordSettings, inboundInternalLinkCount, previouslyUsedKeyphrases },
         analysis: preview.analysis,
         context: page.analysisContext,
       },
