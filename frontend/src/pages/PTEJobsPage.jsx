@@ -9,6 +9,7 @@ import PublicJobDetails, { PublicJobDetailsSkeleton } from '../jobs/PublicJobDet
 import SubmittedJobApplicationDialog from '../jobs/SubmittedJobApplicationDialog';
 import { getJobApplicationStatus } from '../jobs/jobApplicationApi';
 import pollJobData from '../jobs/pollJobData';
+import FilterDropdown from '../components/common/FilterDropdown';
 import { Shimmer } from '../components/common/LoadingSkeleton';
 import usePublishedJobs from '../jobs/usePublishedJobs';
 import { useStoredAuthUser } from '../hooks/useStoredAuthUser';
@@ -27,6 +28,9 @@ import {
   Check
 } from 'lucide-react';
 
+const postedOptions = [['', 'Posted Date'], ['1', 'Past 24 Hours'], ['7', 'Past Week'], ['30', 'Past Month']];
+const jobsFilterField = 'h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+
 export default function PTEJobsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -36,7 +40,7 @@ export default function PTEJobsPage() {
   const applicationPreviewButton = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
-  const [dateFilter, setDateFilter] = useState('All');
+  const [dateFilter, setDateFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
   const selectedJobId = searchParams.get('job');
   const [copiedId, setCopiedId] = useState(null);
@@ -72,6 +76,7 @@ export default function PTEJobsPage() {
 
   // Filtered jobs logic
   const filteredJobs = useMemo(() => {
+    const postedDays = Number(dateFilter);
     return jobs.filter(job => {
       const matchesSearch = 
         job.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -85,9 +90,11 @@ export default function PTEJobsPage() {
         typeFilter === 'All' || 
         job.type.toLowerCase().includes(typeFilter.toLowerCase());
 
-      return matchesSearch && matchesLocation && matchesType;
+      const matchesDate = !dateFilter || job.postedDaysAgo < postedDays;
+
+      return matchesSearch && matchesLocation && matchesType && matchesDate;
     });
-  }, [jobs, searchTerm, selectedLocation, typeFilter]);
+  }, [jobs, searchTerm, selectedLocation, typeFilter, dateFilter]);
 
   // Selected Job Details Object
   const activeJob = jobs.find((job) => String(job.id) === selectedJobId);
@@ -285,22 +292,13 @@ export default function PTEJobsPage() {
 
             {/* Location Dropdown */}
             <div className="w-full md:w-48">
-              <JobLocationFilter locations={locations} value={selectedLocation} onChange={setLocationFilter} hideLabel
-                fieldClassName="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" />
+              <JobLocationFilter locations={locations} value={selectedLocation} onChange={setLocationFilter} hideLabel fieldClassName={jobsFilterField} />
             </div>
 
             {/* Posted Date Dropdown */}
             <div className="w-full md:w-44">
-              <select
-                value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-700 focus:outline-hidden focus:border-[#00c2cb] cursor-pointer"
-              >
-                <option value="All">Posted Date</option>
-                <option value="Today">Past 24 Hours</option>
-                <option value="Week">Past Week</option>
-                <option value="Month">Past Month</option>
-              </select>
+              <FilterDropdown label="Posted Date" title="Filter jobs by posted date" options={postedOptions} value={dateFilter}
+                onChange={setDateFilter} hideLabel fieldClassName={jobsFilterField} />
             </div>
 
             {/* Search Button */}

@@ -6,7 +6,8 @@ import { formatJobPosted, jobApplicationMailto } from './pteJobs.js';
 
 const contactAction = 'inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800';
 const iconAction = `${contactAction} w-11 shrink-0`;
-const applyButtonSize = 'h-11 w-44 shrink-0 rounded-xl';
+const applicationActions = 'flex w-56 max-w-full shrink-0 items-center gap-2';
+const applyButtonSize = 'h-11 min-w-0 flex-1 rounded-xl';
 
 export function PublicJobDetailsSkeleton() {
   return (
@@ -16,7 +17,7 @@ export function PublicJobDetailsSkeleton() {
         <Shimmer className="h-6 w-3/5" />
         <Shimmer className="h-4 w-1/3" />
         <div className="flex gap-2 pt-1">
-          <Shimmer className={applyButtonSize} />
+          <Shimmer className="h-11 w-56 max-w-full shrink-0 rounded-xl" />
           <Shimmer className="size-11 rounded-xl" />
         </div>
       </div>
@@ -92,19 +93,22 @@ export default function PublicJobDetails({ job, onClose, onApply, onPreviewAppli
           </button>}
         </div>
         <div className="flex flex-wrap items-center gap-2 empty:hidden">
-          {checkingApplication ? <LoadingSkeleton label="Checking application status" className="shrink-0">
+          {checkingApplication ? <LoadingSkeleton label="Checking application status" className={applicationActions}>
             <Shimmer className={applyButtonSize} />
+            <Shimmer className="size-11 shrink-0 rounded-xl" />
           </LoadingSkeleton> : (onApply || preview) && (
-            <button type="button" onClick={onApply} disabled={preview || alreadyApplied}
-              className={`${applyButtonSize} inline-flex items-center justify-center gap-2 border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary ${alreadyApplied ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200' : 'border-transparent bg-theme-primary text-theme-on-primary enabled:cursor-pointer enabled:hover:bg-theme-primary-hover enabled:hover:text-theme-on-primary-hover'}`}>
-              {alreadyApplied ? <CheckCircle2 aria-hidden="true" className="size-4" /> : <Send aria-hidden="true" className="size-4" />}
-              {alreadyApplied ? 'Already Applied' : 'Apply for this Job'}
-            </button>
+            <div className={applicationActions}>
+              <button type="button" onClick={onApply} disabled={preview || alreadyApplied}
+                className={`${applyButtonSize} inline-flex items-center justify-center gap-2 border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary ${alreadyApplied ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200' : 'border-transparent bg-theme-primary text-theme-on-primary enabled:cursor-pointer enabled:hover:bg-theme-primary-hover enabled:hover:text-theme-on-primary-hover'}`}>
+                {alreadyApplied ? <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" /> : <Send aria-hidden="true" className="size-4 shrink-0" />}
+                {alreadyApplied ? 'Already Applied' : 'Apply for this Job'}
+              </button>
+              {alreadyApplied && onPreviewApplication && <button ref={applicationPreviewButtonRef} type="button" onClick={onPreviewApplication}
+                aria-haspopup="dialog" aria-label="Preview your application" title="Preview your application" className={`${iconAction} cursor-pointer`}>
+                <Eye aria-hidden="true" className="size-4" />
+              </button>}
+            </div>
           )}
-          {alreadyApplied && onPreviewApplication && <button ref={applicationPreviewButtonRef} type="button" onClick={onPreviewApplication}
-            aria-haspopup="dialog" aria-label="Preview your application" title="Preview your application" className={`${iconAction} cursor-pointer`}>
-            <Eye aria-hidden="true" className="size-4" />
-          </button>}
           {job.email && <RecruiterEmailLink key={job.id} link={contact(jobApplicationMailto(job, `Application for ${job.title} position on NinetyPTE`))} />}
           {job.phone && <a {...contact(`tel:${job.phone}`)} aria-label={`Call recruiter at ${job.phone}`} className={`${contactAction} max-w-full gap-2 px-3 text-sm font-semibold`}>
             <Phone aria-hidden="true" className="size-4 shrink-0" /><span>{job.phone}</span>

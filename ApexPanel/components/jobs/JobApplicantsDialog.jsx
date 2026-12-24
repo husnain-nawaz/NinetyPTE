@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Eye, Search, X } from 'lucide-react';
 import { JOB_RECRUITMENT_STAGES } from '../../../backend/shared/jobListings.js';
+import FilterDropdown from '../../../frontend/src/components/common/FilterDropdown';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../../services/adminApiRequest';
 import AdminDateRangeField from '../AdminDateRangeField';
@@ -16,8 +17,6 @@ const startFilters = { job: '', stage: '', search: '', from: '', through: '', pa
 export default function JobApplicantsDialog({ jobs, initialJob, onClose }) {
   const dialogRef = useRef(null);
   const titleId = useId();
-  const jobId = useId();
-  const statusId = useId();
   const searchId = useId();
   const [filters, setFilters] = useState({ ...startFilters, job: initialJob?.id || '' });
   const [draftSearch, setDraftSearch] = useState('');
@@ -28,6 +27,8 @@ export default function JobApplicantsDialog({ jobs, initialJob, onClose }) {
   const current = result?.url === url && result?.reload === reload ? result : null;
   const data = current?.data;
   const loading = !current;
+  const jobOptions = [['', 'All jobs'], ...jobs.map((job) => [job.id, `${job.title} · ${job.company}`])];
+  const stageOptions = [['', 'All statuses'], ...Object.entries(JOB_RECRUITMENT_STAGES)];
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -65,20 +66,10 @@ export default function JobApplicantsDialog({ jobs, initialJob, onClose }) {
             <button type="submit" aria-label="Search applicants" className={`${button} w-11 shrink-0 px-0`}><Search aria-hidden="true" className="size-4" /></button>
           </div>
         </div>
-        <div className="min-w-0">
-          <label htmlFor={jobId} className="mb-1 block text-xs font-semibold">Job</label>
-          <select id={jobId} className={field} value={filters.job} onChange={(event) => changeFilters({ job: event.target.value })}>
-            <option value="">All jobs</option>
-            {jobs.map((job) => <option key={job.id} value={job.id}>{job.title} · {job.company}</option>)}
-          </select>
-        </div>
-        <div className="min-w-0">
-          <label htmlFor={statusId} className="mb-1 block text-xs font-semibold">Status</label>
-          <select id={statusId} className={field} value={filters.stage} onChange={(event) => changeFilters({ stage: event.target.value })}>
-            <option value="">All statuses</option>
-            {Object.entries(JOB_RECRUITMENT_STAGES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </div>
+        <FilterDropdown label="Job" title="Filter applicants by job" options={jobOptions} value={filters.job} fieldClassName={field}
+          searchLabel={jobs.length > 8 ? 'Search jobs' : undefined} onChange={(job) => changeFilters({ job })} />
+        <FilterDropdown label="Status" title="Filter applicants by status" options={stageOptions} value={filters.stage} fieldClassName={field}
+          onChange={(stage) => changeFilters({ stage })} />
         <AdminDateRangeField label="Applied date (UTC)" title="Filter by application date" emptyLabel="All dates"
           dateFrom={filters.from} dateThrough={filters.through} triggerClassName={`${field} [&>span]:truncate`}
           onRangeChange={(from, through) => changeFilters({ from, through })} />

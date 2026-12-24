@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Briefcase, CirclePause, ExternalLink, Link2, Mail, MapPin, Pencil, Phone, Play, Plus, RotateCcw, Search, Trash2, UsersRound } from 'lucide-react';
 import { getJobCountry, JOB_LISTING_LIFETIME_DAYS } from '../../../backend/shared/jobListings.js';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
+import FilterDropdown from '../../../frontend/src/components/common/FilterDropdown';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
 import { formatJobPosted, jobApplicationMailto, publicJobPath } from '../../../frontend/src/jobs/pteJobs.js';
 import JobSocialLinks from '../../../frontend/src/jobs/JobSocialLinks';
@@ -285,12 +286,8 @@ export default function JobsPanel({ canPublish }) {
         </label>
         <JobLocationFilter locations={locations} value={location} fieldClassName={field}
           onChange={(value) => { setLocation(value); setPage(1); }} />
-        <label className="block min-w-0">
-          <span className="mb-1 block text-xs font-semibold">Posted</span>
-          <select className={field} value={posted} onChange={(event) => { setPosted(event.target.value); setDateRange(emptyRange); setPage(1); }}>
-            {postedOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
+        <FilterDropdown label="Posted" title="Filter jobs by posted date" options={postedOptions} value={posted} fieldClassName={field}
+          onChange={(value) => { setPosted(value); setDateRange(emptyRange); setPage(1); }} />
         <AdminDateRangeField label="Created date (UTC)" title="Filter by job creation date" emptyLabel="All dates" triggerClassName={`${field} [&>span]:truncate`}
           dateFrom={dateRange.from} dateThrough={dateRange.through}
           onRangeChange={(from, through) => { setDateRange({ from, through }); setPosted(''); setPage(1); }} />
