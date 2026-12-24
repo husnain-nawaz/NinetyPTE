@@ -4,6 +4,7 @@ import { JOB_APPLICATION_EXPERIENCE, JOB_APPLICATION_SCORES, JOB_RESUME_EXTENSIO
   JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../../backend/shared/jobListings.js';
 import { useFileDrop } from '../hooks/useFileDrop';
 import { getAuthToken } from '../utils/auth';
+import ResumePdfPreview from './ResumePdfPreview';
 
 const field = 'w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cyan-600';
 const label = 'block space-y-1 text-xs font-bold text-slate-700';
@@ -240,7 +241,7 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
           </div>
           <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
             {file.type === 'application/pdf'
-              ? <iframe className="absolute inset-0 size-full" src={file.url} title={'PDF preview for ' + file.name} />
+              ? <ResumePdfPreview key={file.url} url={file.url} />
               : <img src={file.url} alt={file.name} className="absolute inset-0 size-full object-scale-down p-2" />}
           </div>
           {file.type === 'application/pdf' && <a href={file.url} target="_blank" rel="noopener noreferrer"
