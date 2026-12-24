@@ -13,6 +13,17 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        assetFileNames({ names, originalFileNames }) {
+          // Hostinger serves .mjs assets as text/plain, which browsers reject for module workers.
+          const pdfWorker = [...names, ...originalFileNames].some((name) => /(?:^|[/\\])pdf\.worker\.min\.mjs$/.test(name));
+          return pdfWorker ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash].[ext]';
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       'react/jsx-dev-runtime': resolveFrontendModule('react/jsx-dev-runtime.js'),

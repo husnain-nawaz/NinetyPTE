@@ -19,7 +19,7 @@ export default function ResumePdfPreview({ url }) {
       const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
       if (!active) return;
       GlobalWorkerOptions.workerSrc = workerUrl;
-      task = getDocument({ url, canvasMaxAreaInBytes: 32_000_000 });
+      task = getDocument({ url, canvasMaxAreaInBytes: 32_000_000, enableXfa: false });
       const document = await task.promise;
       if (active) setPdf(document);
     }
@@ -73,7 +73,8 @@ export default function ResumePdfPreview({ url }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1">
-        <div ref={viewer} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-slate-100 p-2 [scrollbar-gutter:stable_both-edges] sm:p-3">
+        <div ref={viewer} role="region" aria-label="PDF page viewport" tabIndex={0}
+          className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-slate-100 p-2 [scrollbar-gutter:stable_both-edges] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-cyan-600 sm:p-3">
           <canvas ref={canvas} hidden={status !== 'ready'} role="img" aria-label={`PDF page ${pageNumber}`}
             className="mx-auto h-auto w-full bg-white shadow-sm ring-1 ring-slate-200" />
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import ResumePdfPreview from '../../../frontend/src/jobs/ResumePdfPreview';
 import FileManagerDialog from './FileManagerDialog';
 import { downloadMedia, fetchResumeBlob, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
 import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
@@ -231,17 +232,25 @@ function PrivateResumePreview({ file }) {
       if (url) URL.revokeObjectURL(url);
     };
   }, [file]);
-  if (!preview) return <LoadingSkeleton label="Loading CV preview"><Shimmer className="h-48 w-full" /></LoadingSkeleton>;
-  if (preview.error) return <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{preview.error}</p>;
-  return file.mimeType === 'application/pdf' ? <iframe title="CV PDF preview" src={preview.url} className="h-[55dvh] w-full rounded-xl border border-slate-200" />
-    : <img src={preview.url} alt={file.name} className="mx-auto max-h-[63dvh] max-w-full object-contain" />;
+  const pdf = file.mimeType === 'application/pdf';
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-zinc-700 dark:bg-zinc-950">
+        {!preview ? <LoadingSkeleton label="Loading CV preview" className="absolute inset-0 grid place-items-center"><Shimmer className="h-8 w-24" /></LoadingSkeleton>
+          : preview.error ? <p role="alert" className="absolute inset-0 grid place-items-center p-4 text-center text-sm text-rose-700 dark:text-rose-300">{preview.error}</p>
+            : pdf ? <ResumePdfPreview url={preview.url} />
+              : <img src={preview.url} alt={file.name} className="absolute inset-0 size-full object-scale-down p-2" />}
+      </div>
+      {pdf && preview?.url && <a href={preview.url} target="_blank" rel="noopener noreferrer" className="shrink-0 self-start rounded py-1 text-sm font-semibold text-teal-800 underline focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-teal-300">Open PDF in a new tab</a>}
+    </div>
+  );
 }
 
 export function FilePreview({ file, onClose }) {
   const { Icon, label, look } = MEDIA_INFO[file.purpose];
 
   return (
-    <FileManagerDialog title={file.name} onClose={onClose} wide={file.purpose !== 'question_audio'}>
+    <FileManagerDialog title={file.name} onClose={onClose} wide={file.purpose !== 'question_audio'} fillHeight={Boolean(file.resume)}>
       {file.resume && <PrivateResumePreview file={file} />}
       {file.purpose === 'image' && !file.resume && (
         <div className="grid place-items-center rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-zinc-700 dark:bg-zinc-950">
@@ -257,7 +266,7 @@ export function FilePreview({ file, onClose }) {
           <audio src={file.url} aria-label={file.name} controls preload="metadata" className="w-full" />
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500 dark:text-zinc-400">{label} · {formatMediaSize(file.size)} · {formatMediaDate(file.date)}</p>
         <button type="button" onClick={() => downloadMedia(file)} className={downloadClass}>
           <Download aria-hidden="true" className="size-4" />
