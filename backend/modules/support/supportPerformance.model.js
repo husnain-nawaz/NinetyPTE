@@ -1,4 +1,4 @@
-import { SUPPORT_LIMITS, nextSupportDate, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
+import { nextSupportDate, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
 import { getSupportSource } from './supportAccess.js';
 import { SupportAgent, SupportQuota } from './support.entities.js';
 import { requireAssignableAgent, requireSupportAgent, supportError } from './support.model.js';
@@ -37,7 +37,9 @@ export async function readSupportPerformance(user, requestedAgent, from, to) {
   const isAdmin = user.role === 'superadmin';
   if (!isAdmin && requestedAgent && requestedAgent !== user.id) throw supportError('Only a Super Admin can view another agent’s performance.', 403);
   const agentId = isAdmin ? requestedAgent : user.id;
-  if (!agentId || !await source.getRepository(SupportAgent).existsBy({ userId: agentId })) throw supportError('Choose a support agent.', 404);
+  if (isAdmin && (!agentId || !await source.getRepository(SupportAgent).existsBy({ userId: agentId }))) {
+    throw supportError('Choose a support agent.', 404);
+  }
 
   const quotas = await source.getRepository(SupportQuota).createQueryBuilder('quota')
     .where('quota.agentId = :agentId', { agentId })
@@ -60,13 +62,6 @@ export async function readSupportPerformance(user, requestedAgent, from, to) {
     days: [...byDay.values()],
     quotas: quotas.map((quota) => ({ ...quota, completed: progress(activity, quota.startsOn, quota.endsOn)[quota.metric] })),
   };
-}
-
-export function validateSupportRange(startsOn, endsOn) {
-  const span = Date.parse(endsOn) - Date.parse(startsOn);
-  if (span < 0 || span >= SUPPORT_LIMITS.quotaDays * 86400000) {
-    throw supportError(`Choose a date range of up to ${SUPPORT_LIMITS.quotaDays} days.`);
-  }
 }
 
 export async function saveSupportQuota(user, agentId, quotaId, details) {

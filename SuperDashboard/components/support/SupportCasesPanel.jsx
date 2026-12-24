@@ -55,10 +55,12 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
     setBusy(true);
     setError('');
     const { agentIds, ...details } = draft;
+    const assignmentChanged = record?.assignmentOptions &&
+      (agentIds.length !== record.assignees.length || agentIds.some((id, index) => id !== record.assignees[index].id));
     try {
       await apiRequest(`${SUPPORT_API}/cases${record ? `/${record.id}` : ''}`, {
         method: record ? 'PATCH' : 'POST',
-        body: JSON.stringify({ ...details, ...(record?.assignmentOptions && { agentIds }),
+        body: JSON.stringify({ ...details, ...(assignmentChanged && { agentIds }),
           ...(record && { version: record.version, confirmedStatus, ...(confirmedStatus && { statusReason }) }) }),
       });
       onSaved(record ? 'Case updated.' : 'Case created.');

@@ -53,7 +53,7 @@ export default function SupportPanel({ isAdmin }) {
           <p className="text-xs text-slate-600 dark:text-zinc-400">{data.day} · Pakistan time</p>
           <AgentProgress agent={data.agents[0]} />
         </section>}
-        {performance ? <SupportPerformancePanel key={agent} initialAgent={agent} isAdmin={isAdmin} agents={data.agents} today={data.today} revision={revision} />
+        {performance ? <SupportPerformancePanel key={agent} initialAgent={agent} isAdmin={isAdmin} agents={data.agents} today={data.today} />
           : <SupportCasesPanel key={agent} initialAgent={agent} isAdmin={isAdmin} agents={data.agents} today={data.today} revision={revision} onRefresh={refresh} />}
         {inboxOpen && <SupportInboxDialog isAdmin={isAdmin} connected={data.connected} onClose={() => setInboxOpen(false)} onSaved={refresh} />}
       </>}

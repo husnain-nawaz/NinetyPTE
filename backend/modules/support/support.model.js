@@ -147,9 +147,7 @@ async function caseAssignees(manager, id, primary) {
 }
 
 function caseQuery(source, user) {
-  const query = source.getRepository(SupportCase).createQueryBuilder('supportCase')
-    .leftJoin(User, 'agent', 'agent.id = supportCase.agentId')
-    .addSelect('agent.name', 'agentName');
+  const query = source.getRepository(SupportCase).createQueryBuilder('supportCase');
   if (user.role !== 'superadmin') {
     query.where(caseMembership, { memberId: user.id }).andWhere(`(supportCase.retentionState IN ('active', 'recycle_bin') OR (
       supportCase.retentionState = 'admin_review' AND supportCase.agentBinDismissals IS NOT NULL
@@ -179,7 +177,7 @@ export async function listSupportCases(user, { page, view, binState, status, kin
   if (from) query.andWhere(`${dateColumn} >= :from`, { from: isDateOnly ? from : supportDayBoundary(from) });
   if (to) query.andWhere(`${dateColumn} ${isDateOnly ? '<=' : '<'} :to`, { to: isDateOnly ? to : supportDayBoundary(nextSupportDate(to)) });
   const direction = sort === 'oldest' ? 'ASC' : 'DESC';
-  const rows = await query.select([
+  const rows = await query.leftJoin(User, 'agent', 'agent.id = supportCase.agentId').select([
     'supportCase.id AS id', 'supportCase.kind AS kind', 'supportCase.status AS status', 'supportCase.title AS title',
     'supportCase.customerName AS customerName', 'supportCase.agentId AS agentId', 'supportCase.updatedAt AS updatedAt',
     'supportCase.retentionState AS retentionState', 'supportCase.createdAt AS createdAt',
@@ -203,17 +201,18 @@ export async function readSupportCase(user, id, before) {
   if (before) query.andWhere('event.id < :before', { before });
   const canAssign = !before && record.retentionState === 'active' && canAssignCase(user, record);
   const [entries, ids, roster] = await Promise.all([
-    query.getRawMany(), caseAssignees(source.manager, id, record.agentId),
+    query.getRawMany(), before ? [] : caseAssignees(source.manager, id, record.agentId),
     canAssign ? supportAgentAccounts(source).where('agent.active = TRUE').getRawMany() : [],
   ]);
+  const events = entries.slice(0, pageSize);
+  const history = { events, nextBefore: entries.length > pageSize ? events.at(-1).id : null };
+  if (before) return history;
   const accounts = ids.length ? await source.getRepository(User).find({ where: { id: In(ids) }, select: { id: true, name: true } }) : [];
   const names = new Map(accounts.map(({ id: accountId, name }) => [accountId, name]));
   const assignees = ids.map((agentId) => ({ id: agentId, name: names.get(agentId) || `Account #${agentId}` }));
-  const events = entries.slice(0, pageSize);
   const { agentBinDismissals: _dismissals, ...details } = record;
   const assignmentOptions = canAssign ? roster.filter(rosterAccountAvailable).map(({ userId, name }) => ({ id: Number(userId), name })) : null;
-  return { ...details, assignees, assignmentOptions, agentName: assignees[0]?.name || null, events,
-    nextBefore: entries.length > pageSize ? events.at(-1).id : null };
+  return { ...details, assignees, assignmentOptions, ...history };
 }
 
 async function lockCase(manager, user, id) {
@@ -234,7 +233,6 @@ function requireActiveCase(record) {
 }
 
 export async function requireAssignableAgent(manager, agentId) {
-  if (agentId === null) return;
   const account = await readAccount(manager, agentId, writeLock);
   const agent = await manager.getRepository(SupportAgent).findOne({ where: { userId: agentId }, lock: writeLock });
   if (!agent?.active || !accountAvailable(account)) throw supportError('Choose an active support agent.', 409);
@@ -266,59 +264,59 @@ export async function saveSupportCase(user, id, details) {
   return source.transaction(async (manager) => {
     const record = id ? await lockCase(manager, user, id) : null;
     if (record) await requireSupportAgent(manager, user);
-    const statusChanged = record && record.status !== details.status;
-    if (details.agentIds !== undefined && (!record || !canAssignCase(user, record))) {
+    const { version, confirmedStatus, statusReason, agentIds, ...fields } = details;
+    const statusChanged = record && record.status !== fields.status;
+    if (agentIds && (!record || !canAssignCase(user, record))) {
       throw supportError('The case creator or a Super Admin can assign an existing case.', 403);
     }
     if (record) {
       requireActiveCase(record);
-      checkVersion(record, details.version);
-      if (statusChanged && details.confirmedStatus !== details.status) {
+      checkVersion(record, version);
+      if (statusChanged && confirmedStatus !== fields.status) {
         throw supportError('Confirm the case status change before saving.', 409);
       }
-      if (statusChanged && !details.statusReason) throw supportError('Enter a reason for changing the status.');
+      if (statusChanged && !statusReason) throw supportError('Enter a reason for changing the status.');
     }
-    const previousAssignees = record ? await caseAssignees(manager, id, record.agentId) : [];
     const isAdmin = user.role === 'superadmin';
-    const assignees = record ? details.agentIds ?? previousAssignees : isAdmin ? [] : [user.id];
-    const agentId = assignees[0] ?? null;
-    const assignmentChanged = previousAssignees[0] !== assignees[0] || previousAssignees.length !== assignees.length ||
-      assignees.some((value) => !previousAssignees.includes(value));
+    const previousAssignees = agentIds ? await caseAssignees(manager, id, record.agentId) : [];
+    const assignmentChanged = agentIds && (previousAssignees[0] !== agentIds[0] || previousAssignees.length !== agentIds.length ||
+      agentIds.some((value) => !previousAssignees.includes(value)));
+    const added = assignmentChanged ? agentIds.filter((value) => !previousAssignees.includes(value) && value !== user.id) : [];
     // Lock newly assigned accounts and the acting agent in ID order when cases are shared concurrently.
-    const added = record ? assignees.filter((value) => !previousAssignees.includes(value) && value !== user.id) : [];
     const affectedAgents = isAdmin ? added : [...added, user.id];
     for (const value of affectedAgents.sort((a, b) => a - b)) {
       if (value === user.id) await requireSupportAgent(manager, user, writeLock);
       else await requireAssignableAgent(manager, value);
     }
-    const { version: _version, confirmedStatus: _confirmedStatus, statusReason, agentIds: _agentIds, ...fields } = details;
     const cases = manager.getRepository(SupportCase);
-    const collaborators = manager.getRepository(SupportCaseCollaborator);
-    const changes = { ...fields, agentId, ...resolutionFields(record, details, user), updatedAt: new Date() };
-    const recordWork = details.status === 'resolved' && (!record || statusChanged) ? 'resolved' : 'worked';
+    const agentId = record ? record.agentId : isAdmin ? null : user.id;
+    const changes = { ...fields, agentId: assignmentChanged ? agentIds[0] ?? null : agentId,
+      ...resolutionFields(record, fields, user), updatedAt: new Date() };
+    const recordWork = fields.status === 'resolved' && (!record || statusChanged) ? 'resolved' : 'worked';
     if (!record) {
       const saved = await cases.insert({ ...changes, createdBy: user.id });
       const caseId = saved.identifiers[0].id;
-      const event = [`Case created as ${statusText[details.status]}.`, `Assigned accounts: ${agentList(assignees)}.`];
+      const event = [`Case created as ${statusText[fields.status]}.`, `Assigned accounts: ${agentList(agentId ? [agentId] : [])}.`];
       if (changes.resolution) event.push(`Resolution: ${changes.resolution}`);
       await addCaseEvent(manager, caseId, user, 'activity', event.join('\n'), recordWork);
       return { id: caseId };
     }
     const activity = [];
-    if (statusChanged) activity.push(`Status changed from ${statusText[record.status]} to ${statusText[details.status]}.`, `Reason: ${statusReason}`);
+    if (statusChanged) activity.push(`Status changed from ${statusText[record.status]} to ${statusText[fields.status]}.`, `Reason: ${statusReason}`);
     const editedFields = Object.entries(caseFieldLabels).filter(([field]) => record[field] !== changes[field]).map(([, label]) => label);
     if (editedFields.length) activity.push(`Updated ${editedFields.join(', ')}.`);
-    if (record.status === 'resolved' && details.status === 'resolved' && record.resolvedOn !== changes.resolvedOn) {
+    if (record.status === 'resolved' && fields.status === 'resolved' && record.resolvedOn !== changes.resolvedOn) {
       activity.push(`Resolution date changed to ${changes.resolvedOn}.`);
     }
     if (changes.resolution && changes.resolution !== record.resolution) activity.push(`Resolution: ${changes.resolution}`);
     const activityClass = activity.length ? recordWork : 'administrative';
-    if (assignmentChanged) activity.push(`Assigned accounts changed from ${agentList(previousAssignees)} to ${agentList(assignees)}.`);
+    if (assignmentChanged) activity.push(`Assigned accounts changed from ${agentList(previousAssignees)} to ${agentList(agentIds)}.`);
     if (!activity.length) return { id };
     await cases.update({ id }, { ...changes, version: record.version + 1 });
     if (assignmentChanged) {
+      const collaborators = manager.getRepository(SupportCaseCollaborator);
       await collaborators.delete({ caseId: id });
-      if (assignees.length > 1) await collaborators.insert(assignees.slice(1).map((agentId) => ({ caseId: id, agentId })));
+      if (agentIds.length > 1) await collaborators.insert(agentIds.slice(1).map((agentId) => ({ caseId: id, agentId })));
     }
     await addCaseEvent(manager, id, user, 'activity', activity.join('\n'), activityClass);
     return { id };

@@ -61,3 +61,8 @@ export function supportQuotaRange(period, anchor, customEnd) {
   }
   return { startsOn: anchor, endsOn: period === 'custom' ? customEnd : anchor };
 }
+
+export function isSupportQuotaRange({ startsOn, endsOn }) {
+  const span = Date.parse(endsOn) - Date.parse(startsOn);
+  return span >= 0 && span < SUPPORT_LIMITS.quotaDays * 86400000;
+}

@@ -2,11 +2,11 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { SUPPORT_CASE_DATE_FIELDS, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS,
-  SUPPORT_QUOTA_METRICS, SUPPORT_QUOTA_PERIODS, supportDay, supportQuotaRange } from '../../shared/supportWorkspace.js';
+  SUPPORT_QUOTA_METRICS, SUPPORT_QUOTA_PERIODS, isSupportQuotaRange, supportDay, supportQuotaRange } from '../../shared/supportWorkspace.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { readSupportConnection } from '../ui-control/uiControl.model.js';
-import { readSupportPerformance, saveSupportQuota, validateSupportRange } from './supportPerformance.model.js';
+import { readSupportPerformance, saveSupportQuota } from './supportPerformance.model.js';
 import {
   addSupportCaseNote, changeCaseRetention, findAgentCandidate, listSupportAgents, listSupportCases, readSupportCase,
   saveSupportCase, setSupportDailyTotal, supportError, updateSupportAgentTarget,
@@ -56,6 +56,10 @@ function readDay(value) {
   return day;
 }
 
+function validateQuotaRange(range) {
+  if (!isSupportQuotaRange(range)) throw supportError(`Choose a date range of up to ${SUPPORT_LIMITS.quotaDays} days.`);
+}
+
 function readEnum(value, options, label) {
   if (!options.includes(value)) throw supportError(`Choose a valid ${label}.`);
   return value;
@@ -77,7 +81,7 @@ router.get('/workspace', asyncHandler(async (req, res) => {
 router.get('/performance', asyncHandler(async (req, res) => {
   const from = readCalendarDay(req.query.from ?? supportDay());
   const to = readCalendarDay(req.query.to ?? from);
-  validateSupportRange(from, to);
+  validateQuotaRange({ startsOn: from, endsOn: to });
   const agentId = req.query.agentId ? readId(req.query.agentId) : null;
   return sendSuccess(res, await readSupportPerformance(req.user, agentId, from, to));
 }));
@@ -91,7 +95,7 @@ function writeQuota(editing) {
     const range = supportQuotaRange(quotaPeriod, readCalendarDay(anchor), quotaPeriod === 'custom' ? readCalendarDay(endsOn) : null);
     readCalendarDay(range.startsOn);
     readCalendarDay(range.endsOn);
-    validateSupportRange(range.startsOn, range.endsOn);
+    validateQuotaRange(range);
     const fields = { ...range, period: quotaPeriod, metric: readEnum(metric, SUPPORT_QUOTA_METRICS, 'quota metric'),
       target: readNumber(target, 'quota target', 1, SUPPORT_LIMITS.quotaTarget) };
     const saved = await saveSupportQuota(req.user, agentId, quotaId, {

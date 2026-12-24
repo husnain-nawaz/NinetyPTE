@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BarChart3, Pencil, Plus } from 'lucide-react';
-import { SUPPORT_LIMITS, nextSupportDate, supportQuotaRange } from '../../../backend/shared/supportWorkspace.js';
+import { SUPPORT_LIMITS, isSupportQuotaRange, nextSupportDate, supportQuotaRange } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
 import { SupportDialog, SupportError } from './SupportDialog';
 import { BUTTON, CARD, FIELD, MUTED, PRIMARY, SUPPORT_API, useSupportData } from './supportUi';
@@ -14,6 +14,7 @@ const calendarDate = (value) => new Date(`${value}T00:00:00Z`);
 const formatDay = (value) => dayLabel.format(calendarDate(value));
 const dateLabel = (from, to) => from === to ? formatDay(from) : `${formatDay(from)} – ${formatDay(to)}`;
 const reportDateLabel = (from, to) => reportDates.formatRange(calendarDate(from), calendarDate(to));
+const invalidRange = `Choose a date range of up to ${SUPPORT_LIMITS.quotaDays} days.`;
 
 function PeriodFields({ draft, onChange }) {
   return <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -31,11 +32,10 @@ function PeriodFields({ draft, onChange }) {
   </div>;
 }
 
-function validatePeriod({ period, anchor, endsOn }) {
-  if (!anchor || (period === 'custom' && !endsOn)) return 'Choose the report dates.';
+function readPeriod({ period, anchor, endsOn }) {
+  if (!anchor || (period === 'custom' && !endsOn)) return null;
   const range = supportQuotaRange(period, anchor, endsOn);
-  const days = Date.parse(range.endsOn) - Date.parse(range.startsOn);
-  return days < 0 || days >= SUPPORT_LIMITS.quotaDays * 86400000 ? `Choose up to ${SUPPORT_LIMITS.quotaDays} days.` : '';
+  return isSupportQuotaRange(range) ? range : null;
 }
 
 function chartBuckets(days, from, to) {
@@ -91,16 +91,16 @@ function QuotaDialog({ agent, quota, today, onClose, onSaved }) {
   async function save(event) {
     event.preventDefault();
     if (busy) return;
-    const invalid = validatePeriod(draft);
-    setError(invalid);
-    if (invalid) return;
+    const range = readPeriod(draft);
+    setError(range ? '' : invalidRange);
+    if (!range) return;
     setBusy(true);
     try {
       await apiRequest(`${SUPPORT_API}/agents/${agent.userId}/quotas${quota ? `/${quota.id}` : ''}`, {
         method: quota ? 'PATCH' : 'POST',
         body: JSON.stringify({ ...draft, target: Number(draft.target), ...(quota && { version: quota.version }) }),
       });
-      onSaved(draft, quota ? 'Quota updated.' : 'Quota assigned.');
+      onSaved(draft, range, quota ? 'Quota updated.' : 'Quota assigned.');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -133,31 +133,32 @@ function QuotaDialog({ agent, quota, today, onClose, onSaved }) {
   </SupportDialog>;
 }
 
-export default function SupportPerformancePanel({ isAdmin, agents, today, initialAgent, revision }) {
+export default function SupportPerformancePanel({ isAdmin, agents, today, initialAgent }) {
   const [agentId, setAgentId] = useState(initialAgent || String(agents.find(({ available }) => available)?.userId ?? agents[0]?.userId ?? ''));
   const [draft, setDraft] = useState({ period: 'weekly', anchor: today, endsOn: today });
   const [range, setRange] = useState(() => supportQuotaRange('weekly', today));
-  const [localRevision, setLocalRevision] = useState(0);
+  const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState(null);
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
   const agent = agents.find(({ userId }) => String(userId) === agentId) ?? agents[0];
   const params = new URLSearchParams({ from: range.startsOn, to: range.endsOn, ...(isAdmin && agent && { agentId: agent.userId }) });
-  const { data, pending, error } = useSupportData(`${SUPPORT_API}/performance?${params}`, revision + localRevision);
+  const { data, pending, error } = useSupportData(`${SUPPORT_API}/performance?${params}`, revision);
 
   function viewReport(event) {
     event.preventDefault();
-    const invalid = validatePeriod(draft);
-    setFormError(invalid);
-    if (!invalid) setRange(supportQuotaRange(draft.period, draft.anchor, draft.endsOn));
+    const selectedRange = readPeriod(draft);
+    setFormError(selectedRange ? '' : invalidRange);
+    if (selectedRange) setRange(selectedRange);
   }
 
-  function quotaSaved(saved, message) {
+  function quotaSaved({ period, anchor, endsOn }, savedRange, message) {
     setEditing(null);
     setNotice(message);
-    setDraft({ period: saved.period, anchor: saved.anchor, endsOn: saved.endsOn });
-    setRange(supportQuotaRange(saved.period, saved.anchor, saved.endsOn));
-    setLocalRevision((previous) => previous + 1);
+    setFormError('');
+    setDraft({ period, anchor, endsOn });
+    setRange(savedRange);
+    setRevision((previous) => previous + 1);
   }
 
   if (isAdmin && !agent) return <p className={`${CARD} ${MUTED}`}>Add a support agent in Roles to assign a quota.</p>;
