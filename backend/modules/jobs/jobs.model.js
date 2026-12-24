@@ -239,6 +239,14 @@ export async function saveJobApplication(jobId, user, application, countryCode) 
       const extension = getJobResumeExtension(staged.mime_type, extname(staged.filename || ''));
       const filename = resumeFilename(details.name, user.email, job.title, staged.id, extension);
       await resumes.update({ id: staged.id }, { state: 'queued', filename });
+      await manager.getRepository('job_application_updates').insert({
+        job_id: jobId,
+        user_id: user.id,
+        updated_by: user.id,
+        job_title: job.title,
+        stage: 'applied',
+        comment: 'Your application was submitted successfully.',
+      });
     });
     return true;
   } catch (error) {
