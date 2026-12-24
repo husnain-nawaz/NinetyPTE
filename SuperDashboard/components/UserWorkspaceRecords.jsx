@@ -15,11 +15,13 @@ const selectStyle = 'min-h-9 min-w-0 rounded-lg border border-slate-300 bg-white
 const tracks = ['core', 'academic'];
 const skills = ['speaking', 'writing', 'reading', 'listening'];
 const ticketStatuses = ['open', 'in_progress', 'resolved'];
+const mockReports = { id: 'mock-reports', label: 'Mock reports', search: 'Blueprint, issue, or #ID', filters: { status: ['open', 'resolved'] } };
 
 const views = {
   learning: [
     { id: 'practice', label: 'Practice attempts', search: 'Question code, task, or #ID', filters: { track: tracks, skill: skills } },
     { id: 'mocks', label: 'Mock sessions', search: 'Mock, blueprint, or #ID', filters: { track: tracks, status: ['in_progress', 'completed', 'abandoned'] } },
+    { ...mockReports, requiresMockReview: true },
     { id: 'evaluations', label: 'AI evaluations', search: 'Task, reference, or #ID', filters: { track: tracks, skill: skills, type: ['practice', 'mock'] } },
     { id: 'progress', label: 'Daily progress', filters: { track: tracks } },
     { id: 'notes', label: 'Saved notes', search: 'Question code or #ID', private: true },
@@ -34,7 +36,7 @@ const views = {
   support: [
     { id: 'tickets', label: 'Support tickets', search: 'Subject, category, or #ID', filters: { status: ticketStatuses } },
     { id: 'question-reports', label: 'Question reports', search: 'Question code, reason, or #ID', filters: { status: ['open', 'resolved'] } },
-    { id: 'mock-reports', label: 'Mock reports', search: 'Blueprint, issue, or #ID', filters: { status: ['open', 'resolved'] } },
+    mockReports,
     { id: 'notifications', label: 'Notifications', search: 'Title or #ID', filters: { status: ['unread', 'read'] } },
     { id: 'referrals', label: 'Referrals', filters: { status: ['pending', 'credited'] } },
   ],
@@ -365,9 +367,10 @@ export function WorkspacePlan({ plan }) {
   </div>;
 }
 
-export default function UserWorkspaceRecords({ account, tab, canSeeLearningContent }) {
+export default function UserWorkspaceRecords({ account, tab, canSeeLearningContent, canReviewMocks }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const available = views[tab].filter((view) => !view.private || canSeeLearningContent);
+  const available = views[tab].filter(({ private: privateView, requiresMockReview }) =>
+    (!privateView || canSeeLearningContent) && (!requiresMockReview || canReviewMocks));
   const config = available.find(({ id }) => id === searchParams.get('section')) || available[0];
   const recordId = searchParams.get('record');
   const back = new URLSearchParams(searchParams);

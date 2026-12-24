@@ -19,6 +19,7 @@ const schema = {
 const readiness = new Map();
 const timestamp = (column) => `UNIX_TIMESTAMP(${column}) AS eventEpoch`;
 const fullText = 'users.learning-content';
+const mockReview = 'users.mock-review';
 const billing = 'users.billing';
 const support = 'users.support';
 const skills = ['speaking', 'writing', 'reading', 'listening'];
@@ -44,6 +45,7 @@ const collections = new Map(Object.entries({
     fields: 'r.title, r.track, r.status, r.mode, r.skill_section AS skill, r.blueprint_code AS reference, r.elapsed_seconds AS duration, r.completed_at AS completedAt, score.overall_score AS score',
     detail: 'score.speaking_score AS speaking, score.writing_score AS writing, score.reading_score AS reading, score.listening_score AS listening',
     privateFields: 'r.answers_json AS answers, score.ai_feedback_json AS feedback, score.enabling_skills_json AS enablingSkills',
+    contentPermission: mockReview,
     filters: { track: tracks, status: ['in_progress', 'completed', 'abandoned'] },
   },
   evaluations: {
@@ -100,7 +102,7 @@ const collections = new Map(Object.entries({
     fields: 'r.question_code AS title, r.status', detail: 'r.reason AS message', filters: { status: ['open', 'resolved'] },
   },
   'mock-reports': {
-    domain: 'mocks', table: 'mock_issue_reports', permission: support, date: 'r.created_at', search: ['r.blueprint_code', 'r.issue_category'],
+    domain: 'mocks', table: 'mock_issue_reports', permission: [support, mockReview], date: 'r.created_at', search: ['r.blueprint_code', 'r.issue_category'],
     fields: 'r.issue_category AS title, r.blueprint_code AS reference, r.status, r.session_id AS sessionId', detail: 'r.description AS message',
     filters: { status: ['open', 'resolved'] },
   },
@@ -142,9 +144,13 @@ export const workspaceCollection = (name) => collections.get(name);
 
 export function canReadWorkspaceCollection(actor, collection) {
   if (collection.adminOnly) return actor.role === 'superadmin';
-  return hasDashboardPermission(actor, collection.permission || 'users');
+  return [collection.permission || 'users'].flat().some((permission) => hasDashboardPermission(actor, permission));
 }
 
+export function canReadWorkspaceContent(actor, collection) {
+  return hasDashboardPermission(actor, fullText) ||
+    Boolean(collection.contentPermission && hasDashboardPermission(actor, collection.contentPermission));
+}
 function filtersFor(collection, account, filters) {
   const conditions = [collection.owner || 'r.user_id = ?'];
   const args = collection.ownerArgs ? collection.ownerArgs(account) : [account.id];

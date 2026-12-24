@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eye, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Eye, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
 import RolePermissionPicker from './RolePermissionPicker';
@@ -14,11 +15,15 @@ import {
 
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5';
 const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950';
-const BUTTON = 'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold hover:bg-slate-100 disabled:cursor-default disabled:opacity-45 dark:border-zinc-700 dark:hover:bg-zinc-800';
-const PRIMARY = 'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-cyan-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-cyan-800 disabled:cursor-default disabled:opacity-45';
+const BUTTON = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold hover:bg-slate-100 disabled:cursor-default disabled:opacity-45 dark:border-zinc-700 dark:hover:bg-zinc-800 sm:min-h-9';
+const PRIMARY = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-cyan-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-cyan-800 disabled:cursor-default disabled:opacity-45 sm:min-h-9';
 const MUTED = 'text-sm text-slate-600 dark:text-zinc-400';
 const ERROR = 'text-sm text-rose-700 dark:text-rose-400';
 const NEW_ROLE = { id: null, name: '', permissions: [] };
+const TAWK_SUPPORT_ROLE = {
+  id: 'support-roster', name: 'Tawk Support Agent', isSystem: true, managedInSupport: true, permissions: ['support'],
+  description: 'Active agents work on assigned Tawk chats and tickets. Super Admins manage roster access, targets, totals, and the connection from Support.',
+};
 const roleRecycleBin = { read: fetchTrashedDashboardRoles, restore: restoreDashboardRole, purge: purgeDashboardRole };
 
 function RoleAssignments({ role }) {
@@ -74,7 +79,9 @@ function RoleAssignments({ role }) {
           <span className="sr-only">Find a user by name, email, or user ID</span>
           <input type="search" maxLength={190} className={FIELD} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, email, or #user ID" />
         </label>
-        <button type="submit" className={BUTTON} disabled={Boolean(pendingUserId)}><Search aria-hidden="true" className="size-4" /> Search</button>
+        <button type="submit" className={BUTTON} aria-label="Search users" disabled={Boolean(pendingUserId)}>
+          <Search aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Search</span>
+        </button>
         {search && <button type="button" className={BUTTON} disabled={Boolean(pendingUserId)} onClick={() => { setQuery(''); setSearch(''); setPage(1); }}>Assigned users</button>}
       </form>
 
@@ -149,11 +156,12 @@ export default function RolesPanel({ darkMode }) {
   });
   const displayedRoles = showDeleted ? bin.items : roles;
   const displayedError = showDeleted ? bin.error : loadError;
-  const roleDraft = draft ?? roles?.find(({ name, isSystem }) => isSystem && name === 'Support Agent') ?? roles?.find(({ isSystem }) => isSystem) ?? NEW_ROLE;
+  const roleDraft = draft ?? TAWK_SUPPORT_ROLE;
   const displayedRole = showDeleted ? bin.items.find(({ id }) => id === archivedRoleId) || bin.items[0] : roleDraft;
   const selectedRole = roles?.find((role) => role.id === roleDraft.id);
   const readOnly = showDeleted || Boolean(displayedRole?.isSystem);
   const roleGroups = showDeleted ? [['Deleted roles', displayedRoles]] : [
+    ['Managed in Support', [TAWK_SUPPORT_ROLE]],
     ['Permanent roles', roles?.filter(({ isSystem }) => isSystem)],
     ['Custom roles', roles?.filter(({ isSystem }) => !isSystem)],
   ];
@@ -226,7 +234,7 @@ export default function RolesPanel({ darkMode }) {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
-          <p className={`mt-1 ${MUTED}`}>Choose a permanent role or configure feature access for a custom role.</p>
+          <p className={`mt-1 ${MUTED}`}>Assign permanent roles, build custom roles, or manage Tawk Support access.</p>
         </div>
         <RecycleBinToggle active={showDeleted} className={BUTTON} disabled={saving} onClick={() => {
           setNotice(null);
@@ -254,7 +262,7 @@ export default function RolesPanel({ darkMode }) {
                       <button type="button" aria-label={`${showDeleted || role.isSystem ? 'View' : 'Edit'} role ${role.name}`}
                         aria-controls="dashboard-role-form" aria-current={displayedRole?.id === role.id} disabled={saving}
                         onClick={() => showDeleted ? setArchivedRoleId(role.id) : selectRole(role)}
-                        className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-theme-accent-soft aria-[current=true]:text-theme-primary dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-zinc-800 dark:aria-[current=true]:text-theme-dark-accent">
+                        className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-slate-100 aria-[current=true]:bg-theme-accent-soft aria-[current=true]:text-theme-primary sm:min-h-9 dark:hover:bg-zinc-800 dark:aria-[current=true]:bg-zinc-800 dark:aria-[current=true]:text-theme-dark-accent">
                         {role.isSystem ? <LockKeyhole aria-hidden="true" className="size-3.5 shrink-0" />
                           : showDeleted ? <Eye aria-hidden="true" className="size-3.5 shrink-0" />
                             : <Pencil aria-hidden="true" className="size-3.5 shrink-0" />}
@@ -267,7 +275,7 @@ export default function RolesPanel({ darkMode }) {
                         <PermanentDeleteButton label={`role ${role.name}`} onClick={() => bin.requestPurge(role)} />
                       </> : !role.isSystem && <button type="button" disabled={saving} title="Move to Recycle Bin" aria-label={`Delete role ${role.name}`}
                         onClick={() => setDeleteTarget(role)}
-                        className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-rose-700 hover:bg-rose-50 disabled:opacity-45 dark:text-rose-400 dark:hover:bg-rose-950/50">
+                        className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-rose-700 hover:bg-rose-50 disabled:opacity-45 sm:size-9 dark:text-rose-400 dark:hover:bg-rose-950/50">
                         <Trash2 aria-hidden="true" className="size-3.5" />
                       </button>}
                     </li>
@@ -285,7 +293,7 @@ export default function RolesPanel({ darkMode }) {
                   {displayedRole.isSystem && <p className={`mt-1 ${MUTED}`}>{displayedRole.description}</p>}
                 </div>
                 {displayedRole.isSystem && <span className="inline-flex items-center gap-1.5 rounded-full bg-theme-accent-soft px-2.5 py-1 text-xs font-semibold text-theme-primary dark:bg-zinc-800 dark:text-theme-dark-accent">
-                  <LockKeyhole aria-hidden="true" className="size-3" /> Permanent role
+                  <LockKeyhole aria-hidden="true" className="size-3" /> {displayedRole.managedInSupport ? 'Roster access' : 'Permanent role'}
                 </span>}
               </div>
               {!readOnly && <label className="block text-sm font-semibold">
@@ -295,7 +303,10 @@ export default function RolesPanel({ darkMode }) {
               <RolePermissionPicker key={displayedRole.id ?? 'new'} permissions={displayedRole.permissions} readOnly={readOnly} disabled={saving} onToggle={togglePermission} />
               <div className="flex flex-wrap items-center gap-2">
                 {!readOnly && <button type="submit" className={PRIMARY} disabled={saving || !roleDraft.name.trim() || !roleDraft.permissions.length}>{roleDraft.id ? 'Save changes' : 'Create role'}</button>}
-                {displayedRole.isSystem && <button type="button" className={BUTTON} onClick={() => selectRole({
+                {displayedRole.managedInSupport && <Link to="?view=support&tab=agents" className={PRIMARY}>
+                  Manage support agents <ArrowUpRight aria-hidden="true" className="size-4" />
+                </Link>}
+                {displayedRole.isSystem && !displayedRole.managedInSupport && <button type="button" className={BUTTON} onClick={() => selectRole({
                   ...NEW_ROLE, name: `${displayedRole.name} copy`, permissions: displayedRole.permissions,
                 })}>Create custom copy</button>}
                 {!showDeleted && selectedRole && <a href="#role-users-heading" className={BUTTON}>Manage assignments</a>}
@@ -305,11 +316,12 @@ export default function RolesPanel({ darkMode }) {
             {showDeleted && notice && <p role="status" className={MUTED}>{notice.text}</p>}
             {!showDeleted && selectedRole && <RoleAssignments key={selectedRole.id} role={selectedRole} />}
             {!showDeleted && <details className={CARD}>
-              <summary className="cursor-pointer text-sm font-bold">Administrator-only access</summary>
+              <summary className="cursor-pointer text-sm font-bold">Website Owner and Super Admin access</summary>
               <ul className={`mt-3 list-disc space-y-1 pl-5 ${MUTED}`}>
-                <li>Manage roles and user assignments.</li>
+                <li>The Website Owner manages website administrators in Settings.</li>
+                <li>Super Admins manage roles, user assignments, the Tawk connection, and the Support roster and targets.</li>
                 <li>Moderate accounts, end sign-in sessions, and view security history.</li>
-                <li>Change the site-wide theme and sign-up settings or manage the administrator profile.</li>
+                <li>Change website theme, favicon, search engine visibility, or sign-up settings.</li>
                 <li>Delete, restore, or permanently remove payments, voucher orders, and discounts.</li>
                 <li>Export question banks and review webhook logs.</li>
               </ul>

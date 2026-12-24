@@ -1,8 +1,13 @@
 export const BUILT_IN_DASHBOARD_ROLES = [
   {
-    key: 'support-agent', name: 'Support Agent',
-    description: 'Find accounts, review reports and notifications, and manage support ticket status.',
+    key: 'support-agent', name: 'Student Support Reviewer', previousName: 'Support Agent',
+    description: 'Review student portal tickets, issue reports, notifications, and referrals from user profiles, and update ticket status.',
     permissions: ['users', 'users.support'],
+  },
+  {
+    key: 'mock-test-reviewer', name: 'Mock Test Reviewer',
+    description: 'Review Academic and Core mock sessions, saved answers, scores, feedback, and issue reports under Users → Learning.',
+    permissions: ['users', 'users.mock-review'],
   },
   {
     key: 'learning-reviewer', name: 'Learning Reviewer',
@@ -28,5 +33,10 @@ export const BUILT_IN_DASHBOARD_ROLES = [
     key: 'marketing-editor', name: 'Marketing Editor',
     description: 'Manage site promotions and review SEO previews and audit results.',
     permissions: ['promotions', 'power-seo'],
+  },
+  {
+    key: 'seo-editor', name: 'SEO Editor',
+    description: 'Manage search and social metadata, focus keywords, and redirects in Power SEO.',
+    permissions: ['power-seo', 'power-seo.edit'],
   },
 ];

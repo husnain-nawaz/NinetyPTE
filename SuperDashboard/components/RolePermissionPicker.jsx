@@ -1,6 +1,6 @@
 import { Check, Search } from 'lucide-react';
 import { useState } from 'react';
-import { DASHBOARD_PERMISSIONS } from '../../backend/shared/dashboardPermissions.js';
+import { DASHBOARD_PERMISSIONS, isRoleAssignablePermission } from '../../backend/shared/dashboardPermissions.js';
 
 const labels = new Map(DASHBOARD_PERMISSIONS.map(({ id, label }) => [id, label]));
 const groups = [...new Set(DASHBOARD_PERMISSIONS.map(({ group }) => group))];
@@ -9,9 +9,9 @@ export default function RolePermissionPicker({ permissions, readOnly, disabled, 
   const [search, setSearch] = useState('');
   const selected = new Set(permissions);
   const filter = search.trim().toLowerCase();
-  const available = DASHBOARD_PERMISSIONS.filter(({ id, label, group, description, managedInSupport }) => !managedInSupport && (readOnly
+  const available = DASHBOARD_PERMISSIONS.filter(({ id, label, group, description }) => readOnly
     ? selected.has(id)
-    : `${label} ${group} ${description}`.toLowerCase().includes(filter)));
+    : isRoleAssignablePermission(id) && `${label} ${group} ${description}`.toLowerCase().includes(filter));
   const needsBase = DASHBOARD_PERMISSIONS.some(({ id, requires }) => requires && selected.has(id) && !selected.has(requires));
 
   return (

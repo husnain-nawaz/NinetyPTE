@@ -1,10 +1,9 @@
-import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { streamVoiceStorageFile } from '../media/media.controller.js';
 import { findDirectoryAccount, parseDirectoryAccountId } from './auth.model.js';
 import { getAccountPlan } from './userDirectoryData.js';
 import {
-  canReadWorkspaceCollection, changeWorkspaceTicket, getWorkspaceOverview, getWorkspaceRecordingKey, listWorkspaceRecords,
+  canReadWorkspaceCollection, canReadWorkspaceContent, changeWorkspaceTicket, getWorkspaceOverview, getWorkspaceRecordingKey, listWorkspaceRecords,
   readWorkspaceRecord, workspaceCollection,
 } from './userWorkspace.model.js';
 
@@ -30,7 +29,7 @@ export const readWorkspaceCollection = withAccount(async (account, req, res) => 
   if (!req.params.recordId) return sendSuccess(res, await listWorkspaceRecords(collection, account, req.query));
   const id = parseDirectoryAccountId(req.params.recordId);
   if (!id) return sendError(res, 'Invalid record ID.');
-  const record = await readWorkspaceRecord(collection, account, id, hasDashboardPermission(req.user, 'users.learning-content'));
+  const record = await readWorkspaceRecord(collection, account, id, canReadWorkspaceContent(req.user, collection));
   return record ? sendSuccess(res, record) : sendError(res, 'Record not found for this account.', 404);
 });
 

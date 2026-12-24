@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Inbox } from 'lucide-react';
 import { supportDay } from '../../backend/shared/supportWorkspace.js';
 import SupportInboxDialog from './support/SupportInboxDialog';
@@ -8,13 +9,21 @@ import { SupportError } from './support/SupportDialog';
 import { BUTTON, CARD, MUTED, PRIMARY, SUPPORT_API, useSupportData } from './support/supportUi';
 
 export default function SupportPanel({ isAdmin }) {
-  const [view, setView] = useState('cases');
+  const [params, setParams] = useSearchParams();
+  const view = isAdmin && params.get('tab') === 'agents' ? 'agents' : 'cases';
   const [agent, setAgent] = useState('');
   const [day, setDay] = useState(supportDay);
   const [revision, setRevision] = useState(0);
   const [inboxOpen, setInboxOpen] = useState(false);
   const refresh = () => setRevision((value) => value + 1);
   const { data, error } = useSupportData(`${SUPPORT_API}/workspace?day=${day}`, revision);
+
+  function setView(nextView) {
+    const next = new URLSearchParams(params);
+    if (nextView === 'agents') next.set('tab', 'agents');
+    else next.delete('tab');
+    if (next.toString() !== params.toString()) setParams(next);
+  }
 
   function showCases(agentId = '') {
     setAgent(agentId);

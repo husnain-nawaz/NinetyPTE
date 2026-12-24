@@ -34,7 +34,9 @@ function saveRole(isNew) {
     const { name, permissions } = req.body ?? {};
     const trimmedName = typeof name === 'string' ? name.trim() : '';
     if (!trimmedName || trimmedName.length > 80) return sendError(res, 'Enter a role name of up to 80 characters.');
-    if (/^(super[\s_-]*admin(istrator)?|student)$/i.test(trimmedName)) return sendError(res, 'Choose a different name. This role name is reserved.');
+    if (/^(super[\s_-]*admin(istrator)?|website[\s_-]*(owner|admin(istrator)?)|tawk[\s_-]*support[\s_-]*agent|student)$/i.test(trimmedName)) {
+      return sendError(res, 'Choose a different name. This role name is reserved.');
+    }
     if (!Array.isArray(permissions) || !permissions.length || !permissions.every(isRoleAssignablePermission)) {
       return sendError(res, 'Select at least one valid dashboard permission.');
     }

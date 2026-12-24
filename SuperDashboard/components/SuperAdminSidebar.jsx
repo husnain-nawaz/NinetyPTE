@@ -52,7 +52,7 @@ const MAIN_LINKS = [
   { view: 'support', label: 'Support', Icon: LifeBuoy },
   { view: 'theme', label: 'Theme', Icon: Palette },
 ];
-const MOCK_TESTS_LINK = { view: 'mock-tests', label: 'Mock Tests', Icon: ClipboardList };
+const MOCK_TESTS_LINK = { view: 'mock-tests', label: 'Student Mock Tests', Icon: ClipboardList };
 const SETTINGS_LINK = { view: 'settings', label: 'Settings', Icon: Settings };
 const PLUGIN_LINKS = Object.entries(DASHBOARD_PLUGINS).map(([view, { label, Icon }]) => ({ view, label, Icon }));
 

@@ -22,19 +22,22 @@ export function ensureDashboardRoleTables() {
 async function initializeDashboardRoles() {
   await ensureTables('auth', ['dashboard_roles', 'dashboard_role_assignments']);
   const roles = (await getDataSource('auth')).getRepository(DashboardRole);
-  const installed = await roles.find({ select: { system_key: true }, where: { system_key: Not(IsNull()) } });
-  const installedKeys = new Set(installed.map(({ system_key }) => system_key));
-  for (const { key, name, permissions } of BUILT_IN_DASHBOARD_ROLES) {
-    if (installedKeys.has(key)) continue;
+  const installed = await roles.find({ select: { id: true, name: true, system_key: true }, where: { system_key: Not(IsNull()) } });
+  const installedByKey = new Map(installed.map((role) => [role.system_key, role]));
+  for (const { key, name, previousName, permissions } of BUILT_IN_DASHBOARD_ROLES) {
+    const existing = installedByKey.get(key);
+    const needsRename = previousName && (existing?.name === previousName || existing?.name.startsWith(`${previousName} (Built-in`));
+    if (existing && !needsRename) continue;
     // Keep existing custom roles if they already use a built-in display name.
     for (let collision = 0; ; collision += 1) {
       const displayName = collision === 0 ? name : collision === 1 ? `${name} (Built-in)` : `${name} (Built-in ${collision})`;
       try {
-        await roles.insert({ name: displayName, permissions, system_key: key });
+        if (existing) await roles.update({ id: existing.id, name: existing.name }, { name: displayName });
+        else await roles.insert({ name: displayName, permissions, system_key: key });
         break;
       } catch (error) {
         if (error.code !== 'ER_DUP_ENTRY') throw error;
-        if (await roles.existsBy({ system_key: key })) break;
+        if (!existing && await roles.existsBy({ system_key: key })) break;
       }
     }
   }

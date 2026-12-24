@@ -224,7 +224,7 @@ function Access({ account, onUpdated, onRolesSaved }) {
   );
 }
 
-export default function UserAccountProfile({ accountId, searchParams, canSeeBilling, canSeeLearningContent, canSeeSupport, canManageRoles, onDirectoryChanged }) {
+export default function UserAccountProfile({ accountId, searchParams, canSeeBilling, canSeeLearningContent, canReviewMocks, canSeeSupport, canManageRoles, onDirectoryChanged }) {
   const request = useAccountSection(accountId);
   const account = request.data;
   const headingRef = useRef(null);
@@ -287,7 +287,7 @@ export default function UserAccountProfile({ accountId, searchParams, canSeeBill
               onDirectoryChanged();
             }} />}
           {currentTab !== 'overview' && <UserWorkspaceRecords key={currentTab} account={account} tab={currentTab}
-            canSeeLearningContent={canSeeLearningContent} />}
+            canSeeLearningContent={canSeeLearningContent} canReviewMocks={canReviewMocks} />}
         </>
       )}
     </section>
