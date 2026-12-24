@@ -12,7 +12,11 @@ export const MUTED = 'text-sm text-slate-600 dark:text-zinc-400';
 
 export const STATUS_LABELS = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' };
 export const KIND_LABELS = { chat: 'Tawk chat', ticket: 'Support ticket' };
-export const RETENTION_LABELS = { recycle_bin: 'Recycle Bin', admin_review: 'Awaiting administrator review', final_bin: 'Final Recycle Bin' };
+export const RETENTION_LABELS = {
+  recycle_bin: 'In Recycle Bin',
+  admin_review: 'Awaiting administrator review',
+  final_bin: 'Ready for permanent deletion',
+};
 
 export function useSupportData(path, revision = 0) {
   const [result, setResult] = useState(null);

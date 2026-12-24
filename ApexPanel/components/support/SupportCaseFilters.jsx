@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Search } from 'lucide-react';
+import { SUPPORT_CASE_BIN_STATES } from '../../../backend/shared/supportWorkspace.js';
 import { BUTTON, FIELD, KIND_LABELS, RETENTION_LABELS, STATUS_LABELS } from './supportUi';
 
 const dateLabels = { updated: 'Last updated', created: 'Created', resolved: 'Resolved', trashed: 'Moved to Recycle Bin' };
@@ -29,7 +30,7 @@ export default function SupportCaseFilters({ query, draftSearch, isAdmin, agents
       {isAdmin && <SelectFilter label="Agent" name="agent" query={query} onChange={onChange}
         options={[["", 'All agents'], ['unassigned', 'Unassigned'], ...agents.map(({ userId, name }) => [userId, name])]} />}
       {isAdmin && query.view === 'recycle_bin' && <SelectFilter label="Recycle Bin stage" name="binState" query={query} onChange={onChange}
-        options={[["", 'All stages'], ['recycle_bin', 'In Recycle Bin'], ['admin_review', RETENTION_LABELS.admin_review]]} />}
+        options={[["", 'All stages'], ...SUPPORT_CASE_BIN_STATES.map((state) => [state, RETENTION_LABELS[state]])]} />}
       <SelectFilter label="Date field" name="dateField" query={query} onChange={onChange} options={Object.entries(dateLabels)} />
       <label className="min-w-0 text-xs font-semibold">From date
         <input type="date" name="from" className={FIELD} value={query.from} max={query.to || today} onChange={onChange} />

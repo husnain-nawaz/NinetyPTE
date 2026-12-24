@@ -17,18 +17,18 @@ const actions = {
   },
   request_deletion: {
     label: 'Remove from my Recycle Bin', title: 'Remove case from your Recycle Bin?', danger: true,
-    description: 'The case will be hidden from your workspace and sent to an ApexPanel administrator for review.',
+    description: 'The case will leave your Recycle Bin and appear under administrator review in ApexPanel.',
     notice: 'Case removed from your Recycle Bin and sent for review.',
   },
   move_to_final_bin: {
-    label: 'Move to Final Recycle Bin', title: 'Move case to Final Recycle Bin?', danger: true,
-    description: 'An administrator can review the case again in the Final Recycle Bin before permanent deletion.',
-    notice: 'Case moved to the Final Recycle Bin.',
+    label: 'Mark ready for deletion', title: 'Mark case ready for permanent deletion?', danger: true,
+    description: 'The case will appear under Ready for permanent deletion in the Recycle Bin.',
+    notice: 'Case marked ready for permanent deletion.',
   },
   return_to_bin: {
-    label: 'Return to Recycle Bin', title: 'Return case to Recycle Bin?',
-    description: 'The case will return to the administrator review section of the Recycle Bin.',
-    notice: 'Case returned to the Recycle Bin for review.',
+    label: 'Send back for review', title: 'Send case back for review?',
+    description: 'The case will appear under Awaiting administrator review in the Recycle Bin.',
+    notice: 'Case sent back for administrator review.',
   },
   purge: {
     label: 'Permanently delete case', title: 'Permanently delete case?', danger: true,
@@ -39,7 +39,7 @@ const actions = {
 
 function retentionActions(state, isAdmin) {
   if (state === 'active') return ['trash'];
-  if (state === 'final_bin') return isAdmin ? ['return_to_bin', 'purge'] : [];
+  if (state === 'final_bin') return isAdmin ? ['restore', 'return_to_bin', 'purge'] : [];
   return ['restore', isAdmin ? 'move_to_final_bin' : 'request_deletion'];
 }
 
@@ -48,6 +48,7 @@ export default function SupportCaseRetention({ record, isAdmin, busy, setBusy, o
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const selected = action && actions[action];
+  const showReason = action === 'trash' || action === 'request_deletion';
 
   function open(nextAction) {
     setReason('');
@@ -63,7 +64,7 @@ export default function SupportCaseRetention({ record, isAdmin, busy, setBusy, o
     try {
       await apiRequest(`${SUPPORT_API}/cases/${record.id}/retention`, {
         method: 'POST',
-        body: JSON.stringify({ action, confirmed: true, version: record.version, ...(action === 'trash' && { reason }) }),
+        body: JSON.stringify({ action, confirmed: true, version: record.version, ...(showReason && { reason }) }),
       });
       onSaved(selected.notice);
     } catch (err) {
@@ -82,8 +83,9 @@ export default function SupportCaseRetention({ record, isAdmin, busy, setBusy, o
       <form onSubmit={confirm} className="space-y-3">
         <p className="break-words text-sm font-semibold">#{record.id} {record.title}</p>
         <p className={MUTED}>{selected.description}</p>
-        {action === 'trash' && <label className="block text-sm font-semibold">Reason for deleting
-          <textarea className={FIELD} rows={3} required maxLength={SUPPORT_LIMITS.trashReason} disabled={busy}
+        {showReason && <label className="block text-sm font-semibold">
+          {action === 'trash' ? 'Reason for moving to the Recycle Bin' : 'Reason for removal (optional)'}
+          <textarea className={FIELD} rows={3} required={action === 'trash'} maxLength={SUPPORT_LIMITS.trashReason} disabled={busy}
             value={reason} onChange={(event) => setReason(event.target.value)} />
         </label>}
         <SupportError>{error}</SupportError>

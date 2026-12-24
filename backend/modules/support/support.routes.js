@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
-import { SUPPORT_CASE_DATE_FIELDS, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS,
+import { SUPPORT_CASE_BIN_STATES, SUPPORT_CASE_DATE_FIELDS, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS,
   SUPPORT_QUOTA_METRICS, SUPPORT_QUOTA_PERIODS, isSupportQuotaRange, supportDay, supportQuotaRange } from '../../shared/supportWorkspace.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
@@ -141,7 +141,7 @@ router.get('/cases', asyncHandler(async (req, res) => {
   const filters = {
     page,
     view: readEnum(view ?? 'active', SUPPORT_CASE_VIEWS, 'case view'),
-    binState: binState ? readEnum(binState, ['recycle_bin', 'admin_review'], 'Recycle Bin stage') : null,
+    binState: binState ? readEnum(binState, SUPPORT_CASE_BIN_STATES, 'Recycle Bin stage') : null,
     status: status ? readEnum(status, SUPPORT_CASE_STATUSES, 'status') : null,
     kind: kind ? readEnum(kind, SUPPORT_CASE_TYPES, 'case type') : null,
     agent: agent && req.user.role === 'superadmin' ? (agent === 'unassigned' ? agent : readId(agent)) : null,
@@ -201,7 +201,8 @@ router.post('/cases/:id/retention', asyncHandler(async (req, res) => {
   const result = await changeCaseRetention(req.user, readId(req.params.id), {
     action,
     version: readNumber(version, 'record version', 0, 0xffffffff),
-    reason: action === 'trash' ? readText(reason, 'deletion reason', SUPPORT_LIMITS.trashReason, true) : '',
+    reason: action === 'trash' || action === 'request_deletion'
+      ? readText(reason, 'deletion reason', SUPPORT_LIMITS.trashReason, action === 'trash') : '',
   });
   if (req.user.role === 'superadmin') audit(req, `support_case_${action}`, result.id, { retentionState: result.retentionState });
   return sendSuccess(res, result);

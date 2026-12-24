@@ -16,7 +16,7 @@ const statusClasses = {
   resolved: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
 };
 const emptyFilters = { search: '', status: '', kind: '', agent: '', binState: '', dateField: 'updated', from: '', to: '', sort: 'newest', page: 1 };
-const caseViews = [['active', 'Active cases'], ['recycle_bin', 'Recycle Bin'], ['final_bin', 'Final Recycle Bin']];
+const caseViews = [['active', 'Active cases'], ['recycle_bin', 'Recycle Bin']];
 const rowDateKeys = { updated: 'updatedAt', created: 'createdAt', resolved: 'resolvedOn', trashed: 'trashedAt' };
 
 function listDate(item, dateField) {
@@ -27,6 +27,13 @@ function listDate(item, dateField) {
 
 function Status({ value }) {
   return <span className={`inline-flex w-fit rounded-full px-2 py-1 text-xs font-semibold ${statusClasses[value]}`}>{STATUS_LABELS[value]}</span>;
+}
+
+function RemovalRequest({ request }) {
+  if (!request) return null;
+  return <p className="text-xs text-slate-600 dark:text-zinc-400">
+    Removal requested by {request.authorName || 'Support account'} #{request.authorId} · <time dateTime={request.createdAt}>{dateTime.format(new Date(request.createdAt))}</time>
+  </p>;
 }
 
 function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
@@ -262,9 +269,15 @@ function CaseDialog({ id, isAdmin, today, onClose, onSaved }) {
             <p className="whitespace-pre-wrap text-sm">{record.resolution}</p>
           </div>}
           {!active && <div className="space-y-1 rounded-lg bg-slate-100 p-3 dark:bg-zinc-800">
-            <p className="text-xs font-semibold">{RETENTION_LABELS[record.retentionState]} · {dateTime.format(new Date(record.trashedAt))}</p>
-            <p className="text-xs font-semibold">Reason for deleting</p>
-            <p className="whitespace-pre-wrap text-sm">{record.trashReason}</p>
+            <p className="text-xs font-semibold">{RETENTION_LABELS[record.retentionState]}</p>
+            {record.trashedAt && <p className="text-xs text-slate-600 dark:text-zinc-400">
+              Moved to Recycle Bin · <time dateTime={record.trashedAt}>{dateTime.format(new Date(record.trashedAt))}</time>
+            </p>}
+            <RemovalRequest request={record.removalRequest} />
+            {record.trashReason && <>
+              <p className="text-xs font-semibold">Reason for moving to the Recycle Bin</p>
+              <p className="whitespace-pre-wrap text-sm">{record.trashReason}</p>
+            </>}
           </div>}
           <div className="flex flex-wrap gap-2">
             {active && <button type="button" className={BUTTON} disabled={busy} onClick={() => setEditing(true)}>Edit case</button>}
@@ -284,7 +297,8 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState('');
   const params = new URLSearchParams(query);
-  const { data, pending, error } = useSupportData(`${SUPPORT_API}/cases?${params}`, revision);
+  const { data: loadedCases, pending, error } = useSupportData(`${SUPPORT_API}/cases?${params}`, revision);
+  const data = query.view === 'recycle_bin' && pending ? undefined : loadedCases;
 
   function updateFilter(event) {
     const { name, value } = event.target;
@@ -322,7 +336,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
         </button>}
       </header>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Case views">
-        {caseViews.filter(([view]) => isAdmin || view !== 'final_bin').map(([view, label]) => (
+        {caseViews.map(([view, label]) => (
           <button key={view} type="button" className={query.view === view ? PRIMARY : BUTTON} aria-pressed={query.view === view}
             onClick={() => selectView(view)}>{label}</button>
         ))}
@@ -344,7 +358,8 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
                   #{item.id} {item.title}
                 </button>
                 <p className="text-xs text-slate-600 dark:text-zinc-400">{item.customerName} · {KIND_LABELS[item.kind]}{isAdmin && ` · ${item.agentName || 'Unassigned'}${Number(item.collaboratorCount) ? ` +${item.collaboratorCount}` : ''}`}</p>
-                {item.retentionState === 'admin_review' && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{RETENTION_LABELS.admin_review}</p>}
+                {query.view === 'recycle_bin' && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{RETENTION_LABELS[item.retentionState]}</p>}
+                <RemovalRequest request={item.removalRequest} />
               </div>
               <Status value={item.status} />
               <span className="text-xs text-slate-600 dark:text-zinc-400">{listDate(item, query.dateField)}</span>

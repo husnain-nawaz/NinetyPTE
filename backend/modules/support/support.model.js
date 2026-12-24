@@ -1,6 +1,6 @@
 import { In } from 'typeorm';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
-import { nextSupportDate, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
+import { nextSupportDate, SUPPORT_CASE_BIN_STATES, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
 import { User } from '../auth/user.entity.js';
 import { getSupportSource } from './supportAccess.js';
 import { SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal } from './support.entities.js';
@@ -11,6 +11,7 @@ const accountColumns = {
 };
 const pageSize = 25;
 const caseDateColumns = { updated: 'updatedAt', created: 'createdAt', resolved: 'resolvedOn', trashed: 'trashedAt' };
+const agentRemovalActivity = 'Removed from the agent’s Recycle Bin';
 
 export function supportError(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode });
@@ -157,13 +158,31 @@ function caseQuery(source, user) {
   return query;
 }
 
+async function latestRemovalRequests(source, cases) {
+  const ids = cases.filter(({ retentionState }) => retentionState === 'admin_review' || retentionState === 'final_bin').map(({ id }) => id);
+  if (!ids.length) return new Map();
+
+  const events = source.getRepository(SupportCaseEvent);
+  // Only include requests made since the case entered its current deletion cycle.
+  const latest = events.createQueryBuilder('request').select('MAX(request.id)')
+    .innerJoin(SupportCase, 'ticket', 'ticket.id = request.caseId AND request.createdAt >= ticket.trashedAt')
+    .where('request.caseId IN (:...ids) AND request.kind = :kind AND request.body LIKE :body',
+      { ids, kind: 'activity', body: `${agentRemovalActivity}%` })
+    .groupBy('request.caseId');
+  const requests = await events.createQueryBuilder('event').leftJoin(User, 'author', 'author.id = event.authorId')
+    .select('event.caseId', 'caseId').addSelect('event.authorId', 'authorId')
+    .addSelect('author.name', 'authorName').addSelect('event.createdAt', 'createdAt')
+    .where(`event.id IN (${latest.getQuery()})`, latest.getParameters()).getRawMany();
+  return new Map(requests.map(({ caseId, ...request }) => [Number(caseId), request]));
+}
+
 export async function listSupportCases(user, { page, view, binState, status, kind, agent, search, dateField, from, to, sort }) {
   const source = await getSupportSource();
   await requireSupportAgent(source.manager, user);
   const query = caseQuery(source, user);
   const isAdmin = user.role === 'superadmin';
   if (!isAdmin && view === 'final_bin') throw supportError('ApexPanel administrator access is required.', 403);
-  const states = view === 'recycle_bin' ? ['recycle_bin', 'admin_review'] : [view];
+  const states = view === 'recycle_bin' ? SUPPORT_CASE_BIN_STATES : [view];
   query.andWhere('supportCase.retentionState IN (:...states)', { states });
   if (isAdmin && view === 'recycle_bin' && binState) query.andWhere('supportCase.retentionState = :binState', { binState });
   if (status) query.andWhere('supportCase.status = :status', { status });
@@ -185,7 +204,13 @@ export async function listSupportCases(user, { page, view, binState, status, kin
     '(SELECT COUNT(*) FROM support_case_collaborators collaborator WHERE collaborator.case_id = supportCase.id) AS collaboratorCount',
   ]).orderBy(dateColumn, direction).addOrderBy('supportCase.id', direction)
     .offset((page - 1) * pageSize).limit(pageSize + 1).getRawMany();
-  return { items: rows.slice(0, pageSize), page, hasMore: rows.length > pageSize };
+  const items = rows.slice(0, pageSize);
+  const result = { items, page, hasMore: rows.length > pageSize };
+  if (isAdmin && view !== 'active') {
+    const requests = await latestRemovalRequests(source, items);
+    return { ...result, items: items.map((item) => ({ ...item, removalRequest: requests.get(Number(item.id)) ?? null })) };
+  }
+  return result;
 }
 
 export async function readSupportCase(user, id, before) {
@@ -200,9 +225,10 @@ export async function readSupportCase(user, id, before) {
     .where('event.caseId = :id', { id }).orderBy('event.id', 'DESC').limit(pageSize + 1);
   if (before) query.andWhere('event.id < :before', { before });
   const canAssign = !before && record.retentionState === 'active' && canAssignCase(user, record);
-  const [entries, ids, roster] = await Promise.all([
+  const [entries, ids, roster, requests] = await Promise.all([
     query.getRawMany(), before ? [] : caseAssignees(source.manager, id, record.agentId),
     canAssign ? supportAgentAccounts(source).where('agent.active = TRUE').getRawMany() : [],
+    !before && user.role === 'superadmin' ? latestRemovalRequests(source, [record]) : null,
   ]);
   const events = entries.slice(0, pageSize);
   const history = { events, nextBefore: entries.length > pageSize ? events.at(-1).id : null };
@@ -212,7 +238,7 @@ export async function readSupportCase(user, id, before) {
   const assignees = ids.map((agentId) => ({ id: agentId, name: names.get(agentId) || `Account #${agentId}` }));
   const { agentBinDismissals: _dismissals, ...details } = record;
   const assignmentOptions = canAssign ? roster.filter(rosterAccountAvailable).map(({ userId, name }) => ({ id: Number(userId), name })) : null;
-  return { ...details, assignees, assignmentOptions, ...history };
+  return { ...details, assignees, assignmentOptions, ...(requests && { removalRequest: requests.get(id) ?? null }), ...history };
 }
 
 async function lockCase(manager, user, id) {
@@ -337,9 +363,9 @@ export async function addSupportCaseNote(user, id, note) {
 
 const retentionActions = new Map(Object.entries({
   trash: { from: ['active'], to: 'recycle_bin', activity: 'Moved to the Recycle Bin.' },
-  restore: { from: ['recycle_bin', 'admin_review'], to: 'active', activity: 'Restored from the Recycle Bin.' },
-  request_deletion: { from: ['recycle_bin', 'admin_review'], to: 'admin_review', agentOnly: true, activity: 'Removed from the agent’s Recycle Bin and sent for administrator review.' },
-  move_to_final_bin: { from: ['recycle_bin', 'admin_review'], to: 'final_bin', adminOnly: true, activity: 'Moved to the Final Recycle Bin.' },
+  restore: { from: SUPPORT_CASE_BIN_STATES, to: 'active', activity: 'Restored from the Recycle Bin.' },
+  request_deletion: { from: ['recycle_bin', 'admin_review'], to: 'admin_review', agentOnly: true, activity: `${agentRemovalActivity} and sent for administrator review.` },
+  move_to_final_bin: { from: ['recycle_bin', 'admin_review'], to: 'final_bin', adminOnly: true, activity: 'Marked ready for permanent deletion.' },
   return_to_bin: { from: ['final_bin'], to: 'admin_review', adminOnly: true, activity: 'Returned to the administrator review queue.' },
   purge: { from: ['final_bin'], to: null, adminOnly: true },
 }));
