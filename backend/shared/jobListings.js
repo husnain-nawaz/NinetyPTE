@@ -10,7 +10,18 @@ export const JOB_SOCIAL_FIELDS = [
 
 export const JOB_RESUME_MAX_MB = 5;
 export const JOB_RESUME_LIMIT = JOB_RESUME_MAX_MB * 1024 * 1024;
-export const JOB_RESUME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+export const JOB_RESUME_EXTENSIONS = {
+  '.pdf': 'application/pdf',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.jfif': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+};
+export const JOB_RESUME_FORMATS = 'PDF, JPG, JPEG, JFIF, PNG, WebP, GIF, AVIF, or BMP';
 export const JOB_RESUME_DIRECTORY = 'jobs';
 export const JOB_RESUME_FOLDER = `/media-storage/${JOB_RESUME_DIRECTORY}`;
 export const JOB_APPLICATION_EXPERIENCE = ['Less than 1 year', '1-3 years', '3-5 years', '5+ years'];
@@ -25,6 +36,11 @@ for (const first of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
     const name = regions.of(code);
     if (name) countryCodes.set(name.toLowerCase(), code);
   }
+}
+
+export function getJobResumeExtension(mimeType, extension) {
+  if (typeof extension === 'string' && JOB_RESUME_EXTENSIONS[extension.toLowerCase()] === mimeType) return extension;
+  return Object.keys(JOB_RESUME_EXTENSIONS).find((key) => JOB_RESUME_EXTENSIONS[key] === mimeType);
 }
 
 export function normalizeJobCountry(value) {

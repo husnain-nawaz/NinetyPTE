@@ -67,7 +67,14 @@ jobsRouter.get('/resumes/:resumeId/file', requireSuperAdmin, asyncHandler(async 
   res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'self'");
   if (req.query.download === '1') res.attachment(file.filename);
   res.type(file.mime_type);
-  return res.sendFile(file.path, (error) => { if (error) next(error); });
+  const handleSendError = (error) => { if (error) next(error); };
+  if (file.legacyPath) {
+    return res.sendFile(file.legacyPath, (error) => {
+      if (error?.code === 'ENOENT' && !res.headersSent) return res.sendFile(file.path, handleSendError);
+      handleSendError(error);
+    });
+  }
+  return res.sendFile(file.path, handleSendError);
 }));
 
 jobsRouter.patch('/:id/country', requireSuperAdmin, asyncHandler(async (req, res) => {
@@ -90,7 +97,8 @@ jobsRouter.post('/:id/resume-uploads', requireAuth, limitUploads, requireEligibl
   }),
   raw({ type: 'application/octet-stream', limit: JOB_RESUME_LIMIT }),
   asyncHandler(async (req, res) => {
-    return sendSuccess(res, await stageResume(res.locals.jobId, req.user.id, res.locals.applicantCountry, req.body), 'CV uploaded.', 201);
+    const saved = await stageResume(res.locals.jobId, req.user.id, res.locals.applicantCountry, req.body, req.query.extension);
+    return sendSuccess(res, saved, 'CV uploaded.', 201);
   }),
   (error, _req, res, next) => error.type === 'entity.too.large'
     ? sendError(res, `The CV file must be ${JOB_RESUME_MAX_MB} MB or smaller.`, 413)

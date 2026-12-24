@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CheckCircle2, Eye, FileUp, LoaderCircle, X } from 'lucide-react';
-import { JOB_APPLICATION_EXPERIENCE, JOB_APPLICATION_SCORES, JOB_RESUME_LIMIT,
-  JOB_RESUME_MAX_MB, JOB_RESUME_TYPES } from '../../../backend/shared/jobListings.js';
+import { JOB_APPLICATION_EXPERIENCE, JOB_APPLICATION_SCORES, JOB_RESUME_EXTENSIONS,
+  JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../../backend/shared/jobListings.js';
 import { useFileDrop } from '../hooks/useFileDrop';
 import { getAuthToken } from '../utils/auth';
 
@@ -9,8 +9,7 @@ const field = 'w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5
 const label = 'block space-y-1 text-xs font-bold text-slate-700';
 const primary = 'min-h-11 cursor-pointer rounded-full bg-cyan-700 px-5 text-sm font-bold text-white hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700 disabled:opacity-50';
 const iconButton = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-50';
-const extensions = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
-const acceptedFiles = [...JOB_RESUME_TYPES, ...Object.keys(extensions).map((extension) => '.' + extension)].join(',');
+const acceptedFiles = [...new Set(Object.values(JOB_RESUME_EXTENSIONS)), ...Object.keys(JOB_RESUME_EXTENSIONS)].join(',');
 const alreadyApplied = 'You already applied for this job';
 
 async function jobRequest(path, options = {}) {
@@ -65,9 +64,9 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
     if (selected) releaseFile(uploadPath, selected);
   }, [uploadPath]);
 
-  async function uploadFile(entry, originalFile) {
+  async function uploadFile(entry, originalFile, extension) {
     try {
-      const saved = await jobRequest(uploadPath, {
+      const saved = await jobRequest(uploadPath + '?extension=' + encodeURIComponent(extension), {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
         body: originalFile, signal: entry.controller.signal,
       });
@@ -96,14 +95,15 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn }) {
       return;
     }
     const [original] = chosen;
-    const type = JOB_RESUME_TYPES.includes(original.type) ? original.type : extensions[original.name.split('.').at(-1)?.toLowerCase()];
+    const extension = original.name.match(/\.[a-z0-9]+$/i)?.[0] || '';
+    const type = JOB_RESUME_EXTENSIONS[extension.toLowerCase()];
     if (!type || !original.size || original.size > JOB_RESUME_LIMIT) {
-      setError(`Choose a PDF, JPEG, PNG, WebP, or GIF file up to ${JOB_RESUME_MAX_MB} MB.`);
+      setError(`Choose a ${JOB_RESUME_FORMATS} file up to ${JOB_RESUME_MAX_MB} MB.`);
       return;
     }
     const entry = { name: original.name, type, controller: new AbortController(),
       url: URL.createObjectURL(original.type === type ? original : original.slice(0, original.size, type)), uploading: true };
-    updateFile({ ...entry, upload: uploadFile(entry, original) });
+    updateFile({ ...entry, upload: uploadFile(entry, original, extension) });
   }
 
   function removeFile() {

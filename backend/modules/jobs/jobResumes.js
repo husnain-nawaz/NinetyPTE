@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { LessThan } from 'typeorm';
+import { LessThan, Like } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
-import { JOB_RESUME_DIRECTORY, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
+import { getJobResumeExtension, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { MEDIA_STORAGE_ROOT } from '../media/voiceStorage.service.js';
 import { ensureJobTables, STAGED_RESUME_TTL } from './jobs.model.js';
@@ -22,6 +22,8 @@ function resumeType(bytes) {
   if (header.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) return 'image/jpeg';
   if (header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
   if (/^GIF8[79]a$/.test(header.toString('ascii', 0, 6))) return 'image/gif';
+  if (header.toString('ascii', 4, 8) === 'ftyp' && /^(avif|avis)$/.test(header.toString('ascii', 8, 12))) return 'image/avif';
+  if (bytes.length >= 26 && header.toString('ascii', 0, 2) === 'BM') return 'image/bmp';
   return null;
 }
 
@@ -29,18 +31,25 @@ function ensureResumeStorage() {
   return mkdir(incomingRoot, { recursive: true, mode: 0o700 });
 }
 
-export async function stageResume(jobId, userId, countryCode, bytes) {
+export async function stageResume(jobId, userId, countryCode, bytes, requestedExtension) {
   if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > JOB_RESUME_LIMIT) {
     throw Object.assign(new Error(`Choose a CV file up to ${JOB_RESUME_MAX_MB} MB.`), { statusCode: 400 });
   }
   const mimeType = resumeType(bytes);
-  if (!mimeType) throw Object.assign(new Error('Choose a valid PDF, JPEG, PNG, WebP, or GIF CV.'), { statusCode: 415 });
+  if (!mimeType) throw Object.assign(new Error(`Choose a valid ${JOB_RESUME_FORMATS} CV.`), { statusCode: 415 });
+  const extension = getJobResumeExtension(mimeType, requestedExtension);
+  if (requestedExtension !== undefined && extension !== requestedExtension) {
+    throw Object.assign(new Error('The CV file extension must match its format.'), { statusCode: 415 });
+  }
   await ensureJobTables();
   const source = await getDataSource('cms');
   const resumes = source.getRepository('job_resumes');
   const id = randomUUID();
   await ensureResumeStorage();
-  await resumes.insert({ id, job_id: jobId, user_id: userId, country_code: countryCode, mime_type: mimeType, byte_size: bytes.length, state: 'staged' });
+  await resumes.insert({
+    id, job_id: jobId, user_id: userId, country_code: countryCode,
+    mime_type: mimeType, byte_size: bytes.length, state: 'staged', filename: 'resume' + extension,
+  });
   try {
     await writeFile(incomingPath(id), bytes, { flag: 'wx', mode: 0o600, flush: true });
   } catch (error) {
@@ -76,18 +85,34 @@ export async function discardStagedResume(jobId, userId, id) {
 
 async function finalizeResume(source, id) {
   await lockResume(source, id, async (resumes, file) => {
-    if (file.state !== 'queued') return;
-    const target = storedPath(file);
-    await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-    try {
-      await rename(incomingPath(id), target);
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+    const filename = resumeStorageFilename(file);
+    const hasLegacyName = filename !== file.filename;
+    if (file.state !== 'queued' && !(file.state === 'ready' && hasLegacyName)) return;
+    const target = storedPath({ ...file, filename });
+    if (file.state === 'queued') await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+    const moved = (file.state === 'queued' && await moveResume(incomingPath(id), target)) ||
+      (hasLegacyName && await moveResume(storedPath(file), target));
+    if (!moved) {
       const existing = await stat(target);
-      if (!existing.isFile() || existing.size !== file.byte_size) throw error;
+      if (!existing.isFile() || existing.size !== file.byte_size) throw new Error('Stored CV size does not match.');
     }
-    await resumes.update({ id }, { state: 'ready', last_attempt_at: new Date() });
+    await resumes.update({ id }, { state: 'ready', filename, last_attempt_at: new Date() });
   });
+}
+
+function resumeStorageFilename(file) {
+  if (!file.filename?.endsWith('.job')) return file.filename;
+  return file.filename.slice(0, -4) + getJobResumeExtension(file.mime_type);
+}
+
+async function moveResume(from, to) {
+  try {
+    await rename(from, to);
+    return true;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return false;
+  }
 }
 
 export async function processJobResumes() {
@@ -98,12 +123,15 @@ export async function processJobResumes() {
     await ensureJobTables();
     const source = await getDataSource('cms');
     const resumes = source.getRepository('job_resumes');
-    const queued = await resumes.find({ where: { state: 'queued' }, order: { last_attempt_at: 'ASC', created_at: 'ASC' }, take: 30, select: { id: true } });
-    for (const { id } of queued) {
+    const pending = await resumes.find({
+      where: [{ state: 'queued' }, { state: 'ready', filename: Like('%.job') }],
+      order: { last_attempt_at: 'ASC', created_at: 'ASC' }, take: 30, select: { id: true },
+    });
+    for (const { id } of pending) {
       try {
         await finalizeResume(source, id);
       } catch (error) {
-        await resumes.update({ id, state: 'queued' }, { last_attempt_at: new Date() }).catch(() => {});
+        await resumes.update({ id }, { last_attempt_at: new Date() }).catch(() => {});
         console.error('[Job resumes] Could not finish saving a queued CV.', error.code || 'Storage error');
       }
     }
@@ -160,5 +188,7 @@ export async function getStoredResume(id) {
   const source = await getDataSource('cms');
   const file = await source.getRepository('job_resumes').findOneBy({ id, state: 'ready' });
   if (!file) return null;
-  return { ...file, path: storedPath(file) };
+  const filename = resumeStorageFilename(file);
+  return { ...file, filename, path: storedPath({ ...file, filename }),
+    ...(filename !== file.filename && { legacyPath: storedPath(file) }) };
 }

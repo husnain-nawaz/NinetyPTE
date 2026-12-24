@@ -1,7 +1,8 @@
+import { extname } from 'node:path';
 import { MoreThan } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
-import { getJobCountry, isJobUuid, isRemoteJob } from '../../shared/jobListings.js';
+import { getJobCountry, getJobResumeExtension, isJobUuid, isRemoteJob } from '../../shared/jobListings.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { PTE_JOB_LISTINGS } from '../../shared/publicJobListings.js';
 
@@ -85,9 +86,9 @@ function filenamePart(value, limit, fallback) {
   return result || fallback;
 }
 
-function resumeFilename(name, email) {
+function resumeFilename(name, email, extension) {
   const prefix = `${filenamePart(name, 80, 'applicant')}_`;
-  const suffix = '_resume.job';
+  const suffix = '_resume' + extension;
   const safeEmail = filenamePart(email, 210 - Buffer.byteLength(prefix + suffix), 'account');
   return prefix + safeEmail + suffix;
 }
@@ -112,10 +113,13 @@ export async function saveJobApplication(jobId, user, application, countryCode) 
         data_json: serializeJsonParam({ ...details, accountName: user.name, email: user.email, countryCode, resumeIds }),
       });
       const validSince = new Date(Date.now() - STAGED_RESUME_TTL);
-      const updated = await resumes.update({ id: resumeIds[0], job_id: jobId, user_id: user.id, state: 'staged', created_at: MoreThan(validSince) }, {
-        state: 'queued', filename: resumeFilename(details.name, user.email),
+      const staged = await resumes.findOne({
+        where: { id: resumeIds[0], job_id: jobId, user_id: user.id, state: 'staged', created_at: MoreThan(validSince) },
+        lock: { mode: 'pessimistic_write' },
       });
-      if (!updated.affected) throw Object.assign(new Error('The CV upload is unavailable. Select the file and upload it again.'), { statusCode: 400 });
+      if (!staged) throw Object.assign(new Error('The CV upload is unavailable. Select the file and upload it again.'), { statusCode: 400 });
+      const extension = getJobResumeExtension(staged.mime_type, extname(staged.filename || ''));
+      await resumes.update({ id: staged.id }, { state: 'queued', filename: resumeFilename(details.name, user.email, extension) });
     });
     return true;
   } catch (error) {
