@@ -21,7 +21,7 @@ export function JobListingCardsSkeleton() {
   );
 }
 
-export default function JobListingCard({ job, selected, detailsId, onSelect, getContactProps, trailingAction }) {
+export default function JobListingCard({ job, selected, detailsId, onSelect, getContactProps, trailingAction, footerAction }) {
   const color = selected
     ? 'border-theme-primary bg-theme-accent-soft ring-1 ring-theme-primary/20 dark:border-theme-dark-accent dark:bg-theme-primary/15 dark:ring-theme-dark-accent/20'
     : 'border-slate-200 bg-white hover:border-theme-primary/50 dark:border-zinc-800 dark:bg-[#14171c]';
@@ -42,7 +42,10 @@ export default function JobListingCard({ job, selected, detailsId, onSelect, get
         <ChevronRight aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-slate-600 group-aria-pressed:text-theme-primary dark:text-zinc-400 dark:group-aria-pressed:text-theme-dark-accent" />
       </button>
       {trailingAction}
-      <div className="px-4 pb-4 empty:hidden"><JobSocialLinks job={job} getContactProps={getContactProps} /></div>
+      <div className={`px-4 pb-4 empty:hidden ${footerAction ? 'flex flex-wrap items-center gap-2' : ''}`}>
+        {footerAction}
+        <JobSocialLinks job={job} getContactProps={getContactProps} />
+      </div>
     </li>
   );
 }

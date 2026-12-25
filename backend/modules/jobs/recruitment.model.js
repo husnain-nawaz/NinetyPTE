@@ -6,7 +6,7 @@ import { canChangeJobRecruitmentStage, isJobUuid, JOB_APPLICATION_BIN, JOB_APPLI
 import { loadJobActorNames } from './jobHistory.js';
 import { notifyApplicantOfApplicationChange } from './jobNotices.js';
 import { describeApplicationResume } from './jobResumes.js';
-import { ensureJobTables, jobApplicationLimitReached, jobStatus } from './jobs.model.js';
+import { ensureJobTables, getJob, jobApplicationLimitReached, jobStatus } from './jobs.model.js';
 
 const RECYCLE_BIN = 'job_application_recycle_bin';
 
@@ -100,7 +100,17 @@ export async function listRecruitmentApplications({ jobId, stage, search, from, 
   if (recycled) query.orderBy('application.trashed_at', 'DESC').addOrderBy('application.id', 'ASC');
   else query.orderBy('application.created_at', 'DESC').addOrderBy('application.job_id', 'ASC').addOrderBy('application.user_id', 'ASC');
   const rows = await query.offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
-  return { items: await Promise.all(rows.map((row) => applicationSummary(row))), page: currentPage, pageSize, total, totalPages };
+  const items = await Promise.all(rows.map((row) => applicationSummary(row)));
+  let job;
+  if (jobId) {
+    const selected = items[0];
+    if (selected) job = { id: jobId, title: selected.jobTitle, company: selected.jobCompany };
+    else {
+      const listing = await getJob(jobId, { includeHidden: true });
+      if (listing) job = { id: jobId, title: listing.title, company: listing.company };
+    }
+  }
+  return { items, job, page: currentPage, pageSize, total, totalPages };
 }
 
 async function recruitmentApplicationDetails(source, row) {

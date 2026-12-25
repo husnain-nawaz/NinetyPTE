@@ -41,7 +41,13 @@ const prompts = {
   purge: { title: 'Delete job permanently?', label: 'Delete permanently', description: 'This permanently removes the listing. Applicant CVs are available in Advanced File Manager.', icon: Trash2, danger: true },
 };
 
-function JobDetails({ job, id, headingRef, onApplications, onEdit, onAction, actionBusy }) {
+function applicantsPath(jobId) {
+  const query = new URLSearchParams({ view: 'jobs', applicants: 'active' });
+  if (jobId) query.set('job', jobId);
+  return `?${query}`;
+}
+
+function JobDetails({ job, id, headingRef, applicantsHref, onEdit, onAction, actionBusy }) {
   const jobCountry = getJobCountry(job);
   const status = job.status || 'active';
 
@@ -110,9 +116,9 @@ function JobDetails({ job, id, headingRef, onApplications, onEdit, onAction, act
           {job.phone && <a href={`tel:${job.phone}`} className={secondary}>
             <Phone aria-hidden="true" className="size-4 shrink-0" /> {job.phone}
           </a>}
-          {onApplications && <button type="button" className={secondary} onClick={onApplications}>
+          {applicantsHref && <Link className={secondary} to={applicantsHref}>
             <UsersRound aria-hidden="true" className="size-4" /> Applied Users
-          </button>}
+          </Link>}
           <JobSocialLinks job={job} />
         </div>
         <div className="space-y-2">
@@ -138,10 +144,10 @@ export default function JobsPanel({ canPublish }) {
   const detailsId = useId();
   const headingRef = useRef(null);
   const [params, setParams] = useSearchParams();
-  const [applicationsJob, setApplicationsJob] = useState(null);
   const applicantsView = params.get('applicants');
   const recycledApplications = applicantsView === 'recycle-bin';
   const showingApplicants = canPublish && (applicantsView === 'active' || recycledApplications);
+  const applicantJobId = params.get('job')?.toLowerCase() || '';
   const recycleId = params.get('recycleId');
   const jobId = params.get('jobId');
   const userId = params.get('userId');
@@ -257,17 +263,23 @@ export default function JobsPanel({ canPublish }) {
       const next = new URLSearchParams(previous);
       for (const key of ['applicants', 'jobId', 'userId', 'recycleId', 'submission']) next.delete(key);
       if (view) next.set('applicants', view);
+      else next.delete('job');
       return next;
     }, { replace });
   }
 
-  function openApplicants(job) {
-    setApplicationsJob(job);
-    changeApplicantsView('active');
+  function changeApplicantJob(job) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (job) next.set('job', job);
+      else next.delete('job');
+      return next;
+    }, { replace: true });
   }
 
   if (showingApplicants) {
-    return <JobApplicantsPage initialJob={applicationsJob} recycled={recycledApplications} linkedApplication={linkedApplication}
+    return <JobApplicantsPage jobId={applicantJobId} knownJob={listings.find(({ id }) => id === applicantJobId)}
+      onJobChange={changeApplicantJob} recycled={recycledApplications} linkedApplication={linkedApplication}
       onToggleRecycle={() => changeApplicantsView(recycledApplications ? 'active' : 'recycle-bin')}
       onCloseLinkedApplication={() => changeApplicantsView(applicantsView, true)}
       onClose={() => changeApplicantsView(null)} />;
@@ -281,9 +293,9 @@ export default function JobsPanel({ canPublish }) {
           <Link to={publicJobPath()} target="_blank" rel="noopener noreferrer" aria-label="Public job board" title="Public job board" className={`${secondary} max-sm:size-11 max-sm:px-0`}>
             <ExternalLink aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Public job board</span>
           </Link>
-          {canPublish && <button type="button" className={secondary} onClick={() => openApplicants(null)}>
+          {canPublish && <Link className={secondary} to={applicantsPath()}>
             <UsersRound aria-hidden="true" className="size-4" /> Applied Users
-          </button>}
+          </Link>}
           {canPublish && <RecycleBinToggle className={secondary} active={status === 'trashed'} onClick={() => changeStatus(status === 'trashed' ? 'active' : 'trashed')} />}
           {canPublish && <button type="button" aria-haspopup="dialog" className={primary} onClick={() => setEditorJob(null)}>
             <Plus aria-hidden="true" className="size-4" /> Add Job
@@ -328,7 +340,11 @@ export default function JobsPanel({ canPublish }) {
         <div className="min-w-0 space-y-3">
           <ul aria-label="Job listings" className="space-y-2.5">
             {jobs.map((job) => <JobListingCard key={job.id} job={job} selected={job.id === selected.id} detailsId={detailsId}
-              onSelect={(event) => selectJob(job.id, event.currentTarget)} />)}
+              onSelect={(event) => selectJob(job.id, event.currentTarget)}
+              footerAction={canPublish && <Link to={applicantsPath(job.id)} aria-label={`Applied Users for ${job.title}`} title={`Applied Users for ${job.title}`}
+                className={`${secondary} max-sm:size-11 max-sm:px-0`}>
+                <UsersRound aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Applied Users</span>
+              </Link>} />)}
           </ul>
           <div className={`${surface} overflow-hidden [&>nav]:border-t-0 max-sm:[&_nav_button]:min-h-11 max-sm:[&_nav_button]:min-w-11 @3xl:[&>nav]:flex-col @3xl:[&>nav]:items-stretch`}>
             <TablePagination label="Job pages" itemName="job" page={currentPage} pageSize={pageSize} pageSizeLabel="Jobs per page" pageSizeOptions={pageSizes}
@@ -337,7 +353,7 @@ export default function JobsPanel({ canPublish }) {
           </div>
         </div>
         <JobDetails key={selected.id} job={selected} id={detailsId} headingRef={headingRef}
-          onApplications={canPublish ? () => openApplicants(selected) : undefined}
+          applicantsHref={canPublish ? applicantsPath(selected.id) : undefined}
           onEdit={() => setEditorJob(selected)} actionBusy={actionBusy}
           onAction={canPublish ? (action) => setConfirmation({ job: selected, action, reason: '' }) : undefined} />
       </div> : loading ? <ListRowsSkeleton label="Loading job listings" className={`${surface} p-2`} /> : <div className={`${surface} space-y-3 p-6 text-center`}>

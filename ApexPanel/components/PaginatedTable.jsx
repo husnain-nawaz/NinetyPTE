@@ -4,7 +4,7 @@ import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkele
 
 const buttonClass = 'grid h-8 min-w-8 cursor-pointer place-items-center rounded-lg border border-slate-200 px-2 font-semibold hover:border-cyan-500 focus-visible:outline-2 focus-visible:outline-cyan-600 aria-disabled:cursor-default aria-disabled:opacity-40 dark:border-zinc-700';
 
-export function TableViewport({ label, loading, fillHeight = false, fitContent = false, children }) {
+export function TableViewport({ label, loading, fillHeight = false, fitContent = false, className = '', children }) {
   const scrollRef = useRef(null);
   useLayoutEffect(() => {
     if (loading) scrollRef.current.scrollTop = 0;
@@ -20,7 +20,7 @@ export function TableViewport({ label, loading, fillHeight = false, fitContent =
       className={`relative @container overflow-auto outline-offset-[-2px] [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:outline-cyan-600 ${
         fillHeight ? 'h-[clamp(22rem,55svh,28rem)] lg:h-0 lg:min-h-[min(26rem,65svh)] lg:flex-1 lg:[contain:size]'
           : fitContent ? 'max-h-[min(58svh,32rem)]' : 'h-80 sm:h-96'
-      }`}
+      } ${className}`}
     >
       {children}
     </div>
