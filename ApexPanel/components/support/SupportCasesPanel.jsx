@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { ListRowsSkeleton, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
-import { FilePlus, Pencil } from 'lucide-react';
+import { Eye, FilePlus, Pencil } from 'lucide-react';
 import { SUPPORT_CASE_VIEWS, SUPPORT_LIMITS, SUPPORT_TIME_ZONE } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
 import { TablePagination, TableViewport } from '../PaginatedTable';
@@ -312,7 +312,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
   const { data, pending, error } = useSupportData(`${SUPPORT_API}/cases?${params}`, revision);
   const waitingForResults = pending && !data;
   const active = query.view === 'active';
-  const columnCount = 5 + Number(active);
+  const columnCount = 6;
   const setPage = (page) => setQuery((previous) => ({ ...previous, page }));
 
   function updateFilters(changes) {
@@ -367,12 +367,14 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
                 <th scope="col" className={`${cellClass} hidden w-[18%] @2xl:table-cell`}>Assigned to</th>
                 <th scope="col" className={`${cellClass} w-23`}>Status</th>
                 <th scope="col" className={`${cellClass} hidden w-32 @xl:table-cell`}>Date</th>
-                {active && <th scope="col" className={`${cellClass} w-14 text-right @lg:w-23`}><span className="sr-only @lg:not-sr-only">Actions</span></th>}
+                <th scope="col" className={`${cellClass} w-14 text-right ${active ? '@sm:w-26 @lg:w-35' : ''}`}>
+                  <span className="sr-only @lg:not-sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
               {waitingForResults && <TableRowsSkeleton
-                cells={['h-4 w-4/5', 'h-3 w-2/3', 'h-3 w-3/4', 'h-5 w-16 max-w-full', 'h-3 w-3/4', ...(active ? ['ml-auto size-7'] : [])]}
+                cells={['h-4 w-4/5', 'h-3 w-2/3', 'h-3 w-3/4', 'h-5 w-16 max-w-full', 'h-3 w-3/4', 'ml-auto size-7']}
                 columnClassNames={['', 'hidden @md:table-cell', 'hidden @2xl:table-cell', '', 'hidden @xl:table-cell']}
                 cellClass={`${cellClass} h-18 @xl:h-14`} />}
               {data?.items.map((item) => {
@@ -396,13 +398,19 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
                     <td className={`${cellClass} hidden [overflow-wrap:anywhere] @2xl:table-cell`}>{assignedTo}</td>
                     <td className={cellClass}><Status value={item.status} /></td>
                     <td className={`${cellClass} ${rowMetaClass} hidden @xl:table-cell`}>{date || '—'}</td>
-                    {active && <td className={`${cellClass} text-right`}>
-                      <button type="button" aria-label={`Edit case #${item.id}`} aria-haspopup="dialog" title="Edit case" disabled={pending}
-                        className={`${BUTTON} size-11 px-0 @lg:w-auto @lg:px-2`}
-                        onClick={() => setDialog({ id: item.id, editing: true })}>
-                        <Pencil aria-hidden="true" className="size-4" /><span className="hidden @lg:inline">Edit</span>
-                      </button>
-                    </td>}
+                    <td className="px-1.5 py-3 align-top">
+                      <div className="flex flex-col items-end justify-end gap-1 @sm:flex-row">
+                        <button type="button" aria-label={`Preview case #${item.id}`} aria-haspopup="dialog" title="Preview case" disabled={pending}
+                          className={`${BUTTON} size-11 shrink-0 p-0`} onClick={() => setDialog({ id: item.id, editing: false })}>
+                          <Eye aria-hidden="true" className="size-4" />
+                        </button>
+                        {active && <button type="button" aria-label={`Edit case #${item.id}`} aria-haspopup="dialog" title="Edit case" disabled={pending}
+                          className={`${BUTTON} size-11 shrink-0 px-0 @lg:w-auto @lg:px-2`}
+                          onClick={() => setDialog({ id: item.id, editing: true })}>
+                          <Pencil aria-hidden="true" className="size-4" /><span className="hidden @lg:inline">Edit</span>
+                        </button>}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
