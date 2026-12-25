@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { In, LessThan } from 'typeorm';
+import { IsNull, LessThan, Not } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { getJobResumeExtension, isJobUuid, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
@@ -82,10 +82,22 @@ export async function discardStagedResume(jobId, userId, id) {
   return removeStagedFile(source, id, (file) => file.job_id === jobId && file.user_id === userId);
 }
 
-async function finalizeResume(source, id) {
+async function removeLegacyResumeDirectory(id) {
+  await rmdir(path.join(jobsRoot, id)).catch((error) => {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
+  });
+}
+
+async function processStoredResume(source, id) {
   await lockResume(source, id, async (resumes, file) => {
-    if (file.state !== 'queued' && !(file.state === 'ready' && !file.flat_storage)) return;
+    if (!file.purge_requested_at && file.state !== 'queued' && !(file.state === 'ready' && !file.flat_storage)) return;
     const { filename, flatPath, legacyPaths } = resumePaths(file);
+    if (file.purge_requested_at) {
+      for (const candidate of [incomingPath(id), flatPath, ...legacyPaths]) await rm(candidate, { force: true });
+      await removeLegacyResumeDirectory(id);
+      await resumes.delete({ id });
+      return;
+    }
     const candidates = file.state === 'queued' ? [incomingPath(id), ...legacyPaths] : legacyPaths;
     const targetExists = await isStoredFile(flatPath, file.byte_size);
     let sourcePath;
@@ -102,9 +114,7 @@ async function finalizeResume(source, id) {
       throw new Error('CV file is missing from storage.');
     }
     // A completed rename can survive a restart before the database update.
-    await rmdir(path.join(jobsRoot, id)).catch((error) => {
-      if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
-    });
+    await removeLegacyResumeDirectory(id);
     await resumes.update({ id }, { state: 'ready', filename, flat_storage: true, last_attempt_at: new Date() });
   });
 }
@@ -152,15 +162,15 @@ export async function processJobResumes() {
     const source = await getDataSource('cms');
     const resumes = source.getRepository('job_resumes');
     const pending = await resumes.find({
-      where: [{ state: 'queued' }, { state: 'ready', flat_storage: false }],
+      where: [{ state: 'queued' }, { state: 'ready', flat_storage: false }, { purge_requested_at: Not(IsNull()) }],
       order: { last_attempt_at: 'ASC', created_at: 'ASC' }, take: 30, select: { id: true },
     });
     for (const { id } of pending) {
       try {
-        await finalizeResume(source, id);
+        await processStoredResume(source, id);
       } catch (error) {
         await resumes.update({ id }, { last_attempt_at: new Date() }).catch(() => {});
-        console.error('[Job resumes] Could not finish saving a CV.', error.code || error.message);
+        console.error('[Job resumes] Could not finish processing a CV.', error.code || error.message);
       }
     }
     const cutoff = new Date(Date.now() - STAGED_RESUME_TTL);
@@ -187,13 +197,19 @@ export function stopJobResumeWorker() {
   worker = undefined;
 }
 
+function submittedResumes(source) {
+  return source.getRepository('job_resumes').createQueryBuilder('resume')
+    .innerJoin('job_applications', 'application', `application.job_id = resume.job_id AND application.user_id = resume.user_id
+      AND JSON_CONTAINS(application.data_json, JSON_QUOTE(resume.id), '$.resumeIds') = 1`)
+    .where('resume.purge_requested_at IS NULL');
+}
+
 export async function listStoredResumes({ page, pageSize, search, sort }) {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  const query = source.getRepository('job_resumes').createQueryBuilder('resume')
-    .innerJoin('job_applications', 'application', 'application.job_id = resume.job_id AND application.user_id = resume.user_id')
+  const query = submittedResumes(source)
     .leftJoin('job_listings', 'listing', 'listing.id = application.job_id')
-    .where('resume.state = :state', { state: 'ready' });
+    .andWhere('resume.state = :state', { state: 'ready' });
   if (search) query.andWhere('LOCATE(:search, resume.filename) > 0', { search });
   const total = await query.getCount();
   const [column, direction] = ({
@@ -203,14 +219,20 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
   const rows = await query.select([
     'resume.id AS id', 'resume.filename AS filename', 'resume.flat_storage AS flatStorage', 'resume.mime_type AS mimeType', 'resume.byte_size AS byteSize',
     'resume.user_id AS userId', 'resume.country_code AS countryCode', 'resume.created_at AS createdAt',
-    'application.data_json AS application', 'listing.data_json AS listing',
+    'application.data_json AS application', 'listing.data_json AS listing', 'listing.created_at AS listingPublishedAt',
   ]).orderBy(column, direction).addOrderBy('resume.id', 'ASC').offset((page - 1) * pageSize).limit(pageSize).getRawMany();
   return {
-    items: rows.map(({ application, listing, flatStorage, ...row }) => {
-      const { name, accountName, email, jobTitle } = parseJsonColumn(application) ?? {};
+    items: rows.map(({ application, listing, listingPublishedAt, flatStorage, ...row }) => {
+      const { name, accountName, email, jobTitle, jobCompany, jobPublishedAt } = parseJsonColumn(application) ?? {};
+      const job = parseJsonColumn(listing);
       const { storageName } = resumePaths({ ...row, mime_type: row.mimeType });
       const relativePath = path.posix.join(JOB_RESUME_DIRECTORY, ...(Number(flatStorage) ? [storageName] : [row.id, row.filename]));
-      return { ...row, name, accountName, email, relativePath, jobTitle: jobTitle || parseJsonColumn(listing)?.title || null };
+      return {
+        ...row, name, accountName, email, relativePath,
+        jobTitle: jobTitle || job?.title || null,
+        jobCompany: jobCompany || job?.company || null,
+        jobPublishedAt: jobPublishedAt || listingPublishedAt || null,
+      };
     }), page, pageSize, total, totalPages: Math.ceil(total / pageSize),
   };
 }
@@ -218,9 +240,11 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
 export async function getStoredResume(id, owner) {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  const file = await source.getRepository('job_resumes').findOneBy(owner
-    ? { id, job_id: owner.jobId, user_id: owner.userId, state: In(['queued', 'ready']) }
-    : { id, state: 'ready' });
+  const query = submittedResumes(source)
+    .andWhere('resume.id = :id', { id })
+    .andWhere('resume.state IN (:...states)', { states: owner ? ['queued', 'ready'] : ['ready'] });
+  if (owner) query.andWhere('resume.job_id = :jobId AND resume.user_id = :userId', owner);
+  const file = await query.getOne();
   if (!file) return null;
   const { filename, flatPath, legacyPaths } = resumePaths(file);
   const paths = file.flat_storage ? [flatPath] : [...legacyPaths, flatPath];

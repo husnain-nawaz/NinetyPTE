@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Eye, X } from 'lucide-react';
+import { Bell, Eye, Trash2, X } from 'lucide-react';
 import { JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, normalizeJobCountry } from '../../../backend/shared/jobListings.js';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
@@ -15,6 +15,7 @@ const primary = 'inline-flex min-h-11 cursor-pointer items-center justify-center
 
 export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
   const dialogRef = useRef(null);
+  const lastSubmission = useRef(null);
   const titleId = useId();
   const [application, setApplication] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -23,6 +24,8 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
   const [comment, setComment] = useState('');
   const [showResume, setShowResume] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const path = `/api/cms/jobs/applicants/${encodeURIComponent(applicant.jobId)}/${encodeURIComponent(applicant.userId)}`;
@@ -30,6 +33,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
   const file = useMemo(() => resume?.ready ? { ...resume, url: `/api/cms/jobs/resumes/${encodeURIComponent(resume.id)}/file` } : null, [resume]);
   const countryCode = normalizeJobCountry(application?.countryCode);
   const stage = draftStage || application?.stage;
+  const busy = saving || deleting;
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -40,7 +44,15 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
   useEffect(() => {
     const request = new AbortController();
     apiRequest(path, { signal: request.signal }).then((data) => {
-      if (!request.signal.aborted) { setApplication(data); setLoadError(''); }
+      if (request.signal.aborted) return;
+      if (lastSubmission.current && lastSubmission.current !== data.submissionId) {
+        setDraftStage('');
+        setComment('');
+        setShowResume(false);
+      }
+      lastSubmission.current = data.submissionId;
+      setApplication(data);
+      setLoadError('');
     }, (error) => {
       if (!request.signal.aborted) setLoadError(error.message || 'Could not load the application.');
     });
@@ -61,14 +73,39 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
       notify.success('Application updated and notification sent.');
     } catch (error) {
       setSaveError(error.message || 'Could not send the update.');
-      if (error.status === 409) { setApplication(null); setReload((count) => count + 1); onUpdated(); }
+      if (error.status === 409 || error.status === 404) refreshApplication();
     } finally {
       setSaving(false);
     }
   }
 
+  function refreshApplication() {
+    setApplication(null);
+    setReload((count) => count + 1);
+    onUpdated();
+  }
+
+  async function deleteApplication() {
+    setConfirmDelete(false);
+    setDeleting(true);
+    setSaveError('');
+    try {
+      await apiRequest(path, {
+        method: 'DELETE', body: JSON.stringify({ revision: application.revision, submissionId: application.submissionId }),
+      });
+      onUpdated();
+      onClose();
+      notify.success('Application deleted.');
+    } catch (error) {
+      setSaveError(error.message || 'Could not delete the application.');
+      if (error.status === 409 || error.status === 404) refreshApplication();
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
-    <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!saving) onClose(); }}
+    <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) onClose(); }}
       className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 dark:border-zinc-700 dark:bg-[#14171c] dark:text-zinc-100">
       <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 p-4 dark:border-zinc-700">
@@ -76,7 +113,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
             <h2 id={titleId} className="text-lg font-extrabold">{applicant.name}</h2>
             <p className="text-sm text-slate-600 dark:text-zinc-400">{applicant.jobTitle}</p>
           </div>
-          <button type="button" disabled={saving} onClick={onClose} aria-label="Close applicant preview" className={`${secondary} w-11 shrink-0 px-0`}><X aria-hidden="true" className="size-5" /></button>
+          <button type="button" disabled={busy} onClick={onClose} aria-label="Close applicant preview" className={`${secondary} w-11 shrink-0 px-0`}><X aria-hidden="true" className="size-5" /></button>
         </header>
         <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-5">
           {saveError && <p role="alert" className="text-sm font-semibold text-rose-700 dark:text-rose-300">{saveError}</p>}
@@ -110,20 +147,25 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
               </div> : resume && <p className="text-sm text-slate-600 dark:text-zinc-400">The CV is still being saved.</p>}
               <form className="space-y-3 border-t border-slate-200 pt-4 dark:border-zinc-700" onSubmit={(event) => {
                 event.preventDefault();
-                setConfirmation({ stage, comment: comment.trim(), revision: application.revision });
+                setConfirmation({ stage, comment: comment.trim(), revision: application.revision, submissionId: application.submissionId });
               }}>
                 <label className="block text-xs font-semibold">Recruitment status
-                  <select className={field} value={stage} onChange={(event) => setDraftStage(event.target.value)} disabled={saving}>
+                  <select className={field} value={stage} onChange={(event) => setDraftStage(event.target.value)} disabled={busy}>
                     {Object.entries(JOB_RECRUITMENT_STAGES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
                 <label className="block text-xs font-semibold">Comment to applicant (optional)
-                  <textarea className={field} rows={3} value={comment} maxLength={JOB_RECRUITMENT_COMMENT_LIMIT} disabled={saving}
+                  <textarea className={field} rows={3} value={comment} maxLength={JOB_RECRUITMENT_COMMENT_LIMIT} disabled={busy}
                     onChange={(event) => setComment(event.target.value)} placeholder="Add interview details or a message" />
                 </label>
-                <button type="submit" disabled={saving || (stage === application.stage && !comment.trim())} className={primary}>
-                  <Bell aria-hidden="true" className="size-4" />{saving ? 'Sending update…' : 'Save and notify applicant'}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" disabled={busy || (stage === application.stage && !comment.trim())} className={primary}>
+                    <Bell aria-hidden="true" className="size-4" />{saving ? 'Sending update…' : 'Save and notify applicant'}
+                  </button>
+                  <button type="button" disabled={busy} className={`${secondary} text-rose-700 dark:text-rose-300`} onClick={() => setConfirmDelete(true)}>
+                    <Trash2 aria-hidden="true" className="size-4" />{deleting ? 'Deleting application…' : 'Delete application'}
+                  </button>
+                </div>
               </form>
               {application.updates.length > 0 && <section className="space-y-2 border-t border-slate-200 pt-4 dark:border-zinc-700">
                 <h3 className="text-sm font-bold">Recent updates</h3>
@@ -145,6 +187,9 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
         icon={Bell} confirmLabel="Send update" onCancel={() => setConfirmation(null)} onConfirm={saveUpdate}>
         {confirmation.comment && <p className="whitespace-pre-wrap wrap-anywhere rounded-xl bg-slate-50 p-3 text-sm dark:bg-zinc-800">{confirmation.comment}</p>}
       </AccountConfirmationDialog>}
+      {confirmDelete && <AccountConfirmationDialog title="Delete this application?" danger icon={Trash2}
+        description={`This permanently removes ${applicant.name}’s application, CV, and recruitment updates for this job. They can apply again while the posting is active and they meet its eligibility rules.`}
+        confirmLabel="Delete application" onCancel={() => setConfirmDelete(false)} onConfirm={deleteApplication} />}
     </dialog>
   );
 }

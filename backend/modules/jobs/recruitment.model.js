@@ -1,3 +1,4 @@
+import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
@@ -26,6 +27,20 @@ function applicationSummary(row) {
     jobTitle: listing.title || details.jobTitle || 'Deleted job',
     stage: row.stage, revision: Number(row.revision), createdAt: row.createdAt,
   };
+}
+
+function applicationSubmissionId(details, createdAt) {
+  return details.resumeIds?.[0] || new Date(createdAt).toISOString();
+}
+
+async function lockApplication(applications, where, revision, submissionId) {
+  const application = await applications.findOne({ where, lock: { mode: 'pessimistic_write' } });
+  if (!application) return null;
+  const details = parseJsonColumn(application.data_json) ?? {};
+  if (application.revision !== revision || applicationSubmissionId(details, application.created_at) !== submissionId) {
+    throw Object.assign(new Error('This application has changed. Review the latest application before making changes.'), { statusCode: 409 });
+  }
+  return application;
 }
 
 export async function listRecruitmentApplications({ jobId, stage, search, from, before, page, pageSize }) {
@@ -69,6 +84,7 @@ export async function getRecruitmentApplication(jobId, userId) {
 
   return {
     ...applicationSummary(row),
+    submissionId: applicationSubmissionId(details, row.createdAt),
     accountName: details.accountName, phone: details.phone, countryCode: details.countryCode,
     experience: details.experience, pteScore: details.pteScore, notes: details.notes,
     resume: resume && resume.state !== 'staged' ? { id: resume.id, name: resume.filename, mimeType: resume.mime_type, ready: resume.state === 'ready' } : null,
@@ -76,16 +92,13 @@ export async function getRecruitmentApplication(jobId, userId) {
   };
 }
 
-export async function updateRecruitmentStage({ jobId, userId, editorId, stage, comment, revision }) {
+export async function updateRecruitmentStage({ jobId, userId, editorId, stage, comment, revision, submissionId }) {
   const source = await recruitmentDataSource();
   return source.transaction(async (manager) => {
     const where = { job_id: jobId, user_id: userId };
     const applications = manager.getRepository('job_applications');
-    const application = await applications.findOne({ where, lock: { mode: 'pessimistic_write' } });
+    const application = await lockApplication(applications, where, revision, submissionId);
     if (!application) return null;
-    if (application.revision !== revision) {
-      throw Object.assign(new Error('This application has been updated. Review its latest status before sending another update.'), { statusCode: 409 });
-    }
     if (application.stage === stage && !comment) {
       throw Object.assign(new Error('Choose a new status or enter a message for the applicant.'), { statusCode: 400 });
     }
@@ -99,6 +112,23 @@ export async function updateRecruitmentStage({ jobId, userId, editorId, stage, c
       ...where, updated_by: editorId, job_title: jobTitle, stage, comment, created_at: createdAt,
     });
     return { stage, revision: revision + 1, update: { id: recorded.identifiers[0].id, stage, comment, createdAt } };
+  });
+}
+
+export async function deleteRecruitmentApplication({ jobId, userId, revision, submissionId }) {
+  const source = await recruitmentDataSource();
+  return source.transaction(async (manager) => {
+    const where = { job_id: jobId, user_id: userId };
+    const applications = manager.getRepository('job_applications');
+    if (!await lockApplication(applications, where, revision, submissionId)) return false;
+
+    await manager.getRepository('job_resumes').update(
+      { ...where, state: In(['queued', 'ready']), purge_requested_at: IsNull() },
+      { purge_requested_at: new Date() },
+    );
+    await manager.getRepository('job_application_updates').delete(where);
+    await applications.delete(where);
+    return true;
   });
 }
 

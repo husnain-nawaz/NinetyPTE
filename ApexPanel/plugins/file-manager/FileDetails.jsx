@@ -3,6 +3,7 @@ import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, 
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import PrivateResumePreview from '../../../frontend/src/jobs/PrivateResumePreview';
 import ResumePdfPreview from '../../../frontend/src/jobs/ResumePdfPreview';
+import { formatCalendarDate } from '../../components/adminCalendarDates';
 import FileManagerDialog from './FileManagerDialog';
 import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus, resourcePreviewMime } from './fileManagerMedia';
 import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
@@ -114,6 +115,8 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
       {file.resume && <dl className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs [overflow-wrap:anywhere] dark:border-zinc-700 dark:bg-zinc-950/50">
         {[
           ['Job applied for', file.resume.jobTitle],
+          ['Company', file.resume.jobCompany],
+          ['Job published (UTC)', formatCalendarDate(file.resume.jobPublishedAt?.slice(0, 10))],
           ['Applicant name', file.resume.name],
           ['Website account', file.resume.accountName],
           ['Account email', file.resume.email],

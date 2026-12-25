@@ -238,7 +238,10 @@ export async function saveJobApplication(jobId, user, application, countryCode) 
       await applications.insert({
         job_id: jobId,
         user_id: user.id,
-        data_json: serializeJsonParam({ ...details, accountName: user.name, email: user.email, countryCode, resumeIds, jobTitle: job.title }),
+        data_json: serializeJsonParam({
+          ...details, accountName: user.name, email: user.email, countryCode, resumeIds,
+          jobTitle: job.title, jobCompany: job.company, jobPublishedAt: listing.created_at,
+        }),
       });
       const validSince = new Date(Date.now() - STAGED_RESUME_TTL);
       const staged = await resumes.findOne({

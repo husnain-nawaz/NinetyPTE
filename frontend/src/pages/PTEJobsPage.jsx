@@ -121,13 +121,17 @@ export default function PTEJobsPage() {
   }, [applicationJobId, accountId, sessionChecked]);
 
   useEffect(() => {
-    if (!applicationJobId || accountId == null || alreadyApplied) return;
+    if (!applicationJobId || accountId == null) return;
     return pollJobData((signal) => getJobApplicationStatus(applicationJobId, signal), (applied) => {
+      if (!applied && alreadyApplied) setApplicationPreview(null);
       setApplicationStatus((previous) => {
-        if (previous?.jobId === applicationJobId && previous.accountId === accountId && previous.applied) return previous;
+        if (previous?.jobId === applicationJobId && previous.accountId === accountId) {
+          // A successful local submission can arrive before an older status request completes.
+          if (previous.applied === applied || (previous.applied && !alreadyApplied)) return previous;
+        }
         return { jobId: applicationJobId, accountId, applied };
       });
-    });
+    }, { refreshMs: 30_000 });
   }, [applicationJobId, accountId, alreadyApplied]);
 
   useEffect(() => {

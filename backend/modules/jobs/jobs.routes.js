@@ -8,7 +8,7 @@ import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
 import { discardStagedResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
 import { changeJobStatus, createJobListing, editJobListing, getJob, getSubmittedJobApplication, hasJobApplication, listJobApplications, listJobListings,
   listManagedJobs, purgeJobListing, saveJobApplication, setJobCountry } from './jobs.model.js';
-import { getRecruitmentApplication, listRecruitmentApplications, updateRecruitmentStage } from './recruitment.model.js';
+import { deleteRecruitmentApplication, getRecruitmentApplication, listRecruitmentApplications, updateRecruitmentStage } from './recruitment.model.js';
 
 const jobsRouter = Router();
 const limitUploads = rateLimit({
@@ -42,6 +42,11 @@ function readApplicantId(value) {
   const id = Number(value);
   if (Number.isInteger(id) && id > 0 && id <= 4_294_967_295) return id;
   throw Object.assign(new Error('Choose a valid applicant.'), { statusCode: 400 });
+}
+
+function readSubmissionId(value) {
+  if (typeof value === 'string' && value.length > 0 && value.length <= 36) return value;
+  throw Object.assign(new Error('Refresh the application before making changes.'), { statusCode: 400 });
 }
 
 function readApplicationDate(value) {
@@ -95,16 +100,27 @@ jobsRouter.get('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(asy
 }));
 
 jobsRouter.patch('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const { stage, comment = '', revision } = req.body || {};
+  const { stage, comment = '', revision, submissionId } = req.body || {};
   if (typeof stage !== 'string' || !Object.hasOwn(JOB_RECRUITMENT_STAGES, stage)) return sendError(res, 'Choose a valid recruitment status.');
   if (typeof comment !== 'string' || comment.trim().length > JOB_RECRUITMENT_COMMENT_LIMIT) {
     return sendError(res, `Enter a comment of up to ${JOB_RECRUITMENT_COMMENT_LIMIT} characters.`);
   }
   const updated = await updateRecruitmentStage({
     jobId: readApplicationJobId(req.params.jobId), userId: readApplicantId(req.params.userId), editorId: req.user.id,
-    stage, comment: comment.trim(), revision: readRevision(revision),
+    stage, comment: comment.trim(), revision: readRevision(revision), submissionId: readSubmissionId(submissionId),
   });
   return updated ? sendSuccess(res, updated, 'Application updated and notification sent.') : sendError(res, 'Application not found.', 404);
+}));
+
+jobsRouter.delete('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const { revision, submissionId } = req.body || {};
+  const deleted = await deleteRecruitmentApplication({
+    jobId: readApplicationJobId(req.params.jobId), userId: readApplicantId(req.params.userId),
+    revision: readRevision(revision), submissionId: readSubmissionId(submissionId),
+  });
+  if (!deleted) return sendError(res, 'Application not found.', 404);
+  setImmediate(() => void processJobResumes());
+  return sendSuccess(res, null, 'Application deleted.');
 }));
 
 jobsRouter.post('/', requireSuperAdmin, asyncHandler(async (req, res) => {
