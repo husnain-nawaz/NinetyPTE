@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { FilterX, Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { SUPPORT_CASE_BIN_STATES } from '../../../backend/shared/supportWorkspace.js';
 import AdminDateSort from '../AdminDateSort';
 import { formatCalendarRange } from '../adminCalendarDates';
@@ -45,7 +45,7 @@ export default function SupportCaseFilters({ query, draftSearch, isAdmin, agents
           onToggleOrder={() => onChange({ sort: query.sort === 'newest' ? 'oldest' : 'newest' })}
           onRangeChange={(from, to) => onChange({ from, to })} />
         <button type="button" className={`${BUTTON} size-11 shrink-0 p-0`} aria-label="Clear filters" title="Clear filters" onClick={onReset}>
-          <FilterX aria-hidden="true" className="size-4" />
+          <X aria-hidden="true" className="size-4" />
         </button>
       </div>
     </div>
