@@ -147,6 +147,7 @@
 }
 
 .media-explorer .wx-cards .wx-preview {
+  position: relative;
   height: var(--media-card-preview-height, 112px);
   min-height: 0;
   flex: none;
@@ -156,40 +157,42 @@
   background: var(--media-thumbnail);
 }
 
-.media-explorer .wx-cards .wx-card-preview {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
 .media-explorer .wx-cards .wx-preview > i {
   display: none;
 }
 
-.media-explorer .wx-cards .wx-preview:not(:has(img))::before {
+.media-card-visual {
+  position: absolute;
+  inset: 7px;
   display: grid;
-  width: 38px;
-  height: 46px;
-  place-content: center;
+  place-items: center;
+  pointer-events: none;
+}
+
+.media-card-type {
+  display: grid;
+  min-width: 40px;
+  min-height: 46px;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  padding-inline: 4px;
   border: 1px solid currentColor;
   border-radius: 9px;
   color: var(--media-accent);
   background: var(--media-surface);
-  content: 'FILE';
-  font-family: system-ui, sans-serif;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
 }
 
-.media-explorer .wx-cards :is([data-id$=".mp3" i], [data-id$=".wav" i], [data-id$=".m4a" i], [data-id$=".ogg" i], [data-id$=".opus" i], [data-id$=".flac" i]) .wx-preview:not(:has(img))::before {
-  content: '\266A';
-  font-size: 22px;
-}
-
-.media-explorer .wx-cards :is([data-id$=".mp4" i], [data-id$=".webm" i]) .wx-preview:not(:has(img))::before {
-  content: '▶';
-  font-size: 16px;
+.media-card-thumbnail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--media-thumbnail);
 }
 
 .media-explorer .wx-cards .wx-info {

@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import PrivateResumePreview from '../../../frontend/src/jobs/PrivateResumePreview';
+import ResumePdfPreview from '../../../frontend/src/jobs/ResumePdfPreview';
 import FileManagerDialog from './FileManagerDialog';
-import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus } from './fileManagerMedia';
+import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus, resourcePreviewMime } from './fileManagerMedia';
 import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
+import useFilePreviewSource from './useFilePreviewSource';
 
 const MEDIA_INFO = {
   image: { label: 'Image', Icon: FileImage, look: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300' },
@@ -111,6 +113,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
       </dl>
       {file.resume && <dl className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs [overflow-wrap:anywhere] dark:border-zinc-700 dark:bg-zinc-950/50">
         {[
+          ['Job applied for', file.resume.jobTitle],
           ['Applicant name', file.resume.name],
           ['Website account', file.resume.accountName],
           ['Account email', file.resume.email],
@@ -217,12 +220,30 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   );
 }
 
+function ResourceFilePreview({ file, mime }) {
+  const source = useFilePreviewSource(file, mime);
+  const [failed, setFailed] = useState(false);
+  const [audioOnly, setAudioOnly] = useState(false);
+  const showError = () => setFailed(true);
+
+  if (!source) return <LoadingSkeleton label="Loading file preview"><Shimmer className="h-8 w-full" /></LoadingSkeleton>;
+  if (source.error || failed) return <p className="text-sm text-slate-600 dark:text-zinc-400">Preview unavailable. Download the file to open it.</p>;
+  if (mime === 'application/pdf') return <div className="flex min-h-0 flex-1 flex-col"><ResumePdfPreview url={source.url} /></div>;
+  if (mime.startsWith('image/')) return <img src={source.url} alt={file.name} onError={showError} className="mx-auto max-h-[63dvh] max-w-full object-contain" />;
+  if (audioOnly || mime.startsWith('audio/')) return <audio src={source.url} aria-label={file.name} controls preload="metadata" onError={showError} className="w-full" />;
+  return <video src={source.url} aria-label={file.name} controls playsInline preload="metadata" onError={showError}
+    onLoadedMetadata={(event) => { if (!event.currentTarget.videoWidth) setAudioOnly(true); }}
+    className="mx-auto max-h-[63dvh] w-full rounded-xl bg-black" />;
+}
+
 export function FilePreview({ file, onClose }) {
   const { Icon, label, look } = MEDIA_INFO[file.purpose];
+  const resourceMime = resourcePreviewMime(file);
 
   return (
-    <FileManagerDialog title={file.name} onClose={onClose} wide={file.purpose !== 'question_audio'} fillHeight={Boolean(file.resume)}>
+    <FileManagerDialog title={file.name} onClose={onClose} wide={file.purpose !== 'question_audio'} fillHeight={Boolean(file.resume) || resourceMime === 'application/pdf'}>
       {file.resume && <PrivateResumePreview file={file} />}
+      {resourceMime && <ResourceFilePreview file={file} mime={resourceMime} />}
       {file.purpose === 'image' && !file.resume && (
         <div className="grid place-items-center rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-zinc-700 dark:bg-zinc-950">
           <img src={file.url} alt={file.name} className="max-h-[63dvh] max-w-full object-contain" />

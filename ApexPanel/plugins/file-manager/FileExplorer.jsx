@@ -6,6 +6,7 @@ import '@svar-ui/react-filemanager/all.css';
 import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { TablePagination } from '../../components/PaginatedTable';
 import BulkFileDownload from './BulkFileDownload';
+import FileCardPreview from './FileCardPreview';
 import FileDetails from './FileDetails';
 import FileExplorerSkeleton from './FileExplorerSkeleton';
 import { downloadMedia, fileTrackLabel } from './fileManagerMedia';
@@ -34,9 +35,7 @@ function fileMenuOptions(mode) {
   return getMenuOptions(mode || 'file').filter((option) => option.id === 'download');
 }
 
-function imagePreview(file) {
-  return file.purpose === 'image' && !file.purging && !file.resume ? file.url : null;
-}
+const noBuiltInPreview = () => null;
 
 export default function FileExplorer({
   page, collection, darkMode, className, onUpload, onPreview, onQuestionUsage, onDelete, onRestore,
@@ -64,7 +63,8 @@ export default function FileExplorer({
     const label = fileTrackLabel(file.trackUsage);
     return label ? [[`:${file.id}`, { label, both: file.trackUsage.tracks.length === 2 }]] : [];
   }));
-  const targets = useFileManagerItems(filesRef, Boolean(bulkMode || trackLabels.size));
+  const filesByItem = new Map(matching.map((file) => [`:${file.id}`, file]));
+  const targets = useFileManagerItems(filesRef, Boolean(mode === 'cards' || bulkMode || trackLabels.size));
 
   useLayoutEffect(() => {
     filesRef.current.scrollTop = 0;
@@ -193,6 +193,13 @@ export default function FileExplorer({
 
       {bulkMode && <BulkFileDownload files={matching} loading={loading} filesRef={filesRef} targets={targets} />}
 
+      {mode === 'cards' && targets.map(({ itemId, preview }) => {
+        const file = filesByItem.get(itemId);
+        return file && preview && createPortal(
+          <FileCardPreview file={file} target={preview} />, preview, `${itemId}:${file.assetId}:${file.url}`,
+        );
+      })}
+
       {targets.map(({ itemId, target }) => {
         const usage = trackLabels.get(itemId);
         return usage && createPortal(
@@ -224,7 +231,7 @@ export default function FileExplorer({
                   mode={mode}
                   readonly
                   icons="simple"
-                  previews={imagePreview}
+                  previews={noBuiltInPreview}
                   menuOptions={fileMenuOptions}
                   onSelectFile={selectFile}
                   onSortFiles={syncSort}

@@ -1,4 +1,4 @@
-import { fetchManagedMedia, fetchMediaRecycleBin } from '../../services/apexPanelApi';
+import { fetchManagedMedia, fetchMediaRecycleBin, MIME_BY_EXTENSION } from '../../services/apexPanelApi';
 import { MEDIA_ARCHIVE_NAME } from '../../../backend/shared/mediaDownload.js';
 import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
@@ -136,6 +136,15 @@ export function formatMediaSize(bytes) {
 
 export function formatMediaDate(date) {
   return date?.getTime() ? dateFormat.format(date) : 'Date unavailable';
+}
+
+export function resourcePreviewMime(file) {
+  if (file.purpose !== 'resource' || file.resume) return null;
+  const extensionStart = file.name.lastIndexOf('.');
+  if (extensionStart < 0) return null;
+  const extension = file.name.slice(extensionStart + 1).toLowerCase();
+  if (extension === 'svg') return null;
+  return extension === 'pdf' ? 'application/pdf' : MIME_BY_EXTENSION.get(extension) || null;
 }
 
 export function downloadMedia(file) {

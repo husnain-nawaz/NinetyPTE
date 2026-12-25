@@ -192,6 +192,7 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
   const source = await getDataSource('cms');
   const query = source.getRepository('job_resumes').createQueryBuilder('resume')
     .innerJoin('job_applications', 'application', 'application.job_id = resume.job_id AND application.user_id = resume.user_id')
+    .leftJoin('job_listings', 'listing', 'listing.id = application.job_id')
     .where('resume.state = :state', { state: 'ready' });
   if (search) query.andWhere('LOCATE(:search, resume.filename) > 0', { search });
   const total = await query.getCount();
@@ -201,14 +202,15 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
   })[sort] || ['resume.created_at', 'DESC'];
   const rows = await query.select([
     'resume.id AS id', 'resume.filename AS filename', 'resume.flat_storage AS flatStorage', 'resume.mime_type AS mimeType', 'resume.byte_size AS byteSize',
-    'resume.user_id AS userId', 'resume.country_code AS countryCode', 'resume.created_at AS createdAt', 'application.data_json AS application',
+    'resume.user_id AS userId', 'resume.country_code AS countryCode', 'resume.created_at AS createdAt',
+    'application.data_json AS application', 'listing.data_json AS listing',
   ]).orderBy(column, direction).addOrderBy('resume.id', 'ASC').offset((page - 1) * pageSize).limit(pageSize).getRawMany();
   return {
-    items: rows.map(({ application, flatStorage, ...row }) => {
-      const { name, accountName, email } = parseJsonColumn(application, {});
+    items: rows.map(({ application, listing, flatStorage, ...row }) => {
+      const { name, accountName, email, jobTitle } = parseJsonColumn(application) ?? {};
       const { storageName } = resumePaths({ ...row, mime_type: row.mimeType });
       const relativePath = path.posix.join(JOB_RESUME_DIRECTORY, ...(Number(flatStorage) ? [storageName] : [row.id, row.filename]));
-      return { ...row, name, accountName, email, relativePath };
+      return { ...row, name, accountName, email, relativePath, jobTitle: jobTitle || parseJsonColumn(listing)?.title || null };
     }), page, pageSize, total, totalPages: Math.ceil(total / pageSize),
   };
 }

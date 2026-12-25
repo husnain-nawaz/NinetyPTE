@@ -162,7 +162,7 @@ export function updateUserDashboardRoles(userId, changes) {
   return apiRequest(`/api/roles/users/${userId}`, { method: 'PATCH', body: JSON.stringify(changes) });
 }
 
-const MIME_BY_EXTENSION = new Map(Object.entries({
+export const MIME_BY_EXTENSION = new Map(Object.entries({
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
   svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', mp3: 'audio/mpeg', wav: 'audio/wav',
   mp4: 'video/mp4', webm: 'video/webm', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac',

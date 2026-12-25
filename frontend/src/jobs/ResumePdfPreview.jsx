@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { loadPdfDocument } from '../utils/pdfDocument';
 import ResumeZoomControls from './ResumeZoomControls';
 
 function PdfCanvas({ pdf, pageNumber, width, onMeasure }) {
@@ -64,23 +64,15 @@ export default function ResumePdfPreview({ url }) {
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    let task;
+    const request = new AbortController();
     async function load() {
-      const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
-      if (!active) return;
-      GlobalWorkerOptions.workerSrc = workerUrl;
-      task = getDocument({ url, canvasMaxAreaInBytes: 32_000_000, enableXfa: false });
-      const pdf = await task.promise;
+      const pdf = await loadPdfDocument({ url }, request.signal);
       const firstPage = await pdf.getPage(1);
       const { width, height } = firstPage.getViewport({ scale: 1 });
-      if (active) setLoadedPdf({ pdf, aspectRatio: width / height });
+      if (!request.signal.aborted) setLoadedPdf({ pdf, aspectRatio: width / height });
     }
-    void load().catch(() => { if (active) setError(true); });
-    return () => {
-      active = false;
-      void task?.destroy().catch(() => {});
-    };
+    void load().catch(() => { if (!request.signal.aborted) setError(true); });
+    return () => request.abort();
   }, [url]);
 
   useEffect(() => {
@@ -126,7 +118,7 @@ export default function ResumePdfPreview({ url }) {
           <span className="sr-only">Loading PDF</span>
         </div>}
         {error && <p role="alert" className="absolute inset-0 grid place-items-center p-4 text-center text-sm text-slate-700 dark:text-zinc-300">
-          Could not preview this PDF. Open it in a new tab to view the file.
+          Could not preview this PDF.
         </p>}
       </div>
       <ResumeZoomControls zoom={zoom} onChange={setZoom} disabled={!loadedPdf || error} />

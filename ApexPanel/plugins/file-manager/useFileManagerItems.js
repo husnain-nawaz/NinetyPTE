@@ -12,11 +12,13 @@ export default function useFileManagerItems(filesRef, enabled) {
     function readItems() {
       const next = [...explorer.querySelectorAll(FILE_ITEM)].flatMap((item) => {
         const itemId = item.dataset.id;
-        const target = item.matches('.wx-row') ? item.querySelector('.wx-name-cell') : item;
-        return target ? [{ itemId, target }] : [];
+        const row = item.matches('.wx-row');
+        const target = row ? item.querySelector('.wx-name-cell') : item;
+        const preview = row ? null : item.querySelector('.wx-preview');
+        return target ? [{ itemId, target, preview }] : [];
       });
-      setItems((previous) => previous.length === next.length && previous.every(({ itemId, target }, index) =>
-        itemId === next[index].itemId && target === next[index].target) ? previous : next);
+      setItems((previous) => previous.length === next.length && previous.every(({ itemId, target, preview }, index) =>
+        itemId === next[index].itemId && target === next[index].target && preview === next[index].preview) ? previous : next);
     }
     const observer = new MutationObserver(readItems);
     observer.observe(explorer, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-id'] });
