@@ -66,15 +66,15 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   const { resume } = file;
   const jobStatus = JOB_CV_STATUSES[resume?.jobStatus];
   const archivedApplication = Boolean(resume?.recycleId);
-  const applicationRoute = resume && !recycled && new URLSearchParams({
+  const applicationRoute = resume && new URLSearchParams({
     view: 'jobs', applicants: archivedApplication ? 'recycle-bin' : 'active',
     ...(archivedApplication ? { recycleId: resume.recycleId } : { jobId: resume.jobId, userId: resume.userId, submission: resume.submissionId }),
   });
-  const deleteButton = onDelete && (!resume || recycled || (!archivedApplication && resume.jobStatus === 'deleted')) && (
+  const deleteButton = onDelete && !resume && (
     <button type="button" aria-haspopup="dialog" disabled={loadingUsage} onClick={() => onDelete(file)}
-      className={`inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60 ${file.resume ? 'min-h-11' : ''}`}>
+      className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60">
       <Trash2 aria-hidden="true" className="size-4" />
-      {file.purging ? 'Retry permanent delete' : recycled ? 'Delete permanently' : file.resume ? 'Delete application data' : 'Delete file'}
+      {file.purging ? 'Retry permanent delete' : recycled ? 'Delete permanently' : 'Delete file'}
     </button>
   );
   const selectButton = selection && (
@@ -134,19 +134,18 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
             <div className="flex justify-between gap-2">
               <dt className="text-slate-500 dark:text-zinc-400">Application location</dt>
               <dd className={`text-right font-semibold ${archivedApplication ? RECYCLED_JOB_CV.tone : ''}`}>
-                {recycled ? 'File Manager Recycle Bin' : archivedApplication ? 'Applied Users Recycle Bin' : 'Applied Users'}
+                {archivedApplication ? 'Applied Users Recycle Bin' : 'Applied Users'}
               </dd>
             </div>
-            {archivedApplication && !recycled && <div className="flex justify-between gap-2">
+            {archivedApplication && <div className="flex justify-between gap-2">
               <dt className="text-slate-500 dark:text-zinc-400">Moved to bin</dt>
               <dd className="text-right font-semibold">{formatMediaDate(new Date(resume.trashedAt))}</dd>
             </div>}
           </dl>
           {applicationRoute && <Link to={`${APEX_PANEL_PATH}?${applicationRoute}`} className={`${downloadClass} min-h-11 w-full`}>
-            <Link2 aria-hidden="true" className="size-4" /> Open application
+            <Link2 aria-hidden="true" className="size-4" /> Open in Applied Users
           </Link>}
         </div>
-        {!recycled && deleteButton}
       </>}
       <dl className={`${recycled ? 'flex' : 'hidden xl:flex'} justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50`}>
         <dt className="text-slate-500 dark:text-zinc-400">{recycled ? 'Moved to bin' : 'Uploaded'}</dt>
@@ -243,13 +242,13 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
           <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
         </button>
       ))}
-      {onRestore && !file.purging && (
+      {onRestore && !resume && !file.purging && (
         <button type="button" aria-haspopup="dialog" onClick={() => onRestore(file)} className={`${primaryFileActionClass} w-full`}>
-          <RotateCcw aria-hidden="true" className="size-4" /> {file.resume ? 'Restore application' : 'Restore file'}
+          <RotateCcw aria-hidden="true" className="size-4" /> Restore file
         </button>
       )}
       {file.purging && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Permanent deletion started</p>}
-      {(!file.resume || recycled) && deleteButton}
+      {deleteButton}
     </aside>
   );
 }

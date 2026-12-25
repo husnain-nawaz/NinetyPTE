@@ -3,8 +3,6 @@ import { FolderOpen, SlidersHorizontal, Upload } from 'lucide-react';
 import { questionUploadFolder } from '../../../backend/modules/media/mediaUploadTargets.js';
 import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
-import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
-import { isSuperAdmin } from '../../../frontend/src/utils/auth';
 import RecycleBinToggle from '../../components/recycle-bin/RecycleBinToggle';
 import FileManagerBrowser from './FileManagerBrowser';
 import { FILE_COLLECTIONS, getFileCollection } from './fileManagerCollections';
@@ -16,14 +14,12 @@ export default function FileManagerPanel({
   darkMode, advanced, canDelete, folderId, activeFolder, advancedCollection, onRefreshStorage, onOpenAdvancedFiles,
 }) {
   const [basicCollection, setBasicCollection] = useState('all');
-  const [openRecycleScope, setOpenRecycleScope] = useState(null);
+  const [recycleBinOpen, setRecycleBinOpen] = useState(false);
   const [upload, setUpload] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const user = useStoredAuthUser();
   const jobResumes = advanced && folderId === JOB_RESUME_FOLDER;
-  const canOpenRecycleBin = canDelete && (!jobResumes || isSuperAdmin(user));
-  const recycleScope = jobResumes ? JOB_RESUME_FOLDER : 'media';
-  const showRecycleBin = canOpenRecycleBin && openRecycleScope === recycleScope;
+  const canOpenRecycleBin = canDelete && !jobResumes;
+  const showRecycleBin = canOpenRecycleBin && recycleBinOpen;
   const refreshFiles = () => {
     setRefreshVersion((version) => version + 1);
     onRefreshStorage?.();
@@ -79,7 +75,7 @@ export default function FileManagerPanel({
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {canOpenRecycleBin && (
-                      <RecycleBinToggle active={showRecycleBin} backLabel="Back to files" onClick={() => setOpenRecycleScope((open) => open === recycleScope ? null : recycleScope)}
+                      <RecycleBinToggle active={showRecycleBin} backLabel="Back to files" onClick={() => setRecycleBinOpen((open) => !open)}
                         className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-4" />
                     )}
                     {!showRecycleBin && !advanced && (

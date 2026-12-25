@@ -3,7 +3,7 @@ import { lstat, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { In, IsNull, LessThan, Not } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
-import { getJobResumeExtension, isJobUuid, JOB_APPLICATION_BIN, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
+import { getJobResumeExtension, isJobUuid, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { MEDIA_STORAGE_ROOT } from '../media/voiceStorage.service.js';
 import { ensureJobTables, expireJobListings, jobStatus, STAGED_RESUME_TTL } from './jobs.model.js';
@@ -245,27 +245,21 @@ async function findResumeLocation(row) {
   }
 }
 
-export async function listStoredResumes({ page, pageSize, search, sort, recycled }) {
+export async function listStoredResumes({ page, pageSize, search, sort }) {
   await ensureJobTables();
   const source = await getDataSource('cms');
   const query = source.getRepository('job_resumes').createQueryBuilder('resume')
-    .leftJoin('job_application_recycle_bin', 'archived', `${resumeApplicationMatch('archived')} AND archived.bin_source = :binSource`, {
-      binSource: recycled ? JOB_APPLICATION_BIN.fileManager : JOB_APPLICATION_BIN.appliedUsers,
-    })
+    .leftJoin('job_application_recycle_bin', 'archived', resumeApplicationMatch('archived'))
+    .leftJoin('job_applications', 'application', resumeApplicationMatch('application'))
     .leftJoin('job_listings', 'listing', 'listing.id = resume.job_id')
     .where('resume.purge_requested_at IS NULL')
-    .andWhere("resume.state IN ('queued', 'ready')");
-  if (recycled) {
-    query.andWhere('archived.id IS NOT NULL');
-  } else {
-    query.leftJoin('job_applications', 'application', resumeApplicationMatch('application'))
-      .andWhere('(application.job_id IS NOT NULL OR archived.id IS NOT NULL)');
-  }
+    .andWhere("resume.state IN ('queued', 'ready')")
+    .andWhere('(application.job_id IS NOT NULL OR archived.id IS NOT NULL)');
   if (search) query.andWhere('LOCATE(:search, resume.filename) > 0', { search });
   const total = await query.getCount();
   const totalPages = Math.ceil(total / pageSize);
   const currentPage = Math.min(page, Math.max(1, totalPages));
-  const dateColumn = recycled ? 'archived.trashed_at' : 'resume.created_at';
+  const dateColumn = 'resume.created_at';
   const [column, direction] = ({
     oldest: [dateColumn, 'ASC'], name: ['resume.filename', 'ASC'], largest: ['resume.byte_size', 'DESC'],
     smallest: ['resume.byte_size', 'ASC'], reverseName: ['resume.filename', 'DESC'],
@@ -276,7 +270,7 @@ export async function listStoredResumes({ page, pageSize, search, sort, recycled
     'resume.created_at AS createdAt', 'resume.state AS state', 'archived.id AS recycleId', 'archived.trashed_at AS trashedAt',
     'listing.data_json AS listing',
     'listing.created_at AS listingPublishedAt', 'listing.status AS listingStatus',
-  ]).addSelect(recycled ? 'archived.data_json' : 'COALESCE(archived.data_json, application.data_json)', 'details');
+  ]).addSelect('COALESCE(archived.data_json, application.data_json)', 'details');
   const rows = await query.orderBy(column, direction).addOrderBy('resume.id', 'ASC')
     .offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
   const now = Date.now();
@@ -308,10 +302,10 @@ export async function getStoredResume(id, owner) {
   return file ? resumeFile(file) : null;
 }
 
-export async function getRecycledResume(recycleId, binSource, requestedId) {
+export async function getRecycledResume(recycleId, requestedId) {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  const record = await source.getRepository('job_application_recycle_bin').findOneBy({ id: recycleId, bin_source: binSource });
+  const record = await source.getRepository('job_application_recycle_bin').findOneBy({ id: recycleId });
   if (!record) return null;
   const resumeIds = parseJsonColumn(record.data_json)?.resumeIds;
   if (!Array.isArray(resumeIds)) return null;

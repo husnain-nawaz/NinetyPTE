@@ -20,7 +20,6 @@ const addedColumns = {
   job_resumes: ['country_code', 'flat_storage', 'purge_requested_at'],
   job_listings: ['status', 'revision'],
   job_applications: ['stage', 'revision'],
-  job_application_recycle_bin: ['bin_source'],
   job_application_updates: ['recycled_application_id', 'notice_title'],
 };
 

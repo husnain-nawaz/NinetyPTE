@@ -1,5 +1,5 @@
 import { EntitySchema } from 'typeorm';
-import { JOB_APPLICATION_BIN, JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
+import { JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
 
 export const JobListings = new EntitySchema({
   name: 'job_listings',
@@ -57,7 +57,6 @@ export const JobApplicationRecycleBin = new EntitySchema({
     stage: { type: 'enum', enum: Object.keys(JOB_RECRUITMENT_STAGES) },
     revision: { type: 'int', unsigned: true },
     trashed_at: { type: 'datetime' },
-    bin_source: { type: 'enum', enum: Object.values(JOB_APPLICATION_BIN), default: JOB_APPLICATION_BIN.appliedUsers },
   },
   indices: [
     { name: 'idx_job_application_bin_date', columns: ['trashed_at', 'id'] },

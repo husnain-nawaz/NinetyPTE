@@ -1,7 +1,7 @@
 import { raw, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { getJobCountry, isJobUuid, isRemoteJob, JOB_APPLICATION_BIN, JOB_APPLICATION_LIMIT_CODE, JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB,
+import { getJobCountry, isJobUuid, isRemoteJob, JOB_APPLICATION_LIMIT_CODE, JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB,
   normalizeJobApplication, normalizeJobCountry, normalizeJobListing } from '../../shared/jobListings.js';
 import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
@@ -9,7 +9,7 @@ import { discardStagedResume, getRecycledResume, getStoredResume, listStoredResu
 import { changeJobStatus, createJobListing, editJobListing, getJob, getJobApplicationAvailability, getSubmittedJobApplication, listJobApplications, listJobHistory, listJobListings,
   listManagedJobs, purgeJobListing, saveJobApplication, setJobCountry } from './jobs.model.js';
 import { changeRecycledApplication, getRecruitmentApplication, getRecycledApplication, listRecruitmentApplications, listRecruitmentJobs,
-  trashApplicationForDeletedJob, trashRecruitmentApplication, updateRecruitmentStage } from './recruitment.model.js';
+  trashRecruitmentApplication, updateRecruitmentStage } from './recruitment.model.js';
 
 const jobsRouter = Router();
 const limitUploads = rateLimit({
@@ -63,16 +63,9 @@ function readRecycleId(value) {
   throw Object.assign(new Error('Choose a valid application from the Recycle Bin.'), { statusCode: 400 });
 }
 
-function readRecycledResume(binSource) {
-  return asyncHandler(async (req, res, next) => {
-    const file = await getRecycledResume(readRecycleId(req.params.recycleId), binSource, req.query.resumeId);
-    return sendResumeFile(res, next, file, req.query.download === '1');
-  });
-}
-
-function changeApplicationInBin(binSource, restore) {
+function changeApplicationInBin(restore) {
   return asyncHandler(async (req, res) => {
-    const changed = await changeRecycledApplication(readRecycleId(req.params.recycleId), binSource, { restore, ...jobNotification(req) });
+    const changed = await changeRecycledApplication(readRecycleId(req.params.recycleId), { restore, ...jobNotification(req) });
     if (!changed) return sendError(res, 'Application not found in the Recycle Bin.', 404);
     if (!restore) setImmediate(() => void processJobResumes());
     return sendSuccess(res, null, restore ? 'Application restored.' : 'Application permanently deleted.');
@@ -144,9 +137,12 @@ jobsRouter.get('/applicants/recycle-bin/:recycleId', requireSuperAdmin, asyncHan
   return application ? sendSuccess(res, application) : sendError(res, 'Application not found in the Recycle Bin.', 404);
 }));
 
-jobsRouter.get('/applicants/recycle-bin/:recycleId/resume', requireSuperAdmin, readRecycledResume(JOB_APPLICATION_BIN.appliedUsers));
-jobsRouter.patch('/applicants/recycle-bin/:recycleId', requireSuperAdmin, changeApplicationInBin(JOB_APPLICATION_BIN.appliedUsers, true));
-jobsRouter.delete('/applicants/recycle-bin/:recycleId', requireSuperAdmin, changeApplicationInBin(JOB_APPLICATION_BIN.appliedUsers, false));
+jobsRouter.get('/applicants/recycle-bin/:recycleId/resume', requireSuperAdmin, asyncHandler(async (req, res, next) => {
+  const file = await getRecycledResume(readRecycleId(req.params.recycleId), req.query.resumeId);
+  return sendResumeFile(res, next, file, req.query.download === '1');
+}));
+jobsRouter.patch('/applicants/recycle-bin/:recycleId', requireSuperAdmin, changeApplicationInBin(true));
+jobsRouter.delete('/applicants/recycle-bin/:recycleId', requireSuperAdmin, changeApplicationInBin(false));
 
 jobsRouter.get('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(async (req, res) => {
   const application = await getRecruitmentApplication(readApplicationJobId(req.params.jobId), readApplicantId(req.params.userId));
@@ -203,21 +199,12 @@ jobsRouter.delete('/:id', requireSuperAdmin, asyncHandler(async (req, res) => {
 }));
 
 jobsRouter.get('/resumes', requireSuperAdmin, asyncHandler(async (req, res) => {
+  if (req.query.recycled === '1') return sendError(res, 'The Jobs Recycle Bin is now in Applied Users.', 404);
   const page = readPage(req.query.page);
   const pageSize = [12, 24, 48].includes(Number(req.query.pageSize)) ? Number(req.query.pageSize) : 12;
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 150) : '';
   const sort = ['oldest', 'name', 'reverseName', 'largest', 'smallest'].find((value) => value === req.query.sort);
-  return sendSuccess(res, await listStoredResumes({ page, pageSize, search, sort, recycled: req.query.recycled === '1' }));
-}));
-
-jobsRouter.get('/resumes/recycle-bin/:recycleId/file', requireSuperAdmin, readRecycledResume(JOB_APPLICATION_BIN.fileManager));
-jobsRouter.patch('/resumes/recycle-bin/:recycleId', requireSuperAdmin, changeApplicationInBin(JOB_APPLICATION_BIN.fileManager, true));
-jobsRouter.delete('/resumes/recycle-bin/:recycleId', requireSuperAdmin, changeApplicationInBin(JOB_APPLICATION_BIN.fileManager, false));
-
-jobsRouter.delete('/resumes/:resumeId', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const { resumeId } = req.params;
-  const trashed = isJobUuid(resumeId) && await trashApplicationForDeletedJob(resumeId, jobNotification(req));
-  return trashed ? sendSuccess(res, null, 'Application data moved to the File Manager Recycle Bin.') : sendError(res, 'Application data not found.', 404);
+  return sendSuccess(res, await listStoredResumes({ page, pageSize, search, sort }));
 }));
 
 function sendResumeFile(res, next, file, download = false) {
