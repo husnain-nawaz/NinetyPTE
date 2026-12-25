@@ -7,14 +7,14 @@ import useAnchoredDialog from '../../frontend/src/hooks/useAnchoredDialog';
 
 export default function AdminDateRangePicker({
   triggerRef, title, dateFrom, dateThrough, onRangeChange, onDismiss,
-  alignStart = false, emptyLabel = 'All dates', allowReapply = false, allowOpenEnds = false,
+  alignStart = false, emptyLabel = 'All dates', allowReapply = false, allowOpenEnds = false, maxDate,
 }) {
   const dialogRef = useRef(null);
   const headingId = useId();
   const [selection, setSelection] = useState(null);
   const [boundary, setBoundary] = useState(() => dateThrough && !dateFrom ? 'through' : 'from');
   const [focusedDay, setFocusedDay] = useState(() => (
-    parseCalendarDay(dateFrom || dateThrough) || parseCalendarDay(toDatetimeLocalValue(new Date()).slice(0, 10))
+    parseCalendarDay(dateFrom || dateThrough || maxDate) || parseCalendarDay(toDatetimeLocalValue(new Date()).slice(0, 10))
   ));
   const from = selection ? selection.from : dateFrom;
   const through = selection ? selection.through || (allowOpenEnds ? '' : from) : dateThrough;
@@ -104,6 +104,7 @@ export default function AdminDateRangePicker({
           onFocusDay={setFocusedDay}
           startDate={from || through}
           endDate={through || from}
+          maxDate={maxDate}
           onSelectDay={selectDay}
         />
       </div>

@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { toDatetimeLocalValue } from '../../frontend/src/promotions/promoPresets';
-import { dayKey } from './adminCalendarDates';
+import { dayKey, parseCalendarDay } from './adminCalendarDates';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_OFFSETS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
@@ -23,16 +23,18 @@ function dayInMonth(day, offset) {
   return afterDays(next, Math.min(day.getUTCDate(), last) - 1);
 }
 
-export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDate = startDate, onSelectDay }) {
+export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDate = startDate, onSelectDay, maxDate }) {
   const monthId = useId();
   const dayRef = useRef(null);
   const moveFocus = useRef(false);
-  const today = toDatetimeLocalValue(new Date()).slice(0, 10);
+  const today = maxDate || toDatetimeLocalValue(new Date()).slice(0, 10);
+  const lastSelectableDay = parseCalendarDay(maxDate);
   const first = monthStart(focusedDay);
   const nextMonth = monthStart(focusedDay, 1);
   const lastDay = afterDays(nextMonth, -1).getUTCDate();
   const startColumn = first.getUTCDay();
   const weekCount = Math.ceil((startColumn + lastDay) / 7);
+  const withinMax = (day) => lastSelectableDay && day > lastSelectableDay ? lastSelectableDay : day;
 
   useLayoutEffect(() => {
     if (moveFocus.current) {
@@ -51,6 +53,8 @@ export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDa
     else return;
     event.preventDefault();
     if (target.getUTCFullYear() < 1 || target.getUTCFullYear() > 9999) return;
+    target = withinMax(target);
+    if (target.getTime() === focusedDay.getTime()) return;
     moveFocus.current = true;
     onFocusDay(target);
   }
@@ -62,7 +66,8 @@ export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDa
           <ChevronLeft aria-hidden="true" className="size-4" />
         </button>
         <p id={monthId} aria-live="polite" className="text-center text-sm font-bold">{MONTH_LABEL.format(focusedDay)}</p>
-        <button type="button" aria-label="Next month" disabled={nextMonth.getUTCFullYear() > 9999} onClick={() => onFocusDay(dayInMonth(focusedDay, 1))} className={ICON_BUTTON}>
+        <button type="button" aria-label="Next month" disabled={nextMonth.getUTCFullYear() > 9999 || Boolean(maxDate && dayKey(nextMonth) > maxDate)}
+          onClick={() => onFocusDay(withinMax(dayInMonth(focusedDay, 1)))} className={ICON_BUTTON}>
           <ChevronRight aria-hidden="true" className="size-4" />
         </button>
       </div>
@@ -87,11 +92,12 @@ export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDa
                     data-calendar-day={key}
                     type="button"
                     tabIndex={focused ? 0 : -1}
+                    disabled={Boolean(maxDate && key > maxDate)}
                     aria-label={DAY_LABEL.format(day)}
                     aria-current={key === today ? 'date' : undefined}
                     onClick={() => { onFocusDay(day); onSelectDay(key); }}
                     onKeyDown={handleDayKey}
-                    className={`grid min-h-8 w-full cursor-pointer place-items-center rounded-lg text-xs font-semibold focus-visible:outline-2 focus-visible:outline-cyan-600 ${edge
+                    className={`grid min-h-8 w-full cursor-pointer place-items-center rounded-lg text-xs font-semibold focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-40 ${edge
                       ? 'bg-cyan-700 text-white dark:bg-cyan-400 dark:text-zinc-950'
                       : inRange ? 'bg-cyan-50 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200'
                         : 'hover:bg-cyan-100 aria-[current=date]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=date]:text-cyan-300'}`}

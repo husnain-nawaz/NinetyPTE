@@ -251,10 +251,11 @@ function CaseDialog({ id, startEditing, isAdmin, today, onClose, onSaved }) {
   const refresh = () => setRevision((value) => value + 1);
   const contact = record && [record.customerEmail, record.customerPhone].filter(Boolean).join(' · ');
   const active = record?.retentionState === 'active';
-  const showEditor = editing && active;
+  const showEditor = editing && (!record || active);
 
   return (
-    <SupportDialog title={`${showEditor ? 'Edit support case' : 'Support case'} #${id}`} busy={busy} onClose={onClose}>
+    <SupportDialog title={`${showEditor ? 'Edit support case' : 'Support case'} #${id}`} busy={busy} onClose={onClose}
+      fixedHeight scrollKey={showEditor}>
       {error ? <SupportError>{error.message}</SupportError> : !record ? <ListRowsSkeleton label="Loading case" /> : showEditor ? (
         <CaseForm record={record} today={today} busy={busy} setBusy={setBusy} onSaved={onSaved}
           onClose={startEditing ? onClose : () => setEditing(false)} />
@@ -311,9 +312,8 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
   const columnCount = 4 + Number(isAdmin) + Number(active);
   const setPage = (page) => setQuery((previous) => ({ ...previous, page }));
 
-  function updateFilter(event) {
-    const { name, value } = event.target;
-    setQuery((previous) => ({ ...previous, [name]: value, page: 1 }));
+  function updateFilters(changes) {
+    setQuery((previous) => ({ ...previous, ...changes, page: 1 }));
   }
 
   function search(event) {
@@ -351,7 +351,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
           aria-pressed={query.view === view} onClick={() => selectView(view)}>{caseViewLabels[view]}</button>)}
       </div>
       <SupportCaseFilters query={query} draftSearch={draftSearch} isAdmin={isAdmin} agents={agents} today={today}
-        onSearch={search} onSearchInput={updateSearch} onChange={updateFilter}
+        onSearch={search} onSearchInput={updateSearch} onChange={updateFilters}
         onReset={() => { setDraftSearch(''); setQuery((previous) => ({ ...emptyFilters, view: previous.view })); }} />
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
       <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-zinc-800">

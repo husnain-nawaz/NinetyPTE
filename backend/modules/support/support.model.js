@@ -136,9 +136,9 @@ function rosterAccountAvailable(row) {
   return accountAvailable({ ...row, dashboardRestricted: Boolean(Number(row.dashboardRestricted)) });
 }
 
-const canAssignCase = (user, record) => user.role === 'superadmin' || record.createdBy === user.id;
+const canAssignCase = (user) => user.role === 'superadmin';
 
-const caseMembership = `(supportCase.agentId = :memberId OR EXISTS (
+const caseMembership = `(supportCase.createdBy = :memberId OR supportCase.agentId = :memberId OR EXISTS (
   SELECT 1 FROM support_case_collaborators collaborator WHERE collaborator.case_id = supportCase.id AND collaborator.agent_id = :memberId
 ))`;
 
@@ -229,7 +229,7 @@ export async function readSupportCase(user, id, before) {
     .addSelect('event.createdAt', 'createdAt').addSelect('event.authorId', 'authorId').addSelect('author.name', 'authorName')
     .where('event.caseId = :id', { id }).orderBy('event.id', 'DESC').limit(historyPageSize + 1);
   if (before) query.andWhere('event.id < :before', { before });
-  const canAssign = !before && record.retentionState === 'active' && canAssignCase(user, record);
+  const canAssign = !before && record.retentionState === 'active' && canAssignCase(user);
   const [entries, ids, roster, requests] = await Promise.all([
     query.getRawMany(), before ? [] : caseAssignees(source.manager, id, record.agentId),
     canAssign ? supportAgentAccounts(source).where('agent.active = TRUE').getRawMany() : [],
@@ -252,7 +252,9 @@ async function lockCase(manager, user, id) {
   if (user.role !== 'superadmin') {
     const hidden = record.retentionState === 'final_bin' || (record.retentionState === 'admin_review' &&
       (!record.agentBinDismissals || record.agentBinDismissals.includes(user.id)));
-    if (hidden || (record.agentId !== user.id && !await manager.getRepository(SupportCaseCollaborator).existsBy({ caseId: id, agentId: user.id }))) {
+    const canAccess = !hidden && (record.createdBy === user.id || record.agentId === user.id ||
+      await manager.getRepository(SupportCaseCollaborator).existsBy({ caseId: id, agentId: user.id }));
+    if (!canAccess) {
       throw supportError('Support case not found.', 404);
     }
   }
@@ -297,8 +299,8 @@ export async function saveSupportCase(user, id, details) {
     if (record) await requireSupportAgent(manager, user);
     const { version, confirmedStatus, statusReason, agentIds, ...fields } = details;
     const statusChanged = record && record.status !== fields.status;
-    if (agentIds && (!record || !canAssignCase(user, record))) {
-      throw supportError('The case creator or an ApexPanel administrator can assign an existing case.', 403);
+    if (agentIds && (!record || !canAssignCase(user))) {
+      throw supportError('An ApexPanel administrator can assign agents to an existing case.', 403);
     }
     if (record) {
       requireActiveCase(record);

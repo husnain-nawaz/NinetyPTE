@@ -8,7 +8,7 @@ import { supportsBothQuestionTracks } from '../../../backend/modules/question-ba
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import QuestionActionButton from './QuestionActionButton';
-import QuestionDateSort from './QuestionDateSort';
+import AdminDateSort from '../AdminDateSort';
 
 const FILTERS = [
   { key: 'difficulty', label: 'Difficulty', options: [['', 'All difficulties'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult']] },
@@ -137,7 +137,7 @@ export default function SavedQuestionsTable({
             <button type="button" onClick={() => { if (!loading) refresh(); }} aria-disabled={loading} className={`${actionClass} aria-disabled:cursor-default aria-disabled:opacity-50`}>
               <RefreshCw aria-hidden="true" className="size-3.5" /> Refresh
             </button>
-            <QuestionDateSort dateOrder={dateOrder} dateFrom={dateFrom} dateThrough={dateThrough}
+            <AdminDateSort dateOrder={dateOrder} dateFrom={dateFrom} dateThrough={dateThrough}
               onToggleOrder={onToggleDateOrder} onRangeChange={onDateRangeChange} />
           </div>
         </div>
