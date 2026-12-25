@@ -4,6 +4,7 @@ import { getJobCountry, isRemoteJob, JOB_FIELDS, JOB_SOCIAL_FIELDS, JOB_TYPES, n
 import PublicJobDetails from '../../../frontend/src/jobs/PublicJobDetails';
 import { countryOptions } from '../../../frontend/src/utils/countryRegions';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
+import JobNotificationReason from './JobNotificationReason';
 
 const inputClass = 'w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
 const button = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary disabled:cursor-default disabled:opacity-50';
@@ -54,6 +55,7 @@ export default function JobEditorDialog({ job, onPublish, onClose }) {
   const [preview, setPreview] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [confirmEdit, setConfirmEdit] = useState(false);
+  const [editReason, setEditReason] = useState('');
   const [error, setError] = useState('');
 
   useLayoutEffect(() => {
@@ -147,8 +149,10 @@ export default function JobEditorDialog({ job, onPublish, onClose }) {
       {confirmEdit && <AccountConfirmationDialog title="Save changes to this job?" description={`Save the updated details for ${job.title}.`}
         confirmLabel="Confirm changes" onCancel={() => setConfirmEdit(false)} onConfirm={() => {
           setConfirmEdit(false);
-          void save({ ...draft, revision: job.revision });
-        }} />}
+          void save({ ...draft, revision: job.revision, reason: editReason });
+        }}>
+        <JobNotificationReason value={editReason} onChange={setEditReason} />
+      </AccountConfirmationDialog>}
     </dialog>
   );
 }

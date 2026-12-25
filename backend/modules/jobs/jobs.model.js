@@ -4,14 +4,17 @@ import { In, LessThanOrEqual, MoreThan } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { getJobCountry, getJobResumeExtension, isJobUuid, isRemoteJob, JOB_APPLICATION_LIMIT, JOB_APPLICATION_LIMIT_CODE,
-  JOB_LISTING_LIFETIME_DAYS } from '../../shared/jobListings.js';
+  JOB_FIELDS, JOB_LISTING_LIFETIME_DAYS, JOB_SOCIAL_FIELDS } from '../../shared/jobListings.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { PTE_JOB_LISTINGS } from '../../shared/publicJobListings.js';
+import { jobListingNotices, notifyApplicantsOfJobChange } from './jobNotices.js';
 
 let jobTablesReady;
 export const STAGED_RESUME_TTL = 24 * 60 * 60 * 1000;
 const DAY_MS = 86_400_000;
 const JOB_LIFETIME_MS = JOB_LISTING_LIFETIME_DAYS * DAY_MS;
+const jobEditFields = [...JOB_FIELDS, ...JOB_SOCIAL_FIELDS];
+const fieldNames = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
 const sampleJobs = new Map(PTE_JOB_LISTINGS.map(({ id, postedDaysAgo: _postedDaysAgo, ...job }) => [String(id), job]));
 const transitions = new Map([
   ['deactivate', ['active', 'inactive']],
@@ -95,10 +98,17 @@ export async function listManagedJobs() {
 export async function expireJobListings() {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  await source.getRepository('job_listings').update(
-    { status: 'active', created_at: LessThanOrEqual(new Date(Date.now() - JOB_LIFETIME_MS)) },
-    { status: 'inactive', revision: () => 'revision + 1' },
-  );
+  await source.transaction(async (manager) => {
+    const listings = manager.getRepository('job_listings');
+    const expired = await listings.find({
+      where: { status: 'active', created_at: LessThanOrEqual(new Date(Date.now() - JOB_LIFETIME_MS)) },
+      order: { created_at: 'ASC', id: 'ASC' }, take: 25, lock: { mode: 'pessimistic_write' },
+    });
+    for (const row of expired) {
+      await listings.update({ id: row.id }, { status: 'inactive', revision: row.revision + 1 });
+      await notifyApplicantsOfJobChange(manager, row, jobListingNotices.expired);
+    }
+  });
 }
 
 export async function createJobListing(id, job) {
@@ -140,7 +150,7 @@ async function withLockedJob(id, revision, action) {
     const row = await listings.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
     if (!row) return null;
     if (revision !== undefined && row.revision !== revision) throw conflict('This job has changed. Refresh the list and try again.');
-    return action(row, listings);
+    return action(row, listings, manager);
   });
 }
 
@@ -150,39 +160,62 @@ async function updateListing(row, listings, changes) {
   return managedListing({ ...row, ...update });
 }
 
-export async function setJobCountry(id, countryCode) {
-  return withLockedJob(id, undefined, async (row, listings) => {
+export async function setJobCountry(id, countryCode, notification) {
+  return withLockedJob(id, undefined, async (row, listings, manager) => {
     if (row.status === 'trashed') throw conflict('Restore this job from the Recycle Bin before editing it.');
     const job = parseJsonColumn(row.data_json, {});
     if (isRemoteJob(job)) return managedListing(row);
-    return updateListing(row, listings, { data_json: serializeJsonParam({ ...job, countryCode }) });
+    const data = serializeJsonParam({ ...job, countryCode });
+    const saved = await updateListing(row, listings, { data_json: data });
+    if (getJobCountry(job) !== countryCode) {
+      await notifyApplicantsOfJobChange(manager, { ...row, data_json: data }, {
+        title: 'Job eligibility changed', message: 'The recruitment team updated the country eligible for this job. Review the posting for its latest location and application requirements.',
+      }, notification);
+    }
+    return saved;
   });
 }
 
-export async function editJobListing(id, revision, job) {
-  return withLockedJob(id, revision, (row, listings) => {
+export async function editJobListing(id, revision, job, notification) {
+  return withLockedJob(id, revision, async (row, listings, manager) => {
     if (row.status === 'trashed') throw conflict('Restore this job from the Recycle Bin before editing it.');
-    return updateListing(row, listings, { data_json: serializeJsonParam(job) });
+    const previous = parseJsonColumn(row.data_json) ?? {};
+    const changed = jobEditFields.filter(({ name, list }) => {
+      const empty = list ? [] : '';
+      return !isDeepStrictEqual(previous[name] ?? empty, job[name] ?? empty);
+    }).map(({ label }) => label.toLowerCase());
+    if (getJobCountry(previous) !== getJobCountry(job)) changed.push('country eligibility');
+    const data = serializeJsonParam(job);
+    const saved = await updateListing(row, listings, { data_json: data });
+    if (changed.length) {
+      await notifyApplicantsOfJobChange(manager, { ...row, data_json: data }, {
+        title: 'Job details updated', message: `The recruitment team updated ${fieldNames.format(changed)} for this posting.`,
+      }, notification);
+    }
+    return saved;
   });
 }
 
-export async function changeJobStatus(id, revision, action) {
+export async function changeJobStatus(id, revision, action, notification) {
   const transition = transitions.get(action);
   if (!transition) throw Object.assign(new Error('Choose a valid job action.'), { statusCode: 400 });
-  return withLockedJob(id, revision, (row, listings) => {
+  return withLockedJob(id, revision, async (row, listings, manager) => {
     const [from, to] = transition;
     if (jobStatus(row) !== from) {
       throw conflict(action === 'trash' ? 'Make this job inactive before moving it to the Recycle Bin.' : 'This job is no longer in the required status.');
     }
     if (action === 'reactivate' && hasExpired(row)) throw conflict('This job has passed its 30-day listing period.');
-    return updateListing(row, listings, { status: to });
+    const saved = await updateListing(row, listings, { status: to });
+    await notifyApplicantsOfJobChange(manager, row, jobListingNotices[action], notification);
+    return saved;
   });
 }
 
-export async function purgeJobListing(id, revision) {
-  return withLockedJob(id, revision, async (row, listings) => {
+export async function purgeJobListing(id, revision, notification) {
+  return withLockedJob(id, revision, async (row, listings, manager) => {
     if (row.status !== 'trashed') throw conflict('Move this job to the Recycle Bin before deleting it permanently.');
     await listings.delete({ id });
+    await notifyApplicantsOfJobChange(manager, row, jobListingNotices.purge, notification);
     return { id };
   });
 }

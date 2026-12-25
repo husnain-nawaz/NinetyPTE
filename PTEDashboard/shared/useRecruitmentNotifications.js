@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { jobRequest } from '../../frontend/src/jobs/jobApplicationApi';
+import pollJobData from '../../frontend/src/jobs/pollJobData';
 import { notify } from '../../frontend/src/notifications';
 
 const endpoint = '/api/notifications/job-applications';
@@ -12,12 +13,19 @@ export default function useRecruitmentNotifications(userId) {
 
   useEffect(() => {
     if (userId == null) return;
-    const request = new AbortController();
-    jobRequest(endpoint, { signal: request.signal, cache: 'no-store' }).then((items) => {
-      if (!request.signal.aborted && Array.isArray(items)) setInbox({ userId, items });
-    }).catch(() => {});
-    return () => request.abort();
+    return pollJobData((signal) => jobRequest(endpoint, { signal, cache: 'no-store' }), (items) => {
+      if (Array.isArray(items)) setInbox({ userId, items });
+    }, { refreshMs: 30_000 });
   }, [userId, revision]);
+
+  useEffect(() => {
+    if (userId == null) return;
+    function refreshWhenVisible() {
+      if (!document.hidden) refresh();
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
+  }, [userId, refresh]);
 
   async function update(action, id) {
     try {

@@ -16,6 +16,7 @@ export default function ConfirmDeleteModal({
   error = '',
   native = false,
   primary = false,
+  children,
   onConfirm,
   onCancel,
 }) {
@@ -100,6 +101,7 @@ export default function ConfirmDeleteModal({
           </div>
         </div>
 
+        {children && <div className="mt-4">{children}</div>}
         {error && <p role="alert" className="mt-4 text-xs font-semibold text-rose-700 dark:text-rose-300">{error}</p>}
         <div className="mt-6 flex items-center justify-end gap-2.5">
           <button

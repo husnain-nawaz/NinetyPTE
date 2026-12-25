@@ -8,6 +8,7 @@ import PrivateResumePreview from '../../../frontend/src/jobs/PrivateResumePrevie
 import { apiRequest } from '../../services/adminApiRequest';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { formatCalendarDate } from '../adminCalendarDates';
+import JobNotificationReason from './JobNotificationReason';
 
 const field = 'mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-900';
 const secondary = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-theme-primary disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800';
@@ -41,6 +42,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
   const [showResume, setShowResume] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [dataAction, setDataAction] = useState(null);
+  const [dataReason, setDataReason] = useState('');
   const [changingData, setChangingData] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -106,6 +108,11 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
     onUpdated();
   }
 
+  function confirmDataAction(action) {
+    setDataReason('');
+    setDataAction(action);
+  }
+
   async function changeApplicationData() {
     setDataAction(null);
     setChangingData(true);
@@ -113,7 +120,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
     try {
       await apiRequest(path, {
         method: dataAction === 'restore' ? 'PATCH' : 'DELETE',
-        ...(!recycled && { body: JSON.stringify({ revision: application.revision, submissionId: application.submissionId }) }),
+        body: JSON.stringify({ reason: dataReason, ...(!recycled && { revision: application.revision, submissionId: application.submissionId }) }),
       });
       onUpdated();
       onClose();
@@ -173,10 +180,10 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
                 {resumeMessages[resume.status]}
               </p>}
               {recycled ? <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4 dark:border-zinc-700">
-                <button type="button" disabled={busy} className={primary} onClick={() => setDataAction('restore')}>
+                <button type="button" disabled={busy} className={primary} onClick={() => confirmDataAction('restore')}>
                   <RotateCcw aria-hidden="true" className="size-4" /> Restore application
                 </button>
-                <button type="button" disabled={busy} className={danger} onClick={() => setDataAction('purge')}>
+                <button type="button" disabled={busy} className={danger} onClick={() => confirmDataAction('purge')}>
                   <Trash2 aria-hidden="true" className="size-4" /> Delete permanently
                 </button>
               </div> : <form className="space-y-3 border-t border-slate-200 pt-4 dark:border-zinc-700" onSubmit={(event) => {
@@ -196,7 +203,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
                   <button type="submit" disabled={busy || (stage === application.stage && !comment.trim())} className={primary}>
                     <Bell aria-hidden="true" className="size-4" />{saving ? 'Sending update…' : 'Save and notify applicant'}
                   </button>
-                  <button type="button" disabled={busy} className={danger} onClick={() => setDataAction('trash')}>
+                  <button type="button" disabled={busy} className={danger} onClick={() => confirmDataAction('trash')}>
                     <Trash2 aria-hidden="true" className="size-4" />{changingData ? 'Moving application…' : 'Delete application'}
                   </button>
                 </div>
@@ -222,7 +229,9 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
         {confirmation.comment && <p className="whitespace-pre-wrap wrap-anywhere rounded-xl bg-slate-50 p-3 text-sm dark:bg-zinc-800">{confirmation.comment}</p>}
       </AccountConfirmationDialog>}
       {prompt && <AccountConfirmationDialog title={prompt.title} danger={dataAction !== 'restore'} icon={prompt.icon}
-        description={prompt.message} confirmLabel={prompt.label} onCancel={() => setDataAction(null)} onConfirm={changeApplicationData} />}
+        description={prompt.message} confirmLabel={prompt.label} onCancel={() => setDataAction(null)} onConfirm={changeApplicationData}>
+        <JobNotificationReason value={dataReason} onChange={setDataReason} />
+      </AccountConfirmationDialog>}
     </dialog>
   );
 }

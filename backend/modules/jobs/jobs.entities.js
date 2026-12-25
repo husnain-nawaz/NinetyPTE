@@ -59,6 +59,7 @@ export const JobApplicationUpdates = new EntitySchema({
     job_title: { type: 'varchar', length: 180 },
     stage: { type: 'enum', enum: Object.keys(JOB_RECRUITMENT_STAGES) },
     comment: { type: 'text' },
+    notice_title: { type: 'varchar', length: 80, nullable: true },
     is_read: { type: Boolean, default: false },
     dismissed: { type: Boolean, default: false },
     recycled_application_id: { type: 'varchar', length: 36, nullable: true },

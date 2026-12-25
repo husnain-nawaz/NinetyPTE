@@ -1,18 +1,20 @@
 import { useState } from 'react';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../../frontend/src/notifications';
+import JobNotificationReason from '../../components/jobs/JobNotificationReason';
 import { apiRequest } from '../../services/adminApiRequest';
 
 export default function JobDataDeletionDialog({ file, darkMode, onClose, onDeleted, onRefresh }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [reason, setReason] = useState('');
 
   async function deleteData() {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      await apiRequest(`/api/cms/jobs/resumes/${encodeURIComponent(file.assetId)}`, { method: 'DELETE' });
+      await apiRequest(`/api/cms/jobs/resumes/${encodeURIComponent(file.assetId)}`, { method: 'DELETE', body: JSON.stringify({ reason }) });
       notify.success('Application data moved to the Recycle Bin.');
       onDeleted();
       onClose();
@@ -32,5 +34,7 @@ export default function JobDataDeletionDialog({ file, darkMode, onClose, onDelet
   return <ConfirmDeleteModal native open darkMode={darkMode} title="Move this application data to the Recycle Bin?"
     message="The application, CV files, and recruitment updates can be restored from the Applied Users Recycle Bin."
     itemLabel={file.resume.name || file.name} confirmLabel="Move to Recycle Bin" busyLabel="Moving…"
-    busy={busy} error={error} onCancel={onClose} onConfirm={deleteData} />;
+    busy={busy} error={error} onCancel={onClose} onConfirm={deleteData}>
+    <JobNotificationReason value={reason} onChange={setReason} disabled={busy} />
+  </ConfirmDeleteModal>;
 }

@@ -3,6 +3,7 @@ import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { isJobUuid, JOB_APPLICATION_LIMIT, JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
+import { notifyApplicantOfApplicationChange } from './jobNotices.js';
 import { describeApplicationResume } from './jobResumes.js';
 import { ensureJobTables, jobApplicationLimitReached, jobStatus } from './jobs.model.js';
 
@@ -105,7 +106,7 @@ async function recruitmentApplicationDetails(source, row) {
   const [summary, updates] = await Promise.all([
     applicationSummary(row, details),
     source.getRepository('job_application_updates').find({
-      where: { job_id: row.jobId, user_id: Number(row.userId), recycled_application_id: row.recycleId || IsNull() },
+      where: { job_id: row.jobId, user_id: Number(row.userId), recycled_application_id: row.recycleId || IsNull(), notice_title: IsNull() },
       order: { id: 'DESC' }, take: 10,
       select: { id: true, stage: true, comment: true, created_at: true },
     }),
@@ -156,29 +157,31 @@ export async function updateRecruitmentStage({ jobId, userId, editorId, stage, c
   });
 }
 
-async function moveApplicationToRecycleBin(manager, application) {
+async function moveApplicationToRecycleBin(manager, application, notification) {
   const { job_id, user_id } = application;
   const id = randomUUID();
   await manager.getRepository(RECYCLE_BIN).insert({ ...application, id, trashed_at: new Date() });
   await manager.getRepository('job_application_updates').update(
-    { job_id, user_id, recycled_application_id: IsNull() }, { recycled_application_id: id },
+    { job_id, user_id, recycled_application_id: IsNull(), notice_title: IsNull() }, { recycled_application_id: id },
   );
   await manager.getRepository('job_applications').delete({ job_id, user_id });
+  await notifyApplicantOfApplicationChange(manager, application, 'trash', notification);
 }
 
-export async function trashRecruitmentApplication({ jobId, userId, revision, submissionId }) {
+export async function trashRecruitmentApplication({ jobId, userId, revision, submissionId, editorId, reason }) {
   const source = await recruitmentDataSource();
   return source.transaction(async (manager) => {
     const where = { job_id: jobId, user_id: userId };
     const applications = manager.getRepository('job_applications');
     const application = await lockApplication(applications, where, revision, submissionId);
     if (!application) return false;
-    await moveApplicationToRecycleBin(manager, application);
+    const listing = await manager.getRepository('job_listings').findOneBy({ id: jobId });
+    await moveApplicationToRecycleBin(manager, application, { editorId, reason, listing });
     return true;
   });
 }
 
-export async function trashApplicationForDeletedJob(resumeId) {
+export async function trashApplicationForDeletedJob(resumeId, notification) {
   const source = await recruitmentDataSource();
   return source.transaction(async (manager) => {
     const resume = await manager.getRepository('job_resumes').findOneBy({ id: resumeId, state: 'ready', purge_requested_at: IsNull() });
@@ -194,12 +197,12 @@ export async function trashApplicationForDeletedJob(resumeId) {
     const resumeIds = parseJsonColumn(application?.data_json)?.resumeIds;
     if (!Array.isArray(resumeIds) || !resumeIds.includes(resumeId)) return false;
 
-    await moveApplicationToRecycleBin(manager, application);
+    await moveApplicationToRecycleBin(manager, application, notification);
     return true;
   });
 }
 
-export async function changeRecycledApplication(recycleId, { restore }) {
+export async function changeRecycledApplication(recycleId, { restore, editorId, reason }) {
   const source = await recruitmentDataSource();
   return source.transaction(async (manager) => {
     const bin = manager.getRepository(RECYCLE_BIN);
@@ -209,8 +212,10 @@ export async function changeRecycledApplication(recycleId, { restore }) {
     const { job_id, user_id } = application;
     const updates = manager.getRepository('job_application_updates');
     const recycledUpdates = { job_id, user_id, recycled_application_id: recycleId };
+    const listings = manager.getRepository('job_listings');
+    const listing = restore ? await listings.findOne({ where: { id: job_id }, lock: { mode: 'pessimistic_write' } })
+      : await listings.findOneBy({ id: job_id });
     if (restore) {
-      await manager.getRepository('job_listings').findOne({ where: { id: job_id }, lock: { mode: 'pessimistic_write' } });
       const active = manager.getRepository('job_applications');
       if (await active.existsBy({ job_id, user_id })) {
         throw Object.assign(new Error('This applicant has reapplied. Move the current application to the Recycle Bin before restoring this one.'), { statusCode: 409 });
@@ -229,6 +234,7 @@ export async function changeRecycledApplication(recycleId, { restore }) {
       await updates.delete(recycledUpdates);
     }
     await bin.delete({ id: recycleId });
+    await notifyApplicantOfApplicationChange(manager, application, restore ? 'restore' : 'purge', { editorId, reason, listing });
     return true;
   });
 }
@@ -237,12 +243,16 @@ export async function listRecruitmentNotifications(userId) {
   const source = await recruitmentDataSource();
   const rows = await source.getRepository('job_application_updates').find({
     where: { user_id: userId, dismissed: false, recycled_application_id: IsNull() }, order: { id: 'DESC' }, take: 50,
-    select: { id: true, job_title: true, stage: true, comment: true, is_read: true, created_at: true },
+    select: { id: true, job_title: true, stage: true, notice_title: true, comment: true, is_read: true, created_at: true },
   });
-  return rows.map((row) => ({
-    id: row.id, title: `${JOB_RECRUITMENT_STAGES[row.stage]} · ${row.job_title}`,
-    message: row.comment, unread: !row.is_read, createdAt: row.created_at,
-  }));
+  return rows.map((row) => {
+    const stage = JOB_RECRUITMENT_STAGES[row.stage];
+    return {
+      id: row.id, title: `${row.notice_title || stage} · ${row.job_title}`,
+      message: row.comment || `The recruitment team updated your application status to ${stage}.`,
+      unread: !row.is_read, createdAt: row.created_at,
+    };
+  });
 }
 
 export async function updateRecruitmentNotifications(userId, action, id) {

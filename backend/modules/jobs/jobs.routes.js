@@ -50,6 +50,14 @@ function readSubmissionId(value) {
   throw Object.assign(new Error('Refresh the application before making changes.'), { statusCode: 400 });
 }
 
+function jobNotification(req) {
+  const reason = req.body?.reason ?? '';
+  if (typeof reason !== 'string' || reason.length > JOB_RECRUITMENT_COMMENT_LIMIT) {
+    throw Object.assign(new Error(`Enter a reason of up to ${JOB_RECRUITMENT_COMMENT_LIMIT} characters.`), { statusCode: 400 });
+  }
+  return { editorId: req.user.id, reason: reason.trim() };
+}
+
 function readRecycleId(value) {
   if (isJobUuid(value)) return value;
   throw Object.assign(new Error('Choose a valid application from the Recycle Bin.'), { statusCode: 400 });
@@ -122,12 +130,12 @@ jobsRouter.get('/applicants/recycle-bin/:recycleId/resume', requireSuperAdmin, a
 }));
 
 jobsRouter.patch('/applicants/recycle-bin/:recycleId', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const restored = await changeRecycledApplication(readRecycleId(req.params.recycleId), { restore: true });
+  const restored = await changeRecycledApplication(readRecycleId(req.params.recycleId), { restore: true, ...jobNotification(req) });
   return restored ? sendSuccess(res, null, 'Application restored.') : sendError(res, 'Application not found in the Recycle Bin.', 404);
 }));
 
 jobsRouter.delete('/applicants/recycle-bin/:recycleId', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const deleted = await changeRecycledApplication(readRecycleId(req.params.recycleId), { restore: false });
+  const deleted = await changeRecycledApplication(readRecycleId(req.params.recycleId), { restore: false, ...jobNotification(req) });
   if (!deleted) return sendError(res, 'Application not found in the Recycle Bin.', 404);
   setImmediate(() => void processJobResumes());
   return sendSuccess(res, null, 'Application permanently deleted.');
@@ -156,6 +164,7 @@ jobsRouter.delete('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(
   const trashed = await trashRecruitmentApplication({
     jobId: readApplicationJobId(req.params.jobId), userId: readApplicantId(req.params.userId),
     revision: readRevision(revision), submissionId: readSubmissionId(submissionId),
+    ...jobNotification(req),
   });
   return trashed ? sendSuccess(res, null, 'Application moved to the Recycle Bin.') : sendError(res, 'Application not found.', 404);
 }));
@@ -172,17 +181,17 @@ jobsRouter.post('/', requireSuperAdmin, asyncHandler(async (req, res) => {
 jobsRouter.put('/:id', requireSuperAdmin, asyncHandler(async (req, res) => {
   const { job, error } = normalizeJobListing(req.body);
   if (error) return sendError(res, error);
-  const saved = await editJobListing(req.params.id.toLowerCase(), readRevision(req.body?.revision), job);
+  const saved = await editJobListing(req.params.id.toLowerCase(), readRevision(req.body?.revision), job, jobNotification(req));
   return saved ? sendSuccess(res, saved, 'Job updated.') : sendError(res, 'Job not found.', 404);
 }));
 
 jobsRouter.patch('/:id/status', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const saved = await changeJobStatus(req.params.id.toLowerCase(), readRevision(req.body?.revision), req.body?.action);
+  const saved = await changeJobStatus(req.params.id.toLowerCase(), readRevision(req.body?.revision), req.body?.action, jobNotification(req));
   return saved ? sendSuccess(res, saved) : sendError(res, 'Job not found.', 404);
 }));
 
 jobsRouter.delete('/:id', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const deleted = await purgeJobListing(req.params.id.toLowerCase(), readRevision(req.body?.revision));
+  const deleted = await purgeJobListing(req.params.id.toLowerCase(), readRevision(req.body?.revision), jobNotification(req));
   return deleted ? sendSuccess(res, deleted, 'Job permanently deleted.') : sendError(res, 'Job not found.', 404);
 }));
 
@@ -196,7 +205,7 @@ jobsRouter.get('/resumes', requireSuperAdmin, asyncHandler(async (req, res) => {
 
 jobsRouter.delete('/resumes/:resumeId', requireSuperAdmin, asyncHandler(async (req, res) => {
   const { resumeId } = req.params;
-  const trashed = isJobUuid(resumeId) && await trashApplicationForDeletedJob(resumeId);
+  const trashed = isJobUuid(resumeId) && await trashApplicationForDeletedJob(resumeId, jobNotification(req));
   return trashed ? sendSuccess(res, null, 'Application data moved to the Recycle Bin.') : sendError(res, 'Application data not found.', 404);
 }));
 
@@ -230,7 +239,7 @@ jobsRouter.get('/resumes/:resumeId/file', requireSuperAdmin, asyncHandler(async 
 jobsRouter.patch('/:id/country', requireSuperAdmin, asyncHandler(async (req, res) => {
   const countryCode = normalizeJobCountry(req.body?.countryCode);
   if (!countryCode) return sendError(res, 'Choose a valid country.');
-  const job = await setJobCountry(req.params.id.toLowerCase(), countryCode);
+  const job = await setJobCountry(req.params.id.toLowerCase(), countryCode, jobNotification(req));
   return job ? sendSuccess(res, job, 'Job country saved.') : sendError(res, 'Job not found.', 404);
 }));
 

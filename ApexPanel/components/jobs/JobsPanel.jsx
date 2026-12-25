@@ -19,6 +19,7 @@ import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import JobEditorDialog from './JobEditorDialog';
 import JobApplicantsPage from './JobApplicantsPage';
+import JobNotificationReason from './JobNotificationReason';
 import { TablePagination } from '../PaginatedTable';
 
 const postedOptions = [['', 'Any time'], ['1', 'Past 24 hours'], ['3', 'Past 3 days'], ['7', 'Past week']];
@@ -221,17 +222,17 @@ export default function JobsPanel({ canPublish }) {
   }
 
   async function confirmAction() {
-    const { job, action } = confirmation;
+    const { job, action, reason } = confirmation;
     setConfirmation(null);
     setActionBusy(true);
     const path = `/api/cms/jobs/${encodeURIComponent(job.id)}`;
     try {
       if (action === 'purge') {
-        await apiRequest(path, { method: 'DELETE', body: JSON.stringify({ revision: job.revision }) });
+        await apiRequest(path, { method: 'DELETE', body: JSON.stringify({ revision: job.revision, reason }) });
         updateJob(null, job.id);
         notify.success('Job permanently deleted.');
       } else {
-        const saved = await apiRequest(path + '/status', { method: 'PATCH', body: JSON.stringify({ action, revision: job.revision }) });
+        const saved = await apiRequest(path + '/status', { method: 'PATCH', body: JSON.stringify({ action, revision: job.revision, reason }) });
         updateJob(saved);
         notify.success(saved.status === 'trashed' ? 'Job moved to the Recycle Bin.' : saved.status === 'active' ? 'Job is active.' : 'Job is inactive.');
       }
@@ -269,7 +270,9 @@ export default function JobsPanel({ canPublish }) {
       {confirmation && <AccountConfirmationDialog title={prompts[confirmation.action].title}
         description={`${confirmation.job.title}. ${prompts[confirmation.action].description}`} confirmLabel={prompts[confirmation.action].label}
         icon={prompts[confirmation.action].icon} danger={prompts[confirmation.action].danger}
-        onCancel={() => setConfirmation(null)} onConfirm={confirmAction} />}
+        onCancel={() => setConfirmation(null)} onConfirm={confirmAction}>
+        <JobNotificationReason value={confirmation.reason} onChange={(reason) => setConfirmation((current) => ({ ...current, reason }))} />
+      </AccountConfirmationDialog>}
       {canPublish && status !== 'trashed' && <div role="group" aria-label="Job status" className="flex flex-wrap gap-2">
         {[['active', 'Active'], ['inactive', 'Inactive']].map(([key, label]) => <button type="button" key={key}
           aria-pressed={status === key} onClick={() => changeStatus(key)} className={status === key ? primary : secondary}>{label}</button>)}
@@ -312,7 +315,7 @@ export default function JobsPanel({ canPublish }) {
         <JobDetails key={selected.id} job={selected} id={detailsId} headingRef={headingRef}
           onApplications={canPublish ? () => setApplicationsJob(selected) : undefined}
           onEdit={() => setEditorJob(selected)} actionBusy={actionBusy}
-          onAction={canPublish ? (action) => setConfirmation({ job: selected, action }) : undefined} />
+          onAction={canPublish ? (action) => setConfirmation({ job: selected, action, reason: '' }) : undefined} />
       </div> : loading ? <ListRowsSkeleton label="Loading job listings" className={`${surface} p-2`} /> : <div className={`${surface} space-y-3 p-6 text-center`}>
         <p role="status" className={`text-sm ${muted}`}>No jobs match these filters.</p>
         <button type="button" onClick={resetFilters} className={secondary}>Clear filters</button>
