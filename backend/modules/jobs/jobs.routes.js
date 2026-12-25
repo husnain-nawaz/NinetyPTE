@@ -6,7 +6,7 @@ import { getJobCountry, isJobUuid, isRemoteJob, JOB_APPLICATION_LIMIT_CODE, JOB_
 import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
 import { discardStagedResume, getRecycledResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
-import { changeJobStatus, createJobListing, editJobListing, getJob, getJobApplicationAvailability, getSubmittedJobApplication, listJobApplications, listJobListings,
+import { changeJobStatus, createJobListing, editJobListing, getJob, getJobApplicationAvailability, getSubmittedJobApplication, listJobApplications, listJobHistory, listJobListings,
   listManagedJobs, purgeJobListing, saveJobApplication, setJobCountry } from './jobs.model.js';
 import { changeRecycledApplication, getRecruitmentApplication, getRecycledApplication, listRecruitmentApplications, listRecruitmentJobs,
   trashApplicationForDeletedJob, trashRecruitmentApplication, updateRecruitmentStage } from './recruitment.model.js';
@@ -55,7 +55,7 @@ function jobNotification(req) {
   if (typeof reason !== 'string' || reason.length > JOB_RECRUITMENT_COMMENT_LIMIT) {
     throw Object.assign(new Error(`Enter a reason of up to ${JOB_RECRUITMENT_COMMENT_LIMIT} characters.`), { statusCode: 400 });
   }
-  return { editorId: req.user.id, reason: reason.trim() };
+  return { editorId: req.user.id, editorName: req.user.name, reason: reason.trim() };
 }
 
 function readRecycleId(value) {
@@ -95,6 +95,9 @@ const requireEligibleJob = asyncHandler(async (req, res, next) => {
 jobsRouter.get('/', asyncHandler(async (_req, res) => sendSuccess(res, await listJobListings())));
 
 jobsRouter.get('/manage', requireSuperAdmin, asyncHandler(async (_req, res) => sendSuccess(res, await listManagedJobs())));
+jobsRouter.get('/:id/history', requireSuperAdmin, asyncHandler(async (req, res) => (
+  sendSuccess(res, await listJobHistory(readApplicationJobId(req.params.id), readPage(req.query.page)))
+)));
 
 jobsRouter.get('/applicants', requireSuperAdmin, asyncHandler(async (req, res) => {
   const { job, stage, search, from, through, page, pageSize, recycled } = req.query;
@@ -154,7 +157,7 @@ jobsRouter.patch('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(a
     return sendError(res, `Enter a comment of up to ${JOB_RECRUITMENT_COMMENT_LIMIT} characters.`);
   }
   const updated = await updateRecruitmentStage({
-    jobId: readApplicationJobId(req.params.jobId), userId: readApplicantId(req.params.userId), editorId: req.user.id,
+    jobId: readApplicationJobId(req.params.jobId), userId: readApplicantId(req.params.userId), editorId: req.user.id, editorName: req.user.name,
     stage, comment: comment.trim(), revision: readRevision(revision), submissionId: readSubmissionId(submissionId),
   });
   return updated ? sendSuccess(res, updated, 'Application updated and notification sent.') : sendError(res, 'Application not found.', 404);
@@ -175,7 +178,7 @@ jobsRouter.post('/', requireSuperAdmin, asyncHandler(async (req, res) => {
   if (!isJobUuid(id)) return sendError(res, 'A valid job ID is required.');
   const { job, error } = normalizeJobListing(req.body);
   if (error) return sendError(res, error);
-  const saved = await createJobListing(id, job);
+  const saved = await createJobListing(id, job, { editorId: req.user.id, editorName: req.user.name });
   return saved ? sendSuccess(res, saved, 'Job published.', 201) : sendError(res, 'This job ID is already in use.', 409);
 }));
 

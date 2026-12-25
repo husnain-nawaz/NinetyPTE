@@ -7,7 +7,8 @@ import { getJobCountry, getJobResumeExtension, isJobUuid, isRemoteJob, JOB_APPLI
   JOB_FIELDS, JOB_LISTING_LIFETIME_DAYS, JOB_SOCIAL_FIELDS } from '../../shared/jobListings.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { PTE_JOB_LISTINGS } from '../../shared/publicJobListings.js';
-import { jobListingNotices, notifyApplicantsOfJobChange } from './jobNotices.js';
+import { readJobHistory, recordJobHistory } from './jobHistory.js';
+import { jobListingNotices, recordJobListingChange } from './jobNotices.js';
 
 let jobTablesReady;
 export const STAGED_RESUME_TTL = 24 * 60 * 60 * 1000;
@@ -25,7 +26,7 @@ const transitions = new Map([
 
 export function ensureJobTables() {
   jobTablesReady ??= ensureTables('cms', ['job_listings', 'job_applications', 'job_application_recycle_bin',
-    'job_application_updates', 'job_resumes', 'job_board_setup']).then(archiveSampleJobs).catch((error) => {
+    'job_application_updates', 'job_resumes', 'job_board_setup', 'job_listing_history']).then(archiveSampleJobs).catch((error) => {
     jobTablesReady = undefined;
     throw error;
   });
@@ -95,6 +96,12 @@ export async function listManagedJobs() {
   return rows.map((row) => managedListing(row, now));
 }
 
+export async function listJobHistory(id, page) {
+  await ensureJobTables();
+  const source = await getDataSource('cms');
+  return readJobHistory(source, id, page, Object.values(jobListingNotices).map(({ title }) => title));
+}
+
 export async function expireJobListings() {
   await ensureJobTables();
   const source = await getDataSource('cms');
@@ -106,27 +113,32 @@ export async function expireJobListings() {
     });
     for (const row of expired) {
       await listings.update({ id: row.id }, { status: 'inactive', revision: row.revision + 1 });
-      await notifyApplicantsOfJobChange(manager, row, jobListingNotices.expired);
+      await recordJobListingChange(manager, row, jobListingNotices.expired);
     }
   });
 }
 
-export async function createJobListing(id, job) {
+export async function createJobListing(id, job, notification) {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  const listings = source.getRepository('job_listings');
   const data = serializeJsonParam(job);
-  try {
-    await listings.insert({ id, data_json: data });
-  } catch (error) {
-    if (error.code !== 'ER_DUP_ENTRY') throw error;
-  }
-  const saved = await listings.findOneByOrFail({ id });
-  if (saved.data_json === data) return managedListing(saved);
-  const previous = parseJsonColumn(saved.data_json, {});
-  const inheritedCountry = getJobCountry(previous);
-  return !previous.countryCode && inheritedCountry && serializeJsonParam({ ...previous, countryCode: inheritedCountry }) === data
-    ? managedListing(saved) : null;
+  return source.transaction(async (manager) => {
+    const listings = manager.getRepository('job_listings');
+    let inserted = false;
+    try {
+      await listings.insert({ id, data_json: data });
+      inserted = true;
+    } catch (error) {
+      if (error.code !== 'ER_DUP_ENTRY') throw error;
+    }
+    const saved = await listings.findOneByOrFail({ id });
+    if (inserted) await recordJobHistory(manager, id, jobListingNotices.publish, notification);
+    if (saved.data_json === data) return managedListing(saved);
+    const previous = parseJsonColumn(saved.data_json, {});
+    const inheritedCountry = getJobCountry(previous);
+    return !previous.countryCode && inheritedCountry && serializeJsonParam({ ...previous, countryCode: inheritedCountry }) === data
+      ? managedListing(saved) : null;
+  });
 }
 
 export async function getJob(id, { includeHidden = false } = {}) {
@@ -168,9 +180,7 @@ export async function setJobCountry(id, countryCode, notification) {
     const data = serializeJsonParam({ ...job, countryCode });
     const saved = await updateListing(row, listings, { data_json: data });
     if (getJobCountry(job) !== countryCode) {
-      await notifyApplicantsOfJobChange(manager, { ...row, data_json: data }, {
-        title: 'Job eligibility changed', message: 'The recruitment team updated the country eligible for this job. Review the posting for its latest location and application requirements.',
-      }, notification);
+      await recordJobListingChange(manager, { ...row, data_json: data }, jobListingNotices.country, notification);
     }
     return saved;
   });
@@ -188,8 +198,8 @@ export async function editJobListing(id, revision, job, notification) {
     const data = serializeJsonParam(job);
     const saved = await updateListing(row, listings, { data_json: data });
     if (changed.length) {
-      await notifyApplicantsOfJobChange(manager, { ...row, data_json: data }, {
-        title: 'Job details updated', message: `The recruitment team updated ${fieldNames.format(changed)} for this posting.`,
+      await recordJobListingChange(manager, { ...row, data_json: data }, {
+        ...jobListingNotices.edit, message: `The recruitment team updated ${fieldNames.format(changed)} for this posting.`,
       }, notification);
     }
     return saved;
@@ -206,7 +216,7 @@ export async function changeJobStatus(id, revision, action, notification) {
     }
     if (action === 'reactivate' && hasExpired(row)) throw conflict('This job has passed its 30-day listing period.');
     const saved = await updateListing(row, listings, { status: to });
-    await notifyApplicantsOfJobChange(manager, row, jobListingNotices[action], notification);
+    await recordJobListingChange(manager, row, jobListingNotices[action], notification);
     return saved;
   });
 }
@@ -215,7 +225,7 @@ export async function purgeJobListing(id, revision, notification) {
   return withLockedJob(id, revision, async (row, listings, manager) => {
     if (row.status !== 'trashed') throw conflict('Move this job to the Recycle Bin before deleting it permanently.');
     await listings.delete({ id });
-    await notifyApplicantsOfJobChange(manager, row, jobListingNotices.purge, notification);
+    await recordJobListingChange(manager, row, jobListingNotices.purge, notification);
     return { id };
   });
 }

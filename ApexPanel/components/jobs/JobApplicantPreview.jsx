@@ -1,13 +1,14 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Bell, Eye, RotateCcw, Trash2, X } from 'lucide-react';
-import { JOB_LISTING_STATUS_LABELS, JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, normalizeJobCountry } from '../../../backend/shared/jobListings.js';
+import { canChangeJobRecruitmentStage, JOB_LISTING_STATUS_LABELS, JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, normalizeJobCountry } from '../../../backend/shared/jobListings.js';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
 import { notify } from '../../../frontend/src/notifications';
 import PrivateResumePreview from '../../../frontend/src/jobs/PrivateResumePreview';
 import { apiRequest } from '../../services/adminApiRequest';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
-import { formatCalendarDate } from '../adminCalendarDates';
+import { formatCalendarDate, formatUtcTimestamp } from '../adminCalendarDates';
+import JobHistory, { jobActorLabel } from './JobHistory';
 import JobNotificationReason from './JobNotificationReason';
 
 const field = 'mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-900';
@@ -34,6 +35,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
   const dialogRef = useRef(null);
   const lastSubmission = useRef(null);
   const titleId = useId();
+  const stageHelpId = useId();
   const [application, setApplication] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
@@ -56,6 +58,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
   } : null;
   const countryCode = normalizeJobCountry(application?.countryCode);
   const stage = draftStage || application?.stage;
+  const finalStage = application?.stage === 'hired' || application?.stage === 'rejected';
   const busy = saving || changingData;
   const prompt = applicationActions[dataAction];
 
@@ -78,6 +81,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
         setComment('');
         setShowResume(false);
       }
+      setDraftStage((current) => canChangeJobRecruitmentStage(data.stage, current) ? current : '');
       lastSubmission.current = data.submissionId;
       setApplication(data);
       setLoadError('');
@@ -171,6 +175,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
                   </div>
                 ))}
               </dl>
+              <div className="space-y-2"><JobHistory key={application.jobId} jobId={application.jobId} /></div>
               {application.notes && <section className="space-y-1">
                 <h3 className="text-sm font-bold">Applicant’s cover note</h3>
                 <p className="whitespace-pre-wrap wrap-anywhere text-sm text-slate-700 dark:text-zinc-300">{application.notes}</p>
@@ -196,10 +201,15 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
                 setConfirmation({ stage, comment: comment.trim(), revision: application.revision, submissionId: application.submissionId });
               }}>
                 <label className="block text-xs font-semibold">Recruitment status
-                  <select className={field} value={stage} onChange={(event) => setDraftStage(event.target.value)} disabled={busy}>
-                    {Object.entries(JOB_RECRUITMENT_STAGES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  <select className={field} value={stage} aria-describedby={stageHelpId}
+                    onChange={(event) => setDraftStage(event.target.value)} disabled={busy || finalStage}>
+                    {Object.entries(JOB_RECRUITMENT_STAGES).filter(([value]) => canChangeJobRecruitmentStage(application.stage, value))
+                      .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
+                <p id={stageHelpId} className="text-xs text-slate-600 dark:text-zinc-400">{finalStage
+                  ? 'This application is at a final stage. You can still send a message.'
+                  : 'Choose any later stage to move the application forward.'}</p>
                 <label className="block text-xs font-semibold">Comment to applicant (optional)
                   <textarea className={field} rows={3} value={comment} maxLength={JOB_RECRUITMENT_COMMENT_LIMIT} disabled={busy}
                     onChange={(event) => setComment(event.target.value)} placeholder="Add interview details or a message" />
@@ -219,8 +229,9 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
                   {application.updates.map((update) => <li key={update.id} className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-zinc-900">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold">{JOB_RECRUITMENT_STAGES[update.stage]}</span>
-                      <time dateTime={update.createdAt} className="text-xs text-slate-600 dark:text-zinc-400">{formatCalendarDate(update.createdAt?.slice(0, 10))}</time>
+                      <time dateTime={update.createdAt} className="text-xs text-slate-600 dark:text-zinc-400">{formatUtcTimestamp(update.createdAt)}</time>
                     </div>
+                    <p className="text-xs text-slate-600 dark:text-zinc-400">{jobActorLabel(update.actorId, update.actorName)}</p>
                     {update.comment && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{update.comment}</p>}
                   </li>)}
                 </ul>
@@ -229,7 +240,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
         </div>
       </div>
       {confirmation && <AccountConfirmationDialog title="Send recruitment update?"
-        description={`${applicant.name} will see “${JOB_RECRUITMENT_STAGES[confirmation.stage]}” in their student dashboard notifications.`}
+        description={`${application.name} will see “${JOB_RECRUITMENT_STAGES[confirmation.stage]}” in their student dashboard notifications.`}
         icon={Bell} confirmLabel="Send update" onCancel={() => setConfirmation(null)} onConfirm={saveUpdate}>
         {confirmation.comment && <p className="whitespace-pre-wrap wrap-anywhere rounded-xl bg-slate-50 p-3 text-sm dark:bg-zinc-800">{confirmation.comment}</p>}
       </AccountConfirmationDialog>}

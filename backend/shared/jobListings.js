@@ -17,6 +17,14 @@ export const JOB_RECRUITMENT_STAGES = Object.freeze({
   rejected: 'Rejected',
 });
 export const JOB_RECRUITMENT_COMMENT_LIMIT = 1000;
+const recruitmentStages = Object.keys(JOB_RECRUITMENT_STAGES);
+
+export function canChangeJobRecruitmentStage(current, next) {
+  if (!Object.hasOwn(JOB_RECRUITMENT_STAGES, current) || !Object.hasOwn(JOB_RECRUITMENT_STAGES, next)) return false;
+  if (current === next) return true;
+  if (current === 'hired' || current === 'rejected') return false;
+  return recruitmentStages.indexOf(next) > recruitmentStages.indexOf(current);
+}
 
 export const JOB_SOCIAL_FIELDS = [
   { name: 'whatsappUrl', label: 'WhatsApp', hosts: ['whatsapp.com', 'wa.me'] },

@@ -5,7 +5,7 @@ import { UserProfiles, PasswordResets, UserModerationEvents } from '../modules/a
 import { SubscriptionPlans, UserSubscriptions } from '../modules/billing/billing.entities.js';
 import { BlogPosts, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
 import { DiscountRedemptions, PromoCoupons, SystemDiscountOffers } from '../modules/discounts/discounts.entities.js';
-import { JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListings, JobResumes } from '../modules/jobs/jobs.entities.js';
+import { JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes } from '../modules/jobs/jobs.entities.js';
 import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/logs/logs.entities.js';
 import { MediaAssets } from '../modules/media/media.entities.js';
 import { MockBlueprints, MockSessions, MockScoreReports, MockIssueReports } from '../modules/mock-tests/mockTests.entities.js';
@@ -26,7 +26,7 @@ export const entitiesByDatabase = {
   auth: [User, UserProfiles, PasswordResets, UserModerationEvents, DashboardRole, DashboardRoleAssignment,
     SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota],
   billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders],
-  cms: [BlogPosts, JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListings, JobResumes, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos],
+  cms: [BlogPosts, JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],
   media: [MediaAssets],
   mockCatalog: [MockBlueprints],

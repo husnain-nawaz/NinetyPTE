@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
-import { isJobUuid, JOB_APPLICATION_LIMIT, JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
+import { canChangeJobRecruitmentStage, isJobUuid, JOB_APPLICATION_LIMIT, JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
+import { loadJobActorNames } from './jobHistory.js';
 import { notifyApplicantOfApplicationChange } from './jobNotices.js';
 import { describeApplicationResume } from './jobResumes.js';
 import { ensureJobTables, jobApplicationLimitReached, jobStatus } from './jobs.model.js';
@@ -108,16 +109,19 @@ async function recruitmentApplicationDetails(source, row) {
     source.getRepository('job_application_updates').find({
       where: { job_id: row.jobId, user_id: Number(row.userId), recycled_application_id: row.recycleId || IsNull(), notice_title: IsNull() },
       order: { id: 'DESC' }, take: 10,
-      select: { id: true, stage: true, comment: true, created_at: true },
+      select: { id: true, stage: true, comment: true, updated_by: true, created_at: true },
     }),
   ]);
+  const actorNames = await loadJobActorNames(updates.map(({ updated_by }) => updated_by));
 
   return {
     ...summary,
     submissionId: applicationSubmissionId(details, row.createdAt),
     accountName: details.accountName, phone: details.phone, countryCode: details.countryCode,
     experience: details.experience, pteScore: details.pteScore, notes: details.notes,
-    updates: updates.map(({ created_at, ...update }) => ({ ...update, createdAt: created_at })),
+    updates: updates.map(({ created_at, updated_by, ...update }) => ({
+      ...update, createdAt: created_at, actorId: updated_by, actorName: actorNames.get(Number(updated_by)) || null,
+    })),
   };
 }
 
@@ -134,13 +138,16 @@ export async function getRecycledApplication(recycleId) {
   return recruitmentApplicationDetails(source, row);
 }
 
-export async function updateRecruitmentStage({ jobId, userId, editorId, stage, comment, revision, submissionId }) {
+export async function updateRecruitmentStage({ jobId, userId, editorId, editorName, stage, comment, revision, submissionId }) {
   const source = await recruitmentDataSource();
   return source.transaction(async (manager) => {
     const where = { job_id: jobId, user_id: userId };
     const applications = manager.getRepository('job_applications');
     const application = await lockApplication(applications, where, revision, submissionId);
     if (!application) return null;
+    if (!canChangeJobRecruitmentStage(application.stage, stage)) {
+      throw Object.assign(new Error('Choose a later recruitment stage. Hired and Rejected are final.'), { statusCode: 409 });
+    }
     if (application.stage === stage && !comment) {
       throw Object.assign(new Error('Choose a new status or enter a message for the applicant.'), { statusCode: 400 });
     }
@@ -153,7 +160,7 @@ export async function updateRecruitmentStage({ jobId, userId, editorId, stage, c
     const recorded = await manager.getRepository('job_application_updates').insert({
       ...where, updated_by: editorId, job_title: jobTitle, stage, comment, created_at: createdAt,
     });
-    return { stage, revision: revision + 1, update: { id: recorded.identifiers[0].id, stage, comment, createdAt } };
+    return { stage, revision: revision + 1, update: { id: recorded.identifiers[0].id, stage, comment, createdAt, actorId: editorId, actorName: editorName } };
   });
 }
 

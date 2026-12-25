@@ -18,6 +18,21 @@ export const JobBoardSetup = new EntitySchema({
   columns: { id: { type: 'tinyint', unsigned: true, primary: true } },
 });
 
+export const JobListingHistory = new EntitySchema({
+  name: 'job_listing_history',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    job_id: { type: 'varchar', length: 36 },
+    actor_id: { type: 'int', unsigned: true },
+    actor_name: { type: 'varchar', length: 120, nullable: true },
+    title: { type: 'varchar', length: 80 },
+    message: { type: 'text' },
+    reason: { type: 'text', nullable: true },
+    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+  },
+  indices: [{ name: 'idx_job_listing_history_time', columns: ['job_id', 'created_at', 'id'] }],
+});
+
 export const JobApplications = new EntitySchema({
   name: 'job_applications',
   columns: {

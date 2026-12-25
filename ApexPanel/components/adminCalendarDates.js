@@ -1,4 +1,5 @@
 const DATE_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+const TIMESTAMP_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 
 export const dayKey = (day) => day.toISOString().slice(0, 10);
 
@@ -11,6 +12,11 @@ export function parseCalendarDay(value) {
 export function formatCalendarDate(value) {
   const date = parseCalendarDay(value);
   return date ? DATE_LABEL.format(date) : '';
+}
+
+export function formatUtcTimestamp(value) {
+  const date = value && new Date(value);
+  return date && Number.isFinite(date.getTime()) ? `${TIMESTAMP_LABEL.format(date)} UTC` : '';
 }
 
 export function formatCalendarRange(from, through) {

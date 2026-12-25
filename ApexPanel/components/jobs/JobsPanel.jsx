@@ -19,6 +19,7 @@ import PermanentDeleteButton from '../recycle-bin/PermanentDeleteButton';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import JobEditorDialog from './JobEditorDialog';
 import JobApplicantsPage from './JobApplicantsPage';
+import JobHistory from './JobHistory';
 import JobNotificationReason from './JobNotificationReason';
 import { TablePagination } from '../PaginatedTable';
 
@@ -89,6 +90,7 @@ function JobDetails({ job, id, headingRef, onApplications, onEdit, onAction, act
             </button>;
           })}
           {status === 'trashed' && <PermanentDeleteButton label={job.title} disabled={actionBusy} onClick={() => onAction('purge')} />}
+          <JobHistory jobId={job.id} />
           {status === 'inactive' && job.expired && <p className={`text-xs ${muted}`}>Listing period ended after {JOB_LISTING_LIFETIME_DAYS} days.</p>}
         </div>}
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
