@@ -45,7 +45,12 @@ import './apexPanelActions.css';
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const DiscountsPanel = lazy(() => import('./components/discounts/DiscountsPanel'));
 const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
-const DASHBOARD_VIEWS = new Map([['settings', null], ['jobs', null], ...DASHBOARD_PERMISSIONS.flatMap(({ view, id }) => view ? [[view, id]] : [])]);
+const DASHBOARD_VIEWS = new Map([
+  ['settings', null],
+  ['jobs', null],
+  ['mock-tests', null],
+  ...DASHBOARD_PERMISSIONS.flatMap(({ view, id }) => view ? [[view, id]] : []),
+]);
 const LEGACY_VIEWS = new Map([['library', 'file-manager'], ['charts', 'analytics']]);
 
 function readSidebarCollapsed() {
@@ -414,7 +419,6 @@ export default function ApexPanel() {
           onSelectView={setActiveView}
           onSelectTask={handleSelectTask}
           onSelectQuestionTrack={handleSelectQuestionTrack}
-          mockTestsPath={canAccessStudentPortal ? `/v1${questionTrack === 'core' ? '/core' : ''}/mock-test/mock-test-list` : undefined}
           fileNavigation={advancedFiles ? {
             storage: fileStorage,
             activeFolder: activeFileFolder,
@@ -468,6 +472,8 @@ export default function ApexPanel() {
             {activeView === 'blog' && <BlogPanel />}
 
             {activeView === 'jobs' && <JobsPanel canPublish={superAdmin} />}
+
+            {activeView === 'mock-tests' && <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Mock Tests</h1>}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 
