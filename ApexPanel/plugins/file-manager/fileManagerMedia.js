@@ -13,6 +13,12 @@ export const MEDIA_TYPES = {
   video: { label: 'Video', accept: 'video/mp4,video/webm,.mp4,.webm' },
   resource: { label: 'File' },
 };
+export const JOB_CV_STATUSES = {
+  active: { label: 'Active', tone: 'text-emerald-700 dark:text-emerald-300' },
+  inactive: { label: 'Inactive', tone: 'text-amber-700 dark:text-amber-300' },
+  trashed: { label: 'In Recycle Bin', tone: 'text-slate-600 dark:text-zinc-300' },
+  deleted: { label: 'Deleted', tone: 'text-rose-700 dark:text-rose-300' },
+};
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const sizeFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 

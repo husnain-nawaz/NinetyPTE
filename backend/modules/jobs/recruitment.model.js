@@ -115,6 +115,15 @@ export async function updateRecruitmentStage({ jobId, userId, editorId, stage, c
   });
 }
 
+async function removeApplicationData(manager, where) {
+  await manager.getRepository('job_resumes').update(
+    { ...where, state: In(['queued', 'ready']), purge_requested_at: IsNull() },
+    { purge_requested_at: new Date() },
+  );
+  await manager.getRepository('job_application_updates').delete(where);
+  await manager.getRepository('job_applications').delete(where);
+}
+
 export async function deleteRecruitmentApplication({ jobId, userId, revision, submissionId }) {
   const source = await recruitmentDataSource();
   return source.transaction(async (manager) => {
@@ -122,12 +131,28 @@ export async function deleteRecruitmentApplication({ jobId, userId, revision, su
     const applications = manager.getRepository('job_applications');
     if (!await lockApplication(applications, where, revision, submissionId)) return false;
 
-    await manager.getRepository('job_resumes').update(
-      { ...where, state: In(['queued', 'ready']), purge_requested_at: IsNull() },
-      { purge_requested_at: new Date() },
-    );
-    await manager.getRepository('job_application_updates').delete(where);
-    await applications.delete(where);
+    await removeApplicationData(manager, where);
+    return true;
+  });
+}
+
+export async function deleteApplicationForDeletedJob(resumeId) {
+  const source = await recruitmentDataSource();
+  return source.transaction(async (manager) => {
+    const resume = await manager.getRepository('job_resumes').findOneBy({ id: resumeId, state: 'ready', purge_requested_at: IsNull() });
+    if (!resume) return false;
+
+    const listing = await manager.getRepository('job_listings').findOne({
+      where: { id: resume.job_id }, lock: { mode: 'pessimistic_write' },
+    });
+    if (listing) throw Object.assign(new Error('The job must be permanently deleted to remove its application data here.'), { statusCode: 409 });
+
+    const where = { job_id: resume.job_id, user_id: resume.user_id };
+    const application = await manager.getRepository('job_applications').findOne({ where, lock: { mode: 'pessimistic_write' } });
+    const resumeIds = parseJsonColumn(application?.data_json)?.resumeIds;
+    if (!Array.isArray(resumeIds) || !resumeIds.includes(resumeId)) return false;
+
+    await removeApplicationData(manager, where);
     return true;
   });
 }

@@ -245,7 +245,7 @@
   overscroll-behavior: contain;
 }
 
-.media-track-badge {
+.media-file-badge {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -254,7 +254,6 @@
   border: 1px solid var(--media-border);
   border-radius: 5px;
   background: var(--media-surface);
-  color: var(--media-accent);
   font-size: 10px;
   font-weight: 700;
   line-height: 1.35;
@@ -262,14 +261,14 @@
   white-space: nowrap;
 }
 
-.media-explorer .wx-cards .media-track-badge {
+.media-explorer .wx-cards .media-file-badge {
   position: absolute;
   z-index: 1;
   inset-block-start: 5px;
   inset-inline-end: 5px;
 }
 
-.media-explorer .wx-name-cell .media-track-badge {
+.media-explorer .wx-name-cell .media-file-badge {
   margin-inline-start: 6px;
 }
 

@@ -6,7 +6,7 @@ import { getDataSource } from '../../config/database.js';
 import { getJobResumeExtension, isJobUuid, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { MEDIA_STORAGE_ROOT } from '../media/voiceStorage.service.js';
-import { ensureJobTables, expireJobListings, STAGED_RESUME_TTL } from './jobs.model.js';
+import { ensureJobTables, expireJobListings, jobStatus, STAGED_RESUME_TTL } from './jobs.model.js';
 
 const jobsRoot = path.join(MEDIA_STORAGE_ROOT, JOB_RESUME_DIRECTORY);
 const incomingRoot = path.join(jobsRoot, '.incoming');
@@ -212,6 +212,8 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
     .andWhere('resume.state = :state', { state: 'ready' });
   if (search) query.andWhere('LOCATE(:search, resume.filename) > 0', { search });
   const total = await query.getCount();
+  const totalPages = Math.ceil(total / pageSize);
+  const currentPage = Math.min(page, Math.max(1, totalPages));
   const [column, direction] = ({
     oldest: ['resume.created_at', 'ASC'], name: ['resume.filename', 'ASC'], largest: ['resume.byte_size', 'DESC'],
     smallest: ['resume.byte_size', 'ASC'], reverseName: ['resume.filename', 'DESC'],
@@ -219,10 +221,12 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
   const rows = await query.select([
     'resume.id AS id', 'resume.filename AS filename', 'resume.flat_storage AS flatStorage', 'resume.mime_type AS mimeType', 'resume.byte_size AS byteSize',
     'resume.user_id AS userId', 'resume.country_code AS countryCode', 'resume.created_at AS createdAt',
-    'application.data_json AS application', 'listing.data_json AS listing', 'listing.created_at AS listingPublishedAt',
-  ]).orderBy(column, direction).addOrderBy('resume.id', 'ASC').offset((page - 1) * pageSize).limit(pageSize).getRawMany();
+    'application.data_json AS application', 'listing.data_json AS listing',
+    'listing.created_at AS listingPublishedAt', 'listing.status AS listingStatus',
+  ]).orderBy(column, direction).addOrderBy('resume.id', 'ASC').offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
+  const now = Date.now();
   return {
-    items: rows.map(({ application, listing, listingPublishedAt, flatStorage, ...row }) => {
+    items: rows.map(({ application, listing, listingPublishedAt, listingStatus, flatStorage, ...row }) => {
       const { name, accountName, email, jobTitle, jobCompany, jobPublishedAt } = parseJsonColumn(application) ?? {};
       const job = parseJsonColumn(listing);
       const { storageName } = resumePaths({ ...row, mime_type: row.mimeType });
@@ -232,8 +236,9 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
         jobTitle: jobTitle || job?.title || null,
         jobCompany: jobCompany || job?.company || null,
         jobPublishedAt: jobPublishedAt || listingPublishedAt || null,
+        jobStatus: listingStatus ? jobStatus({ status: listingStatus, created_at: listingPublishedAt }, now) : 'deleted',
       };
-    }), page, pageSize, total, totalPages: Math.ceil(total / pageSize),
+    }), page: currentPage, pageSize, total, totalPages,
   };
 }
 

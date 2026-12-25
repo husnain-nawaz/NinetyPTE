@@ -39,7 +39,7 @@ export default function FileManagerPanel({
         collection={currentCollection}
         darkMode={darkMode}
         onUpload={jobResumes ? undefined : () => openUpload()}
-        canDelete={canDelete && !jobResumes}
+        canDelete={canDelete}
         allowBulkDownload={!jobResumes}
         showSummary={!jobResumes}
         recycled={showRecycleBin}

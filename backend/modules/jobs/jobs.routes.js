@@ -8,7 +8,8 @@ import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
 import { discardStagedResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
 import { changeJobStatus, createJobListing, editJobListing, getJob, getSubmittedJobApplication, hasJobApplication, listJobApplications, listJobListings,
   listManagedJobs, purgeJobListing, saveJobApplication, setJobCountry } from './jobs.model.js';
-import { deleteRecruitmentApplication, getRecruitmentApplication, listRecruitmentApplications, updateRecruitmentStage } from './recruitment.model.js';
+import { deleteApplicationForDeletedJob, deleteRecruitmentApplication, getRecruitmentApplication, listRecruitmentApplications,
+  updateRecruitmentStage } from './recruitment.model.js';
 
 const jobsRouter = Router();
 const limitUploads = rateLimit({
@@ -155,6 +156,14 @@ jobsRouter.get('/resumes', requireSuperAdmin, asyncHandler(async (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 150) : '';
   const sort = ['oldest', 'name', 'reverseName', 'largest', 'smallest'].find((value) => value === req.query.sort);
   return sendSuccess(res, await listStoredResumes({ page, pageSize, search, sort }));
+}));
+
+jobsRouter.delete('/resumes/:resumeId', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const { resumeId } = req.params;
+  const deleted = isJobUuid(resumeId) && await deleteApplicationForDeletedJob(resumeId);
+  if (!deleted) return sendError(res, 'Application data not found.', 404);
+  setImmediate(() => void processJobResumes());
+  return sendSuccess(res, null, 'Application data deleted.');
 }));
 
 function sendResumeFile(res, next, file, download = false) {

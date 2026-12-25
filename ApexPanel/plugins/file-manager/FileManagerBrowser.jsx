@@ -4,9 +4,11 @@ import { hasDashboardPermission } from '../../../backend/shared/dashboardPermiss
 import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
+import { isSuperAdmin } from '../../../frontend/src/utils/auth';
 import { updateMediaRecycleBin } from '../../services/apexPanelApi';
 import { FilePreview } from './FileDetails';
 import FileExplorerSkeleton from './FileExplorerSkeleton';
+import JobDataDeletionDialog from './JobDataDeletionDialog';
 import MediaDeletionDialog from './MediaDeletionDialog';
 import QuestionAttachmentsDialog from './QuestionAttachmentsDialog';
 import { fetchFileManagerDetails, fetchFileManagerSummary } from './fileManagerMedia';
@@ -21,7 +23,8 @@ export default function FileManagerBrowser({
 }) {
   const user = useStoredAuthUser();
   const jobResumes = advanced && folderId === JOB_RESUME_FOLDER;
-  const canDelete = hasDashboardPermission(user, 'file-manager.delete') && allowDelete !== false;
+  const canDelete = !jobResumes && hasDashboardPermission(user, 'file-manager.delete') && allowDelete !== false;
+  const canDeleteJobData = jobResumes && !selection && isSuperAdmin(user) && allowDelete !== false;
   const canReadUsage = !jobResumes && (hasDashboardPermission(user, 'questions') || hasDashboardPermission(user, 'file-manager'));
   const [previewFile, setPreviewFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
@@ -95,7 +98,7 @@ export default function FileManagerBrowser({
         onUpload={recycled ? undefined : onUpload}
         onPreview={setPreviewFile}
         onQuestionUsage={setAttachmentFile}
-        onDelete={!canDelete ? undefined : recycled
+        onDelete={canDeleteJobData ? setDeleteFile : !canDelete ? undefined : recycled
           ? (file) => setRecycleAction({ file, restore: false }) : setDeleteFile}
         onRestore={recycled && canDelete ? (file) => setRecycleAction({ file, restore: true }) : undefined}
         selection={selection}
@@ -117,7 +120,9 @@ export default function FileManagerBrowser({
       })}
       {previewFile && <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />}
       {attachmentFile && <QuestionAttachmentsDialog file={attachmentFile} onClose={() => setAttachmentFile(null)} onOpenQuestion={onOpenQuestion} />}
-      {canDelete && deleteFile && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={refreshAfterChange} onRefresh={refresh} onOpenQuestion={onOpenQuestion} />}
+      {canDelete && deleteFile && !deleteFile.resume && <MediaDeletionDialog file={deleteFile} onClose={() => setDeleteFile(null)} onDeleted={refreshAfterChange} onRefresh={refresh} onOpenQuestion={onOpenQuestion} />}
+      {canDeleteJobData && deleteFile?.resume && <JobDataDeletionDialog file={deleteFile} darkMode={darkMode} onClose={() => setDeleteFile(null)}
+        onDeleted={refreshAfterChange} onRefresh={refresh} />}
       <ConfirmDeleteModal
         native open={canDelete && Boolean(recycleAction)} darkMode={darkMode} primary={restoring}
         title={restoring ? 'Restore file?' : 'Permanently delete file?'}

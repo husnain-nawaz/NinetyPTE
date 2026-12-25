@@ -5,7 +5,7 @@ import PrivateResumePreview from '../../../frontend/src/jobs/PrivateResumePrevie
 import ResumePdfPreview from '../../../frontend/src/jobs/ResumePdfPreview';
 import { formatCalendarDate } from '../../components/adminCalendarDates';
 import FileManagerDialog from './FileManagerDialog';
-import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, questionUsageStatus, resourcePreviewMime } from './fileManagerMedia';
+import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, JOB_CV_STATUSES, questionUsageStatus, resourcePreviewMime } from './fileManagerMedia';
 import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
 import useFilePreviewSource from './useFilePreviewSource';
 
@@ -61,6 +61,14 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   const attachmentCount = file.questionAttachments?.length || 0;
   const tracks = new Set(file.questionAttachments?.flatMap((question) => question.tracks.map(({ id }) => id)));
   const trackLabel = fileTrackLabel(file.trackUsage);
+  const jobStatus = JOB_CV_STATUSES[file.resume?.jobStatus];
+  const deleteButton = onDelete && (!file.resume || file.resume.jobStatus === 'deleted') && (
+    <button type="button" aria-haspopup="dialog" disabled={loadingUsage} onClick={() => onDelete(file)}
+      className={`inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60 ${file.resume ? 'min-h-11' : ''}`}>
+      <Trash2 aria-hidden="true" className="size-4" />
+      {file.resume ? 'Delete application data' : file.purging ? 'Retry permanent delete' : recycled ? 'Delete permanently' : 'Delete file'}
+    </button>
+  );
   const selectButton = selection && (
     <button
       type="button"
@@ -108,6 +116,13 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         </div>
         {selectButton}
       </div>
+      {file.resume && <>
+        <dl className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50">
+          <dt className="text-slate-500 dark:text-zinc-400">Job status</dt>
+          <dd className={`text-right font-semibold ${jobStatus?.tone || ''}`}>{jobStatus?.label || 'Unavailable'}</dd>
+        </dl>
+        {deleteButton}
+      </>}
       <dl className={`${recycled ? 'flex' : 'hidden xl:flex'} justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50`}>
         <dt className="text-slate-500 dark:text-zinc-400">{recycled ? 'Moved to bin' : 'Uploaded'}</dt>
         <dd className="text-right font-semibold">{formatMediaDate(file.date)}</dd>
@@ -146,12 +161,12 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
               <dd className="mt-0.5 break-all font-mono">{file.storage.relativePath}</dd>
             </div>
           )}
-          <div>
+          {!file.resume && <div>
             <dt className="text-slate-500 dark:text-zinc-400">Availability</dt>
             <dd className={`mt-0.5 font-semibold ${file.storage.status === 'available' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
               {file.storage.status === 'available' ? 'Available' : file.storage.status === 'unavailable' ? 'File unavailable' : 'Unverified'}
             </dd>
-          </div>
+          </div>}
           {file.storage.modifiedAt && (
             <div>
               <dt className="text-slate-500 dark:text-zinc-400">Last modified</dt>
@@ -209,16 +224,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         </button>
       )}
       {file.purging && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Permanent deletion started</p>}
-      {onDelete && <button
-        type="button"
-        aria-haspopup="dialog"
-        disabled={loadingUsage}
-        onClick={() => onDelete(file)}
-        className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60"
-      >
-        <Trash2 aria-hidden="true" className="size-4" />
-        {file.purging ? 'Retry permanent delete' : recycled ? 'Delete permanently' : 'Delete file'}
-      </button>}
+      {!file.resume && deleteButton}
     </aside>
   );
 }

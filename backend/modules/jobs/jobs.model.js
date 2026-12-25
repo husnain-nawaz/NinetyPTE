@@ -58,7 +58,7 @@ function hasExpired(row, now = Date.now()) {
   return new Date(row.created_at).getTime() + JOB_LIFETIME_MS <= now;
 }
 
-function jobStatus(row, now) {
+export function jobStatus(row, now) {
   return row.status === 'active' && hasExpired(row, now) ? 'inactive' : row.status;
 }
 
