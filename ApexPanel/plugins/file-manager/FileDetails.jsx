@@ -66,7 +66,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   const { resume } = file;
   const jobStatus = JOB_CV_STATUSES[resume?.jobStatus];
   const archivedApplication = Boolean(resume?.recycleId);
-  const applicationRoute = resume && new URLSearchParams({
+  const applicationRoute = resume && !recycled && new URLSearchParams({
     view: 'jobs', applicants: archivedApplication ? 'recycle-bin' : 'active',
     ...(archivedApplication ? { recycleId: resume.recycleId } : { jobId: resume.jobId, userId: resume.userId, submission: resume.submissionId }),
   });
@@ -134,7 +134,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
             <div className="flex justify-between gap-2">
               <dt className="text-slate-500 dark:text-zinc-400">Application location</dt>
               <dd className={`text-right font-semibold ${archivedApplication ? RECYCLED_JOB_CV.tone : ''}`}>
-                {archivedApplication ? 'Applied Users Recycle Bin' : 'Applied Users'}
+                {recycled ? 'File Manager Recycle Bin' : archivedApplication ? 'Applied Users Recycle Bin' : 'Applied Users'}
               </dd>
             </div>
             {archivedApplication && !recycled && <div className="flex justify-between gap-2">
@@ -142,9 +142,9 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
               <dd className="text-right font-semibold">{formatMediaDate(new Date(resume.trashedAt))}</dd>
             </div>}
           </dl>
-          <Link to={`${APEX_PANEL_PATH}?${applicationRoute}`} className={`${downloadClass} min-h-11 w-full`}>
+          {applicationRoute && <Link to={`${APEX_PANEL_PATH}?${applicationRoute}`} className={`${downloadClass} min-h-11 w-full`}>
             <Link2 aria-hidden="true" className="size-4" /> Open application
-          </Link>
+          </Link>}
         </div>
         {!recycled && deleteButton}
       </>}

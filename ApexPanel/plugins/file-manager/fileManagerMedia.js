@@ -7,6 +7,7 @@ import { notify } from '../../../frontend/src/notifications';
 import { apiRequest } from '../../services/adminApiRequest';
 
 const MEDIA_FILE_URL = /^\/api\/media\/file\/[a-z0-9_-]{6,96}$/i;
+const jobStorageBinPath = (id) => `/api/cms/jobs/resumes/recycle-bin/${encodeURIComponent(id)}`;
 export const MEDIA_TYPES = {
   image: { label: 'Image', accept: 'image/*' },
   question_audio: { label: 'Audio', accept: 'audio/*,.webm,.m4a,.opus' },
@@ -59,9 +60,11 @@ export async function fetchFileManagerPage({ recycled, ...options }) {
     const filePath = uniqueFilePaths();
     return { ...result, items: result.items.map((resume) => {
       const purpose = resume.mimeType.startsWith('image/') ? 'image' : 'resource';
-      const fileUrl = resume.recycleId
-        ? `/api/cms/jobs/applicants/recycle-bin/${encodeURIComponent(resume.recycleId)}/resume?resumeId=${encodeURIComponent(resume.id)}`
-        : `/api/cms/jobs/resumes/${encodeURIComponent(resume.id)}/file`;
+      const fileUrl = recycled
+        ? `${jobStorageBinPath(resume.recycleId)}/file?resumeId=${encodeURIComponent(resume.id)}`
+        : resume.recycleId
+          ? `/api/cms/jobs/applicants/recycle-bin/${encodeURIComponent(resume.recycleId)}/resume?resumeId=${encodeURIComponent(resume.id)}`
+          : `/api/cms/jobs/resumes/${encodeURIComponent(resume.id)}/file`;
       return {
         ...toFile({ ...resume, purpose, fileUrl }, filePath(resume.filename), resume.filename, recycled ? resume.trashedAt : resume.createdAt),
         resume,
@@ -74,7 +77,7 @@ export async function fetchFileManagerPage({ recycled, ...options }) {
 }
 
 export function updateJobCvRecycleBin({ recycleId, restore, reason }) {
-  return apiRequest(`/api/cms/jobs/applicants/recycle-bin/${encodeURIComponent(recycleId)}`, {
+  return apiRequest(jobStorageBinPath(recycleId), {
     method: restore ? 'PATCH' : 'DELETE', body: JSON.stringify({ reason }),
   });
 }

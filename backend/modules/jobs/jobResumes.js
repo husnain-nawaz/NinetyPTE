@@ -3,7 +3,7 @@ import { lstat, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { In, IsNull, LessThan, Not } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
-import { getJobResumeExtension, isJobUuid, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
+import { getJobResumeExtension, isJobUuid, JOB_APPLICATION_BIN, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { MEDIA_STORAGE_ROOT } from '../media/voiceStorage.service.js';
 import { ensureJobTables, expireJobListings, jobStatus, STAGED_RESUME_TTL } from './jobs.model.js';
@@ -249,7 +249,9 @@ export async function listStoredResumes({ page, pageSize, search, sort, recycled
   await ensureJobTables();
   const source = await getDataSource('cms');
   const query = source.getRepository('job_resumes').createQueryBuilder('resume')
-    .leftJoin('job_application_recycle_bin', 'archived', resumeApplicationMatch('archived'))
+    .leftJoin('job_application_recycle_bin', 'archived', `${resumeApplicationMatch('archived')} AND archived.bin_source = :binSource`, {
+      binSource: recycled ? JOB_APPLICATION_BIN.fileManager : JOB_APPLICATION_BIN.appliedUsers,
+    })
     .leftJoin('job_listings', 'listing', 'listing.id = resume.job_id')
     .where('resume.purge_requested_at IS NULL')
     .andWhere("resume.state IN ('queued', 'ready')");
@@ -306,10 +308,10 @@ export async function getStoredResume(id, owner) {
   return file ? resumeFile(file) : null;
 }
 
-export async function getRecycledResume(recycleId, requestedId) {
+export async function getRecycledResume(recycleId, binSource, requestedId) {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  const record = await source.getRepository('job_application_recycle_bin').findOneBy({ id: recycleId });
+  const record = await source.getRepository('job_application_recycle_bin').findOneBy({ id: recycleId, bin_source: binSource });
   if (!record) return null;
   const resumeIds = parseJsonColumn(record.data_json)?.resumeIds;
   if (!Array.isArray(resumeIds)) return null;

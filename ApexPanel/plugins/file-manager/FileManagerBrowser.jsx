@@ -23,7 +23,7 @@ const recyclePrompts = {
       label: 'Delete permanently', success: 'File permanently deleted.' },
   },
   application: {
-    restore: { title: 'Restore application?', message: 'Restore this application, its CV files, and recruitment updates to Jobs?',
+    restore: { title: 'Restore application?', message: 'Return this application, its CV files, and recruitment updates to Jobs and Applied Users?',
       label: 'Restore application', success: 'Application restored to Jobs.' },
     delete: { title: 'Permanently delete application?', message: 'This permanently deletes the application, its CV files, and recruitment updates.',
       label: 'Delete permanently', success: 'Application data permanently deleted.' },

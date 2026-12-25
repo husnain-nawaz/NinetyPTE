@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
-import { canChangeJobRecruitmentStage, isJobUuid, JOB_APPLICATION_LIMIT, JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
+import { canChangeJobRecruitmentStage, isJobUuid, JOB_APPLICATION_BIN, JOB_APPLICATION_LIMIT, JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
 import { loadJobActorNames } from './jobHistory.js';
 import { notifyApplicantOfApplicationChange } from './jobNotices.js';
 import { describeApplicationResume } from './jobResumes.js';
@@ -16,8 +16,10 @@ async function recruitmentDataSource() {
 }
 
 function jobApplicationQuery(source, recycled) {
-  return source.getRepository(recycled ? RECYCLE_BIN : 'job_applications').createQueryBuilder('application')
+  const query = source.getRepository(recycled ? RECYCLE_BIN : 'job_applications').createQueryBuilder('application')
     .leftJoin('job_listings', 'listing', 'listing.id = application.job_id');
+  if (recycled) query.where('application.bin_source = :binSource', { binSource: JOB_APPLICATION_BIN.appliedUsers });
+  return query;
 }
 
 function applicationsQuery(source, recycled) {
@@ -74,7 +76,7 @@ export async function listRecruitmentJobs({ search, page, recycled }) {
   const query = jobApplicationQuery(source, recycled)
     .select(['application.job_id AS id', `MAX(${title}) AS title`, `MAX(${company}) AS company`])
     .groupBy('application.job_id');
-  if (search) query.where(`LOCATE(:search, LOWER(CONCAT_WS(' ', ${title}, ${company}, application.job_id))) > 0`, { search: search.toLowerCase() });
+  if (search) query.andWhere(`LOCATE(:search, LOWER(CONCAT_WS(' ', ${title}, ${company}, application.job_id))) > 0`, { search: search.toLowerCase() });
   const rows = await query.orderBy('title', 'ASC').addOrderBy('application.job_id', 'ASC')
     .offset((page - 1) * pageSize).limit(pageSize + 1).getRawMany();
   return { items: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
@@ -134,7 +136,7 @@ export async function getRecruitmentApplication(jobId, userId) {
 
 export async function getRecycledApplication(recycleId) {
   const source = await recruitmentDataSource();
-  const row = await applicationsQuery(source, true).where('application.id = :recycleId', { recycleId }).getRawOne();
+  const row = await applicationsQuery(source, true).andWhere('application.id = :recycleId', { recycleId }).getRawOne();
   return recruitmentApplicationDetails(source, row);
 }
 
@@ -164,10 +166,10 @@ export async function updateRecruitmentStage({ jobId, userId, editorId, editorNa
   });
 }
 
-async function moveApplicationToRecycleBin(manager, application, notification) {
+async function moveApplicationToRecycleBin(manager, application, notification, binSource) {
   const { job_id, user_id } = application;
   const id = randomUUID();
-  await manager.getRepository(RECYCLE_BIN).insert({ ...application, id, trashed_at: new Date() });
+  await manager.getRepository(RECYCLE_BIN).insert({ ...application, id, bin_source: binSource, trashed_at: new Date() });
   await manager.getRepository('job_application_updates').update(
     { job_id, user_id, recycled_application_id: IsNull(), notice_title: IsNull() }, { recycled_application_id: id },
   );
@@ -183,7 +185,7 @@ export async function trashRecruitmentApplication({ jobId, userId, revision, sub
     const application = await lockApplication(applications, where, revision, submissionId);
     if (!application) return false;
     const listing = await manager.getRepository('job_listings').findOneBy({ id: jobId });
-    await moveApplicationToRecycleBin(manager, application, { editorId, reason, listing });
+    await moveApplicationToRecycleBin(manager, application, { editorId, reason, listing }, JOB_APPLICATION_BIN.appliedUsers);
     return true;
   });
 }
@@ -204,18 +206,19 @@ export async function trashApplicationForDeletedJob(resumeId, notification) {
     const resumeIds = parseJsonColumn(application?.data_json)?.resumeIds;
     if (!Array.isArray(resumeIds) || !resumeIds.includes(resumeId)) return false;
 
-    await moveApplicationToRecycleBin(manager, application, notification);
+    await moveApplicationToRecycleBin(manager, application, notification, JOB_APPLICATION_BIN.fileManager);
     return true;
   });
 }
 
-export async function changeRecycledApplication(recycleId, { restore, editorId, reason }) {
+export async function changeRecycledApplication(recycleId, binSource, { restore, editorId, reason }) {
   const source = await recruitmentDataSource();
   return source.transaction(async (manager) => {
     const bin = manager.getRepository(RECYCLE_BIN);
-    const record = await bin.findOne({ where: { id: recycleId }, lock: { mode: 'pessimistic_write' } });
+    const where = { id: recycleId, bin_source: binSource };
+    const record = await bin.findOne({ where, lock: { mode: 'pessimistic_write' } });
     if (!record) return false;
-    const { id: _id, trashed_at: _trashed, ...application } = record;
+    const { id: _id, bin_source: _binSource, trashed_at: _trashed, ...application } = record;
     const { job_id, user_id } = application;
     const updates = manager.getRepository('job_application_updates');
     const recycledUpdates = { job_id, user_id, recycled_application_id: recycleId };
@@ -240,7 +243,7 @@ export async function changeRecycledApplication(recycleId, { restore, editorId, 
       );
       await updates.delete(recycledUpdates);
     }
-    await bin.delete({ id: recycleId });
+    await bin.delete(where);
     await notifyApplicantOfApplicationChange(manager, application, restore ? 'restore' : 'purge', { editorId, reason, listing });
     return true;
   });

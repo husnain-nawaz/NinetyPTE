@@ -2,6 +2,7 @@ export const JOB_TYPES = ['Remote Work', 'Full Time', 'Part Time', 'Contract'];
 export const JOB_LISTING_LIFETIME_DAYS = 30;
 export const JOB_APPLICATION_LIMIT = 200;
 export const JOB_APPLICATION_LIMIT_CODE = 'APPLICATION_LIMIT_REACHED';
+export const JOB_APPLICATION_BIN = Object.freeze({ appliedUsers: 'applied_users', fileManager: 'file_manager' });
 export const JOB_LISTING_STATUS_LABELS = Object.freeze({
   active: 'Active', inactive: 'Inactive', trashed: 'In Recycle Bin', deleted: 'Deleted',
 });
