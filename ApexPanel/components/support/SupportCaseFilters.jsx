@@ -41,7 +41,7 @@ export default function SupportCaseFilters({ query, draftSearch, isAdmin, agents
       <div className="flex min-w-0 flex-1 basis-56 items-end gap-2">
         <SelectFilter label="Date field" name="dateField" query={query} onChange={onChange} options={Object.entries(dateLabels)} />
         <AdminDateSort className="size-11" sortLabel={`Sort by ${dateLabels[query.dateField].toLowerCase()} date`} calendarTitle="Case dates (Pakistan time)"
-          dateOrder={query.sort} dateFrom={query.from} dateThrough={query.to} maxDate={today} allowOpenEnds
+          dateOrder={query.sort} dateFrom={query.from} dateThrough={query.to} maxDate={today}
           onToggleOrder={() => onChange({ sort: query.sort === 'newest' ? 'oldest' : 'newest' })}
           onRangeChange={(from, to) => onChange({ from, to })} />
         <button type="button" className={`${BUTTON} size-11 shrink-0 p-0`} aria-label="Clear filters" title="Clear filters" onClick={onReset}>

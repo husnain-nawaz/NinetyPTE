@@ -7,7 +7,7 @@ const CLICK_INTERVAL = 320;
 
 export default function AdminDateSort({
   dateOrder, dateFrom, dateThrough, onToggleOrder, onRangeChange,
-  sortLabel = 'Sort by creation date', calendarTitle = 'Creation dates', className = 'size-9', maxDate, allowOpenEnds,
+  sortLabel = 'Sort by creation date', calendarTitle = 'Creation dates', className = 'size-9', maxDate,
 }) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const triggerRef = useRef(null);
@@ -62,7 +62,7 @@ export default function AdminDateSort({
       </button>
       {calendarOpen && (
         <AdminDateRangePicker triggerRef={triggerRef} title={calendarTitle} dateFrom={dateFrom} dateThrough={dateThrough} onRangeChange={onRangeChange}
-          onDismiss={() => setCalendarOpen(false)} maxDate={maxDate} allowOpenEnds={allowOpenEnds} />
+          onDismiss={() => setCalendarOpen(false)} maxDate={maxDate} />
       )}
     </>
   );
