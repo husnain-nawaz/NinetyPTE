@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { JOB_TYPES } from '../../../backend/shared/jobListings.js';
 import { publicJobPath } from '../jobs/pteJobs.js';
@@ -30,6 +30,9 @@ import {
 
 const postedOptions = [['', 'Posted Date'], ['1', 'Past 24 Hours'], ['7', 'Past Week'], ['30', 'Past Month']];
 const jobsFilterField = 'h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 focus-visible:outline-2 focus-visible:outline-theme-primary dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+const jobsPerPage = 8;
+const pageButton = 'inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold focus-visible:outline-2 focus-visible:outline-theme-primary enabled:cursor-pointer disabled:opacity-40';
+const pageHover = 'enabled:hover:bg-slate-100 dark:enabled:hover:bg-zinc-800';
 
 export default function PTEJobsPage() {
   const navigate = useNavigate();
@@ -37,6 +40,7 @@ export default function PTEJobsPage() {
   const user = useStoredAuthUser();
   const detailsId = useId();
   const detailsRef = useRef(null);
+  const listingsRef = useRef(null);
   const applicationPreviewButton = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
@@ -44,7 +48,7 @@ export default function PTEJobsPage() {
   const [typeFilter, setTypeFilter] = useState('All');
   const selectedJobId = searchParams.get('job');
   const [copiedId, setCopiedId] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSelection, setPageSelection] = useState(null);
   const [isPostJobModalOpen, setIsPostJobModalOpen] = useState(false);
   const [openedApplication, setOpenedApplication] = useState(null);
   const [applicationPreview, setApplicationPreview] = useState(null);
@@ -96,6 +100,17 @@ export default function PTEJobsPage() {
     });
   }, [jobs, searchTerm, selectedLocation, typeFilter, dateFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredJobs.length / jobsPerPage));
+  const selectedJobIndex = filteredJobs.findIndex((job) => String(job.id) === selectedJobId);
+  const selectedJobPage = Math.floor(Math.max(0, selectedJobIndex) / jobsPerPage) + 1;
+  const listingPage = pageSelection?.jobId === selectedJobId ? pageSelection : null;
+  const currentPage = Math.min(listingPage?.number ?? selectedJobPage, totalPages);
+  const firstJobIndex = (currentPage - 1) * jobsPerPage;
+  const pageJobs = filteredJobs.slice(firstJobIndex, firstJobIndex + jobsPerPage);
+  const positionRange = pageJobs.length === 1 ? firstJobIndex + 1 : `${firstJobIndex + 1}–${firstJobIndex + pageJobs.length}`;
+  const pageNumbers = [...new Set([1, currentPage - 1, currentPage, currentPage + 1, totalPages])]
+    .filter((number) => number >= 1 && number <= totalPages);
+
   // Selected Job Details Object
   const activeJob = jobs.find((job) => String(job.id) === selectedJobId);
   const activeJobId = activeJob?.id;
@@ -109,6 +124,7 @@ export default function PTEJobsPage() {
   const checkingApplication = Boolean(applicationJobId && (accountId == null ? !sessionChecked : !currentStatus));
 
   if (applicationStatus && !currentStatus) setApplicationStatus(null);
+  if (listingPage && listingPage.number > totalPages) setPageSelection({ jobId: selectedJobId, number: totalPages });
 
   useEffect(() => {
     if (!applicationJobId || accountId != null || sessionChecked) return;
@@ -154,6 +170,7 @@ export default function PTEJobsPage() {
 
   function selectJob(id) {
     setApplicationPreview(null);
+    setPageSelection({ jobId: id == null ? null : String(id), number: currentPage });
     const next = new URLSearchParams(searchParams);
     if (id == null) next.delete('job');
     else next.set('job', String(id));
@@ -162,6 +179,21 @@ export default function PTEJobsPage() {
     if (id != null && String(id) === selectedJobId && window.matchMedia('(max-width: 1023px)').matches) {
       detailsRef.current?.scrollIntoView({ block: 'start' });
     }
+  }
+
+  function changeFilter(setFilter, value) {
+    setFilter(value);
+    setPageSelection({ jobId: selectedJobId, number: 1 });
+    listingsRef.current.scrollTop = 0;
+  }
+
+  function goToPage(number) {
+    if (number < 1 || number > totalPages || number === currentPage) return;
+    setPageSelection({ jobId: selectedJobId, number });
+    const listings = listingsRef.current;
+    listings.scrollTop = 0;
+    listings.focus({ preventScroll: true });
+    if (window.matchMedia('(max-width: 1023px)').matches) listings.scrollIntoView({ block: 'start' });
   }
 
   function signInForJob(job, apply = false) {
@@ -288,7 +320,7 @@ export default function PTEJobsPage() {
               <input
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(event) => changeFilter(setSearchTerm, event.target.value)}
                 placeholder="Search PTE Job Listings"
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#00c2cb] focus:ring-1 focus:ring-[#00c2cb] text-xs sm:text-sm placeholder:text-slate-400 font-medium"
               />
@@ -296,13 +328,13 @@ export default function PTEJobsPage() {
 
             {/* Location Dropdown */}
             <div className="w-full md:w-48">
-              <JobLocationFilter locations={locations} value={selectedLocation} onChange={setLocationFilter} hideLabel fieldClassName={jobsFilterField} />
+              <JobLocationFilter locations={locations} value={selectedLocation} onChange={(value) => changeFilter(setLocationFilter, value)} hideLabel fieldClassName={jobsFilterField} />
             </div>
 
             {/* Posted Date Dropdown */}
             <div className="w-full md:w-44">
               <FilterDropdown label="Posted Date" title="Filter jobs by posted date" options={postedOptions} value={dateFilter}
-                onChange={setDateFilter} hideLabel fieldClassName={jobsFilterField} />
+                onChange={(value) => changeFilter(setDateFilter, value)} hideLabel fieldClassName={jobsFilterField} />
             </div>
 
             {/* Search Button */}
@@ -323,7 +355,7 @@ export default function PTEJobsPage() {
             {['All', ...JOB_TYPES].map((type) => (
               <button
                 key={type}
-                onClick={() => setTypeFilter(type)}
+                onClick={() => changeFilter(setTypeFilter, type)}
                 className={`px-3 py-1 rounded-full font-bold transition cursor-pointer ${
                   typeFilter === type
                     ? 'bg-[#00c2cb] text-white shadow-2xs'
@@ -334,7 +366,9 @@ export default function PTEJobsPage() {
               </button>
             ))}
             <div className="ml-auto flex min-h-4 min-w-28 items-center justify-end font-medium text-slate-400">
-              {jobsLoading ? <Shimmer className="h-3 w-24" /> : <>Showing {filteredJobs.length} position{filteredJobs.length === 1 ? '' : 's'}</>}
+              {jobsLoading ? <Shimmer className="h-3 w-24" /> : totalPages > 1
+                ? `Showing ${positionRange} of ${filteredJobs.length} positions`
+                : `Showing ${filteredJobs.length} ${filteredJobs.length === 1 ? 'position' : 'positions'}`}
             </div>
           </div>
 
@@ -352,61 +386,50 @@ export default function PTEJobsPage() {
             {/* ------------------------------------------------------------------- */}
             {/* LEFT COLUMN: LIST OF JOB CARDS (1:1 styling from user screenshot)   */}
             {/* ------------------------------------------------------------------- */}
-            <div role="region" aria-label="Job listings" tabIndex={0} className="min-w-0 space-y-4 p-1 dark:text-zinc-100 lg:col-span-5 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
-              <div className="min-h-82">
-                {filteredJobs.length > 0 ? <ul className="space-y-2.5">
-                  {filteredJobs.map((job) => (
-                    <JobListingCard key={job.id} job={job} selected={activeJob?.id === job.id} detailsId={detailsId}
-                      onSelect={() => selectJob(job.id)} getContactProps={(href, external) => contactProps(job, href, external)}
-                      trailingAction={<button type="button" onClick={() => handleShare(job)}
-                        aria-label={copiedId === job.id ? 'Link copied' : 'Copy job link'} title={copiedId === job.id ? 'Link copied' : 'Copy job link'}
-                        className="absolute top-2 right-2 grid size-11 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-theme-primary sm:size-8 dark:text-zinc-400 dark:hover:bg-zinc-800">
-                        {copiedId === job.id ? <Check aria-hidden="true" className="size-4 text-emerald-600" /> : <Share2 aria-hidden="true" className="size-4" />}
-                      </button>}
-                    />
-                  ))}
-                </ul> : jobsLoading ? <JobListingCardsSkeleton /> : (
-                  <p role="status" className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600 dark:border-zinc-800 dark:text-zinc-400">
-                    No active jobs match these filters.
-                  </p>
-                )}
-              </div>
+            <div ref={listingsRef} role="region" aria-label="Job listings" tabIndex={0} className="min-w-0 scroll-mt-24 space-y-4 p-1 focus-visible:outline-2 focus-visible:outline-theme-primary dark:text-zinc-100 lg:col-span-5 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
+              {pageJobs.length > 0 ? <ul className="space-y-2.5">
+                {pageJobs.map((job) => (
+                  <JobListingCard key={job.id} job={job} selected={activeJob?.id === job.id} detailsId={detailsId}
+                    onSelect={() => selectJob(job.id)} getContactProps={(href, external) => contactProps(job, href, external)}
+                    trailingAction={<button type="button" onClick={() => handleShare(job)}
+                      aria-label={copiedId === job.id ? 'Link copied' : 'Copy job link'} title={copiedId === job.id ? 'Link copied' : 'Copy job link'}
+                      className="absolute top-2 right-2 grid size-11 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-theme-primary sm:size-8 dark:text-zinc-400 dark:hover:bg-zinc-800">
+                      {copiedId === job.id ? <Check aria-hidden="true" className="size-4 text-emerald-600" /> : <Share2 aria-hidden="true" className="size-4" />}
+                    </button>}
+                  />
+                ))}
+              </ul> : jobsLoading ? <JobListingCardsSkeleton /> : (
+                <p role="status" className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600 dark:border-zinc-800 dark:text-zinc-400">
+                  No active jobs match these filters.
+                </p>
+              )}
 
-              {/* Pagination matching screenshot: ← Previous [1] 2 3 4 Next → */}
-              <div className="pt-4 flex items-center justify-between text-xs font-bold text-slate-600">
-                <button 
-                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                  className="flex items-center gap-1 hover:text-cyan-600 cursor-pointer disabled:opacity-40"
-                  disabled={currentPage === 1}
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span>Previous</span>
-                </button>
-
-                <div className="flex items-center gap-1.5">
-                  {[1, 2, 3, 4].map(p => (
-                    <button
-                      key={p}
-                      onClick={() => setCurrentPage(p)}
-                      className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center transition cursor-pointer ${
-                        currentPage === p
-                          ? 'bg-[#00c2cb] text-white shadow-2xs'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-
-                <button 
-                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, 4))}
-                  className="flex items-center gap-1 hover:text-cyan-600 cursor-pointer"
-                >
-                  <span>Next</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              {totalPages > 1 && (
+                <nav aria-label="Job listing pages" className="flex items-center justify-between gap-1 border-t border-slate-200 pt-2 text-xs text-slate-600 dark:border-zinc-800 dark:text-zinc-300">
+                  <button type="button" aria-label="Previous page" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}
+                    className={`${pageButton} ${pageHover} min-h-11 min-w-11`}>
+                    <ChevronLeft aria-hidden="true" className="size-4" />
+                    <span className="hidden xl:inline">Previous</span>
+                  </button>
+                  <span className="font-semibold tabular-nums sm:hidden">Page {currentPage} of {totalPages}</span>
+                  <div className="hidden items-center gap-1 sm:flex">
+                    {pageNumbers.map((number, index) => (
+                      <Fragment key={number}>
+                        {index > 0 && number - pageNumbers[index - 1] > 1 && <span aria-hidden="true" className="px-0.5">…</span>}
+                        <button type="button" aria-label={`Page ${number}`} aria-current={number === currentPage ? 'page' : undefined}
+                          onClick={() => goToPage(number)} className={`${pageButton} min-h-9 min-w-9 px-1 tabular-nums ${number === currentPage ? 'bg-theme-primary text-theme-on-primary' : pageHover}`}>
+                          {number}
+                        </button>
+                      </Fragment>
+                    ))}
+                  </div>
+                  <button type="button" aria-label="Next page" disabled={currentPage === totalPages} onClick={() => goToPage(currentPage + 1)}
+                    className={`${pageButton} ${pageHover} min-h-11 min-w-11`}>
+                    <span className="hidden xl:inline">Next</span>
+                    <ChevronRight aria-hidden="true" className="size-4" />
+                  </button>
+                </nav>
+              )}
 
             </div>
 
