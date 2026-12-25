@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Search, X } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ClipboardList, Layers, RefreshCw, Search, Timer, X } from 'lucide-react';
 import { QUESTION_TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
-import { TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
+import { LoadingNumber, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { getMockTestsDataset } from '../../PTEDashboard/mock-tests/mockTestsData';
 import { apiRequest } from '../services/adminApiRequest';
 import { TablePagination, TableViewport } from './PaginatedTable';
 
-const modes = { full: 'Full', sectional: 'Sectional', timed_sectional: 'Timed sectional', custom: 'Custom' };
+const categories = [
+  { mode: 'full', title: 'Full Mock Test', Icon: ClipboardList, tone: 'bg-cyan-50 text-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-200' },
+  { mode: 'sectional', title: 'Sectional Mock Test', Icon: Layers, tone: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-200' },
+  { mode: 'timed_sectional', title: 'Timed Sectional Mock Test', Icon: Timer, tone: 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200' },
+];
 const skills = { all: 'All sections', speaking: 'Speaking', writing: 'Writing', reading: 'Reading', listening: 'Listening' };
 const sortOrders = { catalog: 'Catalog order', nameAsc: 'Name A–Z', nameDesc: 'Name Z–A' };
-const defaultFilters = { search: '', track: '', mode: '', skillSection: '', sort: 'catalog' };
+const defaultFilters = { search: '', track: '', skillSection: '', sort: 'catalog' };
 const titleOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const presetTests = Object.keys(QUESTION_TRACK_LABELS).flatMap((track) => {
   const { freeFullTest, fullTests, sectionalBySkill, timedBySkill } = getMockTestsDataset(track);
@@ -20,15 +25,23 @@ const presetTests = Object.keys(QUESTION_TRACK_LABELS).flatMap((track) => {
     }));
 });
 
-const field = 'h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal text-slate-900 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
-const iconButton = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-600 hover:border-cyan-500 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300';
-const cell = 'px-3 py-3';
+const field = 'h-11 w-full rounded-xl border border-slate-200 bg-white text-sm font-normal text-slate-900 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+const iconButton = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:border-cyan-500 hover:text-cyan-700 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-50 motion-reduce:transition-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300';
+const cell = 'px-2 py-3 sm:px-3';
+const firstCell = 'py-3 pl-4 pr-2 sm:pl-5 sm:pr-3';
+const lastCell = 'py-3 pl-2 pr-4 sm:pl-3 sm:pr-5';
+const desktopCell = 'hidden sm:table-cell';
+const smallText = 'text-xs text-slate-600 dark:text-zinc-400';
+const trackStyles = {
+  academic: 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-200',
+  core: 'bg-cyan-50 text-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-200',
+};
 
 function SelectFilter({ label, options, placeholder, value, onChange }) {
   return (
     <label className="min-w-0 space-y-1 text-xs font-semibold">
       <span className="block">{label}</span>
-      <select className={field} value={value} onChange={(event) => onChange(event.target.value)}>
+      <select className={`${field} px-2 sm:px-3`} value={value} onChange={(event) => onChange(event.target.value)}>
         {placeholder && <option value="">{placeholder}</option>}
         {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select>
@@ -36,10 +49,125 @@ function SelectFilter({ label, options, placeholder, value, onChange }) {
   );
 }
 
-export default function MockTestsPanel() {
+function MockTestList({ mode, title, tests, pending, error, onRefresh }) {
+  const headingId = 'mock-test-category-heading';
+  const showSkill = mode !== 'full';
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const filtered = useMemo(() => {
+    const search = filters.search.trim().toLowerCase();
+    const matches = tests.filter((test) =>
+      (!filters.track || test.track === filters.track) &&
+      (!filters.skillSection || test.skillSection === filters.skillSection) &&
+      (!search || test.title.toLowerCase().includes(search) || test.blueprintCode.toLowerCase().includes(search)));
+    const sign = filters.sort === 'nameDesc' ? -1 : 1;
+    return filters.sort === 'catalog' ? matches : matches.sort((a, b) => sign * titleOrder.compare(a.title, b.title));
+  }, [tests, filters]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * pageSize;
+  const items = filtered.slice(start, start + pageSize);
+  const data = { items, total: filtered.length, totalPages, page: currentPage, pageSize };
+  const waitingForRows = pending && !items.length;
+  const skeletonCells = ['w-3/4', 'w-20', ...(showSkill ? ['w-16'] : []), 'ml-auto w-8', 'ml-auto w-10'];
+  const skeletonColumns = ['', desktopCell, ...(showSkill ? [desktopCell] : [])];
+
+  function updateFilter(key, value) {
+    setFilters((previous) => ({ ...previous, [key]: value }));
+    setPage(1);
+  }
+
+  function clearFilters() {
+    setFilters(defaultFilters);
+    setPage(1);
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pt-4 sm:px-5">
+        <h2 id={headingId} className="text-lg font-bold tracking-tight">{title}</h2>
+        <p role="status" className="text-xs text-rose-700 dark:text-rose-300">{error}</p>
+      </header>
+      <div role="group" aria-label="Mock test filters" className="flex flex-wrap items-end gap-3 border-b border-slate-200 px-4 py-4 sm:px-5 dark:border-zinc-800">
+        <div className="flex min-w-0 grow basis-56 items-end gap-2">
+          <label className="min-w-0 flex-1 space-y-1 text-xs font-semibold">
+            <span className="block">Search mock tests</span>
+            <span className="relative block">
+              <Search aria-hidden="true" className="pointer-events-none absolute top-3.5 left-3 size-4 text-slate-500" />
+              <input type="search" className={`${field} pl-9 pr-2 sm:pr-3`} placeholder="Name or test code" value={filters.search}
+                onChange={(event) => updateFilter('search', event.target.value)} />
+            </span>
+          </label>
+          <button type="button" aria-label="Clear filters" title="Clear filters" className={iconButton} onClick={clearFilters}>
+            <X aria-hidden="true" className="size-4" />
+          </button>
+          <button type="button" aria-label="Refresh mock tests" title={error || 'Refresh mock tests'} className={iconButton}
+            disabled={pending} onClick={onRefresh}>
+            <RefreshCw aria-hidden="true" className={`size-4 ${pending ? 'motion-safe:animate-spin' : ''}`} />
+          </button>
+        </div>
+        <div className={`grid min-w-0 grow basis-64 gap-2 ${showSkill ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          <SelectFilter label="Exam track" options={QUESTION_TRACK_LABELS} placeholder="All tracks" value={filters.track}
+            onChange={(value) => updateFilter('track', value)} />
+          {showSkill && <SelectFilter label="Skill" options={skills} placeholder="All skills" value={filters.skillSection}
+            onChange={(value) => updateFilter('skillSection', value)} />}
+          <SelectFilter label="Sort by" options={sortOrders} value={filters.sort}
+            onChange={(value) => updateFilter('sort', value)} />
+        </div>
+      </div>
+      <TableViewport key={currentPage} label={`${title} catalog`} loading={waitingForRows} className="isolate">
+        <table className="w-full table-fixed text-left text-sm">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-700 shadow-[0_1px_0_var(--color-slate-200)] dark:bg-zinc-800 dark:text-zinc-200 dark:shadow-[0_1px_0_var(--color-zinc-700)]">
+            <tr>
+              <th scope="col" className={firstCell}>Mock test</th>
+              <th scope="col" className={`w-32 ${desktopCell} ${cell}`}>Track</th>
+              {showSkill && <th scope="col" className={`w-24 ${desktopCell} ${cell}`}>Skill</th>}
+              <th scope="col" className={`w-20 text-right sm:w-24 ${cell}`}>Questions</th>
+              <th scope="col" className={`w-18 text-right sm:w-28 ${lastCell}`}>Duration</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+            {waitingForRows ? (
+              <TableRowsSkeleton cells={skeletonCells} columnClassNames={skeletonColumns} cellClassName="h-16 px-2 sm:px-3" />
+            ) : items.map((test) => (
+              <tr key={test.blueprintCode} className="transition-colors hover:bg-slate-50 motion-reduce:transition-none dark:hover:bg-zinc-800/60">
+                <th scope="row" className={`font-semibold [overflow-wrap:anywhere] ${firstCell}`}>
+                  {test.title}
+                  <span className={`mt-0.5 block font-normal ${smallText}`}>{test.blueprintCode}</span>
+                  <span className={`mt-1 block font-normal sm:hidden ${smallText}`}>
+                    {QUESTION_TRACK_LABELS[test.track]}{showSkill && ` · ${skills[test.skillSection]}`}
+                  </span>
+                </th>
+                <td className={`${desktopCell} ${cell}`}>
+                  <span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${trackStyles[test.track]}`}>{QUESTION_TRACK_LABELS[test.track]}</span>
+                </td>
+                {showSkill && <td className={`${desktopCell} ${cell}`}>{skills[test.skillSection]}</td>}
+                <td className={`text-right tabular-nums ${cell}`}>{test.questionCount}</td>
+                <td className={`text-right whitespace-nowrap tabular-nums ${lastCell}`}>{test.durationMinutes} min</td>
+              </tr>
+            ))}
+            {!waitingForRows && !items.length && <tr><td colSpan={skeletonCells.length} className="py-12 text-center text-slate-600 dark:text-zinc-400">No mock tests match these filters.</td></tr>}
+          </tbody>
+        </table>
+      </TableViewport>
+      <TablePagination label="Mock test pages" itemName="mock test" data={waitingForRows ? null : data} page={currentPage} pageSize={pageSize}
+        loading={waitingForRows} hideSinglePage onPageChange={setPage} onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }} />
+    </section>
+  );
+}
+
+export default function MockTestsPanel() {
+  const [params] = useSearchParams();
+  const requestedMode = params.get('mockType');
+  const category = categories.find(({ mode }) => mode === requestedMode) ?? categories[0];
+  const mode = requestedMode === 'custom' ? 'custom' : category.mode;
+  const title = mode === 'custom' ? 'Custom Mock Tests' : category.title;
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState({ items: [] });
   const pending = catalog.revision !== revision;
@@ -55,112 +183,47 @@ export default function MockTestsPanel() {
     return () => request.abort();
   }, [revision]);
 
-  const allTests = useMemo(() => {
+  const byMode = useMemo(() => {
     const byCode = new Map(presetTests.map((test) => [test.blueprintCode, test]));
     for (const test of catalog.items) byCode.set(test.blueprintCode, test);
-    return [...byCode.values()];
+    const groups = Object.create(null);
+    for (const test of byCode.values()) (groups[test.mode] ??= []).push(test);
+    return groups;
   }, [catalog.items]);
 
-  const filtered = useMemo(() => {
-    const search = filters.search.trim().toLowerCase();
-    const matches = allTests.filter((test) =>
-      (!filters.track || test.track === filters.track) &&
-      (!filters.mode || test.mode === filters.mode) &&
-      (!filters.skillSection || test.skillSection === filters.skillSection) &&
-      (!search || test.title.toLowerCase().includes(search) || test.blueprintCode.toLowerCase().includes(search)));
-    const sign = filters.sort === 'nameDesc' ? -1 : 1;
-    return filters.sort === 'catalog' ? matches : matches.sort((a, b) => sign * titleOrder.compare(a.title, b.title));
-  }, [allTests, filters]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const start = (currentPage - 1) * pageSize;
-  const items = filtered.slice(start, start + pageSize);
-  const data = { items, total: filtered.length, totalPages, page: currentPage, pageSize };
-  const waitingForRows = pending && !items.length;
-
-  function updateFilter(key, value) {
-    setFilters((previous) => ({ ...previous, [key]: value }));
-    setPage(1);
-  }
-
-  function clearFilters() {
-    setFilters(defaultFilters);
-    setPage(1);
+  function categoryUrl(nextMode) {
+    const next = new URLSearchParams(params);
+    next.set('mockType', nextMode);
+    return `?${next}`;
   }
 
   return (
     <section aria-labelledby="mock-tests-heading" className="space-y-4">
-      <header className="grid grid-cols-2 items-center gap-2">
+      <header className="flex min-h-9 flex-wrap items-center justify-between gap-2">
         <h1 id="mock-tests-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Mock Tests</h1>
-        <p role="status" className="text-right text-xs text-rose-700 dark:text-rose-300">{error}</p>
+        {(byMode.custom?.length > 0 || mode === 'custom') && (
+          <Link to={categoryUrl('custom')} aria-current={mode === 'custom' ? 'page' : undefined}
+            className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-theme-primary hover:bg-theme-accent-soft focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-theme-dark-accent">
+            Custom Mock Tests
+          </Link>
+        )}
       </header>
-      <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-        <div role="group" aria-label="Mock test filters" className="grid grid-cols-2 items-end gap-2 border-b border-slate-200 p-3 sm:grid-cols-4 sm:p-4 xl:grid-cols-[minmax(12rem,2fr)_repeat(4,minmax(0,1fr))_auto] dark:border-zinc-800">
-          <label className="col-span-2 min-w-0 space-y-1 text-xs font-semibold sm:col-span-4 xl:col-span-1">
-            <span className="block">Search mock tests</span>
-            <span className="relative block">
-              <Search aria-hidden="true" className="pointer-events-none absolute top-3.5 left-3 size-4 text-slate-500" />
-              <input type="search" className={`${field} pl-9`} placeholder="Name or test code" value={filters.search}
-                onChange={(event) => updateFilter('search', event.target.value)} />
+      <nav aria-label="Mock test types" className="grid gap-2 md:grid-cols-3 md:gap-3">
+        {categories.map(({ mode: type, title: label, Icon, tone }) => (
+          <Link key={type} to={categoryUrl(type)} aria-current={mode === type ? 'page' : undefined}
+            className="flex min-h-16 min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs transition-colors hover:border-cyan-400 focus-visible:outline-2 focus-visible:outline-cyan-600 aria-[current=page]:border-cyan-600 aria-[current=page]:bg-cyan-50/70 motion-reduce:transition-none sm:min-h-20 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-cyan-500 dark:aria-[current=page]:border-cyan-500 dark:aria-[current=page]:bg-cyan-950/40">
+            <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone}`}>
+              <Icon aria-hidden="true" className="size-5" />
             </span>
-          </label>
-          <SelectFilter label="Exam track" options={QUESTION_TRACK_LABELS} placeholder="All tracks" value={filters.track}
-            onChange={(value) => updateFilter('track', value)} />
-          <SelectFilter label="Test type" options={modes} placeholder="All types" value={filters.mode}
-            onChange={(value) => updateFilter('mode', value)} />
-          <SelectFilter label="Skill" options={skills} placeholder="All skills" value={filters.skillSection}
-            onChange={(value) => updateFilter('skillSection', value)} />
-          <SelectFilter label="Sort by" options={sortOrders} value={filters.sort}
-            onChange={(value) => updateFilter('sort', value)} />
-          <div className="col-span-2 flex items-center justify-end gap-2 sm:col-span-4 xl:col-span-1">
-            <button type="button" aria-label="Clear filters" title="Clear filters" className={iconButton} onClick={clearFilters}>
-              <X aria-hidden="true" className="size-4" />
-            </button>
-            <button type="button" aria-label="Refresh mock tests" title={error || 'Refresh mock tests'} className={iconButton}
-              disabled={pending} onClick={() => setRevision((current) => current + 1)}>
-              <RefreshCw aria-hidden="true" className={`size-4 ${pending ? 'motion-safe:animate-spin' : ''}`} />
-            </button>
-          </div>
-        </div>
-        <TableViewport label="Mock test catalog" loading={waitingForRows}>
-          <table className="w-full min-w-[42rem] table-fixed text-left text-sm">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-xs dark:bg-zinc-800">
-              <tr>
-                <th scope="col" className={cell}>Mock test</th>
-                <th scope="col" className={`w-28 ${cell}`}>Track</th>
-                <th scope="col" className={`w-32 ${cell}`}>Type</th>
-                <th scope="col" className={`w-26 ${cell}`}>Skill</th>
-                <th scope="col" className={`w-22 text-right ${cell}`}>Questions</th>
-                <th scope="col" className={`w-22 text-right ${cell}`}>Duration</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-              {waitingForRows ? (
-                <TableRowsSkeleton cells={['w-3/4', 'w-16', 'w-16', 'w-14', 'ml-auto w-8', 'ml-auto w-12']} cellClassName="h-14 px-3" />
-              ) : items.map((test) => (
-                <tr key={test.blueprintCode} className="transition-colors hover:bg-slate-50 motion-reduce:transition-none dark:hover:bg-zinc-800/60">
-                  <th scope="row" className={`break-words font-semibold ${cell}`}>
-                    {test.title}
-                    <span className="block text-xs font-normal text-slate-500 dark:text-zinc-400">{test.blueprintCode}</span>
-                  </th>
-                  <td className={cell}>{QUESTION_TRACK_LABELS[test.track]}</td>
-                  <td className={cell}>{modes[test.mode]}</td>
-                  <td className={cell}>{skills[test.skillSection]}</td>
-                  <td className={`text-right tabular-nums ${cell}`}>{test.questionCount}</td>
-                  <td className={`whitespace-nowrap text-right tabular-nums ${cell}`}>{test.durationMinutes} min</td>
-                </tr>
-              ))}
-              {!waitingForRows && !items.length && <tr><td colSpan={6} className="py-12 text-center text-slate-600 dark:text-zinc-400">No mock tests match these filters.</td></tr>}
-            </tbody>
-          </table>
-        </TableViewport>
-        <TablePagination label="Mock test pages" itemName="mock test" data={waitingForRows ? null : data} page={currentPage} pageSize={pageSize}
-          loading={waitingForRows} hideSinglePage onPageChange={setPage} onPageSizeChange={(size) => {
-            setPageSize(size);
-            setPage(1);
-          }} />
-      </div>
+            <span className="min-w-0 flex-1 text-sm leading-snug font-bold">{label}</span>
+            <span className="inline-flex min-w-9 shrink-0 justify-center rounded-full bg-slate-100 px-1.5 py-1 text-xs font-semibold tabular-nums text-slate-700 dark:bg-zinc-800 dark:text-zinc-200">
+              <LoadingNumber loading={pending} value={byMode[type]?.length ?? 0} className="w-5" />
+            </span>
+          </Link>
+        ))}
+      </nav>
+      <MockTestList key={mode} mode={mode} title={title} tests={byMode[mode] ?? []} pending={pending} error={error}
+        onRefresh={() => setRevision((current) => current + 1)} />
     </section>
   );
 }
