@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Briefcase, CirclePause, ExternalLink, Link2, Mail, MapPin, Pencil, Phone, Play, Plus, RotateCcw, Search, Trash2, UsersRound } from 'lucide-react';
 import { getJobCountry, JOB_LISTING_LIFETIME_DAYS } from '../../../backend/shared/jobListings.js';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -136,8 +136,18 @@ function JobDetails({ job, id, headingRef, onApplications, onEdit, onAction, act
 export default function JobsPanel({ canPublish }) {
   const detailsId = useId();
   const headingRef = useRef(null);
-  const [applicationsJob, setApplicationsJob] = useState();
-  const { jobs: listings, loading, loadError, updateJob, refresh } = usePublishedJobs(canPublish, { enabled: applicationsJob === undefined });
+  const [params, setParams] = useSearchParams();
+  const [applicationsJob, setApplicationsJob] = useState(null);
+  const applicantsView = params.get('applicants');
+  const recycledApplications = applicantsView === 'recycle-bin';
+  const showingApplicants = canPublish && (applicantsView === 'active' || recycledApplications);
+  const recycleId = params.get('recycleId');
+  const jobId = params.get('jobId');
+  const userId = params.get('userId');
+  const linkedApplication = recycledApplications
+    ? recycleId && { recycleId }
+    : jobId && userId && { jobId, userId, submissionId: params.get('submission') };
+  const { jobs: listings, loading, loadError, updateJob, refresh } = usePublishedJobs(canPublish, { enabled: !showingApplicants });
   const [editorJob, setEditorJob] = useState();
   const [status, setStatus] = useState('active');
   const [confirmation, setConfirmation] = useState(null);
@@ -245,8 +255,25 @@ export default function JobsPanel({ canPublish }) {
     }
   }
 
-  if (canPublish && applicationsJob !== undefined) {
-    return <JobApplicantsPage initialJob={applicationsJob} onClose={() => setApplicationsJob(undefined)} />;
+  function changeApplicantsView(view, replace = false) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const key of ['applicants', 'jobId', 'userId', 'recycleId', 'submission']) next.delete(key);
+      if (view) next.set('applicants', view);
+      return next;
+    }, { replace });
+  }
+
+  function openApplicants(job) {
+    setApplicationsJob(job);
+    changeApplicantsView('active');
+  }
+
+  if (showingApplicants) {
+    return <JobApplicantsPage initialJob={applicationsJob} recycled={recycledApplications} linkedApplication={linkedApplication}
+      onToggleRecycle={() => changeApplicantsView(recycledApplications ? 'active' : 'recycle-bin')}
+      onCloseLinkedApplication={() => changeApplicantsView(applicantsView, true)}
+      onClose={() => changeApplicantsView(null)} />;
   }
 
   return (
@@ -257,7 +284,7 @@ export default function JobsPanel({ canPublish }) {
           <Link to={publicJobPath()} target="_blank" rel="noopener noreferrer" aria-label="Public job board" title="Public job board" className={`${secondary} max-sm:size-11 max-sm:px-0`}>
             <ExternalLink aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Public job board</span>
           </Link>
-          {canPublish && <button type="button" className={secondary} onClick={() => setApplicationsJob(null)}>
+          {canPublish && <button type="button" className={secondary} onClick={() => openApplicants(null)}>
             <UsersRound aria-hidden="true" className="size-4" /> Applied Users
           </button>}
           {canPublish && <RecycleBinToggle className={secondary} active={status === 'trashed'} onClick={() => changeStatus(status === 'trashed' ? 'active' : 'trashed')} />}
@@ -313,7 +340,7 @@ export default function JobsPanel({ canPublish }) {
           </div>
         </div>
         <JobDetails key={selected.id} job={selected} id={detailsId} headingRef={headingRef}
-          onApplications={canPublish ? () => setApplicationsJob(selected) : undefined}
+          onApplications={canPublish ? () => openApplicants(selected) : undefined}
           onEdit={() => setEditorJob(selected)} actionBusy={actionBusy}
           onAction={canPublish ? (action) => setConfirmation({ job: selected, action, reason: '' }) : undefined} />
       </div> : loading ? <ListRowsSkeleton label="Loading job listings" className={`${surface} p-2`} /> : <div className={`${surface} space-y-3 p-6 text-center`}>

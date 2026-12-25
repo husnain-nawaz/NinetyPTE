@@ -22,17 +22,17 @@ const statuses = {
 };
 const jobLabel = (title, company) => [title, company].filter(Boolean).join(' · ');
 
-export default function JobApplicantsPage({ initialJob, onClose }) {
+export default function JobApplicantsPage({ initialJob, recycled, linkedApplication, onToggleRecycle, onCloseLinkedApplication, onClose }) {
   const heading = useRef(null);
   const titleId = useId();
   const searchId = useId();
   const [filters, setFilters] = useState({ ...startFilters, job: initialJob?.id || '' });
   const [jobValueLabel, setJobValueLabel] = useState(() => initialJob ? jobLabel(initialJob.title, initialJob.company) : undefined);
   const [draftSearch, setDraftSearch] = useState('');
-  const [recycled, setRecycled] = useState(false);
   const [result, setResult] = useState(null);
   const [reload, setReload] = useState(0);
   const [preview, setPreview] = useState(null);
+  const applicant = linkedApplication || preview;
   const url = `/api/cms/jobs/applicants?${new URLSearchParams({ ...filters, recycled: recycled ? '1' : '0' })}`;
   const current = result?.url === url && result?.reload === reload ? result : null;
   const data = current?.data;
@@ -71,7 +71,7 @@ export default function JobApplicantsPage({ initialJob, onClose }) {
         <div className="flex flex-wrap gap-2">
           <button type="button" className={button} onClick={onClose}><ArrowLeft aria-hidden="true" className="size-4" /> Back to Jobs</button>
           <RecycleBinToggle active={recycled} backLabel="Back to Applied Users" className={button}
-            onClick={() => { setRecycled(!recycled); changeFilters({}); }} />
+            onClick={() => { onToggleRecycle(); changeFilters({}); }} />
         </div>
       </header>
       {recycled && <h2 className="text-lg font-bold">Recycle Bin</h2>}
@@ -135,7 +135,9 @@ export default function JobApplicantsPage({ initialJob, onClose }) {
         <TablePagination label="Applicant pages" itemName="application" page={data?.page ?? filters.page} pageSize={filters.pageSize}
           data={data} loading={loading} error={current?.error} onPageChange={(page) => changeFilters({ page })} onPageSizeChange={(pageSize) => changeFilters({ pageSize })} />
       </div>
-      {preview && <JobApplicantPreview applicant={preview} onClose={() => setPreview(null)} onUpdated={() => setReload((count) => count + 1)} />}
+      {applicant && <JobApplicantPreview key={applicant.recycleId || `${applicant.jobId}:${applicant.userId}:${applicant.submissionId || ''}`}
+        applicant={applicant} onClose={linkedApplication ? onCloseLinkedApplication : () => setPreview(null)}
+        onUpdated={() => setReload((count) => count + 1)} />}
     </section>
   );
 }

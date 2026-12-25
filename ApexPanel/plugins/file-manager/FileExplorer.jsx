@@ -9,7 +9,7 @@ import BulkFileDownload from './BulkFileDownload';
 import FileCardPreview from './FileCardPreview';
 import FileDetails from './FileDetails';
 import FileExplorerSkeleton from './FileExplorerSkeleton';
-import { downloadMedia, fileTrackLabel, JOB_CV_STATUSES } from './fileManagerMedia';
+import { downloadMedia, fileTrackLabel, JOB_CV_STATUSES, RECYCLED_JOB_CV } from './fileManagerMedia';
 import useFileManagerItems from './useFileManagerItems';
 import { FILE_PAGE_SIZES } from './useFileManagerPage';
 
@@ -60,8 +60,8 @@ export default function FileExplorer({
   const selected = selectedFile?.recycled === recycled && matching.find((file) => file.assetId === selectedFile?.id);
   const hasFiles = matching.length > 0;
   const fileBadges = new Map(matching.flatMap((file) => {
-    const status = JOB_CV_STATUSES[file.resume?.jobStatus];
-    if (status) return [[`:${file.id}`, { ...status, job: true }]];
+    const status = file.resume?.recycleId ? RECYCLED_JOB_CV : JOB_CV_STATUSES[file.resume?.jobStatus];
+    if (status) return [[`:${file.id}`, { ...status, context: file.resume.recycleId ? 'Application location' : 'Job status' }]];
     const label = fileTrackLabel(file.trackUsage);
     return label ? [[`:${file.id}`, { label, tone: 'text-[var(--media-accent)]', linked: file.trackUsage.tracks.length === 2 }]] : [];
   }));
@@ -206,7 +206,7 @@ export default function FileExplorer({
         const badge = fileBadges.get(itemId);
         return badge && createPortal(
           <span className={`media-file-badge ${badge.tone}`}>
-            {badge.job && <span className="sr-only">Job status </span>}
+            {badge.context && <span className="sr-only">{badge.context} </span>}
             {badge.linked && <Link2 aria-hidden="true" className="size-3 shrink-0" />}
             {badge.label}
           </span>, target, itemId,

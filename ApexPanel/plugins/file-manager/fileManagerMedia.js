@@ -19,6 +19,7 @@ export const JOB_CV_STATUSES = {
   trashed: { label: 'In Recycle Bin', tone: 'text-slate-600 dark:text-zinc-300' },
   deleted: { label: 'Deleted', tone: 'text-rose-700 dark:text-rose-300' },
 };
+export const RECYCLED_JOB_CV = { label: 'In Recycle Bin', tone: 'text-amber-700 dark:text-amber-300' };
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const sizeFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
@@ -26,8 +27,7 @@ function displayName(asset) {
   return String(asset.originalName || '').replace(/[\\/]/g, '_').trim() || asset.assetKey;
 }
 
-function toFile(asset, id, name) {
-  const timestamp = asset.trashedAt || asset.createdAt;
+function toFile(asset, id, name, timestamp = asset.trashedAt || asset.createdAt) {
   const date = timestamp ? new Date(timestamp) : null;
   return {
     id,
@@ -59,13 +59,13 @@ export async function fetchFileManagerPage({ recycled, ...options }) {
     const filePath = uniqueFilePaths();
     return { ...result, items: result.items.map((resume) => {
       const purpose = resume.mimeType.startsWith('image/') ? 'image' : 'resource';
-      const fileUrl = recycled
+      const fileUrl = resume.recycleId
         ? `/api/cms/jobs/applicants/recycle-bin/${encodeURIComponent(resume.recycleId)}/resume?resumeId=${encodeURIComponent(resume.id)}`
         : `/api/cms/jobs/resumes/${encodeURIComponent(resume.id)}/file`;
       return {
-        ...toFile({ ...resume, purpose, fileUrl }, filePath(resume.filename), resume.filename),
+        ...toFile({ ...resume, purpose, fileUrl }, filePath(resume.filename), resume.filename, recycled ? resume.trashedAt : resume.createdAt),
         resume,
-        storage: { source: 'media-storage', registeredProvider: 'local', status: 'available', relativePath: resume.relativePath },
+        storage: { source: 'media-storage', registeredProvider: 'local', status: resume.status, relativePath: resume.relativePath },
       };
     }) };
   }

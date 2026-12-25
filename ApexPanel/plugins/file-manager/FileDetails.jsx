@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
+import { APEX_PANEL_PATH } from '../../../backend/shared/apexPanel.js';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import PrivateResumePreview from '../../../frontend/src/jobs/PrivateResumePreview';
 import ResumePdfPreview from '../../../frontend/src/jobs/ResumePdfPreview';
 import { formatCalendarDate } from '../../components/adminCalendarDates';
 import FileManagerDialog from './FileManagerDialog';
-import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, JOB_CV_STATUSES, questionUsageStatus, resourcePreviewMime } from './fileManagerMedia';
+import { downloadMedia, fileTrackLabel, formatMediaDate, formatMediaSize, JOB_CV_STATUSES, questionUsageStatus, RECYCLED_JOB_CV, resourcePreviewMime } from './fileManagerMedia';
 import { STORAGE_PROVIDERS, STORAGE_SOURCES } from './fileManagerStorage';
 import useFilePreviewSource from './useFilePreviewSource';
 
@@ -61,8 +63,14 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   const attachmentCount = file.questionAttachments?.length || 0;
   const tracks = new Set(file.questionAttachments?.flatMap((question) => question.tracks.map(({ id }) => id)));
   const trackLabel = fileTrackLabel(file.trackUsage);
-  const jobStatus = JOB_CV_STATUSES[file.resume?.jobStatus];
-  const deleteButton = onDelete && (!file.resume || recycled || file.resume.jobStatus === 'deleted') && (
+  const { resume } = file;
+  const jobStatus = JOB_CV_STATUSES[resume?.jobStatus];
+  const archivedApplication = Boolean(resume?.recycleId);
+  const applicationRoute = resume && new URLSearchParams({
+    view: 'jobs', applicants: archivedApplication ? 'recycle-bin' : 'active',
+    ...(archivedApplication ? { recycleId: resume.recycleId } : { jobId: resume.jobId, userId: resume.userId, submission: resume.submissionId }),
+  });
+  const deleteButton = onDelete && (!resume || recycled || (!archivedApplication && resume.jobStatus === 'deleted')) && (
     <button type="button" aria-haspopup="dialog" disabled={loadingUsage} onClick={() => onDelete(file)}
       className={`inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60 ${file.resume ? 'min-h-11' : ''}`}>
       <Trash2 aria-hidden="true" className="size-4" />
@@ -117,10 +125,27 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
         {selectButton}
       </div>
       {file.resume && <>
-        <dl className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50">
-          <dt className="text-slate-500 dark:text-zinc-400">Job status</dt>
-          <dd className={`text-right font-semibold ${jobStatus?.tone || ''}`}>{jobStatus?.label || 'Unavailable'}</dd>
-        </dl>
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50">
+          <dl className="space-y-2">
+            <div className="flex justify-between gap-2">
+              <dt className="text-slate-500 dark:text-zinc-400">Job status</dt>
+              <dd className={`text-right font-semibold ${jobStatus?.tone || ''}`}>{jobStatus?.label || 'Unavailable'}</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-slate-500 dark:text-zinc-400">Application location</dt>
+              <dd className={`text-right font-semibold ${archivedApplication ? RECYCLED_JOB_CV.tone : ''}`}>
+                {archivedApplication ? 'Applied Users Recycle Bin' : 'Applied Users'}
+              </dd>
+            </div>
+            {archivedApplication && !recycled && <div className="flex justify-between gap-2">
+              <dt className="text-slate-500 dark:text-zinc-400">Moved to bin</dt>
+              <dd className="text-right font-semibold">{formatMediaDate(new Date(resume.trashedAt))}</dd>
+            </div>}
+          </dl>
+          <Link to={`${APEX_PANEL_PATH}?${applicationRoute}`} className={`${downloadClass} min-h-11 w-full`}>
+            <Link2 aria-hidden="true" className="size-4" /> Open application
+          </Link>
+        </div>
         {!recycled && deleteButton}
       </>}
       <dl className={`${recycled ? 'flex' : 'hidden xl:flex'} justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50`}>
@@ -161,10 +186,10 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
               <dd className="mt-0.5 break-all font-mono">{file.storage.relativePath}</dd>
             </div>
           )}
-          {!file.resume && <div>
-            <dt className="text-slate-500 dark:text-zinc-400">Availability</dt>
+          {(!resume || file.storage.status !== 'available') && <div>
+            <dt className="text-slate-500 dark:text-zinc-400">{resume ? 'CV storage' : 'Availability'}</dt>
             <dd className={`mt-0.5 font-semibold ${file.storage.status === 'available' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
-              {file.storage.status === 'available' ? 'Available' : file.storage.status === 'unavailable' ? 'File unavailable' : 'Unverified'}
+              {{ available: 'Available', missing: 'File missing from storage', unavailable: 'File unavailable' }[file.storage.status] || 'Unverified'}
             </dd>
           </div>}
           {file.storage.modifiedAt && (

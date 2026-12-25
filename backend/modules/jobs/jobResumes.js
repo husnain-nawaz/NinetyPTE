@@ -218,53 +218,80 @@ export function stopJobResumeWorker() {
   worker = undefined;
 }
 
-function submittedResumes(source, recycled = false) {
+function resumeApplicationMatch(alias) {
+  return `${alias}.job_id = resume.job_id AND ${alias}.user_id = resume.user_id
+    AND JSON_CONTAINS(${alias}.data_json, JSON_QUOTE(resume.id), '$.resumeIds') = 1`;
+}
+
+function submittedResumes(source) {
   return source.getRepository('job_resumes').createQueryBuilder('resume')
-    .innerJoin(recycled ? 'job_application_recycle_bin' : 'job_applications', 'application', `application.job_id = resume.job_id AND application.user_id = resume.user_id
-      AND JSON_CONTAINS(application.data_json, JSON_QUOTE(resume.id), '$.resumeIds') = 1`)
+    .innerJoin('job_applications', 'application', resumeApplicationMatch('application'))
     .where('resume.purge_requested_at IS NULL');
+}
+
+async function findResumeLocation(row) {
+  try {
+    const file = resumeFile({
+      id: row.id, filename: row.filename, mime_type: row.mimeType, state: row.state, flat_storage: Number(row.flatStorage),
+    });
+    for (const candidate of file.paths) {
+      if (await isStoredFile(candidate, Number(row.byteSize))) {
+        return { status: 'available', relativePath: path.relative(MEDIA_STORAGE_ROOT, candidate).split(path.sep).join('/') };
+      }
+    }
+    return { status: 'missing', relativePath: null };
+  } catch {
+    return { status: 'unavailable', relativePath: null };
+  }
 }
 
 export async function listStoredResumes({ page, pageSize, search, sort, recycled }) {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  const query = submittedResumes(source, recycled)
-    .leftJoin('job_listings', 'listing', 'listing.id = application.job_id')
-    .andWhere('resume.state IN (:...states)', { states: recycled ? ['queued', 'ready'] : ['ready'] });
+  const query = source.getRepository('job_resumes').createQueryBuilder('resume')
+    .leftJoin('job_application_recycle_bin', 'archived', resumeApplicationMatch('archived'))
+    .leftJoin('job_listings', 'listing', 'listing.id = resume.job_id')
+    .where('resume.purge_requested_at IS NULL')
+    .andWhere("resume.state IN ('queued', 'ready')");
+  if (recycled) {
+    query.andWhere('archived.id IS NOT NULL');
+  } else {
+    query.leftJoin('job_applications', 'application', resumeApplicationMatch('application'))
+      .andWhere('(application.job_id IS NOT NULL OR archived.id IS NOT NULL)');
+  }
   if (search) query.andWhere('LOCATE(:search, resume.filename) > 0', { search });
   const total = await query.getCount();
   const totalPages = Math.ceil(total / pageSize);
   const currentPage = Math.min(page, Math.max(1, totalPages));
-  const dateColumn = recycled ? 'application.trashed_at' : 'resume.created_at';
+  const dateColumn = recycled ? 'archived.trashed_at' : 'resume.created_at';
   const [column, direction] = ({
     oldest: [dateColumn, 'ASC'], name: ['resume.filename', 'ASC'], largest: ['resume.byte_size', 'DESC'],
     smallest: ['resume.byte_size', 'ASC'], reverseName: ['resume.filename', 'DESC'],
   })[sort] || [dateColumn, 'DESC'];
   query.select([
     'resume.id AS id', 'resume.filename AS filename', 'resume.flat_storage AS flatStorage', 'resume.mime_type AS mimeType', 'resume.byte_size AS byteSize',
-    'resume.user_id AS userId', 'resume.country_code AS countryCode', 'resume.created_at AS createdAt', 'resume.state AS state',
-    'application.data_json AS application', 'listing.data_json AS listing',
+    'resume.job_id AS jobId', 'resume.user_id AS userId', 'resume.country_code AS countryCode',
+    'resume.created_at AS createdAt', 'resume.state AS state', 'archived.id AS recycleId', 'archived.trashed_at AS trashedAt',
+    'listing.data_json AS listing',
     'listing.created_at AS listingPublishedAt', 'listing.status AS listingStatus',
-  ]);
-  if (recycled) query.addSelect(['application.id AS recycleId', 'application.trashed_at AS trashedAt']);
+  ]).addSelect(recycled ? 'archived.data_json' : 'COALESCE(archived.data_json, application.data_json)', 'details');
   const rows = await query.orderBy(column, direction).addOrderBy('resume.id', 'ASC')
     .offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
   const now = Date.now();
   return {
-    items: rows.map(({ application, listing, listingPublishedAt, listingStatus, flatStorage, state, ...row }) => {
-      const { name, accountName, email, jobTitle, jobCompany, jobPublishedAt } = parseJsonColumn(application) ?? {};
+    items: await Promise.all(rows.map(async ({ details, listing, listingPublishedAt, listingStatus, flatStorage, state, ...row }) => {
+      const { name, accountName, email, jobTitle, jobCompany, jobPublishedAt, resumeIds } = parseJsonColumn(details) ?? {};
       const job = parseJsonColumn(listing);
-      const { storageName } = resumePaths({ ...row, mime_type: row.mimeType });
-      const relativePath = state === 'ready'
-        ? path.posix.join(JOB_RESUME_DIRECTORY, ...(Number(flatStorage) ? [storageName] : [row.id, row.filename])) : null;
+      const storage = await findResumeLocation({ ...row, flatStorage, state });
       return {
-        ...row, name, accountName, email, relativePath,
+        ...row, name, accountName, email, ...storage,
+        submissionId: resumeIds?.[0],
         jobTitle: jobTitle || job?.title || null,
         jobCompany: jobCompany || job?.company || null,
         jobPublishedAt: jobPublishedAt || listingPublishedAt || null,
         jobStatus: listingStatus ? jobStatus({ status: listingStatus, created_at: listingPublishedAt }, now) : 'deleted',
       };
-    }), page: currentPage, pageSize, total, totalPages,
+    })), page: currentPage, pageSize, total, totalPages,
   };
 }
 
@@ -273,7 +300,7 @@ export async function getStoredResume(id, owner) {
   const source = await getDataSource('cms');
   const query = submittedResumes(source)
     .andWhere('resume.id = :id', { id })
-    .andWhere('resume.state IN (:...states)', { states: owner ? ['queued', 'ready'] : ['ready'] });
+    .andWhere("resume.state IN ('queued', 'ready')");
   if (owner) query.andWhere('resume.job_id = :jobId AND resume.user_id = :userId', owner);
   const file = await query.getOne();
   return file ? resumeFile(file) : null;

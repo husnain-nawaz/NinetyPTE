@@ -47,6 +47,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const recycled = Boolean(applicant.recycleId);
+  const expectedSubmission = applicant.submissionId;
   const path = recycled ? `/api/cms/jobs/applicants/recycle-bin/${encodeURIComponent(applicant.recycleId)}`
     : `/api/cms/jobs/applicants/${encodeURIComponent(applicant.jobId)}/${encodeURIComponent(applicant.userId)}`;
   const resume = application?.resume;
@@ -68,6 +69,10 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
     const request = new AbortController();
     apiRequest(path, { signal: request.signal }).then((data) => {
       if (request.signal.aborted) return;
+      if (expectedSubmission && expectedSubmission !== data.submissionId) {
+        setLoadError('This link points to an application that has changed or been removed.');
+        return;
+      }
       if (lastSubmission.current && lastSubmission.current !== data.submissionId) {
         setDraftStage('');
         setComment('');
@@ -80,7 +85,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
       if (!request.signal.aborted) setLoadError(error.message || 'Could not load the application.');
     });
     return () => request.abort();
-  }, [path, reload]);
+  }, [path, reload, expectedSubmission]);
 
   async function saveUpdate() {
     const update = confirmation;
@@ -139,7 +144,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
       <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 p-4 dark:border-zinc-700">
           <div className="min-w-0 wrap-anywhere">
-            <h2 id={titleId} className="text-lg font-extrabold">{applicant.name}</h2>
+            <h2 id={titleId} className="text-lg font-extrabold">{application?.name || applicant.name || 'Application details'}</h2>
             <p className="text-sm text-slate-600 dark:text-zinc-400">{[application?.jobTitle || applicant.jobTitle, application?.jobCompany || applicant.jobCompany].filter(Boolean).join(' · ')}</p>
           </div>
           <button type="button" disabled={busy} onClick={onClose} aria-label="Close applicant preview" className={`${secondary} w-11 shrink-0 px-0`}><X aria-hidden="true" className="size-5" /></button>
