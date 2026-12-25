@@ -21,6 +21,9 @@ function JobHistoryDialog({ jobId, onClose }) {
   const url = `/api/cms/jobs/${encodeURIComponent(jobId)}/history?page=${page}`;
   const response = result?.url === url && result.retry === retry ? result : null;
   const loading = !response;
+  const showPagination = page > 1 || result?.showPagination;
+  const canGoNewer = page > 1 && !loading;
+  const canGoOlder = Boolean(response?.data?.hasMore);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -35,26 +38,28 @@ function JobHistoryDialog({ jobId, onClose }) {
   useEffect(() => {
     const request = new AbortController();
     apiRequest(url, { signal: request.signal }).then((data) => {
-      if (!request.signal.aborted) setResult({ url, retry, data });
+      if (!request.signal.aborted) setResult({ url, retry, data, showPagination: page > 1 || data.hasMore });
     }, (error) => {
-      if (!request.signal.aborted) setResult({ url, retry, error: error.message || 'Could not load job history.' });
+      if (!request.signal.aborted) setResult((previous) => ({
+        url, retry, error: error.message || 'Could not load job history.', showPagination: previous?.showPagination,
+      }));
     });
     return () => request.abort();
-  }, [url, retry]);
+  }, [url, page, retry]);
 
   return (
     <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => {
       event.preventDefault();
       event.stopPropagation();
       onClose();
-    }} className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 open:flex open:flex-col dark:border-zinc-700 dark:bg-[#14171c] dark:text-zinc-100">
+    }} className="fixed inset-0 m-auto h-[min(38rem,calc(100svh-1.5rem))] w-[calc(100%-1.5rem)] max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 open:flex open:flex-col dark:border-zinc-700 dark:bg-[#14171c] dark:text-zinc-100">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-700 sm:px-5">
         <h2 id={titleId} className="text-lg font-bold">Job history</h2>
         <button type="button" aria-label="Close job history" onClick={onClose} className={`${button} w-11 shrink-0 px-0`}>
           <X aria-hidden="true" className="size-5" />
         </button>
       </header>
-      <div ref={historyRef} aria-busy={loading} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5">
+      <div ref={historyRef} aria-busy={loading} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3 [scrollbar-gutter:stable] sm:px-5">
         {loading ? <ListRowsSkeleton label="Loading job history" /> : response.error ? <div className="space-y-2">
           <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{response.error}</p>
           <button type="button" className={button} onClick={() => setRetry((count) => count + 1)}>Retry</button>
@@ -75,15 +80,17 @@ function JobHistoryDialog({ jobId, onClose }) {
           </li>)}
         </ol>}
       </div>
-      {(page > 1 || response?.data?.hasMore) && <nav aria-label="Job history pages"
-        className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-200 px-4 py-2.5 dark:border-zinc-700 sm:px-5">
-        <button type="button" className={button} disabled={page === 1 || loading} onClick={() => setPage((current) => current - 1)}>
+      <nav aria-label="Job history pages"
+        className={`flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-200 px-4 py-2.5 dark:border-zinc-700 sm:px-5 ${showPagination ? '' : 'invisible'}`}>
+        <button type="button" className={`${button} aria-disabled:cursor-default aria-disabled:opacity-50`}
+          aria-disabled={!canGoNewer} onClick={() => { if (canGoNewer) setPage(page - 1); }}>
           <ChevronLeft aria-hidden="true" className="size-4" /> Newer
         </button>
-        <button type="button" className={button} disabled={!response?.data?.hasMore} onClick={() => setPage((current) => current + 1)}>
+        <button type="button" className={`${button} aria-disabled:cursor-default aria-disabled:opacity-50`}
+          aria-disabled={!canGoOlder} onClick={() => { if (canGoOlder) setPage(page + 1); }}>
           Older <ChevronRight aria-hidden="true" className="size-4" />
         </button>
-      </nav>}
+      </nav>
     </dialog>
   );
 }
