@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Copy, Edit3, FileText, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
+import { Copy, Edit3, Eye, Link2, RefreshCw, Search, Trash2, Unlink2, X } from 'lucide-react';
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
@@ -70,7 +70,7 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
       onClick={(event) => {
         if (event.target === event.currentTarget) closeDialog();
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
     >
       <div className="flex max-h-[calc(100dvh-2rem-2px)] flex-col">
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 bg-slate-50 p-4 sm:px-6 dark:border-zinc-800 dark:bg-zinc-900">
@@ -81,7 +81,7 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
               <span>{task.title}</span>
             </div>
           </div>
-          <button type="button" onClick={closeDialog} aria-label="Close question details" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">
+          <button type="button" onClick={closeDialog} aria-label="Close question preview" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">
             <X aria-hidden="true" className="size-5" />
           </button>
         </header>
@@ -90,9 +90,9 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
           {answers.length > 0 && <p><span className="font-bold">Answers</span> {answers.join(' / ')}</p>}
           {item.imageType && <p><span className="font-bold">Image category</span> {item.imageType}</p>}
           {agentLabel && <p><span className="font-bold">Voice agent</span> {agentLabel}</p>}
-          {item.imageUrl && <img src={item.imageUrl} alt={item.title} className="max-h-48 max-w-full rounded-lg border border-slate-200 bg-white object-contain dark:border-zinc-700" />}
+          {item.imageUrl && <img src={item.imageUrl} alt={item.title} className="mx-auto block max-h-48 max-w-full rounded-lg border border-slate-200 bg-white object-contain dark:border-zinc-700" />}
           {item.audioUrl && <AudioWaveformPlayer audioUrl={item.audioUrl} audioLabel="question audio" />}
-          {item.videoUrl && <video src={item.videoUrl} aria-label={`${item.title} video`} controls playsInline preload="none" className="max-h-48 max-w-full rounded-lg bg-black" />}
+          {item.videoUrl && <video src={item.videoUrl} aria-label={`${item.title} video`} controls playsInline preload="none" className="mx-auto block max-h-48 max-w-full rounded-lg bg-black" />}
           {!prompt && !item.transcriptText && !answers.length && !item.audioUrl && !item.imageUrl && !item.videoUrl && !item.imageType && !agentLabel && (
             <p className="text-slate-500 dark:text-zinc-400">No additional details for this question.</p>
           )}
@@ -245,7 +245,7 @@ export default function SavedQuestionsTable({
                   <td className={detailColumnClass}>{predictionBadge ?? '—'}</td>
                   <td className={actionColumnClass}>
                     <div className="flex flex-wrap gap-1.5">
-                      <QuestionActionButton label="Details" icon={FileText} aria-haspopup="dialog" aria-label={`Details for ${title}`} onClick={() => setSelectedQuestion(item)} />
+                      <QuestionActionButton label="Preview" icon={Eye} aria-haspopup="dialog" aria-label={`Preview question: ${title}`} onClick={() => setSelectedQuestion(item)} />
                       <QuestionActionButton label={inherited ? 'Edit source' : 'Edit'} icon={Edit3} disabled={busy} onClick={() => onEdit(item)} />
                       {shareable && <QuestionActionButton
                         label="Link to PTE Core"
