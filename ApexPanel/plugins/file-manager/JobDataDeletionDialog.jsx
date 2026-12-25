@@ -13,7 +13,7 @@ export default function JobDataDeletionDialog({ file, darkMode, onClose, onDelet
     setError('');
     try {
       await apiRequest(`/api/cms/jobs/resumes/${encodeURIComponent(file.assetId)}`, { method: 'DELETE' });
-      notify.success('Application data deleted.');
+      notify.success('Application data moved to the Recycle Bin.');
       onDeleted();
       onClose();
     } catch (failure) {
@@ -22,15 +22,15 @@ export default function JobDataDeletionDialog({ file, darkMode, onClose, onDelet
         onClose();
       } else {
         if (failure.status === 409) onRefresh();
-        setError(failure.message || 'Could not delete the application data.');
+        setError(failure.message || 'Could not move the application data to the Recycle Bin.');
       }
     } finally {
       setBusy(false);
     }
   }
 
-  return <ConfirmDeleteModal native open darkMode={darkMode} title="Delete this application data?"
-    message="This permanently removes this applicant’s application, CV files, and recruitment updates for the deleted job."
-    itemLabel={file.resume.name || file.name} confirmLabel="Delete permanently" busyLabel="Deleting…"
+  return <ConfirmDeleteModal native open darkMode={darkMode} title="Move this application data to the Recycle Bin?"
+    message="The application, CV files, and recruitment updates can be restored from the Applied Users Recycle Bin."
+    itemLabel={file.resume.name || file.name} confirmLabel="Move to Recycle Bin" busyLabel="Moving…"
     busy={busy} error={error} onCancel={onClose} onConfirm={deleteData} />;
 }

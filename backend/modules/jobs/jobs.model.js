@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { In, LessThanOrEqual, MoreThan } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
-import { getJobCountry, getJobResumeExtension, isJobUuid, isRemoteJob, JOB_LISTING_LIFETIME_DAYS } from '../../shared/jobListings.js';
+import { getJobCountry, getJobResumeExtension, isJobUuid, isRemoteJob, JOB_APPLICATION_LIMIT, JOB_APPLICATION_LIMIT_CODE,
+  JOB_LISTING_LIFETIME_DAYS } from '../../shared/jobListings.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { PTE_JOB_LISTINGS } from '../../shared/publicJobListings.js';
 
@@ -20,7 +21,8 @@ const transitions = new Map([
 ]);
 
 export function ensureJobTables() {
-  jobTablesReady ??= ensureTables('cms', ['job_listings', 'job_applications', 'job_application_updates', 'job_resumes', 'job_board_setup']).then(archiveSampleJobs).catch((error) => {
+  jobTablesReady ??= ensureTables('cms', ['job_listings', 'job_applications', 'job_application_recycle_bin',
+    'job_application_updates', 'job_resumes', 'job_board_setup']).then(archiveSampleJobs).catch((error) => {
     jobTablesReady = undefined;
     throw error;
   });
@@ -205,10 +207,18 @@ function resumeFilename(name, email, jobTitle, resumeId, extension) {
   return prefix + safeEmail + suffix;
 }
 
-export async function hasJobApplication(jobId, userId) {
+export async function jobApplicationLimitReached(applications, jobId) {
+  return await applications.countBy({ job_id: jobId }) >= JOB_APPLICATION_LIMIT;
+}
+
+export async function getJobApplicationAvailability(jobId, userId) {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  return source.getRepository('job_applications').existsBy({ job_id: jobId, user_id: userId });
+  const applications = source.getRepository('job_applications');
+  const limitReached = await jobApplicationLimitReached(applications, jobId);
+  if (userId === undefined) return { limitReached };
+  const alreadyApplied = await applications.existsBy({ job_id: jobId, user_id: userId });
+  return { limitReached, alreadyApplied };
 }
 
 export async function getSubmittedJobApplication(jobId, userId) {
@@ -226,7 +236,7 @@ export async function saveJobApplication(jobId, user, application, countryCode) 
   const source = await getDataSource('cms');
   const { resumeIds, ...details } = application;
   try {
-    await source.transaction(async (manager) => {
+    return await source.transaction(async (manager) => {
       const listing = await manager.getRepository('job_listings').findOne({ where: { id: jobId }, lock: { mode: 'pessimistic_write' } });
       if (!listing || jobStatus(listing) !== 'active') throw conflict('This job is no longer accepting applications.');
       const job = parseJsonColumn(listing.data_json, {});
@@ -234,6 +244,11 @@ export async function saveJobApplication(jobId, user, application, countryCode) 
         throw Object.assign(new Error('This job accepts applications from its listed country only.'), { statusCode: 403 });
       }
       const applications = manager.getRepository('job_applications');
+      if (await applications.existsBy({ job_id: jobId, user_id: user.id })) return false;
+      // The listing lock serializes submissions and restorations before checking capacity.
+      if (await jobApplicationLimitReached(applications, jobId)) {
+        throw Object.assign(conflict('This job has reached its application limit.'), { code: JOB_APPLICATION_LIMIT_CODE });
+      }
       const resumes = manager.getRepository('job_resumes');
       await applications.insert({
         job_id: jobId,
@@ -260,8 +275,8 @@ export async function saveJobApplication(jobId, user, application, countryCode) 
         stage: 'applied',
         comment: 'Your application was submitted successfully.',
       });
+      return true;
     });
-    return true;
   } catch (error) {
     if (error.code !== 'ER_DUP_ENTRY') throw error;
     return false;

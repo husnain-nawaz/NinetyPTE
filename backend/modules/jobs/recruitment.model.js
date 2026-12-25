@@ -1,31 +1,52 @@
+import { randomUUID } from 'node:crypto';
 import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
-import { JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
-import { ensureJobTables } from './jobs.model.js';
+import { isJobUuid, JOB_APPLICATION_LIMIT, JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
+import { describeApplicationResume } from './jobResumes.js';
+import { ensureJobTables, jobApplicationLimitReached, jobStatus } from './jobs.model.js';
+
+const RECYCLE_BIN = 'job_application_recycle_bin';
 
 async function recruitmentDataSource() {
   await ensureJobTables();
   return getDataSource('cms');
 }
 
-function applicationsQuery(source) {
-  return source.getRepository('job_applications').createQueryBuilder('application')
-    .leftJoin('job_listings', 'listing', 'listing.id = application.job_id')
+function jobApplicationQuery(source, recycled) {
+  return source.getRepository(recycled ? RECYCLE_BIN : 'job_applications').createQueryBuilder('application')
+    .leftJoin('job_listings', 'listing', 'listing.id = application.job_id');
+}
+
+function applicationsQuery(source, recycled) {
+  const query = jobApplicationQuery(source, recycled)
+    .leftJoin('job_resumes', 'resume', `resume.id = JSON_UNQUOTE(JSON_EXTRACT(application.data_json, '$.resumeIds[0]'))
+      AND resume.job_id = application.job_id AND resume.user_id = application.user_id AND resume.purge_requested_at IS NULL`)
     .select([
       'application.job_id AS jobId', 'application.user_id AS userId', 'application.data_json AS details',
       'application.stage AS stage', 'application.revision AS revision', 'application.created_at AS createdAt',
-      'listing.data_json AS listing',
+      'listing.data_json AS listing', 'listing.status AS listingStatus', 'listing.created_at AS listingCreatedAt',
+      'resume.id AS resumeId', 'resume.filename AS resumeName', 'resume.mime_type AS resumeType',
+      'resume.state AS resumeState', 'resume.flat_storage AS resumeFlatStorage', 'resume.byte_size AS resumeBytes',
     ]);
+  if (recycled) query.addSelect(['application.id AS recycleId', 'application.trashed_at AS trashedAt']);
+  return query;
 }
 
-function applicationSummary(row) {
-  const details = parseJsonColumn(row.details, {});
-  const listing = parseJsonColumn(row.listing, {});
+async function applicationSummary(row, details = parseJsonColumn(row.details) ?? {}) {
+  const listing = parseJsonColumn(row.listing) ?? {};
+  const resume = await describeApplicationResume({
+    id: row.resumeId, filename: row.resumeName, mime_type: row.resumeType,
+    state: row.resumeState, flat_storage: Number(row.resumeFlatStorage), byte_size: row.resumeBytes,
+  }, details.resumeIds?.[0]);
   return {
     jobId: row.jobId, userId: Number(row.userId), name: details.name, email: details.email,
     jobTitle: listing.title || details.jobTitle || 'Deleted job',
+    jobCompany: listing.company || details.jobCompany || null,
+    jobStatus: row.listingStatus ? jobStatus({ status: row.listingStatus, created_at: row.listingCreatedAt }) : 'deleted',
     stage: row.stage, revision: Number(row.revision), createdAt: row.createdAt,
+    resume,
+    ...(row.recycleId && { recycleId: row.recycleId, trashedAt: row.trashedAt }),
   };
 }
 
@@ -43,9 +64,23 @@ async function lockApplication(applications, where, revision, submissionId) {
   return application;
 }
 
-export async function listRecruitmentApplications({ jobId, stage, search, from, before, page, pageSize }) {
+export async function listRecruitmentJobs({ search, page, recycled }) {
   const source = await recruitmentDataSource();
-  const query = applicationsQuery(source);
+  const title = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(listing.data_json, '$.title')), JSON_UNQUOTE(JSON_EXTRACT(application.data_json, '$.jobTitle')), 'Deleted job')";
+  const company = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(listing.data_json, '$.company')), JSON_UNQUOTE(JSON_EXTRACT(application.data_json, '$.jobCompany')), '')";
+  const pageSize = 20;
+  const query = jobApplicationQuery(source, recycled)
+    .select(['application.job_id AS id', `MAX(${title}) AS title`, `MAX(${company}) AS company`])
+    .groupBy('application.job_id');
+  if (search) query.where(`LOCATE(:search, LOWER(CONCAT_WS(' ', ${title}, ${company}, application.job_id))) > 0`, { search: search.toLowerCase() });
+  const rows = await query.orderBy('title', 'ASC').addOrderBy('application.job_id', 'ASC')
+    .offset((page - 1) * pageSize).limit(pageSize + 1).getRawMany();
+  return { items: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
+}
+
+export async function listRecruitmentApplications({ jobId, stage, search, from, before, page, pageSize, recycled }) {
+  const source = await recruitmentDataSource();
+  const query = applicationsQuery(source, recycled);
   if (jobId) query.andWhere('application.job_id = :jobId', { jobId });
   if (stage) query.andWhere('application.stage = :stage', { stage });
   if (from) query.andWhere('application.created_at >= :from', { from });
@@ -58,38 +93,44 @@ export async function listRecruitmentApplications({ jobId, stage, search, from, 
   const total = await query.getCount();
   const totalPages = Math.ceil(total / pageSize);
   const currentPage = Math.min(page, Math.max(1, totalPages));
-  const rows = await query.orderBy('application.created_at', 'DESC')
-    .addOrderBy('application.job_id', 'ASC').addOrderBy('application.user_id', 'ASC')
-    .offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
-  return { items: rows.map(applicationSummary), page: currentPage, pageSize, total, totalPages };
+  if (recycled) query.orderBy('application.trashed_at', 'DESC').addOrderBy('application.id', 'ASC');
+  else query.orderBy('application.created_at', 'DESC').addOrderBy('application.job_id', 'ASC').addOrderBy('application.user_id', 'ASC');
+  const rows = await query.offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
+  return { items: await Promise.all(rows.map((row) => applicationSummary(row))), page: currentPage, pageSize, total, totalPages };
 }
 
-export async function getRecruitmentApplication(jobId, userId) {
-  const source = await recruitmentDataSource();
-  const row = await applicationsQuery(source)
-    .where('application.job_id = :jobId AND application.user_id = :userId', { jobId, userId }).getRawOne();
+async function recruitmentApplicationDetails(source, row) {
   if (!row) return null;
-
-  const details = parseJsonColumn(row.details, {});
-  const [resume, updates] = await Promise.all([
-    source.getRepository('job_resumes').findOne({
-      where: { id: details.resumeIds?.[0] || '', job_id: jobId, user_id: userId },
-      select: { id: true, filename: true, mime_type: true, state: true },
-    }),
+  const details = parseJsonColumn(row.details) ?? {};
+  const [summary, updates] = await Promise.all([
+    applicationSummary(row, details),
     source.getRepository('job_application_updates').find({
-      where: { job_id: jobId, user_id: userId }, order: { id: 'DESC' }, take: 10,
+      where: { job_id: row.jobId, user_id: Number(row.userId), recycled_application_id: row.recycleId || IsNull() },
+      order: { id: 'DESC' }, take: 10,
       select: { id: true, stage: true, comment: true, created_at: true },
     }),
   ]);
 
   return {
-    ...applicationSummary(row),
+    ...summary,
     submissionId: applicationSubmissionId(details, row.createdAt),
     accountName: details.accountName, phone: details.phone, countryCode: details.countryCode,
     experience: details.experience, pteScore: details.pteScore, notes: details.notes,
-    resume: resume && resume.state !== 'staged' ? { id: resume.id, name: resume.filename, mimeType: resume.mime_type, ready: resume.state === 'ready' } : null,
     updates: updates.map(({ created_at, ...update }) => ({ ...update, createdAt: created_at })),
   };
+}
+
+export async function getRecruitmentApplication(jobId, userId) {
+  const source = await recruitmentDataSource();
+  const row = await applicationsQuery(source, false)
+    .where('application.job_id = :jobId AND application.user_id = :userId', { jobId, userId }).getRawOne();
+  return recruitmentApplicationDetails(source, row);
+}
+
+export async function getRecycledApplication(recycleId) {
+  const source = await recruitmentDataSource();
+  const row = await applicationsQuery(source, true).where('application.id = :recycleId', { recycleId }).getRawOne();
+  return recruitmentApplicationDetails(source, row);
 }
 
 export async function updateRecruitmentStage({ jobId, userId, editorId, stage, comment, revision, submissionId }) {
@@ -115,28 +156,29 @@ export async function updateRecruitmentStage({ jobId, userId, editorId, stage, c
   });
 }
 
-async function removeApplicationData(manager, where) {
-  await manager.getRepository('job_resumes').update(
-    { ...where, state: In(['queued', 'ready']), purge_requested_at: IsNull() },
-    { purge_requested_at: new Date() },
+async function moveApplicationToRecycleBin(manager, application) {
+  const { job_id, user_id } = application;
+  const id = randomUUID();
+  await manager.getRepository(RECYCLE_BIN).insert({ ...application, id, trashed_at: new Date() });
+  await manager.getRepository('job_application_updates').update(
+    { job_id, user_id, recycled_application_id: IsNull() }, { recycled_application_id: id },
   );
-  await manager.getRepository('job_application_updates').delete(where);
-  await manager.getRepository('job_applications').delete(where);
+  await manager.getRepository('job_applications').delete({ job_id, user_id });
 }
 
-export async function deleteRecruitmentApplication({ jobId, userId, revision, submissionId }) {
+export async function trashRecruitmentApplication({ jobId, userId, revision, submissionId }) {
   const source = await recruitmentDataSource();
   return source.transaction(async (manager) => {
     const where = { job_id: jobId, user_id: userId };
     const applications = manager.getRepository('job_applications');
-    if (!await lockApplication(applications, where, revision, submissionId)) return false;
-
-    await removeApplicationData(manager, where);
+    const application = await lockApplication(applications, where, revision, submissionId);
+    if (!application) return false;
+    await moveApplicationToRecycleBin(manager, application);
     return true;
   });
 }
 
-export async function deleteApplicationForDeletedJob(resumeId) {
+export async function trashApplicationForDeletedJob(resumeId) {
   const source = await recruitmentDataSource();
   return source.transaction(async (manager) => {
     const resume = await manager.getRepository('job_resumes').findOneBy({ id: resumeId, state: 'ready', purge_requested_at: IsNull() });
@@ -152,7 +194,41 @@ export async function deleteApplicationForDeletedJob(resumeId) {
     const resumeIds = parseJsonColumn(application?.data_json)?.resumeIds;
     if (!Array.isArray(resumeIds) || !resumeIds.includes(resumeId)) return false;
 
-    await removeApplicationData(manager, where);
+    await moveApplicationToRecycleBin(manager, application);
+    return true;
+  });
+}
+
+export async function changeRecycledApplication(recycleId, { restore }) {
+  const source = await recruitmentDataSource();
+  return source.transaction(async (manager) => {
+    const bin = manager.getRepository(RECYCLE_BIN);
+    const record = await bin.findOne({ where: { id: recycleId }, lock: { mode: 'pessimistic_write' } });
+    if (!record) return false;
+    const { id: _id, trashed_at: _trashed, ...application } = record;
+    const { job_id, user_id } = application;
+    const updates = manager.getRepository('job_application_updates');
+    const recycledUpdates = { job_id, user_id, recycled_application_id: recycleId };
+    if (restore) {
+      await manager.getRepository('job_listings').findOne({ where: { id: job_id }, lock: { mode: 'pessimistic_write' } });
+      const active = manager.getRepository('job_applications');
+      if (await active.existsBy({ job_id, user_id })) {
+        throw Object.assign(new Error('This applicant has reapplied. Move the current application to the Recycle Bin before restoring this one.'), { statusCode: 409 });
+      }
+      if (await jobApplicationLimitReached(active, job_id)) {
+        throw Object.assign(new Error(`This job already has ${JOB_APPLICATION_LIMIT} applications. Free a place before restoring this one.`), { statusCode: 409 });
+      }
+      await active.insert({ ...application, revision: application.revision + 1 });
+      await updates.update(recycledUpdates, { recycled_application_id: null });
+    } else {
+      const ids = parseJsonColumn(application.data_json)?.resumeIds;
+      const resumeIds = Array.isArray(ids) ? ids.filter(isJobUuid) : [];
+      if (resumeIds.length) await manager.getRepository('job_resumes').update(
+        { id: In(resumeIds), job_id, user_id, purge_requested_at: IsNull() }, { purge_requested_at: new Date() },
+      );
+      await updates.delete(recycledUpdates);
+    }
+    await bin.delete({ id: recycleId });
     return true;
   });
 }
@@ -160,7 +236,7 @@ export async function deleteApplicationForDeletedJob(resumeId) {
 export async function listRecruitmentNotifications(userId) {
   const source = await recruitmentDataSource();
   const rows = await source.getRepository('job_application_updates').find({
-    where: { user_id: userId, dismissed: false }, order: { id: 'DESC' }, take: 50,
+    where: { user_id: userId, dismissed: false, recycled_application_id: IsNull() }, order: { id: 'DESC' }, take: 50,
     select: { id: true, job_title: true, stage: true, comment: true, is_read: true, created_at: true },
   });
   return rows.map((row) => ({
@@ -172,7 +248,7 @@ export async function listRecruitmentNotifications(userId) {
 export async function updateRecruitmentNotifications(userId, action, id) {
   const source = await recruitmentDataSource();
   await source.getRepository('job_application_updates').update(
-    { user_id: userId, dismissed: false, ...(id !== undefined && { id }) },
+    { user_id: userId, dismissed: false, recycled_application_id: IsNull(), ...(id !== undefined && { id }) },
     action === 'dismiss' ? { dismissed: true } : { is_read: true },
   );
 }

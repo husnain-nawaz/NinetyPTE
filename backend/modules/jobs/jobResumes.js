@@ -142,6 +142,13 @@ function resumePaths(file) {
   };
 }
 
+function resumeFile(file) {
+  const { filename, flatPath, legacyPaths } = resumePaths(file);
+  const paths = file.flat_storage ? [flatPath] : [...legacyPaths, flatPath];
+  if (file.state === 'queued') paths.unshift(incomingPath(file.id));
+  return { filename, mime_type: file.mime_type, paths };
+}
+
 async function isStoredFile(filename, expectedBytes) {
   try {
     const details = await lstat(filename);
@@ -150,6 +157,20 @@ async function isStoredFile(filename, expectedBytes) {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     return false;
+  }
+}
+
+export async function describeApplicationResume(resume, expectedId) {
+  if (!resume?.id) return { status: expectedId ? 'missing' : 'none' };
+  const details = { id: resume.id, name: resume.filename, mimeType: resume.mime_type };
+  if (resume.state !== 'ready') return { ...details, status: 'pending' };
+  try {
+    for (const filename of resumeFile(resume).paths) {
+      if (await isStoredFile(filename, Number(resume.byte_size))) return { ...details, status: 'available' };
+    }
+    return { ...details, status: 'missing' };
+  } catch {
+    return { ...details, status: 'unavailable' };
   }
 }
 
@@ -250,9 +271,18 @@ export async function getStoredResume(id, owner) {
     .andWhere('resume.state IN (:...states)', { states: owner ? ['queued', 'ready'] : ['ready'] });
   if (owner) query.andWhere('resume.job_id = :jobId AND resume.user_id = :userId', owner);
   const file = await query.getOne();
-  if (!file) return null;
-  const { filename, flatPath, legacyPaths } = resumePaths(file);
-  const paths = file.flat_storage ? [flatPath] : [...legacyPaths, flatPath];
-  if (file.state === 'queued') paths.unshift(incomingPath(id));
-  return { filename, mime_type: file.mime_type, paths };
+  return file ? resumeFile(file) : null;
+}
+
+export async function getRecycledResume(recycleId) {
+  await ensureJobTables();
+  const source = await getDataSource('cms');
+  const record = await source.getRepository('job_application_recycle_bin').findOneBy({ id: recycleId });
+  if (!record) return null;
+  const id = parseJsonColumn(record.data_json)?.resumeIds?.[0];
+  if (!isJobUuid(id)) return null;
+  const file = await source.getRepository('job_resumes').findOneBy({
+    id, job_id: record.job_id, user_id: record.user_id, state: 'ready', purge_requested_at: IsNull(),
+  });
+  return file ? resumeFile(file) : null;
 }

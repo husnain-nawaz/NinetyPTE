@@ -3,11 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { JOB_TYPES } from '../../../backend/shared/jobListings.js';
 import { publicJobPath } from '../jobs/pteJobs.js';
 import JobApplicationDialog from '../jobs/JobApplicationDialog';
+import JobApplicationLimitDialog from '../jobs/JobApplicationLimitDialog';
 import JobListingCard, { JobListingCardsSkeleton } from '../jobs/JobListingCard';
 import JobLocationFilter from '../jobs/JobLocationFilter';
 import PublicJobDetails, { PublicJobDetailsSkeleton } from '../jobs/PublicJobDetails';
 import SubmittedJobApplicationDialog from '../jobs/SubmittedJobApplicationDialog';
-import { getJobApplicationStatus } from '../jobs/jobApplicationApi';
+import { getJobApplicationAvailability, getJobApplicationStatus } from '../jobs/jobApplicationApi';
 import pollJobData from '../jobs/pollJobData';
 import FilterDropdown from '../components/common/FilterDropdown';
 import { Shimmer } from '../components/common/LoadingSkeleton';
@@ -51,6 +52,7 @@ export default function PTEJobsPage() {
   const [pageSelection, setPageSelection] = useState(null);
   const [isPostJobModalOpen, setIsPostJobModalOpen] = useState(false);
   const [openedApplication, setOpenedApplication] = useState(null);
+  const [limitedJobId, setLimitedJobId] = useState(null);
   const [applicationPreview, setApplicationPreview] = useState(null);
   const [applicationStatus, setApplicationStatus] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);
@@ -121,6 +123,7 @@ export default function PTEJobsPage() {
   const accountId = user?.id;
   const currentStatus = applicationStatus?.jobId === applicationJobId && applicationStatus?.accountId === accountId ? applicationStatus : null;
   const alreadyApplied = currentStatus?.applied === true;
+  const showLimit = Boolean(activeJob && (limitedJobId === activeJobId || (returnToApplication && currentStatus?.limitReached && !alreadyApplied)));
   const checkingApplication = Boolean(applicationJobId && (accountId == null ? !sessionChecked : !currentStatus));
 
   if (applicationStatus && !currentStatus) setApplicationStatus(null);
@@ -138,14 +141,14 @@ export default function PTEJobsPage() {
 
   useEffect(() => {
     if (!applicationJobId || accountId == null) return;
-    return pollJobData((signal) => getJobApplicationStatus(applicationJobId, signal), (applied) => {
+    return pollJobData((signal) => getJobApplicationStatus(applicationJobId, signal), ({ alreadyApplied: applied, limitReached }) => {
       if (!applied && alreadyApplied) setApplicationPreview(null);
       setApplicationStatus((previous) => {
         if (previous?.jobId === applicationJobId && previous.accountId === accountId) {
           // A successful local submission can arrive before an older status request completes.
-          if (previous.applied === applied || (previous.applied && !alreadyApplied)) return previous;
+          if ((previous.applied === applied && previous.limitReached === limitReached) || (previous.applied && !alreadyApplied)) return previous;
         }
-        return { jobId: applicationJobId, accountId, applied };
+        return { jobId: applicationJobId, accountId, applied, limitReached };
       });
     }, { refreshMs: 30_000 });
   }, [applicationJobId, accountId, alreadyApplied]);
@@ -170,6 +173,7 @@ export default function PTEJobsPage() {
 
   function selectJob(id) {
     setApplicationPreview(null);
+    setLimitedJobId(null);
     setPageSelection({ jobId: id == null ? null : String(id), number: currentPage });
     const next = new URLSearchParams(searchParams);
     if (id == null) next.delete('job');
@@ -202,6 +206,13 @@ export default function PTEJobsPage() {
   }
 
   async function beginApplication(job) {
+    try {
+      const { limitReached } = await getJobApplicationAvailability(job.id);
+      if (limitReached) { showApplicationLimit(job.id); return; }
+    } catch (error) {
+      notify.error(error.message || 'Could not check job availability. Try again.');
+      return;
+    }
     const account = await restoreOrVerifySession().catch(() => null);
     if (!account) { signInForJob(job, true); return; }
     setOpenedApplication(job);
@@ -214,6 +225,11 @@ export default function PTEJobsPage() {
       next.delete('apply');
       setSearchParams(next, { replace: true, preventScrollReset: true });
     }
+  }
+
+  function showApplicationLimit(jobId) {
+    closeApplication();
+    setLimitedJobId(jobId);
   }
 
   function markApplied(jobId, applicantId) {
@@ -467,8 +483,9 @@ export default function PTEJobsPage() {
       {/* ========================================================================= */}
       {/* 4. MODAL: APPLY FOR JOB                                                  */}
       {/* ========================================================================= */}
-      {applicationJob && user && currentStatus?.jobId === applicationJob.id && !alreadyApplied && <JobApplicationDialog key={`${applicationJob.id}:${user.id}`} job={applicationJob} user={user}
-        onApplied={markApplied}
+      {showLimit && <JobApplicationLimitDialog job={activeJob} onClose={() => { setLimitedJobId(null); closeApplication(); }} />}
+      {applicationJob && user && currentStatus?.jobId === applicationJob.id && !alreadyApplied && !showLimit && <JobApplicationDialog key={`${applicationJob.id}:${user.id}`} job={applicationJob} user={user}
+        onApplied={markApplied} onLimitReached={showApplicationLimit}
         onClose={closeApplication} onSignIn={async () => {
           await restoreOrVerifySession({ force: true }).catch(() => null);
           signInForJob(applicationJob, true);

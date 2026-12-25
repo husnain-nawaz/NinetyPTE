@@ -5,13 +5,14 @@ import pollJobData from './pollJobData';
 
 const refreshMs = 30_000;
 
-export default function usePublishedJobs(manage = false, { retry = false } = {}) {
+export default function usePublishedJobs(manage = false, { retry = false, enabled = true } = {}) {
   const endpoint = manage ? '/api/cms/jobs/manage' : '/api/cms/jobs';
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
   const current = result?.endpoint === endpoint ? result : null;
 
   useEffect(() => {
+    if (!enabled) return;
     async function readJobs(signal) {
       const token = manage ? getAuthToken() : '';
       const response = await fetch(endpoint, {
@@ -49,7 +50,7 @@ export default function usePublishedJobs(manage = false, { retry = false } = {})
     loadJobs();
     const timer = window.setInterval(() => { if (!document.hidden) loadJobs(); }, refreshMs);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [endpoint, manage, retry, revision]);
+  }, [enabled, endpoint, manage, retry, revision]);
 
   function updateJob(job, deletedId) {
     setResult((previous) => {

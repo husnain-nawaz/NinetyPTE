@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Eye, FileUp, LoaderCircle, X } from 'lucide-react';
-import { JOB_APPLICATION_EXPERIENCE, JOB_APPLICATION_SCORES, JOB_RESUME_EXTENSIONS,
+import { JOB_APPLICATION_EXPERIENCE, JOB_APPLICATION_LIMIT_CODE, JOB_APPLICATION_SCORES, JOB_RESUME_EXTENSIONS,
   JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../../backend/shared/jobListings.js';
 import { useFileDrop } from '../hooks/useFileDrop';
 import { jobApplicationPath, jobRequest } from './jobApplicationApi';
@@ -12,7 +12,7 @@ const label = 'block space-y-1 text-xs font-bold text-slate-700';
 const primary = 'min-h-11 cursor-pointer rounded-full bg-cyan-700 px-5 text-sm font-bold text-white hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700 disabled:opacity-50';
 const iconButton = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:opacity-50';
 const acceptedFiles = [...new Set(Object.values(JOB_RESUME_EXTENSIONS)), ...Object.keys(JOB_RESUME_EXTENSIONS)].join(',');
-export default function JobApplicationDialog({ job, user, onClose, onSignIn, onApplied }) {
+export default function JobApplicationDialog({ job, user, onClose, onSignIn, onApplied, onLimitReached }) {
   const ref = useRef(null);
   const previewButton = useRef(null);
   const closePreviewButton = useRef(null);
@@ -55,6 +55,10 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn, onA
     } catch (failure) {
       const selected = fileRef.current;
       if (selected?.controller === entry.controller) {
+        if (failure.code === JOB_APPLICATION_LIMIT_CODE) {
+          onLimitReached(job.id);
+          return null;
+        }
         if (failure.status === 409) {
           onApplied(job.id, user.id);
           return null;
@@ -124,6 +128,7 @@ export default function JobApplicationDialog({ job, user, onClose, onSignIn, onA
       if (!saved.alreadyApplied) fileRef.current = { ...fileRef.current, uploadId: null };
       onApplied(job.id, user.id);
     } catch (failure) {
+      if (failure.code === JOB_APPLICATION_LIMIT_CODE) { onLimitReached(job.id); return; }
       if (failure.status === 401) { await onSignIn(); return; }
       setError(failure.message || 'Could not submit your application. Try again.');
     } finally {

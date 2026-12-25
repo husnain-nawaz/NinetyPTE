@@ -31,6 +31,24 @@ export const JobApplications = new EntitySchema({
   indices: [{ name: 'idx_job_applications_job_date', columns: ['job_id', 'created_at', 'user_id'] }],
 });
 
+export const JobApplicationRecycleBin = new EntitySchema({
+  name: 'job_application_recycle_bin',
+  columns: {
+    id: { type: 'varchar', length: 36, primary: true },
+    job_id: { type: 'varchar', length: 36 },
+    user_id: { type: 'int', unsigned: true },
+    data_json: { type: 'longtext' },
+    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+    stage: { type: 'enum', enum: Object.keys(JOB_RECRUITMENT_STAGES) },
+    revision: { type: 'int', unsigned: true },
+    trashed_at: { type: 'datetime' },
+  },
+  indices: [
+    { name: 'idx_job_application_bin_date', columns: ['trashed_at', 'id'] },
+    { name: 'idx_job_application_bin_job_date', columns: ['job_id', 'trashed_at', 'id'] },
+  ],
+});
+
 export const JobApplicationUpdates = new EntitySchema({
   name: 'job_application_updates',
   columns: {
@@ -43,6 +61,7 @@ export const JobApplicationUpdates = new EntitySchema({
     comment: { type: 'text' },
     is_read: { type: Boolean, default: false },
     dismissed: { type: Boolean, default: false },
+    recycled_application_id: { type: 'varchar', length: 36, nullable: true },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
   },
   indices: [

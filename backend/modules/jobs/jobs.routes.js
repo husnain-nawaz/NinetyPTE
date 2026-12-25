@@ -1,15 +1,15 @@
 import { raw, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { getJobCountry, isJobUuid, isRemoteJob, JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB,
+import { getJobCountry, isJobUuid, isRemoteJob, JOB_APPLICATION_LIMIT_CODE, JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB,
   normalizeJobApplication, normalizeJobCountry, normalizeJobListing } from '../../shared/jobListings.js';
 import { requireAuth, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
-import { discardStagedResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
-import { changeJobStatus, createJobListing, editJobListing, getJob, getSubmittedJobApplication, hasJobApplication, listJobApplications, listJobListings,
+import { discardStagedResume, getRecycledResume, getStoredResume, listStoredResumes, processJobResumes, stageResume } from './jobResumes.js';
+import { changeJobStatus, createJobListing, editJobListing, getJob, getJobApplicationAvailability, getSubmittedJobApplication, listJobApplications, listJobListings,
   listManagedJobs, purgeJobListing, saveJobApplication, setJobCountry } from './jobs.model.js';
-import { deleteApplicationForDeletedJob, deleteRecruitmentApplication, getRecruitmentApplication, listRecruitmentApplications,
-  updateRecruitmentStage } from './recruitment.model.js';
+import { changeRecycledApplication, getRecruitmentApplication, getRecycledApplication, listRecruitmentApplications, listRecruitmentJobs,
+  trashApplicationForDeletedJob, trashRecruitmentApplication, updateRecruitmentStage } from './recruitment.model.js';
 
 const jobsRouter = Router();
 const limitUploads = rateLimit({
@@ -50,6 +50,15 @@ function readSubmissionId(value) {
   throw Object.assign(new Error('Refresh the application before making changes.'), { statusCode: 400 });
 }
 
+function readRecycleId(value) {
+  if (isJobUuid(value)) return value;
+  throw Object.assign(new Error('Choose a valid application from the Recycle Bin.'), { statusCode: 400 });
+}
+
+function sendApplicationLimit(res) {
+  return sendError(res, 'This job has reached its application limit.', 409, { code: JOB_APPLICATION_LIMIT_CODE });
+}
+
 function readApplicationDate(value) {
   if (!value) return null;
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -80,7 +89,7 @@ jobsRouter.get('/', asyncHandler(async (_req, res) => sendSuccess(res, await lis
 jobsRouter.get('/manage', requireSuperAdmin, asyncHandler(async (_req, res) => sendSuccess(res, await listManagedJobs())));
 
 jobsRouter.get('/applicants', requireSuperAdmin, asyncHandler(async (req, res) => {
-  const { job, stage, search, from, through, page, pageSize } = req.query;
+  const { job, stage, search, from, through, page, pageSize, recycled } = req.query;
   if (stage && (typeof stage !== 'string' || !Object.hasOwn(JOB_RECRUITMENT_STAGES, stage))) {
     return sendError(res, 'Choose a valid recruitment status.');
   }
@@ -92,7 +101,36 @@ jobsRouter.get('/applicants', requireSuperAdmin, asyncHandler(async (req, res) =
     jobId: job ? readApplicationJobId(job) : '', stage,
     search: typeof search === 'string' ? search.trim().slice(0, 120) : '',
     from: start, before: end, page: readPage(page), pageSize: [10, 20, 50].find((size) => size === Number(pageSize)) || 20,
+    recycled: recycled === '1',
   }));
+}));
+
+jobsRouter.get('/applicants/job-options', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const { search, page, recycled } = req.query;
+  return sendSuccess(res, await listRecruitmentJobs({
+    search: typeof search === 'string' ? search.trim().slice(0, 120) : '', page: readPage(page), recycled: recycled === '1',
+  }));
+}));
+
+jobsRouter.get('/applicants/recycle-bin/:recycleId', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const application = await getRecycledApplication(readRecycleId(req.params.recycleId));
+  return application ? sendSuccess(res, application) : sendError(res, 'Application not found in the Recycle Bin.', 404);
+}));
+
+jobsRouter.get('/applicants/recycle-bin/:recycleId/resume', requireSuperAdmin, asyncHandler(async (req, res, next) => {
+  return sendResumeFile(res, next, await getRecycledResume(readRecycleId(req.params.recycleId)));
+}));
+
+jobsRouter.patch('/applicants/recycle-bin/:recycleId', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const restored = await changeRecycledApplication(readRecycleId(req.params.recycleId), { restore: true });
+  return restored ? sendSuccess(res, null, 'Application restored.') : sendError(res, 'Application not found in the Recycle Bin.', 404);
+}));
+
+jobsRouter.delete('/applicants/recycle-bin/:recycleId', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const deleted = await changeRecycledApplication(readRecycleId(req.params.recycleId), { restore: false });
+  if (!deleted) return sendError(res, 'Application not found in the Recycle Bin.', 404);
+  setImmediate(() => void processJobResumes());
+  return sendSuccess(res, null, 'Application permanently deleted.');
 }));
 
 jobsRouter.get('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(async (req, res) => {
@@ -115,13 +153,11 @@ jobsRouter.patch('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(a
 
 jobsRouter.delete('/applicants/:jobId/:userId', requireSuperAdmin, asyncHandler(async (req, res) => {
   const { revision, submissionId } = req.body || {};
-  const deleted = await deleteRecruitmentApplication({
+  const trashed = await trashRecruitmentApplication({
     jobId: readApplicationJobId(req.params.jobId), userId: readApplicantId(req.params.userId),
     revision: readRevision(revision), submissionId: readSubmissionId(submissionId),
   });
-  if (!deleted) return sendError(res, 'Application not found.', 404);
-  setImmediate(() => void processJobResumes());
-  return sendSuccess(res, null, 'Application deleted.');
+  return trashed ? sendSuccess(res, null, 'Application moved to the Recycle Bin.') : sendError(res, 'Application not found.', 404);
 }));
 
 jobsRouter.post('/', requireSuperAdmin, asyncHandler(async (req, res) => {
@@ -160,21 +196,25 @@ jobsRouter.get('/resumes', requireSuperAdmin, asyncHandler(async (req, res) => {
 
 jobsRouter.delete('/resumes/:resumeId', requireSuperAdmin, asyncHandler(async (req, res) => {
   const { resumeId } = req.params;
-  const deleted = isJobUuid(resumeId) && await deleteApplicationForDeletedJob(resumeId);
-  if (!deleted) return sendError(res, 'Application data not found.', 404);
-  setImmediate(() => void processJobResumes());
-  return sendSuccess(res, null, 'Application data deleted.');
+  const trashed = isJobUuid(resumeId) && await trashApplicationForDeletedJob(resumeId);
+  return trashed ? sendSuccess(res, null, 'Application data moved to the Recycle Bin.') : sendError(res, 'Application data not found.', 404);
 }));
 
 function sendResumeFile(res, next, file, download = false) {
-  if (!file) return sendError(res, 'CV file not found.', 404);
+  const missing = 'The CV file is missing from storage.';
+  if (!file) return sendError(res, missing, 404);
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'self'");
   if (download) res.attachment(file.filename);
   res.type(file.mime_type);
   function sendFrom(index) {
     return res.sendFile(file.paths[index], (error) => {
-      if (error?.code === 'ENOENT' && !res.headersSent && index + 1 < file.paths.length) return sendFrom(index + 1);
+      if (error?.code === 'ENOENT' && !res.headersSent) {
+        if (index + 1 < file.paths.length) return sendFrom(index + 1);
+        res.removeHeader('Content-Disposition');
+        res.type('json');
+        return sendError(res, missing, 404);
+      }
       if (error) next(error);
     });
   }
@@ -197,7 +237,13 @@ jobsRouter.patch('/:id/country', requireSuperAdmin, asyncHandler(async (req, res
 jobsRouter.get('/:id/application-status', requireAuth, asyncHandler(async (req, res) => {
   const jobId = req.params.id.toLowerCase();
   if (!await getJob(jobId)) return sendError(res, 'Job not found.', 404);
-  return sendSuccess(res, { alreadyApplied: await hasJobApplication(jobId, req.user.id) });
+  return sendSuccess(res, await getJobApplicationAvailability(jobId, req.user.id));
+}));
+
+jobsRouter.get('/:id/application-availability', asyncHandler(async (req, res) => {
+  const jobId = req.params.id.toLowerCase();
+  if (!await getJob(jobId)) return sendError(res, 'Job not found.', 404);
+  return sendSuccess(res, await getJobApplicationAvailability(jobId));
 }));
 
 jobsRouter.get('/:id/my-application', requireAuth, asyncHandler(async (req, res) => {
@@ -217,7 +263,9 @@ jobsRouter.get('/:id/my-application/resume', requireAuth, asyncHandler(async (re
 
 jobsRouter.post('/:id/resume-uploads', requireAuth, limitUploads, requireEligibleJob,
   asyncHandler(async (req, res, next) => {
-    if (await hasJobApplication(res.locals.jobId, req.user.id)) return sendError(res, 'You already applied for this job.', 409);
+    const { alreadyApplied, limitReached } = await getJobApplicationAvailability(res.locals.jobId, req.user.id);
+    if (alreadyApplied) return sendError(res, 'You already applied for this job.', 409);
+    if (limitReached) return sendApplicationLimit(res);
     return next();
   }),
   raw({ type: 'application/octet-stream', limit: JOB_RESUME_LIMIT }),
@@ -239,7 +287,13 @@ jobsRouter.post('/:id/applications', requireAuth, requireEligibleJob, asyncHandl
   const { application, error } = normalizeJobApplication(req.body);
   if (error) return sendError(res, error);
   const { jobId, applicantCountry } = res.locals;
-  const created = await saveJobApplication(jobId, req.user, application, applicantCountry);
+  let created;
+  try {
+    created = await saveJobApplication(jobId, req.user, application, applicantCountry);
+  } catch (error) {
+    if (error.code === JOB_APPLICATION_LIMIT_CODE) return sendApplicationLimit(res);
+    throw error;
+  }
   if (created) setImmediate(() => void processJobResumes());
   return sendSuccess(res, { alreadyApplied: !created }, created ? 'Application submitted.' : 'You already applied for this job.', created ? 201 : 200);
 }));
