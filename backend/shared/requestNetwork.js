@@ -12,6 +12,10 @@ function isLoopback(ip) {
   return ip === '::1' || Boolean(ip?.startsWith('127.'));
 }
 
+export function isLoopbackAddress(value) {
+  return isLoopback(normalizeIp(value));
+}
+
 export function normalizeClientIp(value) {
   const ip = normalizeIp(value);
   return isLoopback(ip) || ip === '0.0.0.0' || ip === '::' ? null : ip;
@@ -20,7 +24,7 @@ export function normalizeClientIp(value) {
 export function readRequestNetwork(req) {
   const { remoteAddress, remoteFamily } = req.socket ?? {};
   const localSocket = Boolean(req.socket && !remoteAddress && !remoteFamily);
-  const viaLocalProxy = localSocket || isLoopback(normalizeIp(remoteAddress));
+  const viaLocalProxy = localSocket || isLoopbackAddress(remoteAddress);
   const realIp = req.get('x-real-ip');
   const forwardedFor = req.get('x-forwarded-for');
   // Hostinger sets X-Real-IP and appends its client to the end of X-Forwarded-For.

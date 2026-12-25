@@ -2,7 +2,7 @@ import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
-import { normalizeClientIp } from '../../shared/requestNetwork.js';
+import { isLoopbackAddress, normalizeClientIp } from '../../shared/requestNetwork.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { dateFromEpoch, getAccountPlan } from './userDirectoryData.js';
 
@@ -120,7 +120,8 @@ const collections = new Map(Object.entries({
   },
   'sign-ins': {
     domain: 'logs', table: 'auth_security_logs', adminOnly: true, date: 'r.created_at', owner: 'r.email = ?',
-    ownerArgs: ({ email }) => [email], fields: 'r.event_type AS title, r.ip_address AS reference', detail: 'r.user_agent AS client',
+    ownerArgs: ({ email }) => [email], fields: `r.event_type AS title, r.ip_address AS reference,
+      JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(r.details_json), r.details_json, '{}'), '$.ipCapture')) AS ipStatus`, detail: 'r.user_agent AS client',
   },
   'admin-history': {
     domain: 'logs', table: 'admin_audit_logs', adminOnly: true, date: 'r.created_at',
@@ -178,7 +179,13 @@ function filtersFor(collection, account, filters) {
 }
 
 function formatWorkspaceRecord({ eventEpoch, ...row }, table) {
-  if (table === 'auth_security_logs') row.reference = normalizeClientIp(row.reference);
+  if (table === 'auth_security_logs') {
+    const recordedIp = row.reference;
+    row.reference = normalizeClientIp(recordedIp);
+    if (row.reference) row.ipStatus = null;
+    else if (isLoopbackAddress(recordedIp)) row.ipStatus = 'proxy_only';
+    else if (row.ipStatus !== 'proxy_missing') row.ipStatus = 'not_recorded';
+  }
   return { ...row, date: dateFromEpoch(eventEpoch) };
 }
 

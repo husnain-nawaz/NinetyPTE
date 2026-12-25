@@ -47,6 +47,11 @@ const views = {
 };
 
 const recordKeys = ['section', 'record', 'recordPage', 'recordSize', 'recordSearch', 'recordTrack', 'recordSkill', 'recordStatus', 'recordType', 'recordVisibility'];
+const signInIpReasons = {
+  proxy_only: 'Only the hosting proxy address was saved for this sign-in.',
+  proxy_missing: 'The hosting proxy supplied no usable client IP for this sign-in.',
+  not_recorded: 'This sign-in record contains no usable client IP.',
+};
 const label = (value) => String(value || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const filterKey = (key) => `record${label(key)}`;
 const trackLabel = (track) => track === 'core' ? 'PTE Core' : 'PTE Academic';
@@ -226,7 +231,7 @@ function RecordDetail({ account, config, recordId, back }) {
   const [playRecording, setPlayRecording] = useState(false);
   const titleRef = useRef(null);
   const row = request.data;
-  const { id, status, title: _title, message, response, feedback, answers, enablingSkills, breakdown, hasRecording,
+  const { id, status, title: _title, message, response, feedback, answers, enablingSkills, breakdown, hasRecording, ipStatus,
     currency: _currency, maxScore: _maxScore, code, ...fields } = row || {};
   const entries = Object.entries({ code, ...fields }).filter(([key, value]) =>
     (config.id === 'sign-ins' && key === 'reference') || (value != null && value !== ''));
@@ -253,7 +258,10 @@ function RecordDetail({ account, config, recordId, back }) {
               return (
                 <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3 dark:bg-zinc-900">
                   <dt className={`text-xs font-medium ${muted}`}>{isSignInIp ? 'IP address' : fieldNames[key] || label(key)}</dt>
-                  <dd className="mt-1 break-words text-sm font-semibold [overflow-wrap:anywhere]">{isSignInIp ? value || 'Unavailable' : displayField(key, value, row, config.id)}</dd>
+                  <dd className="mt-1 break-words text-sm font-semibold [overflow-wrap:anywhere]">
+                    {isSignInIp ? value || 'Unavailable' : displayField(key, value, row, config.id)}
+                    {isSignInIp && !value && <span className={`mt-1 block text-xs font-normal ${muted}`}>{signInIpReasons[ipStatus] ?? signInIpReasons.not_recorded}</span>}
+                  </dd>
                 </div>
               );
             })}
@@ -281,6 +289,7 @@ function RecordDetail({ account, config, recordId, back }) {
 }
 
 function RecordTable({ config, account, searchParams, onChange }) {
+  const signIns = config.id === 'sign-ins';
   const [search, setSearch] = useState(searchParams.get('recordSearch') || '');
   const filterValues = Object.fromEntries(Object.keys(config.filters || {}).map((key) => [key, searchParams.get(filterKey(key)) || '']));
   const pageSize = [10, 20, 50].includes(Number(searchParams.get('recordSize'))) ? Number(searchParams.get('recordSize')) : 20;
@@ -311,12 +320,12 @@ function RecordTable({ config, account, searchParams, onChange }) {
       </form>
       {request.error ? <WorkspaceLoad request={request} title={config.label} /> : (
         <>
-          <TableViewport label={`${config.label} table`} loading={request.loading} fitContent>
+          <TableViewport label={`${config.label} table`} loading={request.loading} fitContent className="isolate">
             {request.loading && <p role="status" className="sr-only">Loading {config.label.toLowerCase()}</p>}
             <table className="w-full table-fixed text-left text-sm" aria-busy={Boolean(request.loading)}>
-              <thead className="sticky top-0 bg-slate-50 text-xs dark:bg-zinc-900">
-                <tr><th scope="col" className="px-3 py-3">Record</th>
-                  <th scope="col" className="hidden w-32 px-2 @xl:table-cell">Status / result</th>
+              <thead className="sticky top-0 z-10 bg-slate-50 text-xs shadow-[0_1px_0_var(--color-slate-200)] dark:bg-zinc-900 dark:shadow-[0_1px_0_var(--color-zinc-800)]">
+                <tr><th scope="col" className="px-3 py-3">{signIns ? 'Sign-in event' : 'Record'}</th>
+                  <th scope="col" className={`hidden px-2 @xl:table-cell ${signIns ? 'w-44' : 'w-32'}`}>{signIns ? 'IP address' : 'Status / result'}</th>
                   <th scope="col" className="hidden w-36 px-2 @xl:table-cell">Recorded at</th>
                   <th scope="col" className="w-12 @md:w-24"><span className="sr-only">View record</span></th>
                 </tr>
@@ -331,17 +340,22 @@ function RecordTable({ config, account, searchParams, onChange }) {
                     const name = titleFor(row, config.id);
                     const status = row.archivedAt ? 'archived' : row.status;
                     const value = rowValue(row, config.id);
-                    const reference = config.id === 'sign-ins' ? row.reference || 'IP unavailable' : row.reference;
-                    const secondary = [`#${row.id}`, row.track && trackLabel(row.track), row.skill && label(row.skill), reference].filter(Boolean).join(' · ');
+                    const ip = row.reference || (row.ipStatus === 'proxy_only' ? 'Proxy address only' : 'IP unavailable');
+                    const secondary = [`#${row.id}`, row.track && trackLabel(row.track), row.skill && label(row.skill), !signIns && row.reference].filter(Boolean).join(' · ');
                     return <tr key={row.id} className="relative hover:bg-slate-50 dark:hover:bg-zinc-900">
                       <td className="min-w-0 p-3"><p className="break-words font-semibold [overflow-wrap:anywhere]">{name}</p>
                         <p className={`mt-1 break-words text-xs ${muted}`}>{secondary}</p>
                         <div className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs @xl:hidden ${muted}`}>
+                          {signIns && <span className="break-all">{ip} ·</span>}
                           {status && <Status value={status} />}{value && <span className="font-semibold">{value}</span>} {formatDateTime(row.date)}
                         </div>
                       </td>
                       <td className="hidden px-2 @xl:table-cell">
-                        {status && <Status value={status} />}{value && <p className="mt-0.5 font-semibold tabular-nums">{value}</p>}
+                        {signIns ? (
+                          <span className={`block break-words text-xs tabular-nums [overflow-wrap:anywhere] ${row.reference ? '' : muted}`}>{ip}</span>
+                        ) : (
+                          <>{status && <Status value={status} />}{value && <p className="mt-0.5 font-semibold tabular-nums">{value}</p>}</>
+                        )}
                       </td>
                       <td className={`hidden px-2 text-xs @xl:table-cell ${muted}`}>{formatDateTime(row.date)}</td>
                       <td className="px-2 text-right"><Link to={`?${next}`} aria-label={`Open ${name} #${row.id}`}

@@ -67,12 +67,13 @@ function attachSessionCookie(res, token, rememberMe = true) {
 }
 
 function logAuthEvent(req, eventType, email, details = {}) {
+  const { clientIp, viaLocalProxy } = readRequestNetwork(req);
   writeAuthSecurityLog({
     email: email || null,
     eventType,
-    ipAddress: readRequestNetwork(req).clientIp,
+    ipAddress: clientIp,
     userAgent: req.headers?.['user-agent'] || null,
-    details,
+    details: !clientIp && viaLocalProxy ? { ...details, ipCapture: 'proxy_missing' } : details,
   }).catch(() => {});
 }
 
