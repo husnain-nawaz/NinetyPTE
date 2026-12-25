@@ -79,10 +79,13 @@ export function isRemoteJob(job) {
   return job.type === 'Remote Work' || /^remote(?: work)?$/i.test(job.location?.trim() ?? '');
 }
 
-export function getJobCountry(job) {
-  if (isRemoteJob(job)) return '';
+export function getJobLocationCountry(job) {
   const location = job.location?.split(',').at(-1)?.trim() ?? '';
   return normalizeJobCountry(job.countryCode) || countryCodes.get(location.toLowerCase()) || '';
+}
+
+export function getJobCountry(job) {
+  return isRemoteJob(job) ? '' : getJobLocationCountry(job);
 }
 
 export function isJobUuid(value) {

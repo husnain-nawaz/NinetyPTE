@@ -5,7 +5,7 @@ import { getJobCountry, JOB_LISTING_LIFETIME_DAYS } from '../../../backend/share
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FilterDropdown from '../../../frontend/src/components/common/FilterDropdown';
 import { countryNames } from '../../../frontend/src/utils/countryRegions';
-import { formatJobPosted, jobApplicationMailto, publicJobPath } from '../../../frontend/src/jobs/pteJobs.js';
+import { formatJobPosted, getJobLocationOptions, jobApplicationMailto, matchesJobLocation, publicJobPath } from '../../../frontend/src/jobs/pteJobs.js';
 import JobSocialLinks from '../../../frontend/src/jobs/JobSocialLinks';
 import JobListingCard from '../../../frontend/src/jobs/JobListingCard';
 import JobLocationFilter from '../../../frontend/src/jobs/JobLocationFilter';
@@ -33,7 +33,6 @@ const button = `inline-flex min-h-11 cursor-pointer items-center justify-center 
 const secondary = `${button} border border-slate-200 bg-white hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800`;
 const primary = `${button} bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover`;
 const emptyRange = { from: '', through: '' };
-const locationKey = (location) => location?.trim().toLowerCase() || '';
 const prompts = {
   deactivate: { title: 'Make job inactive?', label: 'Make inactive', description: 'Hide this job from the public board and close applications.', icon: CirclePause },
   reactivate: { title: 'Make job active?', label: 'Make active', description: 'Show this job on the public board for the rest of its original listing period.', icon: Play },
@@ -171,16 +170,12 @@ export default function JobsPanel({ canPublish }) {
       (!dateRange.from || createdDay >= dateRange.from) && (!dateRange.through || createdDay <= dateRange.through) &&
       (!search || [job.title, job.company, job.description, job.location].some((text) => text?.toLowerCase().includes(search)));
   });
-  const locations = new Map();
-  for (const job of matchingJobs) {
-    const key = locationKey(job.location);
-    if (key && !locations.has(key)) locations.set(key, job.location.trim());
-  }
+  const locations = getJobLocationOptions(matchingJobs);
   if (location && !locations.has(location)) {
     setLocation('');
     setPage(1);
   }
-  const filtered = location ? matchingJobs.filter((job) => locationKey(job.location) === location) : matchingJobs;
+  const filtered = location ? matchingJobs.filter((job) => matchesJobLocation(job, location)) : matchingJobs;
   const totalPages = Math.ceil(filtered.length / pageSize);
   const currentPage = Math.min(page, Math.max(totalPages, 1));
   const jobs = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);

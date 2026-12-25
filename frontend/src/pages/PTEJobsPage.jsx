@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { JOB_TYPES } from '../../../backend/shared/jobListings.js';
-import { publicJobPath } from '../jobs/pteJobs.js';
+import { getJobLocationOptions, matchesJobLocation, publicJobPath } from '../jobs/pteJobs.js';
 import JobApplicationDialog from '../jobs/JobApplicationDialog';
 import JobApplicationLimitDialog from '../jobs/JobApplicationLimitDialog';
 import JobListingCard, { JobListingCardsSkeleton } from '../jobs/JobListingCard';
@@ -73,11 +73,7 @@ export default function PTEJobsPage() {
   const { jobs: publishedJobs, loading: jobsLoading } = usePublishedJobs(false, { retry: true });
   const [localJobs, setLocalJobs] = useState([]);
   const jobs = useMemo(() => [...localJobs, ...publishedJobs], [localJobs, publishedJobs]);
-  const locations = new Map();
-  for (const job of jobs) {
-    const label = job.location?.trim();
-    if (label && !locations.has(label.toLowerCase())) locations.set(label.toLowerCase(), label);
-  }
+  const locations = useMemo(() => getJobLocationOptions(jobs), [jobs]);
   const selectedLocation = locations.has(locationFilter) ? locationFilter : '';
 
   // Filtered jobs logic
@@ -89,8 +85,7 @@ export default function PTEJobsPage() {
         job.company.toLowerCase().includes(searchTerm.toLowerCase()) ||
         job.description.toLowerCase().includes(searchTerm.toLowerCase());
       
-      const matchesLocation = 
-        !selectedLocation || job.location?.trim().toLowerCase() === selectedLocation;
+      const matchesLocation = matchesJobLocation(job, selectedLocation);
 
       const matchesType = 
         typeFilter === 'All' || 
