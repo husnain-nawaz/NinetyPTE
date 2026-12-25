@@ -126,7 +126,8 @@ jobsRouter.get('/applicants/recycle-bin/:recycleId', requireSuperAdmin, asyncHan
 }));
 
 jobsRouter.get('/applicants/recycle-bin/:recycleId/resume', requireSuperAdmin, asyncHandler(async (req, res, next) => {
-  return sendResumeFile(res, next, await getRecycledResume(readRecycleId(req.params.recycleId)));
+  const file = await getRecycledResume(readRecycleId(req.params.recycleId), req.query.resumeId);
+  return sendResumeFile(res, next, file, req.query.download === '1');
 }));
 
 jobsRouter.patch('/applicants/recycle-bin/:recycleId', requireSuperAdmin, asyncHandler(async (req, res) => {
@@ -200,7 +201,7 @@ jobsRouter.get('/resumes', requireSuperAdmin, asyncHandler(async (req, res) => {
   const pageSize = [12, 24, 48].includes(Number(req.query.pageSize)) ? Number(req.query.pageSize) : 12;
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 150) : '';
   const sort = ['oldest', 'name', 'reverseName', 'largest', 'smallest'].find((value) => value === req.query.sort);
-  return sendSuccess(res, await listStoredResumes({ page, pageSize, search, sort }));
+  return sendSuccess(res, await listStoredResumes({ page, pageSize, search, sort, recycled: req.query.recycled === '1' }));
 }));
 
 jobsRouter.delete('/resumes/:resumeId', requireSuperAdmin, asyncHandler(async (req, res) => {

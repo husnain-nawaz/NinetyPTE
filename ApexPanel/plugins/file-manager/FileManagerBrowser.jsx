@@ -5,16 +5,30 @@ import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import { isSuperAdmin } from '../../../frontend/src/utils/auth';
+import JobNotificationReason from '../../components/jobs/JobNotificationReason';
 import { updateMediaRecycleBin } from '../../services/apexPanelApi';
 import { FilePreview } from './FileDetails';
 import FileExplorerSkeleton from './FileExplorerSkeleton';
 import JobDataDeletionDialog from './JobDataDeletionDialog';
 import MediaDeletionDialog from './MediaDeletionDialog';
 import QuestionAttachmentsDialog from './QuestionAttachmentsDialog';
-import { fetchFileManagerDetails, fetchFileManagerSummary } from './fileManagerMedia';
+import { fetchFileManagerDetails, fetchFileManagerSummary, updateJobCvRecycleBin } from './fileManagerMedia';
 import useFileManagerPage from './useFileManagerPage';
 
 const FileExplorer = lazy(() => import('./FileExplorer'));
+const recyclePrompts = {
+  file: {
+    restore: { title: 'Restore file?', message: 'Return this file to File Manager?', label: 'Restore file', success: 'File restored to File Manager.' },
+    delete: { title: 'Permanently delete file?', message: 'Delete this file from storage? Existing links to the file will stop working.',
+      label: 'Delete permanently', success: 'File permanently deleted.' },
+  },
+  application: {
+    restore: { title: 'Restore application?', message: 'Restore this application, its CV files, and recruitment updates to Jobs?',
+      label: 'Restore application', success: 'Application restored to Jobs.' },
+    delete: { title: 'Permanently delete application?', message: 'This permanently deletes the application, its CV files, and recruitment updates.',
+      label: 'Delete permanently', success: 'Application data permanently deleted.' },
+  },
+};
 
 export default function FileManagerBrowser({
   collection, scope, darkMode, onUpload, onOpenQuestion, selection, canDelete: allowDelete, children,
@@ -25,6 +39,7 @@ export default function FileManagerBrowser({
   const jobResumes = advanced && folderId === JOB_RESUME_FOLDER;
   const canDelete = !jobResumes && hasDashboardPermission(user, 'file-manager.delete') && allowDelete !== false;
   const canDeleteJobData = jobResumes && !selection && isSuperAdmin(user) && allowDelete !== false;
+  const canManageRecycleBin = canDelete || canDeleteJobData;
   const canReadUsage = !jobResumes && (hasDashboardPermission(user, 'questions') || hasDashboardPermission(user, 'file-manager'));
   const [previewFile, setPreviewFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
@@ -39,7 +54,7 @@ export default function FileManagerBrowser({
     purpose, folder, uploadScope: scope, canReadUsage, includeTrackUsage: showSummary && canReadUsage,
     refreshVersion, enabled: !recycled,
   });
-  const binPage = useFileManagerPage({ recycled: true, enabled: recycled, refreshVersion });
+  const binPage = useFileManagerPage({ folder: jobResumes ? JOB_RESUME_FOLDER : undefined, recycled: true, enabled: recycled, refreshVersion });
   const page = recycled ? binPage : filesPage;
   const { hasLoadedPage, revision } = filesPage;
   const summaryKey = `${revision}:${refreshVersion}`;
@@ -54,16 +69,24 @@ export default function FileManagerBrowser({
   };
 
   const restoring = recycleAction?.restore;
+  const jobDataAction = Boolean(recycleAction?.file.resume);
+  const recyclePrompt = recyclePrompts[jobDataAction ? 'application' : 'file'][restoring ? 'restore' : 'delete'];
+  const openRecycleAction = (file, restore) => setRecycleAction({ file, restore, reason: '' });
+  const deleteAction = canManageRecycleBin ? recycled ? (file) => openRecycleAction(file, false) : setDeleteFile : undefined;
   const confirmRecycleAction = async () => {
-    if (!canDelete || !recycleAction || recycleBusy) return;
+    if (!recycled || !canManageRecycleBin || !recycleAction || recycleBusy) return;
     setRecycleBusy(true);
     setRecycleNotice(null);
     try {
-      await updateMediaRecycleBin({ id: recycleAction.file.assetId, restore: restoring });
-      setRecycleNotice({ text: restoring ? 'File restored to File Manager.' : 'File permanently deleted.' });
+      if (jobDataAction) {
+        await updateJobCvRecycleBin({ recycleId: recycleAction.file.resume.recycleId, restore: restoring, reason: recycleAction.reason });
+      } else {
+        await updateMediaRecycleBin({ id: recycleAction.file.assetId, restore: restoring });
+      }
+      setRecycleNotice({ jobResumes, text: recyclePrompt.success });
       refreshAfterChange();
     } catch (error) {
-      setRecycleNotice({ error: true, text: error.message || 'Could not update the Recycle Bin.' });
+      setRecycleNotice({ jobResumes, error: true, text: error.message || 'Could not update the Recycle Bin.' });
       binPage.refresh();
     } finally {
       setRecycleAction(null);
@@ -98,13 +121,12 @@ export default function FileManagerBrowser({
         onUpload={recycled ? undefined : onUpload}
         onPreview={setPreviewFile}
         onQuestionUsage={setAttachmentFile}
-        onDelete={canDeleteJobData ? setDeleteFile : !canDelete ? undefined : recycled
-          ? (file) => setRecycleAction({ file, restore: false }) : setDeleteFile}
-        onRestore={recycled && canDelete ? (file) => setRecycleAction({ file, restore: true }) : undefined}
+        onDelete={deleteAction}
+        onRestore={recycled && canManageRecycleBin ? (file) => openRecycleAction(file, true) : undefined}
         selection={selection}
         allowBulkDownload={allowBulkDownload && !selection && !recycled}
         recycled={recycled}
-        notice={recycled ? recycleNotice : null}
+        notice={recycled && recycleNotice?.jobResumes === jobResumes ? recycleNotice : null}
         folderEmptyMessage={recycled ? 'The Recycle Bin is empty.' : activeFolder?.parent && (activeFolder.children.length
           ? 'Open a subfolder to see its files.' : 'No files in this folder.')}
       />
@@ -124,13 +146,15 @@ export default function FileManagerBrowser({
       {canDeleteJobData && deleteFile?.resume && <JobDataDeletionDialog file={deleteFile} darkMode={darkMode} onClose={() => setDeleteFile(null)}
         onDeleted={refreshAfterChange} onRefresh={refresh} />}
       <ConfirmDeleteModal
-        native open={canDelete && Boolean(recycleAction)} darkMode={darkMode} primary={restoring}
-        title={restoring ? 'Restore file?' : 'Permanently delete file?'}
-        message={restoring ? 'Return this file to File Manager?' : 'Delete this file from storage? Existing links to the file will stop working.'}
-        itemLabel={recycleAction?.file.name} confirmLabel={restoring ? 'Restore file' : 'Delete permanently'}
+        native open={recycled && canManageRecycleBin && Boolean(recycleAction)} darkMode={darkMode} primary={restoring}
+        title={recyclePrompt.title} message={recyclePrompt.message}
+        itemLabel={recycleAction?.file.name} confirmLabel={recyclePrompt.label}
         confirmIcon={restoring ? RotateCcw : Trash2} busyLabel={restoring ? 'Restoring…' : 'Deleting…'}
         busy={recycleBusy} onCancel={() => setRecycleAction(null)} onConfirm={confirmRecycleAction}
-      />
+      >
+        {jobDataAction && <JobNotificationReason value={recycleAction.reason} disabled={recycleBusy}
+          onChange={(reason) => setRecycleAction((current) => ({ ...current, reason }))} />}
+      </ConfirmDeleteModal>
     </>
   );
 }

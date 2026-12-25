@@ -50,15 +50,18 @@ function managedFile(asset) {
 }
 
 export async function fetchFileManagerPage({ recycled, ...options }) {
-  if (!recycled && options.folder === JOB_RESUME_FOLDER) {
+  if (options.folder === JOB_RESUME_FOLDER) {
     const params = new URLSearchParams({
       page: options.page, pageSize: options.pageSize, sort: options.sort, search: options.search,
     });
+    if (recycled) params.set('recycled', '1');
     const result = await apiRequest('/api/cms/jobs/resumes?' + params, { signal: options.signal });
     const filePath = uniqueFilePaths();
     return { ...result, items: result.items.map((resume) => {
       const purpose = resume.mimeType.startsWith('image/') ? 'image' : 'resource';
-      const fileUrl = '/api/cms/jobs/resumes/' + resume.id + '/file';
+      const fileUrl = recycled
+        ? `/api/cms/jobs/applicants/recycle-bin/${encodeURIComponent(resume.recycleId)}/resume?resumeId=${encodeURIComponent(resume.id)}`
+        : `/api/cms/jobs/resumes/${encodeURIComponent(resume.id)}/file`;
       return {
         ...toFile({ ...resume, purpose, fileUrl }, filePath(resume.filename), resume.filename),
         resume,
@@ -68,6 +71,12 @@ export async function fetchFileManagerPage({ recycled, ...options }) {
   }
   const page = recycled ? await fetchMediaRecycleBin(options) : await fetchManagedMedia({ view: 'browser', ...options });
   return { ...page, items: toUniqueFiles(page.items) };
+}
+
+export function updateJobCvRecycleBin({ recycleId, restore, reason }) {
+  return apiRequest(`/api/cms/jobs/applicants/recycle-bin/${encodeURIComponent(recycleId)}`, {
+    method: restore ? 'PATCH' : 'DELETE', body: JSON.stringify({ reason }),
+  });
 }
 
 export async function fetchFileManagerUsageCounts({ signal, purpose, folder, scope, search }) {

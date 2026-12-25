@@ -62,11 +62,11 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
   const tracks = new Set(file.questionAttachments?.flatMap((question) => question.tracks.map(({ id }) => id)));
   const trackLabel = fileTrackLabel(file.trackUsage);
   const jobStatus = JOB_CV_STATUSES[file.resume?.jobStatus];
-  const deleteButton = onDelete && (!file.resume || file.resume.jobStatus === 'deleted') && (
+  const deleteButton = onDelete && (!file.resume || recycled || file.resume.jobStatus === 'deleted') && (
     <button type="button" aria-haspopup="dialog" disabled={loadingUsage} onClick={() => onDelete(file)}
       className={`inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60 ${file.resume ? 'min-h-11' : ''}`}>
       <Trash2 aria-hidden="true" className="size-4" />
-      {file.resume ? 'Delete application data' : file.purging ? 'Retry permanent delete' : recycled ? 'Delete permanently' : 'Delete file'}
+      {file.purging ? 'Retry permanent delete' : recycled ? 'Delete permanently' : file.resume ? 'Delete application data' : 'Delete file'}
     </button>
   );
   const selectButton = selection && (
@@ -121,7 +121,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
           <dt className="text-slate-500 dark:text-zinc-400">Job status</dt>
           <dd className={`text-right font-semibold ${jobStatus?.tone || ''}`}>{jobStatus?.label || 'Unavailable'}</dd>
         </dl>
-        {deleteButton}
+        {!recycled && deleteButton}
       </>}
       <dl className={`${recycled ? 'flex' : 'hidden xl:flex'} justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950/50`}>
         <dt className="text-slate-500 dark:text-zinc-400">{recycled ? 'Moved to bin' : 'Uploaded'}</dt>
@@ -220,11 +220,11 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
       ))}
       {onRestore && !file.purging && (
         <button type="button" aria-haspopup="dialog" onClick={() => onRestore(file)} className={`${primaryFileActionClass} w-full`}>
-          <RotateCcw aria-hidden="true" className="size-4" /> Restore file
+          <RotateCcw aria-hidden="true" className="size-4" /> {file.resume ? 'Restore application' : 'Restore file'}
         </button>
       )}
       {file.purging && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Permanent deletion started</p>}
-      {!file.resume && deleteButton}
+      {(!file.resume || recycled) && deleteButton}
     </aside>
   );
 }

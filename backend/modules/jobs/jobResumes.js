@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { IsNull, LessThan, Not } from 'typeorm';
+import { In, IsNull, LessThan, Not } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { getJobResumeExtension, isJobUuid, JOB_RESUME_DIRECTORY, JOB_RESUME_FORMATS, JOB_RESUME_LIMIT, JOB_RESUME_MAX_MB } from '../../shared/jobListings.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
@@ -218,40 +218,45 @@ export function stopJobResumeWorker() {
   worker = undefined;
 }
 
-function submittedResumes(source) {
+function submittedResumes(source, recycled = false) {
   return source.getRepository('job_resumes').createQueryBuilder('resume')
-    .innerJoin('job_applications', 'application', `application.job_id = resume.job_id AND application.user_id = resume.user_id
+    .innerJoin(recycled ? 'job_application_recycle_bin' : 'job_applications', 'application', `application.job_id = resume.job_id AND application.user_id = resume.user_id
       AND JSON_CONTAINS(application.data_json, JSON_QUOTE(resume.id), '$.resumeIds') = 1`)
     .where('resume.purge_requested_at IS NULL');
 }
 
-export async function listStoredResumes({ page, pageSize, search, sort }) {
+export async function listStoredResumes({ page, pageSize, search, sort, recycled }) {
   await ensureJobTables();
   const source = await getDataSource('cms');
-  const query = submittedResumes(source)
+  const query = submittedResumes(source, recycled)
     .leftJoin('job_listings', 'listing', 'listing.id = application.job_id')
-    .andWhere('resume.state = :state', { state: 'ready' });
+    .andWhere('resume.state IN (:...states)', { states: recycled ? ['queued', 'ready'] : ['ready'] });
   if (search) query.andWhere('LOCATE(:search, resume.filename) > 0', { search });
   const total = await query.getCount();
   const totalPages = Math.ceil(total / pageSize);
   const currentPage = Math.min(page, Math.max(1, totalPages));
+  const dateColumn = recycled ? 'application.trashed_at' : 'resume.created_at';
   const [column, direction] = ({
-    oldest: ['resume.created_at', 'ASC'], name: ['resume.filename', 'ASC'], largest: ['resume.byte_size', 'DESC'],
+    oldest: [dateColumn, 'ASC'], name: ['resume.filename', 'ASC'], largest: ['resume.byte_size', 'DESC'],
     smallest: ['resume.byte_size', 'ASC'], reverseName: ['resume.filename', 'DESC'],
-  })[sort] || ['resume.created_at', 'DESC'];
-  const rows = await query.select([
+  })[sort] || [dateColumn, 'DESC'];
+  query.select([
     'resume.id AS id', 'resume.filename AS filename', 'resume.flat_storage AS flatStorage', 'resume.mime_type AS mimeType', 'resume.byte_size AS byteSize',
-    'resume.user_id AS userId', 'resume.country_code AS countryCode', 'resume.created_at AS createdAt',
+    'resume.user_id AS userId', 'resume.country_code AS countryCode', 'resume.created_at AS createdAt', 'resume.state AS state',
     'application.data_json AS application', 'listing.data_json AS listing',
     'listing.created_at AS listingPublishedAt', 'listing.status AS listingStatus',
-  ]).orderBy(column, direction).addOrderBy('resume.id', 'ASC').offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
+  ]);
+  if (recycled) query.addSelect(['application.id AS recycleId', 'application.trashed_at AS trashedAt']);
+  const rows = await query.orderBy(column, direction).addOrderBy('resume.id', 'ASC')
+    .offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
   const now = Date.now();
   return {
-    items: rows.map(({ application, listing, listingPublishedAt, listingStatus, flatStorage, ...row }) => {
+    items: rows.map(({ application, listing, listingPublishedAt, listingStatus, flatStorage, state, ...row }) => {
       const { name, accountName, email, jobTitle, jobCompany, jobPublishedAt } = parseJsonColumn(application) ?? {};
       const job = parseJsonColumn(listing);
       const { storageName } = resumePaths({ ...row, mime_type: row.mimeType });
-      const relativePath = path.posix.join(JOB_RESUME_DIRECTORY, ...(Number(flatStorage) ? [storageName] : [row.id, row.filename]));
+      const relativePath = state === 'ready'
+        ? path.posix.join(JOB_RESUME_DIRECTORY, ...(Number(flatStorage) ? [storageName] : [row.id, row.filename])) : null;
       return {
         ...row, name, accountName, email, relativePath,
         jobTitle: jobTitle || job?.title || null,
@@ -274,15 +279,17 @@ export async function getStoredResume(id, owner) {
   return file ? resumeFile(file) : null;
 }
 
-export async function getRecycledResume(recycleId) {
+export async function getRecycledResume(recycleId, requestedId) {
   await ensureJobTables();
   const source = await getDataSource('cms');
   const record = await source.getRepository('job_application_recycle_bin').findOneBy({ id: recycleId });
   if (!record) return null;
-  const id = parseJsonColumn(record.data_json)?.resumeIds?.[0];
-  if (!isJobUuid(id)) return null;
+  const resumeIds = parseJsonColumn(record.data_json)?.resumeIds;
+  if (!Array.isArray(resumeIds)) return null;
+  const id = requestedId === undefined ? resumeIds[0] : requestedId;
+  if (!isJobUuid(id) || !resumeIds.includes(id)) return null;
   const file = await source.getRepository('job_resumes').findOneBy({
-    id, job_id: record.job_id, user_id: record.user_id, state: 'ready', purge_requested_at: IsNull(),
+    id, job_id: record.job_id, user_id: record.user_id, state: In(['queued', 'ready']), purge_requested_at: IsNull(),
   });
   return file ? resumeFile(file) : null;
 }
