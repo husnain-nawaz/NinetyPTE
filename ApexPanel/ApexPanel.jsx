@@ -17,6 +17,7 @@ import AiScoringPanel from './components/AiScoringPanel';
 import DashboardProfileCard from './components/DashboardProfileCard';
 import DashboardToolbarAction from './components/DashboardToolbarAction';
 import JobsPanel from './components/jobs/JobsPanel';
+import MockTestsPanel from './components/MockTestsPanel';
 import QuestionBankManager from './components/QuestionBankManager';
 import RolesPanel from './components/RolesPanel';
 import SettingsPanel from './components/SettingsPanel';
@@ -473,7 +474,7 @@ export default function ApexPanel() {
 
             {activeView === 'jobs' && <JobsPanel canPublish={superAdmin} />}
 
-            {activeView === 'mock-tests' && <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Mock Tests</h1>}
+            {activeView === 'mock-tests' && <MockTestsPanel />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 

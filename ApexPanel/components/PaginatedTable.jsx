@@ -29,7 +29,7 @@ export function TableViewport({ label, loading, fillHeight = false, fitContent =
 
 export function TablePagination({
   label, itemName, data, page, pageSize, loading, error, onPageChange, onPageSizeChange,
-  pageSizeOptions = [10, 20, 50], pageSizeLabel = 'Rows per page',
+  pageSizeOptions = [10, 20, 50], pageSizeLabel = 'Rows per page', hideSinglePage = false,
 }) {
   const totalPages = Math.max(page, data?.totalPages || 1);
   const pages = [...new Set([1, Math.max(1, page - 1), page, Math.min(totalPages, page + 1), totalPages])];
@@ -63,7 +63,7 @@ export function TablePagination({
           <LoadingNumber loading={loading && !showRange} value={error ? 'Results unavailable' : showRange ? range : null} fallback="" className="w-16 max-w-full" />
         </p>
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-1" aria-label={`Page ${page} of ${totalPages}`}>
+      <div className={`flex shrink-0 items-center justify-end gap-1 ${hideSinglePage && totalPages === 1 ? 'invisible' : ''}`} aria-label={`Page ${page} of ${totalPages}`}>
         <button type="button" aria-label="Previous page" aria-disabled={unavailable || page <= 1} onClick={() => goTo(page - 1)} className={buttonClass}>
           <ChevronLeft aria-hidden="true" className="size-4" />
         </button>
