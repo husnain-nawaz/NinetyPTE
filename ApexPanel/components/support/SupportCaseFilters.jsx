@@ -20,7 +20,7 @@ function SelectFilter({ label, name, options, query, onChange }) {
 export default function SupportCaseFilters({ query, draftSearch, isAdmin, agents, today, onChange, onSearch, onSearchInput, onReset }) {
   const agentOptions = agents.map(({ userId, name }) => [String(userId), name]);
   const dateRange = formatCalendarRange(query.from, query.to);
-  if (query.agent && query.agent !== 'unassigned' && !agentOptions.some(([id]) => id === query.agent)) {
+  if (query.agent && !agentOptions.some(([id]) => id === query.agent)) {
     agentOptions.push([query.agent, `Account #${query.agent}`]);
   }
   return <div className="space-y-2">
@@ -35,7 +35,7 @@ export default function SupportCaseFilters({ query, draftSearch, isAdmin, agents
       <SelectFilter label="Status" name="status" query={query} onChange={onChange} options={[["", 'All statuses'], ...Object.entries(STATUS_LABELS)]} />
       <SelectFilter label="Type" name="kind" query={query} onChange={onChange} options={[["", 'All types'], ...Object.entries(KIND_LABELS)]} />
       {isAdmin && <SelectFilter label="Agent" name="agent" query={query} onChange={onChange}
-        options={[["", 'All agents'], ['unassigned', 'Unassigned'], ...agentOptions]} />}
+        options={[["", 'All agents'], ...agentOptions]} />}
       {isAdmin && query.view === 'recycle_bin' && <SelectFilter label="Recycle Bin stage" name="binState" query={query} onChange={onChange}
         options={[["", 'All stages'], ...SUPPORT_CASE_BIN_STATES.map((state) => [state, RETENTION_LABELS[state]])]} />}
       <div className="flex min-w-0 flex-1 basis-56 items-end gap-2">

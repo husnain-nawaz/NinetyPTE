@@ -87,8 +87,10 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
   const unavailable = record?.assignees.filter(({ id }) => draft.agentIds.includes(id) && !available.some((agent) => agent.id === id)) ?? [];
   const choices = [...available, ...unavailable.map((agent) => ({ ...agent, unavailable: true }))];
   function toggleAgent(id, checked) {
-    setDraft((previous) => ({ ...previous,
-      agentIds: checked ? [...previous.agentIds, id] : previous.agentIds.filter((agentId) => agentId !== id) }));
+    setDraft((previous) => {
+      const agentIds = checked ? [...previous.agentIds, id] : previous.agentIds.filter((agentId) => agentId !== id);
+      return { ...previous, agentIds: agentIds.length ? agentIds : [record.createdBy] };
+    });
   }
   const contactFields = [
     ['customerName', 'Customer name', SUPPORT_LIMITS.customerName, 'text'],
@@ -117,13 +119,14 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
           </div>
         </div>
         {record?.assignmentOptions && <fieldset className="space-y-1.5">
-          <legend className="text-sm font-semibold">Assigned agents · {draft.agentIds.length} / {SUPPORT_LIMITS.caseAssignees}</legend>
-          <p className="text-xs text-slate-600 dark:text-zinc-400">Selected agents can open and work on this case.</p>
+          <legend className="text-sm font-semibold">Assigned to · {draft.agentIds.length} / {SUPPORT_LIMITS.caseAssignees}</legend>
+          <p className="text-xs text-slate-600 dark:text-zinc-400">Assignments default to the case creator.</p>
           {choices.length ? <div className="grid max-h-36 gap-1 overflow-y-auto rounded-lg border border-slate-200 p-2 sm:grid-cols-2 dark:border-zinc-700">
             {choices.map(({ id, name, unavailable }) => {
               const checked = draft.agentIds.includes(id);
               return <label key={id} className="flex min-h-11 items-center gap-2 rounded px-2 text-sm hover:bg-slate-100 dark:hover:bg-zinc-800">
-                <input type="checkbox" checked={checked} disabled={!checked && draft.agentIds.length >= SUPPORT_LIMITS.caseAssignees}
+                <input type="checkbox" checked={checked}
+                  disabled={checked ? id === record.createdBy && draft.agentIds.length === 1 : draft.agentIds.length >= SUPPORT_LIMITS.caseAssignees}
                   onChange={(event) => toggleAgent(id, event.target.checked)} />
                 <span className="break-words">{name}{unavailable ? ' (unavailable)' : ''}</span>
               </label>;
@@ -268,7 +271,7 @@ function CaseDialog({ id, startEditing, isAdmin, today, onClose, onSaved }) {
               {active && <button type="button" className={BUTTON} disabled={busy} onClick={() => setEditing(true)}>Edit case</button>}
             </div>
           </header>
-          <p className={MUTED}>{record.assignees.length ? `Assigned agents · ${record.assignees.map(({ name }) => name).join(', ')}` : 'Unassigned'}</p>
+          <p className={MUTED}>Assigned to · {record.assignees.map(({ name }) => name).join(', ')}</p>
           <div className="rounded-lg bg-slate-100 p-3 dark:bg-zinc-800">
             <p className="text-sm font-semibold">{record.customerName}</p>
             {contact && <p className={MUTED}>{contact}</p>}
@@ -309,7 +312,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
   const { data, pending, error } = useSupportData(`${SUPPORT_API}/cases?${params}`, revision);
   const waitingForResults = pending && !data;
   const active = query.view === 'active';
-  const columnCount = 4 + Number(isAdmin) + Number(active);
+  const columnCount = 5 + Number(active);
   const setPage = (page) => setQuery((previous) => ({ ...previous, page }));
 
   function updateFilters(changes) {
@@ -361,7 +364,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
               <tr>
                 <th scope="col" className={cellClass}>Case</th>
                 <th scope="col" className={`${cellClass} hidden w-28 @md:table-cell`}>Type</th>
-                {isAdmin && <th scope="col" className={`${cellClass} hidden w-[18%] @2xl:table-cell`}>Assigned to</th>}
+                <th scope="col" className={`${cellClass} hidden w-[18%] @2xl:table-cell`}>Assigned to</th>
                 <th scope="col" className={`${cellClass} w-23`}>Status</th>
                 <th scope="col" className={`${cellClass} hidden w-32 @xl:table-cell`}>Date</th>
                 {active && <th scope="col" className={`${cellClass} w-14 text-right @lg:w-23`}><span className="sr-only @lg:not-sr-only">Actions</span></th>}
@@ -369,11 +372,11 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
               {waitingForResults && <TableRowsSkeleton
-                cells={['h-4 w-4/5', 'h-3 w-2/3', ...(isAdmin ? ['h-3 w-3/4'] : []), 'h-5 w-16 max-w-full', 'h-3 w-3/4', ...(active ? ['ml-auto size-7'] : [])]}
-                columnClassNames={['', 'hidden @md:table-cell', ...(isAdmin ? ['hidden @2xl:table-cell'] : []), '', 'hidden @xl:table-cell']}
-                cellClassName={`${cellClass} h-18 @xl:h-14`} />}
+                cells={['h-4 w-4/5', 'h-3 w-2/3', 'h-3 w-3/4', 'h-5 w-16 max-w-full', 'h-3 w-3/4', ...(active ? ['ml-auto size-7'] : [])]}
+                columnClassNames={['', 'hidden @md:table-cell', 'hidden @2xl:table-cell', '', 'hidden @xl:table-cell']}
+                cellClass={`${cellClass} h-18 @xl:h-14`} />}
               {data?.items.map((item) => {
-                const assignedTo = `${item.agentName || 'Unassigned'}${Number(item.collaboratorCount) ? ` +${item.collaboratorCount}` : ''}`;
+                const assignedTo = item.assignees?.map(({ name }) => name).join(', ') || item.agentName;
                 const date = listDate(item, query.dateField);
                 return (
                   <tr key={item.id} className="hover:bg-slate-50 focus-within:bg-slate-50 dark:hover:bg-zinc-800/50 dark:focus-within:bg-zinc-800/50">
@@ -384,13 +387,13 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
                       </button>
                       <p className={rowMetaClass}>{item.customerName}</p>
                       <p className={`${rowMetaClass} @md:hidden`}>{KIND_LABELS[item.kind]}</p>
-                      {isAdmin && <p className={`${rowMetaClass} @2xl:hidden`}>{assignedTo}</p>}
+                      <p className={`${rowMetaClass} @2xl:hidden`}>{assignedTo}</p>
                       {date && <p className={`${rowMetaClass} @xl:hidden`}>{date}</p>}
                       {!active && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{RETENTION_LABELS[item.retentionState]}</p>}
                       <RemovalRequest request={item.removalRequest} />
                     </th>
                     <td className={`${cellClass} hidden @md:table-cell`}>{KIND_LABELS[item.kind]}</td>
-                    {isAdmin && <td className={`${cellClass} hidden [overflow-wrap:anywhere] @2xl:table-cell`}>{assignedTo}</td>}
+                    <td className={`${cellClass} hidden [overflow-wrap:anywhere] @2xl:table-cell`}>{assignedTo}</td>
                     <td className={cellClass}><Status value={item.status} /></td>
                     <td className={`${cellClass} ${rowMetaClass} hidden @xl:table-cell`}>{date || '—'}</td>
                     {active && <td className={`${cellClass} text-right`}>
