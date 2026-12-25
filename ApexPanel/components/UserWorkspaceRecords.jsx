@@ -228,7 +228,8 @@ function RecordDetail({ account, config, recordId, back }) {
   const row = request.data;
   const { id, status, title: _title, message, response, feedback, answers, enablingSkills, breakdown, hasRecording,
     currency: _currency, maxScore: _maxScore, code, ...fields } = row || {};
-  const entries = Object.entries({ code, ...fields }).filter(([, value]) => value != null && value !== '');
+  const entries = Object.entries({ code, ...fields }).filter(([key, value]) =>
+    (config.id === 'sign-ins' && key === 'reference') || (value != null && value !== ''));
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
     titleRef.current?.scrollIntoView({ block: 'nearest' });
@@ -247,12 +248,15 @@ function RecordDetail({ account, config, recordId, back }) {
           </div>
           {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
           <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {entries.map(([key, value]) => (
-              <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3 dark:bg-zinc-900">
-                <dt className={`text-xs font-medium ${muted}`}>{fieldNames[key] || label(key)}</dt>
-                <dd className="mt-1 break-words text-sm font-semibold [overflow-wrap:anywhere]">{displayField(key, value, row, config.id)}</dd>
-              </div>
-            ))}
+            {entries.map(([key, value]) => {
+              const isSignInIp = config.id === 'sign-ins' && key === 'reference';
+              return (
+                <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3 dark:bg-zinc-900">
+                  <dt className={`text-xs font-medium ${muted}`}>{isSignInIp ? 'IP address' : fieldNames[key] || label(key)}</dt>
+                  <dd className="mt-1 break-words text-sm font-semibold [overflow-wrap:anywhere]">{isSignInIp ? value || 'Unavailable' : displayField(key, value, row, config.id)}</dd>
+                </div>
+              );
+            })}
           </dl>
           <DetailText title={config.id === 'notes' ? 'Saved note' : 'Message'} value={message} />
           <DetailText title="Saved response" value={response} />
@@ -327,7 +331,8 @@ function RecordTable({ config, account, searchParams, onChange }) {
                     const name = titleFor(row, config.id);
                     const status = row.archivedAt ? 'archived' : row.status;
                     const value = rowValue(row, config.id);
-                    const secondary = [`#${row.id}`, row.track && trackLabel(row.track), row.skill && label(row.skill), row.reference].filter(Boolean).join(' · ');
+                    const reference = config.id === 'sign-ins' ? row.reference || 'IP unavailable' : row.reference;
+                    const secondary = [`#${row.id}`, row.track && trackLabel(row.track), row.skill && label(row.skill), reference].filter(Boolean).join(' · ');
                     return <tr key={row.id} className="relative hover:bg-slate-50 dark:hover:bg-zinc-900">
                       <td className="min-w-0 p-3"><p className="break-words font-semibold [overflow-wrap:anywhere]">{name}</p>
                         <p className={`mt-1 break-words text-xs ${muted}`}>{secondary}</p>

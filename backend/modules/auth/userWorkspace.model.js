@@ -2,6 +2,7 @@ import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
+import { normalizeClientIp } from '../../shared/requestNetwork.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { dateFromEpoch, getAccountPlan } from './userDirectoryData.js';
 
@@ -176,7 +177,10 @@ function filtersFor(collection, account, filters) {
   return { where: conditions.join(' AND '), args };
 }
 
-const withEventTime = ({ eventEpoch, ...row }) => ({ ...row, date: dateFromEpoch(eventEpoch) });
+function formatWorkspaceRecord({ eventEpoch, ...row }, table) {
+  if (table === 'auth_security_logs') row.reference = normalizeClientIp(row.reference);
+  return { ...row, date: dateFromEpoch(eventEpoch) };
+}
 
 export async function listWorkspaceRecords(collection, account, filters) {
   const { table, domain, joins = '', fields, date, order = 'r.id DESC' } = collection;
@@ -189,7 +193,7 @@ export async function listWorkspaceRecords(collection, account, filters) {
   const page = Math.min(totalPages, requestedPage);
   const rows = total ? await read(domain, `SELECT r.id, ${fields}, ${timestamp(date)} FROM ${table} r ${joins}
     WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]) : [];
-  return { items: rows.map(withEventTime), total, totalPages, page, pageSize };
+  return { items: rows.map((row) => formatWorkspaceRecord(row, table)), total, totalPages, page, pageSize };
 }
 
 export async function readWorkspaceRecord(collection, account, recordId, includeContent) {
@@ -198,7 +202,7 @@ export async function readWorkspaceRecord(collection, account, recordId, include
   const columns = [fields, collection.detail, includeContent && collection.privateFields, timestamp(date)].filter(Boolean).join(', ');
   const [row] = await read(domain, `SELECT r.id, ${columns} FROM ${table} r ${joins} WHERE ${where} AND r.id = ?`, [...args, recordId]);
   if (!row) return null;
-  const { recording, audit, ...result } = withEventTime(row);
+  const { recording, audit, ...result } = formatWorkspaceRecord(row, table);
   for (const field of ['answers', 'breakdown', 'enablingSkills']) {
     if (field in result) result[field] = parseJsonColumn(result[field]);
   }

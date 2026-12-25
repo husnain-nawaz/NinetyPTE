@@ -1,6 +1,7 @@
 import { getPortalHomePath, hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { readRequestNetwork } from '../../shared/requestNetwork.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import { writeAdminAuditLog, writeAuthSecurityLog } from '../logs/logs.model.js';
 import { withSessionDashboardPermissions } from '../roles/roles.model.js';
@@ -69,7 +70,7 @@ function logAuthEvent(req, eventType, email, details = {}) {
   writeAuthSecurityLog({
     email: email || null,
     eventType,
-    ipAddress: req.ip || null,
+    ipAddress: readRequestNetwork(req).clientIp,
     userAgent: req.headers?.['user-agent'] || null,
     details,
   }).catch(() => {});

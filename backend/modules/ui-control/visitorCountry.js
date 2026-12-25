@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { isIP } from 'node:net';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import { Reader } from 'maxmind';
+import { readRequestNetwork } from '../../shared/requestNetwork.js';
 
 const decompress = promisify(gunzip);
 const database = new URL('../../data/user-country.mmdb.gz', import.meta.url);
@@ -16,11 +16,6 @@ function normalizeCountry(value) {
   return /^[A-Z]{2}$/.test(code) && code !== 'ZZ' && regionNames.of(code) ? code : null;
 }
 
-function normalizeIp(value) {
-  const ip = (value || '').trim().replace(/^::ffff:/i, '');
-  return isIP(ip) ? ip : null;
-}
-
 function lookupCountry(ip) {
   if (!ip) return null;
   countryDatabase ??= readFile(database).then(decompress).then((buffer) => new Reader(buffer)).catch((error) => {
@@ -31,17 +26,11 @@ function lookupCountry(ip) {
 }
 
 export async function resolveVisitorCountry(req, { requireNetwork = false } = {}) {
-  const peer = normalizeIp(req.socket?.remoteAddress);
-  const localSocket = req.socket && !req.socket.remoteAddress && !req.socket.remoteFamily;
-  const localProxy = localSocket || peer === '::1' || peer?.startsWith('127.');
-  const forwardedFor = req.get('x-forwarded-for');
-  const realIp = req.get('x-real-ip');
-  // Hostinger's local proxy sets X-Real-IP and appends its client to the end of X-Forwarded-For.
-  const ip = localProxy ? normalizeIp(realIp) || normalizeIp(forwardedFor?.split(',').at(-1))
-    : forwardedFor || realIp ? null : peer;
+  const { clientIp, viaLocalProxy, hasForwardingHeaders } = readRequestNetwork(req);
+  const ip = viaLocalProxy || !hasForwardingHeaders ? clientIp : null;
   const networkCountry = await lookupCountry(ip);
   if (requireNetwork) return networkCountry ? { countryCode: networkCountry, source: 'ip-database' } : unknownCountry;
-  const edgeCountry = localProxy ? edgeHeaders.map((header) => normalizeCountry(req.get(header))).find(Boolean) : null;
+  const edgeCountry = viaLocalProxy ? edgeHeaders.map((header) => normalizeCountry(req.get(header))).find(Boolean) : null;
 
   if (edgeCountry && networkCountry && edgeCountry !== networkCountry) return unknownCountry;
   if (edgeCountry) return { countryCode: edgeCountry, source: 'edge-header' };
