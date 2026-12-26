@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Gift, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { FileText, Gift, GripVertical, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { compareMockCatalogPosition, mergeMockCatalogOrder } from '../../backend/shared/mockCatalogOrder.js';
 import { MOCK_DIFFICULTY_LABELS, MOCK_MODE_LABELS, MOCK_SKILLS } from '../../backend/shared/mockTestPlans.js';
@@ -12,7 +12,7 @@ import {
 import { ModuleTabsBar } from '../../PTEDashboard/mock-tests/MockTestSharedUI';
 import { getMockTestsDataset } from '../../PTEDashboard/mock-tests/mockTestsData';
 import { apiRequest } from '../services/adminApiRequest';
-import { MockOrderControls, useMockReorder } from './mock-tests/MockOrderControls';
+import { useMockReorder } from './mock-tests/MockOrderControls';
 import MockTestBuilder from './mock-tests/MockTestBuilder';
 
 const modeTabs = Object.entries(MOCK_MODE_LABELS).map(([id, label]) => ({ id, label }));
@@ -70,6 +70,8 @@ function MockCatalogList({
 }) {
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
+  const listRef = useRef(null);
+  const reorderHelp = useId();
   const canBuild = scope.mode !== 'custom';
   const showPresets = !canBuild || filters.status === 'presets';
   const ordered = useMemo(() => drafts.filter((mock) => scopeMatches(mock, scope)).sort(compareMockCatalogPosition), [drafts, scope]);
@@ -84,12 +86,13 @@ function MockCatalogList({
     (!search || mock.title.toLowerCase().includes(search) || mock.blueprintCode.toLowerCase().includes(search)));
   const filtered = matches.sort(sortBy[filters.sort]);
   const canReorder = !showPresets && filters.sort === 'catalog' && filtered.length > 1;
+  const rowsDraggable = canReorder && !pending && !ordering;
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const start = (currentPage - 1) * pageSize;
   const reorder = useMockReorder(filtered, (next) => {
-    if (canReorder && !pending && !ordering) onOrder(ordered, next);
-  });
+    if (rowsDraggable) onOrder(ordered, next);
+  }, { cardList: listRef, cardsEnabled: rowsDraggable });
 
   function setFilter(name, value) {
     setFilters((previous) => ({ ...previous, [name]: value }));
@@ -141,21 +144,23 @@ function MockCatalogList({
     </div>
     {error && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{error}</p>}
     {(ordering || notice) && <p role="status" className="text-xs text-cyan-800 dark:text-cyan-300">{ordering ? 'Saving student order…' : notice}</p>}
-    {!showPresets && ordered.length > 1 && (
-      <p className="text-xs text-slate-500 dark:text-zinc-400">
-        {filters.sort === 'catalog' ? 'Drag a mock or use its arrows to change the student order.' : 'Choose Student order to rearrange mocks.'}
-      </p>
+    {canReorder && <p id={reorderHelp} className="text-xs text-slate-500 dark:text-zinc-400">
+      <span className="hidden pointer-fine:inline">Drag a mock card to change the student order.</span>
+      <span className="pointer-fine:hidden">Press and hold a mock card, then drag to change the student order.</span>
+      <span className="sr-only"> With the keyboard, use Alt+Up or Alt+Down on a card.</span>
+    </p>}
+    {!showPresets && filters.sort !== 'catalog' && filtered.length > 1 && (
+      <p className="text-xs text-slate-500 dark:text-zinc-400">Choose Student order to rearrange mocks.</p>
     )}
 
     {pending && !filtered.length ? <ListRowsSkeleton label="Loading mock tests" /> : (
-      <div role="list" aria-label="Mock tests" className="space-y-2.5">
+      <div ref={listRef} role="list" aria-label="Mock tests" className="space-y-2.5">
         {filtered.slice(start, start + pageSize).map((mock, index) => {
           const number = numberByCode.get(mock.blueprintCode);
           const position = start + index;
-          const rowReorder = canReorder && !pending && !ordering;
           return <MockCatalogCard key={mock.blueprintCode} role="listitem" data-mock-row={mock.blueprintCode} darkMode={darkMode}
             number={number} title={mock.title} kind={mock.isFree ? 'free' : undefined} icon={mock.isFree ? Gift : FileText}
-            {...(rowReorder ? reorder.itemProps(position) : {})}
+            {...(rowsDraggable ? { ...reorder.itemProps(position), ...reorder.cardProps(position), 'aria-describedby': reorderHelp } : {})}
             metadata={<>
               <MockCatalogQuestionCount count={mock.questionCount} />
               {mock.durationMinutes > 0 && <span>{mock.durationMinutes} min</span>}
@@ -166,7 +171,7 @@ function MockCatalogList({
             </>}
             actions={<>
               <MockCatalogBadges track={QUESTION_TRACK_LABELS[mock.track]} difficulty={MOCK_DIFFICULTY_LABELS[mock.difficulty]} timed={false} />
-              {canReorder && <MockOrderControls compact index={position} length={filtered.length} reorder={reorder} label={mock.title} disabled={!rowReorder} />}
+              {canReorder && <GripVertical aria-hidden="true" className="size-4 text-slate-500 dark:text-zinc-400" />}
               {canBuild && <button type="button" className={`${mockCatalogAction} ${buttonTone}`}
                 aria-label={`${mock.isManaged ? 'Edit' : 'Use preset'} ${mock.title}`}
                 onClick={() => mock.isManaged ? onEdit(mock.blueprintCode) : onCreate(mock)}>

@@ -52,7 +52,7 @@ export function MockCatalogCard({ kind, icon: Icon = FileText, number, title, de
     : kind === 'free'
       ? (darkMode ? 'border-[#1f565a] bg-[#0e2629]' : 'border-[#bceee9] bg-linear-to-r from-[#effcfb] to-[#f8fefe]')
       : (darkMode ? 'border-zinc-800 bg-[#181c23] hover:border-[#3dc8c1]/60' : 'border-slate-200/80 bg-white hover:border-[#9be5de]');
-  return <div {...events} className={`flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border px-4 transition-colors data-[drop-target=true]:border-[#12738b] data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-[#12738b] ${featured ? 'py-3.5' : 'py-3'} ${background}`}>
+  return <div {...events} className={`flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border px-4 transition-colors focus-visible:outline-2 focus-visible:outline-cyan-600 data-[mock-draggable=true]:cursor-grab data-[mock-draggable=true]:select-none data-[mock-dragging=true]:cursor-grabbing data-[mock-dragging=true]:opacity-60 data-[drop-target=true]:border-[#12738b] data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-[#12738b] ${featured ? 'py-3.5' : 'py-3'} ${background}`}>
     <div className="flex min-w-0 items-center gap-3">
       {children}
       <span className={`grid shrink-0 place-items-center text-xs font-bold tabular-nums ${featured
