@@ -3,6 +3,8 @@ import { getDataSource } from '../config/database.js';
 
 // Only add fields introduced after the original release to an existing installation.
 const addedColumns = {
+  mock_blueprints: ['published_json', 'display_order'],
+  mock_sessions: ['exam_json', 'exam_key', 'expires_at'],
   users: ['flagged_at', 'account_deleted_at', 'dashboard_restricted', 'dashboard_restricted_until',
     'student_restricted', 'student_restricted_until', 'moderation_version', 'session_version',
     'profile_address', 'profile_photo_key', 'profile_photo', 'website_administrator'],

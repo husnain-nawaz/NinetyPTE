@@ -292,7 +292,7 @@ export function readMockAttemptById(track, attemptId) {
 
 export function appendMockAttempt(track, attempt) {
   const prev = readMockAttempts(track);
-  const next = [attempt, ...prev];
+  const next = [attempt, ...prev.filter((item) => item.id !== attempt.id)];
   try {
     localStorage.setItem(`${ATTEMPTS_KEY_PREFIX}${track}`, JSON.stringify(next));
   } catch {

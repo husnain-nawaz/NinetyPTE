@@ -43,7 +43,11 @@ export default function MockTestExamShell({
   onSaveAndExit,
 }) {
   const navigate = useNavigate();
-  const [session, setSession] = useState(initialSession);
+  const [session, setSession] = useState(() => {
+    if (initialSession.mode !== 'timed' || initialSession.stage !== 'questions' || initialSession.deadline) return initialSession;
+    const savedAt = Date.parse(initialSession.updatedAt) || Date.now();
+    return { ...initialSession, deadline: savedAt + initialSession.remainingSeconds * 1000 };
+  });
   const [completedScore, setCompletedScore] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(Boolean(document.fullscreenElement));
   const [noticeMessage, setNoticeMessage] = useState('');
@@ -56,6 +60,7 @@ export default function MockTestExamShell({
   const [pendingPartIntro, setPendingPartIntro] = useState(null);
   const [speakingStatus, setSpeakingStatus] = useState({ phase: 'prep', recordingElapsed: 0 });
   const ambientAudioRef = useRef({ ctx: null, source: null, gain: null });
+  const finished = useRef(false);
 
   const testItem = session.testItem;
   const darkMode = Boolean(session.darkMode);
@@ -77,6 +82,22 @@ export default function MockTestExamShell({
     return `${idxInGroup >= 0 ? idxInGroup + 1 : 1} of ${sameGroup.length || 1}`;
   }, [activeQuestionItem, questionQueue]);
 
+  const complete = useCallback((current) => {
+    if (finished.current) return;
+    finished.current = true;
+    const result = buildMockAttemptScore(testItem, current, trackLabel, isCore);
+    setCompletedScore(result);
+    setConfirmNextOpen(false);
+    setSession((previous) => ({ ...previous, stage: 'completed' }));
+    onFinishAttempt(result);
+  }, [isCore, onFinishAttempt, testItem, trackLabel]);
+
+  useEffect(() => {
+    if (session.stage === 'questions' && session.deadline && Date.now() >= session.deadline) {
+      complete({ ...session, remainingSeconds: 0 });
+    }
+  }, [complete, session]);
+
   useEffect(() => {
     if (session.stage === 'completed' || completedScore) return;
     onPersistSession(session);
@@ -89,11 +110,15 @@ export default function MockTestExamShell({
     }
     const timer = setInterval(() => {
       setSession((prev) => {
+        if (prev.stage !== 'questions') return prev;
         const qIdx = prev.currentQuestionIndex || 0;
         const curAns = prev.answersByIndex?.[qIdx] || {};
+        const remainingSeconds = prev.deadline ? Math.max(0, Math.ceil((prev.deadline - Date.now()) / 1000))
+          : Math.max(0, (prev.remainingSeconds || 0) - 1);
+        if (prev.deadline && remainingSeconds === prev.remainingSeconds) return prev;
         return {
           ...prev,
-          remainingSeconds: Math.max(0, (prev.remainingSeconds || 0) - 1),
+          remainingSeconds,
           answersByIndex: {
             ...(prev.answersByIndex || {}),
             [qIdx]: {
@@ -103,9 +128,9 @@ export default function MockTestExamShell({
           },
         };
       });
-    }, 1000);
+    }, session.deadline ? 250 : 1000);
     return () => clearInterval(timer);
-  }, [session.stage, session.modalStep, pendingPartIntro]);
+  }, [session.stage, session.modalStep, pendingPartIntro, session.deadline]);
 
   // Personal Introduction & Part Intro short header countdowns
   useEffect(() => {
@@ -221,6 +246,11 @@ export default function MockTestExamShell({
     setConfirmNextOpen(false);
     setSpeakingStatus({ phase: 'prep', recordingElapsed: 0 });
 
+    if (session.deadline && Date.now() >= session.deadline) {
+      complete({ ...session, remainingSeconds: 0 });
+      return;
+    }
+
     if (pendingPartIntro) {
       if (pendingPartIntro === '3-headset') {
         setPendingPartIntro(3);
@@ -239,6 +269,7 @@ export default function MockTestExamShell({
         ...prev,
         stage: 'questions',
         currentQuestionIndex: 0,
+        ...(prev.mode === 'timed' && { deadline: Date.now() + prev.remainingSeconds * 1000 }),
       }));
       return;
     }
@@ -268,10 +299,7 @@ export default function MockTestExamShell({
         return;
       }
 
-      const finalPayload = buildMockAttemptScore(testItem, session, trackLabel, isCore);
-      setCompletedScore(finalPayload);
-      setSession((prev) => ({ ...prev, stage: 'completed' }));
-      onFinishAttempt(finalPayload);
+      complete(session);
     }
   };
 
@@ -604,7 +632,7 @@ export default function MockTestExamShell({
               activeItem={activeQuestionItem}
               savedAnswer={session.answersByIndex?.[activeQuestionItem.index]}
               onSaveAnswer={(ansPayload) =>
-                setSession((prev) => ({
+                setSession((prev) => prev.stage !== 'questions' || (prev.deadline && Date.now() >= prev.deadline) ? prev : ({
                   ...prev,
                   answersByIndex: {
                     ...(prev.answersByIndex || {}),

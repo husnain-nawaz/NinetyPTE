@@ -8,7 +8,7 @@ import { DiscountRedemptions, PromoCoupons, SystemDiscountOffers } from '../modu
 import { JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes } from '../modules/jobs/jobs.entities.js';
 import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/logs/logs.entities.js';
 import { MediaAssets } from '../modules/media/media.entities.js';
-import { MockBlueprints, MockSessions, MockScoreReports, MockIssueReports } from '../modules/mock-tests/mockTests.entities.js';
+import { MockBlueprints, MockSessions, MockResponses, MockScoreReports, MockIssueReports } from '../modules/mock-tests/mockTests.entities.js';
 import { UserNotifications, ContactMessages, SupportTickets } from '../modules/notifications/notifications.entities.js';
 import { PaymentTransactions } from '../modules/payments/payments.entities.js';
 import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults } from '../modules/practice/practice.entities.js';
@@ -30,7 +30,7 @@ export const entitiesByDatabase = {
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],
   media: [MediaAssets],
   mockCatalog: [MockBlueprints],
-  mocks: [MockSessions, MockScoreReports, MockIssueReports],
+  mocks: [MockSessions, MockResponses, MockScoreReports, MockIssueReports],
   notify: [UserNotifications, ContactMessages, SupportTickets],
   practice: [PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults],
   promo: [ReferralProfiles, ReferralEvents, PromoCoupons, DiscountRedemptions, SystemDiscountOffers, InstituteSalesLeads],

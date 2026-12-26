@@ -34,14 +34,14 @@ function transferWord(previous, wordBank, { word, from }, to) {
   return next;
 }
 
-export default function DragDropBlankPassage({ question, promptDocument, selections, onChange, showAnswer, passageClass }) {
+export default function DragDropBlankPassage({ question, promptDocument, selections, onChange, showAnswer, passageClass, stableOrder = false }) {
   const { text, answers, choices } = question;
   const passageId = useId();
   const helpId = useId();
   const exerciseRef = useRef(null);
   const pointer = useRef(null);
   const ignoreClick = useRef(false);
-  const [wordBank] = useState(() => shuffleChoices(choices));
+  const [wordBank] = useState(() => stableOrder ? choices : shuffleChoices(choices));
   const [selectedChoice, setSelectedChoice] = useState(null);
   const [drag, setDrag] = useState(null);
 

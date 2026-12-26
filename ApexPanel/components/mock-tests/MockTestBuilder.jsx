@@ -1,112 +1,111 @@
 import { useEffect, useRef, useState } from 'react';
-import { ClipboardList, Save, Shuffle, X } from 'lucide-react';
-import { QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
-import { getMockTestPlan, MOCK_DIFFICULTY_LABELS, MOCK_DIFFICULTY_MIXES } from '../../../backend/shared/mockTestPlans.js';
+import { ClipboardList, Plus, RefreshCw, Save, Shuffle, Trash2, X } from 'lucide-react';
+import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
+import {
+  getMockTestPlan, MOCK_DIFFICULTY_LABELS, MOCK_DIFFICULTY_MIXES, MOCK_MODE_LABELS, MOCK_SKILLS,
+} from '../../../backend/shared/mockTestPlans.js';
 import { getQuestionReference } from '../../../backend/shared/questionReference.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../../services/adminApiRequest';
+import { MockOrderControls, useMockReorder } from './MockOrderControls';
+import MockQuestionPicker from './MockQuestionPicker';
 import { actionButton, field, iconButton, panel, primaryButton, SelectFilter } from './mockTestControls';
 
 const endpoint = '/api/mock-tests/drafts';
-const formInitial = { track: 'core', difficulty: 'medium', title: '' };
 const subtle = 'text-xs text-slate-600 dark:text-zinc-400';
-const difficultyTone = {
+const tones = {
   easy: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
   medium: 'bg-amber-500/10 text-amber-900 dark:text-amber-300',
   hard: 'bg-rose-500/10 text-rose-800 dark:text-rose-300',
 };
-
-function questionIds(test) {
-  return test?.sections.flatMap(({ tasks }) => tasks.flatMap(({ questions }) => questions.map(({ id }) => id))) ?? [];
-}
+const ids = (questions) => questions.map(({ id }) => id);
 
 function QuestionMix({ counts, percentages = false }) {
-  return (
-    <dl className="flex flex-wrap gap-2 text-xs font-semibold tabular-nums">
-      {Object.entries(MOCK_DIFFICULTY_LABELS).map(([level, label]) => (
-        <div key={level} className={`flex gap-1.5 rounded-full px-2.5 py-1 ${difficultyTone[level]}`}>
-          <dt>{label}</dt><dd>{counts[level]}{percentages && '%'}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <dl className="flex flex-wrap gap-2 text-xs font-semibold tabular-nums">
+    {Object.entries(MOCK_DIFFICULTY_LABELS).map(([level, label]) => (
+      <div key={level} className={`flex gap-1.5 rounded-full px-2.5 py-1 ${tones[level]}`}>
+        <dt>{label}</dt><dd>{counts[level]}{percentages && '%'}</dd>
+      </div>
+    ))}
+    {counts.unrated > 0 && <div className="flex gap-1 rounded-full bg-slate-500/10 px-2.5 py-1"><dt>Unrated</dt><dd>{counts.unrated}</dd></div>}
+  </dl>;
 }
 
-function QuestionReview({ draft }) {
-  const groups = draft.sections.flatMap(({ tasks }) => tasks);
-  const counts = { easy: 0, medium: 0, hard: 0 };
-  for (const { questions } of groups) {
-    for (const { difficulty } of questions) counts[difficulty] += 1;
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-bold">{draft.questionCount} selected questions</h3>
-        <QuestionMix counts={counts} />
-      </div>
-      {draft.sections.map(({ skill, label, questionCount, tasks }) => (
-        <details key={skill} className="rounded-xl border border-slate-200 dark:border-zinc-700">
-          <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-semibold">{label} <span className={subtle}>· {questionCount} questions</span></summary>
-          <div className="divide-y divide-slate-100 border-t border-slate-200 px-3 dark:divide-zinc-800 dark:border-zinc-700">
-            {tasks.map(({ taskSlug, title, questions }) => (
-              <div key={taskSlug} className="py-2.5">
-                <h4 className="text-xs font-bold">{title}</h4>
-                <ul className="mt-1">
-                  {questions.map((question) => {
-                    const { id, title, difficulty, questionCode } = question;
-                    const params = new URLSearchParams({ view: 'questions', track: draft.track, skill, task: taskSlug, questionCode });
-                    return (
-                      <li key={id} className="flex min-w-0 items-center justify-between gap-2 py-0.5 text-xs">
-                        <a href={`/apexpanel?${params}`} target="_blank" rel="noopener"
-                          className="flex min-h-11 min-w-0 items-center gap-2 break-words text-cyan-800 hover:underline dark:text-cyan-300">
-                          <span className="shrink-0 tabular-nums">{getQuestionReference({ id, skill, taskSlug })}</span>
-                          <span className="[overflow-wrap:anywhere]">{title}</span>
-                        </a>
-                        <span className={`shrink-0 rounded-full px-2 py-1 ${difficultyTone[difficulty]}`}>{MOCK_DIFFICULTY_LABELS[difficulty]}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ))}
+function QuestionReview({ track, questions, onChange, onReplace, disabled }) {
+  const reorder = useMockReorder(questions, onChange);
+  const counts = { easy: 0, medium: 0, hard: 0, unrated: 0 };
+  for (const { difficulty } of questions) counts[difficulty ?? 'unrated'] += 1;
+  return <div className="space-y-3">
+    <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold">{questions.length} selected</h3><QuestionMix counts={counts} /></div>
+    <ol aria-label="Question order" className="max-h-[32rem] divide-y divide-slate-100 overflow-auto rounded-xl border border-slate-200 dark:divide-zinc-800 dark:border-zinc-700">
+      {questions.map((question, index) => {
+        const { id, title, difficulty, skill, taskSlug, questionCode } = question;
+        const reference = getQuestionReference(question);
+        const url = new URLSearchParams({ view: 'questions', track, skill, task: taskSlug, questionCode });
+        return <li key={id} {...reorder.itemProps(index)} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="min-w-8 text-center text-xs font-bold tabular-nums text-slate-500 dark:text-zinc-400">{index + 1}</span>
+            <div className="min-w-0">
+              <a href={`/apexpanel?${url}`} target="_blank" rel="noopener" className="text-sm font-semibold wrap-anywhere text-cyan-800 hover:underline dark:text-cyan-300">{title}</a>
+              <div className={subtle}>{reference} · {findPracticeTaskMeta(skill, taskSlug).title} · {MOCK_DIFFICULTY_LABELS[difficulty] ?? 'Unrated'}</div>
+            </div>
           </div>
-        </details>
-      ))}
-    </div>
-  );
+          <div className="flex flex-wrap items-center gap-1">
+            <MockOrderControls index={index} length={questions.length} reorder={reorder} label={reference} disabled={disabled} />
+            <button type="button" disabled={disabled} className={iconButton} aria-label={`Replace ${reference}`} title="Replace question"
+              onClick={() => onReplace(index)}><RefreshCw aria-hidden="true" className="size-4" /></button>
+            <button type="button" disabled={disabled} className={iconButton} aria-label={`Remove ${reference}`} title="Remove question"
+              onClick={() => onChange(questions.filter((item) => item.id !== id))}><Trash2 aria-hidden="true" className="size-4" /></button>
+          </div>
+        </li>;
+      })}
+    </ol>
+  </div>;
 }
 
 export default function MockTestBuilder({ mode, code, onClose, onSaved }) {
+  const initialSkill = mode === 'full' ? 'all' : 'reading';
   const heading = useRef(null);
-  const [form, setForm] = useState(formInitial);
-  const [preview, setPreview] = useState(null);
+  const [form, setForm] = useState(() => ({
+    track: 'core', skillSection: initialSkill, difficulty: 'medium', title: '',
+    durationMinutes: getMockTestPlan('core', mode, initialSkill).durationMinutes,
+  }));
+  const [questions, setQuestions] = useState([]);
   const [saved, setSaved] = useState(null);
+  const [draftCode, setDraftCode] = useState(code);
   const [operation, setOperation] = useState(code ? 'load' : '');
   const [retry, setRetry] = useState(0);
   const [issue, setIssue] = useState(null);
-  const [confirmSave, setConfirmSave] = useState(false);
-  const plan = getMockTestPlan(form.track, mode);
-  const matchingPreview = preview?.track === form.track && preview.difficulty === form.difficulty;
-  const saving = operation === 'save';
-  const generating = operation === 'generate';
-  const loadFailed = code && !saved && operation !== 'load';
-  const saveEnabled = matchingPreview && Boolean(form.title.trim()) && (!saved || preview !== saved || saved.title !== form.title.trim());
+  const [confirm, setConfirm] = useState('');
+  const [picker, setPicker] = useState(null);
+  const plan = getMockTestPlan(form.track, mode, form.skillSection);
+  const changed = !saved || saved.title !== form.title.trim() || saved.difficulty !== form.difficulty ||
+    saved.durationMinutes !== Number(form.durationMinutes) || JSON.stringify(ids(saved.questions)) !== JSON.stringify(ids(questions));
+  const needsPublish = saved && (!saved.isPublished || saved.publishedRevision !== saved.revision);
+  const lockedScope = Boolean(saved || code || operation);
 
   useEffect(() => {
     heading.current.focus();
     heading.current.scrollIntoView({ block: 'nearest' });
   }, []);
 
+  function loadDraft(test) {
+    setSaved(test);
+    setDraftCode(test.blueprintCode);
+    setQuestions(test.questions);
+    setForm({
+      track: test.track, skillSection: test.skillSection, difficulty: test.difficulty,
+      title: test.title, durationMinutes: test.durationMinutes,
+    });
+  }
+
   useEffect(() => {
     if (!code) return;
     const request = new AbortController();
     apiRequest(`${endpoint}/${code}`, { signal: request.signal }).then((test) => {
       if (request.signal.aborted) return;
-      setSaved(test);
-      setPreview(test);
-      setForm({ track: test.track, difficulty: test.difficulty, title: test.title });
+      loadDraft(test);
       setOperation('');
     }, (error) => {
       if (request.signal.aborted) return;
@@ -117,7 +116,12 @@ export default function MockTestBuilder({ mode, code, onClose, onSaved }) {
   }, [code, retry]);
 
   function changeField(name, value) {
-    setForm((current) => ({ ...current, [name]: value }));
+    const next = { ...form, [name]: value };
+    if (name === 'track' || name === 'skillSection') {
+      next.durationMinutes = getMockTestPlan(next.track, mode, next.skillSection).durationMinutes;
+      setQuestions([]);
+    }
+    setForm(next);
     setIssue(null);
   }
 
@@ -125,15 +129,14 @@ export default function MockTestBuilder({ mode, code, onClose, onSaved }) {
     setOperation('generate');
     setIssue(null);
     try {
-      const { track, difficulty, title } = form;
       const next = await apiRequest(`${endpoint}/preview`, {
-        method: 'POST',
-        body: JSON.stringify({ mode, track, difficulty, previousQuestionIds: preview?.track === track ? questionIds(preview) : [] }),
+        method: 'POST', body: JSON.stringify({ ...form, mode, previousQuestionIds: ids(questions) }),
       });
-      setPreview(next);
-      if (!title.trim()) setForm((current) => ({
+      setQuestions(next.questions);
+      if (!draftCode) setDraftCode(next.blueprintCode);
+      if (!form.title.trim()) setForm((current) => ({
         ...current,
-        title: `${QUESTION_TRACK_LABELS[track]} Full Mock · ${MOCK_DIFFICULTY_LABELS[difficulty]}`,
+        title: `${QUESTION_TRACK_LABELS[form.track]} ${MOCK_SKILLS[form.skillSection] ?? ''} ${MOCK_MODE_LABELS[mode]} · ${MOCK_DIFFICULTY_LABELS[form.difficulty]}`.replace(/\s+/g, ' '),
       }));
     } catch (error) {
       setIssue(error);
@@ -142,15 +145,20 @@ export default function MockTestBuilder({ mode, code, onClose, onSaved }) {
     }
   }
 
-  async function save() {
-    setOperation('save');
+  async function commit() {
+    setOperation(confirm);
     setIssue(null);
+    const target = draftCode ?? `apex-mock-${crypto.randomUUID()}`;
+    setDraftCode(target);
     try {
-      const test = await apiRequest(`${endpoint}/${saved?.blueprintCode ?? preview.blueprintCode}`, {
-        method: 'PUT',
-        body: JSON.stringify({ ...form, mode, revision: saved?.revision ?? 0, questionIds: questionIds(preview) }),
-      });
-      onSaved(test);
+      const save = confirm === 'save';
+      const body = save
+        ? { ...form, mode, durationMinutes: Number(form.durationMinutes), questionIds: ids(questions), revision: saved?.revision ?? 0 }
+        : { published: confirm === 'publish', revision: saved.revision };
+      const test = await apiRequest(`${endpoint}/${target}${save ? '' : '/publication'}`, { method: 'PUT', body: JSON.stringify(body) });
+      loadDraft(test);
+      onSaved(test, confirm);
+      setConfirm('');
     } catch (error) {
       setIssue(error);
     } finally {
@@ -158,70 +166,87 @@ export default function MockTestBuilder({ mode, code, onClose, onSaved }) {
     }
   }
 
-  return (
-    <section aria-labelledby="mock-builder-heading" className={`${panel} space-y-4 p-4 sm:p-5`}>
-      <header className="flex items-center justify-between gap-2">
-        <h2 ref={heading} tabIndex={-1} id="mock-builder-heading" className="text-lg font-bold">{code ? 'Edit mock draft' : 'Build a full mock'}</h2>
-        <button type="button" aria-label="Close mock builder" title="Close mock builder" disabled={saving} onClick={onClose} className={iconButton}>
-          <X aria-hidden="true" className="size-4" />
+  const actions = {
+    save: { title: 'Save mock draft?', label: 'Save draft', detail: 'Save the selected questions in the order shown.' },
+    publish: { title: 'Publish mock test?', label: 'Publish mock', detail: 'Students will receive this fixed set of questions in the order shown. Ongoing attempts keep their original version.' },
+    unpublish: { title: 'Unpublish mock test?', label: 'Unpublish mock', detail: 'Remove this test from the student catalog. Ongoing attempts can still be completed.' },
+    generate: { title: 'Replace the question list?', label: 'Generate new set', detail: 'Replace the current selection with a new mixed set from the Question Bank.' },
+  };
+  const action = actions[confirm];
+  function chooseQuestion(question) {
+    if (picker.index == null) {
+      setQuestions((previous) => previous.length < 120 ? [...previous, question] : previous);
+      if (questions.length >= 119) setPicker(null);
+    } else {
+      setQuestions((previous) => previous.map((item, index) => index === picker.index ? question : item));
+      setPicker(null);
+    }
+  }
+
+  return <section aria-labelledby="mock-builder-heading" className={`${panel} space-y-4 p-4 sm:p-5`}>
+    <header className="flex items-center justify-between gap-2">
+      <div>
+        <h2 ref={heading} tabIndex={-1} id="mock-builder-heading" className="text-lg font-bold">{saved?.title || (code ? 'Edit mock' : `New ${MOCK_MODE_LABELS[mode]}`)}</h2>
+        {saved && <p className={subtle}>{saved.isPublished ? (needsPublish ? 'Published · Draft changes ready to publish' : 'Published') : 'Draft'}</p>}
+      </div>
+      <button type="button" aria-label="Close mock builder" className={iconButton} disabled={Boolean(operation)} onClick={onClose}><X aria-hidden="true" className="size-4" /></button>
+    </header>
+    {operation === 'load' && <div role="status" aria-label="Loading mock draft" className="grid gap-3 sm:grid-cols-3">
+      {[0, 1, 2].map((item) => <Shimmer key={item} variant="block" className="h-11 rounded-xl" />)}
+    </div>}
+    {code && !saved && operation !== 'load' && <button type="button" className={actionButton} onClick={() => {
+      setIssue(null); setOperation('load'); setRetry((value) => value + 1);
+    }}>Retry loading draft</button>}
+    {(!code || saved) && <>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="min-w-0 space-y-1 text-xs font-semibold sm:col-span-2"><span className="block">Mock test name</span>
+          <input className={`${field} px-3`} value={form.title} maxLength={180} disabled={Boolean(operation)}
+            onChange={(event) => changeField('title', event.target.value)} /></label>
+        <SelectFilter label="Exam track" options={{ core: QUESTION_TRACK_LABELS.core, academic: QUESTION_TRACK_LABELS.academic }}
+          value={form.track} onChange={(value) => changeField('track', value)} disabled={lockedScope} />
+        {mode !== 'full' && <SelectFilter label={mode === 'sectional' ? 'Scored skill' : 'Timed module'} options={MOCK_SKILLS} value={form.skillSection}
+          onChange={(value) => changeField('skillSection', value)} disabled={lockedScope} />}
+        <SelectFilter label="Overall difficulty" options={MOCK_DIFFICULTY_LABELS} value={form.difficulty}
+          onChange={(value) => changeField('difficulty', value)} disabled={Boolean(operation)} />
+        <label className="min-w-0 space-y-1 text-xs font-semibold">
+          <span className="block">{mode === 'sectional' ? 'Estimated minutes' : 'Time limit (minutes)'}</span>
+          <input type="number" min="1" max="180" className={`${field} px-3`} value={form.durationMinutes} disabled={Boolean(operation)}
+            onChange={(event) => changeField('durationMinutes', event.target.value)} />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <strong>{plan.questionCount} suggested questions</strong>
+        <span className={subtle}>{plan.sections.map(({ label, questionCount }) => `${label} ${questionCount}`).join(' · ')}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2"><span className={subtle}>Automatic mix</span><QuestionMix counts={MOCK_DIFFICULTY_MIXES[form.difficulty]} percentages /></div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={actionButton} disabled={Boolean(operation)} onClick={() => questions.length ? setConfirm('generate') : generate()}>
+          <Shuffle aria-hidden="true" className="size-4" />{operation === 'generate' ? 'Selecting questions…' : 'Generate question set'}
         </button>
-      </header>
-      {operation === 'load' && <div role="status" aria-label="Loading mock draft" className="grid gap-3 sm:grid-cols-3">
-        {[0, 1, 2].map((item) => <Shimmer key={item} variant="block" className="h-11 rounded-xl" />)}
-      </div>}
-      {loadFailed && <button type="button" className={actionButton} onClick={() => {
-        setIssue(null);
-        setOperation('load');
-        setRetry((value) => value + 1);
-      }}>Retry loading draft</button>}
-      {(!code || saved) && <>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
-          <label className="min-w-0 space-y-1 text-xs font-semibold sm:col-span-2 lg:col-span-1">
-            <span className="block">Mock test name</span>
-            <input className={`${field} px-3`} placeholder="Enter a name" value={form.title} maxLength={180}
-              disabled={Boolean(operation)} onChange={(event) => changeField('title', event.target.value)} />
-          </label>
-          <SelectFilter label="Exam track" options={{ core: QUESTION_TRACK_LABELS.core, academic: QUESTION_TRACK_LABELS.academic }}
-            value={form.track} onChange={(value) => changeField('track', value)} disabled={Boolean(code || operation)} />
-          <SelectFilter label="Overall difficulty" options={MOCK_DIFFICULTY_LABELS} value={form.difficulty}
-            onChange={(value) => changeField('difficulty', value)} disabled={Boolean(operation)} />
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <strong>{plan.questionCount} questions · {plan.durationMinutes} min</strong>
-          <span className={subtle}>{plan.sections.map(({ label, questionCount }) => `${label} ${questionCount}`).join(' · ')}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={subtle}>Target mix</span>
-          <QuestionMix counts={MOCK_DIFFICULTY_MIXES[form.difficulty]} percentages />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={Boolean(operation)} onClick={generate} className={matchingPreview ? actionButton : primaryButton}>
-            <Shuffle aria-hidden="true" className="size-4" />
-            {generating ? 'Selecting questions…' : matchingPreview ? 'Shuffle questions' : 'Generate preview'}
-          </button>
-          {preview && <button type="button" disabled={!saveEnabled || Boolean(operation)} onClick={() => setConfirmSave(true)} className={primaryButton}>
-            <Save aria-hidden="true" className="size-4" /> Save draft
-          </button>}
-          <span role="status" className={subtle}>
-            {generating && 'Checking the published question bank.'}
-            {!generating && preview && !matchingPreview && 'Generate a preview for your current settings to save.'}
-          </span>
-        </div>
-      </>}
-      {issue && <div role="alert" className="space-y-1 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-800 dark:text-rose-300">
-        <p>{issue.message}</p>
-        {issue.details?.shortages && <ul className="list-disc space-y-0.5 pl-5">
-          {issue.details.shortages.map(({ title, skill, required, available }) => (
-            <li key={`${skill}/${title}`}>{title} ({skill}) · {available} available, {required} needed</li>
-          ))}
-        </ul>}
-        {issue.details?.availableMix && <QuestionMix counts={issue.details.availableMix} />}
-      </div>}
-      {preview && <QuestionReview key={preview.blueprintCode} draft={preview} />}
-      <ConfirmDeleteModal open={confirmSave} native primary confirmIcon={ClipboardList} title="Save mock draft?"
-        message={saved ? 'Save this version of the full mock and its selected questions.' : 'Save this full mock and its selected questions to the ApexPanel catalog.'}
-        itemLabel={form.title.trim()} confirmLabel="Save draft" busyLabel="Saving…" busy={saving}
-        error={confirmSave ? issue?.message : undefined} onCancel={() => setConfirmSave(false)} onConfirm={save} />
-    </section>
-  );
+        <button type="button" className={actionButton} disabled={Boolean(operation) || questions.length >= 120} onClick={() => setPicker({ index: null })}>
+          <Plus aria-hidden="true" className="size-4" /> Add questions
+        </button>
+        <button type="button" className={primaryButton} disabled={!changed || !questions.length || !form.title.trim() || !Number(form.durationMinutes) || Boolean(operation)}
+          onClick={() => setConfirm('save')}><Save aria-hidden="true" className="size-4" />Save draft</button>
+        {needsPublish && <button type="button" className={primaryButton} disabled={changed || Boolean(operation)} onClick={() => setConfirm('publish')}>{saved.isPublished ? 'Publish changes' : 'Publish'}</button>}
+        {saved?.isPublished && <button type="button" className={actionButton} disabled={Boolean(operation)} onClick={() => setConfirm('unpublish')}>Unpublish</button>}
+      </div>
+    </>}
+    {issue && !confirm && <div role="alert" className="space-y-1 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-800 dark:text-rose-300">
+      <p>{issue.message}</p>
+      {issue.details?.shortages && <ul className="list-disc pl-5">
+        {issue.details.shortages.map(({ title, skill, required, available }) => <li key={`${skill}/${title}`}>{title} ({skill}) · {available} available, {required} needed</li>)}
+      </ul>}
+      {issue.details?.availableMix && <QuestionMix counts={issue.details.availableMix} />}
+    </div>}
+    {questions.length > 0 && <QuestionReview track={form.track} questions={questions} onChange={setQuestions} disabled={Boolean(operation)}
+      onReplace={(index) => setPicker({ index })} />}
+    {picker && <MockQuestionPicker form={form} mode={mode} plan={plan} selected={new Set(ids(questions))}
+      replacing={questions[picker.index]} onPick={chooseQuestion} onClose={() => setPicker(null)} />}
+    <ConfirmDeleteModal open={Boolean(action)} native primary={confirm !== 'unpublish'} confirmIcon={ClipboardList}
+      title={action?.title} message={action?.detail} confirmLabel={action?.label} itemLabel={form.title.trim()}
+      busy={Boolean(operation) && confirm === operation} busyLabel="Saving…" error={confirm ? issue?.message : undefined}
+      onCancel={() => { setIssue(null); setConfirm(''); }}
+      onConfirm={() => { if (confirm === 'generate') { setConfirm(''); generate(); } else commit(); }} />
+  </section>;
 }

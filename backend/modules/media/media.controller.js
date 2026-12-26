@@ -221,6 +221,10 @@ const changeMediaLibraryFile = (change, message) => asyncHandler(async (req, res
 });
 
 async function findMediaAttachments(asset) {
+  const { isMockMediaInUse } = await import('../mock-tests/mockExamMedia.js');
+  if (await isMockMediaInUse(asset.fileUrl)) {
+    throw Object.assign(new Error('This file is used by a published mock or an ongoing mock attempt.'), { statusCode: 409 });
+  }
   const usage = await listQuestionAttachments([asset]);
   return usage.get(Number(asset.id)) || [];
 }

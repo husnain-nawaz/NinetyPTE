@@ -12,6 +12,8 @@ export const MockBlueprints = new EntitySchema({
     duration_minutes: { type: 'int', unsigned: true, default: 120 },
     question_count: { type: 'int', unsigned: true, default: 0 },
     sections_json: { type: 'longtext', nullable: true },
+    published_json: { type: 'longtext', nullable: true },
+    display_order: { type: 'int', unsigned: true, default: 0 },
     is_free: { type: 'tinyint', width: 1, default: 0 },
     is_active: { type: 'tinyint', width: 1, default: 1 },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
@@ -31,12 +33,30 @@ export const MockSessions = new EntitySchema({
     status: { type: 'enum', enum: ['in_progress', 'completed', 'abandoned'], default: 'in_progress' },
     elapsed_seconds: { type: 'int', unsigned: true, default: 0 },
     answers_json: { type: 'longtext', nullable: true },
+    exam_json: { type: 'longtext', nullable: true },
+    exam_key: { type: 'varchar', length: 36, nullable: true, unique: true },
+    expires_at: { type: 'datetime', nullable: true },
     started_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
     completed_at: { type: 'datetime', nullable: true },
   },
   indices: [
     { name: 'idx_mock_sessions_user', columns: ['user_id', 'completed_at'] },
   ],
+});
+
+export const MockResponses = new EntitySchema({
+  name: 'mock_responses',
+  columns: {
+    session_id: { type: 'int', unsigned: true, primary: true },
+    ordinal: { type: 'smallint', unsigned: true, primary: true },
+    response_json: { type: 'longtext' },
+    result_json: { type: 'longtext', nullable: true },
+    grading_at: { type: 'datetime', nullable: true },
+  },
+  foreignKeys: [{
+    name: 'fk_mock_response_session', target: 'mock_sessions',
+    columnNames: ['session_id'], referencedColumnNames: ['id'], onDelete: 'CASCADE',
+  }],
 });
 
 export const MockScoreReports = new EntitySchema({

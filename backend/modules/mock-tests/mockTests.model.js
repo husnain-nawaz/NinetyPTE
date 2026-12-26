@@ -20,7 +20,7 @@ export async function listMockBlueprints(track) {
       'duration_minutes AS durationMinutes', 'question_count AS questionCount', 'sections_json AS sections',
       'is_free AS isFree', 'created_at AS createdAt',
     ])
-    .where('is_active = 1')
+    .where('is_active = 1 AND blueprint_code NOT LIKE :managed', { managed: 'apex-mock-%' })
     .orderBy('id', 'ASC');
   if (track === 'academic' || track === 'core') query.andWhere('track = :track', { track });
   const rows = await query.getRawMany();

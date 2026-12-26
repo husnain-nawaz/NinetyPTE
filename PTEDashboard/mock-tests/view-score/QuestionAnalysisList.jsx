@@ -16,6 +16,7 @@ export function QuestionAnalysisSection({
   isSingleModuleReport,
   isTimedReport,
   onOpenAiScore,
+  isManaged = false,
   darkMode,
 }) {
   return (
@@ -99,7 +100,7 @@ export function QuestionAnalysisSection({
                       }`}
                     >
                       <Clock className="w-3.5 h-3.5 opacity-80" />
-                      <span>{formatMMSS(item.timeSpentSeconds || 45)}</span>
+                      <span>{formatMMSS(isManaged ? item.timeSpentSeconds : item.timeSpentSeconds || 45)}</span>
                     </div>
                   )}
 
@@ -133,7 +134,9 @@ export function QuestionAnalysisSection({
                       </span>
                     ))}
 
-                    <button
+                    {isManaged ? <span className="max-w-sm text-xs text-slate-600 dark:text-zinc-400">
+                      {item.feedbackSummary || (item.isAttempted ? 'Scoring pending' : 'Unanswered')}
+                    </span> : <button
                       type="button"
                       onClick={() => onOpenAiScore(item)}
                       className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
@@ -144,7 +147,7 @@ export function QuestionAnalysisSection({
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>AI Score</span>
-                    </button>
+                    </button>}
                   </div>
                 </div>
               );
@@ -152,7 +155,7 @@ export function QuestionAnalysisSection({
           </div>
         )}
 
-        <div
+        {!isManaged && <div
           className={`border-t py-2.5 px-4 text-center text-[11px] font-semibold ${
             darkMode
               ? 'bg-[#182230] border-zinc-800 text-[#4ea5f5]'
@@ -160,7 +163,7 @@ export function QuestionAnalysisSection({
           }`}
         >
           This detailed score analysis will disappear in 6 months.
-        </div>
+        </div>}
       </div>
     </section>
   );

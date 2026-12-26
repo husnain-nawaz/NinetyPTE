@@ -9,6 +9,7 @@ import MockReportIssueModal, { MockActionToast } from '../MockReportIssueModal';
 import { ScoreEmptyState } from '../MockTestSharedUI';
 import { buildMockAttemptScore } from '../exam-runner';
 import { getMockTestsDataset, readMockAttemptById } from '../mockTestsData';
+import { mockExamRequest } from '../managedMockApi';
 import MockQuestionAiScoreModal from './MockQuestionAiScoreModal';
 import { QuestionAnalysisSection } from './QuestionAnalysisList';
 import {
@@ -36,10 +37,25 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
   const dataset = useMemo(() => getMockTestsDataset(activeTrack), [activeTrack]);
   const storedUser = getStoredUser() || {};
   const candidateName = storedUser.name || 'NinetyPTE Student';
+  const managedId = /^managed-(\d+)$/.exec(attemptId || '')?.[1];
+  const [managedReport, setManagedReport] = useState(null);
+
+  useEffect(() => {
+    if (!managedId) return;
+    const request = new AbortController();
+    mockExamRequest(`/runs/${managedId}/report`, { signal: request.signal }).then(
+      (report) => {
+        if (!request.signal.aborted) setManagedReport(report.isCore === (activeTrack === 'core') ? { id: managedId, report }
+          : { id: managedId, error: 'Open this result from the mock list for its exam track.' });
+      },
+      (error) => { if (!request.signal.aborted) setManagedReport({ id: managedId, error: error.message }); },
+    );
+    return () => request.abort();
+  }, [managedId, activeTrack]);
 
   const rawAttempt = useMemo(
-    () => readMockAttemptById(activeTrack, attemptId),
-    [activeTrack, attemptId]
+    () => managedId ? (managedReport?.id === managedId ? managedReport.report : null) : readMockAttemptById(activeTrack, attemptId),
+    [activeTrack, attemptId, managedId, managedReport]
   );
 
   const attempt = useMemo(() => {
@@ -98,7 +114,8 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
   const activeQuestions = useMemo(() => {
     const all = attempt?.questionResults || [];
     if (isSingleModuleReport) return all;
-    return all.filter((item) => item.skillGroup === resolvedSkillTab);
+    return all.filter((item) => attempt?.isManaged
+      ? item.scoredSkills?.includes(resolvedSkillTab[0]) : item.skillGroup === resolvedSkillTab);
   }, [attempt, isSingleModuleReport, resolvedSkillTab]);
 
   const triggerToast = useCallback((msg) => {
@@ -140,7 +157,8 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
             }`}
           >
             <ScoreEmptyState
-              message="Complete a mock test first to inspect its full AI Score Report and question breakdown."
+              message={managedId ? (managedReport?.id === managedId ? managedReport.error : 'Loading your score report…')
+                : 'Complete a mock test first to inspect its full AI Score Report and question breakdown.'}
               darkMode={darkMode}
             />
           </div>
@@ -211,12 +229,15 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
           candidateName={candidateName}
           formattedDate={formattedDate}
           displayedSkills={displayedSkills}
-          analyticsRoute={dataset.routes.analytics}
+          analyticsRoute={attempt.isManaged ? undefined : dataset.routes.analytics}
           onOpenReport={() => setReportOpen(true)}
           onOpenShare={() => setShareOpen(true)}
           darkMode={darkMode}
         />
 
+        {attempt.pending?.length > 0 && <p role="status" className="rounded-xl bg-amber-500/10 p-3 text-sm">
+          {attempt.pending.length} responses are awaiting scoring. Resume scoring from your mock results.
+        </p>}
         <QuestionAnalysisSection
           availableTabs={availableTabs}
           resolvedSkillTab={resolvedSkillTab}
@@ -225,6 +246,7 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
           isSingleModuleReport={isSingleModuleReport}
           isTimedReport={isTimedReport}
           onOpenAiScore={setSelectedAiItem}
+          isManaged={attempt.isManaged}
           darkMode={darkMode}
         />
       </main>

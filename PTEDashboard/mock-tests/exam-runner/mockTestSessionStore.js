@@ -1,3 +1,4 @@
+import { getMockTestPlan } from '../../../backend/shared/mockTestPlans.js';
 import { checkWrittenSummaryForm, getWrittenSummaryTraits } from '../../../backend/shared/writtenSummary.js';
 import { checkResponseForm, getScoreTraits, getScoringRule } from '../../../backend/shared/scoring/index.js';
 import {
@@ -263,45 +264,8 @@ export function buildMockExamQueue(testItem, isCore) {
     return 'Speaking';
   };
 
-  const getSectionalTaskKeys = (skill) => {
-    if (skill === 'Writing') {
-      return [
-        'writing/summarize-written-text',
-        isCore ? 'writing/write-email' : 'writing/write-essay',
-        'listening/summarize-spoken-text',
-        'listening/write-from-dictation',
-      ];
-    }
-    if (skill === 'Reading') {
-      return [
-        'writing/summarize-written-text',
-        'reading/reading-writing-fill-in-the-blanks',
-        'reading/multiple-choice-multiple',
-        'reading/reorder-paragraphs',
-        'reading/fill-in-the-blanks',
-        'reading/multiple-choice-single',
-        'listening/highlight-correct-summary',
-        'listening/highlight-incorrect-words',
-      ];
-    }
-    if (skill === 'Listening') {
-      return [
-        'speaking/repeat-sentence',
-        ...(!isCore ? ['speaking/retell-lecture'] : []),
-        'speaking/answer-short-question',
-        ...(!isCore ? ['speaking/summarize-group-discussion'] : []),
-        'listening/summarize-spoken-text',
-        'listening/fill-in-the-blanks',
-        'listening/multiple-choice-single',
-        'listening/select-missing-word',
-        'listening/multiple-choice-multiple',
-        'listening/highlight-correct-summary',
-        'listening/highlight-incorrect-words',
-        'listening/write-from-dictation',
-      ];
-    }
-    return isCore ? PART_TASK_PLANS.SpeakingCore : PART_TASK_PLANS.Speaking;
-  };
+  const getSectionalTaskKeys = (skill) => getMockTestPlan(isCore ? 'core' : 'academic', 'sectional', skill.toLowerCase())
+    .sections.flatMap((section) => section.tasks.map(({ taskSlug }) => `${section.skill}/${taskSlug}`));
 
   const queue = [];
   const isCrossSkillSectional = testItem?.mode === 'sectional';

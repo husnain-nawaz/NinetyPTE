@@ -146,7 +146,7 @@ export function ScoreReportSummaryCard({
   const overallLinePct = Math.max(8, Math.min(96, Math.round((attempt.overall / 90) * 100)));
   const totalSec = attempt.totalAllowedSeconds || 1800;
   const takenSec =
-    attempt.elapsedSeconds ||
+    attempt.isManaged ? attempt.elapsedSeconds : attempt.elapsedSeconds ||
     (attempt.questionResults || []).reduce((acc, q) => acc + (Number(q.timeSpentSeconds) || 48), 0);
 
   const initials = candidateName
@@ -192,13 +192,13 @@ export function ScoreReportSummaryCard({
             <Share2 className="w-3.5 h-3.5" />
             <span>Share</span>
           </button>
-          <Link
+          {analyticsRoute && <Link
             to={`${analyticsRoute}/${attempt.id}`}
             className="inline-flex items-center gap-1.5 rounded-full border border-white/40 hover:bg-white/10 px-3.5 py-1.5 text-xs font-semibold transition"
           >
             <BarChart3 className="w-3.5 h-3.5" />
             <span>Analytics</span>
-          </Link>
+          </Link>}
         </div>
       </div>
 
@@ -243,7 +243,7 @@ export function ScoreReportSummaryCard({
                   Overall Score
                 </div>
                 <div className="py-3 text-2xl sm:text-3xl font-extrabold leading-none">
-                  {attempt.overall}
+                  {attempt.overall ?? '–'}
                 </div>
               </div>
             )

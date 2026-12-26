@@ -1,0 +1,279 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Clock, X } from 'lucide-react';
+import { MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
+import { mockExamRequest, readManagedResume, writeManagedResume } from '../managedMockApi';
+import { formatCountdownHMS } from './mockTestSessionStore';
+import PublishedMockQuestion from './PublishedMockQuestion';
+
+const button = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold hover:border-cyan-500 disabled:cursor-default disabled:opacity-50 dark:border-zinc-700';
+const primary = 'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl bg-cyan-700 px-4 text-sm font-bold text-white hover:bg-cyan-800 disabled:cursor-default disabled:opacity-50';
+const api = '/runs';
+
+function secondsRemaining(end) {
+  return end === null ? null : Math.max(0, Math.ceil((end - Date.now()) / 1000));
+}
+
+function Result({ report, progress, retry, onRetry, viewScoreRoute }) {
+  if (!report) return retry ? <button type="button" className={button} onClick={onRetry}>Retry score report</button>
+    : <p role="status">Loading score report…</p>;
+  return <div className="space-y-4">
+    <h3 className="text-xl font-bold">Practice score report</h3>
+    <dl className="flex flex-wrap gap-3">
+      {Object.entries({ overall: 'Overall', ...MOCK_SKILLS }).filter(([key]) => report[key] !== null).map(([key, label]) =>
+        <div key={key} className="min-w-24 rounded-xl bg-slate-100 p-3 dark:bg-zinc-800"><dt className="text-xs font-semibold">{label}</dt>
+          <dd className="text-xl font-bold tabular-nums">{report[key]}</dd></div>)}
+    </dl>
+    {progress && <p role="status">{progress}</p>}
+    {report.pending.length > 0 && <p className="text-sm">{report.pending.length} responses still need scoring. Displayed scores are based on the questions graded so far.</p>}
+    <div className="flex flex-wrap gap-2">
+      {retry && <button type="button" className={button} onClick={onRetry}>Retry pending scores</button>}
+      <Link className={primary} to={`${viewScoreRoute}/${report.id}`}>View score details</Link>
+    </div>
+  </div>;
+}
+
+export default function PublishedMockExam({ track, item, resume, darkMode, onClose, onReport, viewScoreRoute }) {
+  const dialog = useRef(null);
+  const live = useRef(null);
+  const responseRef = useRef({});
+  const dirty = useRef(0);
+  const savedVersion = useRef(0);
+  const autoSaving = useRef(false);
+  const actionInFlight = useRef(false);
+  const queue = useRef(Promise.resolve());
+  const key = useRef(resume?.key ?? crypto.randomUUID());
+  const [run, setRun] = useState(null);
+  const [response, setResponse] = useState({});
+  const [deadline, setDeadline] = useState(null);
+  const [secondsLeft, setSecondsLeft] = useState(null);
+  const [busy, setBusy] = useState(resume?.id ? 'resume' : '');
+  const [recording, setRecording] = useState(false);
+  const [checkpoint, setCheckpoint] = useState('');
+  const [issue, setIssue] = useState('');
+  const [report, setReport] = useState(null);
+  const [progress, setProgress] = useState('');
+  const [gradeRetry, setGradeRetry] = useState(0);
+  const [canRetry, setCanRetry] = useState(false);
+  const [resumeRetry, setResumeRetry] = useState(0);
+  const lastDeadlineCheck = useRef(0);
+
+  useEffect(() => {
+    const modal = dialog.current;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+
+  const setCurrent = useCallback((next) => {
+    const current = live.current;
+    live.current = next;
+    setRun(next);
+    const end = next.deadline == null ? null : Date.now() + Math.max(0, next.deadline - next.serverNow);
+    setDeadline(end);
+    setSecondsLeft(secondsRemaining(end));
+    if (!current || current.ordinal !== next.ordinal || current.status !== next.status || next.response) {
+      const saved = next.response ?? {};
+      responseRef.current = saved;
+      setResponse(saved);
+      savedVersion.current = dirty.current;
+      setRecording(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!resume?.id) return;
+    const request = new AbortController();
+    mockExamRequest(`${api}/${resume.id}`, { signal: request.signal }).then((next) => {
+      if (!request.signal.aborted) { setCurrent(next); setBusy(''); }
+    }, (error) => {
+      if (!request.signal.aborted) { setIssue(error.message); setBusy(''); }
+    });
+    return () => request.abort();
+  }, [resume?.id, resumeRetry, setCurrent]);
+
+  const sendProgress = useCallback((payload) => {
+    const id = live.current.id;
+    const action = queue.current.catch(() => {}).then(() =>
+      mockExamRequest(`${api}/${id}/progress`, { method: 'PUT', body: payload }));
+    queue.current = action;
+    return action;
+  }, []);
+
+  useEffect(() => {
+    if (run?.status !== 'in_progress') return;
+    const interval = setInterval(async () => {
+      const current = live.current;
+      if (current?.status !== 'in_progress' || actionInFlight.current || autoSaving.current || dirty.current === savedVersion.current ||
+          (deadline !== null && Date.now() >= deadline)) return;
+      autoSaving.current = true;
+      const version = dirty.current;
+      setCheckpoint('Saving…');
+      try {
+        const next = await sendProgress({ ordinal: current.ordinal, response: responseRef.current });
+        if (next.ordinal !== current.ordinal || next.status !== current.status) setCurrent(next);
+        savedVersion.current = version;
+        setCheckpoint('Saved');
+      } catch {
+        setCheckpoint('Response pending. Retrying…');
+      } finally {
+        autoSaving.current = false;
+      }
+    }, 350);
+    return () => clearInterval(interval);
+  }, [deadline, run?.status, sendProgress, setCurrent]);
+
+  useEffect(() => {
+    if (run?.status !== 'in_progress' || deadline === null) return;
+    const interval = setInterval(async () => {
+      const remaining = secondsRemaining(deadline);
+      setSecondsLeft(remaining);
+      if (remaining !== 0 || actionInFlight.current || live.current?.status !== 'in_progress' || Date.now() - lastDeadlineCheck.current < 1200) return;
+      lastDeadlineCheck.current = Date.now();
+      actionInFlight.current = true;
+      setBusy('deadline');
+      try {
+        setCurrent(await mockExamRequest(`${api}/${live.current.id}`));
+        setIssue('');
+      } catch (error) {
+        setIssue(error.message);
+      } finally {
+        actionInFlight.current = false;
+        setBusy('');
+      }
+    }, 250);
+    return () => clearInterval(interval);
+  }, [run?.status, deadline, setCurrent]);
+
+  useEffect(() => {
+    if (run?.status !== 'completed') return;
+    const request = new AbortController();
+    async function grade() {
+      const path = `${api}/${run.id}`;
+      const { signal } = request;
+      setCanRetry(false);
+      setProgress('Loading score report…');
+      let firstError = '';
+      try {
+        const initial = await mockExamRequest(`${path}/report`, { signal });
+        setReport(initial);
+        let quotaReached = false;
+        for (const [index, ordinal] of initial.pending.entries()) {
+          signal.throwIfAborted();
+          const question = initial.questionResults[ordinal];
+          const needsAi = question.skillGroup === 'Speaking' || question.skillGroup === 'Writing' || question.slug === 'summarize-spoken-text';
+          if (quotaReached && needsAi) continue;
+          setProgress(`Scoring response ${index + 1} of ${initial.pending.length}…`);
+          try {
+            const result = await mockExamRequest(`${path}/grade`, { method: 'POST', body: { ordinal }, signal });
+            if (result.busy && !firstError) firstError = 'Some responses are already being scored. You can reopen this report to check their progress.';
+          } catch (error) {
+            if (signal.aborted) return;
+            if (error.status === 429 && needsAi) quotaReached = true;
+            firstError ||= error.message;
+          }
+        }
+        const latest = initial.pending.length ? await mockExamRequest(`${path}/report`, { signal }) : initial;
+        setReport(latest);
+        if (!latest.pending.length && readManagedResume(track)?.id === run.id) writeManagedResume(track, null);
+        onReport(latest);
+        setIssue(firstError);
+        setCanRetry(latest.pending.length > 0);
+      } catch (error) {
+        if (!signal.aborted) { setIssue(error.message); setCanRetry(true); }
+      } finally {
+        if (!signal.aborted) setProgress('');
+      }
+    }
+    grade();
+    return () => request.abort();
+  }, [run?.status, run?.id, gradeRetry, onReport, track]);
+
+  async function start() {
+    setBusy('start');
+    setIssue('');
+    writeManagedResume(track, { item, key: key.current });
+    try {
+      const next = await mockExamRequest(api, {
+        method: 'POST', body: { code: item.id, version: item.version, key: key.current },
+      });
+      writeManagedResume(track, { item, key: key.current, id: next.id });
+      setCurrent(next);
+    } catch (error) {
+      setIssue(error.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function move(action) {
+    if (actionInFlight.current || recording) return;
+    const current = live.current;
+    if (current?.status !== 'in_progress') { onClose(); return; }
+    actionInFlight.current = true;
+    setBusy(action);
+    setIssue('');
+    const version = dirty.current;
+    try {
+      const next = await sendProgress({
+        ordinal: current.ordinal, response: responseRef.current, advance: action === 'next', finish: action === 'finish',
+      });
+      savedVersion.current = version;
+      setCurrent(next);
+      if (action === 'exit') onClose();
+    } catch (error) {
+      setIssue(error.message);
+    } finally {
+      actionInFlight.current = false;
+      setBusy('');
+    }
+  }
+
+  function updateAnswer(patch) {
+    if (live.current?.status !== 'in_progress' || actionInFlight.current || (deadline != null && Date.now() >= deadline)) return;
+    const next = { ...responseRef.current, ...patch };
+    responseRef.current = next;
+    dirty.current += 1;
+    setResponse(next);
+  }
+
+  const finished = run?.status === 'completed';
+  const timeUp = run && secondsLeft === 0 && !finished;
+  const canExit = !recording && (!busy || finished);
+  return <dialog ref={dialog} aria-labelledby="published-mock-heading" onCancel={(event) => {
+    event.preventDefault();
+    if (canExit) move('exit');
+  }} className={`m-auto h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-6xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/70 sm:h-[calc(100dvh-2rem)] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 ${darkMode ? 'dark' : ''}`}>
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800 sm:px-6">
+        <h2 id="published-mock-heading" className="text-lg font-extrabold">{run?.title || item.title}</h2>
+        <div className="flex items-center gap-2 sm:gap-4">
+          {run && !finished && secondsLeft !== null &&
+            <span aria-label="Time remaining" className={`inline-flex items-center gap-2 text-sm font-bold tabular-nums ${secondsLeft <= 60 ? 'text-rose-700 dark:text-rose-300' : ''}`}>
+              <Clock aria-hidden="true" className="size-4" />{formatCountdownHMS(secondsLeft)}</span>}
+          <button type="button" className={button} aria-label="Exit mock test" disabled={!canExit} onClick={() => move('exit')}><X aria-hidden="true" className="size-4" /></button>
+        </div>
+      </header>
+      <main className="min-h-0 flex-1 space-y-4 overflow-auto p-4 sm:p-6">
+        {issue && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-800 dark:text-rose-200">{issue}</p>}
+        {finished ? <Result report={report} progress={progress} retry={canRetry} viewScoreRoute={viewScoreRoute}
+          onRetry={() => setGradeRetry((value) => value + 1)} /> : run?.question ? <>
+          <p className="text-sm font-bold text-cyan-800 dark:text-cyan-300">Question {run.ordinal + 1} of {run.questionCount} · {run.question.taskTitle}</p>
+          <PublishedMockQuestion key={run.ordinal} question={run.question} response={response} onChange={updateAnswer}
+            onBusy={setRecording} darkMode={darkMode} track={track} secondsLeft={secondsLeft} disabled={Boolean(busy || timeUp)} />
+        </> : <>
+          <p>{item.questions} questions · {item.mode === 'sectional' ? 'Untimed practice' : `${item.durationMinutes} minute limit`}</p>
+          {item.mode !== 'sectional' && <p className="text-sm text-slate-600 dark:text-zinc-300">The timer starts when you begin. Closing or refreshing this page will not pause it.</p>}
+          <button type="button" className={primary} disabled={Boolean(busy)} onClick={resume?.id ? () => {
+            setIssue(''); setBusy('resume'); setResumeRetry((value) => value + 1);
+          } : start}>{busy ? 'Opening mock…' : resume?.id ? 'Retry opening mock' : 'Begin test'}</button>
+        </>}
+      </main>
+      {run?.question && !finished && <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 p-4 dark:border-zinc-800 sm:px-6">
+        <button type="button" className={button} disabled={!canExit} onClick={() => move('exit')}>Save and exit</button>
+        <span role="status" className="text-xs text-slate-600 dark:text-zinc-400">{timeUp ? 'Time is up. Submitting saved responses…' : checkpoint}</span>
+        <button type="button" className={primary} disabled={Boolean(busy || recording || timeUp)} onClick={() => move('next')}>
+          {run.ordinal + 1 === run.questionCount ? 'Submit mock' : 'Next question'}</button>
+      </footer>}
+    </div>
+  </dialog>;
+}

@@ -1,15 +1,15 @@
-import { MOCK_DIFFICULTY_LABELS, hasMockDifficultyMix } from '../../shared/mockTestPlans.js';
+import { MOCK_DIFFICULTY_LABELS } from '../../shared/mockTestPlans.js';
 import { findPracticeTaskMeta } from '../../shared/practiceTasksMeta.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { evaluateQuestionReadiness } from '../question-bank/practiceQuestionReadiness.js';
 import { listMockQuestionDetails, listMockQuestionPool } from '../question-bank/questionBank.model.js';
 import { getOptionalQuestionMediaTypes } from '../question-bank/questionVisuals.js';
-import { countMockDifficulties, organizeMockQuestions, selectMockQuestions } from './mockTestSelection.js';
+import { organizeMockQuestions, selectMockQuestions } from './mockTestSelection.js';
 
 export async function getEligibleMockQuestions(track, ids) {
   const rows = await listMockQuestionDetails(track, ids);
   return new Map(rows.filter((row) => {
-    if (!row.questionCode || !row.title?.trim() || !Object.hasOwn(MOCK_DIFFICULTY_LABELS, row.difficulty)) return false;
+    if (!row.questionCode || !row.title?.trim()) return false;
     const { skill, taskSlug, audioUrl, videoUrl, modelAnswer } = row;
     const meta = findPracticeTaskMeta(skill, taskSlug);
     if (meta.skill !== skill || meta.slug !== taskSlug) return false;
@@ -30,7 +30,12 @@ export async function getEligibleMockQuestions(track, ids) {
       modelAnswer: modelAnswer && typeof modelAnswer === 'object' && !Array.isArray(modelAnswer) ? modelAnswer : null,
     };
     return evaluateQuestionReadiness(task, question).ready;
-  }).map((row) => [Number(row.id), { ...row, id: Number(row.id) }]));
+  }).map((row) => [Number(row.id), { ...row, ...mockQuestionReference(row) }]));
+}
+
+export function mockQuestionReference(row) {
+  const { id, questionCode, title, skill, taskSlug, difficulty } = row;
+  return { id: Number(id), questionCode, title, skill, taskSlug, difficulty: Object.hasOwn(MOCK_DIFFICULTY_LABELS, difficulty) ? difficulty : null };
 }
 
 export async function generateMockSections({ track, plan, difficulty, avoid }) {
@@ -60,14 +65,18 @@ export async function generateMockSections({ track, plan, difficulty, avoid }) {
   }
 }
 
-export function validateMockDraftSelection(plan, questions, difficulty) {
+export function validateMockDraftSelection(plan, questions, complete = false) {
+  const eligible = new Set(plan.sections.flatMap(({ skill, tasks }) => tasks.map(({ taskSlug }) => `${skill}/${taskSlug}`)));
+  const used = new Set();
   const seen = new Set();
   for (const question of questions) {
     if (!question) return null;
+    const task = `${question.skill}/${question.taskSlug}`;
+    if (!eligible.has(task)) return null;
+    used.add(task);
     const identity = JSON.stringify([question.skill, question.taskSlug, question.questionCode.toLowerCase()]);
     if (seen.has(identity)) return null;
     seen.add(identity);
   }
-  if (!hasMockDifficultyMix(countMockDifficulties(questions), difficulty)) return null;
-  return organizeMockQuestions(plan, questions);
+  return !complete || used.size === eligible.size ? questions : null;
 }

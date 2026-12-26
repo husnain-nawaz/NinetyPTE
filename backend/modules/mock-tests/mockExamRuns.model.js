@@ -1,0 +1,196 @@
+import { getDataSource } from '../../config/database.js';
+import { ensureTables } from '../../database/schema.js';
+import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { scoreAndPersistAttempt } from '../ai-evaluation/aiScoring.service.js';
+import { getPublishedMock } from './mockTestDrafts.model.js';
+import { withMockMedia } from './mockExamMedia.js';
+import { buildManagedMockReport, hasMockResponse, publicMockQuestion } from './mockExamContent.js';
+
+let ready;
+const sessionRepository = (manager) => manager.getRepository('mock_sessions');
+const responseRepository = (manager) => manager.getRepository('mock_responses');
+const reportRepository = (manager) => manager.getRepository('mock_score_reports');
+const examError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
+const currentOrdinal = (row) => parseJsonColumn(row.answers_json)?.ordinal ?? 0;
+
+async function examSource() {
+  ready ??= ensureTables('mocks', ['mock_sessions', 'mock_responses', 'mock_score_reports']).catch((error) => {
+    ready = undefined;
+    throw error;
+  });
+  await ready;
+  return getDataSource('mocks');
+}
+
+async function findRun(manager, userId, id, lock = false) {
+  const query = sessionRepository(manager).createQueryBuilder('s')
+    .where('s.id = :id AND s.user_id = :userId AND s.exam_json IS NOT NULL', { id, userId });
+  if (lock) query.setLock('pessimistic_write');
+  const row = await query.getOne();
+  if (!row) throw examError('Mock attempt not found.', 404);
+  return row;
+}
+
+async function closeRun(manager, row, now) {
+  const completedAt = row.expires_at && row.expires_at < now ? row.expires_at : now;
+  const elapsed = Math.max(0, Math.floor((completedAt - row.started_at) / 1000));
+  const update = { status: 'completed', completed_at: completedAt, elapsed_seconds: elapsed };
+  await sessionRepository(manager).update(row.id, update);
+  return { ...row, ...update };
+}
+
+function publicRun(row) {
+  const exam = parseJsonColumn(row.exam_json);
+  const ordinal = currentOrdinal(row);
+  return {
+    id: row.id, ordinal, status: row.status, title: exam.title, durationMinutes: exam.durationMinutes,
+    questionCount: exam.questions.length, mode: exam.mode, skillSection: exam.skillSection,
+    deadline: row.expires_at?.getTime() ?? null, serverNow: Date.now(),
+    question: row.status === 'in_progress' ? publicMockQuestion(exam.questions[ordinal], ordinal) : null,
+  };
+}
+
+export async function startManagedMock(userId, code, version, key) {
+  const source = await examSource();
+  const repository = sessionRepository(source);
+  const previous = await repository.findOneBy({ exam_key: key, user_id: userId, blueprint_code: code });
+  if (previous) return readManagedMock(userId, previous.id);
+  const exam = await getPublishedMock(code);
+  if (!exam || exam.version !== version) throw examError('This mock changed. Refresh the catalog before starting.', 409);
+  const startedAt = new Date();
+  const timed = exam.mode !== 'sectional';
+  try {
+    const inserted = await withMockMedia(exam.questions, () => repository.insert({
+      exam_key: key, exam_json: serializeJsonParam(exam),
+      blueprint_code: code, user_id: userId, title: exam.title, track: exam.track,
+      mode: exam.mode, skill_section: exam.skillSection, status: 'in_progress',
+      answers_json: serializeJsonParam({ ordinal: 0, questionStartedAt: startedAt.getTime() }), started_at: startedAt,
+      expires_at: timed ? new Date(startedAt.getTime() + exam.durationMinutes * 60_000) : null,
+    }));
+    return readManagedMock(userId, inserted.raw.insertId);
+  } catch (error) {
+    if ((error.driverError?.code ?? error.code) !== 'ER_DUP_ENTRY') throw error;
+    const existing = await repository.findOneBy({ exam_key: key, user_id: userId, blueprint_code: code });
+    if (!existing) throw examError('Start the mock again from its catalog entry.', 409);
+    return readManagedMock(userId, existing.id);
+  }
+}
+
+export async function readManagedMock(userId, id) {
+  const source = await examSource();
+  return source.transaction(async (manager) => {
+    let row = await findRun(manager, userId, id, true);
+    const now = new Date();
+    if (row.status === 'in_progress' && row.expires_at && row.expires_at <= now) row = await closeRun(manager, row, now);
+    const result = publicRun(row);
+    if (!result.question) return result;
+    const answer = await responseRepository(manager).findOneBy({ session_id: id, ordinal: result.ordinal });
+    return { ...result, response: parseJsonColumn(answer?.response_json, {}) };
+  });
+}
+
+export async function checkpointManagedMock(userId, id, { ordinal, response, advance, finish }) {
+  const source = await examSource();
+  return source.transaction(async (manager) => {
+    const row = await findRun(manager, userId, id, true);
+    if (row.status !== 'in_progress') return publicRun(row);
+    const now = new Date();
+    if (row.expires_at && row.expires_at <= now) return publicRun(await closeRun(manager, row, now));
+    const current = currentOrdinal(row);
+    const exam = parseJsonColumn(row.exam_json);
+    if (ordinal !== current && !finish) return publicRun(row);
+    if (response && ordinal === current) {
+      const answers = responseRepository(manager);
+      if (hasMockResponse(response)) {
+        const questionStartedAt = parseJsonColumn(row.answers_json)?.questionStartedAt ?? row.started_at.getTime();
+        const timeSpentSeconds = Math.max(0, Math.floor((now.getTime() - questionStartedAt) / 1000));
+        await answers.createQueryBuilder().insert().values({
+          session_id: id, ordinal, response_json: serializeJsonParam({ ...response, timeSpentSeconds }),
+        }).orUpdate(['response_json']).updateEntity(false).execute();
+      } else {
+        await answers.delete({ session_id: id, ordinal });
+      }
+    }
+    if (finish || (advance && current === exam.questions.length - 1)) return publicRun(await closeRun(manager, row, now));
+    if (!advance) return publicRun(row);
+    const answersJson = serializeJsonParam({ ordinal: current + 1, questionStartedAt: now.getTime() });
+    await sessionRepository(manager).update(id, { answers_json: answersJson });
+    return publicRun({ ...row, answers_json: answersJson });
+  });
+}
+
+export async function gradeManagedQuestion(user, id, ordinal) {
+  const source = await examSource();
+  const reserved = await source.transaction(async (manager) => {
+    const row = await findRun(manager, user.id, id, true);
+    if (row.status !== 'completed') throw examError('Submit the mock before scoring.', 409);
+    const exam = parseJsonColumn(row.exam_json);
+    const question = exam.questions[ordinal];
+    if (!question) throw examError('Question not found in this mock.', 404);
+    const repository = responseRepository(manager);
+    const key = { session_id: id, ordinal };
+    const answer = await repository.findOneBy(key);
+    if (!answer || answer.result_json) return null;
+    if (answer.grading_at && Date.now() - answer.grading_at.getTime() < 180_000) return { busy: true };
+    // Match the database's seconds precision when releasing the reservation.
+    const reservation = new Date(Math.floor(Date.now() / 1000) * 1000);
+    await repository.update(key, { grading_at: reservation });
+    return { exam, question, key, reservation, response: parseJsonColumn(answer.response_json, {}) };
+  });
+  if (!reserved || reserved.busy) return { busy: Boolean(reserved?.busy) };
+  const { exam, question, key, reservation, response } = reserved;
+  const repository = responseRepository(source);
+  try {
+    const evaluated = await scoreAndPersistAttempt(user, {
+      sourceType: 'mock', track: exam.track, skill: question.skill, taskSlug: question.taskSlug, response,
+    }, { mockQuestion: question });
+    await repository.update({ ...key, grading_at: reservation }, {
+      result_json: serializeJsonParam({
+        overallScore: Number(evaluated.overallScore) || 0,
+        readingScore: evaluated.breakdown?.writtenSummary?.readingScore,
+        feedbackSummary: evaluated.feedbackSummary,
+      }),
+      grading_at: null,
+    });
+    return { busy: false };
+  } catch (error) {
+    await repository.update({ ...key, grading_at: reservation }, { grading_at: null });
+    throw error;
+  }
+}
+
+export async function readManagedReport(userId, id) {
+  const source = await examSource();
+  return source.transaction(async (manager) => {
+    const row = await findRun(manager, userId, id, true);
+    if (row.status !== 'completed') throw examError('Submit the mock before opening its score report.', 409);
+    const responses = await responseRepository(manager).createQueryBuilder('r')
+      .select(['r.ordinal AS ordinal', 'r.result_json AS resultJson',
+        "JSON_UNQUOTE(JSON_EXTRACT(r.response_json, '$.timeSpentSeconds')) AS timeSpentSeconds"])
+      .where('r.session_id = :id', { id }).getRawMany();
+    const report = buildManagedMockReport(row, parseJsonColumn(row.exam_json),
+      responses.map(({ ordinal, resultJson, timeSpentSeconds }) => ({
+        ordinal: Number(ordinal), result: parseJsonColumn(resultJson), timeSpentSeconds: Number(timeSpentSeconds) || 0,
+      })));
+    const reports = reportRepository(manager);
+    const key = { session_id: id, user_id: userId };
+    const previous = await reports.findOneBy(key);
+    const values = {
+      overall_score: report.overall ?? 0, speaking_score: report.speaking, writing_score: report.writing,
+      reading_score: report.reading, listening_score: report.listening, ai_feedback_json: serializeJsonParam(report),
+    };
+    if (previous) await reports.update(previous.id, values);
+    else await reports.insert({ ...key, ...values });
+    return report;
+  });
+}
+
+export async function listManagedReports(userId, track) {
+  const source = await examSource();
+  const rows = await reportRepository(source).createQueryBuilder('r')
+    .select('r.ai_feedback_json', 'report')
+    .innerJoin('mock_sessions', 's', 's.id = r.session_id')
+    .where('r.user_id = :userId AND s.track = :track AND s.exam_json IS NOT NULL', { userId, track })
+    .orderBy('s.completed_at', 'DESC').limit(100).getRawMany();
+  return rows.map(({ report }) => parseJsonColumn(report)).filter(Boolean);
+}

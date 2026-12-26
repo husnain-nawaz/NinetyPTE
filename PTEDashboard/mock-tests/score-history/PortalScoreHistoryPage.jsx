@@ -4,6 +4,7 @@ import { ChevronDown, Clock, Lightbulb } from 'lucide-react';
 import PTEDashboardHeader from '../../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../../shared/PTEDashboardTealFooter';
 import { usePortal } from '../../shared/portalContext';
+import { mockExamRequest } from '../managedMockApi';
 import {
   getMockTestsDataset,
   readMockAttempts,
@@ -42,7 +43,17 @@ export default function PortalScoreHistoryPage({ syncCoreMode = false }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [referenceNow, setReferenceNow] = useState(() => Date.now());
 
-  const allAttempts = useMemo(() => readMockAttempts(activeTrack), [activeTrack]);
+  const [managedHistory, setManagedHistory] = useState({});
+  useEffect(() => {
+    const request = new AbortController();
+    mockExamRequest(`/runs/history?track=${activeTrack}`, { signal: request.signal }).then((reports) => {
+      if (!request.signal.aborted) setManagedHistory((current) => ({ ...current, [activeTrack]: reports }));
+    }).catch(() => {});
+    return () => request.abort();
+  }, [activeTrack]);
+  const allAttempts = useMemo(() => [...readMockAttempts(activeTrack), ...(managedHistory[activeTrack] ?? [])]
+    .filter(({ overall, pending }) => overall != null && !pending?.length)
+    .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt)), [activeTrack, managedHistory]);
 
   const activeFilterLabel =
     SCORE_HISTORY_FILTER_OPTIONS.find((opt) => opt.id === filterOption)?.label || 'All';

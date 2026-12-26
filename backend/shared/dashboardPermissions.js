@@ -25,6 +25,7 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'power-seo.edit', label: 'Edit SEO settings', group: 'Marketing and SEO', requires: 'power-seo', description: 'Edit page SEO and manage website redirects.' },
   { id: 'questions', label: 'Practice Question Bank', group: 'Learning tools', description: 'Browse, create, and edit questions, link shared questions, and generate audio.', view: 'questions' },
   { id: 'questions.delete', label: 'Delete and unlink questions', group: 'Learning tools', requires: 'questions', description: 'Unlink shared questions and delete, restore, or permanently remove saved questions.' },
+  { id: 'mock-tests', label: 'Manage Mock Tests', group: 'Learning tools', description: 'Build, publish and arrange mock tests in the student catalog.', view: 'mock-tests' },
   // Existing roles store the charts permission for this report.
   { id: 'charts', label: 'Analytics', group: 'Learning tools', description: 'View question bank totals and breakdowns by track, skill, and task type.', view: 'analytics' },
   { id: 'ai-scoring', label: 'AI Scoring', group: 'Learning tools', description: 'Change AI scoring settings and run scoring tests.', view: 'ai-scoring' },

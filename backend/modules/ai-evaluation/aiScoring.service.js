@@ -184,7 +184,7 @@ function requiresAiModel(skill, taskSlug) {
  * - Objective Reading & Listening tasks run deterministically at $0 API cost.
  * - Speaking, Writing, and SST run via Gemini Free Tier with per-user daily quota enforcement.
  */
-export async function scoreAndPersistAttempt(user, body = {}) {
+export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion } = {}) {
   await ensureAiEvaluationTables();
 
   const track = body.track;
@@ -192,27 +192,28 @@ export async function scoreAndPersistAttempt(user, body = {}) {
   const taskSlug = String(body.taskSlug || 'read-aloud').toLowerCase();
   const rule = getScoringRule(track, skill, taskSlug);
   if (!rule) throw Object.assign(new Error('Choose a valid PTE track and task for scoring.'), { statusCode: 400 });
-  const sourceType = body.sourceType === 'mock' ? 'mock' : 'practice';
-  const isPracticeWriting = sourceType === 'practice' && skill === 'writing';
-  const isPracticeSpokenSummary = sourceType === 'practice' && skill === 'listening' && taskSlug === 'summarize-spoken-text';
+  const sourceType = mockQuestion || body.sourceType === 'mock' ? 'mock' : 'practice';
+  const usesSavedTask = sourceType === 'practice' || Boolean(mockQuestion);
+  const isPracticeWriting = usesSavedTask && skill === 'writing';
+  const isPracticeSpokenSummary = usesSavedTask && skill === 'listening' && taskSlug === 'summarize-spoken-text';
   const isPracticeEssay = isPracticeWriting && isWriteEssayTask(skill, taskSlug);
   const scoreWrittenSummary = isPracticeWriting && taskSlug === 'summarize-written-text';
   const submittedQuestionId = String(body.questionId || body.sourceRefId || '');
-  const isPracticeSpeaking = sourceType === 'practice' && skill === 'speaking';
-  const isPracticeDropdown = sourceType === 'practice' && skill === 'reading' && taskSlug === DROPDOWN_TASK;
-  const isPracticeDragDrop = sourceType === 'practice' && skill === 'reading' && taskSlug === DRAG_DROP_TASK;
-  const isPracticeTypedBlanks = sourceType === 'practice' && isListeningTypedBlanks(skill, taskSlug);
-  const isPracticeHiw = sourceType === 'practice' && isHighlightIncorrectTask(skill, taskSlug);
-  const isPracticeWfd = sourceType === 'practice' && isWriteFromDictationTask(skill, taskSlug);
-  const isPracticeMcq = sourceType === 'practice' && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
+  const isPracticeSpeaking = usesSavedTask && skill === 'speaking';
+  const isPracticeDropdown = usesSavedTask && skill === 'reading' && taskSlug === DROPDOWN_TASK;
+  const isPracticeDragDrop = usesSavedTask && skill === 'reading' && taskSlug === DRAG_DROP_TASK;
+  const isPracticeTypedBlanks = usesSavedTask && isListeningTypedBlanks(skill, taskSlug);
+  const isPracticeHiw = usesSavedTask && isHighlightIncorrectTask(skill, taskSlug);
+  const isPracticeWfd = usesSavedTask && isWriteFromDictationTask(skill, taskSlug);
+  const isPracticeMcq = usesSavedTask && ['reading', 'listening'].includes(skill) && isMcqTask(taskSlug);
   const listeningChoiceWithStem = isPracticeMcq && isListeningChoiceWithStem(skill, taskSlug);
   const stemlessListeningChoice = isPracticeMcq && isStemlessListeningChoice(skill, taskSlug);
-  const isPracticeReorder = sourceType === 'practice' && skill === 'reading' && taskSlug === REORDER_TASK;
+  const isPracticeReorder = usesSavedTask && skill === 'reading' && taskSlug === REORDER_TASK;
   const usesQuestionBank = isPracticeSpeaking || isPracticeSpokenSummary || isPracticeWriting ||
     isPracticeDropdown || isPracticeDragDrop || isPracticeTypedBlanks || isPracticeHiw || isPracticeWfd || isPracticeMcq || isPracticeReorder;
-  const question = usesQuestionBank
+  const question = mockQuestion ?? (usesQuestionBank
     ? await findActivePracticeQuestion({ track, skill, taskSlug, questionId: submittedQuestionId })
-    : null;
+    : null);
   if (usesQuestionBank && !question) {
     const error = new Error('This practice question is no longer available. Choose another question and try again.');
     error.statusCode = 404;
@@ -270,7 +271,7 @@ export async function scoreAndPersistAttempt(user, body = {}) {
     throw error;
   }
   const promptText = dropdown?.text ?? (isPracticeEssay ? getEssayQuestionText(question)
-    : isPracticeMcq || isPracticeWriting ? question.promptText || '' : isPracticeSpeaking || isPracticeSpokenSummary ? '' : String(body.promptText || ''));
+    : isPracticeMcq || isPracticeWriting ? question.promptText || '' : isPracticeSpeaking || isPracticeSpokenSummary ? '' : question?.promptText || String(body.promptText || ''));
   if (isPracticeWriting && !promptText.trim()) {
     const error = new Error('This task needs a saved question before it can be scored.');
     error.statusCode = 422;

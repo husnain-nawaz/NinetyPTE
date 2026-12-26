@@ -49,7 +49,6 @@ const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
 const DASHBOARD_VIEWS = new Map([
   ['settings', null],
   ['jobs', null],
-  ['mock-tests', null],
   ...DASHBOARD_PERMISSIONS.flatMap(({ view, id }) => view ? [[view, id]] : []),
 ]);
 const LEGACY_VIEWS = new Map([['library', 'file-manager'], ['charts', 'analytics']]);
@@ -474,7 +473,7 @@ export default function ApexPanel() {
 
             {activeView === 'jobs' && <JobsPanel canPublish={superAdmin} />}
 
-            {activeView === 'mock-tests' && <MockTestsPanel canManage={superAdmin} />}
+            {activeView === 'mock-tests' && <MockTestsPanel />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 

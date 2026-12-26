@@ -27,6 +27,9 @@ import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
 import { usePortal } from '../shared/portalContext';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../frontend/src/notifications';
+import { MOCK_DIFFICULTY_LABELS, MOCK_SKILLS } from '../../backend/shared/mockTestPlans.js';
+import PublishedMockExam from './exam-runner/PublishedMockExam';
+import { mockExamRequest, readManagedResume } from './managedMockApi';
 import { MockActionToast } from './MockReportIssueModal';
 import {
   CreateCustomMockModal,
@@ -117,7 +120,7 @@ function MockTestListRow({
   onToggleBookmark,
   darkMode = false,
 }) {
-  const isResumable = inProgressPercent !== null || attemptsCount > 0;
+  const isResumable = item.isManaged ? inProgressPercent !== null : inProgressPercent !== null || attemptsCount > 0;
 
   return (
     <div
@@ -133,7 +136,7 @@ function MockTestListRow({
             darkMode ? 'bg-[#202632] text-[#4ea5f5]' : 'bg-[#eef3f8] text-[#0b4a7b]'
           }`}
         >
-          <FileText className="w-4 h-4" />
+          {item.catalogNumber ?? <FileText className="w-4 h-4" />}
         </span>
         <div className="min-w-0">
           <p
@@ -148,6 +151,7 @@ function MockTestListRow({
               <Clock className="w-3 h-3" />
               Questions : {item.questions}
             </span>
+            {item.isManaged && item.mode !== 'sectional' && <span>{item.durationMinutes} min</span>}
             <span className="inline-flex items-center gap-1">
               <BarChart2 className="w-3 h-3" />
               Attempt(s) : {attemptsCount}
@@ -189,7 +193,7 @@ function MockTestListRow({
           }`}
         >
           {isResumable ? <RotateCcw className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-          <span>{isResumable ? 'Resume' : 'Start'}</span>
+          <span>{isResumable ? 'Resume' : item.isManaged && attemptsCount ? 'Retake' : 'Start'}</span>
         </button>
 
         <button
@@ -264,6 +268,11 @@ export default function PortalMockTestsPage({
   );
   const [pendingNewTestItem, setPendingNewTestItem] = useState(null);
   const [pendingDeleteAttempt, setPendingDeleteAttempt] = useState(null);
+  const [deletingAttempt, setDeletingAttempt] = useState(false);
+  const [managedCatalog, setManagedCatalog] = useState({});
+  const [catalogError, setCatalogError] = useState('');
+  const [catalogRevision, refreshCatalog] = useState(0);
+  const [managedExam, setManagedExam] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef(null);
 
@@ -279,6 +288,29 @@ export default function PortalMockTestsPage({
     },
     []
   );
+
+  useEffect(() => {
+    const request = new AbortController();
+    setCatalogError('');
+    mockExamRequest(`/catalog?track=${activeTrack}`, { signal: request.signal }).then((items) => {
+      if (!request.signal.aborted) setManagedCatalog((current) => ({ ...current, [activeTrack]: items }));
+    }, () => {
+      if (!request.signal.aborted) setCatalogError('Could not refresh published mocks.');
+    });
+    return () => request.abort();
+  }, [activeTrack, catalogRevision]);
+
+  useEffect(() => {
+    if (topTab !== 'scores') return;
+    const request = new AbortController();
+    mockExamRequest(`/runs/history?track=${activeTrack}`, { signal: request.signal }).then((reports) => {
+      if (!request.signal.aborted) setAttemptsStore((current) => ({
+        ...current, [activeTrack]: [...reports, ...(current[activeTrack] ?? []).filter(({ isManaged }) => !isManaged)]
+          .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt)),
+      }));
+    }).catch(() => {});
+    return () => request.abort();
+  }, [activeTrack, topTab]);
 
   const inProgressSession = inProgressStore[activeTrack] || null;
 
@@ -309,15 +341,25 @@ export default function PortalMockTestsPage({
     return counts;
   }, [attemptsByTrack]);
 
+  const managedResume = readManagedResume(activeTrack);
   const rawRows = useMemo(() => {
+    const published = (managedCatalog[activeTrack] ?? []).filter((row) =>
+      (row.mode === 'timed_sectional' ? 'timed' : row.mode) === mode &&
+      (mode === 'full' || MOCK_SKILLS[row.skillSection] === activeSkill))
+      .map((row, index) => ({
+        ...row, id: row.blueprintCode, mode, questions: row.questionCount, catalogNumber: index + 1,
+        skill: MOCK_SKILLS[row.skillSection], trackLabel: dataset.trackLabel,
+        difficulty: MOCK_DIFFICULTY_LABELS[row.difficulty], isManaged: true, isPreset: true, isTimedBadge: mode === 'timed',
+      }));
     if (mode === 'full') {
-      return [...customMocks, ...dataset.fullTests];
+      return [...customMocks, ...(published.length ? published : dataset.fullTests)];
     }
+    if (published.length) return published;
     if (mode === 'sectional') {
       return dataset.sectionalBySkill[activeSkill] || [];
     }
     return dataset.timedBySkill[activeSkill] || [];
-  }, [mode, activeSkill, customMocks, dataset]);
+  }, [mode, activeSkill, customMocks, dataset, activeTrack, managedCatalog]);
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -341,7 +383,7 @@ export default function PortalMockTestsPage({
   const scoreFilteredAttempts = useMemo(
     () =>
       attemptsByTrack.filter((item) => {
-        if (item.mode !== scoreMode) return false;
+        if (item.mode !== scoreMode && !(scoreMode === 'sectional' && item.mode === 'timed')) return false;
         if (scoreMode !== 'full') return item.skill === activeScoreSkill;
         return true;
       }),
@@ -407,6 +449,10 @@ export default function PortalMockTestsPage({
   };
 
   const handleRequestStartTest = (testItem) => {
+    if (testItem.isManaged) {
+      setManagedExam({ item: testItem, resume: managedResume?.item?.id === testItem.id ? managedResume : null });
+      return;
+    }
     if (inProgressSession && inProgressSession.testId === testItem.id) {
       setActiveExamSession(inProgressSession);
       return;
@@ -419,6 +465,33 @@ export default function PortalMockTestsPage({
 
     launchFreshMockSession(testItem);
   };
+
+  const handleManagedReport = useCallback((report) => {
+    setAttemptsStore((previous) => ({ ...previous, [activeTrack]: [
+      report, ...(previous[activeTrack] || []).filter((entry) => entry.id !== report.id),
+    ] }));
+  }, [activeTrack]);
+
+  async function handleDeleteAttempt() {
+    if (!pendingDeleteAttempt) return;
+    setDeletingAttempt(true);
+    try {
+      if (pendingDeleteAttempt.isManaged) {
+        await mockExamRequest(`/attempts/${pendingDeleteAttempt.id.replace(/^managed-/, '')}`, { method: 'DELETE' });
+      }
+      deleteMockAttempt(activeTrack, pendingDeleteAttempt.id);
+      setAttemptsStore((previous) => ({
+        ...previous, [activeTrack]: (previous[activeTrack] ?? []).filter(({ id }) => id !== pendingDeleteAttempt.id),
+      }));
+      setPendingDeleteAttempt(null);
+      notify.deleted('Deleted mock test score record.');
+      triggerToast('Record removed successfully!');
+    } catch (error) {
+      triggerToast(error.message);
+    } finally {
+      setDeletingAttempt(false);
+    }
+  }
 
   const handlePersistExamSession = useCallback(
     (updatedSession) => {
@@ -827,6 +900,13 @@ export default function PortalMockTestsPage({
             )}
 
             {/* Filtered Mock Tests Rows */}
+            {managedResume?.item && <button type="button" onClick={() => setManagedExam({ item: managedResume.item, resume: managedResume })}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 text-sm font-semibold text-cyan-800 dark:text-cyan-300">
+              <RotateCcw aria-hidden="true" className="size-4" /> Open saved mock · {managedResume.item.title}
+            </button>}
+            {catalogError && <p role="status" className="text-xs text-rose-700 dark:text-rose-300">
+              {catalogError} <button type="button" className="underline" onClick={() => refreshCatalog((value) => value + 1)}>Retry</button>
+            </p>}
             {visibleRows.length > 0 ? (
               <div className="space-y-2.5">
                 {visibleRows.map((item) => (
@@ -835,6 +915,7 @@ export default function PortalMockTestsPage({
                     item={item}
                     attemptsCount={getAttemptsCount(item, attemptsCountMap)}
                     inProgressPercent={
+                      managedResume?.item?.id === item.id && managedResume.id ? 0 :
                       inProgressSession?.testId === item.id
                         ? getSessionProgressPercent(inProgressSession)
                         : null
@@ -936,7 +1017,7 @@ export default function PortalMockTestsPage({
                   type="button"
                   onClick={() => {
                     clearMockAttempts(activeTrack);
-                    setAttemptsStore((prev) => ({ ...prev, [activeTrack]: [] }));
+                    setAttemptsStore((prev) => ({ ...prev, [activeTrack]: (prev[activeTrack] || []).filter(({ isManaged }) => isManaged) }));
                   }}
                   className="text-xs font-semibold text-rose-500 hover:underline cursor-pointer"
                 >
@@ -998,7 +1079,7 @@ export default function PortalMockTestsPage({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 ml-auto">
-                        <Link
+                        {!entry.isManaged && <Link
                           to={`${dataset.routes.analytics}/${entry.id}`}
                           className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                             darkMode
@@ -1008,7 +1089,7 @@ export default function PortalMockTestsPage({
                         >
                           <BarChart3 className="w-3.5 h-3.5" />
                           <span>Analytics</span>
-                        </Link>
+                        </Link>}
                         <Link
                           to={`${dataset.routes.viewScore}/${entry.id}`}
                           className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
@@ -1020,7 +1101,13 @@ export default function PortalMockTestsPage({
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>View Score</span>
                         </Link>
-                        {scoreMode === 'full' && (
+                        {entry.isManaged && entry.pending?.length > 0 && (
+                          <button type="button" onClick={() => {
+                            const item = { id: entry.testId, title: entry.title, mode: entry.mode };
+                            setManagedExam({ item, resume: { id: Number(entry.id.slice('managed-'.length)) } });
+                          }} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold dark:border-zinc-700">Resume scoring</button>
+                        )}
+                        {scoreMode === 'full' && !entry.isManaged && (
                           <Link
                             to={`${dataset.routes.aiFeedback}/${entry.id}`}
                             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
@@ -1080,16 +1167,14 @@ export default function PortalMockTestsPage({
         message="Are you sure you want to delete this mock test score record? This action cannot be undone."
         itemLabel={pendingDeleteAttempt?.title || ''}
         darkMode={darkMode}
+        busy={deletingAttempt}
         onCancel={() => setPendingDeleteAttempt(null)}
-        onConfirm={() => {
-          if (!pendingDeleteAttempt) return;
-          const remaining = deleteMockAttempt(activeTrack, pendingDeleteAttempt.id);
-          setAttemptsStore((prev) => ({ ...prev, [activeTrack]: remaining }));
-          setPendingDeleteAttempt(null);
-          notify.deleted('Deleted mock test score record.');
-          triggerToast('Record removed successfully!');
-        }}
+        onConfirm={handleDeleteAttempt}
       />
+
+      {managedExam && <PublishedMockExam key={managedExam.item.id} track={activeTrack}
+        item={managedExam.item} resume={managedExam.resume} darkMode={darkMode} viewScoreRoute={dataset.routes.viewScore}
+        onReport={handleManagedReport} onClose={() => { setManagedExam(null); refreshCatalog((value) => value + 1); }} />}
 
       {activeExamSession && (
         <MockTestExamShell
