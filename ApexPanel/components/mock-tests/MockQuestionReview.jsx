@@ -5,6 +5,7 @@ import { findPracticeTaskMeta } from '../../../backend/shared/practiceTasksMeta.
 import { fullMockPart } from '../../../backend/shared/mockTestTiming.js';
 import { getQuestionReference } from '../../../backend/shared/questionReference.js';
 import DifficultyBadge from '../DifficultyBadge';
+import PredictionBadge from '../PredictionBadge';
 import MockPreviewSections from './MockPreviewSections';
 import { iconButton } from './mockTestControls';
 import { useMockReorder } from './useMockReorder';
@@ -52,6 +53,7 @@ export default function MockQuestionReview({ mode, track, questions, onChange, o
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-zinc-400">
             <span>{reference}{canEdit && ` · ${task}`}</span>
             <DifficultyBadge difficulty={difficulty} fallback="Unrated" />
+            {question.isPrediction && <PredictionBadge />}
           </div>
         </div>
       </div>

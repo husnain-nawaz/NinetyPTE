@@ -544,7 +544,7 @@ function orderByPracticeAppearance(sources, appeared) {
 }
 
 export async function listPracticeQuestionPage({ track, skill, taskSlug }, {
-  page, pageSize, sort, difficulty, mediaKind, category, query, prediction, predictionMonth, reportedPredictionIds, bookmarkStatus,
+  page, pageSize, sort, difficulty, mediaKind, category, query, prediction, predictionMonth, reportedPredictionIds, taggedPredictionsOnly, bookmarkStatus,
   bookmarkCodes, appeared, practiceStatus, practicedCodes,
 }) {
   await ensureQuestionBankTables();
@@ -563,6 +563,7 @@ export async function listPracticeQuestionPage({ track, skill, taskSlug }, {
         selection.andWhere(practiceStatus === 'not_practiced' ? 'q.question_code NOT IN (:...practicedCodes)' : 'q.question_code IN (:...practicedCodes)', { practicedCodes });
       } else if (practiceStatus === 'practiced') selection.andWhere('1 = 0');
     }
+    if (taggedPredictionsOnly) selection.andWhere('q.is_prediction = 1');
     if (prediction) selection.andWhere(new Brackets((where) => {
       where.where("(q.is_prediction = 1 AND (NULLIF(TRIM(q.prediction_month), '') IS NULL OR LOWER(TRIM(q.prediction_month)) IN (:...monthTags)))",
         { monthTags: getPredictionMonthTags(predictionMonth) });
@@ -620,19 +621,29 @@ export async function listMockQuestionPool(track, { includePrediction = false } 
   return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
 }
 
-export async function listMockQuestionDetails(track, ids) {
+async function listMockQuestionFields(track, ids, fields) {
+  if (!ids.length) return [];
   await ensureQuestionBankTables();
   const sources = await questionTrackQueries(track, (manager) =>
-    selectQuestionFields(manager, [
-      'questionCode', 'skill', 'taskSlug', 'title', 'difficulty', 'promptText', 'promptDocument',
-      'transcriptText', 'audioUrl', 'imageUrl', 'videoUrl', 'modelAnswer',
-    ]).where('q.is_active = 1'));
+    selectQuestionFields(manager, fields).where('q.is_active = 1'));
   const rows = await Promise.all(sources.map(({ query, inherited }) => {
     const offset = inherited ? CORE_INHERITED_ID_OFFSET : 0;
     const sourceIds = ids.map((id) => id - offset).filter((id) => id > 0 && id < CORE_INHERITED_ID_OFFSET);
     return sourceIds.length ? query.andWhere('q.id IN (:...sourceIds)', { sourceIds }).getRawMany() : [];
   }));
-  return rows.flat().map((row) => readQuestionContent(row, { track }));
+  return rows.flat();
+}
+
+export function listMockQuestionPredictionFlags(track, ids) {
+  return listMockQuestionFields(track, ids, ['isPrediction']);
+}
+
+export async function listMockQuestionDetails(track, ids) {
+  const rows = await listMockQuestionFields(track, ids, [
+    'questionCode', 'skill', 'taskSlug', 'title', 'difficulty', 'isPrediction', 'promptText', 'promptDocument',
+    'transcriptText', 'audioUrl', 'imageUrl', 'videoUrl', 'modelAnswer',
+  ]);
+  return rows.map((row) => readQuestionContent(row, { track }));
 }
 
 export async function findActivePracticeQuestion({ track, skill, taskSlug, questionId, includeDetails = false }) {

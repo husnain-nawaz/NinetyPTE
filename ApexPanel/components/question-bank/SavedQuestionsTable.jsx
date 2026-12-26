@@ -7,6 +7,7 @@ import { formatQuestionReference } from '../../../backend/shared/questionReferen
 import { supportsBothQuestionTracks } from '../../../backend/modules/question-bank/questionTracks.js';
 import DifficultyBadge, { DifficultySelect } from '../DifficultyBadge';
 import { TablePagination, TableViewport } from '../PaginatedTable';
+import PredictionBadge from '../PredictionBadge';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import QuestionActionButton from './QuestionActionButton';
 import AdminDateSort from '../AdminDateSort';
@@ -214,9 +215,7 @@ export default function SavedQuestionsTable({
                   {item.isActive ? 'Published' : 'Draft'}
                 </span>
               );
-              const predictionBadge = item.isPrediction ? (
-                <span className={`${badgeClass} bg-cyan-50 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200`}>Prediction</span>
-              ) : null;
+              const predictionBadge = item.isPrediction ? <PredictionBadge /> : null;
               return (
                 <tr key={item.id} className="h-16 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/50">
                   <th scope="row" className={`${columnClass} max-w-64 font-normal`}>

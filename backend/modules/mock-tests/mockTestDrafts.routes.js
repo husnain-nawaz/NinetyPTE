@@ -13,7 +13,9 @@ import { withMockMedia } from './mockExamMedia.js';
 import {
   getMockDraft, getPublishedMock, isMockDraftCode, listMockDrafts, newMockDraftCode, reorderMockCatalog, saveMockDraft, setMockPublication,
 } from './mockTestDrafts.model.js';
-import { generateMockSections, getEligibleMockQuestions, mockQuestionReference, validateMockDraftSelection } from './mockTestDrafts.service.js';
+import {
+  generateMockSections, getEligibleMockQuestions, mockQuestionReference, validateMockDraftSelection, withCurrentMockPredictions,
+} from './mockTestDrafts.service.js';
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -38,19 +40,20 @@ router.get('/', canView, asyncHandler(async (req, res) => {
 }));
 
 router.get('/questions', canAuthor, asyncHandler(async (req, res) => {
-  const { track, mode, skillSection = 'all', skill, taskSlug, q } = req.query;
+  const { track, mode, skillSection = 'all', skill, taskSlug, q, predictionOnly } = req.query;
   const plan = getPlan(track, mode, skillSection);
   if (!plan || !plan.sections.some((section) => section.skill === skill && section.tasks.some((task) => task.taskSlug === taskSlug))) {
     return sendError(res, 'Choose a question type available for this mock.');
   }
+  if (predictionOnly !== undefined && predictionOnly !== '1') return sendError(res, 'Choose a supported prediction filter.');
   const page = Math.max(1, Math.min(500, Number.parseInt(req.query.page, 10) || 1));
   const result = await listPracticeQuestionPage({ track, skill, taskSlug }, {
-    page, pageSize: 20, query: typeof q === 'string' ? q.trim().toLowerCase().slice(0, 120) : '',
+    page, pageSize: 20, query: typeof q === 'string' ? q.trim().toLowerCase().slice(0, 120) : '', taggedPredictionsOnly: predictionOnly === '1',
   });
   const eligible = await getEligibleMockQuestions(track, result.rows.map(({ id }) => Number(id)));
   return sendSuccess(res, { ...result, rows: result.rows.flatMap(({ id }) => {
     const question = eligible.get(Number(id));
-    return question ? [mockQuestionReference(question)] : [];
+    return question && (!predictionOnly || question.isPrediction) ? [mockQuestionReference(question)] : [];
   }) });
 }));
 
@@ -85,7 +88,7 @@ router.get('/:code/questions/:id', canView, asyncHandler(async (req, res) => {
 
 router.get('/:code', canView, asyncHandler(async (req, res) => {
   const draft = isMockDraftCode(req.params.code) && await getMockDraft(req.params.code);
-  return draft ? sendSuccess(res, draft) : sendError(res, 'Mock draft not found.', 404);
+  return draft ? sendSuccess(res, await withCurrentMockPredictions(draft)) : sendError(res, 'Mock draft not found.', 404);
 }));
 
 router.post('/preview', canAuthor, asyncHandler(async (req, res) => {
@@ -167,7 +170,7 @@ router.put('/:code/publication', canPublish, asyncHandler(async (req, res) => {
   }
   const saved = published ? await withMockMedia(questions, () => setMockPublication(draft, questions))
     : await setMockPublication(draft, null);
-  return saved ? sendSuccess(res, saved) : sendError(res, 'The draft changed during publication. Refresh and try again.', 409);
+  return saved ? sendSuccess(res, await withCurrentMockPredictions(saved)) : sendError(res, 'The draft changed during publication. Refresh and try again.', 409);
 }));
 
 export default router;

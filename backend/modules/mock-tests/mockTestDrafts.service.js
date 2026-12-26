@@ -4,7 +4,7 @@ import { getPredictionCalendar, isReportedPrediction, normalizePredictionMonth }
 import { listAppearanceSignals } from '../practice/questionAppearances.model.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { evaluateQuestionReadiness } from '../question-bank/practiceQuestionReadiness.js';
-import { listMockQuestionDetails, listMockQuestionPool } from '../question-bank/questionBank.model.js';
+import { listMockQuestionDetails, listMockQuestionPool, listMockQuestionPredictionFlags } from '../question-bank/questionBank.model.js';
 import { getOptionalQuestionMediaTypes } from '../question-bank/questionVisuals.js';
 import { organizeMockQuestions, selectMockQuestions } from './mockTestSelection.js';
 
@@ -36,8 +36,21 @@ export async function getEligibleMockQuestions(track, ids) {
 }
 
 export function mockQuestionReference(row) {
-  const { id, questionCode, title, skill, taskSlug, difficulty } = row;
-  return { id: Number(id), questionCode, title, skill, taskSlug, difficulty: Object.hasOwn(MOCK_DIFFICULTY_LABELS, difficulty) ? difficulty : null };
+  const { id, questionCode, title, skill, taskSlug, difficulty, isPrediction } = row;
+  return { id: Number(id), questionCode, title, skill, taskSlug, isPrediction: Boolean(isPrediction),
+    difficulty: Object.hasOwn(MOCK_DIFFICULTY_LABELS, difficulty) ? difficulty : null };
+}
+
+export async function withCurrentMockPredictions(draft) {
+  const ids = draft.questions.map(({ id }) => Number(id));
+  const rows = await listMockQuestionPredictionFlags(draft.track, ids).catch(() => []);
+  const current = new Map(rows.map(({ id, isPrediction }) => [Number(id), Boolean(isPrediction)]));
+  return {
+    ...draft,
+    questions: draft.questions.map((question) => ({
+      ...question, isPrediction: current.get(Number(question.id)) ?? Boolean(question.isPrediction),
+    })),
+  };
 }
 
 export async function generateMockSections({ track, plan, difficulty, avoid, prefer, questionPool, catalogKind = 'preset' }) {

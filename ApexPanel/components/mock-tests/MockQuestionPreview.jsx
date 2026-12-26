@@ -8,6 +8,7 @@ import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWavef
 import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import { apiRequest } from '../../services/adminApiRequest';
 import DifficultyBadge from '../DifficultyBadge';
+import PredictionBadge from '../PredictionBadge';
 import MockDialog from './MockDialog';
 import { QuestionPreviewSkeleton } from './MockPreviewSkeleton';
 import { actionButton } from './mockTestControls';
@@ -51,6 +52,7 @@ export default function MockQuestionPreview({ question, url, track, onClose }) {
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
       <span>{[reference, task.title].filter(Boolean).join(' · ')}</span>
       <DifficultyBadge difficulty={question.difficulty} fallback="Unrated" />
+      {question.isPrediction && <PredictionBadge />}
     </span>}
     closeLabel="Close question preview" onClose={onClose}>
     <div className="apex-mock-dialog-scroll p-4 sm:p-6" aria-busy={!result}>

@@ -124,7 +124,9 @@ export function organizeMockQuestions(plan, questions) {
       }
       return {
         ...task,
-        questions: selected.map(({ id, questionCode, title, difficulty }) => ({ id, questionCode, title, difficulty })),
+        questions: selected.map(({ id, questionCode, title, difficulty, isPrediction }) => ({
+          id, questionCode, title, difficulty, isPrediction: Boolean(isPrediction),
+        })),
       };
     }),
   }));
