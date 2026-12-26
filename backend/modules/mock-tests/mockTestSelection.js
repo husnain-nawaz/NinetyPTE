@@ -1,0 +1,124 @@
+import { hasMockDifficultyMix, MOCK_DIFFICULTY_MIXES } from '../../shared/mockTestPlans.js';
+
+const levels = Object.keys(MOCK_DIFFICULTY_MIXES);
+const taskKey = (skill, taskSlug) => `${skill}/${taskSlug}`;
+
+export function countMockDifficulties(questions) {
+  const counts = { easy: 0, medium: 0, hard: 0 };
+  for (const { difficulty } of questions) counts[difficulty] += 1;
+  return counts;
+}
+
+function shuffle(items, random) {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1));
+    [result[index], result[swap]] = [result[swap], result[index]];
+  }
+  return result;
+}
+
+function distance(counts, total, mix) {
+  return levels.reduce((sum, level) => sum + (counts[level] - total * mix[level] / 100) ** 2, 0);
+}
+
+function taskOptions(task, mix, random) {
+  const { count, pools } = task;
+  const options = [];
+  for (let easy = 0; easy <= Math.min(count, pools.easy.length); easy += 1) {
+    for (let hard = 0; hard <= Math.min(count - easy, pools.hard.length); hard += 1) {
+      const medium = count - easy - hard;
+      if (medium > pools.medium.length) continue;
+      const counts = { easy, medium, hard };
+      options.push({ ...counts, cost: distance(counts, count, mix) / count + random() * 0.01 });
+    }
+  }
+  return options;
+}
+
+export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(), random = Math.random } = {}) {
+  const mix = MOCK_DIFFICULTY_MIXES[difficulty];
+  const tasks = plan.sections.flatMap(({ skill, tasks }) => tasks.map((task) => ({
+    ...task, skill, pools: { easy: [], medium: [], hard: [] },
+  })));
+  const byTask = new Map(tasks.map((task) => [taskKey(task.skill, task.taskSlug), task]));
+  const seen = new Set();
+  for (const question of pool) {
+    const task = byTask.get(taskKey(question.skill, question.taskSlug));
+    if (!task || !Object.hasOwn(task.pools, question.difficulty) || seen.has(question.id)) continue;
+    seen.add(question.id);
+    task.pools[question.difficulty].push(question);
+  }
+
+  const shortages = tasks.flatMap(({ title, skill, count, pools }) => {
+    const available = levels.reduce((sum, level) => sum + pools[level].length, 0);
+    return available < count ? [{ title, skill, required: count, available }] : [];
+  });
+  if (shortages.length) return { shortages };
+
+  // Keep the best allocation for each attainable test-wide total of Easy and Difficult.
+  // Medium is determined by how many questions the processed tasks require.
+  const stride = plan.questionCount + 1;
+  let states = new Map([[0, { easy: 0, hard: 0, cost: 0 }]]);
+  for (const task of tasks) {
+    const next = new Map();
+    const options = taskOptions(task, mix, random);
+    for (const state of states.values()) {
+      for (const option of options) {
+        const easy = state.easy + option.easy;
+        const hard = state.hard + option.hard;
+        const key = easy * stride + hard;
+        const cost = state.cost + option.cost;
+        if (!next.has(key) || cost < next.get(key).cost) {
+          next.set(key, { easy, hard, cost, previous: state, option });
+        }
+      }
+    }
+    states = next;
+  }
+
+  let best;
+  let bestDistance = Infinity;
+  for (const state of states.values()) {
+    const { easy, hard } = state;
+    const counts = { easy, medium: plan.questionCount - easy - hard, hard };
+    if (!hasMockDifficultyMix(counts, difficulty)) continue;
+    const deviation = distance(counts, plan.questionCount, mix);
+    if (deviation < bestDistance || (deviation === bestDistance && state.cost < best.cost)) {
+      best = state;
+      bestDistance = deviation;
+    }
+  }
+  if (!best) return { availableMix: countMockDifficulties([...byTask.values()].flatMap(({ pools }) => Object.values(pools).flat())) };
+
+  const selections = [];
+  for (const task of tasks.toReversed()) {
+    const selected = levels.flatMap((level) => {
+      const shuffled = shuffle(task.pools[level], random);
+      return shuffled.sort((left, right) => Number(avoid.has(left.id)) - Number(avoid.has(right.id)))
+        .slice(0, best.option[level]);
+    });
+    selections.push(shuffle(selected, random));
+    best = best.previous;
+  }
+  return { questions: selections.reverse().flat() };
+}
+
+export function organizeMockQuestions(plan, questions) {
+  let offset = 0;
+  return plan.sections.map((section) => ({
+    ...section,
+    tasks: section.tasks.map((task) => {
+      const selected = questions.slice(offset, offset + task.count);
+      offset += task.count;
+      if (selected.length !== task.count || selected.some((question) =>
+        question?.skill !== section.skill || question?.taskSlug !== task.taskSlug)) {
+        throw Object.assign(new Error('The selected questions no longer match the exam plan. Generate a new set.'), { statusCode: 409 });
+      }
+      return {
+        ...task,
+        questions: selected.map(({ id, questionCode, title, difficulty }) => ({ id, questionCode, title, difficulty })),
+      };
+    }),
+  }));
+}

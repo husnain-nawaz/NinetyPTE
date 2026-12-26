@@ -602,6 +602,29 @@ export async function listPracticeContent({ track, skill, taskSlug }, codes) {
   return (await Promise.all(sources.map((source) => source.getRawMany()))).flat();
 }
 
+export async function listMockQuestionPool(track) {
+  await ensureQuestionBankTables();
+  const queries = await trackQueries(track, (manager) =>
+    selectQuestionFields(manager, ['skill', 'taskSlug', 'difficulty'])
+      .where('q.is_active = 1 AND q.difficulty IS NOT NULL'));
+  return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
+}
+
+export async function listMockQuestionDetails(track, ids) {
+  await ensureQuestionBankTables();
+  const sources = await questionTrackQueries(track, (manager) =>
+    selectQuestionFields(manager, [
+      'questionCode', 'skill', 'taskSlug', 'title', 'difficulty', 'promptText', 'promptDocument',
+      'transcriptText', 'audioUrl', 'imageUrl', 'videoUrl', 'modelAnswer',
+    ]).where('q.is_active = 1'));
+  const rows = await Promise.all(sources.map(({ query, inherited }) => {
+    const offset = inherited ? CORE_INHERITED_ID_OFFSET : 0;
+    const sourceIds = ids.map((id) => id - offset).filter((id) => id > 0 && id < CORE_INHERITED_ID_OFFSET);
+    return sourceIds.length ? query.andWhere('q.id IN (:...sourceIds)', { sourceIds }).getRawMany() : [];
+  }));
+  return rows.flat().map((row) => readQuestionContent(row, { track }));
+}
+
 export async function findActivePracticeQuestion({ track, skill, taskSlug, questionId, includeDetails = false }) {
   if (!questionId || questionId.length > 64 || taskSlug.length > 80) return null;
 

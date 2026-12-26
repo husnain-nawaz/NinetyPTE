@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ClipboardList, Layers, RefreshCw, Search, Timer, X } from 'lucide-react';
+import { ClipboardList, Layers, Plus, RefreshCw, Search, Timer, X } from 'lucide-react';
 import { QUESTION_TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
+import { getMockTestPlan, MOCK_DIFFICULTY_LABELS } from '../../backend/shared/mockTestPlans.js';
 import { LoadingNumber, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { getMockTestsDataset } from '../../PTEDashboard/mock-tests/mockTestsData';
 import { apiRequest } from '../services/adminApiRequest';
+import MockTestBuilder from './mock-tests/MockTestBuilder';
+import { field, iconButton, panel, primaryButton, SelectFilter } from './mock-tests/mockTestControls';
 import { TablePagination, TableViewport } from './PaginatedTable';
 
 const categories = [
@@ -14,7 +17,7 @@ const categories = [
 ];
 const skills = { all: 'All sections', speaking: 'Speaking', writing: 'Writing', reading: 'Reading', listening: 'Listening' };
 const sortOrders = { catalog: 'Catalog order', nameAsc: 'Name A–Z', nameDesc: 'Name Z–A' };
-const defaultFilters = { search: '', track: '', skillSection: '', sort: 'catalog' };
+const defaultFilters = { search: '', track: '', skillSection: '', sort: 'catalog', status: '' };
 const titleOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const presetTests = Object.keys(QUESTION_TRACK_LABELS).flatMap((track) => {
   const { freeFullTest, fullTests, sectionalBySkill, timedBySkill } = getMockTestsDataset(track);
@@ -25,8 +28,6 @@ const presetTests = Object.keys(QUESTION_TRACK_LABELS).flatMap((track) => {
     }));
 });
 
-const field = 'h-11 w-full rounded-xl border border-slate-200 bg-white text-sm font-normal text-slate-900 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
-const iconButton = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:border-cyan-500 hover:text-cyan-700 focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-50 motion-reduce:transition-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300';
 const cell = 'px-2 py-3 sm:px-3';
 const firstCell = 'py-3 pl-4 pr-2 sm:pl-5 sm:pr-3';
 const lastCell = 'py-3 pl-2 pr-4 sm:pl-3 sm:pr-5';
@@ -37,19 +38,7 @@ const trackStyles = {
   core: 'bg-cyan-50 text-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-200',
 };
 
-function SelectFilter({ label, options, placeholder, value, onChange }) {
-  return (
-    <label className="min-w-0 space-y-1 text-xs font-semibold">
-      <span className="block">{label}</span>
-      <select className={`${field} px-2 sm:px-3`} value={value} onChange={(event) => onChange(event.target.value)}>
-        {placeholder && <option value="">{placeholder}</option>}
-        {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select>
-    </label>
-  );
-}
-
-function MockTestList({ mode, title, tests, pending, error, onRefresh }) {
+function MockTestList({ mode, title, tests, pending, error, notice, onRefresh, onCreate, onEdit }) {
   const headingId = 'mock-test-category-heading';
   const showSkill = mode !== 'full';
   const [filters, setFilters] = useState(defaultFilters);
@@ -61,6 +50,7 @@ function MockTestList({ mode, title, tests, pending, error, onRefresh }) {
     const matches = tests.filter((test) =>
       (!filters.track || test.track === filters.track) &&
       (!filters.skillSection || test.skillSection === filters.skillSection) &&
+      (!filters.status || (filters.status === 'drafts' ? test.isDraft : !test.isDraft)) &&
       (!search || test.title.toLowerCase().includes(search) || test.blueprintCode.toLowerCase().includes(search)));
     const sign = filters.sort === 'nameDesc' ? -1 : 1;
     return filters.sort === 'catalog' ? matches : matches.sort((a, b) => sign * titleOrder.compare(a.title, b.title));
@@ -86,10 +76,14 @@ function MockTestList({ mode, title, tests, pending, error, onRefresh }) {
   }
 
   return (
-    <section aria-labelledby={headingId} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pt-4 sm:px-5">
+    <section aria-labelledby={headingId} className={panel}>
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-4 sm:px-5">
         <h2 id={headingId} className="text-lg font-bold tracking-tight">{title}</h2>
-        <p role="status" className="text-xs text-rose-700 dark:text-rose-300">{error}</p>
+        {onCreate && <button type="button" className={primaryButton} onClick={onCreate}>
+          <Plus aria-hidden="true" className="size-4" /> New full mock
+        </button>}
+        {error && <p role="status" className="w-full text-xs text-rose-700 dark:text-rose-300">{error}</p>}
+        {notice && <p role="status" className="w-full text-xs text-emerald-700 dark:text-emerald-300">{notice}</p>}
       </header>
       <div role="group" aria-label="Mock test filters" className="flex flex-wrap items-end gap-3 border-b border-slate-200 px-4 py-4 sm:px-5 dark:border-zinc-800">
         <div className="flex min-w-0 grow basis-56 items-end gap-2">
@@ -109,11 +103,13 @@ function MockTestList({ mode, title, tests, pending, error, onRefresh }) {
             <RefreshCw aria-hidden="true" className={`size-4 ${pending ? 'motion-safe:animate-spin' : ''}`} />
           </button>
         </div>
-        <div className={`grid min-w-0 grow basis-64 gap-2 ${showSkill ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        <div className={`grid min-w-0 grow basis-64 gap-2 ${showSkill || onEdit ? 'grid-cols-3' : 'grid-cols-2'}`}>
           <SelectFilter label="Exam track" options={QUESTION_TRACK_LABELS} placeholder="All tracks" value={filters.track}
             onChange={(value) => updateFilter('track', value)} />
           {showSkill && <SelectFilter label="Skill" options={skills} placeholder="All skills" value={filters.skillSection}
             onChange={(value) => updateFilter('skillSection', value)} />}
+          {onEdit && <SelectFilter label="Status" options={{ drafts: 'Drafts', catalog: 'Catalog' }} placeholder="All statuses"
+            value={filters.status} onChange={(value) => updateFilter('status', value)} />}
           <SelectFilter label="Sort by" options={sortOrders} value={filters.sort}
             onChange={(value) => updateFilter('sort', value)} />
         </div>
@@ -135,8 +131,15 @@ function MockTestList({ mode, title, tests, pending, error, onRefresh }) {
             ) : items.map((test) => (
               <tr key={test.blueprintCode} className="transition-colors hover:bg-slate-50 motion-reduce:transition-none dark:hover:bg-zinc-800/60">
                 <th scope="row" className={`font-semibold [overflow-wrap:anywhere] ${firstCell}`}>
-                  {test.title}
-                  <span className={`mt-0.5 block font-normal ${smallText}`}>{test.blueprintCode}</span>
+                  {test.isDraft && onEdit ? (
+                    <button type="button" onClick={() => onEdit(test.blueprintCode)} aria-label={`Edit draft ${test.title}`}
+                      className="inline-flex min-h-11 cursor-pointer items-center rounded-sm text-left text-cyan-800 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-cyan-300">
+                      {test.title}
+                    </button>
+                  ) : test.title}
+                  <span className={`mt-0.5 block font-normal ${smallText}`}>
+                    {test.isDraft ? `Draft · ${MOCK_DIFFICULTY_LABELS[test.difficulty]}` : test.blueprintCode}
+                  </span>
                   <span className={`mt-1 block font-normal sm:hidden ${smallText}`}>
                     {QUESTION_TRACK_LABELS[test.track]}{showSkill && ` · ${skills[test.skillSection]}`}
                   </span>
@@ -162,34 +165,67 @@ function MockTestList({ mode, title, tests, pending, error, onRefresh }) {
   );
 }
 
-export default function MockTestsPanel() {
+export default function MockTestsPanel({ canManage = false }) {
   const [params] = useSearchParams();
   const requestedMode = params.get('mockType');
   const category = categories.find(({ mode }) => mode === requestedMode) ?? categories[0];
   const mode = requestedMode === 'custom' ? 'custom' : category.mode;
   const title = mode === 'custom' ? 'Custom Mock Tests' : category.title;
   const [revision, setRevision] = useState(0);
-  const [catalog, setCatalog] = useState({ items: [] });
+  const [catalog, setCatalog] = useState({ items: [], drafts: [] });
+  const [builder, setBuilder] = useState(null);
+  const [notice, setNotice] = useState('');
+  const canBuild = canManage && Boolean(getMockTestPlan('core', mode));
   const pending = catalog.revision !== revision;
   const error = pending ? '' : catalog.error;
 
   useEffect(() => {
     const request = new AbortController();
-    apiRequest('/api/mock-tests/blueprints', { signal: request.signal }).then((items) => {
-      if (!request.signal.aborted) setCatalog({ items, revision });
-    }, () => {
-      if (!request.signal.aborted) setCatalog((previous) => ({ ...previous, revision, error: 'Could not refresh saved mock tests.' }));
+    const options = { signal: request.signal };
+    Promise.allSettled([
+      apiRequest('/api/mock-tests/blueprints', options),
+      canManage ? apiRequest('/api/mock-tests/drafts', options) : Promise.resolve([]),
+    ]).then(([items, drafts]) => {
+      if (request.signal.aborted) return;
+      setCatalog((previous) => ({
+        items: items.status === 'fulfilled' ? items.value : previous.items,
+        drafts: drafts.status === 'fulfilled' ? drafts.value : previous.drafts,
+        revision,
+        error: [
+          items.status === 'rejected' && 'Could not refresh the mock test catalog.',
+          drafts.status === 'rejected' && 'Could not refresh mock drafts.',
+        ].filter(Boolean).join(' '),
+      }));
     });
     return () => request.abort();
-  }, [revision]);
+  }, [canManage, revision]);
 
   const byMode = useMemo(() => {
     const byCode = new Map(presetTests.map((test) => [test.blueprintCode, test]));
     for (const test of catalog.items) byCode.set(test.blueprintCode, test);
     const groups = Object.create(null);
+    if (canManage) {
+      for (const test of catalog.drafts) (groups[test.mode] ??= []).push(test);
+    }
     for (const test of byCode.values()) (groups[test.mode] ??= []).push(test);
     return groups;
-  }, [catalog.items]);
+  }, [canManage, catalog.items, catalog.drafts]);
+
+  function openBuilder(code) {
+    setNotice('');
+    setBuilder({ mode, code });
+  }
+
+  function handleSaved(test) {
+    const { sections: _sections, ...summary } = test;
+    setCatalog((previous) => ({
+      ...previous,
+      drafts: [summary, ...previous.drafts.filter(({ blueprintCode }) => blueprintCode !== test.blueprintCode)],
+    }));
+    setRevision((current) => current + 1);
+    setNotice(`Saved ${test.title} as a draft.`);
+    setBuilder(null);
+  }
 
   function categoryUrl(nextMode) {
     const next = new URLSearchParams(params);
@@ -222,7 +258,11 @@ export default function MockTestsPanel() {
           </Link>
         ))}
       </nav>
+      {canBuild && builder?.mode === mode && (
+        <MockTestBuilder key={builder.code ?? 'new'} mode={mode} code={builder.code} onClose={() => setBuilder(null)} onSaved={handleSaved} />
+      )}
       <MockTestList key={mode} mode={mode} title={title} tests={byMode[mode] ?? []} pending={pending} error={error}
+        notice={canBuild ? notice : ''} onCreate={canBuild ? () => openBuilder(null) : undefined} onEdit={canBuild ? openBuilder : undefined}
         onRefresh={() => setRevision((current) => current + 1)} />
     </section>
   );
