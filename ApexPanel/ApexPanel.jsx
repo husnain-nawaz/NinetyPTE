@@ -262,8 +262,8 @@ export default function ApexPanel() {
     else next.set('media', collection);
     if (next.toString() !== searchParams.toString()) setSearchParams(next);
   };
-  const handleSelectTask = (skill, task) => setSearchParams({
-    view: 'questions', skill, task, track: getRequiredQuestionTrack(skill, task) ?? questionTrack,
+  const handleSelectTask = (skill, task, track = questionTrack) => setSearchParams({
+    view: 'questions', skill, task, track: getRequiredQuestionTrack(skill, task) ?? track,
   });
   const handleSelectQuestionTrack = (track) => {
     if (track === questionTrack) return;
@@ -405,6 +405,8 @@ export default function ApexPanel() {
 
       <div className="flex flex-1 min-h-0">
         <ApexPanelSidebar
+          key={user?.id}
+          accountId={user?.id}
           darkMode={darkMode}
           canUse={canUse}
           activeView={activeView}

@@ -3,6 +3,7 @@ export const APEX_PANEL_STORAGE = {
   notificationsReadAt: 'ninetypte:apexpanel-notifications-read-at',
   hiddenNotifications: 'ninetypte:apexpanel-hidden-notifications-v1',
   sidebarCollapsed: 'ninetypte:apexpanel-sidebar-collapsed',
+  sidebarPins: 'ninetypte:apexpanel-sidebar-pins-v1',
 };
 
 if (typeof window !== 'undefined') {
