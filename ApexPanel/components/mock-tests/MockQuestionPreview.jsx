@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { MOCK_DIFFICULTY_LABELS, MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
+import { MOCK_DIFFICULTY_LABELS } from '../../../backend/shared/mockTestPlans.js';
+import { findPracticeTaskMeta } from '../../../backend/shared/practiceTasksMeta.js';
 import { getQuestionReference } from '../../../backend/shared/questionReference.js';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import PublishedMockQuestion from '../../../PTEDashboard/mock-tests/exam-runner/PublishedMockQuestion';
+import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import { apiRequest } from '../../services/adminApiRequest';
 import MockDialog from './MockDialog';
@@ -31,16 +33,18 @@ export default function MockQuestionPreview({ question, url, track, onClose }) {
   }, [url, retry]);
 
   const reference = getQuestionReference(question);
+  const task = findPracticeTaskMeta(question.skill, question.taskSlug);
   const difficulty = MOCK_DIFFICULTY_LABELS[question.difficulty] ?? 'Unrated';
-  return <MockDialog picker title={question.title} description={[reference, MOCK_SKILLS[question.skill], difficulty].filter(Boolean).join(' · ')}
+  return <MockDialog layout="question" title={question.title} description={[reference, task.title, difficulty].filter(Boolean).join(' · ')}
     closeLabel="Close question preview" onClose={onClose}>
-    <div className="apex-mock-dialog-scroll space-y-3 p-4 sm:p-5">
-      {!result && <ListRowsSkeleton label="Loading question preview" />}
+    <div className="apex-mock-dialog-scroll p-4 sm:p-6" aria-busy={!result}>
+      {!result && <ListRowsSkeleton count={2} label="Loading question preview" />}
       {result?.error && <div role="alert" className="space-y-2 text-sm">
         <p>{result.error}</p>
         <button type="button" className={actionButton} onClick={() => { setResult(null); setRetry(retry + 1); }}>Retry</button>
       </div>}
       {result?.data && <PublishedMockQuestion preview track={track} darkMode={portalDarkMode} question={result.data} response={response}
+        renderAudio={(audioUrl) => <AudioWaveformPlayer key={audioUrl} audioUrl={audioUrl} audioLabel="question audio" compact preview preload="metadata" />}
         onChange={(patch) => setResponse((previous) => ({ ...previous, ...patch }))} />}
     </div>
   </MockDialog>;

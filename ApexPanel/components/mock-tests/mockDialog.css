@@ -8,6 +8,16 @@
   height: min(36rem, calc(100dvh - 1.5rem));
 }
 
+.apex-mock-question-preview {
+  height: fit-content;
+  max-height: min(48rem, calc(100dvh - 1.5rem));
+}
+
+.apex-mock-question-preview > .apex-mock-dialog-scroll {
+  flex: 0 1 auto;
+  scrollbar-gutter: auto;
+}
+
 .apex-mock-dialog::backdrop {
   background: rgb(2 6 23 / 55%);
 }

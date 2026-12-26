@@ -11,6 +11,7 @@ import TypedBlankPassage from '../../practice-arena/TypedBlankPassage';
 import PearsonWritingStage from './PearsonWritingStage';
 
 const recorderButton = 'inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-4 text-sm font-semibold hover:border-cyan-600 disabled:opacity-50 dark:border-zinc-700';
+const previewMedia = 'max-h-[50dvh] w-full rounded-xl border border-theme-primary/35 bg-slate-50 object-contain dark:bg-zinc-950';
 
 function MockVoiceRecorder({ taskSlug, secondsLeft, response, onChange, onBusy, disabled }) {
   const recording = useRef(null);
@@ -68,7 +69,7 @@ function MockVoiceRecorder({ taskSlug, secondsLeft, response, onChange, onBusy, 
   </div>;
 }
 
-export default function PublishedMockQuestion({ question, response, onChange, onBusy, darkMode, track, secondsLeft, disabled, preview }) {
+export default function PublishedMockQuestion({ question, response, onChange, onBusy, darkMode, track, secondsLeft, disabled, preview, renderAudio }) {
   const { audioUrl, videoUrl, imageUrl, passage, promptDocument, skill, taskSlug, editorMode } = question;
   const task = resolvePracticeTask(skill, taskSlug, track === 'core');
   const choices = response.selectedChoices ?? [];
@@ -78,14 +79,15 @@ export default function PublishedMockQuestion({ question, response, onChange, on
   const highlighted = response.highlightedWords ?? [];
   const inlinePassage = question.dropdown || question.choices || editorMode === 'blanks-typed' || question.tokens;
   const editor = skill === 'writing' || ['summarize-spoken-text', 'write-from-dictation'].includes(taskSlug);
-  return <div className="space-y-5">
-    <p className="text-sm font-semibold">{task.instruction}</p>
-    {videoUrl ? <video controls playsInline src={videoUrl} className="max-h-72 w-full max-w-xl rounded-xl" /> :
-      audioUrl && <audio controls src={audioUrl} aria-label="Question audio" className="w-full max-w-xl" />}
-    {imageUrl && <img src={imageUrl} alt="Question image" className="max-h-96 max-w-full rounded-xl object-contain" />}
+  const showResponses = !preview || Boolean(inlinePassage || question.options || question.paragraphs);
+  return <div className={preview ? 'space-y-4 sm:space-y-5' : 'space-y-5'}>
+    <p className={preview ? 'text-sm leading-6 font-semibold text-slate-700 sm:text-base dark:text-zinc-200' : 'text-sm font-semibold'}>{task.instruction}</p>
+    {videoUrl ? <video controls playsInline src={videoUrl} className={preview ? previewMedia : 'max-h-72 w-full max-w-xl rounded-xl'} /> :
+      audioUrl && (renderAudio?.(audioUrl) ?? <audio controls src={audioUrl} aria-label="Question audio" className="w-full max-w-xl" />)}
+    {imageUrl && <img src={imageUrl} alt="Question image" className={preview ? previewMedia : 'max-h-96 max-w-full rounded-xl object-contain'} />}
     {passage && !inlinePassage && taskSlug !== 'summarize-spoken-text' &&
-      <QuestionPassage text={passage} document={promptDocument} className="whitespace-pre-wrap leading-relaxed" />}
-    <fieldset disabled={disabled} className="min-w-0 space-y-4">
+      <QuestionPassage text={passage} document={promptDocument} className={preview ? 'text-base leading-7 sm:text-lg sm:leading-8' : 'whitespace-pre-wrap leading-relaxed'} />}
+    {showResponses && <fieldset disabled={disabled} className="min-w-0 space-y-4">
       {!preview && skill === 'speaking' && <MockVoiceRecorder taskSlug={taskSlug} response={response} onChange={onChange}
         onBusy={onBusy} disabled={disabled} secondsLeft={secondsLeft} />}
       {!preview && editor && <PearsonWritingStage value={response.responseText || ''} onChange={(responseText) => onChange({ responseText })} darkMode={darkMode} />}
@@ -105,6 +107,6 @@ export default function PublishedMockQuestion({ question, response, onChange, on
           className="rounded px-1.5 py-0.5 hover:bg-cyan-500/10 aria-pressed:bg-amber-200 dark:aria-pressed:bg-amber-800"
           onClick={() => onChange({ highlightedWords: highlighted.includes(index) ? highlighted.filter((value) => value !== index) : [...highlighted, index] })}>{word}</button>)}
       </div>}
-    </fieldset>
+    </fieldset>}
   </div>;
 }

@@ -53,7 +53,7 @@ export default function MockQuestionPicker({ form, mode, plan, selected, replaci
     <button type="button" className={pageButton} aria-disabled={!canGoForward} onClick={() => { if (canGoForward) setPage(visiblePage + 1); }}>Next</button>
   </div>;
 
-  return <MockDialog picker title={replacing ? 'Replace question' : 'Add questions'} closeLabel="Close question picker"
+  return <MockDialog layout="picker" title={replacing ? 'Replace question' : 'Add questions'} closeLabel="Close question picker"
     onClose={onClose} busy={Boolean(preview)} footer={pagination} toolbar={<div className="grid shrink-0 gap-2 px-4 py-3 sm:grid-cols-2 sm:px-5">
       <SelectFilter label="Question type" options={options} value={task} onChange={(value) => { setTask(value); setPage(1); }} />
       <label className="space-y-1 text-xs font-semibold">

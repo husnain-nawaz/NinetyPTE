@@ -12,6 +12,7 @@ import {
 import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
 
 const SPEED_OPTIONS = ['0.5', '0.8', '1.0', '1.2', '1.5', '2.0'];
+const previewSlider = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-theme-primary [&::-moz-range-thumb]:size-5 [&::-webkit-slider-thumb]:size-5';
 
 function formatSec(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '00:00';
@@ -73,6 +74,7 @@ export default function AudioWaveformPlayer({
   speechText = '',
   seedKey = '',
   compact = false,
+  preview = false,
   preload = 'auto',
   smoothReviewProgress = false,
 }) {
@@ -276,6 +278,7 @@ export default function AudioWaveformPlayer({
   }, [volumePct]);
 
   useEffect(() => {
+    const audio = audioRef.current;
     const onPreempt = (event) => {
       if (event.detail?.exceptElement === audioRef.current) return;
       waitingToPlayRef.current = false;
@@ -290,9 +293,10 @@ export default function AudioWaveformPlayer({
     return () => {
       window.removeEventListener('practice-audio-preempt', onPreempt);
       stopPreviewRef.current?.();
+      audio?.pause();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [audioRef]);
+  }, [audioRef, audioUrl]);
 
   // Follow the media clock on every animation frame for smooth 60fps progress in both waveform and compact players.
   useEffect(() => {
@@ -494,7 +498,7 @@ export default function AudioWaveformPlayer({
   }
 
   return (
-    <div className={`w-full self-start rounded-xl border bg-white dark:bg-[#1a1f27] ${compact ? 'border-[#48c9cc] dark:border-teal-700' : 'border-[#e2e2e2] dark:border-zinc-700'}`}>
+    <div className={`w-full self-start rounded-xl border bg-white dark:bg-[#1a1f27] ${preview ? 'border-theme-primary/45' : compact ? 'border-[#48c9cc] dark:border-teal-700' : 'border-[#e2e2e2] dark:border-zinc-700'}`}>
       {hasPlayableFile && (
         <audio
           ref={audioRef}
@@ -597,7 +601,7 @@ export default function AudioWaveformPlayer({
             disabled={playDisabled || loadingPlayback}
             aria-busy={loadingPlayback}
             aria-label={loadingPlayback ? "Loading recording" : `${playing ? 'Pause' : 'Play'} ${audioLabel}`}
-            className={`rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover flex items-center justify-center shrink-0 transition enabled:cursor-pointer disabled:opacity-50 ${compact ? 'size-9' : 'size-8'}`}
+            className={`rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover flex items-center justify-center shrink-0 transition enabled:cursor-pointer disabled:opacity-50 ${preview ? 'size-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary' : compact ? 'size-9' : 'size-8'}`}
           >
             {loadingPlayback ? <Loader2 className="size-4 animate-spin" /> : playing || timedPlaying ? <Pause className="size-3.5 fill-current" /> : <Play className="size-4 ml-0.5 fill-current" />}
           </button>
@@ -618,7 +622,7 @@ export default function AudioWaveformPlayer({
                 onChange={(event) => seekCompactAudio(Number(event.target.value))}
                 aria-label="Question audio position"
                 aria-valuetext={`${formatSec(currentTime)} of ${formatSec(effectiveTotalDuration)}`}
-                className="recording-volume w-full"
+                className={`recording-volume w-full ${preview ? previewSlider : ''}`}
                 style={{ height: '0.5rem', '--volume': '0%' }}
               />
             </div>
@@ -641,7 +645,13 @@ export default function AudioWaveformPlayer({
               <Download className="size-3.5" />
             </a>
           )}
-          <div ref={speedControlRef} className="relative">
+          {preview ? <div className="relative text-theme-on-primary">
+            <select aria-label="Playback speed" disabled={!allowScrub} value={speed} onChange={(event) => setSpeed(event.target.value)}
+              className="min-h-10 cursor-pointer appearance-none rounded-full bg-theme-primary ps-3 pe-7 text-sm font-semibold hover:bg-theme-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary sm:min-h-8">
+              {SPEED_OPTIONS.map((option) => <option key={option} value={option} className="bg-white text-slate-800 dark:bg-zinc-900 dark:text-zinc-100">{option}</option>)}
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-2 top-1/2 size-3.5 -translate-y-1/2" />
+          </div> : <div ref={speedControlRef} className="relative">
             <button
               type="button"
               aria-label="Playback speed"
@@ -675,15 +685,15 @@ export default function AudioWaveformPlayer({
                 ))}
               </div>
             )}
-          </div>
+          </div>}
 
-          <div className="inline-flex items-center gap-2 text-[#45d0c7]">
+          <div className={`inline-flex items-center ${preview ? 'gap-1 text-theme-primary dark:text-theme-dark-accent' : 'gap-2 text-[#45d0c7]'}`}>
             <button
               type="button"
               onClick={toggleMute}
               aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
               title={isMuted ? 'Unmute' : 'Mute'}
-              className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded hover:text-teal-600 dark:hover:text-teal-200"
+              className={`flex shrink-0 cursor-pointer items-center justify-center rounded ${preview ? 'size-11 hover:bg-theme-primary/10 focus-visible:outline-2 focus-visible:outline-theme-primary sm:size-9' : 'size-6 hover:text-teal-600 dark:hover:text-teal-200'}`}
             >
               {isMuted ? <VolumeX className="size-4" aria-hidden="true" /> : <Volume2 className="size-4" aria-hidden="true" />}
             </button>
@@ -693,8 +703,8 @@ export default function AudioWaveformPlayer({
               max={100}
               value={isMuted ? 0 : volumePct}
               onChange={(e) => handleVolumeUpdate(Number(e.target.value))}
-              aria-label="Recording playback volume"
-              className="recording-volume w-20 sm:w-24"
+              aria-label={preview ? 'Question audio volume' : 'Recording playback volume'}
+              className={`recording-volume w-20 sm:w-24 ${preview ? previewSlider : ''}`}
               style={{ '--volume': `${isMuted ? 0 : volumePct}%` }}
             />
           </div>
