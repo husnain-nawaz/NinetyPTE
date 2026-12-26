@@ -68,7 +68,7 @@ function MockVoiceRecorder({ taskSlug, secondsLeft, response, onChange, onBusy, 
   </div>;
 }
 
-export default function PublishedMockQuestion({ question, response, onChange, onBusy, darkMode, track, secondsLeft, disabled }) {
+export default function PublishedMockQuestion({ question, response, onChange, onBusy, darkMode, track, secondsLeft, disabled, preview }) {
   const { audioUrl, videoUrl, imageUrl, passage, promptDocument, skill, taskSlug, editorMode } = question;
   const task = resolvePracticeTask(skill, taskSlug, track === 'core');
   const choices = response.selectedChoices ?? [];
@@ -86,9 +86,9 @@ export default function PublishedMockQuestion({ question, response, onChange, on
     {passage && !inlinePassage && taskSlug !== 'summarize-spoken-text' &&
       <QuestionPassage text={passage} document={promptDocument} className="whitespace-pre-wrap leading-relaxed" />}
     <fieldset disabled={disabled} className="min-w-0 space-y-4">
-      {skill === 'speaking' && <MockVoiceRecorder taskSlug={taskSlug} response={response} onChange={onChange}
+      {!preview && skill === 'speaking' && <MockVoiceRecorder taskSlug={taskSlug} response={response} onChange={onChange}
         onBusy={onBusy} disabled={disabled} secondsLeft={secondsLeft} />}
-      {editor && <PearsonWritingStage value={response.responseText || ''} onChange={(responseText) => onChange({ responseText })} darkMode={darkMode} />}
+      {!preview && editor && <PearsonWritingStage value={response.responseText || ''} onChange={(responseText) => onChange({ responseText })} darkMode={darkMode} />}
       {question.options && <MultipleChoiceOptions options={question.options} stem={question.stem}
         singleChoice={editorMode === 'mcq-single'} selected={choices} onChange={(updater) => onChange({ selectedChoices: updater(choices) })} />}
       {question.dropdown && <DropdownBlankPassage question={{ contentSnippet: passage, promptDocument, modelAnswer: { dropdownBlanks: question.dropdown } }}

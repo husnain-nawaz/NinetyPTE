@@ -2,10 +2,11 @@ import { getPracticeSkillGroupsForTrack } from './practiceTasksMeta.js';
 import { getScoringRule } from './scoring/index.js';
 
 export const MOCK_DIFFICULTY_LABELS = { easy: 'Easy', medium: 'Medium', hard: 'Difficult' };
+export const MAX_AUTOMATIC_HARD_PERCENT = 40;
 export const MOCK_DIFFICULTY_MIXES = {
-  easy: { easy: 65, medium: 25, hard: 10 },
-  medium: { easy: 25, medium: 50, hard: 25 },
-  hard: { easy: 10, medium: 25, hard: 65 },
+  easy: { easy: 45, medium: 40, hard: 15 },
+  medium: { easy: 30, medium: 45, hard: 25 },
+  hard: { easy: 25, medium: 35, hard: MAX_AUTOMATIC_HARD_PERCENT },
 };
 
 export const MOCK_SKILLS = { speaking: 'Speaking', writing: 'Writing', reading: 'Reading', listening: 'Listening' };
@@ -89,16 +90,13 @@ export function getMockTestPlan(track, mode, skillSection = 'all') {
 export function hasMockDifficultyMix(counts, difficulty) {
   const { easy, medium, hard } = counts;
   const total = easy + medium + hard;
-  if (total && total <= 5) {
-    if (total === 1) return counts[difficulty] === 1;
-    if (Math.max(easy, medium, hard) === total) return false;
-    if (difficulty === 'medium') return medium >= 1 && Math.abs(easy - hard) <= 1;
-    return counts[difficulty] === Math.max(easy, medium, hard) && (difficulty === 'easy' ? easy > hard : hard > easy);
-  }
-  if (!total || Math.min(easy, medium, hard) < Math.ceil(total * 0.05)) return false;
-  if (difficulty === 'medium') {
-    return medium >= total * 0.4 && medium > Math.max(easy, hard) && Math.abs(easy - hard) <= total * 0.15;
-  }
-  return counts[difficulty] > total / 2 && medium >= total * 0.15 &&
-    (difficulty === 'easy' ? easy - hard : hard - easy) >= total * 0.3;
+  const largest = Math.max(easy, medium, hard);
+  if (!total || hard * 100 > total * MAX_AUTOMATIC_HARD_PERCENT) return false;
+  if (total <= 2) return largest === 1;
+  if (Math.min(easy, medium, hard) < Math.ceil(total * 0.05) || largest * 2 > total) return false;
+  // Three to five questions may not leave room for the requested tier to lead after rounding.
+  if (total <= 5) return true;
+  if (difficulty === 'hard') return hard === largest && medium >= easy;
+  if (difficulty === 'easy') return easy === largest && medium >= hard;
+  return difficulty === 'medium' && medium === largest;
 }

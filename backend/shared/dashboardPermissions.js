@@ -25,7 +25,9 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'power-seo.edit', label: 'Edit SEO settings', group: 'Marketing and SEO', requires: 'power-seo', description: 'Edit page SEO and manage website redirects.' },
   { id: 'questions', label: 'Practice Question Bank', group: 'Learning tools', description: 'Browse, create, and edit questions, link shared questions, and generate audio.', view: 'questions' },
   { id: 'questions.delete', label: 'Delete and unlink questions', group: 'Learning tools', requires: 'questions', description: 'Unlink shared questions and delete, restore, or permanently remove saved questions.' },
-  { id: 'mock-tests', label: 'Manage Mock Tests', group: 'Learning tools', description: 'Build, publish and arrange mock tests in the student catalog.', view: 'mock-tests' },
+  { id: 'mock-tests', label: 'Manage Mock Tests', group: 'Learning tools', description: 'Build drafts, preview questions, publish tests, and manage student catalog order.', view: 'mock-tests' },
+  { id: 'mock-tests.author', label: 'Author mock drafts', group: 'Learning tools', description: 'Generate, assemble, edit, and preview drafts using eligible Question Bank questions.' },
+  { id: 'mock-tests.publish', label: 'Publish and reorder mocks', group: 'Learning tools', description: 'Preview saved drafts, publish or unpublish them, and change their student catalog order.' },
   // Existing roles store the charts permission for this report.
   { id: 'charts', label: 'Analytics', group: 'Learning tools', description: 'View question bank totals and breakdowns by track, skill, and task type.', view: 'analytics' },
   { id: 'ai-scoring', label: 'AI Scoring', group: 'Learning tools', description: 'Change AI scoring settings and run scoring tests.', view: 'ai-scoring' },
@@ -50,6 +52,16 @@ export function hasDashboardPermission(user, permission) {
 
 export function hasDashboardAccess(user) {
   return user?.role === 'superadmin' || DASHBOARD_PERMISSIONS.some(({ id }) => hasDashboardPermission(user, id));
+}
+
+export const MOCK_CATALOG_PERMISSIONS = {
+  view: ['mock-tests', 'mock-tests.author', 'mock-tests.publish'],
+  author: ['mock-tests', 'mock-tests.author'],
+  publish: ['mock-tests', 'mock-tests.publish'],
+};
+
+export function hasMockCatalogPermission(user, action) {
+  return MOCK_CATALOG_PERMISSIONS[action].some((permission) => hasDashboardPermission(user, permission));
 }
 
 export function getPortalHomePath(user) {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { FileText, Gift, GripVertical, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { Eye, FileText, Gift, GripVertical, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { compareMockCatalogPosition, mergeMockCatalogOrder } from '../../backend/shared/mockCatalogOrder.js';
 import { matchesMockCatalogKind, MOCK_CATALOG_KINDS } from '../../backend/shared/mockCatalogKinds.js';
@@ -65,15 +65,16 @@ function CatalogSelect({ label, options, value, onChange, darkMode }) {
 }
 
 function MockCatalogList({
-  scope, darkMode, drafts, legacy, pending, ordering, notice, error, onSelectMode,
-  onSelectTrack, onSelectSkill, onRefresh, onCreate, onEdit, onOrder, hasCustom,
+  scope, darkMode, drafts, legacy, pending, ordering, notice, error, onSelectMode, canAuthor, canPublish,
+  onSelectTrack, onSelectSkill, onRefresh, onCreate, onEdit, onPreview, onOrder, hasCustom,
 }) {
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
   const listRef = useRef(null);
   const reorderHelp = useId();
-  const canBuild = scope.mode !== 'custom';
-  const showPresets = !canBuild || filters.status === 'presets';
+  const managedMode = scope.mode !== 'custom';
+  const canBuild = managedMode && canAuthor;
+  const showPresets = !managedMode || filters.status === 'presets';
   const ordered = useMemo(() => drafts.filter((mock) => scopeMatches(mock, scope)).sort(compareMockCatalogPosition), [drafts, scope]);
   const numberByCode = new Map(codes(ordered).map((code, index) => [code, index + 1]));
   const studentNumberByCode = new Map(codes(ordered.filter(({ isPublished }) => isPublished)).map((code, index) => [code, index + 1]));
@@ -86,7 +87,7 @@ function MockCatalogList({
     (!filters.difficulty || mock.difficulty === filters.difficulty) &&
     (!search || mock.title.toLowerCase().includes(search) || mock.blueprintCode.toLowerCase().includes(search)));
   const filtered = matches.sort(sortBy[filters.sort]);
-  const canReorder = !showPresets && filters.sort === 'catalog' && filtered.length > 1;
+  const canReorder = canPublish && !showPresets && filters.sort === 'catalog' && filtered.length > 1;
   const rowsDraggable = canReorder && !pending && !ordering;
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -112,7 +113,7 @@ function MockCatalogList({
         <MockCatalogKinds filters={filters} onChange={setFilter} darkMode={darkMode} />
         <CatalogSelect label="Exam track" options={{ core: QUESTION_TRACK_LABELS.core, academic: QUESTION_TRACK_LABELS.academic }}
           value={scope.track} darkMode={darkMode} onChange={onSelectTrack} />
-        {canBuild && select('Mock status', tags, 'status')}
+        {managedMode && select('Mock status', tags, 'status')}
         <MockCatalogSearch value={filters.search} darkMode={darkMode} onChange={(value) => setFilter('search', value)} />
         {select('Difficulty', { '': 'All difficulties', ...MOCK_DIFFICULTY_LABELS }, 'difficulty')}
         {select('Sort by', sorts, 'sort')}
@@ -153,7 +154,7 @@ function MockCatalogList({
       <span className="pointer-fine:hidden">Press and hold a mock card, then drag to change the student order.</span>
       <span className="sr-only"> With the keyboard, use Alt+Up or Alt+Down on a card.</span>
     </p>}
-    {!showPresets && filters.sort !== 'catalog' && filtered.length > 1 && (
+    {canPublish && !showPresets && filters.sort !== 'catalog' && filtered.length > 1 && (
       <p className="text-xs text-slate-500 dark:text-zinc-400">Choose Student order to rearrange mocks.</p>
     )}
 
@@ -177,6 +178,11 @@ function MockCatalogList({
             actions={<>
               <MockCatalogBadges track={QUESTION_TRACK_LABELS[mock.track]} difficulty={MOCK_DIFFICULTY_LABELS[mock.difficulty]} timed={false} />
               {canReorder && <GripVertical aria-hidden="true" className="size-4 text-slate-500 dark:text-zinc-400" />}
+              {mock.isManaged && <button type="button" className={`${mockCatalogAction} ${buttonTone} min-h-11 min-w-11 px-2 sm:min-h-9 sm:px-3`}
+                aria-label={`Preview ${mock.title}`} title="Preview mock test"
+                onClick={() => onPreview(mock.blueprintCode)}>
+                <Eye aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Preview</span>
+              </button>}
               {canBuild && <button type="button" className={`${mockCatalogAction} ${buttonTone}`}
                 aria-label={`${mock.isManaged ? 'Edit' : 'Use preset'} ${mock.title}`}
                 onClick={() => mock.isManaged ? onEdit(mock.blueprintCode) : onCreate(mock)}>
@@ -194,7 +200,7 @@ function MockCatalogList({
   </>;
 }
 
-export default function MockTestsPanel({ darkMode = false }) {
+export default function MockTestsPanel({ darkMode = false, canAuthor = true, canPublish = true, canOpenQuestionBank = true }) {
   const [params, setParams] = useSearchParams();
   const requestedMode = params.get('mockType');
   const requestedSkill = params.get('mockSkill');
@@ -310,16 +316,19 @@ export default function MockTestsPanel({ darkMode = false }) {
     <MockCatalogHeading darkMode={darkMode} />
     <MockCatalogSurface darkMode={darkMode}>
       <MockCatalogList key={`${mode}/${track}/${skillSection}/${listReset}`} scope={scope} darkMode={darkMode} drafts={catalog.drafts}
+        canAuthor={canAuthor} canPublish={canPublish}
         legacy={legacy} hasCustom={mode === 'custom' || legacy.some((mock) => mock.mode === 'custom')}
         pending={pending} ordering={ordering} notice={notice} error={orderError || (!pending && catalog.error)}
         onRefresh={() => { setOrderError(''); refresh((value) => value + 1); }}
         onSelectMode={(value) => selectScope('mockType', value)} onSelectTrack={(value) => selectScope('track', value)}
         onSelectSkill={(value) => selectScope('mockSkill', value)} onOrder={reorderMocks}
         onCreate={(template) => { setNotice(''); setBuilder({ mode, scope, template }); }}
+        onPreview={(code) => { setNotice(''); setBuilder({ mode, scope, code, preview: true }); }}
         onEdit={(code) => { setNotice(''); setBuilder({ mode, scope, code }); }} />
     </MockCatalogSurface>
     {builder && builder.mode === mode && <MockTestBuilder key={builder.code ?? builder.template?.blueprintCode ?? 'new'}
       mode={builder.mode} code={builder.code} initialScope={builder.scope} template={builder.template}
+      preview={builder.preview || !canAuthor} canPublish={canPublish} canOpenQuestionBank={canOpenQuestionBank}
       onClose={() => setBuilder(null)} onSaved={handleSaved} />}
   </section>;
 }

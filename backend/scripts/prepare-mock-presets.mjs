@@ -5,13 +5,16 @@ import { listMockQuestionPool } from '../modules/question-bank/questionBank.mode
 import { withMockMedia } from '../modules/mock-tests/mockExamMedia.js';
 import { getPublishedMock, insertPublishedPreset, listMockDrafts, revisePublishedPreset } from '../modules/mock-tests/mockTestDrafts.model.js';
 import { generateMockSections, getEligibleMockQuestions, mockQuestionReference, validateMockDraftSelection } from '../modules/mock-tests/mockTestDrafts.service.js';
+import { countMockDifficulties } from '../modules/mock-tests/mockTestSelection.js';
 
-// Omit --publish for a dry run. --update-timing upgrades the original published starter presets.
+// Omit --publish for a dry run. The update flags only revise the corresponding starter preset versions.
 const publish = process.argv.includes('--publish');
 const updateTiming = process.argv.includes('--update-timing');
+const updateMix = process.argv.includes('--update-mix');
+const targetRevision = updateMix ? 2 : updateTiming ? 1 : 0;
 
 async function prepareQuestions(preset, previous, questionPool, avoid) {
-  if (previous && previous.questions.length === preset.questionCount) return previous.questions;
+  if (previous && !updateMix && previous.questions.length === preset.questionCount) return previous.questions;
 
   const oldPositions = new Map(previous?.questions.map((question, index) => [question.id, index]));
   const { track, plan, difficulty } = preset;
@@ -37,7 +40,7 @@ try {
   for (const track of ['core', 'academic']) {
     const presets = getMockPresetPlans(track).filter(({ blueprintCode }) => {
       const draft = existing.get(blueprintCode);
-      return !draft || (updateTiming && draft.isPublished && Number(draft.revision) === 1);
+      return !draft || (targetRevision > 0 && draft.isPublished && Number(draft.revision) === targetRevision);
     });
     if (!presets.length) continue;
     let questionPool;
@@ -47,16 +50,17 @@ try {
         const draft = existing.get(preset.blueprintCode);
         const previous = draft ? await getPublishedMock(preset.blueprintCode) : null;
         if (draft && !previous) continue;
-        if (previous?.questions.length !== preset.questionCount) questionPool ??= await listMockQuestionPool(track);
+        if (updateMix || previous?.questions.length !== preset.questionCount) questionPool ??= await listMockQuestionPool(track);
         const questions = await prepareQuestions(preset, previous, questionPool, avoid);
         const { durationMinutes } = getMockTiming(track, preset.mode, questions);
         const values = { ...preset, durationMinutes, questions: questions.map(mockQuestionReference) };
         const written = await withMockMedia(questions, () => {
           if (!publish) return false;
-          return previous ? revisePublishedPreset(values, questions, 1) : insertPublishedPreset(values, questions);
+          return previous ? revisePublishedPreset(values, questions, targetRevision) : insertPublishedPreset(values, questions);
         });
         for (const { id } of questions) avoid.add(id);
-        console.log(`${written ? 'Published' : publish ? 'Skipped' : 'Ready'} ${preset.title} (${questions.length} questions, ${durationMinutes} min)`);
+        const { easy, medium, hard } = countMockDifficulties(questions);
+        console.log(`${written ? 'Published' : publish ? 'Skipped' : 'Ready'} ${preset.title} (${questions.length} questions, ${durationMinutes} min, ${easy} Easy / ${medium} Medium / ${hard} Difficult)`);
       } catch (error) {
         console.error(`${preset.title}: ${error.message}`);
         process.exitCode = 1;

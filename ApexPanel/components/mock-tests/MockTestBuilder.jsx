@@ -1,74 +1,26 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ClipboardList, Plus, RefreshCw, Save, Shuffle, Trash2 } from 'lucide-react';
-import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
+import { ClipboardList, Plus, Save, Shuffle } from 'lucide-react';
+import { QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { MOCK_CATALOG_KINDS } from '../../../backend/shared/mockCatalogKinds.js';
 import { getMockPlanTiming, resizeMockTestPlan } from '../../../backend/shared/mockPresetPlans.js';
 import { FULL_MOCK_QUESTION_RANGE, getMockTiming, isFullMockQuestionCount, orderFullMockQuestions } from '../../../backend/shared/mockTestTiming.js';
 import {
-  getMockTestPlan, MOCK_DIFFICULTY_LABELS, MOCK_DIFFICULTY_MIXES, MOCK_MODE_LABELS, MOCK_SKILLS,
+  getMockTestPlan, MAX_AUTOMATIC_HARD_PERCENT, MOCK_DIFFICULTY_LABELS, MOCK_DIFFICULTY_MIXES, MOCK_MODE_LABELS, MOCK_SKILLS,
 } from '../../../backend/shared/mockTestPlans.js';
-import { getQuestionReference } from '../../../backend/shared/questionReference.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../../services/adminApiRequest';
 import MockDialog from './MockDialog';
-import { MockOrderControls, useMockReorder } from './MockOrderControls';
 import MockQuestionPicker from './MockQuestionPicker';
-import { actionButton, field, iconButton, primaryButton, SelectFilter } from './mockTestControls';
+import MockQuestionPreview, { mockBankPreviewUrl } from './MockQuestionPreview';
+import MockQuestionReview, { QuestionMix } from './MockQuestionReview';
+import { actionButton, field, primaryButton, SelectFilter } from './mockTestControls';
 
 const endpoint = '/api/mock-tests/drafts';
 const subtle = 'text-xs text-slate-600 dark:text-zinc-400';
-const tones = {
-  easy: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
-  medium: 'bg-amber-500/10 text-amber-900 dark:text-amber-300',
-  hard: 'bg-rose-500/10 text-rose-800 dark:text-rose-300',
-};
 const ids = (questions) => questions.map(({ id }) => id);
 
-function QuestionMix({ counts, percentages = false }) {
-  return <dl className="flex flex-wrap gap-2 text-xs font-semibold tabular-nums">
-    {Object.entries(MOCK_DIFFICULTY_LABELS).map(([level, label]) => (
-      <div key={level} className={`flex gap-1.5 rounded-full px-2.5 py-1 ${tones[level]}`}>
-        <dt>{label}</dt><dd>{counts[level]}{percentages && '%'}</dd>
-      </div>
-    ))}
-    {counts.unrated > 0 && <div className="flex gap-1 rounded-full bg-slate-500/10 px-2.5 py-1"><dt>Unrated</dt><dd>{counts.unrated}</dd></div>}
-  </dl>;
-}
-
-function QuestionReview({ track, questions, onChange, onReplace, disabled }) {
-  const reorder = useMockReorder(questions, onChange);
-  const counts = { easy: 0, medium: 0, hard: 0, unrated: 0 };
-  for (const { difficulty } of questions) counts[difficulty ?? 'unrated'] += 1;
-  return <div className="space-y-3">
-    <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold">{questions.length} selected</h3><QuestionMix counts={counts} /></div>
-    <ol aria-label="Question order" className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-zinc-800 dark:border-zinc-700">
-      {questions.map((question, index) => {
-        const { id, title, difficulty, skill, taskSlug, questionCode } = question;
-        const reference = getQuestionReference(question);
-        const url = new URLSearchParams({ view: 'questions', track, skill, task: taskSlug, questionCode });
-        return <li key={id} {...reorder.itemProps(index)} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="min-w-8 text-center text-xs font-bold tabular-nums text-slate-500 dark:text-zinc-400">{index + 1}</span>
-            <div className="min-w-0">
-              <a href={`/apexpanel?${url}`} target="_blank" rel="noopener" className="text-sm font-semibold wrap-anywhere text-cyan-800 hover:underline dark:text-cyan-300">{title}</a>
-              <div className={subtle}>{reference} · {findPracticeTaskMeta(skill, taskSlug).title} · {MOCK_DIFFICULTY_LABELS[difficulty] ?? 'Unrated'}</div>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            <MockOrderControls index={index} length={questions.length} reorder={reorder} label={reference} disabled={disabled} />
-            <button type="button" disabled={disabled} className={iconButton} data-replace-question={id} aria-label={`Replace ${reference}`} title="Replace question"
-              onClick={() => onReplace(index)}><RefreshCw aria-hidden="true" className="size-4" /></button>
-            <button type="button" disabled={disabled} className={iconButton} aria-label={`Remove ${reference}`} title="Remove question"
-              onClick={() => onChange(questions.filter((item) => item.id !== id))}><Trash2 aria-hidden="true" className="size-4" /></button>
-          </div>
-        </li>;
-      })}
-    </ol>
-  </div>;
-}
-
-export default function MockTestBuilder({ mode, code, initialScope, template, onClose, onSaved }) {
+export default function MockTestBuilder({ mode, code, initialScope, template, preview = false, canPublish = true, canOpenQuestionBank, onClose, onSaved }) {
   const initialTrack = initialScope?.track ?? 'core';
   const initialSkill = mode === 'full' ? 'all' : initialScope?.skillSection ?? 'reading';
   const builderBody = useRef(null);
@@ -85,6 +37,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
   const [issue, setIssue] = useState(null);
   const [confirm, setConfirm] = useState('');
   const [picker, setPicker] = useState(null);
+  const [questionPreview, setQuestionPreview] = useState(null);
   const isFull = mode === 'full';
   const questionLimit = isFull ? FULL_MOCK_QUESTION_RANGE.max : 120;
   const rangeLabel = `${FULL_MOCK_QUESTION_RANGE.min}–${FULL_MOCK_QUESTION_RANGE.max}`;
@@ -214,17 +167,17 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
     }
   }
 
-  const title = saved?.title || (code ? 'Edit mock' : `New ${MOCK_MODE_LABELS[mode]}`);
+  const title = preview ? (saved ? `Preview ${saved.title}` : 'Mock preview') : saved?.title || (code ? 'Edit mock' : `New ${MOCK_MODE_LABELS[mode]}`);
   const status = saved && (saved.isPublished ? (needsPublish ? 'Published · Draft changes ready to publish' : 'Published') : 'Draft');
-  const actionsBar = <div className="flex flex-wrap justify-end gap-2">
-    <button type="button" className={primaryButton} disabled={Boolean(code && !saved) || !changed || !questions.length || questions.length > questionLimit || !form.title.trim() || Boolean(operation)}
-      onClick={() => setConfirm('save')}><Save aria-hidden="true" className="size-4" />Save draft</button>
-    {needsPublish && <button type="button" className={primaryButton} disabled={changed || fullCountIncomplete || Boolean(operation)} onClick={() => setConfirm('publish')}>{saved.isPublished ? 'Publish changes' : 'Publish'}</button>}
-    {saved?.isPublished && <button type="button" className={actionButton} disabled={Boolean(operation)} onClick={() => setConfirm('unpublish')}>Unpublish</button>}
+  const actionsBar = (!preview || (canPublish && saved)) && <div className="flex flex-wrap justify-end gap-2">
+    {!preview && <button type="button" className={primaryButton} disabled={Boolean(code && !saved) || !changed || !questions.length || questions.length > questionLimit || !form.title.trim() || Boolean(operation)}
+      onClick={() => setConfirm('save')}><Save aria-hidden="true" className="size-4" />Save draft</button>}
+    {canPublish && needsPublish && <button type="button" className={primaryButton} disabled={(!preview && changed) || fullCountIncomplete || Boolean(operation)} onClick={() => setConfirm('publish')}>{saved.isPublished ? 'Publish changes' : 'Publish'}</button>}
+    {canPublish && saved?.isPublished && <button type="button" className={actionButton} disabled={Boolean(operation)} onClick={() => setConfirm('unpublish')}>Unpublish</button>}
   </div>;
 
-  return <MockDialog title={title} description={status} closeLabel="Close mock builder"
-    onClose={onClose} busy={Boolean(picker || action || (operation && operation !== 'load'))} footer={actionsBar}>
+  return <MockDialog title={title} description={status} closeLabel={preview ? 'Close mock preview' : 'Close mock builder'}
+    onClose={onClose} busy={Boolean(picker || questionPreview || action || (operation && operation !== 'load'))} footer={actionsBar}>
     <div ref={builderBody} className="apex-mock-dialog-scroll space-y-4 px-4 py-4 sm:px-5">
       {operation === 'load' && <div role="status" aria-label="Loading mock draft" className="grid gap-3 sm:grid-cols-3">
         {[0, 1, 2].map((item) => <Shimmer key={item} variant="block" className="h-11 rounded-xl" />)}
@@ -232,7 +185,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
       {code && !saved && operation !== 'load' && <button type="button" className={actionButton} onClick={() => {
         setIssue(null); setOperation('load'); setRetry((value) => value + 1);
       }}>Retry loading draft</button>}
-      {(!code || saved) && <>
+      {(!code || saved) && !preview && <>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="min-w-0 space-y-1 text-xs font-semibold sm:col-span-2"><span className="block">Mock test name</span>
             <input className={`${field} px-3`} value={form.title} maxLength={180} disabled={Boolean(operation)}
@@ -264,7 +217,8 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
         {isFull && <p className={subtle}>
           {fullCountIncomplete ? `Select ${rangeLabel} questions to publish. ` : ''}Questions are grouped by exam part and can be moved within that part.
         </p>}
-        <div className="flex flex-wrap items-center gap-2"><span className={subtle}>Automatic mix</span><QuestionMix counts={MOCK_DIFFICULTY_MIXES[form.difficulty]} percentages /></div>
+        <div className="flex flex-wrap items-center gap-2"><span className={subtle}>Automatic mix target</span><QuestionMix counts={MOCK_DIFFICULTY_MIXES[form.difficulty]} percentages /></div>
+        <p className={subtle}>Automatic sets cap Difficult questions at {MAX_AUTOMATIC_HARD_PERCENT}%. Manual selections can use any mix.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={actionButton} disabled={Boolean(operation) || !canGenerate} onClick={() => questions.length ? setConfirm('generate') : generate()}>
             <Shuffle aria-hidden="true" className="size-4" />{operation === 'generate' ? 'Selecting questions…' : 'Generate question set'}
@@ -278,11 +232,21 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
         <p>{issue.message}</p>
         {selectionIssueDetails}
       </div>}
-      {questions.length > 0 && <QuestionReview track={form.track} questions={questions} onChange={(next) => setQuestions(isFull ? orderFullMockQuestions(next) : next)} disabled={Boolean(operation)}
+      {preview && saved && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span>{QUESTION_TRACK_LABELS[form.track]}</span><span>{MOCK_MODE_LABELS[mode]}</span>
+        <span>{MOCK_CATALOG_KINDS[form.catalogKind]}</span><span>{MOCK_DIFFICULTY_LABELS[form.difficulty]}</span>
+        <span>{timing.durationMinutes} min{mode === 'sectional' ? ' estimated' : ''}</span>
+      </div>}
+      {questions.length > 0 && <MockQuestionReview mode={mode} track={form.track} questions={questions}
+        canEdit={!preview} canOpenQuestionBank={canOpenQuestionBank} onPreview={setQuestionPreview}
+        onChange={(next) => setQuestions(isFull ? orderFullMockQuestions(next) : next)} disabled={Boolean(operation)}
         onReplace={(index) => setPicker({ index })} />}
     </div>
     {picker && <MockQuestionPicker form={form} mode={mode} plan={plan} selected={new Set(ids(questions))}
       replacing={questions[picker.index]} onPick={chooseQuestion} onClose={() => setPicker(null)} />}
+    {questionPreview && <MockQuestionPreview question={questionPreview} track={form.track}
+      url={preview ? `${endpoint}/${code}/questions/${questionPreview.id}` : mockBankPreviewUrl(form, mode, questionPreview.id)}
+      onClose={() => setQuestionPreview(null)} />}
     <ConfirmDeleteModal open={Boolean(action)} native primary={confirm !== 'unpublish'} confirmIcon={ClipboardList}
       title={action?.title} message={action?.detail} confirmLabel={action?.label} itemLabel={form.title.trim()}
       busy={Boolean(operation) && confirm === operation} busyLabel={action?.pending} error={confirm ? issue?.message : undefined}

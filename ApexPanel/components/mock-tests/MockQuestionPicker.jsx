@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Check, Plus, RefreshCw } from 'lucide-react';
+import { Check, Eye, Plus, RefreshCw } from 'lucide-react';
 import { MOCK_DIFFICULTY_LABELS, MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
 import { getQuestionReference } from '../../../backend/shared/questionReference.js';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../../services/adminApiRequest';
 import MockDialog from './MockDialog';
+import MockQuestionPreview, { mockBankPreviewUrl } from './MockQuestionPreview';
 import { actionButton, field, iconButton, SelectFilter } from './mockTestControls';
 
 export default function MockQuestionPicker({ form, mode, plan, selected, replacing, onPick, onClose }) {
@@ -15,6 +16,7 @@ export default function MockQuestionPicker({ form, mode, plan, selected, replaci
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
+  const [preview, setPreview] = useState(null);
   const options = Object.fromEntries(plan.sections.flatMap(({ skill, tasks }) => tasks.map(({ taskSlug, title }) =>
     [`${skill}/${taskSlug}`, `${MOCK_SKILLS[skill]} · ${title}`])));
   const query = search.trim();
@@ -52,7 +54,7 @@ export default function MockQuestionPicker({ form, mode, plan, selected, replaci
   </div>;
 
   return <MockDialog picker title={replacing ? 'Replace question' : 'Add questions'} closeLabel="Close question picker"
-    onClose={onClose} footer={pagination} toolbar={<div className="grid shrink-0 gap-2 px-4 py-3 sm:grid-cols-2 sm:px-5">
+    onClose={onClose} busy={Boolean(preview)} footer={pagination} toolbar={<div className="grid shrink-0 gap-2 px-4 py-3 sm:grid-cols-2 sm:px-5">
       <SelectFilter label="Question type" options={options} value={task} onChange={(value) => { setTask(value); setPage(1); }} />
       <label className="space-y-1 text-xs font-semibold">
         <span className="block">Search Question Bank</span>
@@ -61,11 +63,11 @@ export default function MockQuestionPicker({ form, mode, plan, selected, replaci
     </div>}>
     <div ref={resultsArea} className="apex-mock-dialog-scroll border-t border-slate-200 dark:border-zinc-700">
       <table aria-label="Eligible Question Bank entries" aria-busy={pending} className="w-full table-fixed border-separate border-spacing-0 text-left text-sm">
-        <colgroup><col /><col className="w-[5rem] sm:w-28" /><col className="w-15 sm:w-17" /></colgroup>
+        <colgroup><col /><col className="w-[4.5rem] sm:w-28" /><col className="w-25 sm:w-28" /></colgroup>
         <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-zinc-800"><tr>
           <th scope="col" className="py-2 ps-4 sm:ps-5">Question</th>
           <th scope="col" className="px-1 py-2">Difficulty</th>
-          <th scope="col"><span className="sr-only">Select</span></th>
+          <th scope="col"><span className="sr-only">Question actions</span></th>
         </tr></thead>
         <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
           {pending && !rows.length && <TableRowsSkeleton count={6} cellClassName="h-14 px-2" cells={['ms-2 w-4/5', 'w-12', 'w-8']} />}
@@ -79,12 +81,15 @@ export default function MockQuestionPicker({ form, mode, plan, selected, replaci
                 <span className="block text-xs font-normal text-slate-500 dark:text-zinc-400">{code}</span>
               </th>
               <td className="px-1 py-1.5">{MOCK_DIFFICULTY_LABELS[question.difficulty] ?? 'Unrated'}</td>
-              <td className="py-1.5 ps-1">
+              <td className="py-1.5 ps-1"><div className="flex gap-1">
+                <button type="button" className={iconButton} aria-label={`Preview ${code}`} title="Preview question" onClick={() => setPreview(question)}>
+                  <Eye aria-hidden="true" className="size-4" />
+                </button>
                 <button type="button" className={`${iconButton} aria-disabled:cursor-default aria-disabled:opacity-60`} aria-label={label}
                   title={label} aria-disabled={inMock} onClick={() => { if (!inMock) onPick(question); }}>
                   <Icon aria-hidden="true" className="size-4" />
                 </button>
-              </td>
+              </div></td>
             </tr>;
           })}
           {!pending && result.error && <tr><td colSpan={3} className="p-4 text-center">
@@ -95,5 +100,6 @@ export default function MockQuestionPicker({ form, mode, plan, selected, replaci
         </tbody>
       </table>
     </div>
+    {preview && <MockQuestionPreview question={preview} url={mockBankPreviewUrl(form, mode, preview.id)} track={form.track} onClose={() => setPreview(null)} />}
   </MockDialog>;
 }

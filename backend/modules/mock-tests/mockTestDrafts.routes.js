@@ -2,14 +2,16 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getMockTestPlan, MOCK_DIFFICULTY_LABELS } from '../../shared/mockTestPlans.js';
 import { MOCK_CATALOG_KINDS } from '../../shared/mockCatalogKinds.js';
+import { MOCK_CATALOG_PERMISSIONS } from '../../shared/dashboardPermissions.js';
 import { getMockPlanTiming, resizeMockTestPlan } from '../../shared/mockPresetPlans.js';
 import { FULL_MOCK_QUESTION_RANGE, getMockTiming, isFullMockQuestionCount, orderFullMockQuestions } from '../../shared/mockTestTiming.js';
 import { MAX_QUESTION_REFERENCE_ID } from '../../shared/questionReference.js';
 import { requireDashboardPermission } from '../auth/auth.middleware.js';
 import { listPracticeQuestionPage } from '../question-bank/questionBank.model.js';
+import { publicMockQuestion } from './mockExamContent.js';
 import { withMockMedia } from './mockExamMedia.js';
 import {
-  getMockDraft, isMockDraftCode, listMockDrafts, newMockDraftCode, reorderMockCatalog, saveMockDraft, setMockPublication,
+  getMockDraft, getPublishedMock, isMockDraftCode, listMockDrafts, newMockDraftCode, reorderMockCatalog, saveMockDraft, setMockPublication,
 } from './mockTestDrafts.model.js';
 import { generateMockSections, getEligibleMockQuestions, mockQuestionReference, validateMockDraftSelection } from './mockTestDrafts.service.js';
 
@@ -17,7 +19,11 @@ const router = Router();
 router.use((_req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
-}, requireDashboardPermission('mock-tests'));
+});
+
+const canView = requireDashboardPermission(...MOCK_CATALOG_PERMISSIONS.view);
+const canAuthor = requireDashboardPermission(...MOCK_CATALOG_PERMISSIONS.author);
+const canPublish = requireDashboardPermission(...MOCK_CATALOG_PERMISSIONS.publish);
 
 const getPlan = (track, mode, skillSection) => typeof track === 'string' && typeof mode === 'string' &&
   getMockTestPlan(track, mode, skillSection);
@@ -25,9 +31,9 @@ const validDifficulty = (value) => typeof value === 'string' && Object.hasOwn(MO
 const validId = (id) => Number.isSafeInteger(id) && id > 0 && id <= MAX_QUESTION_REFERENCE_ID;
 const fullRangeMessage = `A Full Mock Test needs ${FULL_MOCK_QUESTION_RANGE.min}–${FULL_MOCK_QUESTION_RANGE.max} questions.`;
 
-router.get('/', asyncHandler(async (_req, res) => sendSuccess(res, await listMockDrafts())));
+router.get('/', canView, asyncHandler(async (_req, res) => sendSuccess(res, await listMockDrafts())));
 
-router.get('/questions', asyncHandler(async (req, res) => {
+router.get('/questions', canAuthor, asyncHandler(async (req, res) => {
   const { track, mode, skillSection = 'all', skill, taskSlug, q } = req.query;
   const plan = getPlan(track, mode, skillSection);
   if (!plan || !plan.sections.some((section) => section.skill === skill && section.tasks.some((task) => task.taskSlug === taskSlug))) {
@@ -45,12 +51,41 @@ router.get('/questions', asyncHandler(async (req, res) => {
   }) });
 }));
 
-router.get('/:code', asyncHandler(async (req, res) => {
+router.get('/questions/:id', canAuthor, asyncHandler(async (req, res) => {
+  const { track, mode, skillSection = 'all' } = req.query;
+  const plan = getPlan(track, mode, skillSection);
+  const id = Number(req.params.id);
+  if (!plan || !validId(id)) return sendError(res, 'Choose a question available for this mock.');
+  const question = (await getEligibleMockQuestions(track, [id])).get(id);
+  if (!question || !plan.sections.some(({ skill, tasks }) => skill === question.skill && tasks.some(({ taskSlug }) => taskSlug === question.taskSlug))) {
+    return sendError(res, 'This question is unavailable for the selected mock.', 404);
+  }
+  return sendSuccess(res, publicMockQuestion(question, 0));
+}));
+
+router.get('/:code/questions/:id', canView, asyncHandler(async (req, res) => {
+  const draft = isMockDraftCode(req.params.code) && await getMockDraft(req.params.code);
+  if (!draft) return sendError(res, 'Mock draft not found.', 404);
+  const id = Number(req.params.id);
+  if (!validId(id)) return sendError(res, 'Choose a question in this mock.');
+  const index = draft.questions.findIndex((question) => question.id === id);
+  if (index < 0) return sendError(res, 'This question is unavailable in the mock.', 404);
+  if (draft.isPublished && draft.publishedRevision === draft.revision) {
+    const snapshot = await getPublishedMock(draft.blueprintCode);
+    const question = snapshot?.revision === draft.revision && snapshot.questions.find((entry) => entry.id === id);
+    if (question) return sendSuccess(res, publicMockQuestion(question, index));
+  }
+  const question = (await getEligibleMockQuestions(draft.track, [id])).get(id);
+  if (!question) return sendError(res, 'This question is unavailable for preview.', 404);
+  return sendSuccess(res, publicMockQuestion(question, index));
+}));
+
+router.get('/:code', canView, asyncHandler(async (req, res) => {
   const draft = isMockDraftCode(req.params.code) && await getMockDraft(req.params.code);
   return draft ? sendSuccess(res, draft) : sendError(res, 'Mock draft not found.', 404);
 }));
 
-router.post('/preview', asyncHandler(async (req, res) => {
+router.post('/preview', canAuthor, asyncHandler(async (req, res) => {
   const { track, mode, skillSection = 'all', difficulty, questionCount, previousQuestionIds = [] } = req.body ?? {};
   const base = getPlan(track, mode, skillSection);
   if (mode === 'full' && questionCount != null && !isFullMockQuestionCount(questionCount)) return sendError(res, fullRangeMessage);
@@ -72,7 +107,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
   });
 }));
 
-router.put('/order', asyncHandler(async (req, res) => {
+router.put('/order', canPublish, asyncHandler(async (req, res) => {
   const { track, mode, skillSection = 'all', codes, previousCodes } = req.body ?? {};
   const valid = (order) => Array.isArray(order) && order.length && order.every(isMockDraftCode) && new Set(order).size === order.length;
   if (!getPlan(track, mode, skillSection) || !valid(codes) || (previousCodes !== undefined && !valid(previousCodes))) {
@@ -82,7 +117,7 @@ router.put('/order', asyncHandler(async (req, res) => {
   return saved ? sendSuccess(res, { saved: true }) : sendError(res, 'The mock catalog changed. Refresh it and try again.', 409);
 }));
 
-router.put('/:code', asyncHandler(async (req, res) => {
+router.put('/:code', canAuthor, asyncHandler(async (req, res) => {
   const { code: blueprintCode } = req.params;
   const { track, mode, skillSection = 'all', difficulty, catalogKind = 'preset', revision, title: rawTitle, questionIds } = req.body ?? {};
   const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
@@ -106,7 +141,7 @@ router.put('/:code', asyncHandler(async (req, res) => {
   return sendSuccess(res, saved, 'Saved mock draft', revision ? 200 : 201);
 }));
 
-router.put('/:code/publication', asyncHandler(async (req, res) => {
+router.put('/:code/publication', canPublish, asyncHandler(async (req, res) => {
   const { published, revision } = req.body ?? {};
   const draft = isMockDraftCode(req.params.code) && await getMockDraft(req.params.code);
   if (!draft) return sendError(res, 'Mock draft not found.', 404);

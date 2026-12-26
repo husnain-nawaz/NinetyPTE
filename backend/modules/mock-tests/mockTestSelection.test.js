@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getPracticeSkillGroupsForTrack } from '../../shared/practiceTasksMeta.js';
-import { getMockTestPlan, hasMockDifficultyMix, MOCK_DIFFICULTY_MIXES } from '../../shared/mockTestPlans.js';
+import { getMockTestPlan, hasMockDifficultyMix, MAX_AUTOMATIC_HARD_PERCENT, MOCK_DIFFICULTY_MIXES } from '../../shared/mockTestPlans.js';
 import { countMockDifficulties, organizeMockQuestions, selectMockQuestions } from './mockTestSelection.js';
 
 function makePool(plan, levels = ['easy', 'medium', 'hard']) {
@@ -39,6 +39,7 @@ for (const [track, expectedCounts] of [
       assert.equal(new Set(questions.map(({ id }) => id)).size, questions.length);
       const counts = countMockDifficulties(questions);
       assert.ok(hasMockDifficultyMix(counts, difficulty));
+      assert(counts.hard * 100 <= questions.length * MAX_AUTOMATIC_HARD_PERCENT);
       for (const [level, target] of Object.entries(mix)) {
         assert.ok(Math.abs(counts[level] - questions.length * target / 100) <= 1);
       }
@@ -56,6 +57,22 @@ test('reroll uses different questions when sufficient alternatives exist', () =>
   const avoid = new Set(first.questions.map(({ id }) => id));
   const second = selectMockQuestions(plan, pool, 'easy', { avoid, random: () => 0.42 });
   assert.ok(second.questions.every(({ id }) => !avoid.has(id)));
+});
+
+test('the hard cap applies after rounding and rerolls keep a genuinely mixed short test', () => {
+  assert.equal(hasMockDifficultyMix({ easy: 15, medium: 21, hard: 24 }, 'hard'), true);
+  assert.equal(hasMockDifficultyMix({ easy: 14, medium: 21, hard: 25 }, 'hard'), false);
+  assert.equal(hasMockDifficultyMix({ easy: 39, medium: 13, hard: 8 }, 'easy'), false);
+  for (const track of ['core', 'academic']) {
+    const plan = getMockTestPlan(track, 'timed_sectional', 'writing');
+    const pool = makePool(plan);
+    const first = selectMockQuestions(plan, pool, 'hard');
+    const second = selectMockQuestions(plan, pool, 'hard', { avoid: new Set(first.questions.map(({ id }) => id)) });
+    for (const result of [first, second]) {
+      assert.equal(result.questions.length, plan.questionCount);
+      assert(countMockDifficulties(result.questions).hard * 100 <= plan.questionCount * MAX_AUTOMATIC_HARD_PERCENT);
+    }
+  }
 });
 
 test('a narrow pool can use another level while keeping the requested overall mix', () => {

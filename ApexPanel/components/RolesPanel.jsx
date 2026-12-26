@@ -229,7 +229,7 @@ export default function RolesPanel({ darkMode }) {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
-          <p className={`mt-1 ${MUTED}`}>Assign permanent roles, build custom roles, or manage Tawk Support access.</p>
+          <p className={`mt-1 ${MUTED}`}>Review feature access and assign permanent or custom roles.</p>
         </div>
         <RecycleBinToggle active={showDeleted} className={BUTTON} disabled={saving} onClick={() => {
           setNotice(null);
@@ -314,6 +314,7 @@ export default function RolesPanel({ darkMode }) {
               <ul className={`mt-3 list-disc space-y-1 pl-5 ${MUTED}`}>
                 <li>The Website Owner manages website administrators in Settings.</li>
                 <li>Administrators manage roles, Support agents and their targets, and the Tawk connection.</li>
+                <li>Administrators can author, preview, publish, unpublish, and reorder mock tests.</li>
                 <li>Moderate accounts, end sign-in sessions, and view security history.</li>
                 <li>Change website theme, favicon, search engine visibility, or sign-up settings.</li>
                 <li>Delete, restore, or permanently remove payments, voucher orders, and discounts.</li>

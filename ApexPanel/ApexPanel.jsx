@@ -5,7 +5,7 @@ import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun }
 import { getRequiredQuestionTrack } from '../backend/modules/question-bank/questionTracks.js';
 import { APEX_PANEL_NAME } from '../backend/shared/apexPanel.js';
 import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPages.js';
-import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission } from '../backend/shared/dashboardPermissions.js';
+import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission, hasMockCatalogPermission } from '../backend/shared/dashboardPermissions.js';
 import { isPortalRestricted } from '../backend/shared/accountAccess.js';
 import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
@@ -90,9 +90,12 @@ export default function ApexPanel() {
   const user = useStoredAuthUser();
   const superAdmin = isSuperAdmin(user);
   const canAccessStudentPortal = !isPortalRestricted(user, 'student');
-  const canUse = useCallback((permission) => DASHBOARD_VIEWS.get(permission) === null || (SUPER_ADMIN_VIEWS.has(permission)
-    ? superAdmin
-    : hasDashboardPermission(user, DASHBOARD_VIEWS.get(permission) ?? permission)), [user, superAdmin]);
+  const canUse = useCallback((permission) => {
+    if (permission === 'mock-tests') return hasMockCatalogPermission(user, 'view');
+    if (DASHBOARD_VIEWS.get(permission) === null) return true;
+    if (SUPER_ADMIN_VIEWS.has(permission)) return superAdmin;
+    return hasDashboardPermission(user, DASHBOARD_VIEWS.get(permission) ?? permission);
+  }, [user, superAdmin]);
   const canSeeNotifications = canUse('notifications');
   const canSeeSummary = ['overview', 'analytics', 'questions'].some(canUse);
   const canSeeAiScoring = canUse('ai-scoring');
@@ -473,7 +476,9 @@ export default function ApexPanel() {
 
             {activeView === 'jobs' && <JobsPanel canPublish={superAdmin} />}
 
-            {activeView === 'mock-tests' && <MockTestsPanel darkMode={darkMode} />}
+            {activeView === 'mock-tests' && <MockTestsPanel darkMode={darkMode}
+              canAuthor={hasMockCatalogPermission(user, 'author')} canPublish={hasMockCatalogPermission(user, 'publish')}
+              canOpenQuestionBank={canUse('questions')} />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 

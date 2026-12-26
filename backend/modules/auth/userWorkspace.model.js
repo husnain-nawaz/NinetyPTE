@@ -9,7 +9,7 @@ import { dateFromEpoch, getAccountPlan } from './userDirectoryData.js';
 const schema = {
   auth: ['user_profiles'],
   practice: ['practice_attempts', 'practice_notes', 'community_answers', 'question_issue_reports'],
-  mocks: ['mock_sessions', 'mock_score_reports', 'mock_issue_reports'],
+  mocks: ['mock_sessions', 'mock_responses', 'mock_score_reports', 'mock_issue_reports'],
   aiEval: ['ai_evaluations'],
   stats: ['daily_progress_stats'],
   billing: ['subscription_plans', 'user_subscriptions', 'payment_transactions', 'exam_voucher_orders'],
@@ -45,7 +45,7 @@ const collections = new Map(Object.entries({
     domain: 'mocks', table: 'mock_sessions', joins: mockScores, date: 'r.started_at', search: ['r.title', 'r.blueprint_code'],
     fields: 'r.title, r.track, r.status, r.mode, r.skill_section AS skill, r.blueprint_code AS reference, r.elapsed_seconds AS duration, r.completed_at AS completedAt, score.overall_score AS score',
     detail: 'score.speaking_score AS speaking, score.writing_score AS writing, score.reading_score AS reading, score.listening_score AS listening',
-    privateFields: 'r.answers_json AS answers, score.ai_feedback_json AS feedback, score.enabling_skills_json AS enablingSkills',
+    privateFields: 'r.answers_json AS answers, r.exam_json IS NOT NULL AS managedMock, score.ai_feedback_json AS feedback, score.enabling_skills_json AS enablingSkills',
     contentPermission: mockReview,
     filters: { track: tracks, status: ['in_progress', 'completed', 'abandoned'] },
   },
@@ -209,9 +209,19 @@ export async function readWorkspaceRecord(collection, account, recordId, include
   const columns = [fields, collection.detail, includeContent && collection.privateFields, timestamp(date)].filter(Boolean).join(', ');
   const [row] = await read(domain, `SELECT r.id, ${columns} FROM ${table} r ${joins} WHERE ${where} AND r.id = ?`, [...args, recordId]);
   if (!row) return null;
-  const { recording, audit, ...result } = formatWorkspaceRecord(row, table);
+  const { recording, audit, managedMock, ...result } = formatWorkspaceRecord(row, table);
   for (const field of ['answers', 'breakdown', 'enablingSkills']) {
     if (field in result) result[field] = parseJsonColumn(result[field]);
+  }
+  if (includeContent && table === 'mock_sessions' && Number(managedMock)) {
+    const saved = await read('mocks', `SELECT a.ordinal,
+      JSON_REMOVE(a.response_json, '$.audioBase64', '$.audioMimeType') AS answer,
+      JSON_CONTAINS_PATH(a.response_json, 'one', '$.audioBase64') AS hasAudio
+      FROM mock_responses a JOIN mock_sessions s ON s.id = a.session_id
+      WHERE a.session_id = ? AND s.user_id = ? ORDER BY a.ordinal`, [recordId, account.id]);
+    result.answers = saved.map(({ ordinal, answer, hasAudio }) => ({
+      question: Number(ordinal) + 1, ...parseJsonColumn(answer, {}), ...(Number(hasAudio) && { recordedAudio: true }),
+    }));
   }
   if (table === 'mock_sessions' && 'feedback' in result) result.feedback = parseJsonColumn(result.feedback, result.feedback);
   if (audit) {

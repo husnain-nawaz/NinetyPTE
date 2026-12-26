@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { hasDashboardPermission, MOCK_CATALOG_PERMISSIONS } from '../../shared/dashboardPermissions.js';
 import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { listPublishedMocks } from './mockTestDrafts.model.js';
 import { getMockAccess } from './mockAccess.js';
@@ -31,12 +32,13 @@ mockTestsRouter.get('/catalog', asyncHandler(async (req, res) => {
 
 mockTestsRouter.get(
   '/blueprints',
-  requireDashboardPermission('mock-tests'),
+  requireDashboardPermission(...MOCK_CATALOG_PERMISSIONS.view),
   asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     await ensureMockTestTables();
     const blueprints = await listMockBlueprints(req.query.track);
-    return sendSuccess(res, blueprints, 'Loaded mock test blueprints');
+    const rows = hasDashboardPermission(req.user, 'mock-tests') ? blueprints : blueprints.map(({ sections: _sections, ...row }) => row);
+    return sendSuccess(res, rows, 'Loaded mock test blueprints');
   })
 );
 
