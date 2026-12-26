@@ -188,12 +188,12 @@ function MockCatalogList({
             actions={<>
               <MockCatalogBadges track={QUESTION_TRACK_LABELS[mock.track]} difficulty={MOCK_DIFFICULTY_LABELS[mock.difficulty]} timed={false} />
               {mock.isManaged && <button type="button" className={iconButton} aria-label={`Preview ${mock.title}`}
-                title="Preview mock test" onClick={() => onPreview(mock.blueprintCode)}>
+                title="Preview mock test" onClick={() => onPreview(mock)}>
                 <Eye aria-hidden="true" className="size-4" />
               </button>}
               {canBuild && <button type="button" className={mockCatalogAction}
                 aria-label={`${mock.isManaged ? 'Edit' : 'Use preset'} ${mock.title}`}
-                onClick={() => mock.isManaged ? onEdit(mock.blueprintCode) : onCreate(mock)}>
+                onClick={() => mock.isManaged ? onEdit(mock) : onCreate(mock)}>
                 {mock.isManaged ? <Pencil aria-hidden="true" className="size-3.5" /> : <Plus aria-hidden="true" className="size-3.5" />}
                 {mock.isManaged ? 'Edit' : 'Use preset'}
               </button>}
@@ -315,11 +315,11 @@ function TrackMockCatalog({ track, mode, skillSection, updateScope, darkMode, ca
         onSelectMode={(value) => selectScope('mockType', value)}
         onSelectSkill={(value) => selectScope('mockSkill', value)} onOrder={reorderMocks}
         onCreate={(template) => { setNotice(''); setBuilder({ mode, scope, template }); }}
-        onPreview={(code) => { setNotice(''); setBuilder({ mode, scope, code, preview: true }); }}
-        onEdit={(code) => { setNotice(''); setBuilder({ mode, scope, code }); }} />
+        onPreview={(summary) => { setNotice(''); setBuilder({ mode, scope, code: summary.blueprintCode, summary, preview: true }); }}
+        onEdit={(summary) => { setNotice(''); setBuilder({ mode, scope, code: summary.blueprintCode, summary }); }} />
     </MockCatalogSurface>
     {builder && builder.mode === mode && <MockTestBuilder key={builder.code ?? builder.template?.blueprintCode ?? 'new'}
-      mode={builder.mode} code={builder.code} initialScope={builder.scope} template={builder.template}
+      mode={builder.mode} code={builder.code} initialScope={builder.scope} template={builder.template} summary={builder.summary}
       preview={builder.preview || !canAuthor} canPublish={canPublish} canOpenQuestionBank={canOpenQuestionBank}
       onClose={() => setBuilder(null)} onSaved={handleSaved} />}
   </>;

@@ -11,6 +11,7 @@ import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmD
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../../services/adminApiRequest';
 import MockDialog from './MockDialog';
+import { MockPreviewSkeleton } from './MockPreviewSkeleton';
 import MockQuestionPicker from './MockQuestionPicker';
 import MockQuestionPreview, { mockBankPreviewUrl } from './MockQuestionPreview';
 import MockQuestionReview, { QuestionMix } from './MockQuestionReview';
@@ -20,7 +21,7 @@ const endpoint = '/api/mock-tests/drafts';
 const subtle = 'text-xs text-slate-600 dark:text-zinc-400';
 const ids = (questions) => questions.map(({ id }) => id);
 
-export default function MockTestBuilder({ mode, code, initialScope, template, preview = false, canPublish = true, canOpenQuestionBank, onClose, onSaved }) {
+export default function MockTestBuilder({ mode, code, initialScope, template, summary, preview = false, canPublish = true, canOpenQuestionBank, onClose, onSaved }) {
   const initialTrack = initialScope?.track ?? 'core';
   const initialSkill = mode === 'full' ? 'all' : initialScope?.skillSection ?? 'reading';
   const builderBody = useRef(null);
@@ -179,10 +180,13 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
     }
   }
 
-  const title = preview ? (saved ? `Preview ${saved.title}` : 'Mock preview') : saved?.title || (code ? 'Edit mock' : `New ${MOCK_MODE_LABELS[mode]}`);
-  const status = saved && (saved.isPublished ? (needsPublish ? 'Published · Draft changes ready to publish' : 'Published') : 'Draft');
+  const mock = saved ?? summary;
+  const title = preview ? (mock ? `Preview ${mock.title}` : 'Mock preview') : mock?.title || (code ? 'Edit mock' : `New ${MOCK_MODE_LABELS[mode]}`);
+  const status = mock && (mock.isPublished ? (mock.publishedRevision !== mock.revision ? 'Published · Draft changes ready to publish' : 'Published') : 'Draft');
   const description = [QUESTION_TRACK_LABELS[initialTrack], status].filter(Boolean).join(' · ');
-  const actionsBar = (!preview || (canPublish && saved)) && <div className="flex flex-wrap justify-end gap-2">
+  const showPendingAction = preview && canPublish && operation === 'load';
+  const actionsBar = (!preview || (canPublish && (saved || showPendingAction))) && <div className="flex flex-wrap justify-end gap-2">
+    {showPendingAction && <Shimmer variant="block" className="h-11 w-24 rounded-xl" />}
     {!preview && <button type="button" className={primaryButton} disabled={Boolean(code && !saved) || !changed || !questions.length || questions.length > questionLimit || !form.title.trim() || Boolean(operation)}
       onClick={() => setConfirm('save')}><Save aria-hidden="true" className="size-4" />Save draft</button>}
     {canPublish && needsPublish && <button type="button" className={primaryButton} disabled={(!preview && changed) || fullCountIncomplete || Boolean(operation)} onClick={() => setConfirm('publish')}>{saved.isPublished ? 'Publish changes' : 'Publish'}</button>}
@@ -191,10 +195,8 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
 
   return <MockDialog title={title} description={description} closeLabel={preview ? 'Close mock preview' : 'Close mock builder'}
     onClose={onClose} busy={Boolean(picker || questionPreview || action || (operation && operation !== 'load'))} footer={actionsBar}>
-    <div ref={builderBody} className="apex-mock-dialog-scroll space-y-4 px-4 py-4 sm:px-5">
-      {operation === 'load' && <div role="status" aria-label="Loading mock draft" className="grid gap-3 sm:grid-cols-3">
-        {[0, 1, 2].map((item) => <Shimmer key={item} variant="block" className="h-11 rounded-xl" />)}
-      </div>}
+    <div ref={builderBody} aria-busy={operation === 'load'} className="apex-mock-dialog-scroll space-y-4 px-4 py-4 sm:px-5">
+      {operation === 'load' && <MockPreviewSkeleton mode={mode} plan={basePlan} preview={preview} />}
       {code && !saved && operation !== 'load' && <button type="button" className={actionButton} onClick={() => {
         setIssue(null); setOperation('load'); setRetry((value) => value + 1);
       }}>Retry loading draft</button>}
@@ -259,6 +261,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
         canEdit={!preview} canOpenQuestionBank={canOpenQuestionBank} onPreview={setQuestionPreview}
         onChange={(next) => setQuestions(isFull ? orderFullMockQuestions(next) : next)} disabled={Boolean(operation)}
         onReplace={(index) => setPicker({ index })} />}
+      {preview && saved && questions.length === 0 && <p className={subtle}>No questions in this mock yet.</p>}
     </div>
     {picker && <MockQuestionPicker form={form} mode={mode} plan={plan} selected={new Set(ids(questions))}
       replacing={questions[picker.index]} onPick={chooseQuestion} onClose={() => setPicker(null)} />}

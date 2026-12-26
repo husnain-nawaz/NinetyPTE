@@ -35,7 +35,18 @@
   scrollbar-gutter: stable;
 }
 
+@media (width >= 64rem) {
+  /* The root scroll lock keeps the dashboard in place. The body must stay out of the sticky navigation's scroll chain. */
+  html:has([data-apexpanel-topbar]):has(.apex-mock-dialog:modal) body {
+    overflow: visible;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .apex-mock-skeleton .loading-shimmer {
+    animation-duration: 1.8s;
+  }
+
   .apex-mock-dialog[open],
   .apex-mock-dialog dialog[open] {
     animation: apex-mock-dialog-in 160ms ease-out;
