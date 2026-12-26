@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { Inbox } from 'lucide-react';
@@ -36,7 +37,7 @@ export default function SupportPanel({ isAdmin }) {
     <section aria-labelledby="support-heading" className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
-          <h1 id="support-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Support</h1>
+          <ApexPanelPageHeading id="support-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Support</ApexPanelPageHeading>
           <p className={MUTED}>Track conversations and tickets manually. Replies are sent from tawk.to.</p>
         </div>
         <button type="button" className={PRIMARY} aria-haspopup="dialog" disabled={!data} onClick={() => setInboxOpen(true)}>

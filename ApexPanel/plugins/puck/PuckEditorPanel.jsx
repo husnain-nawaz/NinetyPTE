@@ -14,6 +14,7 @@ import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import ScrollRestoration from '../../../frontend/src/components/common/ScrollRestoration';
 import { notify } from '../../../frontend/src/notifications';
+import { ApexPanelPagePin } from '../../components/ApexPanelPagePin';
 import BlogScheduleDialog from './BlogScheduleDialog';
 import BuiltInPagePreview from './BuiltInPagePreview';
 import { formatBlogPublishTime } from './blogPublicationTime';
@@ -361,6 +362,7 @@ function PageEditor({
         </div>
 
         <div className="ml-auto flex items-center gap-1">
+          <ApexPanelPagePin />
           {canScheduleBlog && (
             <>
               <button

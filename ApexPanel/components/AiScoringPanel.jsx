@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Cpu, Play, Save, ShieldAlert } from 'lucide-react';
 import { notify } from '../../frontend/src/notifications';
@@ -112,9 +113,9 @@ export default function AiScoringPanel({ darkMode }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className={`text-lg font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+        <ApexPanelPageHeading className={`text-lg font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
           AI Scoring Engine (Gemini Free / Low-Cost)
-        </h1>
+        </ApexPanelPageHeading>
         <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
           Speaking and Writing use Gemini (`gemini-3.5-flash-lite`); Reading and objective Listening score locally at $0 cost.
         </p>

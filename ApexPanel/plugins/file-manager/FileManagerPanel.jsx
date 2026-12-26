@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../../components/ApexPanelPagePin';
 import { useState } from 'react';
 import { FolderOpen, SlidersHorizontal, Upload } from 'lucide-react';
 import { questionUploadFolder } from '../../../backend/modules/media/mediaUploadTargets.js';
@@ -63,9 +64,9 @@ export default function FileManagerPanel({
                       <FolderOpen aria-hidden="true" className="size-6" />
                     </div>
                     <div className="min-w-0">
-                      <h1 id="file-manager-heading" className="text-xl font-extrabold tracking-tight sm:text-2xl">
+                      <ApexPanelPageHeading onDarkSurface id="file-manager-heading" className="text-xl font-extrabold tracking-tight sm:text-2xl">
                         <span key={String(advanced)} className="apexpanel-panel-enter inline-block">{advanced ? 'Advanced File Manager' : 'File Manager'}</span>
-                      </h1>
+                      </ApexPanelPageHeading>
                       {!showRecycleBin && <p title={storagePath || undefined} className="mt-1 min-h-5 truncate text-sm text-teal-50/85">
                         {storagePath || <LoadingNumber loading={summaryLoading}
                           value={summary && `${total} ${total === 1 ? 'file' : 'files'} · ${formatMediaSize(summary.bytes)}`}

@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../ApexPanelPagePin';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import {
@@ -458,9 +459,9 @@ export default function ThemeManagerPanel({ darkMode }) {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Palette className="size-5 shrink-0 text-theme-primary dark:text-theme-dark-accent" aria-hidden="true" />
-            <h1 id="theme-heading" className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            <ApexPanelPageHeading id="theme-heading" className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
               Website Theme &amp; Dark Mode Studio
-            </h1>
+            </ApexPanelPageHeading>
           </div>
           <p className={`mt-1 text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             Manage website themes, event presets, and light or dark mode.

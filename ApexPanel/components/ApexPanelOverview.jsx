@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { BookOpen, Cpu, CreditCard, Headphones, Megaphone, Mic, Newspaper, Palette, PenTool, PlusCircle } from 'lucide-react';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
 import { LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
@@ -52,9 +53,9 @@ export default function ApexPanelOverview({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+          <ApexPanelPageHeading className={`text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             {APEX_PANEL_NAME}
-          </h1>
+          </ApexPanelPageHeading>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             Manage Academic & Core sample practice questions, audio files, and Gemini AI scoring from dedicated databases.
           </p>

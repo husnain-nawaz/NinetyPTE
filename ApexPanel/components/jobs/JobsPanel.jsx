@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../ApexPanelPagePin';
 import { useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Briefcase, CirclePause, ExternalLink, Link2, Mail, MapPin, Pencil, Phone, Play, Plus, RotateCcw, Search, Trash2, UsersRound } from 'lucide-react';
@@ -288,7 +289,7 @@ export default function JobsPanel({ canPublish }) {
   return (
     <section className="@container min-w-0 space-y-4" aria-labelledby="jobs-heading">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="jobs-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Jobs</h1>
+        <ApexPanelPageHeading id="jobs-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Jobs</ApexPanelPageHeading>
         <div className="flex flex-wrap items-center gap-2">
           <Link to={publicJobPath()} target="_blank" rel="noopener noreferrer" aria-label="Public job board" title="Public job board" className={`${secondary} max-sm:size-11 max-sm:px-0`}>
             <ExternalLink aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Public job board</span>

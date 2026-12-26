@@ -24,7 +24,8 @@ import SettingsPanel from './components/SettingsPanel';
 import SupportPanel from './components/SupportPanel';
 import ApexPanelNotificationsSidebar from './components/ApexPanelNotificationsSidebar';
 import ApexPanelProfile from './components/ApexPanelProfile';
-import ApexPanelSidebar from './components/ApexPanelSidebar';
+import { ApexPanelPagePins } from './components/ApexPanelPagePin';
+import ApexPanelSidebar, { getActiveNavigationPin } from './components/ApexPanelSidebar';
 import ApexPanelOverview from './components/ApexPanelOverview';
 import BlogPanel from './components/pages/BlogPanel';
 import PagesPanel from './components/pages/PagesPanel';
@@ -318,8 +319,9 @@ export default function ApexPanel() {
   };
   const dashboardHeight = editorActive ? 'fixed inset-0 overflow-hidden'
     : questionBankActive ? 'min-h-screen lg:h-dvh lg:min-h-0 lg:overflow-hidden' : 'min-h-screen';
+  const activePagePin = canUse(activeView) ? getActiveNavigationPin(activeView, questionTrack, selectedSkill, selectedTaskSlug) : null;
 
-  return (
+  return <ApexPanelPagePins key={user?.id} accountId={user?.id} activePage={activePagePin}>
     <div
       data-apexpanel=""
       data-event-admin
@@ -405,8 +407,6 @@ export default function ApexPanel() {
 
       <div className="flex flex-1 min-h-0">
         <ApexPanelSidebar
-          key={user?.id}
-          accountId={user?.id}
           darkMode={darkMode}
           canUse={canUse}
           activeView={activeView}
@@ -543,5 +543,5 @@ export default function ApexPanel() {
         onConfirm={handleLogout}
       />
     </div>
-  );
+  </ApexPanelPagePins>;
 }

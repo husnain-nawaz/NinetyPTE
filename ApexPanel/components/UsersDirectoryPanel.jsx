@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
@@ -185,12 +186,12 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBi
             <Users className="size-3" />
             Accounts Directory
           </span>
-          <h1
+          <ApexPanelPageHeading
             id="users-directory-heading"
             className={`mt-1 text-2xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}
           >
             Users
-          </h1>
+          </ApexPanelPageHeading>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             Find student and staff accounts and review their learning activity and account details.
           </p>

@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../ApexPanelPagePin';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -128,7 +129,7 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
     <section aria-labelledby="payments-heading" className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 id="payments-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">Payments</h1>
+          <ApexPanelPageHeading id="payments-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">Payments</ApexPanelPageHeading>
           <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">Track billing transactions, amounts and payment sources.</p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -20,7 +20,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
-  Pin,
   Settings,
   ShieldCheck,
   Tags,
@@ -30,9 +29,9 @@ import {
 } from 'lucide-react';
 import { APEX_PANEL_NAME } from '../../backend/shared/apexPanel.js';
 import { getPracticeSkillGroupsForTrack, QUESTION_TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
-import { APEX_PANEL_STORAGE } from '../../frontend/src/utils/apexPanelStorage';
 import { DASHBOARD_PLUGINS } from '../plugins/dashboardPlugins';
 import FileManagerNavigation from '../plugins/file-manager/FileManagerNavigation';
+import { useApexPanelPins } from './ApexPanelPagePin';
 import QuestionTrackSelect from './QuestionTrackSelect';
 
 const SKILL_ICONS = {
@@ -59,6 +58,7 @@ const MAIN_LINKS = [
 ];
 const SETTINGS_LINK = { view: 'settings', label: 'Settings', Icon: Settings };
 const PLUGIN_LINKS = Object.entries(DASHBOARD_PLUGINS).map(([view, { label, Icon }]) => ({ view, label, Icon }));
+const PAGE_LINKS = [...MAIN_LINKS, ...PLUGIN_LINKS, SETTINGS_LINK];
 const questionLinkId = (track, skill, slug) => `questions/${track}/${skill}/${slug}`;
 const QUESTION_LINKS = Object.keys(QUESTION_TRACK_LABELS).flatMap((track) =>
   getPracticeSkillGroupsForTrack(track).flatMap(({ skill, label, tasks }) => tasks.map(({ slug, title }) => ({
@@ -67,14 +67,13 @@ const QUESTION_LINKS = Object.keys(QUESTION_TRACK_LABELS).flatMap((track) =>
   }))),
 );
 
-function readSidebarPins(storageKey) {
-  if (!storageKey) return [];
-  try {
-    const pins = JSON.parse(window.localStorage.getItem(storageKey));
-    return Array.isArray(pins) ? [...new Set(pins.filter((id) => typeof id === 'string'))] : [];
-  } catch {
-    return [];
+export function getActiveNavigationPin(view, track, skill, slug) {
+  if (view === 'questions') {
+    const task = QUESTION_LINKS.find(({ id }) => id === questionLinkId(track, skill, slug));
+    return task ? { id: task.id, label: `${task.label} (${task.context})` } : null;
   }
+  const page = PAGE_LINKS.find((link) => link.view === view);
+  return page ? { id: page.view, label: page.label } : null;
 }
 
 /**
@@ -82,7 +81,6 @@ function readSidebarPins(storageKey) {
  * and every PTE Practice task grouped by skill.
  */
 export default function ApexPanelSidebar({
-  accountId,
   darkMode,
   canUse,
   activeView,
@@ -106,10 +104,7 @@ export default function ApexPanelSidebar({
   const navId = useId();
   const drawerId = `${navId}-drawer`;
   const editorActive = activeView === 'puck-editor';
-  const pinStorageKey = accountId == null ? null : `${APEX_PANEL_STORAGE.sidebarPins}:${accountId}`;
-  const [pins, setPins] = useState(() => readSidebarPins(pinStorageKey));
-  const [pinStatus, setPinStatus] = useState('');
-  const pendingPinFocus = useRef(null);
+  const pins = useApexPanelPins();
   const closeDrawerButton = useRef(null);
   const desktopNavigation = useRef(null);
   const drawerNavigation = useRef(null);
@@ -132,46 +127,6 @@ export default function ApexPanelSidebar({
   }
   const pinnedLinks = pins.map((id) => availableLinks.get(id)).filter(Boolean);
   const pinnedIds = new Set(pins);
-
-  useEffect(() => {
-    if (!pinStorageKey) return;
-    function syncPins(event) {
-      if (event.key === pinStorageKey || event.key === null) setPins(readSidebarPins(pinStorageKey));
-    }
-    window.addEventListener('storage', syncPins);
-    return () => window.removeEventListener('storage', syncPins);
-  }, [pinStorageKey]);
-
-  useLayoutEffect(() => {
-    if (!pendingPinFocus.current) return;
-    const { sidebar, id } = pendingPinFocus.current;
-    pendingPinFocus.current = null;
-    const control = sidebar?.querySelector(`[data-navigation-pin="${CSS.escape(id)}"]`) ??
-      sidebar?.querySelector('nav [aria-current="page"]') ?? sidebar?.querySelector('nav button');
-    if (!control) return;
-    control.focus({ preventScroll: true });
-    const nav = control.closest('nav');
-    if (nav !== desktopNavigation.current && nav !== drawerNavigation.current) return;
-    const row = control.getBoundingClientRect();
-    const bounds = nav.getBoundingClientRect();
-    if (row.top < bounds.top) nav.scrollTop += row.top - bounds.top;
-    else if (row.bottom > bounds.bottom) nav.scrollTop += row.bottom - bounds.bottom;
-  }, [pins]);
-
-  function togglePin(event, id, label) {
-    const wasPinned = pinnedIds.has(id);
-    const next = wasPinned ? pins.filter((pin) => pin !== id) : [id, ...pins];
-    if (event.detail === 0) pendingPinFocus.current = { sidebar: event.currentTarget.closest('aside'), id };
-    setPins(next);
-    setPinStatus(`${wasPinned ? 'Unpinned' : 'Pinned'} ${label}.`);
-    if (pinStorageKey) {
-      try {
-        window.localStorage.setItem(pinStorageKey, JSON.stringify(next));
-      } catch {
-        // Pins remain usable for the current session if browser storage is unavailable.
-      }
-    }
-  }
 
   useLayoutEffect(() => {
     if (previousFileNavigation.current === fileNavigationActive) return;
@@ -217,25 +172,14 @@ export default function ApexPanelSidebar({
   );
 
   function renderNavigationRow({ id, label, compact, active, task = false, onOpen, children }) {
-    const pinned = pinnedIds.has(id);
-    const pinLabel = `${pinned ? 'Unpin' : 'Pin'} ${label}`;
-    return <div key={id} className={`relative flex min-w-0 items-center rounded-xl ${active
+    return <button key={id} type="button" aria-current={active ? 'page' : undefined} aria-label={label} title={compact ? label : undefined}
+      onClick={() => { onOpen(); onCloseDrawer?.(); }}
+      className={`flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary ${task
+        ? 'text-[11px] font-semibold lg:min-h-8' : 'text-xs font-bold lg:min-h-9'} ${compact ? 'justify-center px-2' : 'px-3 py-1.5'} ${active
       ? 'bg-theme-primary/10 text-theme-secondary ring-1 ring-inset ring-theme-primary/25 dark:text-theme-dark-accent'
       : 'text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800/70'}`}>
-      <button type="button" aria-current={active ? 'page' : undefined} aria-label={label} title={compact ? label : undefined}
-        onClick={() => { onOpen(); onCloseDrawer?.(); }}
-        className={`flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary ${task
-          ? 'text-[11px] font-semibold lg:min-h-8' : 'text-xs font-bold lg:min-h-9'} ${compact ? 'justify-center px-2' : 'px-3 py-1.5'}`}>
-        {children}
-      </button>
-      {!compact && <button type="button" data-navigation-pin={id} aria-label={pinLabel} title={pinLabel}
-        onClick={(event) => togglePin(event, id, label)}
-        className={`mr-1 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-theme-primary/10 hover:text-theme-secondary focus-visible:outline-2 focus-visible:outline-theme-primary lg:size-8 dark:hover:text-theme-dark-accent ${pinned
-          ? 'text-theme-secondary dark:text-theme-dark-accent' : 'text-slate-500 dark:text-zinc-400'}`}>
-        <Pin aria-hidden="true" className={`size-3.5 ${pinned ? 'fill-current' : ''}`} />
-      </button>}
-      {compact && pinned && <Pin aria-hidden="true" className="pointer-events-none absolute right-1.5 top-1.5 size-2.5 fill-current text-theme-secondary dark:text-theme-dark-accent" />}
-    </div>;
+      {children}
+    </button>;
   }
 
   function renderLink({ view, label, Icon }, compact) {
@@ -418,7 +362,6 @@ export default function ApexPanelSidebar({
 
   return (
     <>
-      <p role="status" className="sr-only">{pinStatus}</p>
       <aside
         data-event-admin-sidebar
         className={`hidden shrink-0 overflow-clip border-r transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex lg:flex-col ${

@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../ApexPanelPagePin';
 import { useState } from 'react';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { ArrowUpRight, Files, Globe, LayoutDashboard, Plus, RotateCcw, Search, SquarePen } from 'lucide-react';
@@ -100,7 +101,7 @@ export default function PagesPanel({ archiveOnly = false }) {
   return (
     <section aria-labelledby="site-pages-heading" className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="site-pages-heading" className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">Pages</h1>
+        <ApexPanelPageHeading id="site-pages-heading" className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">Pages</ApexPanelPageHeading>
         {!isDashboard && <div className="flex flex-wrap items-center gap-2">
           <RecycleBinToggle active={showDeleted} onClick={toggleDeleted} />
           {!showDeleted && <Link to="?view=pages&scope=landing&new=1" className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-3.5 py-2 text-sm font-bold text-white hover:bg-cyan-800">

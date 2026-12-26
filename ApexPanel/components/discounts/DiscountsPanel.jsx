@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../ApexPanelPagePin';
 import { useEffect, useState } from 'react';
 import { ListRowsSkeleton, LoadingNumber, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { ArrowLeft, ArrowUpRight, Copy, Megaphone, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, Search, Tags, TicketCheck, Trash2, UsersRound, X } from 'lucide-react';
@@ -291,7 +292,7 @@ export default function DiscountsPanel({ canManage, canRecycle, canRedeem, canSe
     <section aria-labelledby="discounts-heading" className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 id="discounts-heading" className="text-2xl font-black tracking-tight sm:text-3xl">Discounts</h1>
+          <ApexPanelPageHeading id="discounts-heading" className="text-2xl font-black tracking-tight sm:text-3xl">Discounts</ApexPanelPageHeading>
           <p className={`mt-1 ${discountMuted}`}>Manage coupon rules and track confirmed uses by customer and promotion.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

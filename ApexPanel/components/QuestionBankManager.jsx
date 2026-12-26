@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { getRequiredQuestionTrack, supportsBothQuestionTracks, supportsTrackSampleAnswers } from '../../backend/modules/question-bank/questionTracks.js';
@@ -1065,9 +1066,9 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
             <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-500 text-[10px] font-black uppercase">
               {taskMeta.skillLabel} · {taskMeta.code}
             </span>
-            <h1 className={`text-lg font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            <ApexPanelPageHeading className={`text-lg font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
               {taskMeta.title}
-            </h1>
+            </ApexPanelPageHeading>
           </div>
           <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
             Published questions appear in the {TRACK_LABELS[requiredTrack || track]} student dashboard.

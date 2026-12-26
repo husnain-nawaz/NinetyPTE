@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { useEffect, useRef, useState } from 'react';
 import { Eye, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
@@ -228,7 +229,7 @@ export default function RolesPanel({ darkMode }) {
     <section aria-labelledby="roles-heading" className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</h1>
+          <ApexPanelPageHeading id="roles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Roles</ApexPanelPageHeading>
           <p className={`mt-1 ${MUTED}`}>Review feature access and assign permanent or custom roles.</p>
         </div>
         <RecycleBinToggle active={showDeleted} className={BUTTON} disabled={saving} onClick={() => {

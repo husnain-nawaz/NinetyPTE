@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { useEffect, useRef } from 'react';
 import { ChevronRight, Cpu, Moon, Palette, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sun, UserRound } from 'lucide-react';
 import { usePortal } from '../../PTEDashboard/shared/portalContext';
@@ -60,9 +61,9 @@ export default function SettingsPanel({ canUse, canManageWebsite, canManageAdmin
 
   return (
     <section aria-labelledby="apex-settings-heading" className="space-y-5">
-      <h1 id="apex-settings-heading" ref={headingRef} tabIndex={-1} className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+      <ApexPanelPageHeading id="apex-settings-heading" ref={headingRef} tabIndex={-1} className="text-2xl font-extrabold tracking-tight sm:text-3xl">
         Settings
-      </h1>
+      </ApexPanelPageHeading>
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <section aria-labelledby="apex-preferences-heading" className={cardClass}>
           <h2 id="apex-preferences-heading" className="text-base font-bold">Preferences</h2>

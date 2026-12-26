@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../ApexPanelPagePin';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { Link } from 'react-router-dom';
@@ -272,7 +273,7 @@ export default function PromotionsManagerPanel({ darkMode, canSeeDiscounts }) {
   return (
     <section aria-labelledby="promotions-heading" className="mx-auto max-w-6xl space-y-5">
       <header>
-        <h1 id="promotions-heading" className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">Promotions</h1>
+        <ApexPanelPageHeading id="promotions-heading" className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">Promotions</ApexPanelPageHeading>
         <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">Manage website offers and announcement bars.</p>
       </header>
 

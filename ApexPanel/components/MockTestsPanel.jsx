@@ -14,6 +14,7 @@ import {
 import { ModuleTabsBar } from '../../PTEDashboard/mock-tests/MockTestSharedUI';
 import { getMockTestsDataset } from '../../PTEDashboard/mock-tests/mockTestsData';
 import { apiRequest } from '../services/adminApiRequest';
+import { ApexPanelPagePin } from './ApexPanelPagePin';
 import MockTestBuilder from './mock-tests/MockTestBuilder';
 import { iconButton } from './mock-tests/mockTestControls';
 import { useMockReorder } from './mock-tests/useMockReorder';
@@ -344,7 +345,10 @@ export default function MockTestsPanel({ darkMode = false, canAuthor = true, can
 
   return <section aria-label="Mock Tests" className="min-w-0 space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <MockCatalogHeading />
+      <div className="flex min-w-0 items-center gap-2">
+        <MockCatalogHeading />
+        <ApexPanelPagePin />
+      </div>
       <MockTrackSelector track={track} onChange={(value) => updateScope({ track: value, ...(mode === 'custom' && { mockType: 'full' }) })} />
     </header>
     <TrackMockCatalog key={track} track={track} mode={mode} skillSection={skillSection} updateScope={updateScope}

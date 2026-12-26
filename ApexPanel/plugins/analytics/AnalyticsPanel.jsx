@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../../components/ApexPanelPagePin';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { BookOpen, GraduationCap, Layers } from 'lucide-react';
 import { PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
@@ -67,7 +68,7 @@ export default function AnalyticsPanel({ darkMode, summary, pending, error, onRe
   return (
     <section aria-labelledby="apexpanel-analytics-heading" className="space-y-5">
       <header>
-        <h1 id="apexpanel-analytics-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Analytics</h1>
+        <ApexPanelPageHeading id="apexpanel-analytics-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">Analytics</ApexPanelPageHeading>
         <p className={`mt-1 ${muted}`}>Active practice questions in PTE Academic and PTE Core.</p>
       </header>
 

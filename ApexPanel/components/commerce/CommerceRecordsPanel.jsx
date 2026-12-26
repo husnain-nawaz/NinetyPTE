@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../ApexPanelPagePin';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { TablePagination, TableViewport } from '../PaginatedTable';
@@ -63,7 +64,7 @@ export default function CommerceRecordsPanel({ definition, Editor, canManage, ca
             <Icon aria-hidden="true" className="size-5" />
           </div>
           <div>
-            <h1 id={`${id}-heading`} className="text-xl font-black">{title}</h1>
+            <ApexPanelPageHeading id={`${id}-heading`} className="text-xl font-black">{title}</ApexPanelPageHeading>
             <p className="text-sm text-slate-600 dark:text-zinc-400">{description}</p>
           </div>
         </div>

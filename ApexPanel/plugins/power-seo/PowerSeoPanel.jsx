@@ -1,3 +1,4 @@
+import { ApexPanelPageHeading } from '../../components/ApexPanelPagePin';
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { CyanBarsLoader } from '../../../PTEDashboard/shared/CyanBarsLoader';
 import { ArrowUpRight, ChartNoAxesCombined, Check, FileText, Monitor, ScanSearch, Save, SearchCheck, Settings2, SquarePen } from 'lucide-react';
@@ -384,7 +385,7 @@ export default function PowerSeoPanel({ darkMode, canUseMedia, user }) {
         <div className="flex items-center gap-3.5 px-4 py-4 sm:gap-4 sm:px-7 sm:py-7">
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-white/20 bg-white/12 text-violet-100 sm:size-14"><SearchCheck aria-hidden="true" className="size-6 sm:size-7" /></span>
           <div className="min-w-0">
-            <h1 id="power-seo-heading" className="text-3xl leading-none font-extrabold tracking-[-0.045em] sm:text-[2.5rem]">Power SEO</h1>
+            <ApexPanelPageHeading onDarkSurface id="power-seo-heading" className="text-3xl leading-none font-extrabold tracking-[-0.045em] sm:text-[2.5rem]">Power SEO</ApexPanelPageHeading>
             <p className="mt-1.5 text-sm leading-normal text-indigo-100/90 sm:mt-2">Search, social previews, and site health.</p>
           </div>
         </div>
