@@ -28,7 +28,8 @@ import PublishedMockExam from './exam-runner/PublishedMockExam';
 import { mockExamRequest, readManagedResume } from './managedMockApi';
 import { MockActionToast } from './MockReportIssueModal';
 import {
-  mockCatalogAction, MockCatalogAttempts, MockCatalogBadges, MockCatalogCard, MockCatalogCreate, MockCatalogHeading, MockCatalogKinds,
+  mockCatalogAction, mockCatalogControlTone, mockCatalogInk, mockCatalogPanel,
+  MockCatalogAttempts, MockCatalogBadges, MockCatalogCard, MockCatalogCreate, MockCatalogHeading, MockCatalogKinds,
   MockCatalogPagination, MockCatalogQuestionCount, MockCatalogSearch, MockCatalogSurface, MockCatalogToolbar,
 } from './MockCatalogUI';
 import {
@@ -63,11 +64,12 @@ import {
 
 const PAGE_SIZE = 19;
 const defaultKinds = { prediction: false, preset: true };
+const rowAction = `inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-[border-color] motion-reduce:transition-none ${mockCatalogControlTone}`;
 
 const getAttemptsCount = (item, attemptsCountMap) =>
   (item?.attempts || 0) + (attemptsCountMap[item?.id] || 0);
 
-function MockProgressRing({ percent, darkMode = false }) {
+function MockProgressRing({ percent }) {
   const radius = 14;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset =
@@ -75,9 +77,7 @@ function MockProgressRing({ percent, darkMode = false }) {
 
   return (
     <div
-      className={`relative w-9 h-9 rounded-full shrink-0 flex items-center justify-center ${
-        darkMode ? 'bg-[#1e2430]' : 'bg-[#eef3f8]/70'
-      }`}
+      className="relative w-9 h-9 rounded-full shrink-0 flex items-center justify-center bg-theme-primary/10"
     >
       <svg className="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
         <circle
@@ -85,7 +85,7 @@ function MockProgressRing({ percent, darkMode = false }) {
           cy="18"
           r={radius}
           fill="none"
-          stroke={darkMode ? '#2c3442' : '#dce4ef'}
+          className="stroke-theme-primary/20"
           strokeWidth="3.5"
         />
         <circle
@@ -93,14 +93,14 @@ function MockProgressRing({ percent, darkMode = false }) {
           cy="18"
           r={radius}
           fill="none"
-          stroke={darkMode ? '#38bdf8' : '#0b4a7b'}
+          className="stroke-theme-primary"
           strokeWidth="3.5"
           strokeDasharray={circumference}
           strokeDashoffset={strokeDashoffset}
           strokeLinecap="round"
         />
       </svg>
-      <span className={`absolute text-[9px] font-extrabold ${darkMode ? 'text-sky-400' : 'text-[#0b4a7b]'}`}>
+      <span className={`absolute text-[9px] font-extrabold ${mockCatalogInk}`}>
         {percent}%
       </span>
     </div>
@@ -108,16 +108,13 @@ function MockProgressRing({ percent, darkMode = false }) {
 }
 
 function StudentMockCard({
-  item, attemptsCount, inProgressPercent, bookmarked, onStart, onToggleBookmark, darkMode, featured, lockedHref, checkingAccess,
+  item, attemptsCount, inProgressPercent, bookmarked, onStart, onToggleBookmark, featured, lockedHref, checkingAccess,
 }) {
   const isResumable = inProgressPercent !== null;
   const ButtonIcon = isResumable ? RotateCcw : Play;
-  const action = `inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-cyan-600 ${darkMode
-    ? 'border-zinc-700 bg-[#14171c] text-zinc-200 hover:border-[#3dc8c1]'
-    : 'border-slate-200 bg-white text-[#0b4a7b] hover:border-[#0b4a7b] hover:bg-slate-50'}`;
 
   return <MockCatalogCard kind={featured ? 'free' : undefined} icon={featured ? Gift : undefined}
-    number={item.catalogNumber} title={item.title} darkMode={darkMode}
+    number={item.catalogNumber} title={item.title}
     metadata={<>
       <MockCatalogQuestionCount count={item.questions} />
       {MOCK_CATALOG_KINDS[item.catalogKind]}
@@ -126,17 +123,17 @@ function StudentMockCard({
     </>}
     actions={<>
       <MockCatalogBadges track={item.trackLabel} difficulty={item.isTimedBadge ? undefined : item.difficulty} timed={item.isTimedBadge} />
-      {!lockedHref && isResumable && <MockProgressRing percent={inProgressPercent} darkMode={darkMode} />}
+      {!lockedHref && isResumable && <MockProgressRing percent={inProgressPercent} />}
       {checkingAccess ? <span aria-hidden="true" className="loading-shimmer loading-shimmer--block h-8 w-17 rounded-lg" /> :
-      lockedHref ? <Link to={lockedHref} className={action} aria-label={`Unlock ${item.title}`}>
+      lockedHref ? <Link to={lockedHref} className={rowAction} aria-label={`Unlock ${item.title}`}>
         <LockKeyhole className="size-3" aria-hidden="true" />Locked
-      </Link> : <button type="button" onClick={() => onStart(item)} className={action}>
+      </Link> : <button type="button" onClick={() => onStart(item)} className={rowAction}>
         <ButtonIcon className="size-3" aria-hidden="true" />
         <span>{isResumable ? 'Resume' : attemptsCount > 0 ? 'Retake' : 'Start'}</span>
       </button>}
       <button type="button" onClick={() => onToggleBookmark(item.id)}
         aria-label={bookmarked ? `Remove bookmark for ${item.title}` : `Bookmark ${item.title}`}
-        className={`cursor-pointer rounded-md p-1 transition ${bookmarked ? 'text-[#1ea7a1]' : 'text-slate-400 hover:text-slate-600'}`}>
+        className={`cursor-pointer rounded-md p-1 focus-visible:outline-2 focus-visible:outline-theme-primary ${bookmarked ? 'text-theme-secondary dark:text-theme-dark-accent' : 'text-slate-500 hover:text-theme-secondary dark:text-[var(--theme-dark-muted-text,#94a3b8)] dark:hover:text-theme-dark-accent'}`}>
         <Bookmark className="size-4" fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
       </button>
     </>} />;
@@ -464,31 +461,25 @@ export default function PortalMockTestsPage({
 
   return (
     <div
-      className={`min-h-screen flex flex-col font-sans transition-colors ${
-        darkMode ? 'bg-[#0a0c0e] text-zinc-200' : 'bg-[#f8fbfd] text-slate-800'
-      }`}
+      className="min-h-screen flex flex-col bg-[var(--theme-light-bg,#f6f7fb)] font-sans text-slate-800 dark:bg-[var(--theme-dark-canvas,#080b14)] dark:text-[var(--theme-dark-text,#f8fafc)]"
     >
       <PTEDashboardHeader />
 
       <main className="flex-1 w-full max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
-        <MockCatalogHeading darkMode={darkMode} />
+        <MockCatalogHeading />
 
         {/* Top Segmented Tabs + Score History Button */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
-            className={`inline-flex rounded-xl border overflow-hidden shadow-2xs ${
-              darkMode ? 'border-zinc-700 bg-[#14171c]' : 'border-slate-200 bg-white'
-            }`}
+            className={`inline-flex overflow-hidden rounded-xl border shadow-2xs ${mockCatalogPanel}`}
           >
             <button
               type="button"
               onClick={() => handleSelectTopTab('mock-test')}
-              className={`min-w-[140px] px-6 py-2.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              className={`min-w-[140px] px-6 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 ${
                 topTab === 'mock-test'
-                  ? 'bg-[#3dc8c1] text-white'
-                  : darkMode
-                    ? 'bg-transparent text-zinc-300 hover:bg-zinc-800'
-                    : 'bg-white text-[#0b4a7b] hover:bg-slate-50'
+                  ? 'bg-theme-primary text-theme-on-primary focus-visible:outline-theme-on-primary'
+                  : `${mockCatalogInk} hover:bg-theme-primary/10 focus-visible:outline-theme-primary`
               }`}
             >
               Mock Test
@@ -496,12 +487,10 @@ export default function PortalMockTestsPage({
             <button
               type="button"
               onClick={() => handleSelectTopTab('scores')}
-              className={`min-w-[140px] px-6 py-2.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              className={`min-w-[140px] px-6 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 ${
                 topTab === 'scores'
-                  ? 'bg-[#3dc8c1] text-white'
-                  : darkMode
-                    ? 'bg-transparent text-zinc-300 hover:bg-zinc-800'
-                    : 'bg-white text-[#0b4a7b] hover:bg-slate-50'
+                  ? 'bg-theme-primary text-theme-on-primary focus-visible:outline-theme-on-primary'
+                  : `${mockCatalogInk} hover:bg-theme-primary/10 focus-visible:outline-theme-primary`
               }`}
             >
               Scores
@@ -510,7 +499,7 @@ export default function PortalMockTestsPage({
 
           <Link
             to={dataset.routes.history}
-            className="inline-flex items-center gap-2 rounded-full bg-[#0b4a7b] hover:bg-[#08385f] px-4 py-2 text-xs font-bold text-white shadow-2xs transition"
+            className="inline-flex items-center gap-2 rounded-full bg-theme-secondary px-4 py-2 text-xs font-bold text-theme-on-secondary shadow-2xs hover:bg-theme-secondary-hover hover:text-theme-on-secondary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
           >
             <Clock className="w-3.5 h-3.5" />
             <span>Score History</span>
@@ -518,24 +507,24 @@ export default function PortalMockTestsPage({
         </div>
 
         {topTab === 'mock-test' ? (
-          <MockCatalogSurface darkMode={darkMode}>
-            <MockCatalogToolbar mode={mode} darkMode={darkMode} onSelectMode={handleSelectMode}>
+          <MockCatalogSurface>
+            <MockCatalogToolbar mode={mode} onSelectMode={handleSelectMode}>
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                <MockCatalogKinds filters={kinds} darkMode={darkMode} onChange={(kind, value) => {
+                <MockCatalogKinds filters={kinds} onChange={(kind, value) => {
                   setKinds((current) => ({ ...current, [kind]: value }));
                   setCurrentPage(1);
                 }} />
-                <MockCatalogSearch darkMode={darkMode} value={searchQuery} onChange={(value) => {
+                <MockCatalogSearch value={searchQuery} onChange={(value) => {
                   setSearchQuery(value);
                   setCurrentPage(1);
                 }} />
                 <select aria-label="Filter mock tests" value={filterValue}
-                  className={`${mockCatalogAction} ${darkMode ? 'border-zinc-700 bg-[#14171c] text-zinc-200' : 'border-slate-200 bg-white text-[#0b4a7b]'}`}
+                  className={mockCatalogAction}
                   onChange={(event) => { setFilterValue(event.target.value); setCurrentPage(1); }}>
                   {MOCK_DIFFICULTY_FILTERS.map((option) => <option key={option} value={option}>{option === 'All' ? 'All difficulties' : option}</option>)}
                 </select>
                 <button type="button" onClick={handleResetFilters}
-                  className={`${mockCatalogAction} ${darkMode ? 'border-zinc-700 bg-[#14171c] text-zinc-200' : 'border-slate-200 bg-white text-[#0b4a7b]'}`}>
+                  className={mockCatalogAction}>
                   Reset
                 </button>
               </div>
@@ -545,11 +534,11 @@ export default function PortalMockTestsPage({
               <div className="space-y-3">
                 <StudentMockCard item={dataset.freeFullTest} attemptsCount={freeTestAttempts}
                   inProgressPercent={freeInProgressPercent} bookmarked={bookmarkedIds.includes(dataset.freeFullTest.id)}
-                  onStart={handleRequestStartTest} onToggleBookmark={handleToggleBookmark} darkMode={darkMode} featured />
-                <MockCatalogCreate darkMode={darkMode} detail="Choose the length and difficulty of a full mock."
+                  onStart={handleRequestStartTest} onToggleBookmark={handleToggleBookmark} featured />
+                <MockCatalogCreate detail="Choose the length and difficulty of a full mock."
                   range={dataset.customRangeLabel} checkingAccess={!access && !accessError}
                   lockedHref={access?.subscription ? undefined : buyPath} onCreate={() => setCustomModalOpen(true)} />
-                <h2 className={`text-sm font-extrabold pt-2 ${darkMode ? 'text-white' : 'text-[#0b4a7b]'}`}>
+                <h2 className={`text-sm font-extrabold pt-2 ${mockCatalogInk}`}>
                   Mock Tests
                 </h2>
               </div>
@@ -569,7 +558,7 @@ export default function PortalMockTestsPage({
 
             {/* Filtered Mock Tests Rows */}
             {managedResume?.item && canResumeManagedMock(managedResume.item.id) && <button type="button" onClick={() => setManagedExam({ item: managedResume.item, resume: managedResume })}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 text-sm font-semibold text-cyan-800 dark:text-cyan-300">
+              className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-theme-primary/35 bg-theme-primary/10 px-4 text-sm font-semibold ${mockCatalogInk}`}>
               <RotateCcw aria-hidden="true" className="size-4" /> Open saved mock · {managedResume.item.title}
             </button>}
             {catalogError && <p role="status" className="text-xs text-rose-700 dark:text-rose-300">
@@ -594,7 +583,6 @@ export default function PortalMockTestsPage({
                     bookmarked={bookmarkedIds.includes(item.id)}
                     onStart={handleRequestStartTest}
                     onToggleBookmark={handleToggleBookmark}
-                    darkMode={darkMode}
                     checkingAccess={!access && !accessError}
                     lockedHref={canOpenMock(item) ? undefined : buyPath}
                   />
@@ -607,14 +595,12 @@ export default function PortalMockTestsPage({
               />
             )}
 
-            <MockCatalogPagination page={safePage} totalPages={totalPages} onChange={setCurrentPage} darkMode={darkMode} />
+            <MockCatalogPagination page={safePage} totalPages={totalPages} onChange={setCurrentPage} />
           </MockCatalogSurface>
         ) : (
           /* Mock Test -> Scores View (/mock-test-result-list) */
           <section
-            className={`rounded-2xl border p-4 sm:p-6 shadow-2xs space-y-5 ${
-              darkMode ? 'border-zinc-800 bg-[#14171c]' : 'border-slate-200/80 bg-white'
-            }`}
+            className={`rounded-2xl border p-4 sm:p-6 shadow-2xs space-y-5 ${mockCatalogPanel}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -625,12 +611,10 @@ export default function PortalMockTestsPage({
                       key={tab.id}
                       type="button"
                       onClick={() => setScoreMode(tab.id)}
-                      className={`rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                      className={`rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary ${
                         isActive
-                          ? 'bg-[#12738b] text-white shadow-2xs'
-                          : darkMode
-                            ? 'bg-[#1a1f28] text-zinc-300 hover:text-white'
-                            : 'bg-white text-slate-600 hover:text-[#0b4a7b]'
+                          ? 'bg-theme-primary text-theme-on-primary shadow-2xs'
+                          : `${mockCatalogInk} hover:bg-theme-primary/10`
                       }`}
                     >
                       {tab.label}
@@ -653,11 +637,7 @@ export default function PortalMockTestsPage({
               )}
             </div>
 
-            <div
-              className={`rounded-xl border min-h-[340px] p-4 space-y-4 ${
-                darkMode ? 'border-zinc-800' : 'border-slate-200/80'
-              }`}
-            >
+            <div className={`rounded-xl border min-h-[340px] p-4 space-y-4 ${mockCatalogPanel}`}>
               {scoreMode !== 'full' && (
                 <ModuleTabsBar
                   tabs={SECTION_TABS}
@@ -675,23 +655,17 @@ export default function PortalMockTestsPage({
                   {scoreFilteredAttempts.map((entry) => (
                     <div
                       key={entry.id}
-                      className={`rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${
-                        darkMode ? 'border-zinc-800 bg-[#181c23]' : 'border-slate-200/80 bg-white'
-                      }`}
+                      className={`rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${mockCatalogPanel}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                            darkMode ? 'bg-[#202632] text-[#4ea5f5]' : 'bg-[#eef3f8] text-[#0b4a7b]'
-                          }`}
+                          className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-theme-primary/10 text-theme-secondary dark:text-theme-dark-accent"
                         >
                           <FileText className="w-4 h-4" />
                         </span>
                         <div className="min-w-0">
                           <p
-                            className={`text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 ${
-                              darkMode ? 'text-white' : 'text-[#0b4a7b]'
-                            }`}
+                            className={`text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 ${mockCatalogInk}`}
                           >
                             <span>{entry.title}</span>
                             <Monitor className="w-3.5 h-3.5 text-slate-400" />
@@ -708,22 +682,14 @@ export default function PortalMockTestsPage({
                       <div className="flex flex-wrap items-center gap-2 ml-auto">
                         {!entry.isManaged && <Link
                           to={`${dataset.routes.analytics}/${entry.id}`}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                            darkMode
-                              ? 'border-zinc-700 text-zinc-200 hover:border-[#4ea5f5]'
-                              : 'border-slate-200 text-[#0b4a7b] hover:border-[#0b4a7b]'
-                          }`}
+                          className={rowAction}
                         >
                           <BarChart3 className="w-3.5 h-3.5" />
                           <span>Analytics</span>
                         </Link>}
                         <Link
                           to={`${dataset.routes.viewScore}/${entry.id}`}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                            darkMode
-                              ? 'border-purple-700/60 text-purple-300 hover:bg-purple-950/40'
-                              : 'border-purple-200 text-purple-600 hover:bg-purple-50'
-                          }`}
+                          className={rowAction}
                         >
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>View Score</span>
@@ -732,16 +698,12 @@ export default function PortalMockTestsPage({
                           <button type="button" onClick={() => {
                             const item = { id: entry.testId, title: entry.title, mode: entry.mode };
                             setManagedExam({ item, resume: { id: Number(entry.id.slice('managed-'.length)) } });
-                          }} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold dark:border-zinc-700">Resume scoring</button>
+                          }} className={`min-h-9 ${rowAction}`}>Resume scoring</button>
                         )}
                         {scoreMode === 'full' && !entry.isManaged && (
                           <Link
                             to={`${dataset.routes.aiFeedback}/${entry.id}`}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                              darkMode
-                                ? 'border-sky-700/60 text-sky-300 hover:bg-sky-950/40'
-                                : 'border-sky-200 text-sky-600 hover:bg-sky-50'
-                            }`}
+                            className={rowAction}
                           >
                             <Sparkles className="w-3.5 h-3.5" />
                             <span>AI Feedback</span>
@@ -821,7 +783,7 @@ export default function PortalMockTestsPage({
         type="button"
         onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         aria-label="Scroll to top"
-        className="fixed bottom-6 right-6 z-30 w-9 h-9 rounded-full border border-[#3dc8c1] bg-white text-[#1ea7a1] hover:bg-[#e5f8f6] shadow-md flex items-center justify-center transition cursor-pointer"
+        className={`fixed bottom-6 right-6 z-30 w-9 h-9 rounded-full border shadow-md flex items-center justify-center cursor-pointer ${mockCatalogControlTone}`}
       >
         <ArrowUp className="w-4 h-4" />
       </button>

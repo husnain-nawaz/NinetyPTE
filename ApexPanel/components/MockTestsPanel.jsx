@@ -8,7 +8,7 @@ import { MOCK_DIFFICULTY_LABELS, MOCK_MODE_LABELS, MOCK_SKILLS } from '../../bac
 import { QUESTION_TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import {
-  mockCatalogAction, MockCatalogBadges, MockCatalogCard, MockCatalogCreate, MockCatalogHeading, MockCatalogKinds,
+  mockCatalogAction, mockCatalogInk, mockCatalogPanel, MockCatalogBadges, MockCatalogCard, MockCatalogCreate, MockCatalogHeading, MockCatalogKinds,
   MockCatalogPagination, MockCatalogQuestionCount, MockCatalogSearch, MockCatalogSurface, MockCatalogToolbar,
 } from '../../PTEDashboard/mock-tests/MockCatalogUI';
 import { ModuleTabsBar } from '../../PTEDashboard/mock-tests/MockTestSharedUI';
@@ -57,20 +57,22 @@ const scopeMatches = (mock, scope) => mock.track === scope.track && mock.mode ==
   (scope.mode === 'custom' || mock.skillSection === scope.skillSection);
 const codes = (mocks) => mocks.map(({ blueprintCode }) => blueprintCode);
 
-function CatalogSelect({ label, options, value, onChange, darkMode }) {
+function CatalogSelect({ label, options, value, onChange }) {
   return <select aria-label={label} title={label} value={value} onChange={(event) => onChange(event.target.value)}
-    className={`${mockCatalogAction} cursor-pointer ${darkMode ? 'border-zinc-700 bg-[#14171c] text-zinc-200' : 'border-slate-200 bg-white text-[#0b4a7b]'}`}>
+    className={mockCatalogAction}>
     {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
   </select>;
 }
 
 function MockTrackSelector({ track, onChange }) {
   const group = useId();
-  return <fieldset className="ml-auto inline-grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-zinc-700 dark:bg-zinc-900">
+  return <fieldset className={`ml-auto inline-grid shrink-0 grid-cols-2 gap-1 rounded-xl border p-1 ${mockCatalogPanel}`}>
     <legend className="sr-only">Exam track</legend>
     {Object.entries(QUESTION_TRACK_LABELS).map(([value, label]) => <label key={value} className="relative cursor-pointer">
       <input type="radio" name={group} value={value} checked={track === value} onChange={() => onChange(value)} className="peer sr-only" />
-      <span className="grid min-h-11 place-items-center whitespace-nowrap rounded-lg px-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-white/70 peer-checked:bg-[#12738b] peer-checked:text-white peer-checked:shadow-2xs peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-cyan-600 sm:px-4 sm:text-sm dark:text-zinc-300 dark:hover:bg-zinc-800 dark:peer-checked:bg-[#12738b]">
+      <span className={`grid min-h-11 place-items-center whitespace-nowrap rounded-lg px-3 text-xs font-semibold peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-theme-primary sm:px-4 sm:text-sm ${track === value
+        ? 'bg-theme-primary text-theme-on-primary shadow-2xs'
+        : `${mockCatalogInk} hover:bg-theme-primary/10`}`}>
         {label}
       </span>
     </label>)}
@@ -115,31 +117,29 @@ function MockCatalogList({
   }
 
   const select = (label, options, name) => <CatalogSelect label={label} options={options} value={filters[name]}
-    darkMode={darkMode} onChange={(value) => setFilter(name, value)} />;
+    onChange={(value) => setFilter(name, value)} />;
   const modes = hasCustom ? [...modeTabs, { id: 'custom', label: 'Custom Mock Tests' }] : modeTabs;
-  const buttonTone = darkMode ? 'border-zinc-700 bg-[#14171c] text-zinc-200 hover:border-[#3dc8c1]' :
-    'border-slate-200 bg-white text-[#0b4a7b] hover:border-[#0b4a7b]';
 
   return <>
-    <MockCatalogToolbar mode={scope.mode} modes={modes} onSelectMode={onSelectMode} darkMode={darkMode}>
+    <MockCatalogToolbar mode={scope.mode} modes={modes} onSelectMode={onSelectMode}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <MockCatalogKinds filters={filters} onChange={setFilter} darkMode={darkMode} />
+        <MockCatalogKinds filters={filters} onChange={setFilter} />
         {managedMode && select('Mock status', tags, 'status')}
-        <MockCatalogSearch value={filters.search} darkMode={darkMode} onChange={(value) => setFilter('search', value)} />
+        <MockCatalogSearch value={filters.search} onChange={(value) => setFilter('search', value)} />
         {select('Difficulty', { '': 'All difficulties', ...MOCK_DIFFICULTY_LABELS }, 'difficulty')}
         {select('Sort by', sorts, 'sort')}
-        <button type="button" className={`${mockCatalogAction} ${buttonTone}`} onClick={() => { setFilters(defaultFilters); setPage(1); }}>Reset</button>
+        <button type="button" className={mockCatalogAction} onClick={() => { setFilters(defaultFilters); setPage(1); }}>Reset</button>
       </div>
     </MockCatalogToolbar>
 
     {canBuild && <div className="space-y-3">
-      {free && <MockCatalogCard kind="free" icon={Gift} darkMode={darkMode} title={free.title}
+      {free && <MockCatalogCard kind="free" icon={Gift} title={free.title}
         metadata={<MockCatalogQuestionCount count={free.questionCount} />}
         actions={<>
           <MockCatalogBadges track={QUESTION_TRACK_LABELS[scope.track]} />
-          <button type="button" className={`${mockCatalogAction} ${buttonTone}`} onClick={() => onCreate(free)}><Plus aria-hidden="true" className="size-3.5" />Use preset</button>
+          <button type="button" className={mockCatalogAction} onClick={() => onCreate(free)}><Plus aria-hidden="true" className="size-3.5" />Use preset</button>
         </>} />}
-      <MockCatalogCreate darkMode={darkMode} label="Add mock test"
+      <MockCatalogCreate label="Add mock test"
         detail="Generate a question set or build your own one question at a time."
         onCreate={() => onCreate(filters.prediction && !filters.preset ? { catalogKind: 'prediction' } : undefined)} />
     </div>}
@@ -148,10 +148,10 @@ function MockCatalogList({
       showTimedInfo={scope.mode === 'timed_sectional'} />}
 
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-sm font-extrabold text-[#0b4a7b] dark:text-white">Mock Tests</h2>
+      <h2 className={`text-sm font-extrabold ${mockCatalogInk}`}>Mock Tests</h2>
       <div className="flex items-center gap-2">
         <span className="text-xs text-slate-500 dark:text-zinc-400"><LoadingNumber loading={pending} value={filtered.length} className="w-5" /> tests</span>
-        <button type="button" className={`${mockCatalogAction} ${buttonTone} min-h-11 min-w-11 px-2 sm:min-h-9 sm:px-3`} aria-label="Refresh mock tests"
+        <button type="button" className={`${mockCatalogAction} min-h-11 min-w-11 px-2 sm:min-h-9 sm:px-3`} aria-label="Refresh mock tests"
           title="Refresh mock tests" disabled={pending || ordering} onClick={onRefresh}>
           <RefreshCw aria-hidden="true" className={`size-3.5 ${pending ? 'motion-safe:animate-spin' : ''}`} />
           <span className="hidden sm:inline">Refresh</span>
@@ -159,7 +159,7 @@ function MockCatalogList({
       </div>
     </div>
     {error && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{error}</p>}
-    {(ordering || notice) && <p role="status" className="text-xs text-cyan-800 dark:text-cyan-300">{ordering ? 'Saving student order…' : notice}</p>}
+    {(ordering || notice) && <p role="status" className={`text-xs ${mockCatalogInk}`}>{ordering ? 'Saving student order…' : notice}</p>}
     {canReorder && <p id={reorderHelp} className="text-xs text-slate-500 dark:text-zinc-400">
       <span className="hidden pointer-fine:inline">Drag a mock card to change the student order.</span>
       <span className="pointer-fine:hidden">Press and hold a mock card, then drag to change the student order.</span>
@@ -174,7 +174,7 @@ function MockCatalogList({
         {filtered.slice(start, start + pageSize).map((mock, index) => {
           const number = numberByCode.get(mock.blueprintCode);
           const position = start + index;
-          return <MockCatalogCard key={mock.blueprintCode} role="listitem" data-mock-row={mock.blueprintCode} darkMode={darkMode}
+          return <MockCatalogCard key={mock.blueprintCode} role="listitem" data-mock-row={mock.blueprintCode}
             number={number} title={mock.title} kind={mock.isFree ? 'free' : undefined} icon={mock.isFree ? Gift : FileText}
             {...(rowsDraggable ? { ...reorder.itemProps(position), ...reorder.cardProps(position), 'aria-describedby': reorderHelp } : {})}
             metadata={<>
@@ -189,12 +189,12 @@ function MockCatalogList({
             actions={<>
               <MockCatalogBadges track={QUESTION_TRACK_LABELS[mock.track]} difficulty={MOCK_DIFFICULTY_LABELS[mock.difficulty]} timed={false} />
               {canReorder && <GripVertical aria-hidden="true" className="size-4 text-slate-500 dark:text-zinc-400" />}
-              {mock.isManaged && <button type="button" className={`${mockCatalogAction} ${buttonTone} min-h-11 min-w-11 px-2 sm:min-h-9 sm:px-3`}
+              {mock.isManaged && <button type="button" className={`${mockCatalogAction} min-h-11 min-w-11 px-2 sm:min-h-9 sm:px-3`}
                 aria-label={`Preview ${mock.title}`} title="Preview mock test"
                 onClick={() => onPreview(mock.blueprintCode)}>
                 <Eye aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Preview</span>
               </button>}
-              {canBuild && <button type="button" className={`${mockCatalogAction} ${buttonTone}`}
+              {canBuild && <button type="button" className={mockCatalogAction}
                 aria-label={`${mock.isManaged ? 'Edit' : 'Use preset'} ${mock.title}`}
                 onClick={() => mock.isManaged ? onEdit(mock.blueprintCode) : onCreate(mock)}>
                 {mock.isManaged ? <Pencil aria-hidden="true" className="size-3.5" /> : <Plus aria-hidden="true" className="size-3.5" />}
@@ -207,7 +207,7 @@ function MockCatalogList({
     {!pending && !error && !filtered.length && <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-600 dark:border-zinc-700 dark:text-zinc-400">
       {filters.search || filters.difficulty ? 'No mock tests match these filters.' : showPresets ? 'No presets are available for this list.' : 'No mock tests in this list yet.'}
     </p>}
-    <MockCatalogPagination page={currentPage} totalPages={totalPages} onChange={setPage} darkMode={darkMode} />
+    <MockCatalogPagination page={currentPage} totalPages={totalPages} onChange={setPage} />
   </>;
 }
 
@@ -309,7 +309,7 @@ function TrackMockCatalog({ track, mode, skillSection, updateScope, darkMode, ca
   }
 
   return <>
-    <MockCatalogSurface darkMode={darkMode}>
+    <MockCatalogSurface>
       <MockCatalogList key={`${mode}/${track}/${skillSection}/${listReset}`} scope={scope} darkMode={darkMode} drafts={catalog.drafts}
         canAuthor={canAuthor} canPublish={canPublish}
         legacy={legacy} hasCustom={mode === 'custom' || legacy.some((mock) => mock.mode === 'custom')}
@@ -347,7 +347,7 @@ export default function MockTestsPanel({ darkMode = false, canAuthor = true, can
 
   return <section aria-label="Mock Tests" className="min-w-0 space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <MockCatalogHeading darkMode={darkMode} />
+      <MockCatalogHeading />
       <MockTrackSelector track={track} onChange={(value) => updateScope({ track: value, ...(mode === 'custom' && { mockType: 'full' }) })} />
     </header>
     <TrackMockCatalog key={track} track={track} mode={mode} skillSection={skillSection} updateScope={updateScope}

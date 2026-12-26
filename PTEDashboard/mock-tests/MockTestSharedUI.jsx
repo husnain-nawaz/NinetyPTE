@@ -12,7 +12,8 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { getFullMockTiming, SECTION_TABS, SKILL_THEME_TOKENS } from './mockTestsData';
+import { mockCatalogInk, mockCatalogPanel } from './MockCatalogUI';
+import { getFullMockTiming, SECTION_TABS } from './mockTestsData';
 
 const SKILL_ICONS = {
   Speaking: Mic,
@@ -100,7 +101,6 @@ export function ModuleTabsBar({
     <div className="relative flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-1 flex-wrap items-center gap-3 sm:gap-4">
         {tabs.map((skill) => {
-          const meta = SKILL_THEME_TOKENS[skill] || SKILL_THEME_TOKENS.Speaking;
           const isActive = activeTab === skill;
 
           return (
@@ -108,20 +108,18 @@ export function ModuleTabsBar({
               key={skill}
               type="button"
               onClick={() => onSelect(skill)}
-              className={`inline-flex items-center gap-2 px-1 pb-2.5 pt-1 text-xs sm:text-sm font-semibold transition cursor-pointer border-b-2 ${
+              className={`inline-flex items-center gap-2 px-1 pb-2.5 pt-1 text-xs sm:text-sm font-semibold cursor-pointer border-b-2 focus-visible:outline-2 focus-visible:outline-theme-primary ${
                 spreadTabs ? 'flex-1 min-w-[115px]' : ''
               } ${
                 isActive
-                  ? meta.activeTabClass
-                  : darkMode
-                    ? 'border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                    : 'border-slate-200 text-slate-500 hover:text-slate-700'
+                  ? `border-theme-primary ${mockCatalogInk}`
+                  : 'border-theme-primary/15 text-slate-600 hover:text-theme-secondary dark:border-[var(--theme-dark-border,#283354)] dark:text-[var(--theme-dark-muted-text,#94a3b8)] dark:hover:text-theme-dark-accent'
               }`}
             >
               <span
                 className={`w-6 h-6 rounded-md inline-flex items-center justify-center shrink-0 ${
                   isActive
-                    ? meta.iconBgClass
+                    ? 'bg-theme-primary/10 text-theme-secondary dark:text-theme-dark-accent'
                     : darkMode
                       ? 'bg-zinc-800 text-zinc-400'
                       : 'bg-slate-100 text-slate-400'
@@ -143,17 +141,13 @@ export function ModuleTabsBar({
             type="button"
             onClick={() => setInfoOpen((prev) => !prev)}
             aria-label="About Timed Sectional Mock Tests"
-            className="text-slate-400 hover:text-[#0b4a7b] transition cursor-pointer"
+            className={`rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-theme-primary ${mockCatalogInk}`}
           >
             <Info className="w-4 h-4" />
           </button>
           {infoOpen && (
             <div
-              className={`absolute right-0 top-7 z-20 w-72 rounded-xl border p-3.5 text-left text-[11px] leading-relaxed shadow-lg ${
-                darkMode
-                  ? 'border-zinc-700 bg-[#181c23] text-zinc-300'
-                  : 'border-slate-200 bg-white text-slate-600'
-              }`}
+              className={`absolute right-0 top-7 z-20 w-72 rounded-xl border p-3.5 text-left text-[11px] leading-relaxed shadow-lg ${mockCatalogPanel} ${mockCatalogInk}`}
             >
               Timed Sectional Mock Tests run with strict real Pearson countdown timers per section
               to build pacing accuracy before exam day.
