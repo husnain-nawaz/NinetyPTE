@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getMockTestPlan, MOCK_SKILL_CODES } from '../../shared/mockTestPlans.js';
 import { getScoringRule } from '../../shared/scoring/index.js';
-import { buildManagedMockReport, publicMockQuestion } from './mockExamContent.js';
+import { buildManagedMockReport, publicMockQuestion, staffMockQuestionPreview } from './mockExamContent.js';
 
 const taskKeys = (plan) => plan.sections.flatMap(({ skill, tasks }) => tasks.map(({ taskSlug }) => `${skill}/${taskSlug}`));
 
@@ -42,6 +42,44 @@ test('public questions are deterministic and hide correct answers and audio tran
     modelAnswer: { reorderParagraphs: [{ id: 'A', text: 'First', correctOrder: 1 }, { id: 'B', text: 'Second', correctOrder: 2 }] },
   };
   assert.deepEqual(publicMockQuestion(reorder, 0).paragraphs, [{ id: 'B', text: 'Second' }, { id: 'A', text: 'First' }]);
+});
+
+test('staff audio previews expose the spoken question and preserve rich transcripts', () => {
+  const question = {
+    skill: 'speaking', taskSlug: 'answer-short-question', audioUrl: '/recording',
+    promptText: 'What instrument measures temperature?',
+    modelAnswer: { acceptedAnswers: ['Thermometer'] },
+  };
+  assert.equal(staffMockQuestionPreview(question, 0).audioScript.text, question.promptText);
+  assert.equal(staffMockQuestionPreview({ ...question, promptText: '' }, 0).audioScript, null);
+  assert.ok(!Object.hasOwn(staffMockQuestionPreview({ ...question, audioUrl: null }, 0), 'audioScript'));
+  assert.ok(!Object.hasOwn(publicMockQuestion(question, 0), 'audioScript'));
+
+  const text = 'The exhibition opened on Monday.';
+  const document = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text, marks: [{ type: 'bold' }] }] }] };
+  const listening = {
+    skill: 'listening', taskSlug: 'multiple-choice-single', audioUrl: '/recording',
+    promptText: 'When did the exhibition open?', modelAnswer: { stem: 'When did the exhibition open?' },
+  };
+  assert.equal(staffMockQuestionPreview(listening, 0).audioScript, null);
+  const rich = { ...listening, transcriptText: text, modelAnswer: { ...listening.modelAnswer, transcriptDocument: document } };
+  assert.deepEqual(staffMockQuestionPreview(rich, 0).audioScript, { text, document });
+  assert.ok(!JSON.stringify(publicMockQuestion(rich, 0)).includes(text));
+});
+
+test('staff audio previews use saved dictation and complete listening passages', () => {
+  const listening = { skill: 'listening', audioUrl: '/recording' };
+  const dictation = { ...listening, taskSlug: 'write-from-dictation', modelAnswer: { referenceSentence: 'The train arrives at noon.' } };
+  assert.equal(staffMockQuestionPreview(dictation, 0).audioScript.text, 'The train arrives at noon.');
+
+  const blanks = { ...listening, taskSlug: 'fill-in-the-blanks', promptText: 'The [[1]] is visible.', modelAnswer: { answers: ['river'] } };
+  assert.equal(staffMockQuestionPreview(blanks, 0).audioScript.text, 'The river is visible.');
+  assert.equal(staffMockQuestionPreview({ ...blanks, modelAnswer: { answers: [] } }, 0).audioScript, null);
+
+  const highlight = { ...listening, taskSlug: 'highlight-incorrect-words', promptText: 'The road is closed.' };
+  const modelAnswer = { highlightIncorrectWords: { targets: [{ index: 1, right: 'bridge' }] } };
+  assert.equal(staffMockQuestionPreview({ ...highlight, modelAnswer }, 0).audioScript.text, 'The bridge is closed.');
+  assert.equal(staffMockQuestionPreview(highlight, 0).audioScript, null);
 });
 
 test('the Reading score includes cross-module scores and counts unattempted questions without inventing pending scores', () => {

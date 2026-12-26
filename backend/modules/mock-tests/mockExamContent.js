@@ -4,10 +4,12 @@ import { getScoringRule } from '../../shared/scoring/index.js';
 import { DROPDOWN_TASK, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
 import { DRAG_DROP_TASK, readDragDropQuestion } from '../question-bank/dragDropBlanks.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
-import { readHighlightIncorrectQuestion } from '../question-bank/highlightIncorrect.js';
-import { getListeningChoiceStem, isStemlessListeningChoice } from '../question-bank/mcqOptions.js';
+import { buildHiwSpokenTranscript, isHighlightIncorrectTask, readHighlightIncorrectQuestion } from '../question-bank/highlightIncorrect.js';
+import { getListeningChoiceStem, isListeningChoiceWithStem, isStemlessListeningChoice } from '../question-bank/mcqOptions.js';
+import { readPracticePassage } from '../question-bank/questionPassage.js';
 import { getCorrectParagraphIds, getReorderParagraphs, REORDER_TASK } from '../question-bank/reorderParagraphs.js';
-import { readTypedBlanksQuestion } from '../question-bank/typedBlanks.js';
+import { buildTypedBlanksTranscript, isListeningTypedBlanks, readTypedBlanksQuestion, typedBlanksQuestionError } from '../question-bank/typedBlanks.js';
+import { isWriteFromDictationTask, readWriteFromDictationQuestion } from '../question-bank/writeFromDictation.js';
 
 export const hasMockResponse = (value) => Boolean(value?.audioBase64 || value?.responseText?.trim() ||
   value?.selectedChoices?.length || value?.highlightedWords?.length || value?.reorderTargetIds?.length ||
@@ -44,6 +46,47 @@ export function publicMockQuestion(question, index) {
   }
   if (isWriteEssayTask(skill, taskSlug)) passage = getEssayQuestionText(question);
   return { ...item, passage, promptDocument: passage && passage === promptText ? promptDocument : null };
+}
+
+function readAudioScript(question) {
+  const { skill, taskSlug, modelAnswer, promptDocument } = question;
+  const savedText = question.transcriptText?.trim();
+  const transcript = readPracticePassage(modelAnswer?.transcriptDocument, savedText);
+  if (savedText && savedText !== transcript.promptText) return { text: savedText };
+  if (transcript.promptText) return { text: transcript.promptText, document: transcript.promptDocument };
+
+  const promptText = question.promptText?.trim() || '';
+  if (isWriteFromDictationTask(skill, taskSlug)) {
+    const { sentence } = readWriteFromDictationQuestion({ promptText, modelAnswer });
+    return sentence ? { text: sentence } : null;
+  }
+  if (isListeningTypedBlanks(skill, taskSlug)) {
+    const blanks = readTypedBlanksQuestion(promptText, modelAnswer);
+    return typedBlanksQuestionError(blanks) ? null : { text: buildTypedBlanksTranscript(blanks.text, blanks.answers) };
+  }
+  if (isHighlightIncorrectTask(skill, taskSlug)) {
+    const { tokens, targets } = readHighlightIncorrectQuestion(promptText, modelAnswer);
+    const storedTargets = modelAnswer?.highlightIncorrectWords;
+    const targetCount = storedTargets?.targets?.length || storedTargets?.incorrect?.length;
+    return targets.length && targets.length === targetCount && targets.every(({ right }) => right)
+      ? { text: buildHiwSpokenTranscript(tokens, targets) } : null;
+  }
+
+  const stem = modelAnswer?.stem?.trim();
+  const isLegacyListeningPassage = isListeningChoiceWithStem(skill, taskSlug) && stem && stem !== promptText;
+  if (skill === 'speaking' || taskSlug === 'summarize-spoken-text' ||
+      isStemlessListeningChoice(skill, taskSlug) || isLegacyListeningPassage) {
+    const passage = readPracticePassage(promptDocument, promptText);
+    if (passage.promptText) return { text: passage.promptText, document: passage.promptDocument };
+  }
+  return null;
+}
+
+export function staffMockQuestionPreview(question, index) {
+  const item = publicMockQuestion(question, index);
+  const { supportsAudio } = findPracticeTaskMeta(item.skill, item.taskSlug);
+  if (item.audioUrl || (supportsAudio && item.videoUrl)) item.audioScript = readAudioScript(question);
+  return item;
 }
 
 export function buildManagedMockReport(run, exam, responses) {

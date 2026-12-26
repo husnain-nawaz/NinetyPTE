@@ -39,22 +39,22 @@ export function QuestionScriptButton({
   );
 }
 
-export default function QuestionScriptPanel({ id, script }) {
+export default function QuestionScriptPanel({ id, script, embedded = false }) {
   const [dictionaryWord, setDictionaryWord] = useState('');
   const titleId = `${id}-title`;
 
   return (
     <section
       id={id}
-      aria-labelledby={titleId}
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-zinc-700 dark:bg-[#181c23]"
+      aria-labelledby={embedded ? undefined : titleId}
+      className={embedded ? 'border-t border-theme-primary/15 dark:border-theme-dark-accent/25' : 'overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-zinc-700 dark:bg-[#181c23]'}
     >
-      <h2
+      {!embedded && <h2
         id={titleId}
         className="border-b border-teal-200 bg-teal-50/60 px-5 py-3 text-center text-base font-bold text-slate-900 dark:border-teal-900 dark:bg-teal-950/40 dark:text-zinc-100"
       >
         Script
-      </h2>
+      </h2>}
       <DictionaryPassage
         passage={script}
         onLookupWord={setDictionaryWord}

@@ -647,10 +647,10 @@ export default function AudioWaveformPlayer({
           )}
           {preview ? <div className="relative text-theme-on-primary">
             <select aria-label="Playback speed" disabled={!allowScrub} value={speed} onChange={(event) => setSpeed(event.target.value)}
-              className="min-h-10 cursor-pointer appearance-none rounded-full bg-theme-primary ps-3 pe-7 text-sm font-semibold hover:bg-theme-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary sm:min-h-8">
+              className="preview-audio-speed-select peer min-h-10 cursor-pointer appearance-none rounded-full bg-theme-primary ps-3 pe-7 text-sm font-semibold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary sm:min-h-8">
               {SPEED_OPTIONS.map((option) => <option key={option} value={option} className="bg-white text-slate-800 dark:bg-zinc-900 dark:text-zinc-100">{option}</option>)}
             </select>
-            <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-2 top-1/2 size-3.5 -translate-y-1/2" />
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-2 top-1/2 size-3.5 -translate-y-1/2 peer-hover:text-theme-on-primary-hover motion-safe:transition-transform" />
           </div> : <div ref={speedControlRef} className="relative">
             <button
               type="button"

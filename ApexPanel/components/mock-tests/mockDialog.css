@@ -56,6 +56,19 @@
   .apex-mock-dialog dialog[open]::backdrop {
     animation: apex-mock-backdrop-in 160ms ease-out;
   }
+
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    .apex-mock-audio-script::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      transition: block-size 180ms ease, content-visibility 180ms allow-discrete;
+    }
+
+    .apex-mock-audio-script[open]::details-content {
+      block-size: auto;
+    }
+  }
 }
 
 @keyframes apex-mock-dialog-in {

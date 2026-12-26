@@ -68,11 +68,11 @@ html.dark :where(body:has([data-event-admin])) {
     translate: 0 0.1rem;
   }
 
-  :where(body:has([data-event-admin])) .admin-track-select:open + svg {
+  :where(body:has([data-event-admin])) :is(.admin-track-select, .preview-audio-speed-select):open + svg {
     rotate: 180deg;
   }
 
-  :where(body:has([data-event-admin])) .admin-track-select::picker-icon {
+  :where(body:has([data-event-admin])) :is(.admin-track-select, .preview-audio-speed-select)::picker-icon {
     display: none;
   }
 

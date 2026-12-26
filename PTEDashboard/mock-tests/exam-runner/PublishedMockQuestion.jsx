@@ -69,7 +69,7 @@ function MockVoiceRecorder({ taskSlug, secondsLeft, response, onChange, onBusy, 
   </div>;
 }
 
-export default function PublishedMockQuestion({ question, response, onChange, onBusy, darkMode, track, secondsLeft, disabled, preview, renderAudio }) {
+export default function PublishedMockQuestion({ question, response, onChange, onBusy, darkMode, track, secondsLeft, disabled, preview, renderAudio, mediaSupplement }) {
   const { audioUrl, videoUrl, imageUrl, passage, promptDocument, skill, taskSlug, editorMode } = question;
   const task = resolvePracticeTask(skill, taskSlug, track === 'core');
   const choices = response.selectedChoices ?? [];
@@ -84,6 +84,7 @@ export default function PublishedMockQuestion({ question, response, onChange, on
     <p className={preview ? 'text-sm leading-6 font-semibold text-slate-700 sm:text-base dark:text-zinc-200' : 'text-sm font-semibold'}>{task.instruction}</p>
     {videoUrl ? <video controls playsInline src={videoUrl} className={preview ? previewMedia : 'max-h-72 w-full max-w-xl rounded-xl'} /> :
       audioUrl && (renderAudio?.(audioUrl) ?? <audio controls src={audioUrl} aria-label="Question audio" className="w-full max-w-xl" />)}
+    {mediaSupplement}
     {imageUrl && <img src={imageUrl} alt="Question image" className={preview ? previewMedia : 'max-h-96 max-w-full rounded-xl object-contain'} />}
     {passage && !inlinePassage && taskSlug !== 'summarize-spoken-text' &&
       <QuestionPassage text={passage} document={promptDocument} className={preview ? 'text-base leading-7 sm:text-lg sm:leading-8' : 'whitespace-pre-wrap leading-relaxed'} />}

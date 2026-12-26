@@ -8,7 +8,7 @@ import { FULL_MOCK_QUESTION_RANGE, getMockTiming, isFullMockQuestionCount, order
 import { MAX_QUESTION_REFERENCE_ID } from '../../shared/questionReference.js';
 import { requireDashboardPermission } from '../auth/auth.middleware.js';
 import { listPracticeQuestionPage } from '../question-bank/questionBank.model.js';
-import { publicMockQuestion } from './mockExamContent.js';
+import { staffMockQuestionPreview } from './mockExamContent.js';
 import { withMockMedia } from './mockExamMedia.js';
 import {
   getMockDraft, getPublishedMock, isMockDraftCode, listMockDrafts, newMockDraftCode, reorderMockCatalog, saveMockDraft, setMockPublication,
@@ -63,7 +63,7 @@ router.get('/questions/:id', canAuthor, asyncHandler(async (req, res) => {
   if (!question || !plan.sections.some(({ skill, tasks }) => skill === question.skill && tasks.some(({ taskSlug }) => taskSlug === question.taskSlug))) {
     return sendError(res, 'This question is unavailable for the selected mock.', 404);
   }
-  return sendSuccess(res, publicMockQuestion(question, 0));
+  return sendSuccess(res, staffMockQuestionPreview(question, 0));
 }));
 
 router.get('/:code/questions/:id', canView, asyncHandler(async (req, res) => {
@@ -76,11 +76,11 @@ router.get('/:code/questions/:id', canView, asyncHandler(async (req, res) => {
   if (draft.isPublished && draft.publishedRevision === draft.revision) {
     const snapshot = await getPublishedMock(draft.blueprintCode);
     const question = snapshot?.revision === draft.revision && snapshot.questions.find((entry) => entry.id === id);
-    if (question) return sendSuccess(res, publicMockQuestion(question, index));
+    if (question) return sendSuccess(res, staffMockQuestionPreview(question, index));
   }
   const question = (await getEligibleMockQuestions(draft.track, [id])).get(id);
   if (!question) return sendError(res, 'This question is unavailable for preview.', 404);
-  return sendSuccess(res, publicMockQuestion(question, index));
+  return sendSuccess(res, staffMockQuestionPreview(question, index));
 }));
 
 router.get('/:code', canView, asyncHandler(async (req, res) => {
