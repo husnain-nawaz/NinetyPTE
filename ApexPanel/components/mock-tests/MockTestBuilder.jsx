@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ClipboardList, Plus, RefreshCw, Save, Shuffle, Trash2 } from 'lucide-react';
 import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
+import { MOCK_CATALOG_KINDS } from '../../../backend/shared/mockCatalogKinds.js';
+import { resizeMockTestPlan } from '../../../backend/shared/mockPresetPlans.js';
 import {
   getMockTestPlan, MOCK_DIFFICULTY_LABELS, MOCK_DIFFICULTY_MIXES, MOCK_MODE_LABELS, MOCK_SKILLS,
 } from '../../../backend/shared/mockTestPlans.js';
@@ -72,6 +74,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
   const replacementFocus = useRef(null);
   const [form, setForm] = useState(() => ({
     track: initialTrack, skillSection: initialSkill, difficulty: template?.difficulty ?? 'medium', title: template?.title ?? '',
+    catalogKind: template?.catalogKind ?? 'preset', questionCount: template?.questionCount,
     durationMinutes: template?.durationMinutes || getMockTestPlan(initialTrack, mode, initialSkill).durationMinutes,
   }));
   const [questions, setQuestions] = useState([]);
@@ -82,8 +85,9 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
   const [issue, setIssue] = useState(null);
   const [confirm, setConfirm] = useState('');
   const [picker, setPicker] = useState(null);
-  const plan = getMockTestPlan(form.track, mode, form.skillSection);
-  const changed = !saved || saved.title !== form.title.trim() || saved.difficulty !== form.difficulty ||
+  const basePlan = getMockTestPlan(form.track, mode, form.skillSection);
+  const plan = (form.questionCount && resizeMockTestPlan(basePlan, form.questionCount)) || basePlan;
+  const changed = !saved || saved.title !== form.title.trim() || saved.difficulty !== form.difficulty || (saved.catalogKind ?? 'preset') !== form.catalogKind ||
     saved.durationMinutes !== Number(form.durationMinutes) || JSON.stringify(ids(saved.questions)) !== JSON.stringify(ids(questions));
   const needsPublish = saved && (!saved.isPublished || saved.publishedRevision !== saved.revision);
   const lockedScope = Boolean(saved || code || operation);
@@ -101,7 +105,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
     setQuestions(test.questions);
     setForm({
       track: test.track, skillSection: test.skillSection, difficulty: test.difficulty,
-      title: test.title, durationMinutes: test.durationMinutes,
+      title: test.title, durationMinutes: test.durationMinutes, catalogKind: test.catalogKind ?? 'preset', questionCount: test.questions.length,
     });
   }
 
@@ -124,6 +128,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
     const next = { ...form, [name]: value };
     if (name === 'track' || name === 'skillSection') {
       next.durationMinutes = getMockTestPlan(next.track, mode, next.skillSection).durationMinutes;
+      next.questionCount = undefined;
       setQuestions([]);
     }
     setForm(next);
@@ -135,7 +140,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
     setIssue(null);
     try {
       const next = await apiRequest(`${endpoint}/preview`, {
-        method: 'POST', body: JSON.stringify({ ...form, mode, previousQuestionIds: ids(questions) }),
+        method: 'POST', body: JSON.stringify({ ...form, mode, questionCount: plan.questionCount, previousQuestionIds: ids(questions) }),
       });
       setQuestions(next.questions);
       if (!draftCode) setDraftCode(next.blueprintCode);
@@ -226,6 +231,8 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
             onChange={(value) => changeField('skillSection', value)} disabled={lockedScope} />}
           <SelectFilter label="Overall difficulty" options={MOCK_DIFFICULTY_LABELS} value={form.difficulty}
             onChange={(value) => changeField('difficulty', value)} disabled={Boolean(operation)} />
+          <SelectFilter label="Mock category" options={MOCK_CATALOG_KINDS} value={form.catalogKind}
+            onChange={(value) => changeField('catalogKind', value)} disabled={Boolean(operation)} />
           <label className="min-w-0 space-y-1 text-xs font-semibold">
             <span className="block">{mode === 'sectional' ? 'Estimated minutes' : 'Time limit (minutes)'}</span>
             <input type="number" min="1" max="180" className={`${field} px-3`} value={form.durationMinutes} disabled={Boolean(operation)}

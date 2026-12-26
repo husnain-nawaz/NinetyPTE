@@ -2,7 +2,7 @@ import { AiEvaluations, CommunityRecordings, AdminAiConfig } from '../modules/ai
 import { DailyProgressStats, SkillAnalyticsSnapshots } from '../modules/analytics/analytics.entities.js';
 import { User } from '../modules/auth/user.entity.js';
 import { UserProfiles, PasswordResets, UserModerationEvents } from '../modules/auth/auth.entities.js';
-import { SubscriptionPlans, UserSubscriptions } from '../modules/billing/billing.entities.js';
+import { MockPackUnlocks, SubscriptionPlans, UserSubscriptions } from '../modules/billing/billing.entities.js';
 import { BlogPosts, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
 import { DiscountRedemptions, PromoCoupons, SystemDiscountOffers } from '../modules/discounts/discounts.entities.js';
 import { JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes } from '../modules/jobs/jobs.entities.js';
@@ -25,7 +25,7 @@ export const entitiesByDatabase = {
   stats: [DailyProgressStats, SkillAnalyticsSnapshots],
   auth: [User, UserProfiles, PasswordResets, UserModerationEvents, DashboardRole, DashboardRoleAssignment,
     SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota],
-  billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders],
+  billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders, MockPackUnlocks],
   cms: [BlogPosts, JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],
   media: [MediaAssets],

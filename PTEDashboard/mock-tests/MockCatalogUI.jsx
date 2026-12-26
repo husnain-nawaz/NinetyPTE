@@ -1,4 +1,6 @@
-import { BarChart2, ChevronLeft, ChevronRight, ClipboardCheck, Clock, FileText, Plus, Search, Sliders } from 'lucide-react';
+import { BarChart2, ChevronLeft, ChevronRight, ClipboardCheck, Clock, FileText, LockKeyhole, Plus, Search, Sliders } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { MOCK_CATALOG_KINDS } from '../../backend/shared/mockCatalogKinds';
 import { MOCK_TEST_MODES } from './mockTestsData';
 
 const difficultyPills = {
@@ -45,6 +47,17 @@ export function MockCatalogSearch({ value, onChange, darkMode, placeholder = 'Se
 
 export const mockCatalogAction = 'inline-flex min-h-9 max-w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-45';
 
+export function MockCatalogKinds({ filters, onChange, darkMode }) {
+  return <fieldset className={`flex flex-wrap items-center gap-x-2.5 text-xs ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+    <legend className="sr-only">Mock categories</legend>
+    {['prediction', 'preset'].map((kind) => <label key={kind} className="inline-flex min-h-9 cursor-pointer items-center gap-1.5">
+      <input type="checkbox" checked={filters[kind]} className="size-4 rounded border-slate-300 accent-[#12738b]"
+        onChange={(event) => onChange(kind, event.target.checked)} />
+      {MOCK_CATALOG_KINDS[kind]}
+    </label>)}
+  </fieldset>;
+}
+
 export function MockCatalogCard({ kind, icon: Icon = FileText, number, title, detail, children, metadata, actions, darkMode, ...events }) {
   const featured = Boolean(kind);
   const background = kind === 'create'
@@ -86,13 +99,16 @@ export function MockCatalogBadges({ track, difficulty, timed = false }) {
   </>;
 }
 
-export function MockCatalogCreate({ darkMode, title = 'Create Your Own Mock Test', detail, range, label = 'Create', onCreate }) {
+export function MockCatalogCreate({ darkMode, title = 'Create Your Own Mock Test', detail, range, label = 'Create', onCreate, lockedHref, checkingAccess }) {
+  const action = 'inline-flex min-h-9 items-center gap-1 rounded-full bg-[#0b4a7b] px-4 py-1.5 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-[#08385f] focus-visible:outline-2 focus-visible:outline-cyan-600';
   return <MockCatalogCard kind="create" icon={Sliders} darkMode={darkMode} title={title} detail={detail}
     actions={<>
       {range && <span className={`text-[11px] font-medium ${darkMode ? 'text-zinc-300' : 'text-slate-600'}`}>{range}</span>}
-      <button type="button" onClick={onCreate} className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full bg-[#0b4a7b] px-4 py-1.5 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-[#08385f] focus-visible:outline-2 focus-visible:outline-cyan-600">
+      {checkingAccess ? <span aria-hidden="true" className="loading-shimmer loading-shimmer--block h-9 w-18 rounded-full" /> :
+      lockedHref ? <Link to={lockedHref} className={action}><LockKeyhole aria-hidden="true" className="size-3.5" />Unlock</Link> :
+      <button type="button" onClick={onCreate} className={`${action} cursor-pointer`}>
         <Plus aria-hidden="true" className="size-3.5" />{label}
-      </button>
+      </button>}
     </>} />;
 }
 

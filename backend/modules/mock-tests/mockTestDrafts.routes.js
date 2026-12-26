@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getMockTestPlan, MOCK_DIFFICULTY_LABELS } from '../../shared/mockTestPlans.js';
+import { MOCK_CATALOG_KINDS } from '../../shared/mockCatalogKinds.js';
+import { resizeMockTestPlan } from '../../shared/mockPresetPlans.js';
 import { MAX_QUESTION_REFERENCE_ID } from '../../shared/questionReference.js';
 import { requireDashboardPermission } from '../auth/auth.middleware.js';
 import { listPracticeQuestionPage } from '../question-bank/questionBank.model.js';
@@ -48,8 +50,9 @@ router.get('/:code', asyncHandler(async (req, res) => {
 }));
 
 router.post('/preview', asyncHandler(async (req, res) => {
-  const { track, mode, skillSection = 'all', difficulty, previousQuestionIds = [] } = req.body ?? {};
-  const plan = getPlan(track, mode, skillSection);
+  const { track, mode, skillSection = 'all', difficulty, questionCount, previousQuestionIds = [] } = req.body ?? {};
+  const base = getPlan(track, mode, skillSection);
+  const plan = base && (questionCount == null ? base : resizeMockTestPlan(base, questionCount));
   if (!plan || !validDifficulty(difficulty) || !Array.isArray(previousQuestionIds) ||
       previousQuestionIds.length > 120 || !previousQuestionIds.every(validId)) {
     return sendError(res, 'Choose a supported exam track, mock type and difficulty.');
@@ -78,10 +81,10 @@ router.put('/order', asyncHandler(async (req, res) => {
 
 router.put('/:code', asyncHandler(async (req, res) => {
   const { code: blueprintCode } = req.params;
-  const { track, mode, skillSection = 'all', difficulty, revision, durationMinutes, title: rawTitle, questionIds } = req.body ?? {};
+  const { track, mode, skillSection = 'all', difficulty, catalogKind = 'preset', revision, durationMinutes, title: rawTitle, questionIds } = req.body ?? {};
   const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
   const plan = getPlan(track, mode, skillSection);
-  if (!isMockDraftCode(blueprintCode) || !plan || !validDifficulty(difficulty) || !validDuration(durationMinutes) || !title ||
+  if (!isMockDraftCode(blueprintCode) || !plan || !validDifficulty(difficulty) || !Object.hasOwn(MOCK_CATALOG_KINDS, catalogKind) || !validDuration(durationMinutes) || !title ||
       Array.from(title).length > 180 || !Number.isSafeInteger(revision) || revision < 0 ||
       !Array.isArray(questionIds) || !questionIds.length || questionIds.length > 120 ||
       !questionIds.every(validId) || new Set(questionIds).size !== questionIds.length) {
@@ -91,7 +94,7 @@ router.put('/:code', asyncHandler(async (req, res) => {
   const questions = validateMockDraftSelection(plan, questionIds.map((id) => eligible.get(id)));
   if (!questions) return sendError(res, 'One or more questions are unavailable for this mock. Replace them before saving.', 409);
   const saved = await saveMockDraft({
-    blueprintCode, track, mode, skillSection, title, durationMinutes, difficulty, revision, questions: questions.map(mockQuestionReference),
+    blueprintCode, track, mode, skillSection, title, durationMinutes, difficulty, catalogKind, revision, questions: questions.map(mockQuestionReference),
   });
   if (!saved) return sendError(res, 'This draft changed since you opened it. Reopen it from the catalog and try again.', 409);
   return sendSuccess(res, saved, 'Saved mock draft', revision ? 200 : 201);

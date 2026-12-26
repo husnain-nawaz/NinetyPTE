@@ -4,6 +4,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { compareMockCatalogPosition, mergeMockCatalogOrder, sameMockCatalogOrder } from '../../shared/mockCatalogOrder.js';
+import { MOCK_CATALOG_KINDS } from '../../shared/mockCatalogKinds.js';
 
 const managedPrefix = 'apex-mock-%';
 export const newMockDraftCode = () => 'apex-mock-' + randomUUID();
@@ -44,7 +45,7 @@ async function savePositions(repository, rows, codes) {
 }
 
 function readDraft(row) {
-  const { difficulty, questions, sections, revision } = parseJsonColumn(row.sections_json, {});
+  const { difficulty, questions, sections, revision, catalogKind } = parseJsonColumn(row.sections_json, {});
   const ordered = questions ?? sections?.flatMap(({ skill, tasks }) =>
     tasks.flatMap(({ taskSlug, questions }) => questions.map((question) => ({ ...question, skill, taskSlug })))) ?? [];
   return {
@@ -57,6 +58,7 @@ function readDraft(row) {
     durationMinutes: row.duration_minutes,
     questionCount: ordered.length,
     difficulty,
+    catalogKind: normalizeCatalogKind(catalogKind),
     questions: ordered,
     revision,
     displayOrder: row.display_order ?? 0,
@@ -64,6 +66,8 @@ function readDraft(row) {
     isManaged: true,
   };
 }
+
+const normalizeCatalogKind = (kind) => Object.hasOwn(MOCK_CATALOG_KINDS, kind) ? kind : 'preset';
 
 const metadataFields = [
   'm.blueprint_code AS blueprintCode', 'm.track AS track', 'm.mode AS mode',
@@ -77,25 +81,26 @@ export async function listMockDrafts() {
     'm.question_count AS questionCount', 'm.is_active AS isPublished',
     "JSON_UNQUOTE(JSON_EXTRACT(m.sections_json, '$.difficulty')) AS difficulty",
     "JSON_UNQUOTE(JSON_EXTRACT(m.sections_json, '$.revision')) AS revision",
+    "JSON_UNQUOTE(JSON_EXTRACT(m.sections_json, '$.catalogKind')) AS catalogKind",
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.revision')) AS publishedRevision",
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.title')) AS publishedTitle",
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.difficulty')) AS publishedDifficulty",
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.questionCount')) AS publishedQuestionCount",
   ]).orderBy('CASE WHEN m.display_order = 0 THEN 1 ELSE 0 END', 'ASC')
     .addOrderBy('m.display_order', 'ASC').addOrderBy('m.id', 'ASC').getRawMany();
-  return rows.map((row) => ({ ...row, isManaged: true, isPublished: Boolean(row.isPublished) }));
+  return rows.map((row) => ({ ...row, catalogKind: normalizeCatalogKind(row.catalogKind), isManaged: true, isPublished: Boolean(row.isPublished) }));
 }
 
 export async function listPublishedMocks(track) {
   const source = await catalogSource();
   const query = managed(source.getRepository('mock_blueprints')).select([
     ...metadataFields,
-    ...['title', 'questionCount', 'durationMinutes', 'difficulty', 'version'].map((key) =>
+    ...['title', 'questionCount', 'durationMinutes', 'difficulty', 'version', 'catalogKind'].map((key) =>
       `JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.${key}')) AS ${key}`),
   ]).andWhere('m.is_active = 1 AND m.published_json IS NOT NULL AND m.track = :track', { track })
-    .orderBy('m.display_order', 'ASC').addOrderBy('m.id', 'ASC');
+    .orderBy('CASE WHEN m.display_order = 0 THEN 1 ELSE 0 END', 'ASC').addOrderBy('m.display_order', 'ASC').addOrderBy('m.id', 'ASC');
   const rows = await query.getRawMany();
-  return rows.map((row) => ({ ...row, questionCount: Number(row.questionCount), durationMinutes: Number(row.durationMinutes) }));
+  return rows.map((row) => ({ ...row, catalogKind: normalizeCatalogKind(row.catalogKind), questionCount: Number(row.questionCount), durationMinutes: Number(row.durationMinutes) }));
 }
 
 export async function getPublishedMock(code) {
@@ -112,13 +117,31 @@ export async function getMockDraft(code) {
   return { ...readDraft(row), publishedRevision: parseJsonColumn(row.published_json)?.revision ?? null };
 }
 
-export async function saveMockDraft({ blueprintCode, track, mode, skillSection, title, difficulty, questions, durationMinutes, revision }) {
-  const repository = (await catalogSource()).getRepository('mock_blueprints');
-  const next = scalarFields({
+function draftFields({ blueprintCode, track, mode, skillSection, title, difficulty, catalogKind, questions, durationMinutes }, revision) {
+  return scalarFields({
     blueprint_code: blueprintCode, track, mode, title, skill_section: skillSection,
     question_count: questions.length, duration_minutes: durationMinutes,
-    sections_json: serializeJsonParam({ difficulty, questions, revision: revision + 1 }),
+    sections_json: serializeJsonParam({ difficulty, catalogKind: normalizeCatalogKind(catalogKind), questions, revision }),
   });
+}
+
+export async function insertPublishedPreset(preset, questions) {
+  const repository = (await catalogSource()).getRepository('mock_blueprints');
+  const fields = draftFields(preset, 1);
+  const published = { ...readDraft(fields), questions, version: randomUUID() };
+  try {
+    await repository.insert({ ...fields, is_active: 1, published_json: serializeJsonParam(published) });
+    return true;
+  } catch (error) {
+    if ((error.driverError?.code ?? error.code) !== 'ER_DUP_ENTRY') throw error;
+    return false;
+  }
+}
+
+export async function saveMockDraft(draft) {
+  const { blueprintCode, track, mode, skillSection, title, durationMinutes, revision } = draft;
+  const repository = (await catalogSource()).getRepository('mock_blueprints');
+  const next = draftFields(draft, revision + 1);
   if (revision === 0) {
     try {
       const inserted = await repository.insert({ ...next, is_active: 0 });

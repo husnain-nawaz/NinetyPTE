@@ -33,7 +33,7 @@ function Result({ report, progress, retry, onRetry, viewScoreRoute }) {
   </div>;
 }
 
-export default function PublishedMockExam({ track, item, resume, darkMode, onClose, onReport, viewScoreRoute }) {
+export default function PublishedMockExam({ track, item, resume, usesPackCredit, darkMode, onClose, onReport, viewScoreRoute }) {
   const dialog = useRef(null);
   const live = useRef(null);
   const responseRef = useRef({});
@@ -262,6 +262,7 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onClo
             onBusy={setRecording} darkMode={darkMode} track={track} secondsLeft={secondsLeft} disabled={Boolean(busy || timeUp)} />
         </> : <>
           <p>{item.questions} questions · {item.mode === 'sectional' ? 'Untimed practice' : `${item.durationMinutes} minute limit`}</p>
+          {usesPackCredit && <p className="text-sm text-slate-600 dark:text-zinc-300">Starting unlocks this test using one mock pack credit.</p>}
           {item.mode !== 'sectional' && <p className="text-sm text-slate-600 dark:text-zinc-300">The timer starts when you begin. Closing or refreshing this page will not pause it.</p>}
           <button type="button" className={primary} disabled={Boolean(busy)} onClick={resume?.id ? () => {
             setIssue(''); setBusy('resume'); setResumeRetry((value) => value + 1);

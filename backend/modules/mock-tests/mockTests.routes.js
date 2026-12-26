@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { listPublishedMocks } from './mockTestDrafts.model.js';
+import { getMockAccess } from './mockAccess.js';
 import draftRouter from './mockTestDrafts.routes.js';
 import runRouter from './mockExamRuns.routes.js';
 import {
@@ -17,6 +18,10 @@ import {
 const mockTestsRouter = Router();
 mockTestsRouter.use('/drafts', draftRouter);
 mockTestsRouter.use('/runs', runRouter);
+mockTestsRouter.get('/access', requireStudentPortal, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await getMockAccess(req.user.id));
+}));
 mockTestsRouter.get('/catalog', asyncHandler(async (req, res) => {
   const { track } = req.query;
   if (track !== 'core' && track !== 'academic') return sendError(res, 'Choose an exam track.');
@@ -26,7 +31,9 @@ mockTestsRouter.get('/catalog', asyncHandler(async (req, res) => {
 
 mockTestsRouter.get(
   '/blueprints',
+  requireDashboardPermission('mock-tests'),
   asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     await ensureMockTestTables();
     const blueprints = await listMockBlueprints(req.query.track);
     return sendSuccess(res, blueprints, 'Loaded mock test blueprints');

@@ -2,11 +2,13 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FileText, Gift, GripVertical, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { compareMockCatalogPosition, mergeMockCatalogOrder } from '../../backend/shared/mockCatalogOrder.js';
+import { matchesMockCatalogKind, MOCK_CATALOG_KINDS } from '../../backend/shared/mockCatalogKinds.js';
+import { getMockPresetPlans } from '../../backend/shared/mockPresetPlans.js';
 import { MOCK_DIFFICULTY_LABELS, MOCK_MODE_LABELS, MOCK_SKILLS } from '../../backend/shared/mockTestPlans.js';
 import { QUESTION_TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import {
-  mockCatalogAction, MockCatalogBadges, MockCatalogCard, MockCatalogCreate, MockCatalogHeading,
+  mockCatalogAction, MockCatalogBadges, MockCatalogCard, MockCatalogCreate, MockCatalogHeading, MockCatalogKinds,
   MockCatalogPagination, MockCatalogQuestionCount, MockCatalogSearch, MockCatalogSurface, MockCatalogToolbar,
 } from '../../PTEDashboard/mock-tests/MockCatalogUI';
 import { ModuleTabsBar } from '../../PTEDashboard/mock-tests/MockTestSharedUI';
@@ -18,16 +20,15 @@ import MockTestBuilder from './mock-tests/MockTestBuilder';
 const modeTabs = Object.entries(MOCK_MODE_LABELS).map(([id, label]) => ({ id, label }));
 const skillTabs = Object.values(MOCK_SKILLS);
 const skillByLabel = Object.fromEntries(Object.entries(MOCK_SKILLS).map(([id, label]) => [label, id]));
-const difficultyKeys = Object.fromEntries(Object.entries(MOCK_DIFFICULTY_LABELS).map(([id, label]) => [label, id]));
 const pageSize = 19;
 const titleOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const tags = { created: 'All created mocks', drafts: 'Drafts', published: 'Published', presets: 'Presets' };
+const tags = { created: 'All created mocks', drafts: 'Drafts', published: 'Published', presets: 'Preset templates' };
 const sorts = {
   catalog: 'Student order', nameAsc: 'Name A–Z', nameDesc: 'Name Z–A', newest: 'Newest first', oldest: 'Oldest first',
   easy: 'Easiest first', hard: 'Hardest first', questionsAsc: 'Fewest questions', questionsDesc: 'Most questions',
   timeAsc: 'Shortest duration', timeDesc: 'Longest duration',
 };
-const defaultFilters = { search: '', status: 'created', difficulty: '', sort: 'catalog' };
+const defaultFilters = { search: '', status: 'created', difficulty: '', sort: 'catalog', prediction: true, preset: true };
 const difficultyRank = { easy: 1, medium: 2, hard: 3 };
 const byName = (left, right) => titleOrder.compare(left.title, right.title);
 const byNumber = (field, direction) => (left, right) =>
@@ -45,12 +46,11 @@ const sortBy = {
 };
 
 const presets = Object.keys(QUESTION_TRACK_LABELS).flatMap((track) => {
-  const { freeFullTest, fullTests, sectionalBySkill, timedBySkill } = getMockTestsDataset(track);
-  return [freeFullTest, ...fullTests, ...Object.values(sectionalBySkill).flat(), ...Object.values(timedBySkill).flat()]
-    .map(({ id, title, mode, skill, questions, durationMinutes, difficulty, isFree }, index) => ({
-      blueprintCode: id, title, track, catalogId: index + 1, mode: mode === 'timed' ? 'timed_sectional' : mode,
-      skillSection: skill?.toLowerCase() ?? 'all', questionCount: questions, durationMinutes, difficulty: difficultyKeys[difficulty], isFree,
-    }));
+  const { freeFullTest: { id, title, questions, durationMinutes } } = getMockTestsDataset(track);
+  return [
+    { blueprintCode: id, title, track, catalogId: 0, mode: 'full', skillSection: 'all', questionCount: questions, durationMinutes, isFree: true },
+    ...getMockPresetPlans(track).map(({ plan: _plan, ...preset }, index) => ({ ...preset, catalogId: index + 1 })),
+  ];
 });
 
 const scopeMatches = (mock, scope) => mock.track === scope.track && mock.mode === scope.mode &&
@@ -82,6 +82,7 @@ function MockCatalogList({
   const search = filters.search.trim().toLowerCase();
   const matches = (showPresets ? scopePresets.filter((mock) => mock !== free) : ordered).filter((mock) =>
     (showPresets || filters.status === 'created' || mock.isPublished === (filters.status === 'published')) &&
+    matchesMockCatalogKind(mock.catalogKind ?? 'preset', filters) &&
     (!filters.difficulty || mock.difficulty === filters.difficulty) &&
     (!search || mock.title.toLowerCase().includes(search) || mock.blueprintCode.toLowerCase().includes(search)));
   const filtered = matches.sort(sortBy[filters.sort]);
@@ -108,6 +109,7 @@ function MockCatalogList({
   return <>
     <MockCatalogToolbar mode={scope.mode} modes={modes} onSelectMode={onSelectMode} darkMode={darkMode}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <MockCatalogKinds filters={filters} onChange={setFilter} darkMode={darkMode} />
         <CatalogSelect label="Exam track" options={{ core: QUESTION_TRACK_LABELS.core, academic: QUESTION_TRACK_LABELS.academic }}
           value={scope.track} darkMode={darkMode} onChange={onSelectTrack} />
         {canBuild && select('Mock status', tags, 'status')}
@@ -115,10 +117,6 @@ function MockCatalogList({
         {select('Difficulty', { '': 'All difficulties', ...MOCK_DIFFICULTY_LABELS }, 'difficulty')}
         {select('Sort by', sorts, 'sort')}
         <button type="button" className={`${mockCatalogAction} ${buttonTone}`} onClick={() => { setFilters(defaultFilters); setPage(1); }}>Reset</button>
-        <button type="button" className={`${mockCatalogAction} ${buttonTone} size-9 px-0`} aria-label="Refresh mock tests"
-          title="Refresh mock tests" disabled={pending || ordering} onClick={onRefresh}>
-          <RefreshCw aria-hidden="true" className={`size-3.5 ${pending ? 'motion-safe:animate-spin' : ''}`} />
-        </button>
       </div>
     </MockCatalogToolbar>
 
@@ -130,7 +128,8 @@ function MockCatalogList({
           <button type="button" className={`${mockCatalogAction} ${buttonTone}`} onClick={() => onCreate(free)}><Plus aria-hidden="true" className="size-3.5" />Use preset</button>
         </>} />}
       <MockCatalogCreate darkMode={darkMode} label="Add mock test"
-        detail="Generate a question set or build your own one question at a time." onCreate={() => onCreate()} />
+        detail="Generate a question set or build your own one question at a time."
+        onCreate={() => onCreate(filters.prediction && !filters.preset ? { catalogKind: 'prediction' } : undefined)} />
     </div>}
     {['sectional', 'timed_sectional'].includes(scope.mode) && <ModuleTabsBar darkMode={darkMode}
       tabs={skillTabs} activeTab={MOCK_SKILLS[scope.skillSection]} onSelect={(name) => onSelectSkill(skillByLabel[name])}
@@ -138,9 +137,14 @@ function MockCatalogList({
 
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-sm font-extrabold text-[#0b4a7b] dark:text-white">Mock Tests</h2>
-      <span className="text-xs text-slate-500 dark:text-zinc-400">
-        <LoadingNumber loading={pending} value={filtered.length} className="w-5" /> tests
-      </span>
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-slate-500 dark:text-zinc-400"><LoadingNumber loading={pending} value={filtered.length} className="w-5" /> tests</span>
+        <button type="button" className={`${mockCatalogAction} ${buttonTone} min-h-11 min-w-11 px-2 sm:min-h-9 sm:px-3`} aria-label="Refresh mock tests"
+          title="Refresh mock tests" disabled={pending || ordering} onClick={onRefresh}>
+          <RefreshCw aria-hidden="true" className={`size-3.5 ${pending ? 'motion-safe:animate-spin' : ''}`} />
+          <span className="hidden sm:inline">Refresh</span>
+        </button>
+      </div>
     </div>
     {error && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{error}</p>}
     {(ordering || notice) && <p role="status" className="text-xs text-cyan-800 dark:text-cyan-300">{ordering ? 'Saving student order…' : notice}</p>}
@@ -163,6 +167,7 @@ function MockCatalogList({
             {...(rowsDraggable ? { ...reorder.itemProps(position), ...reorder.cardProps(position), 'aria-describedby': reorderHelp } : {})}
             metadata={<>
               <MockCatalogQuestionCount count={mock.questionCount} />
+              {MOCK_CATALOG_KINDS[mock.catalogKind ?? 'preset']}
               {mock.durationMinutes > 0 && <span>{mock.durationMinutes} min</span>}
               {mock.isManaged ? <span>
                 {mock.isPublished ? `Published · Student #${studentNumberByCode.get(mock.blueprintCode)}` : 'Draft'}

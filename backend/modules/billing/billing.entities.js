@@ -29,3 +29,13 @@ export const UserSubscriptions = new EntitySchema({
     { name: 'idx_sub_user', columns: ['user_id', 'expires_at'] },
   ],
 });
+
+export const MockPackUnlocks = new EntitySchema({
+  name: 'mock_pack_unlocks',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    user_id: { type: 'int', unsigned: true },
+    blueprint_code: { type: 'varchar', length: 64 },
+  },
+  uniques: [{ name: 'uq_mock_pack_user_blueprint', columns: ['user_id', 'blueprint_code'] }],
+});

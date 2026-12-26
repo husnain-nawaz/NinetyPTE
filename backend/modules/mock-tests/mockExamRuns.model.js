@@ -2,6 +2,7 @@ import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { scoreAndPersistAttempt } from '../ai-evaluation/aiScoring.service.js';
+import { assertOpenedMockAccess, withMockStartAccess } from './mockAccess.js';
 import { getPublishedMock } from './mockTestDrafts.model.js';
 import { withMockMedia } from './mockExamMedia.js';
 import { buildManagedMockReport, hasMockResponse, publicMockQuestion } from './mockExamContent.js';
@@ -50,11 +51,15 @@ function publicRun(row) {
   };
 }
 
-export async function startManagedMock(userId, code, version, key) {
+export function startManagedMock(userId, code, version, key) {
+  return withMockStartAccess(userId, code, () => openManagedMock(userId, code, version, key));
+}
+
+async function openManagedMock(userId, code, version, key) {
   const source = await examSource();
   const repository = sessionRepository(source);
   const previous = await repository.findOneBy({ exam_key: key, user_id: userId, blueprint_code: code });
-  if (previous) return readManagedMock(userId, previous.id);
+  if (previous) return loadManagedMock(userId, previous.id, false);
   const exam = await getPublishedMock(code);
   if (!exam || exam.version !== version) throw examError('This mock changed. Refresh the catalog before starting.', 409);
   const startedAt = new Date();
@@ -67,19 +72,24 @@ export async function startManagedMock(userId, code, version, key) {
       answers_json: serializeJsonParam({ ordinal: 0, questionStartedAt: startedAt.getTime() }), started_at: startedAt,
       expires_at: timed ? new Date(startedAt.getTime() + exam.durationMinutes * 60_000) : null,
     }));
-    return readManagedMock(userId, inserted.raw.insertId);
+    return loadManagedMock(userId, inserted.raw.insertId, false);
   } catch (error) {
     if ((error.driverError?.code ?? error.code) !== 'ER_DUP_ENTRY') throw error;
     const existing = await repository.findOneBy({ exam_key: key, user_id: userId, blueprint_code: code });
     if (!existing) throw examError('Start the mock again from its catalog entry.', 409);
-    return readManagedMock(userId, existing.id);
+    return loadManagedMock(userId, existing.id, false);
   }
 }
 
-export async function readManagedMock(userId, id) {
+export function readManagedMock(userId, id) {
+  return loadManagedMock(userId, id, true);
+}
+
+async function loadManagedMock(userId, id, checkAccess) {
   const source = await examSource();
   return source.transaction(async (manager) => {
     let row = await findRun(manager, userId, id, true);
+    if (checkAccess && row.status === 'in_progress') await assertOpenedMockAccess(userId, row.blueprint_code);
     const now = new Date();
     if (row.status === 'in_progress' && row.expires_at && row.expires_at <= now) row = await closeRun(manager, row, now);
     const result = publicRun(row);
@@ -94,6 +104,7 @@ export async function checkpointManagedMock(userId, id, { ordinal, response, adv
   return source.transaction(async (manager) => {
     const row = await findRun(manager, userId, id, true);
     if (row.status !== 'in_progress') return publicRun(row);
+    await assertOpenedMockAccess(userId, row.blueprint_code);
     const now = new Date();
     if (row.expires_at && row.expires_at <= now) return publicRun(await closeRun(manager, row, now));
     const current = currentOrdinal(row);
