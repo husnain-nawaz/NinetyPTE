@@ -36,6 +36,10 @@ export default function ConfirmDeleteModal({
     };
   }, [open, native]);
 
+  useLayoutEffect(() => {
+    if (open && native && busy) dialogRef.current?.focus({ preventScroll: true });
+  }, [open, native, busy]);
+
   useEffect(() => {
     if (!open || busy || native) return undefined;
     const onKeyDown = (event) => {
@@ -132,17 +136,23 @@ export default function ConfirmDeleteModal({
   );
 
   if (native) {
+    function dismiss(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!busy && !event.repeat) onCancel?.();
+    }
+
     return (
       <dialog
         ref={nativeRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
+        closedby={busy ? 'none' : undefined}
         className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-transparent p-0 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs"
-        onCancel={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          if (!busy) onCancel?.();
+        onCancel={dismiss}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) dismiss(event);
         }}
         onClick={(event) => { if (!busy && event.target === event.currentTarget) onCancel?.(); }}
       >

@@ -1,0 +1,48 @@
+.apex-mock-dialog {
+  height: min(48rem, calc(100dvh - 1.5rem));
+  max-height: none;
+  overscroll-behavior: contain;
+}
+
+.apex-mock-picker {
+  height: min(36rem, calc(100dvh - 1.5rem));
+}
+
+.apex-mock-dialog::backdrop {
+  background: rgb(2 6 23 / 55%);
+}
+
+.apex-mock-dialog dialog::backdrop {
+  background: rgb(2 6 23 / 32%);
+  backdrop-filter: none;
+}
+
+.apex-mock-dialog-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .apex-mock-dialog[open],
+  .apex-mock-dialog dialog[open] {
+    animation: apex-mock-dialog-in 160ms ease-out;
+  }
+
+  .apex-mock-dialog[open]::backdrop,
+  .apex-mock-dialog dialog[open]::backdrop {
+    animation: apex-mock-backdrop-in 160ms ease-out;
+  }
+}
+
+@keyframes apex-mock-dialog-in {
+  from { opacity: 0; transform: translateY(0.25rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes apex-mock-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

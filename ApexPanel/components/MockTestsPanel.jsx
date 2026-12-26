@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Gift, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { compareMockCatalogPosition, mergeMockCatalogOrder } from '../../backend/shared/mockCatalogOrder.js';
@@ -184,25 +184,6 @@ function MockCatalogList({
   </>;
 }
 
-function MockEditorDialog({ builder, onClose, onSaved }) {
-  const dialogRef = useRef(null);
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  return <dialog ref={dialogRef} aria-labelledby="mock-builder-heading"
-    onCancel={(event) => {
-      event.preventDefault();
-      const closeButton = dialogRef.current.querySelector('button[aria-label="Close mock builder"]');
-      if (!closeButton?.disabled) onClose();
-    }}
-    className="m-auto max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-4xl rounded-2xl bg-transparent p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)] dark:text-zinc-100">
-    <MockTestBuilder mode={builder.mode} code={builder.code} initialScope={builder.scope} template={builder.template}
-      onClose={onClose} onSaved={onSaved} />
-  </dialog>;
-}
-
 export default function MockTestsPanel({ darkMode = false }) {
   const [params, setParams] = useSearchParams();
   const requestedMode = params.get('mockType');
@@ -327,7 +308,8 @@ export default function MockTestsPanel({ darkMode = false }) {
         onCreate={(template) => { setNotice(''); setBuilder({ mode, scope, template }); }}
         onEdit={(code) => { setNotice(''); setBuilder({ mode, scope, code }); }} />
     </MockCatalogSurface>
-    {builder && builder.mode === mode && <MockEditorDialog key={builder.code ?? builder.template?.blueprintCode ?? 'new'}
-      builder={builder} onClose={() => setBuilder(null)} onSaved={handleSaved} />}
+    {builder && builder.mode === mode && <MockTestBuilder key={builder.code ?? builder.template?.blueprintCode ?? 'new'}
+      mode={builder.mode} code={builder.code} initialScope={builder.scope} template={builder.template}
+      onClose={() => setBuilder(null)} onSaved={handleSaved} />}
   </section>;
 }
