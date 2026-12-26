@@ -1,0 +1,35 @@
+[data-apex-difficulty="easy"] {
+  --apex-difficulty-light: var(--color-emerald-800);
+  --apex-difficulty-dark: var(--color-emerald-300);
+  --apex-difficulty-accent: var(--color-emerald-500);
+}
+
+[data-apex-difficulty="medium"] {
+  --apex-difficulty-light: var(--color-amber-900);
+  --apex-difficulty-dark: var(--color-amber-300);
+  --apex-difficulty-accent: var(--color-amber-500);
+}
+
+[data-apex-difficulty="hard"] {
+  --apex-difficulty-light: var(--color-rose-800);
+  --apex-difficulty-dark: var(--color-rose-300);
+  --apex-difficulty-accent: var(--color-rose-500);
+}
+
+[data-apex-difficulty=""] {
+  --apex-difficulty-light: initial;
+  --apex-difficulty-dark: initial;
+}
+
+[data-apex-difficulty] {
+  --apex-difficulty-ink: var(--apex-difficulty-light, var(--admin-picker-text));
+  color: var(--apex-difficulty-ink);
+}
+
+:where(.dark) [data-apex-difficulty] {
+  --apex-difficulty-ink: var(--apex-difficulty-dark, var(--admin-picker-text));
+}
+
+.apex-difficulty-badge {
+  background-color: color-mix(in srgb, var(--apex-difficulty-accent) 12%, transparent);
+}

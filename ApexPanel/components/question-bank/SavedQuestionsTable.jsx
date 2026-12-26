@@ -5,13 +5,13 @@ import { TableRowsSkeleton } from '../../../frontend/src/components/common/Loadi
 import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../../backend/shared/questionReference.js';
 import { supportsBothQuestionTracks } from '../../../backend/modules/question-bank/questionTracks.js';
+import DifficultyBadge, { DifficultySelect } from '../DifficultyBadge';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import RecycleBinToggle from '../recycle-bin/RecycleBinToggle';
 import QuestionActionButton from './QuestionActionButton';
 import AdminDateSort from '../AdminDateSort';
 
 const FILTERS = [
-  { key: 'difficulty', label: 'Difficulty', options: [['', 'All difficulties'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Difficult']] },
   { key: 'status', label: 'Status', options: [['', 'All statuses'], ['draft', 'Draft'], ['active', 'Published']] },
   { key: 'prediction', label: 'Prediction', options: [['', 'All questions'], ['prediction', 'Predictions'], ['standard', 'Non-predictions']] },
 ];
@@ -79,6 +79,7 @@ function QuestionDetailsDialog({ item, voiceAgents, onClose }) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-zinc-400">
               <span className="font-mono text-cyan-700 dark:text-cyan-300">{formatQuestionReference(item)}</span>
               <span>{task.title}</span>
+              <DifficultyBadge difficulty={item.difficulty} />
             </div>
           </div>
           <button type="button" onClick={closeDialog} aria-label="Close question preview" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">
@@ -149,6 +150,11 @@ export default function SavedQuestionsTable({
               <input type="search" placeholder="Title, question number, or passage" maxLength={150} value={filters.search} onChange={(event) => onFilterChange('search', event.target.value)} className={`${controlClass} pl-7`} />
             </span>
           </label>
+          <label className="space-y-1">
+            <span className="text-xs font-semibold">Difficulty</span>
+            <DifficultySelect className={controlClass} value={filters.difficulty} emptyLabel="All difficulties"
+              onChange={(event) => onFilterChange('difficulty', event.target.value)} />
+          </label>
           {FILTERS.map(({ key, label, options }) => (
             <label key={key} className="space-y-1">
               <span className="text-xs font-semibold">{label}</span>
@@ -194,7 +200,7 @@ export default function SavedQuestionsTable({
                 : item.coreInRecycleBin ? 'Restore the Core entry from the Recycle Bin.'
                   : track === 'core' ? 'This question is already in PTE Core.'
                     : !item.isActive ? 'Publish the Academic question before linking it.' : '';
-              const difficulty = item.difficulty === 'hard' ? 'Difficult' : item.difficulty;
+              const difficulty = item.difficulty;
               const trackBadges = (
                 <>
                   {tracks.map((id) => <span key={id} className={`${badgeClass} bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200`}>{QUESTION_TRACK_LABELS[id]}</span>)}
@@ -229,7 +235,7 @@ export default function SavedQuestionsTable({
                       <div className="flex flex-wrap gap-1">{trackBadges}{statusBadge}</div>
                       {(difficulty || item.isPrediction) && (
                         <div className="flex flex-wrap items-center gap-x-2">
-                          {difficulty && <span className="capitalize">{difficulty}</span>}
+                          <DifficultyBadge difficulty={difficulty} />
                           {predictionBadge}
                         </div>
                       )}
@@ -240,7 +246,7 @@ export default function SavedQuestionsTable({
                     <span className="mt-0.5 block text-[10px] text-slate-500 dark:text-zinc-400">{task.skillLabel}</span>
                   </td>
                   <td className={detailColumnClass}><div className="flex flex-wrap gap-1">{trackBadges}</div></td>
-                  <td className={`${detailColumnClass} capitalize`}>{difficulty || '—'}</td>
+                  <td className={detailColumnClass}><DifficultyBadge difficulty={difficulty} fallback="—" /></td>
                   <td className={detailColumnClass}>{statusBadge}</td>
                   <td className={detailColumnClass}>{predictionBadge ?? '—'}</td>
                   <td className={actionColumnClass}>

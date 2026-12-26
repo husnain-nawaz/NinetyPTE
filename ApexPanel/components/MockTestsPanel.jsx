@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { compareMockCatalogPosition, mergeMockCatalogOrder } from '../../backend/shared/mockCatalogOrder.js';
 import { matchesMockCatalogKind, MOCK_CATALOG_KINDS } from '../../backend/shared/mockCatalogKinds.js';
 import { getMockPresetPlans } from '../../backend/shared/mockPresetPlans.js';
-import { MOCK_DIFFICULTY_LABELS, MOCK_MODE_LABELS, MOCK_SKILLS } from '../../backend/shared/mockTestPlans.js';
+import { MOCK_MODE_LABELS, MOCK_SKILLS } from '../../backend/shared/mockTestPlans.js';
 import { QUESTION_TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import {
@@ -15,6 +15,7 @@ import { ModuleTabsBar } from '../../PTEDashboard/mock-tests/MockTestSharedUI';
 import { getMockTestsDataset } from '../../PTEDashboard/mock-tests/mockTestsData';
 import { apiRequest } from '../services/adminApiRequest';
 import { ApexPanelPagePin } from './ApexPanelPagePin';
+import DifficultyBadge, { DifficultySelect } from './DifficultyBadge';
 import MockTestBuilder from './mock-tests/MockTestBuilder';
 import { iconButton } from './mock-tests/mockTestControls';
 import { useMockReorder } from './mock-tests/useMockReorder';
@@ -126,7 +127,8 @@ function MockCatalogList({
         <MockCatalogKinds filters={filters} onChange={setFilter} />
         {managedMode && select('Mock status', tags, 'status')}
         <MockCatalogSearch value={filters.search} onChange={(value) => setFilter('search', value)} />
-        {select('Difficulty', { '': 'All difficulties', ...MOCK_DIFFICULTY_LABELS }, 'difficulty')}
+        <DifficultySelect aria-label="Difficulty" title="Difficulty" className={mockCatalogAction} value={filters.difficulty}
+          emptyLabel="All difficulties" onChange={(event) => setFilter('difficulty', event.target.value)} />
         {select('Sort by', sorts, 'sort')}
         <button type="button" className={mockCatalogAction} onClick={() => { setFilters(defaultFilters); setPage(1); }}>Reset</button>
       </div>
@@ -187,7 +189,8 @@ function MockCatalogList({
               </span> : <span>Preset</span>}
             </>}
             actions={<>
-              <MockCatalogBadges track={QUESTION_TRACK_LABELS[mock.track]} difficulty={MOCK_DIFFICULTY_LABELS[mock.difficulty]} timed={false} />
+              <MockCatalogBadges track={QUESTION_TRACK_LABELS[mock.track]} />
+              <DifficultyBadge difficulty={mock.difficulty} />
               {mock.isManaged && <button type="button" className={iconButton} aria-label={`Preview ${mock.title}`}
                 title="Preview mock test" onClick={() => onPreview(mock)}>
                 <Eye aria-hidden="true" className="size-4" />

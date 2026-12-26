@@ -1,6 +1,5 @@
 import { ChevronDown, FileText } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { MOCK_DIFFICULTY_LABELS } from '../../../backend/shared/mockTestPlans.js';
 import { findPracticeTaskMeta } from '../../../backend/shared/practiceTasksMeta.js';
 import { getQuestionReference } from '../../../backend/shared/questionReference.js';
 import PublishedMockQuestion from '../../../PTEDashboard/mock-tests/exam-runner/PublishedMockQuestion';
@@ -8,6 +7,7 @@ import QuestionScriptPanel from '../../../PTEDashboard/shared/QuestionScriptPane
 import AudioWaveformPlayer from '../../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import { apiRequest } from '../../services/adminApiRequest';
+import DifficultyBadge from '../DifficultyBadge';
 import MockDialog from './MockDialog';
 import { QuestionPreviewSkeleton } from './MockPreviewSkeleton';
 import { actionButton } from './mockTestControls';
@@ -47,8 +47,11 @@ export default function MockQuestionPreview({ question, url, track, onClose }) {
 
   const reference = getQuestionReference(question);
   const task = findPracticeTaskMeta(question.skill, question.taskSlug);
-  const difficulty = MOCK_DIFFICULTY_LABELS[question.difficulty] ?? 'Unrated';
-  return <MockDialog layout="question" title={question.title} description={[reference, task.title, difficulty].filter(Boolean).join(' · ')}
+  return <MockDialog layout="question" title={question.title} description={
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      <span>{[reference, task.title].filter(Boolean).join(' · ')}</span>
+      <DifficultyBadge difficulty={question.difficulty} fallback="Unrated" />
+    </span>}
     closeLabel="Close question preview" onClose={onClose}>
     <div className="apex-mock-dialog-scroll p-4 sm:p-6" aria-busy={!result}>
       {!result && <QuestionPreviewSkeleton task={task} />}

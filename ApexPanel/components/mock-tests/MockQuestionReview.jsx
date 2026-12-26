@@ -4,19 +4,15 @@ import { MOCK_DIFFICULTY_LABELS, MOCK_SKILLS } from '../../../backend/shared/moc
 import { findPracticeTaskMeta } from '../../../backend/shared/practiceTasksMeta.js';
 import { fullMockPart } from '../../../backend/shared/mockTestTiming.js';
 import { getQuestionReference } from '../../../backend/shared/questionReference.js';
+import DifficultyBadge from '../DifficultyBadge';
 import MockPreviewSections from './MockPreviewSections';
 import { iconButton } from './mockTestControls';
 import { useMockReorder } from './useMockReorder';
 
-const tones = {
-  easy: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
-  medium: 'bg-amber-500/10 text-amber-900 dark:text-amber-300',
-  hard: 'bg-rose-500/10 text-rose-800 dark:text-rose-300',
-};
-
 export function QuestionMix({ counts, percentages = false }) {
   return <dl className="flex flex-wrap gap-2 text-xs font-semibold tabular-nums">
-    {Object.entries(MOCK_DIFFICULTY_LABELS).map(([level, label]) => <div key={level} className={`flex gap-1.5 rounded-full px-2.5 py-1 ${tones[level]}`}>
+    {Object.entries(MOCK_DIFFICULTY_LABELS).map(([level, label]) => <div key={level} data-apex-difficulty={level}
+      className="apex-difficulty-badge flex gap-1.5 rounded-full px-2.5 py-1">
       <dt>{label}</dt><dd>{counts[level]}{percentages && '%'}</dd>
     </div>)}
     {counts.unrated > 0 && <div className="flex gap-1 rounded-full bg-slate-500/10 px-2.5 py-1"><dt>Unrated</dt><dd>{counts.unrated}</dd></div>}
@@ -53,7 +49,10 @@ export default function MockQuestionReview({ mode, track, questions, onChange, o
             draggable={canReorder ? false : undefined} data-mock-drag-origin={canReorder || undefined}
             className="wrap-anywhere text-sm font-semibold text-cyan-800 hover:underline data-[mock-drag-origin]:[-webkit-touch-callout:none] dark:text-cyan-300">{title}</a>
             : <p className="wrap-anywhere text-sm font-semibold">{title}</p>}
-          <p className="text-xs text-slate-600 dark:text-zinc-400">{reference}{canEdit && ` · ${task}`} · {MOCK_DIFFICULTY_LABELS[difficulty] ?? 'Unrated'}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-zinc-400">
+            <span>{reference}{canEdit && ` · ${task}`}</span>
+            <DifficultyBadge difficulty={difficulty} fallback="Unrated" />
+          </div>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1">

@@ -110,7 +110,7 @@ html.dark :where(body:has([data-event-admin])) {
 
   :where(body:has([data-event-admin])) select:not([multiple]):is(:not([size]), [size="1"]) option:checked {
     background: var(--admin-picker-selection);
-    color: var(--admin-picker-selected-text);
+    color: var(--apex-difficulty-ink, var(--admin-picker-selected-text));
     font-weight: 600;
   }
 

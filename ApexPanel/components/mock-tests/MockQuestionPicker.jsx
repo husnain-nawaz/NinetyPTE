@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, Eye, Plus, RefreshCw } from 'lucide-react';
-import { MOCK_DIFFICULTY_LABELS, MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
+import { MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
 import { getQuestionReference } from '../../../backend/shared/questionReference.js';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../../services/adminApiRequest';
+import DifficultyBadge from '../DifficultyBadge';
 import MockDialog from './MockDialog';
 import MockQuestionPreview, { mockBankPreviewUrl } from './MockQuestionPreview';
 import { actionButton, field, iconButton, SelectFilter } from './mockTestControls';
@@ -80,7 +81,7 @@ export default function MockQuestionPicker({ form, mode, plan, selected, replaci
               <th scope="row" className="wrap-anywhere py-1.5 ps-4 pe-2 font-semibold sm:ps-5">{question.title}
                 <span className="block text-xs font-normal text-slate-500 dark:text-zinc-400">{code}</span>
               </th>
-              <td className="px-1 py-1.5">{MOCK_DIFFICULTY_LABELS[question.difficulty] ?? 'Unrated'}</td>
+              <td className="px-1 py-1.5"><DifficultyBadge difficulty={question.difficulty} fallback="Unrated" /></td>
               <td className="py-1.5 ps-1"><div className="flex gap-1">
                 <button type="button" className={iconButton} aria-label={`Preview ${code}`} title="Preview question" onClick={() => setPreview(question)}>
                   <Eye aria-hidden="true" className="size-4" />

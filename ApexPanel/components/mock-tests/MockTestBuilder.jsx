@@ -10,6 +10,7 @@ import {
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../../services/adminApiRequest';
+import DifficultyBadge, { DifficultySelect } from '../DifficultyBadge';
 import MockDialog from './MockDialog';
 import { MockPreviewSkeleton } from './MockPreviewSkeleton';
 import MockQuestionPicker from './MockQuestionPicker';
@@ -207,8 +208,11 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
               onChange={(event) => changeField('title', event.target.value)} /></label>
           {mode !== 'full' && <SelectFilter label={mode === 'sectional' ? 'Scored skill' : 'Timed module'} options={MOCK_SKILLS} value={form.skillSection}
             onChange={(value) => changeField('skillSection', value)} disabled={lockedScope} />}
-          <SelectFilter label="Overall difficulty" options={MOCK_DIFFICULTY_LABELS} value={form.difficulty}
-            onChange={(value) => changeField('difficulty', value)} disabled={Boolean(operation)} />
+          <label className="min-w-0 space-y-1 text-xs font-semibold">
+            <span className="block">Overall difficulty</span>
+            <DifficultySelect className={`${field} px-2 sm:px-3`} value={form.difficulty}
+              onChange={(event) => changeField('difficulty', event.target.value)} disabled={Boolean(operation)} />
+          </label>
           <SelectFilter label="Mock category" options={MOCK_CATALOG_KINDS} value={form.catalogKind}
             onChange={(value) => changeField('catalogKind', value)} disabled={Boolean(operation)} />
           {isFull && <label className="min-w-0 space-y-1 text-xs font-semibold">
@@ -254,7 +258,8 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
       </div>}
       {preview && saved && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span>{MOCK_MODE_LABELS[mode]}</span>
-        <span>{MOCK_CATALOG_KINDS[form.catalogKind]}</span><span>{MOCK_DIFFICULTY_LABELS[form.difficulty]}</span>
+        <span>{MOCK_CATALOG_KINDS[form.catalogKind]}</span>
+        <DifficultyBadge difficulty={form.difficulty} />
         <span>{timing.durationMinutes} min{mode === 'sectional' ? ' estimated' : ''}</span>
       </div>}
       {questions.length > 0 && <MockQuestionReview mode={mode} track={form.track} questions={questions}

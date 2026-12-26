@@ -1,4 +1,5 @@
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
+import { DifficultySelect } from './DifficultyBadge';
 import AudioWaveformPlayer from '../../PTEDashboard/shared/history/AudioWaveformPlayer';
 import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { getRequiredQuestionTrack, supportsBothQuestionTracks, supportsTrackSampleAnswers } from '../../backend/modules/question-bank/questionTracks.js';
@@ -1193,17 +1194,13 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
 
           {!isReorder && <div>
             <label htmlFor="qb-difficulty" className={labelClass}>Difficulty</label>
-            <select
+            <DifficultySelect
               id="qb-difficulty"
               value={form.difficulty}
+              emptyLabel="No difficulty"
               onChange={(e) => setForm((prev) => ({ ...prev, difficulty: e.target.value }))}
               className={inputClass}
-            >
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Difficult</option>
-              <option value="" aria-label="No difficulty" />
-            </select>
+            />
           </div>}
 
           {isDescribeImage && (
