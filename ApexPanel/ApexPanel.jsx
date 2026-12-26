@@ -473,7 +473,7 @@ export default function ApexPanel() {
 
             {activeView === 'jobs' && <JobsPanel canPublish={superAdmin} />}
 
-            {activeView === 'mock-tests' && <MockTestsPanel />}
+            {activeView === 'mock-tests' && <MockTestsPanel darkMode={darkMode} />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
 

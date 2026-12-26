@@ -3,6 +3,7 @@ import { getDataSource } from '../../config/database.js';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { compareMockCatalogPosition, mergeMockCatalogOrder, sameMockCatalogOrder } from '../../shared/mockCatalogOrder.js';
 
 const managedPrefix = 'apex-mock-%';
 export const newMockDraftCode = () => 'apex-mock-' + randomUUID();
@@ -27,12 +28,28 @@ function inScope(query, { track, mode, skillSection }) {
   return query.andWhere('m.track = :track AND m.mode = :mode AND m.skill_section = :skillSection', { track, mode, skillSection });
 }
 
+function orderedScope(rows) {
+  return rows.sort((left, right) => compareMockCatalogPosition(left, right) || left.id - right.id);
+}
+
+async function savePositions(repository, rows, codes) {
+  const byCode = new Map(rows.map((row) => [row.blueprint_code, row]));
+  for (const [index, code] of codes.entries()) {
+    const row = byCode.get(code);
+    if (row.display_order !== index + 1) {
+      await repository.update(row.id, { display_order: index + 1 });
+      row.display_order = index + 1;
+    }
+  }
+}
+
 function readDraft(row) {
   const { difficulty, questions, sections, revision } = parseJsonColumn(row.sections_json, {});
   const ordered = questions ?? sections?.flatMap(({ skill, tasks }) =>
     tasks.flatMap(({ taskSlug, questions }) => questions.map((question) => ({ ...question, skill, taskSlug })))) ?? [];
   return {
     blueprintCode: row.blueprint_code,
+    catalogId: row.id,
     track: row.track,
     mode: row.mode,
     skillSection: row.skill_section,
@@ -56,7 +73,7 @@ const metadataFields = [
 export async function listMockDrafts() {
   const source = await catalogSource();
   const rows = await managed(source.getRepository('mock_blueprints')).select([
-    ...metadataFields, 'm.title AS title', 'm.duration_minutes AS durationMinutes',
+    ...metadataFields, 'm.id AS catalogId', 'm.title AS title', 'm.duration_minutes AS durationMinutes',
     'm.question_count AS questionCount', 'm.is_active AS isPublished',
     "JSON_UNQUOTE(JSON_EXTRACT(m.sections_json, '$.difficulty')) AS difficulty",
     "JSON_UNQUOTE(JSON_EXTRACT(m.sections_json, '$.revision')) AS revision",
@@ -64,7 +81,8 @@ export async function listMockDrafts() {
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.title')) AS publishedTitle",
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.difficulty')) AS publishedDifficulty",
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.questionCount')) AS publishedQuestionCount",
-  ]).orderBy('m.is_active', 'DESC').addOrderBy('m.display_order', 'ASC').addOrderBy('m.id', 'DESC').getRawMany();
+  ]).orderBy('CASE WHEN m.display_order = 0 THEN 1 ELSE 0 END', 'ASC')
+    .addOrderBy('m.display_order', 'ASC').addOrderBy('m.id', 'ASC').getRawMany();
   return rows.map((row) => ({ ...row, isManaged: true, isPublished: Boolean(row.isPublished) }));
 }
 
@@ -103,8 +121,8 @@ export async function saveMockDraft({ blueprintCode, track, mode, skillSection, 
   });
   if (revision === 0) {
     try {
-      await repository.insert({ ...next, is_active: 0 });
-      return readDraft(next);
+      const inserted = await repository.insert({ ...next, is_active: 0 });
+      return readDraft({ ...next, id: inserted.raw.insertId });
     } catch (error) {
       if ((error.driverError?.code ?? error.code) !== 'ER_DUP_ENTRY') throw error;
     }
@@ -130,32 +148,40 @@ export async function setMockPublication(draft, questions) {
     const row = scope.find((item) => item.blueprint_code === draft.blueprintCode);
     if (!row || readDraft(row).revision !== draft.revision) return null;
     if (!questions) {
-      await repository.update(row.id, { is_active: 0, display_order: 0 });
-      const rest = scope.filter((item) => item.id !== row.id && item.is_active)
-        .sort((a, b) => a.display_order - b.display_order || a.id - b.id);
-      for (const [index, item] of rest.entries()) {
-        if (item.display_order !== index + 1) await repository.update(item.id, { display_order: index + 1 });
-      }
-      return { ...readDraft(row), isPublished: false, displayOrder: 0, publishedRevision: null };
+      await repository.update(row.id, { is_active: 0 });
+      return { ...readDraft(row), isPublished: false, publishedRevision: null };
     }
     const previous = parseJsonColumn(row.published_json);
     if (row.is_active && previous?.revision === draft.revision) return { ...readDraft(row), publishedRevision: draft.revision };
-    const displayOrder = row.is_active ? row.display_order : Math.max(0, ...scope.map(({ display_order }) => display_order)) + 1;
+    if (row.display_order === 0) {
+      await savePositions(repository, scope, orderedScope(scope).map(({ blueprint_code }) => blueprint_code));
+    }
     const published = { ...draft, questions, version: randomUUID(), questionCount: questions.length };
-    await repository.update(row.id, { is_active: 1, display_order: displayOrder, published_json: serializeJsonParam(published) });
-    return { ...readDraft(row), isPublished: true, displayOrder, publishedRevision: draft.revision };
+    await repository.update(row.id, { is_active: 1, published_json: serializeJsonParam(published) });
+    return { ...readDraft(row), isPublished: true, publishedRevision: draft.revision };
   });
 }
 
-export async function reorderPublishedMocks(scope, codes) {
+export async function reorderMockCatalog(scope, codes, previousCodes) {
   const source = await catalogSource();
   return source.transaction(async (manager) => {
     const repository = manager.getRepository('mock_blueprints');
-    const rows = await inScope(managed(repository), scope).andWhere('m.is_active = 1')
+    const rows = await inScope(managed(repository), scope)
       .orderBy('m.id', 'ASC').setLock('pessimistic_write').getMany();
-    const ids = new Map(rows.map(({ blueprint_code, id }) => [blueprint_code, id]));
-    if (ids.size !== codes.length || !codes.every((code) => ids.has(code))) return false;
-    for (const [index, code] of codes.entries()) await repository.update(ids.get(code), { display_order: index + 1 });
+    const ordered = orderedScope(rows);
+    const current = ordered.map(({ blueprint_code }) => blueprint_code);
+    if (!previousCodes) {
+      // Older clients sent only the published entries.
+      const published = new Set(ordered.filter(({ is_active }) => is_active).map(({ blueprint_code }) => blueprint_code));
+      if (published.size !== codes.length || !codes.every((code) => published.has(code))) return false;
+      await savePositions(repository, rows, mergeMockCatalogOrder(current, codes));
+      return true;
+    }
+    if (sameMockCatalogOrder(current, codes)) return true;
+    if (!sameMockCatalogOrder(current, previousCodes) || current.length !== codes.length) return false;
+    const updated = mergeMockCatalogOrder(current, codes);
+    if (!updated) return false;
+    await savePositions(repository, rows, updated);
     return true;
   });
 }

@@ -6,7 +6,7 @@ import { requireDashboardPermission } from '../auth/auth.middleware.js';
 import { listPracticeQuestionPage } from '../question-bank/questionBank.model.js';
 import { withMockMedia } from './mockExamMedia.js';
 import {
-  getMockDraft, isMockDraftCode, listMockDrafts, newMockDraftCode, reorderPublishedMocks, saveMockDraft, setMockPublication,
+  getMockDraft, isMockDraftCode, listMockDrafts, newMockDraftCode, reorderMockCatalog, saveMockDraft, setMockPublication,
 } from './mockTestDrafts.model.js';
 import { generateMockSections, getEligibleMockQuestions, mockQuestionReference, validateMockDraftSelection } from './mockTestDrafts.service.js';
 
@@ -67,11 +67,13 @@ router.post('/preview', asyncHandler(async (req, res) => {
 }));
 
 router.put('/order', asyncHandler(async (req, res) => {
-  const { track, mode, skillSection = 'all', codes } = req.body ?? {};
-  if (!getPlan(track, mode, skillSection) || !Array.isArray(codes) || !codes.length || codes.length > 500 ||
-      !codes.every(isMockDraftCode) || new Set(codes).size !== codes.length) return sendError(res, 'Supply the complete published order.');
-  const saved = await reorderPublishedMocks({ track, mode, skillSection }, codes);
-  return saved ? sendSuccess(res, { saved: true }) : sendError(res, 'The published catalog changed. Refresh it and try again.', 409);
+  const { track, mode, skillSection = 'all', codes, previousCodes } = req.body ?? {};
+  const valid = (order) => Array.isArray(order) && order.length && order.every(isMockDraftCode) && new Set(order).size === order.length;
+  if (!getPlan(track, mode, skillSection) || !valid(codes) || (previousCodes !== undefined && !valid(previousCodes))) {
+    return sendError(res, 'Supply the complete mock order for the selected track and section.');
+  }
+  const saved = await reorderMockCatalog({ track, mode, skillSection }, codes, previousCodes);
+  return saved ? sendSuccess(res, { saved: true }) : sendError(res, 'The mock catalog changed. Refresh it and try again.', 409);
 }));
 
 router.put('/:code', asyncHandler(async (req, res) => {

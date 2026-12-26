@@ -64,12 +64,13 @@ function QuestionReview({ track, questions, onChange, onReplace, disabled }) {
   </div>;
 }
 
-export default function MockTestBuilder({ mode, code, onClose, onSaved }) {
-  const initialSkill = mode === 'full' ? 'all' : 'reading';
+export default function MockTestBuilder({ mode, code, initialScope, template, onClose, onSaved }) {
+  const initialTrack = initialScope?.track ?? 'core';
+  const initialSkill = mode === 'full' ? 'all' : initialScope?.skillSection ?? 'reading';
   const heading = useRef(null);
   const [form, setForm] = useState(() => ({
-    track: 'core', skillSection: initialSkill, difficulty: 'medium', title: '',
-    durationMinutes: getMockTestPlan('core', mode, initialSkill).durationMinutes,
+    track: initialTrack, skillSection: initialSkill, difficulty: template?.difficulty ?? 'medium', title: template?.title ?? '',
+    durationMinutes: template?.durationMinutes || getMockTestPlan(initialTrack, mode, initialSkill).durationMinutes,
   }));
   const [questions, setQuestions] = useState([]);
   const [saved, setSaved] = useState(null);
