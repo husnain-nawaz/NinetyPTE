@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ClipboardList, Plus, RefreshCw, Save, Shuffle, Trash2 } from 'lucide-react';
 import { findPracticeTaskMeta, QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { MOCK_CATALOG_KINDS } from '../../../backend/shared/mockCatalogKinds.js';
-import { resizeMockTestPlan } from '../../../backend/shared/mockPresetPlans.js';
+import { getMockPlanTiming, resizeMockTestPlan } from '../../../backend/shared/mockPresetPlans.js';
+import { FULL_MOCK_QUESTION_RANGE, getMockTiming, isFullMockQuestionCount, orderFullMockQuestions } from '../../../backend/shared/mockTestTiming.js';
 import {
   getMockTestPlan, MOCK_DIFFICULTY_LABELS, MOCK_DIFFICULTY_MIXES, MOCK_MODE_LABELS, MOCK_SKILLS,
 } from '../../../backend/shared/mockTestPlans.js';
@@ -75,7 +76,6 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
   const [form, setForm] = useState(() => ({
     track: initialTrack, skillSection: initialSkill, difficulty: template?.difficulty ?? 'medium', title: template?.title ?? '',
     catalogKind: template?.catalogKind ?? 'preset', questionCount: template?.questionCount,
-    durationMinutes: template?.durationMinutes || getMockTestPlan(initialTrack, mode, initialSkill).durationMinutes,
   }));
   const [questions, setQuestions] = useState([]);
   const [saved, setSaved] = useState(null);
@@ -85,11 +85,19 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
   const [issue, setIssue] = useState(null);
   const [confirm, setConfirm] = useState('');
   const [picker, setPicker] = useState(null);
+  const isFull = mode === 'full';
+  const questionLimit = isFull ? FULL_MOCK_QUESTION_RANGE.max : 120;
+  const rangeLabel = `${FULL_MOCK_QUESTION_RANGE.min}–${FULL_MOCK_QUESTION_RANGE.max}`;
   const basePlan = getMockTestPlan(form.track, mode, form.skillSection);
-  const plan = (form.questionCount && resizeMockTestPlan(basePlan, form.questionCount)) || basePlan;
+  const targetCount = form.questionCount ?? basePlan.questionCount;
+  const canGenerate = !isFull || isFullMockQuestionCount(Number(targetCount));
+  const plan = (canGenerate && resizeMockTestPlan(basePlan, Number(targetCount), form.track)) || basePlan;
+  const plannedTiming = getMockPlanTiming(form.track, mode, plan);
+  const timing = questions.length ? getMockTiming(form.track, mode, questions) : plannedTiming;
   const changed = !saved || saved.title !== form.title.trim() || saved.difficulty !== form.difficulty || (saved.catalogKind ?? 'preset') !== form.catalogKind ||
-    saved.durationMinutes !== Number(form.durationMinutes) || JSON.stringify(ids(saved.questions)) !== JSON.stringify(ids(questions));
+    saved.durationMinutes !== timing.durationMinutes || JSON.stringify(ids(saved.questions)) !== JSON.stringify(ids(questions));
   const needsPublish = saved && (!saved.isPublished || saved.publishedRevision !== saved.revision);
+  const fullCountIncomplete = isFull && !isFullMockQuestionCount(questions.length);
   const lockedScope = Boolean(saved || code || operation);
 
   useLayoutEffect(() => {
@@ -102,10 +110,11 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
   function loadDraft(test) {
     setSaved(test);
     setDraftCode(test.blueprintCode);
-    setQuestions(test.questions);
+    setQuestions(test.mode === 'full' ? orderFullMockQuestions(test.questions) : test.questions);
     setForm({
       track: test.track, skillSection: test.skillSection, difficulty: test.difficulty,
-      title: test.title, durationMinutes: test.durationMinutes, catalogKind: test.catalogKind ?? 'preset', questionCount: test.questions.length,
+      title: test.title, catalogKind: test.catalogKind ?? 'preset',
+      questionCount: test.mode === 'full' && !isFullMockQuestionCount(test.questions.length) ? undefined : test.questions.length,
     });
   }
 
@@ -127,7 +136,6 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
   function changeField(name, value) {
     const next = { ...form, [name]: value };
     if (name === 'track' || name === 'skillSection') {
-      next.durationMinutes = getMockTestPlan(next.track, mode, next.skillSection).durationMinutes;
       next.questionCount = undefined;
       setQuestions([]);
     }
@@ -164,7 +172,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
     try {
       const save = confirm === 'save';
       const body = save
-        ? { ...form, mode, durationMinutes: Number(form.durationMinutes), questionIds: ids(questions), revision: saved?.revision ?? 0 }
+        ? { ...form, mode, questionIds: ids(questions), revision: saved?.revision ?? 0 }
         : { published: confirm === 'publish', revision: saved.revision };
       const test = await apiRequest(`${endpoint}/${target}${save ? '' : '/publication'}`, { method: 'PUT', body: JSON.stringify(body) });
       loadDraft(test);
@@ -193,11 +201,15 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
   </>;
   function chooseQuestion(question) {
     if (picker.index == null) {
-      setQuestions((previous) => previous.length < 120 && !previous.some(({ id }) => id === question.id) ? [...previous, question] : previous);
-      if (questions.length >= 119) setPicker(null);
+      if (questions.length < questionLimit && !questions.some(({ id }) => id === question.id)) {
+        const selected = [...questions, question];
+        setQuestions(isFull ? orderFullMockQuestions(selected) : selected);
+      }
+      if (questions.length >= questionLimit - 1) setPicker(null);
     } else {
       replacementFocus.current = question.id;
-      setQuestions((previous) => previous.map((item, index) => index === picker.index ? question : item));
+      const selected = questions.map((item, index) => index === picker.index ? question : item);
+      setQuestions(isFull ? orderFullMockQuestions(selected) : selected);
       setPicker(null);
     }
   }
@@ -205,9 +217,9 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
   const title = saved?.title || (code ? 'Edit mock' : `New ${MOCK_MODE_LABELS[mode]}`);
   const status = saved && (saved.isPublished ? (needsPublish ? 'Published · Draft changes ready to publish' : 'Published') : 'Draft');
   const actionsBar = <div className="flex flex-wrap justify-end gap-2">
-    <button type="button" className={primaryButton} disabled={Boolean(code && !saved) || !changed || !questions.length || !form.title.trim() || !Number(form.durationMinutes) || Boolean(operation)}
+    <button type="button" className={primaryButton} disabled={Boolean(code && !saved) || !changed || !questions.length || questions.length > questionLimit || !form.title.trim() || Boolean(operation)}
       onClick={() => setConfirm('save')}><Save aria-hidden="true" className="size-4" />Save draft</button>
-    {needsPublish && <button type="button" className={primaryButton} disabled={changed || Boolean(operation)} onClick={() => setConfirm('publish')}>{saved.isPublished ? 'Publish changes' : 'Publish'}</button>}
+    {needsPublish && <button type="button" className={primaryButton} disabled={changed || fullCountIncomplete || Boolean(operation)} onClick={() => setConfirm('publish')}>{saved.isPublished ? 'Publish changes' : 'Publish'}</button>}
     {saved?.isPublished && <button type="button" className={actionButton} disabled={Boolean(operation)} onClick={() => setConfirm('unpublish')}>Unpublish</button>}
   </div>;
 
@@ -233,22 +245,31 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
             onChange={(value) => changeField('difficulty', value)} disabled={Boolean(operation)} />
           <SelectFilter label="Mock category" options={MOCK_CATALOG_KINDS} value={form.catalogKind}
             onChange={(value) => changeField('catalogKind', value)} disabled={Boolean(operation)} />
-          <label className="min-w-0 space-y-1 text-xs font-semibold">
-            <span className="block">{mode === 'sectional' ? 'Estimated minutes' : 'Time limit (minutes)'}</span>
-            <input type="number" min="1" max="180" className={`${field} px-3`} value={form.durationMinutes} disabled={Boolean(operation)}
-              onChange={(event) => changeField('durationMinutes', event.target.value)} />
-          </label>
+          {isFull && <label className="min-w-0 space-y-1 text-xs font-semibold">
+            <span className="block">Questions to generate ({rangeLabel})</span>
+            <input type="number" min={FULL_MOCK_QUESTION_RANGE.min} max={questionLimit} className={`${field} px-3`}
+              value={targetCount} disabled={Boolean(operation)} aria-invalid={!canGenerate}
+              onChange={(event) => changeField('questionCount', event.target.value)} />
+          </label>}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <strong>{plan.questionCount} suggested questions</strong>
+          {isFull && canGenerate && questions.length > 0 && questions.length !== plan.questionCount && <span className={subtle}>{plannedTiming.durationMinutes} min if generated</span>}
           <span className={subtle}>{plan.sections.map(({ label, questionCount }) => `${label} ${questionCount}`).join(' · ')}</span>
         </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" aria-live="polite">
+          <strong>{timing.durationMinutes} min {mode === 'sectional' ? 'estimated' : 'allowed'}{questions.length > 0 ? ' for selected questions' : ''}</strong>
+          {isFull && timing.parts.map(({ label, minutes }) => <span key={label} className={subtle}>{label} {minutes} min</span>)}
+        </div>
+        {isFull && <p className={subtle}>
+          {fullCountIncomplete ? `Select ${rangeLabel} questions to publish. ` : ''}Questions are grouped by exam part and can be moved within that part.
+        </p>}
         <div className="flex flex-wrap items-center gap-2"><span className={subtle}>Automatic mix</span><QuestionMix counts={MOCK_DIFFICULTY_MIXES[form.difficulty]} percentages /></div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={actionButton} disabled={Boolean(operation)} onClick={() => questions.length ? setConfirm('generate') : generate()}>
+          <button type="button" className={actionButton} disabled={Boolean(operation) || !canGenerate} onClick={() => questions.length ? setConfirm('generate') : generate()}>
             <Shuffle aria-hidden="true" className="size-4" />{operation === 'generate' ? 'Selecting questions…' : 'Generate question set'}
           </button>
-          <button type="button" className={actionButton} disabled={Boolean(operation) || questions.length >= 120} onClick={() => setPicker({ index: null })}>
+          <button type="button" className={actionButton} disabled={Boolean(operation) || questions.length >= questionLimit} onClick={() => setPicker({ index: null })}>
             <Plus aria-hidden="true" className="size-4" /> Add questions
           </button>
         </div>
@@ -257,7 +278,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, on
         <p>{issue.message}</p>
         {selectionIssueDetails}
       </div>}
-      {questions.length > 0 && <QuestionReview track={form.track} questions={questions} onChange={setQuestions} disabled={Boolean(operation)}
+      {questions.length > 0 && <QuestionReview track={form.track} questions={questions} onChange={(next) => setQuestions(isFull ? orderFullMockQuestions(next) : next)} disabled={Boolean(operation)}
         onReplace={(index) => setPicker({ index })} />}
     </div>
     {picker && <MockQuestionPicker form={form} mode={mode} plan={plan} selected={new Set(ids(questions))}

@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getMockTestPlan, MOCK_DIFFICULTY_LABELS } from '../../shared/mockTestPlans.js';
 import { MOCK_CATALOG_KINDS } from '../../shared/mockCatalogKinds.js';
-import { resizeMockTestPlan } from '../../shared/mockPresetPlans.js';
+import { getMockPlanTiming, resizeMockTestPlan } from '../../shared/mockPresetPlans.js';
+import { FULL_MOCK_QUESTION_RANGE, getMockTiming, isFullMockQuestionCount, orderFullMockQuestions } from '../../shared/mockTestTiming.js';
 import { MAX_QUESTION_REFERENCE_ID } from '../../shared/questionReference.js';
 import { requireDashboardPermission } from '../auth/auth.middleware.js';
 import { listPracticeQuestionPage } from '../question-bank/questionBank.model.js';
@@ -22,7 +23,7 @@ const getPlan = (track, mode, skillSection) => typeof track === 'string' && type
   getMockTestPlan(track, mode, skillSection);
 const validDifficulty = (value) => typeof value === 'string' && Object.hasOwn(MOCK_DIFFICULTY_LABELS, value);
 const validId = (id) => Number.isSafeInteger(id) && id > 0 && id <= MAX_QUESTION_REFERENCE_ID;
-const validDuration = (value) => Number.isInteger(value) && value >= 1 && value <= 180;
+const fullRangeMessage = `A Full Mock Test needs ${FULL_MOCK_QUESTION_RANGE.min}–${FULL_MOCK_QUESTION_RANGE.max} questions.`;
 
 router.get('/', asyncHandler(async (_req, res) => sendSuccess(res, await listMockDrafts())));
 
@@ -52,7 +53,8 @@ router.get('/:code', asyncHandler(async (req, res) => {
 router.post('/preview', asyncHandler(async (req, res) => {
   const { track, mode, skillSection = 'all', difficulty, questionCount, previousQuestionIds = [] } = req.body ?? {};
   const base = getPlan(track, mode, skillSection);
-  const plan = base && (questionCount == null ? base : resizeMockTestPlan(base, questionCount));
+  if (mode === 'full' && questionCount != null && !isFullMockQuestionCount(questionCount)) return sendError(res, fullRangeMessage);
+  const plan = base && (questionCount == null ? base : resizeMockTestPlan(base, questionCount, track));
   if (!plan || !validDifficulty(difficulty) || !Array.isArray(previousQuestionIds) ||
       previousQuestionIds.length > 120 || !previousQuestionIds.every(validId)) {
     return sendError(res, 'Choose a supported exam track, mock type and difficulty.');
@@ -64,6 +66,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
   if (!sections) return sendError(res, `The bank cannot produce a mixed ${MOCK_DIFFICULTY_LABELS[difficulty]} mock for these settings.`, 422, { availableMix });
   return sendSuccess(res, {
     blueprintCode: newMockDraftCode(), track, mode, skillSection, difficulty,
+    durationMinutes: getMockPlanTiming(track, mode, plan).durationMinutes,
     questions: sections.flatMap(({ skill, tasks }) => tasks.flatMap(({ taskSlug, questions }) =>
       questions.map((question) => ({ ...question, skill, taskSlug })))),
   });
@@ -81,20 +84,23 @@ router.put('/order', asyncHandler(async (req, res) => {
 
 router.put('/:code', asyncHandler(async (req, res) => {
   const { code: blueprintCode } = req.params;
-  const { track, mode, skillSection = 'all', difficulty, catalogKind = 'preset', revision, durationMinutes, title: rawTitle, questionIds } = req.body ?? {};
+  const { track, mode, skillSection = 'all', difficulty, catalogKind = 'preset', revision, title: rawTitle, questionIds } = req.body ?? {};
   const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
   const plan = getPlan(track, mode, skillSection);
-  if (!isMockDraftCode(blueprintCode) || !plan || !validDifficulty(difficulty) || !Object.hasOwn(MOCK_CATALOG_KINDS, catalogKind) || !validDuration(durationMinutes) || !title ||
+  if (mode === 'full' && Array.isArray(questionIds) && questionIds.length > FULL_MOCK_QUESTION_RANGE.max) return sendError(res, fullRangeMessage);
+  if (!isMockDraftCode(blueprintCode) || !plan || !validDifficulty(difficulty) || !Object.hasOwn(MOCK_CATALOG_KINDS, catalogKind) || !title ||
       Array.from(title).length > 180 || !Number.isSafeInteger(revision) || revision < 0 ||
       !Array.isArray(questionIds) || !questionIds.length || questionIds.length > 120 ||
       !questionIds.every(validId) || new Set(questionIds).size !== questionIds.length) {
-    return sendError(res, 'Enter a name, a duration from 1 to 180 minutes, and select up to 120 unique questions.');
+    return sendError(res, 'Enter a name and select up to 120 unique questions.');
   }
   const eligible = await getEligibleMockQuestions(track, questionIds);
   const questions = validateMockDraftSelection(plan, questionIds.map((id) => eligible.get(id)));
   if (!questions) return sendError(res, 'One or more questions are unavailable for this mock. Replace them before saving.', 409);
+  const ordered = mode === 'full' ? orderFullMockQuestions(questions) : questions;
+  const { durationMinutes } = getMockTiming(track, mode, ordered);
   const saved = await saveMockDraft({
-    blueprintCode, track, mode, skillSection, title, durationMinutes, difficulty, catalogKind, revision, questions: questions.map(mockQuestionReference),
+    blueprintCode, track, mode, skillSection, title, durationMinutes, difficulty, catalogKind, revision, questions: ordered.map(mockQuestionReference),
   });
   if (!saved) return sendError(res, 'This draft changed since you opened it. Reopen it from the catalog and try again.', 409);
   return sendSuccess(res, saved, 'Saved mock draft', revision ? 200 : 201);
@@ -107,6 +113,7 @@ router.put('/:code/publication', asyncHandler(async (req, res) => {
   if (typeof published !== 'boolean' || revision !== draft.revision) return sendError(res, 'Refresh the draft before changing publication.', 409);
   let questions = null;
   if (published) {
+    if (draft.mode === 'full' && !isFullMockQuestionCount(draft.questions.length)) return sendError(res, fullRangeMessage, 422);
     const plan = getPlan(draft.track, draft.mode, draft.skillSection);
     const eligible = await getEligibleMockQuestions(draft.track, draft.questions.map(({ id }) => id));
     const selected = draft.questions.map(({ id }) => eligible.get(id));

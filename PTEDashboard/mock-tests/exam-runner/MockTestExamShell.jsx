@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioLines, BookOpen, Clock, Maximize2, Minimize2, Moon, Sun } from 'lucide-react';
+import { advanceMockTiming, expireMockTiming, mockTimingDeadlines } from '../../../backend/shared/mockTestTiming.js';
 import { useNavigate } from 'react-router-dom';
 import MockReportIssueModal, { MockActionToast } from '../MockReportIssueModal';
 import ExamCentreNoiseModal from './ExamCentreNoiseModal';
@@ -27,6 +28,15 @@ import {
 } from './mockTestSessionStore';
 
 const DEFAULT_EXAM_NOISE = { enabled: false, scope: 'question', volume: 65 };
+
+function syncLocalMockClock(session, now) {
+  const { state, completedAt } = expireMockTiming(session.timing, session.timingPosition, now);
+  if (completedAt !== undefined) return { ...session, remainingSeconds: 0, finishedAt: completedAt };
+  const { deadline } = mockTimingDeadlines(session.timing, state);
+  const remainingSeconds = Math.ceil((deadline - now) / 1000);
+  if (state === session.timingPosition && remainingSeconds === session.remainingSeconds) return session;
+  return { ...session, timingPosition: state, currentQuestionIndex: state.ordinal, remainingSeconds };
+}
 
 /**
  * Full-screen Pearson-style single mock test runner supporting onboarding alerts,
@@ -93,7 +103,7 @@ export default function MockTestExamShell({
   }, [isCore, onFinishAttempt, testItem, trackLabel]);
 
   useEffect(() => {
-    if (session.stage === 'questions' && session.deadline && Date.now() >= session.deadline) {
+    if (session.stage === 'questions' && (session.finishedAt || (session.deadline && Date.now() >= session.deadline))) {
       complete({ ...session, remainingSeconds: 0 });
     }
   }, [complete, session]);
@@ -111,6 +121,16 @@ export default function MockTestExamShell({
     const timer = setInterval(() => {
       setSession((prev) => {
         if (prev.stage !== 'questions') return prev;
+        if (prev.timingPosition) {
+          if (prev.finishedAt) return prev;
+          const now = Date.now();
+          const current = syncLocalMockClock(prev, now);
+          if (current === prev || current.currentQuestionIndex !== prev.currentQuestionIndex || current.finishedAt) return current;
+          const qIdx = current.currentQuestionIndex;
+          return { ...current, answersByIndex: { ...current.answersByIndex, [qIdx]: {
+            ...current.answersByIndex[qIdx], timeSpentSeconds: Math.floor((now - current.timingPosition.questionStartedAt) / 1000),
+          } } };
+        }
         const qIdx = prev.currentQuestionIndex || 0;
         const curAns = prev.answersByIndex?.[qIdx] || {};
         const remainingSeconds = prev.deadline ? Math.max(0, Math.ceil((prev.deadline - Date.now()) / 1000))
@@ -120,7 +140,7 @@ export default function MockTestExamShell({
           ...prev,
           remainingSeconds,
           answersByIndex: {
-            ...(prev.answersByIndex || {}),
+            ...prev.answersByIndex,
             [qIdx]: {
               ...curAns,
               timeSpentSeconds: (curAns.timeSpentSeconds || 0) + 1,
@@ -128,9 +148,16 @@ export default function MockTestExamShell({
           },
         };
       });
-    }, session.deadline ? 250 : 1000);
+    }, session.deadline || session.timing ? 250 : 1000);
     return () => clearInterval(timer);
-  }, [session.stage, session.modalStep, pendingPartIntro, session.deadline]);
+  }, [session.stage, session.modalStep, pendingPartIntro, session.deadline, session.timing]);
+
+  useEffect(() => {
+    if (!session.timing) return;
+    setConfirmNextOpen(false);
+    setNoticeMessage('');
+    setSpeakingStatus({ phase: 'prep', recordingElapsed: 0 });
+  }, [session.currentQuestionIndex, session.timing]);
 
   // Personal Introduction & Part Intro short header countdowns
   useEffect(() => {
@@ -265,37 +292,46 @@ export default function MockTestExamShell({
         setSession((prev) => ({ ...prev, onboardingStep: prev.onboardingStep + 1 }));
         return;
       }
-      setSession((prev) => ({
-        ...prev,
-        stage: 'questions',
-        currentQuestionIndex: 0,
-        ...(prev.mode === 'timed' && { deadline: Date.now() + prev.remainingSeconds * 1000 }),
-      }));
+      const now = Date.now();
+      setSession((prev) => {
+        const next = { ...prev, stage: 'questions', currentQuestionIndex: 0 };
+        if (prev.timing) return syncLocalMockClock({ ...next, examStartedAt: now,
+          timingPosition: advanceMockTiming(prev.timing, {}, 0, now),
+        }, now);
+        return prev.mode === 'timed' ? { ...next, deadline: now + prev.remainingSeconds * 1000 } : next;
+      });
       return;
     }
 
     if (session.stage === 'questions') {
+      const now = Date.now();
+      if (session.timingPosition) {
+        const live = syncLocalMockClock(session, now);
+        if (live.finishedAt || live.currentQuestionIndex !== session.currentQuestionIndex) { setSession(live); return; }
+      }
       if (session.currentQuestionIndex < questionQueue.length - 1) {
         const currentItem = questionQueue[session.currentQuestionIndex];
         const nextIdx = session.currentQuestionIndex + 1;
         const nextItem = questionQueue[nextIdx];
 
-        if (currentItem && nextItem && currentItem.partLabel !== nextItem.partLabel) {
+        if (!session.timing && currentItem && nextItem && currentItem.partLabel !== nextItem.partLabel) {
           setPartIntroSeconds(119);
           setPendingPartIntro(nextItem.skillGroup === 'Reading' ? 2 : '3-headset');
         }
 
-        setSession((prev) => ({
-          ...prev,
-          currentQuestionIndex: nextIdx,
-          answersByIndex: {
-            ...(prev.answersByIndex || {}),
-            [prev.currentQuestionIndex]: {
-              ...(prev.answersByIndex?.[prev.currentQuestionIndex] || {}),
-              visited: true,
+        setSession((prev) => {
+          if (prev.currentQuestionIndex !== session.currentQuestionIndex || prev.finishedAt) return prev;
+          const next = {
+            ...prev, currentQuestionIndex: nextIdx,
+            answersByIndex: {
+              ...prev.answersByIndex,
+              [prev.currentQuestionIndex]: { ...prev.answersByIndex?.[prev.currentQuestionIndex], visited: true },
             },
-          },
-        }));
+          };
+          return prev.timingPosition ? syncLocalMockClock({ ...next,
+            timingPosition: advanceMockTiming(prev.timing, prev.timingPosition, nextIdx, now),
+          }, now) : next;
+        });
         return;
       }
 
@@ -631,18 +667,15 @@ export default function MockTestExamShell({
               key={activeQuestionItem.index}
               activeItem={activeQuestionItem}
               savedAnswer={session.answersByIndex?.[activeQuestionItem.index]}
-              onSaveAnswer={(ansPayload) =>
-                setSession((prev) => prev.stage !== 'questions' || (prev.deadline && Date.now() >= prev.deadline) ? prev : ({
-                  ...prev,
-                  answersByIndex: {
-                    ...(prev.answersByIndex || {}),
-                    [activeQuestionItem.index]: {
-                      ...(prev.answersByIndex?.[activeQuestionItem.index] || {}),
-                      ...ansPayload,
-                    },
-                  },
-                }))
-              }
+              onSaveAnswer={(ansPayload) => setSession((prev) => {
+                if (prev.stage !== 'questions' || prev.finishedAt || prev.currentQuestionIndex !== activeQuestionItem.index) return prev;
+                const deadline = prev.timingPosition ? mockTimingDeadlines(prev.timing, prev.timingPosition).deadline : prev.deadline;
+                if (deadline && Date.now() >= deadline) return prev;
+                return { ...prev, answersByIndex: {
+                  ...prev.answersByIndex,
+                  [activeQuestionItem.index]: { ...prev.answersByIndex?.[activeQuestionItem.index], ...ansPayload },
+                } };
+              })}
               onSpeakingPhaseChange={handleSpeakingPhaseChange}
               darkMode={darkMode}
             />

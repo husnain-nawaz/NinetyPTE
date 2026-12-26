@@ -5,6 +5,7 @@ import { ensureTables } from '../../database/schema.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { compareMockCatalogPosition, mergeMockCatalogOrder, sameMockCatalogOrder } from '../../shared/mockCatalogOrder.js';
 import { MOCK_CATALOG_KINDS } from '../../shared/mockCatalogKinds.js';
+import { getMockTiming, orderFullMockQuestions } from '../../shared/mockTestTiming.js';
 
 const managedPrefix = 'apex-mock-%';
 export const newMockDraftCode = () => 'apex-mock-' + randomUUID();
@@ -97,10 +98,14 @@ export async function listPublishedMocks(track) {
     ...metadataFields,
     ...['title', 'questionCount', 'durationMinutes', 'difficulty', 'version', 'catalogKind'].map((key) =>
       `JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.${key}')) AS ${key}`),
+    "JSON_EXTRACT(m.published_json, '$.timing.parts') AS timingParts",
   ]).andWhere('m.is_active = 1 AND m.published_json IS NOT NULL AND m.track = :track', { track })
     .orderBy('CASE WHEN m.display_order = 0 THEN 1 ELSE 0 END', 'ASC').addOrderBy('m.display_order', 'ASC').addOrderBy('m.id', 'ASC');
   const rows = await query.getRawMany();
-  return rows.map((row) => ({ ...row, catalogKind: normalizeCatalogKind(row.catalogKind), questionCount: Number(row.questionCount), durationMinutes: Number(row.durationMinutes) }));
+  return rows.map(({ timingParts, ...row }) => ({ ...row, catalogKind: normalizeCatalogKind(row.catalogKind),
+    questionCount: Number(row.questionCount), durationMinutes: Number(row.durationMinutes),
+    parts: (parseJsonColumn(timingParts) ?? []).map(({ label, start, end, minutes }) => ({ label, questions: end - start, minutes })),
+  }));
 }
 
 export async function getPublishedMock(code) {
@@ -128,7 +133,7 @@ function draftFields({ blueprintCode, track, mode, skillSection, title, difficul
 export async function insertPublishedPreset(preset, questions) {
   const repository = (await catalogSource()).getRepository('mock_blueprints');
   const fields = draftFields(preset, 1);
-  const published = { ...readDraft(fields), questions, version: randomUUID() };
+  const published = buildPublishedMock(readDraft(fields), questions);
   try {
     await repository.insert({ ...fields, is_active: 1, published_json: serializeJsonParam(published) });
     return true;
@@ -136,6 +141,26 @@ export async function insertPublishedPreset(preset, questions) {
     if ((error.driverError?.code ?? error.code) !== 'ER_DUP_ENTRY') throw error;
     return false;
   }
+}
+
+function buildPublishedMock(draft, questions) {
+  const ordered = draft.mode === 'full' ? orderFullMockQuestions(questions) : questions;
+  const timing = getMockTiming(draft.track, draft.mode, ordered);
+  return { ...draft, questions: ordered, timing, durationMinutes: timing.durationMinutes, version: randomUUID(), questionCount: ordered.length };
+}
+
+export async function revisePublishedPreset(preset, questions, revision) {
+  const source = await catalogSource();
+  return source.transaction(async (manager) => {
+    const repository = manager.getRepository('mock_blueprints');
+    const row = await repository.findOne({ where: { blueprint_code: preset.blueprintCode }, lock: { mode: 'pessimistic_write' } });
+    const previous = row?.is_active && parseJsonColumn(row.published_json);
+    if (!previous || previous.revision !== revision || readDraft(row).revision !== revision) return false;
+    const fields = draftFields(preset, revision + 1);
+    const published = buildPublishedMock(readDraft({ ...row, ...fields }), questions);
+    await repository.update(row.id, { ...fields, published_json: serializeJsonParam(published) });
+    return true;
+  });
 }
 
 export async function saveMockDraft(draft) {
@@ -179,9 +204,9 @@ export async function setMockPublication(draft, questions) {
     if (row.display_order === 0) {
       await savePositions(repository, scope, orderedScope(scope).map(({ blueprint_code }) => blueprint_code));
     }
-    const published = { ...draft, questions, version: randomUUID(), questionCount: questions.length };
-    await repository.update(row.id, { is_active: 1, published_json: serializeJsonParam(published) });
-    return { ...readDraft(row), isPublished: true, publishedRevision: draft.revision };
+    const published = buildPublishedMock(draft, questions);
+    await repository.update(row.id, { is_active: 1, published_json: serializeJsonParam(published), duration_minutes: published.durationMinutes });
+    return { ...readDraft({ ...row, duration_minutes: published.durationMinutes }), isPublished: true, publishedRevision: draft.revision };
   });
 }
 

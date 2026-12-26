@@ -238,6 +238,8 @@ export default function PublishedMockExam({ track, item, resume, usesPackCredit,
 
   const finished = run?.status === 'completed';
   const timeUp = run && secondsLeft === 0 && !finished;
+  const partSecondsLeft = run?.partDeadline && deadline !== null ? secondsRemaining(deadline + run.partDeadline - run.deadline) : null;
+  const hasQuestionClock = run?.questionDeadline && run.questionDeadline < run.partDeadline;
   const canExit = !recording && (!busy || finished);
   return <dialog ref={dialog} aria-labelledby="published-mock-heading" onCancel={(event) => {
     event.preventDefault();
@@ -248,8 +250,13 @@ export default function PublishedMockExam({ track, item, resume, usesPackCredit,
         <h2 id="published-mock-heading" className="text-lg font-extrabold">{run?.title || item.title}</h2>
         <div className="flex items-center gap-2 sm:gap-4">
           {run && !finished && secondsLeft !== null &&
-            <span aria-label="Time remaining" className={`inline-flex items-center gap-2 text-sm font-bold tabular-nums ${secondsLeft <= 60 ? 'text-rose-700 dark:text-rose-300' : ''}`}>
-              <Clock aria-hidden="true" className="size-4" />{formatCountdownHMS(secondsLeft)}</span>}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold tabular-nums">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock aria-hidden="true" className="size-4" />{run.partLabel || (partSecondsLeft === null ? 'Time left' : 'Module time left')}
+                <strong className={(partSecondsLeft ?? secondsLeft) <= 60 ? 'text-rose-700 dark:text-rose-300' : ''}>{formatCountdownHMS(partSecondsLeft ?? secondsLeft)}</strong>
+              </span>
+              {hasQuestionClock && <span className={secondsLeft <= 60 ? 'text-rose-700 dark:text-rose-300' : ''}>Question <strong>{formatCountdownHMS(secondsLeft)}</strong></span>}
+            </div>}
           <button type="button" className={button} aria-label="Exit mock test" disabled={!canExit} onClick={() => move('exit')}><X aria-hidden="true" className="size-4" /></button>
         </div>
       </header>
@@ -262,8 +269,16 @@ export default function PublishedMockExam({ track, item, resume, usesPackCredit,
             onBusy={setRecording} darkMode={darkMode} track={track} secondsLeft={secondsLeft} disabled={Boolean(busy || timeUp)} />
         </> : <>
           <p>{item.questions} questions · {item.mode === 'sectional' ? 'Untimed practice' : `${item.durationMinutes} minute limit`}</p>
+          {item.mode === 'full' && item.parts?.length > 0 && <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            {item.parts.map(({ label, questions, minutes }) => <div key={label}>
+              <dt className="font-semibold">{label}</dt><dd>{questions} questions · {minutes} min</dd>
+            </div>)}
+          </dl>}
           {usesPackCredit && <p className="text-sm text-slate-600 dark:text-zinc-300">Starting unlocks this test using one mock pack credit.</p>}
-          {item.mode !== 'sectional' && <p className="text-sm text-slate-600 dark:text-zinc-300">The timer starts when you begin. Closing or refreshing this page will not pause it.</p>}
+          {item.mode !== 'sectional' && <p className="text-sm text-slate-600 dark:text-zinc-300">
+            {item.mode === 'full' ? 'Each part has its own time limit. Unused time stays in that part. ' : ''}
+            The timer starts when you begin. It keeps running if you close or refresh this page.
+          </p>}
           <button type="button" className={primary} disabled={Boolean(busy)} onClick={resume?.id ? () => {
             setIssue(''); setBusy('resume'); setResumeRetry((value) => value + 1);
           } : start}>{busy ? 'Opening mock…' : resume?.id ? 'Retry opening mock' : 'Begin test'}</button>
@@ -271,7 +286,7 @@ export default function PublishedMockExam({ track, item, resume, usesPackCredit,
       </main>
       {run?.question && !finished && <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 p-4 dark:border-zinc-800 sm:px-6">
         <button type="button" className={button} disabled={!canExit} onClick={() => move('exit')}>Save and exit</button>
-        <span role="status" className="text-xs text-slate-600 dark:text-zinc-400">{timeUp ? 'Time is up. Submitting saved responses…' : checkpoint}</span>
+        <span role="status" className="text-xs text-slate-600 dark:text-zinc-400">{timeUp ? 'Time is up. Checking the next question…' : checkpoint}</span>
         <button type="button" className={primary} disabled={Boolean(busy || recording || timeUp)} onClick={() => move('next')}>
           {run.ordinal + 1 === run.questionCount ? 'Submit mock' : 'Next question'}</button>
       </footer>}

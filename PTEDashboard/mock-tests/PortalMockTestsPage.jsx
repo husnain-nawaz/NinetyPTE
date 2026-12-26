@@ -22,6 +22,7 @@ import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDele
 import { notify } from '../../frontend/src/notifications';
 import { MOCK_DIFFICULTY_LABELS, MOCK_SKILLS } from '../../backend/shared/mockTestPlans.js';
 import { matchesMockCatalogKind, MOCK_CATALOG_KINDS } from '../../backend/shared/mockCatalogKinds.js';
+import { isFullMockQuestionCount } from '../../backend/shared/mockTestTiming.js';
 import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import PublishedMockExam from './exam-runner/PublishedMockExam';
 import { mockExamRequest, readManagedResume } from './managedMockApi';
@@ -50,6 +51,7 @@ import {
   clearMockAttempts,
   deleteMockAttempt,
   getMockTestsDataset,
+  getFullMockTiming,
   MOCK_DIFFICULTY_FILTERS,
   MOCK_TEST_MODES,
   readCustomMocks,
@@ -119,7 +121,7 @@ function StudentMockCard({
     metadata={<>
       <MockCatalogQuestionCount count={item.questions} />
       {MOCK_CATALOG_KINDS[item.catalogKind]}
-      {item.isManaged && item.mode !== 'sectional' && <span>{item.durationMinutes} min</span>}
+      {item.mode !== 'sectional' && item.durationMinutes > 0 && <span>{item.durationMinutes} min</span>}
       <MockCatalogAttempts count={attemptsCount} />
     </>}
     actions={<>
@@ -276,8 +278,11 @@ export default function PortalMockTestsPage({
     [attemptsStore, activeTrack]
   );
   const customMocks = useMemo(
-    () => customMocksStore[activeTrack] || [],
-    [customMocksStore, activeTrack]
+    () => (customMocksStore[activeTrack] || []).map((mock) => {
+      const questions = isFullMockQuestionCount(mock.questions) ? mock.questions : dataset.customDefaultCount;
+      return { ...mock, questions, durationMinutes: getFullMockTiming(activeTrack, questions).durationMinutes };
+    }),
+    [customMocksStore, activeTrack, dataset.customDefaultCount]
   );
 
   const attemptsCountMap = useMemo(() => {
@@ -356,7 +361,7 @@ export default function PortalMockTestsPage({
   };
 
   const handleCreateCustomMock = (payload) => {
-    if (!access?.subscription) return;
+    if (!access?.subscription || !isFullMockQuestionCount(payload.questions)) return;
     const created = {
       id: `${activeTrack}-custom-${Date.now()}`,
       mode: 'full',
@@ -365,7 +370,7 @@ export default function PortalMockTestsPage({
       attempts: 0,
       trackLabel: dataset.trackLabel,
       difficulty: payload.difficulty,
-      durationMinutes: Math.round(payload.questions * 1.8),
+      durationMinutes: getFullMockTiming(activeTrack, payload.questions).durationMinutes,
     };
     const next = appendCustomMock(activeTrack, created);
     setCustomMocksStore((prev) => ({ ...prev, [activeTrack]: next }));
@@ -541,7 +546,7 @@ export default function PortalMockTestsPage({
                 <StudentMockCard item={dataset.freeFullTest} attemptsCount={freeTestAttempts}
                   inProgressPercent={freeInProgressPercent} bookmarked={bookmarkedIds.includes(dataset.freeFullTest.id)}
                   onStart={handleRequestStartTest} onToggleBookmark={handleToggleBookmark} darkMode={darkMode} featured />
-                <MockCatalogCreate darkMode={darkMode} detail="Customize test length, section focus & difficulty as per your need."
+                <MockCatalogCreate darkMode={darkMode} detail="Choose the length and difficulty of a full mock."
                   range={dataset.customRangeLabel} checkingAccess={!access && !accessError}
                   lockedHref={access?.subscription ? undefined : buyPath} onCreate={() => setCustomModalOpen(true)} />
                 <h2 className={`text-sm font-extrabold pt-2 ${darkMode ? 'text-white' : 'text-[#0b4a7b]'}`}>
@@ -768,6 +773,7 @@ export default function PortalMockTestsPage({
           key={`${activeTrack}-${dataset.customDefaultCount}`}
           onClose={() => setCustomModalOpen(false)}
           trackLabel={dataset.trackLabel}
+          track={activeTrack}
           customBounds={dataset.customBounds}
           defaultCount={dataset.customDefaultCount}
           onCreateTest={handleCreateCustomMock}

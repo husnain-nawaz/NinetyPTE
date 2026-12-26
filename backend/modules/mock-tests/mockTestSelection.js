@@ -36,7 +36,7 @@ function taskOptions(task, mix, random) {
   return options;
 }
 
-export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(), random = Math.random } = {}) {
+export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(), prefer = new Set(), random = Math.random } = {}) {
   const mix = MOCK_DIFFICULTY_MIXES[difficulty];
   const tasks = plan.sections.flatMap(({ skill, tasks }) => tasks.map((task) => ({
     ...task, skill, pools: { easy: [], medium: [], hard: [] },
@@ -92,10 +92,11 @@ export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(),
   if (!best) return { availableMix: countMockDifficulties([...byTask.values()].flatMap(({ pools }) => Object.values(pools).flat())) };
 
   const selections = [];
+  const priority = ({ id }) => prefer.has(id) ? -1 : Number(avoid.has(id));
   for (const task of tasks.toReversed()) {
     const selected = levels.flatMap((level) => {
       const shuffled = shuffle(task.pools[level], random);
-      return shuffled.sort((left, right) => Number(avoid.has(left.id)) - Number(avoid.has(right.id)))
+      return shuffled.sort((left, right) => priority(left) - priority(right))
         .slice(0, best.option[level]);
     });
     selections.push(shuffle(selected, random));

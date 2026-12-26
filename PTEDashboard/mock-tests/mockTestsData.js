@@ -1,3 +1,7 @@
+import { getMockPlanTiming, resizeMockTestPlan } from '../../backend/shared/mockPresetPlans.js';
+import { getMockTestPlan } from '../../backend/shared/mockTestPlans.js';
+import { FULL_MOCK_QUESTION_RANGE } from '../../backend/shared/mockTestTiming.js';
+
 export const MOCK_TEST_MODES = [
   { id: 'full', label: 'Full Mock Test' },
   { id: 'sectional', label: 'Sectional Mock Test' },
@@ -72,6 +76,7 @@ export const SKILL_THEME_TOKENS = {
 export function getMockTestsDataset(track) {
   const isCore = track === 'core';
   const basePath = isCore ? '/v1/core/mock-test' : '/v1/mock-test';
+  const demoCount = isCore ? 62 : 78;
 
   return {
     track,
@@ -90,16 +95,21 @@ export function getMockTestsDataset(track) {
       id: `${isCore ? 'core' : 'academic'}-full-free`,
       mode: 'full',
       title: 'Free Mock Test',
-      questions: isCore ? 62 : 78,
+      questions: demoCount,
       attempts: 0,
       trackLabel: isCore ? 'PTE Core' : 'PTE Academic',
       isFree: true,
-      durationMinutes: isCore ? 115 : 120,
+      durationMinutes: getFullMockTiming(track, demoCount).durationMinutes,
     },
-    customRangeLabel: isCore ? 'Questions: 55-65' : 'Questions: 65-75',
+    customRangeLabel: `Questions: ${FULL_MOCK_QUESTION_RANGE.min}–${FULL_MOCK_QUESTION_RANGE.max}`,
     customDefaultCount: isCore ? 60 : 70,
-    customBounds: isCore ? { min: 55, max: 65 } : { min: 65, max: 75 },
+    customBounds: FULL_MOCK_QUESTION_RANGE,
   };
+}
+
+export function getFullMockTiming(track, questionCount) {
+  const plan = resizeMockTestPlan(getMockTestPlan(track, 'full'), questionCount, track);
+  return getMockPlanTiming(track, 'full', plan);
 }
 
 const BOOKMARKS_KEY = 'ninetypte_mock_bookmarks_v1';

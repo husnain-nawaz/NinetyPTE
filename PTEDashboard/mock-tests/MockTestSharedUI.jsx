@@ -12,7 +12,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { SECTION_TABS, SKILL_THEME_TOKENS } from './mockTestsData';
+import { getFullMockTiming, SECTION_TABS, SKILL_THEME_TOKENS } from './mockTestsData';
 
 const SKILL_ICONS = {
   Speaking: Mic,
@@ -171,6 +171,7 @@ export function ModuleTabsBar({
 export function CreateCustomMockModal({
   onClose,
   trackLabel,
+  track,
   customBounds,
   defaultCount,
   onCreateTest,
@@ -178,24 +179,13 @@ export function CreateCustomMockModal({
   const [title, setTitle] = useState(`My Custom ${trackLabel} Mock`);
   const [questionCount, setQuestionCount] = useState(defaultCount);
   const [difficulty, setDifficulty] = useState('Medium');
-  const [selectedSkills, setSelectedSkills] = useState(SECTION_TABS);
-
-  const toggleSkill = (skill) => {
-    setSelectedSkills((prev) => {
-      if (prev.includes(skill)) {
-        return prev.length > 1 ? prev.filter((s) => s !== skill) : prev;
-      }
-      return [...prev, skill];
-    });
-  };
-
+  const timing = getFullMockTiming(track, Number(questionCount));
   const handleSubmit = (e) => {
     e.preventDefault();
     onCreateTest({
       title: title.trim() || `Custom ${trackLabel} Mock`,
       questions: Number(questionCount),
       difficulty,
-      skills: selectedSkills,
     });
     onClose();
   };
@@ -220,7 +210,7 @@ export function CreateCustomMockModal({
                 Create Your Own Mock Test
               </h3>
               <p className="text-xs text-slate-500">
-                Customize test length, section focus &amp; difficulty ({trackLabel})
+                Customize the length and difficulty of a full {trackLabel} mock.
               </p>
             </div>
           </div>
@@ -246,41 +236,20 @@ export function CreateCustomMockModal({
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-xs font-semibold text-slate-700 block">Include Sections</span>
-            <div className="grid grid-cols-2 gap-2">
-              {SECTION_TABS.map((skill) => {
-                const active = selectedSkills.includes(skill);
-                return (
-                  <button
-                    key={skill}
-                    type="button"
-                    onClick={() => toggleSkill(skill)}
-                    className={`rounded-lg border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
-                      active
-                        ? 'border-[#1ea7a1] bg-[#eefaf9] text-[#0b4a7b]'
-                        : 'border-slate-200 text-slate-500 hover:border-slate-300'
-                    }`}
-                  >
-                    {skill}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
               <span>Questions Count</span>
               <span className="text-[#1ea7a1]">{questionCount} Questions</span>
             </div>
             <input
               type="range"
+              aria-label="Question count"
               min={customBounds.min}
               max={customBounds.max}
               value={questionCount}
               onChange={(e) => setQuestionCount(Number(e.target.value))}
               className="w-full accent-[#1ea7a1]"
             />
+            <p className="text-xs text-slate-600">{timing.durationMinutes} min total · {timing.parts.map(({ label, minutes }) => `${label} ${minutes} min`).join(' · ')}</p>
           </div>
 
           <div className="space-y-1.5">

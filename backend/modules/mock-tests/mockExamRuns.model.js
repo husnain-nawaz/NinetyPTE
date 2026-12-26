@@ -1,6 +1,7 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { advanceMockTiming, expireMockTiming, mockTimingDeadlines } from '../../shared/mockTestTiming.js';
 import { scoreAndPersistAttempt } from '../ai-evaluation/aiScoring.service.js';
 import { assertOpenedMockAccess, withMockStartAccess } from './mockAccess.js';
 import { getPublishedMock } from './mockTestDrafts.model.js';
@@ -12,7 +13,8 @@ const sessionRepository = (manager) => manager.getRepository('mock_sessions');
 const responseRepository = (manager) => manager.getRepository('mock_responses');
 const reportRepository = (manager) => manager.getRepository('mock_score_reports');
 const examError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
-const currentOrdinal = (row) => parseJsonColumn(row.answers_json)?.ordinal ?? 0;
+const runPosition = (row) => parseJsonColumn(row.answers_json, { ordinal: 0 });
+const examTiming = (exam) => exam.mode === 'sectional' ? null : exam.timing;
 
 async function examSource() {
   ready ??= ensureTables('mocks', ['mock_sessions', 'mock_responses', 'mock_score_reports']).catch((error) => {
@@ -42,13 +44,37 @@ async function closeRun(manager, row, now) {
 
 function publicRun(row) {
   const exam = parseJsonColumn(row.exam_json);
-  const ordinal = currentOrdinal(row);
+  const position = runPosition(row);
+  const ordinal = position.ordinal;
+  const timing = examTiming(exam);
+  const limits = timing && row.status === 'in_progress' ? mockTimingDeadlines(timing, position) : null;
+  const overallDeadline = row.expires_at?.getTime() ?? null;
   return {
     id: row.id, ordinal, status: row.status, title: exam.title, durationMinutes: exam.durationMinutes,
     questionCount: exam.questions.length, mode: exam.mode, skillSection: exam.skillSection,
-    deadline: row.expires_at?.getTime() ?? null, serverNow: Date.now(),
+    deadline: limits ? Math.min(limits.deadline, overallDeadline) : overallDeadline,
+    partLabel: limits?.part.label ?? null,
+    partDeadline: limits ? Math.min(limits.partDeadline, overallDeadline) : null,
+    questionDeadline: limits?.questionDeadline ?? null,
+    serverNow: Date.now(),
     question: row.status === 'in_progress' ? publicMockQuestion(exam.questions[ordinal], ordinal) : null,
   };
+}
+
+async function syncRunTiming(manager, row, exam, now) {
+  const timing = examTiming(exam);
+  if (timing) {
+    const position = runPosition(row);
+    const expired = expireMockTiming(timing, position, now.getTime());
+    if (expired.completedAt !== undefined) return closeRun(manager, row, new Date(expired.completedAt));
+    if (row.expires_at <= now) return closeRun(manager, row, now);
+    if (expired.state !== position) {
+      const answersJson = serializeJsonParam(expired.state);
+      await sessionRepository(manager).update(row.id, { answers_json: answersJson });
+      return { ...row, answers_json: answersJson };
+    }
+  } else if (row.expires_at && row.expires_at <= now) return closeRun(manager, row, now);
+  return row;
 }
 
 export function startManagedMock(userId, code, version, key) {
@@ -62,14 +88,14 @@ async function openManagedMock(userId, code, version, key) {
   if (previous) return loadManagedMock(userId, previous.id, false);
   const exam = await getPublishedMock(code);
   if (!exam || exam.version !== version) throw examError('This mock changed. Refresh the catalog before starting.', 409);
-  const startedAt = new Date();
+  const startedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
   const timed = exam.mode !== 'sectional';
   try {
     const inserted = await withMockMedia(exam.questions, () => repository.insert({
       exam_key: key, exam_json: serializeJsonParam(exam),
       blueprint_code: code, user_id: userId, title: exam.title, track: exam.track,
       mode: exam.mode, skill_section: exam.skillSection, status: 'in_progress',
-      answers_json: serializeJsonParam({ ordinal: 0, questionStartedAt: startedAt.getTime() }), started_at: startedAt,
+      answers_json: serializeJsonParam({ ordinal: 0, questionStartedAt: startedAt.getTime(), partStartedAt: startedAt.getTime() }), started_at: startedAt,
       expires_at: timed ? new Date(startedAt.getTime() + exam.durationMinutes * 60_000) : null,
     }));
     return loadManagedMock(userId, inserted.raw.insertId, false);
@@ -91,7 +117,7 @@ async function loadManagedMock(userId, id, checkAccess) {
     let row = await findRun(manager, userId, id, true);
     if (checkAccess && row.status === 'in_progress') await assertOpenedMockAccess(userId, row.blueprint_code);
     const now = new Date();
-    if (row.status === 'in_progress' && row.expires_at && row.expires_at <= now) row = await closeRun(manager, row, now);
+    if (row.status === 'in_progress') row = await syncRunTiming(manager, row, parseJsonColumn(row.exam_json), now);
     const result = publicRun(row);
     if (!result.question) return result;
     const answer = await responseRepository(manager).findOneBy({ session_id: id, ordinal: result.ordinal });
@@ -102,18 +128,20 @@ async function loadManagedMock(userId, id, checkAccess) {
 export async function checkpointManagedMock(userId, id, { ordinal, response, advance, finish }) {
   const source = await examSource();
   return source.transaction(async (manager) => {
-    const row = await findRun(manager, userId, id, true);
+    let row = await findRun(manager, userId, id, true);
     if (row.status !== 'in_progress') return publicRun(row);
     await assertOpenedMockAccess(userId, row.blueprint_code);
     const now = new Date();
-    if (row.expires_at && row.expires_at <= now) return publicRun(await closeRun(manager, row, now));
-    const current = currentOrdinal(row);
     const exam = parseJsonColumn(row.exam_json);
+    row = await syncRunTiming(manager, row, exam, now);
+    if (row.status !== 'in_progress') return publicRun(row);
+    const position = runPosition(row);
+    const current = position.ordinal;
     if (ordinal !== current && !finish) return publicRun(row);
     if (response && ordinal === current) {
       const answers = responseRepository(manager);
       if (hasMockResponse(response)) {
-        const questionStartedAt = parseJsonColumn(row.answers_json)?.questionStartedAt ?? row.started_at.getTime();
+        const questionStartedAt = position.questionStartedAt ?? row.started_at.getTime();
         const timeSpentSeconds = Math.max(0, Math.floor((now.getTime() - questionStartedAt) / 1000));
         await answers.createQueryBuilder().insert().values({
           session_id: id, ordinal, response_json: serializeJsonParam({ ...response, timeSpentSeconds }),
@@ -124,7 +152,9 @@ export async function checkpointManagedMock(userId, id, { ordinal, response, adv
     }
     if (finish || (advance && current === exam.questions.length - 1)) return publicRun(await closeRun(manager, row, now));
     if (!advance) return publicRun(row);
-    const answersJson = serializeJsonParam({ ordinal: current + 1, questionStartedAt: now.getTime() });
+    const timing = examTiming(exam);
+    const next = timing ? advanceMockTiming(timing, position, current + 1, now.getTime()) : { ordinal: current + 1, questionStartedAt: now.getTime() };
+    const answersJson = serializeJsonParam(next);
     await sessionRepository(manager).update(id, { answers_json: answersJson });
     return publicRun({ ...row, answers_json: answersJson });
   });

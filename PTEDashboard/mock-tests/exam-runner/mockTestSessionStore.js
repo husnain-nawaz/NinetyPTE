@@ -1,4 +1,6 @@
 import { getMockTestPlan } from '../../../backend/shared/mockTestPlans.js';
+import { getMockPlanTiming, resizeMockTestPlan } from '../../../backend/shared/mockPresetPlans.js';
+import { fullMockPart } from '../../../backend/shared/mockTestTiming.js';
 import { checkWrittenSummaryForm, getWrittenSummaryTraits } from '../../../backend/shared/writtenSummary.js';
 import { checkResponseForm, getScoreTraits, getScoringRule } from '../../../backend/shared/scoring/index.js';
 import {
@@ -126,6 +128,10 @@ export function formatCountdownHMS(totalSeconds) {
  */
 export function getMockTestPartBreakdown(testItem, isCore) {
   const totalQ = Math.max(1, Number(testItem?.questions) || 65);
+  if (testItem?.fullPlan) {
+    const { durationMinutes, parts } = getMockPlanTiming(isCore ? 'core' : 'academic', 'full', testItem.fullPlan);
+    return { totalMinutes: durationMinutes, rows: parts.map(({ label, minutes }, index) => ({ part: `Part ${index + 1}`, content: label, minutes })) };
+  }
 
   if (testItem?.mode === 'sectional' || testItem?.mode === 'timed') {
     const skill = testItem.skill || 'Speaking';
@@ -270,10 +276,10 @@ export function buildMockExamQueue(testItem, isCore) {
   const queue = [];
   const isCrossSkillSectional = testItem?.mode === 'sectional';
   const isTimedSectional = testItem?.mode === 'timed';
-  activeSkills.forEach((skill, sIdx) => {
-    const countForSkill = sectionCounts[sIdx];
-    if (countForSkill <= 0) return;
-
+  const sections = testItem?.fullPlan ? testItem.fullPlan.sections.map(({ skill, tasks, questionCount }) => ({
+    count: questionCount,
+    taskKeys: tasks.flatMap(({ taskSlug, count }) => Array.from({ length: count }, () => `${skill}/${taskSlug}`)),
+  })) : activeSkills.map((skill, index) => {
     const planKey =
       skill === 'Speaking' && isCore
         ? 'SpeakingCore'
@@ -283,7 +289,10 @@ export function buildMockExamQueue(testItem, isCore) {
     const taskKeys = isCrossSkillSectional
       ? getSectionalTaskKeys(skill)
       : PART_TASK_PLANS[planKey] || PART_TASK_PLANS.Speaking;
+    return { count: sectionCounts[index], taskKeys };
+  });
 
+  sections.forEach(({ count: countForSkill, taskKeys }) => {
     for (let i = 0; i < countForSkill; i += 1) {
       const planIdx =
         countForSkill >= taskKeys.length
@@ -363,6 +372,13 @@ export function getSessionProgressPercent(session) {
  */
 export function getPartIntroSpec(partIndex, testItem, isCore) {
   const breakdown = getMockTestPartBreakdown(testItem, isCore);
+  if (testItem?.fullPlan) {
+    const { parts } = getMockPlanTiming(isCore ? 'core' : 'academic', 'full', testItem.fullPlan);
+    const part = parts[partIndex - 1] ?? parts[0];
+    const taskNames = testItem.fullPlan.sections.filter(({ skill }) => fullMockPart(skill) === part.id)
+      .flatMap(({ tasks }) => tasks.map(({ title }) => title));
+    return { partLabel: `Part ${partIndex}`, partTitle: part.label, groups: [{ tasks: taskNames, minutes: part.minutes }] };
+  }
 
   if (testItem?.mode === 'sectional' || testItem?.mode === 'timed') {
     const skill = testItem.skill || 'Speaking';
@@ -504,6 +520,11 @@ export function getPartIntroSpec(partIndex, testItem, isCore) {
  * Generates an initial in-progress session object when a user starts a mock test.
  */
 export function createMockSession(testItem, isCore) {
+  const track = isCore ? 'core' : 'academic';
+  if (testItem.mode === 'full') {
+    const fullPlan = resizeMockTestPlan(getMockTestPlan(track, 'full'), Number(testItem.questions), track);
+    if (fullPlan) testItem = { ...testItem, fullPlan };
+  }
   const { totalMinutes } = getMockTestPartBreakdown(testItem, isCore);
   return {
     testItem,
@@ -521,6 +542,7 @@ export function createMockSession(testItem, isCore) {
     darkMode: false,
     examNoise: { enabled: false, scope: 'question', volume: 65 },
     remainingSeconds: totalMinutes * 60,
+    timing: testItem.fullPlan ? getMockPlanTiming(track, 'full', testItem.fullPlan) : null,
     answersByIndex: {},
     startedAt: new Date().toISOString(),
   };
@@ -1165,7 +1187,8 @@ export function buildMockAttemptScore(testItem, session, trackLabel, isCore = fa
     (acc, r) => acc + (Number(r.timeSpentSeconds) || 0),
     0
   );
-  const elapsedSeconds = hasRecordedTime
+  const elapsedSeconds = session?.examStartedAt ? Math.max(1, Math.min(totalAllowedSeconds,
+    Math.floor(((session.finishedAt ?? Date.now()) - session.examStartedAt) / 1000))) : hasRecordedTime
     ? Math.max(
         1,
         Math.min(

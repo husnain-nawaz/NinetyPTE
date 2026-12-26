@@ -1,35 +1,62 @@
 import { closeDatabasePool } from '../config/database.js';
 import { getMockPresetPlans } from '../shared/mockPresetPlans.js';
+import { getMockTiming } from '../shared/mockTestTiming.js';
 import { listMockQuestionPool } from '../modules/question-bank/questionBank.model.js';
 import { withMockMedia } from '../modules/mock-tests/mockExamMedia.js';
-import { insertPublishedPreset, listMockDrafts } from '../modules/mock-tests/mockTestDrafts.model.js';
-import { generateMockSections, getEligibleMockQuestions, validateMockDraftSelection } from '../modules/mock-tests/mockTestDrafts.service.js';
+import { getPublishedMock, insertPublishedPreset, listMockDrafts, revisePublishedPreset } from '../modules/mock-tests/mockTestDrafts.model.js';
+import { generateMockSections, getEligibleMockQuestions, mockQuestionReference, validateMockDraftSelection } from '../modules/mock-tests/mockTestDrafts.service.js';
 
-// Run without --publish to validate the configured bank without publishing tests.
+// Omit --publish for a dry run. --update-timing upgrades the original published starter presets.
 const publish = process.argv.includes('--publish');
+const updateTiming = process.argv.includes('--update-timing');
+
+async function prepareQuestions(preset, previous, questionPool, avoid) {
+  if (previous && previous.questions.length === preset.questionCount) return previous.questions;
+
+  const oldPositions = new Map(previous?.questions.map((question, index) => [question.id, index]));
+  const { track, plan, difficulty } = preset;
+  const selection = await generateMockSections({ track, plan, difficulty, avoid, prefer: new Set(oldPositions.keys()), questionPool });
+  if (!selection.sections) {
+    const reason = selection.shortages?.map(({ title, required, available }) => `${title} ${available}/${required}`).join(', ') ?? 'difficulty mix unavailable';
+    throw new Error(reason);
+  }
+  const previousPosition = ({ id }) => oldPositions.get(id) ?? Infinity;
+  const ids = selection.sections.flatMap(({ tasks }) => tasks.flatMap(({ questions }) =>
+    questions.toSorted((left, right) => previousPosition(left) - previousPosition(right)).map(({ id }) => id)));
+  const eligible = await getEligibleMockQuestions(track, ids);
+  const questions = validateMockDraftSelection(plan, ids.map((id) => eligible.get(id)), true);
+  if (!questions || questions.length !== plan.questionCount) throw new Error('Question Bank changed while preparing this preset.');
+  return questions.map((question) => {
+    const old = previous?.questions[oldPositions.get(question.id)];
+    return old?.skill === question.skill && old.taskSlug === question.taskSlug && old.difficulty === question.difficulty ? old : question;
+  });
+}
+
 try {
-  const existing = new Set((await listMockDrafts()).map(({ blueprintCode }) => blueprintCode));
+  const existing = new Map((await listMockDrafts()).map((draft) => [draft.blueprintCode, draft]));
   for (const track of ['core', 'academic']) {
-    const presets = getMockPresetPlans(track).filter(({ blueprintCode }) => !existing.has(blueprintCode));
+    const presets = getMockPresetPlans(track).filter(({ blueprintCode }) => {
+      const draft = existing.get(blueprintCode);
+      return !draft || (updateTiming && draft.isPublished && Number(draft.revision) === 1);
+    });
     if (!presets.length) continue;
-    const questionPool = await listMockQuestionPool(track);
+    let questionPool;
     const avoid = new Set();
     for (const preset of presets) {
       try {
-        const { plan, difficulty } = preset;
-        const selection = await generateMockSections({ track, plan, difficulty, avoid, questionPool });
-        if (!selection.sections) {
-          const reason = selection.shortages?.map(({ title, required, available }) => `${title} ${available}/${required}`).join(', ') ?? 'difficulty mix unavailable';
-          throw new Error(reason);
-        }
-        const references = selection.sections.flatMap(({ tasks }) => tasks.flatMap((task) => task.questions));
-        const ids = references.map(({ id }) => id);
-        const eligible = await getEligibleMockQuestions(track, ids);
-        const questions = validateMockDraftSelection(plan, ids.map((id) => eligible.get(id)), true);
-        if (!questions || questions.length !== plan.questionCount) throw new Error('Question Bank changed while preparing this preset.');
-        const inserted = await withMockMedia(questions, () => publish && insertPublishedPreset({ ...preset, questions: references }, questions));
-        for (const id of ids) avoid.add(id);
-        console.log(`${inserted ? 'Published' : publish ? 'Already exists' : 'Ready'} ${preset.title} (${questions.length})`);
+        const draft = existing.get(preset.blueprintCode);
+        const previous = draft ? await getPublishedMock(preset.blueprintCode) : null;
+        if (draft && !previous) continue;
+        if (previous?.questions.length !== preset.questionCount) questionPool ??= await listMockQuestionPool(track);
+        const questions = await prepareQuestions(preset, previous, questionPool, avoid);
+        const { durationMinutes } = getMockTiming(track, preset.mode, questions);
+        const values = { ...preset, durationMinutes, questions: questions.map(mockQuestionReference) };
+        const written = await withMockMedia(questions, () => {
+          if (!publish) return false;
+          return previous ? revisePublishedPreset(values, questions, 1) : insertPublishedPreset(values, questions);
+        });
+        for (const { id } of questions) avoid.add(id);
+        console.log(`${written ? 'Published' : publish ? 'Skipped' : 'Ready'} ${preset.title} (${questions.length} questions, ${durationMinutes} min)`);
       } catch (error) {
         console.error(`${preset.title}: ${error.message}`);
         process.exitCode = 1;

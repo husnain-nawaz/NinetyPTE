@@ -38,11 +38,11 @@ export function mockQuestionReference(row) {
   return { id: Number(id), questionCode, title, skill, taskSlug, difficulty: Object.hasOwn(MOCK_DIFFICULTY_LABELS, difficulty) ? difficulty : null };
 }
 
-export async function generateMockSections({ track, plan, difficulty, avoid, questionPool }) {
+export async function generateMockSections({ track, plan, difficulty, avoid, prefer, questionPool }) {
   let pool = (questionPool ?? await listMockQuestionPool(track)).map((row) => ({ ...row, id: Number(row.id) }));
   const verified = new Map();
   for (;;) {
-    const result = selectMockQuestions(plan, pool, difficulty, { avoid });
+    const result = selectMockQuestions(plan, pool, difficulty, { avoid, prefer });
     if (!result.questions) return result;
 
     const unchecked = result.questions.filter(({ id }) => !verified.has(id));
