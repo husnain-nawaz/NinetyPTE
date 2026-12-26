@@ -42,7 +42,6 @@ router.get('/questions', canAuthor, asyncHandler(async (req, res) => {
   const page = Math.max(1, Math.min(500, Number.parseInt(req.query.page, 10) || 1));
   const result = await listPracticeQuestionPage({ track, skill, taskSlug }, {
     page, pageSize: 20, query: typeof q === 'string' ? q.trim().toLowerCase().slice(0, 120) : '',
-    appeared: [], predictedCodes: [],
   });
   const eligible = await getEligibleMockQuestions(track, result.rows.map(({ id }) => Number(id)));
   return sendSuccess(res, { ...result, rows: result.rows.flatMap(({ id }) => {
@@ -86,21 +85,22 @@ router.get('/:code', canView, asyncHandler(async (req, res) => {
 }));
 
 router.post('/preview', canAuthor, asyncHandler(async (req, res) => {
-  const { track, mode, skillSection = 'all', difficulty, questionCount, previousQuestionIds = [] } = req.body ?? {};
+  const { track, mode, skillSection = 'all', difficulty, questionCount, previousQuestionIds = [], catalogKind = 'preset' } = req.body ?? {};
   const base = getPlan(track, mode, skillSection);
   if (mode === 'full' && questionCount != null && !isFullMockQuestionCount(questionCount)) return sendError(res, fullRangeMessage);
   const plan = base && (questionCount == null ? base : resizeMockTestPlan(base, questionCount, track));
-  if (!plan || !validDifficulty(difficulty) || !Array.isArray(previousQuestionIds) ||
+  if (!plan || !validDifficulty(difficulty) || typeof catalogKind !== 'string' ||
+      !Object.hasOwn(MOCK_CATALOG_KINDS, catalogKind) || !Array.isArray(previousQuestionIds) ||
       previousQuestionIds.length > 120 || !previousQuestionIds.every(validId)) {
     return sendError(res, 'Choose a supported exam track, mock type and difficulty.');
   }
-  const { sections, shortages, availableMix } = await generateMockSections({
-    track, plan, difficulty, avoid: new Set(previousQuestionIds),
+  const { sections, shortages, availableMix, predictionCoverage } = await generateMockSections({
+    track, plan, difficulty, catalogKind, avoid: new Set(previousQuestionIds),
   });
   if (shortages) return sendError(res, 'Some tasks have too few published questions with difficulty ratings.', 422, { shortages });
   if (!sections) return sendError(res, `The bank cannot produce a mixed ${MOCK_DIFFICULTY_LABELS[difficulty]} mock for these settings.`, 422, { availableMix });
   return sendSuccess(res, {
-    blueprintCode: newMockDraftCode(), track, mode, skillSection, difficulty,
+    blueprintCode: newMockDraftCode(), track, mode, skillSection, difficulty, catalogKind, predictionCoverage,
     durationMinutes: getMockPlanTiming(track, mode, plan).durationMinutes,
     questions: sections.flatMap(({ skill, tasks }) => tasks.flatMap(({ taskSlug, questions }) =>
       questions.map((question) => ({ ...question, skill, taskSlug })))),

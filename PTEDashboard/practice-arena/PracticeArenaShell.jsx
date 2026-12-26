@@ -8,7 +8,6 @@ import BottomCommunityTabs, { buildModalPayload } from './BottomCommunityTabs';
 import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
-import { formatQuestionReference } from '../../backend/shared/questionReference.js';
 import { getScoringRule } from '../../backend/shared/scoring/index.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
@@ -25,15 +24,14 @@ import SpeakingRecorderPanel from './SpeakingRecorderPanel';
 import TaskResponseInputs from './TaskResponseInputs';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
 import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
+import AppearedInExamModal from './AppearedInExamModal';
 import {
-  AppearedInExamModal,
   DictionaryModal,
   ExamCentreNoiseModal,
   MicrophoneSetupModal,
   QuestionNoteModal,
 } from './ToolbarFeatureModals';
 import { recordTodayPracticeAttempt } from '../shared/history/practiceHistoryData';
-import { emitPortalNotification } from '../shared/notificationsData';
 import TranslateModal from './TranslateModal';
 import { getPracticeQuestionText } from './practiceQuestionText';
 import { resolvePracticeTask } from './practiceTaskCatalog';
@@ -140,8 +138,9 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
   const [dictionaryWord, setDictionaryWord] = useState(null);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [notesById, setNotesById] = useState({});
-  const [appearedModalOpen, setAppearedModalOpen] = useState(false);
-  const [appearedLogsById, setAppearedLogsById] = useState({});
+  const [appearanceQuestion, setAppearanceQuestion] = useState(null);
+  const [appearanceTotals, setAppearanceTotals] = useState({});
+  const [appearanceRevision, setAppearanceRevision] = useState(0);
   const [bannerToast, setBannerToast] = useState('');
   const [bannerToastType, setBannerToastType] = useState('success');
   const [recorderState, setRecorderState] = useState('idle');
@@ -183,7 +182,8 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
     ...dbQuestion,
     ...questionsById[dbQuestion.id],
     practicedCount: practicedCount(dbQuestion.id),
-  } : null, [dbQuestion, questionsById, practicedCount]);
+    appearedCount: appearanceTotals[`${practiceTrack}/${dbQuestion.dbId}`] ?? dbQuestion.appearedCount,
+  } : null, [dbQuestion, questionsById, practicedCount, appearanceTotals, practiceTrack]);
   const attemptKey = `${taskKey}:${activeQuestion?.id}:${attemptNumber}`;
   const startAttemptTimer = useCallback(() => {
     if (startedAtRef.current?.attemptKey !== attemptKey) {
@@ -640,6 +640,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         taskMeta={taskMeta}
         track={practiceTrack}
         catalogRevision={catalogRevision}
+        appearanceRevision={appearanceRevision}
         questionsById={questionsById}
         practicedCount={practicedCount}
         practiceOverrides={practiceOverrides}
@@ -648,6 +649,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         onPageLoaded={markPageLoaded}
         onSelectQuestion={resetInputsForNewQuestion}
         onToggleBookmark={handleToggleBookmark}
+        onOpenAppearances={(question) => setAppearanceQuestion({ ...question, track: practiceTrack })}
         onResetPractice={handleResetPractice}
       />
 
@@ -686,7 +688,7 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
             onOpenDictionary={() => setDictionaryWord('')}
             onOpenNoteModal={() => setNoteModalOpen(true)}
             onSelectBookmarkColor={handleToggleBookmark}
-            onOpenAppearedModal={() => setAppearedModalOpen(true)}
+            onOpenAppearedModal={() => setAppearanceQuestion({ ...activeQuestion, track: practiceTrack })}
           />
 
         {taskMeta.skill === 'speaking' ? (
@@ -908,46 +910,14 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
         />
       )}
 
-      {appearedModalOpen && activeQuestion && (
+      {appearanceQuestion && (
         <AppearedInExamModal
-          appearedEntries={appearedLogsById[activeQuestion.id] || []}
-          onClose={() => setAppearedModalOpen(false)}
-          onSubmitAppeared={(entry) => {
-            setAppearedLogsById((prev) => ({
-              ...prev,
-              [activeQuestion.id]: [entry, ...(prev[activeQuestion.id] || [])],
-            }));
-            setQuestionsById((prev) => ({
-              ...prev,
-              [activeQuestion.id]: {
-                ...prev[activeQuestion.id],
-                appearedCount: (activeQuestion.appearedCount || 0) + 1,
-                prediction: true,
-              },
-            }));
-            emitPortalNotification({
-              title: 'You: confirmed APPEARED question',
-              refTag: formatQuestionReference(activeQuestion),
-              kind: 'alert-chat',
-            });
-            setBannerToast('Posted successfully!');
-            setTimeout(() => setBannerToast(''), 2500);
-          }}
-          onDeleteAppeared={(entryId) => {
-            setAppearedLogsById((prev) => ({
-              ...prev,
-              [activeQuestion.id]: (prev[activeQuestion.id] || []).filter(
-                (item) => item.id !== entryId
-              ),
-            }));
-            setQuestionsById((prev) => ({
-              ...prev,
-              [activeQuestion.id]: {
-                ...prev[activeQuestion.id],
-                appearedCount: Math.max(0, (activeQuestion.appearedCount || 1) - 1),
-              },
-            }));
-          }}
+          question={appearanceQuestion}
+          onClose={() => setAppearanceQuestion(null)}
+          onHistory={(question, data) => setAppearanceTotals((previous) => ({
+            ...previous, [`${question.track}/${question.dbId}`]: data.count,
+          }))}
+          onChanged={() => setAppearanceRevision((revision) => revision + 1)}
         />
       )}
 

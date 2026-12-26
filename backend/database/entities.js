@@ -11,7 +11,7 @@ import { MediaAssets } from '../modules/media/media.entities.js';
 import { MockBlueprints, MockSessions, MockResponses, MockScoreReports, MockIssueReports } from '../modules/mock-tests/mockTests.entities.js';
 import { UserNotifications, ContactMessages, SupportTickets } from '../modules/notifications/notifications.entities.js';
 import { PaymentTransactions } from '../modules/payments/payments.entities.js';
-import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults } from '../modules/practice/practice.entities.js';
+import { PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, QuestionAppearances, VoicePitchResults } from '../modules/practice/practice.entities.js';
 import { ReferralProfiles, ReferralEvents, InstituteSalesLeads } from '../modules/promo/promo.entities.js';
 import { Questions, QuestionBankTags, QuestionRecycleBin } from '../modules/question-bank/questionBank.entities.js';
 import { DashboardRole, DashboardRoleAssignment } from '../modules/roles/roles.entities.js';
@@ -32,7 +32,7 @@ export const entitiesByDatabase = {
   mockCatalog: [MockBlueprints],
   mocks: [MockSessions, MockResponses, MockScoreReports, MockIssueReports],
   notify: [UserNotifications, ContactMessages, SupportTickets],
-  practice: [PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, VoicePitchResults],
+  practice: [PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, QuestionAppearances, VoicePitchResults],
   promo: [ReferralProfiles, ReferralEvents, PromoCoupons, DiscountRedemptions, SystemDiscountOffers, InstituteSalesLeads],
   qAcad: [Questions, QuestionBankTags, QuestionRecycleBin],
   qCore: [Questions, QuestionBankTags, QuestionRecycleBin],

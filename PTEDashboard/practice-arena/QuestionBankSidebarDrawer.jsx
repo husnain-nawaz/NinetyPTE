@@ -63,6 +63,7 @@ export default function QuestionBankSidebarDrawer({
   taskMeta,
   track,
   catalogRevision,
+  appearanceRevision,
   questionsById,
   practicedCount,
   practiceOverrides,
@@ -71,6 +72,7 @@ export default function QuestionBankSidebarDrawer({
   onPageLoaded,
   onSelectQuestion,
   onToggleBookmark,
+  onOpenAppearances,
   onResetPractice,
 }) {
   const drawerId = useId();
@@ -147,15 +149,14 @@ export default function QuestionBankSidebarDrawer({
     category: categoryFilter === 'all' ? '' : categoryFilter,
     query: searchQuery,
     prediction: predictionOnly || priorityFilter === 'new_prediction',
-    predictedCodes: predictionOnly && priorityFilter !== 'new_prediction' ? questionFlags.filter(([, flags]) => flags.prediction).map(([id]) => id) : [],
     bookmarkStatus: bookmarkFilter === 'all' ? '' : bookmarkFilter,
     bookmarkCodes: bookmarkFilter === 'all' ? [] : questionFlags.filter(([, flags]) => flags.bookmarked).map(([id]) => id),
-    appeared: sortMode === 'appeared' ? questionFlags.filter(([, flags]) => flags.appearedCount !== undefined).map(([id, flags]) => [id, flags.appearedCount]) : [],
     practiceStatus: filterByPractice ? practiceStatus : '',
     practiceOverrides: filterByPractice ? practiceOverrides : [],
     practiceReset,
   });
   const pageIsSettled = pageResult?.key === pageKey &&
+    pageResult.appearanceRevision === appearanceRevision &&
     (pageResult.requestedRevision === catalogRevision || pageResult.data?.revision === catalogRevision);
   const isLoading = isSearching || !pageIsSettled;
   const page = isLoading ? null : pageResult.data;
@@ -173,12 +174,12 @@ export default function QuestionBankSidebarDrawer({
     const pageOptions = JSON.parse(pageKey);
     loadPracticeUntilReady((refresh) => fetchPracticePage({ ...scope, signal: controller.signal }, { ...pageOptions, refresh }), controller.signal).then((data) => {
       if (!controller.signal.aborted) {
-        setPageResult({ key: pageKey, requestedRevision: catalogRevision, data, totalPages: data.totalPages });
+        setPageResult({ key: pageKey, requestedRevision: catalogRevision, appearanceRevision, data, totalPages: data.totalPages });
         onPageLoaded(data.revision);
       }
     });
     return () => controller.abort();
-  }, [isOpen, isSearching, pageIsSettled, pageKey, catalogRevision, scope, onPageLoaded]);
+  }, [isOpen, isSearching, pageIsSettled, pageKey, catalogRevision, appearanceRevision, scope, onPageLoaded]);
 
   const previewKey = JSON.stringify([page?.revision, pageRows.map(({ id }) => id)]);
   const visiblePreview = preview?.key === previewKey ? preview : null;
@@ -728,7 +729,7 @@ export default function QuestionBankSidebarDrawer({
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
                         onSelectQuestion(q);
                         onClose();
@@ -775,9 +776,11 @@ export default function QuestionBankSidebarDrawer({
                           </span>
                         )}
 
-                        <span className="rounded border border-cyan-200 bg-cyan-50/40 px-2 py-0.5 text-theme-primary dark:text-theme-dark-accent">
+                        <button type="button"
+                          onClick={(event) => { event.stopPropagation(); onOpenAppearances(q); }}
+                          className="min-h-7 cursor-pointer rounded border border-cyan-200 bg-cyan-50/40 px-2 py-0.5 text-theme-primary hover:bg-cyan-100 dark:text-theme-dark-accent">
                           Appeared ({q.appearedCount})
-                        </span>
+                        </button>
 
                         <button
                           type="button"

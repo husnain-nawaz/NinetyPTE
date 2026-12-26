@@ -34,6 +34,23 @@ function sessionHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : undefined;
 }
 
+export async function requestQuestionAppearances({ track, skill, taskSlug, dbId }, { method = 'GET', examDate, signal } = {}) {
+  const params = new URLSearchParams({ skill, taskType: taskSlug });
+  const datePath = method === 'DELETE' ? `/${encodeURIComponent(examDate)}` : '';
+  const timeout = AbortSignal.timeout(PRACTICE_REQUEST_TIMEOUT_MS);
+  const response = await fetch(`/api/questions/${encodeURIComponent(track)}/appearances/${encodeURIComponent(dbId)}${datePath}?${params}`, {
+    method, credentials: 'include', cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', ...sessionHeaders() },
+    body: method === 'POST' ? JSON.stringify({ examDate }) : undefined,
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body?.success || !Array.isArray(body.data?.dates)) {
+    throw new Error(body?.message || 'Appearance reports are unavailable right now. Try again.');
+  }
+  return body.data;
+}
+
 export async function searchPracticeQuestions({ track, skill, taskSlug, query, page, signal }) {
   const params = new URLSearchParams({ skill, taskType: taskSlug, q: query, page: String(page) });
   const res = await fetchWithServiceRetry(`/api/questions/${encodeURIComponent(track)}/search?${params}`, {

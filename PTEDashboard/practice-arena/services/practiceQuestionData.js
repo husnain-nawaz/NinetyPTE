@@ -38,7 +38,7 @@ export function mapPracticeQuestion(item, { skill, taskSlug }, includeDetails = 
     isNew: true,
     fromDatabase: true,
     practicedCount: item.practicedCount ?? 0,
-    appearedCount: 1,
+    appearedCount: item.appearedCount ?? 0,
     contentSnippet: isEssay ? getEssayQuestionText({ title, promptText }) : promptText,
     imageType: item.imageType ?? null,
     ...(mediaTypes && { questionType: mediaTypes[mediaKind] }),

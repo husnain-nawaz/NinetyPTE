@@ -66,6 +66,7 @@ import {
 } from 'lucide-react';
 import { findPracticeTaskMeta, QUESTION_TRACK_LABELS as TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
 import { formatQuestionReference } from '../../backend/shared/questionReference.js';
+import { getPredictionCalendar, normalizePredictionMonth } from '../../backend/shared/predictionCalendar.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../frontend/src/notifications';
 import FileManagerPicker from '../plugins/file-manager/FileManagerPicker';
@@ -159,7 +160,7 @@ function createEmptyFormState() {
     isActive: false,
     title: '',
     difficulty: '',
-    isPrediction: true,
+    isPrediction: false,
     predictionMonth: '',
     promptText: '',
     promptDocument: null,
@@ -797,7 +798,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
         difficulty: form.difficulty || null,
         isPrediction: form.isPrediction,
         isActive: publish,
-        predictionMonth: form.predictionMonth.trim() || null,
+        predictionMonth: form.isPrediction ? form.predictionMonth || null : null,
       });
 
       const savedTrack = saved.track || saveTrack;
@@ -875,7 +876,7 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
       title: isWriteEssay ? getEssayDisplayTitle(item.title, essayQuestion) : item.title || '',
       difficulty: item.difficulty ?? '',
       isPrediction: Boolean(item.isPrediction),
-      predictionMonth: item.predictionMonth ?? '',
+      predictionMonth: normalizePredictionMonth(item.predictionMonth),
       promptText: isWriteEssay
         ? essayQuestion
         : hasRichAudioTranscript || isWfd
@@ -1221,21 +1222,29 @@ export default function QuestionBankManager({ darkMode, skill, taskSlug, track, 
             </div>
           )}
 
-          {!isReorder && <div>
-            <label className={labelClass}>Prediction Tag</label>
+          <div className="space-y-2">
             <div className="flex items-center gap-2 pt-1.5">
               <input
                 id="qb-is-prediction"
                 type="checkbox"
                 checked={form.isPrediction}
-                onChange={(e) => setForm((prev) => ({ ...prev, isPrediction: e.target.checked }))}
+                onChange={(e) => setForm((prev) => ({
+                  ...prev, isPrediction: e.target.checked,
+                  predictionMonth: e.target.checked ? prev.predictionMonth || getPredictionCalendar().month : prev.predictionMonth,
+                }))}
                 className="rounded border-slate-400 text-cyan-500"
               />
               <label htmlFor="qb-is-prediction" className="text-xs font-semibold cursor-pointer">
-                Weekly Prediction
+                Manual prediction
               </label>
             </div>
-          </div>}
+            {form.isPrediction && <div>
+              <label className={labelClass} htmlFor="qb-prediction-month">Prediction month</label>
+              <input id="qb-prediction-month" type="month" className={inputClass} value={form.predictionMonth}
+                onChange={(e) => setForm((prev) => ({ ...prev, predictionMonth: e.target.value }))} />
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Choose a month to include this question in that month’s Prediction MT pool.</p>
+            </div>}
+          </div>
         </div>
 
         {!isReorder && <div className="space-y-4">

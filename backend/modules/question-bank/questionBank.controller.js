@@ -6,7 +6,11 @@ import { questionUploadTarget } from '../media/mediaUploadTargets.js';
 import { invalidateMediaStorageIndex, invalidateQuestionMediaFolders } from '../media/mediaStorageFolders.js';
 import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
 import {
+  getAppearanceHistory, listAppearanceSignals, removeQuestionAppearance, saveQuestionAppearance,
+} from '../practice/questionAppearances.model.js';
+import {
   ensureQuestionBankTables,
+  findActivePracticeQuestion,
   getQuestionBankSummaryCounts,
   inheritAcademicQuestionsInCore,
   listQuestionsByTrack,
@@ -53,6 +57,8 @@ import { refreshQuestionSearch, searchPracticeQuestions } from './questionSearch
 import { readPracticeContent, readPracticeIndex, readPracticePage, readPracticeQuestion } from './practiceQuestionReads.js';
 import { ensureAiEvaluationTables, listUserPracticeCounts } from '../ai-evaluation/aiEvaluation.model.js';
 import { PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../shared/practiceTasksMeta.js';
+import { getPredictionCalendar, isAppearanceDate, isReportedPrediction, normalizePredictionMonth } from '../../shared/predictionCalendar.js';
+import { MAX_QUESTION_REFERENCE_ID } from '../../shared/questionReference.js';
 
 const SEARCHABLE_TASKS = new Set(PRACTICE_SKILL_GROUPS.flatMap(({ skill, tasks }) => tasks.map(({ slug }) => `${skill}/${slug}`)));
 
@@ -217,6 +223,48 @@ function uniqueCodes(values) {
   return [...new Set(values)].sort();
 }
 
+function withAppearance(row, signals, month) {
+  const signal = signals.get(Number(row.id));
+  const manual = Boolean(row.isPrediction) && (!row.predictionMonth?.trim() || normalizePredictionMonth(row.predictionMonth) === month);
+  const recent = isReportedPrediction(signal);
+  return { ...row, appearedCount: signal?.count ?? 0, isPrediction: manual || recent };
+}
+
+async function readAppearances(scope, rows) {
+  const dates = getPredictionCalendar();
+  const signals = await listAppearanceSignals(scope, { ids: rows.map(({ id }) => Number(id)), dates });
+  return rows.map((row) => withAppearance(row, signals, dates.month));
+}
+
+const questionAppearanceHandler = (method) => asyncHandler(async (req, res) => {
+  const scope = getQuestionUpdateScope(req);
+  const { questionId: reference } = req.params;
+  const id = Number(reference);
+  if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) ||
+      !/^\d+$/.test(reference) || !Number.isSafeInteger(id) || id < 1 || id > MAX_QUESTION_REFERENCE_ID) {
+    return sendError(res, 'Choose a valid practice question.', 400);
+  }
+  const question = await findActivePracticeQuestion({ ...scope, questionId: reference });
+  if (Number(question?.id) !== id) return sendError(res, 'This practice question is unavailable.', 404);
+
+  const { today } = getPredictionCalendar();
+  const examDate = method === 'DELETE' ? req.params.examDate : req.body?.examDate;
+  if (method !== 'GET' && !isAppearanceDate(examDate, today)) return sendError(res, 'Choose a valid exam date through today.', 400);
+
+  const userId = req.user.id;
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (method === 'POST' && !await saveQuestionAppearance(scope, id, userId, examDate)) {
+    return sendError(res, 'You already reported this question for that date.', 409);
+  }
+  if (method === 'DELETE') await removeQuestionAppearance(scope.track, id, userId, examDate);
+  return sendSuccess(res, await getAppearanceHistory(scope.track, id, userId, today),
+    method === 'POST' ? 'Appearance reported.' : 'OK', method === 'POST' ? 201 : 200);
+});
+
+export const getQuestionAppearances = questionAppearanceHandler('GET');
+export const reportQuestionAppearance = questionAppearanceHandler('POST');
+export const deleteQuestionAppearance = questionAppearanceHandler('DELETE');
+
 export const getPracticeIndex = asyncHandler(async (req, res) => {
   const scope = getQuestionUpdateScope(req);
   const references = [].concat(req.query.reference ?? []);
@@ -227,7 +275,7 @@ export const getPracticeIndex = asyncHandler(async (req, res) => {
   const { data, revision } = await readPracticeIndex(scope, uniqueCodes(references));
   res.setHeader('Cache-Control', 'no-store, private');
   if (revision !== null) res.setHeader('X-Question-Bank-Revision', revision);
-  return sendSuccess(res, data);
+  return sendSuccess(res, await readAppearances(scope, data));
 });
 
 function isPracticeCountsList(entries) {
@@ -240,7 +288,7 @@ export const getPracticePage = asyncHandler(async (req, res) => {
   const scope = getQuestionUpdateScope(req);
   const {
     page = 1, pageSize = 10, sort = 'newest', difficulty = '', mediaKind = '', category = '', query = '',
-    prediction = false, predictedCodes = [], bookmarkStatus = '', bookmarkCodes = [], appeared = [],
+    prediction = false, bookmarkStatus = '', bookmarkCodes = [],
     practiceStatus = '', practiceOverrides = [], practiceReset = false, refresh = false,
   } = req.body ?? {};
   if (!scope || !SEARCHABLE_TASKS.has(`${scope.skill}/${scope.taskSlug}`) ||
@@ -249,8 +297,8 @@ export const getPracticePage = asyncHandler(async (req, res) => {
       !['', 'audio', 'image', 'video'].includes(mediaKind) || typeof category !== 'string' || category.length > 32 ||
       typeof query !== 'string' || query.length > 150 || typeof prediction !== 'boolean' || typeof practiceReset !== 'boolean' || typeof refresh !== 'boolean' ||
       !['', 'bookmarked', 'unbookmarked'].includes(bookmarkStatus) || !['', 'practiced', 'not_practiced'].includes(practiceStatus) ||
-      ![predictedCodes, bookmarkCodes].every((codes) => Array.isArray(codes) && codes.length <= 2000 && codes.every(isPracticeCode)) ||
-      !isPracticeCountsList(appeared) || !isPracticeCountsList(practiceOverrides)) {
+      !Array.isArray(bookmarkCodes) || bookmarkCodes.length > 2000 || !bookmarkCodes.every(isPracticeCode) ||
+      !isPracticeCountsList(practiceOverrides)) {
     return sendError(res, 'Choose a valid practice page and filters.', 400);
   }
 
@@ -265,11 +313,15 @@ export const getPracticePage = asyncHandler(async (req, res) => {
     for (const { questionId, count } of await getCounts()) counts.set(questionId, count);
     for (const [questionId, count] of overrides) counts.set(questionId, count);
   }
+  const dates = getPredictionCalendar();
+  const sortByAppearance = sort === 'appeared';
+  const signals = sortByAppearance || prediction ? await listAppearanceSignals(scope, { dates, recentOnly: !sortByAppearance }) : null;
   const { data, revision } = await readPracticePage(scope, {
     page, pageSize, sort, difficulty, mediaKind, category, query: query.trim().replace(/^#/, '').toLowerCase(),
-    prediction, predictedCodes: prediction ? uniqueCodes(predictedCodes) : [],
+    prediction, predictionMonth: prediction ? dates.month : '',
+    reportedPredictionIds: prediction ? [...signals].filter(([, signal]) => isReportedPrediction(signal)).map(([id]) => id).sort() : [],
     bookmarkStatus, bookmarkCodes: bookmarkStatus ? uniqueCodes(bookmarkCodes) : [],
-    appeared: sort === 'appeared' ? [...new Map(appeared)].filter(([, count]) => count !== 1).sort() : [],
+    appeared: sortByAppearance ? [...signals].map(([id, { count }]) => [id, count]).sort() : [],
     practiceStatus, practicedCodes: [...counts].filter(([, count]) => count > 0).map(([id]) => id).sort(),
   }, refresh);
   if (!practiceStatus && pageSize === 10) {
@@ -277,7 +329,11 @@ export const getPracticePage = asyncHandler(async (req, res) => {
       counts.set(questionId, count);
     }
   }
-  const rows = data.rows.map((row) => ({ ...row, practicedCount: overrides.get(row.questionCode) ?? counts.get(row.questionCode) ?? 0 }));
+  const currentSignals = sortByAppearance ? signals : await listAppearanceSignals(scope, { ids: data.rows.map(({ id }) => Number(id)), dates });
+  const rows = data.rows.map((row) => ({
+    ...withAppearance(row, currentSignals, dates.month),
+    practicedCount: overrides.get(row.questionCode) ?? counts.get(row.questionCode) ?? 0,
+  }));
   res.setHeader('Cache-Control', 'no-store, private');
   if (revision !== null) res.setHeader('X-Question-Bank-Revision', revision);
   return sendSuccess(res, { ...data, rows });
@@ -301,7 +357,8 @@ export const getPracticeQuestion = asyncHandler(async (req, res) => {
     res.setHeader('X-Practice-Position', location.position);
     res.setHeader('X-Practice-Total', location.total);
   }
-  return sendSuccess(res, data);
+  const [question] = data ? await readAppearances(scope, [data]) : [];
+  return sendSuccess(res, question ?? null);
 });
 
 export const getPracticeContent = asyncHandler(async (req, res) => {
@@ -374,7 +431,7 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (!validateTrack(track)) {
     return sendError(res, 'Track must be "academic" or "core".', 400);
   }
-  const { skill, taskSlug, title, isActive, publishToBoth, imageUrl, videoUrl, modelAnswer } = req.body || {};
+  const { skill, taskSlug, title, isActive, publishToBoth, imageUrl, videoUrl, modelAnswer, predictionMonth } = req.body || {};
   if (!['speaking', 'writing', 'reading', 'listening'].includes(skill) ||
       typeof taskSlug !== 'string' || !/^[a-z0-9-]{1,80}$/.test(taskSlug)) {
     return sendError(res, 'Choose a valid question task.', 400);
@@ -382,6 +439,10 @@ export const saveTrackQuestion = asyncHandler(async (req, res) => {
   if (isActive !== undefined && typeof isActive !== 'boolean') {
     return sendError(res, 'Choose whether to save a draft or publish the question.', 400);
   }
+  if (predictionMonth != null && predictionMonth !== '' && !normalizePredictionMonth(predictionMonth)) {
+    return sendError(res, 'Choose a valid prediction month.', 400);
+  }
+  req.body.predictionMonth = req.body.isPrediction ? normalizePredictionMonth(predictionMonth) || null : null;
   if (title != null && (typeof title !== 'string' || Array.from(title.trim()).length > 255)) {
     return sendError(res, 'Enter a title of up to 255 characters.', 400);
   }

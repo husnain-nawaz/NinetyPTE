@@ -30,6 +30,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
     catalogKind: template?.catalogKind ?? 'preset', questionCount: template?.questionCount,
   }));
   const [questions, setQuestions] = useState([]);
+  const [generatedCoverage, setGeneratedCoverage] = useState(null);
   const [saved, setSaved] = useState(null);
   const [draftCode, setDraftCode] = useState(code);
   const [operation, setOperation] = useState(code ? 'load' : '');
@@ -52,6 +53,8 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
   const needsPublish = saved && (!saved.isPublished || saved.publishedRevision !== saved.revision);
   const fullCountIncomplete = isFull && !isFullMockQuestionCount(questions.length);
   const lockedScope = Boolean(saved || code || operation);
+  const coverage = generatedCoverage && form.catalogKind === 'prediction' &&
+    generatedCoverage.ids === JSON.stringify(ids(questions)) ? generatedCoverage : null;
 
   useLayoutEffect(() => {
     if (replacementFocus.current == null) return;
@@ -104,10 +107,11 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
         method: 'POST', body: JSON.stringify({ ...form, mode, questionCount: plan.questionCount, previousQuestionIds: ids(questions) }),
       });
       setQuestions(next.questions);
+      setGeneratedCoverage(next.predictionCoverage ? { ...next.predictionCoverage, ids: JSON.stringify(ids(next.questions)) } : null);
       if (!draftCode) setDraftCode(next.blueprintCode);
       if (!form.title.trim()) setForm((current) => ({
         ...current,
-        title: `${QUESTION_TRACK_LABELS[form.track]} ${MOCK_SKILLS[form.skillSection] ?? ''} ${MOCK_MODE_LABELS[mode]} · ${MOCK_DIFFICULTY_LABELS[form.difficulty]}`.replace(/\s+/g, ' '),
+        title: `${QUESTION_TRACK_LABELS[form.track]} ${MOCK_SKILLS[form.skillSection] ?? ''} ${MOCK_MODE_LABELS[mode]}${form.catalogKind === 'prediction' ? ' Prediction' : ''} · ${MOCK_DIFFICULTY_LABELS[form.difficulty]}`.replace(/\s+/g, ' '),
       }));
       setConfirm('');
     } catch (error) {
@@ -219,6 +223,13 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
         </p>}
         <div className="flex flex-wrap items-center gap-2"><span className={subtle}>Automatic mix target</span><QuestionMix counts={MOCK_DIFFICULTY_MIXES[form.difficulty]} percentages /></div>
         <p className={subtle}>Automatic sets cap Difficult questions at {MAX_AUTOMATIC_HARD_PERCENT}%. Manual selections can use any mix.</p>
+        {form.catalogKind === 'prediction' && <div className="space-y-1 text-sm" aria-live="polite">
+          <p className={subtle}>Generation prioritizes this month’s manual predictions and questions reported by at least two students in the past 30 days.</p>
+          {coverage && <p className={coverage.count * 2 < questions.length ? 'text-amber-800 dark:text-amber-300' : subtle}>
+            <strong>{coverage.count} of {questions.length} questions have prediction signals</strong> · {coverage.manual} manual ({coverage.month}) · {coverage.recent} recently reported
+            {coverage.count * 2 < questions.length && <span className="mt-1 block">Fewer than half matched. Review the question set before publishing as Prediction MT.</span>}
+          </p>}
+        </div>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={actionButton} disabled={Boolean(operation) || !canGenerate} onClick={() => questions.length ? setConfirm('generate') : generate()}>
             <Shuffle aria-hidden="true" className="size-4" />{operation === 'generate' ? 'Selecting questions…' : 'Generate question set'}

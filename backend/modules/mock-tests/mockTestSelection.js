@@ -22,21 +22,23 @@ function distance(counts, total, mix) {
   return levels.reduce((sum, level) => sum + (counts[level] - total * mix[level] / 100) ** 2, 0);
 }
 
-function taskOptions(task, mix, random) {
+function taskOptions(task, mix, random, predictionSignals) {
   const { count, pools } = task;
+  const qualifying = levels.map((level) => pools[level].filter(({ id }) => predictionSignals.has(id)).length);
   const options = [];
   for (let easy = 0; easy <= Math.min(count, pools.easy.length); easy += 1) {
     for (let hard = 0; hard <= Math.min(count - easy, pools.hard.length); hard += 1) {
       const medium = count - easy - hard;
       if (medium > pools.medium.length) continue;
       const counts = { easy, medium, hard };
-      options.push({ ...counts, cost: distance(counts, count, mix) / count + random() * 0.01 });
+      const predicted = levels.reduce((sum, level, index) => sum + Math.min(qualifying[index], counts[level]), 0);
+      options.push({ ...counts, predicted, cost: distance(counts, count, mix) / count + random() * 0.01 });
     }
   }
   return options;
 }
 
-export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(), prefer = new Set(), random = Math.random } = {}) {
+export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(), prefer = new Set(), predictionSignals = new Map(), random = Math.random } = {}) {
   const mix = MOCK_DIFFICULTY_MIXES[difficulty];
   const tasks = plan.sections.flatMap(({ skill, tasks }) => tasks.map((task) => ({
     ...task, skill, pools: { easy: [], medium: [], hard: [] },
@@ -59,18 +61,20 @@ export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(),
   // Keep the best allocation for each attainable test-wide total of Easy and Difficult.
   // Medium is determined by how many questions the processed tasks require.
   const stride = plan.questionCount + 1;
-  let states = new Map([[0, { easy: 0, hard: 0, cost: 0 }]]);
+  let states = new Map([[0, { easy: 0, hard: 0, predicted: 0, cost: 0 }]]);
   for (const task of tasks) {
     const next = new Map();
-    const options = taskOptions(task, mix, random);
+    const options = taskOptions(task, mix, random, predictionSignals);
     for (const state of states.values()) {
       for (const option of options) {
         const easy = state.easy + option.easy;
         const hard = state.hard + option.hard;
         const key = easy * stride + hard;
+        const predicted = state.predicted + option.predicted;
         const cost = state.cost + option.cost;
-        if (!next.has(key) || cost < next.get(key).cost) {
-          next.set(key, { easy, hard, cost, previous: state, option });
+        const current = next.get(key);
+        if (!current || predicted > current.predicted || (predicted === current.predicted && cost < current.cost)) {
+          next.set(key, { easy, hard, predicted, cost, previous: state, option });
         }
       }
     }
@@ -84,7 +88,8 @@ export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(),
     const counts = { easy, medium: plan.questionCount - easy - hard, hard };
     if (!hasMockDifficultyMix(counts, difficulty)) continue;
     const deviation = distance(counts, plan.questionCount, mix);
-    if (deviation < bestDistance || (deviation === bestDistance && state.cost < best.cost)) {
+    if (!best || state.predicted > best.predicted ||
+        (state.predicted === best.predicted && (deviation < bestDistance || (deviation === bestDistance && state.cost < best.cost)))) {
       best = state;
       bestDistance = deviation;
     }
@@ -96,7 +101,8 @@ export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(),
   for (const task of tasks.toReversed()) {
     const selected = levels.flatMap((level) => {
       const shuffled = shuffle(task.pools[level], random);
-      return shuffled.sort((left, right) => priority(left) - priority(right))
+      return shuffled.sort((left, right) => (predictionSignals.get(right.id)?.weight ?? 0) - (predictionSignals.get(left.id)?.weight ?? 0) ||
+        priority(left) - priority(right))
         .slice(0, best.option[level]);
     });
     selections.push(shuffle(selected, random));

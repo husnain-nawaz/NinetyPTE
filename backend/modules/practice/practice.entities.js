@@ -86,3 +86,19 @@ export const QuestionIssueReports = new EntitySchema({
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
   },
 });
+
+export const QuestionAppearances = new EntitySchema({
+  name: 'question_appearances',
+  columns: {
+    track: { type: 'enum', enum: ['academic', 'core'], primary: true },
+    question_id: { type: 'bigint', unsigned: true, primary: true },
+    exam_date: { type: 'date', primary: true },
+    user_id: { type: 'int', unsigned: true, primary: true },
+    skill: { type: 'varchar', length: 16 },
+    task_slug: { type: 'varchar', length: 80 },
+  },
+  indices: [
+    { name: 'idx_appearances_scope', columns: ['track', 'skill', 'task_slug', 'question_id'] },
+    { name: 'idx_appearances_recent', columns: ['track', 'exam_date', 'question_id', 'user_id'] },
+  ],
+});

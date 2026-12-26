@@ -1,5 +1,7 @@
 import { MOCK_DIFFICULTY_LABELS } from '../../shared/mockTestPlans.js';
 import { findPracticeTaskMeta } from '../../shared/practiceTasksMeta.js';
+import { getPredictionCalendar, isReportedPrediction, normalizePredictionMonth } from '../../shared/predictionCalendar.js';
+import { listAppearanceSignals } from '../practice/questionAppearances.model.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { evaluateQuestionReadiness } from '../question-bank/practiceQuestionReadiness.js';
 import { listMockQuestionDetails, listMockQuestionPool } from '../question-bank/questionBank.model.js';
@@ -38,11 +40,28 @@ export function mockQuestionReference(row) {
   return { id: Number(id), questionCode, title, skill, taskSlug, difficulty: Object.hasOwn(MOCK_DIFFICULTY_LABELS, difficulty) ? difficulty : null };
 }
 
-export async function generateMockSections({ track, plan, difficulty, avoid, prefer, questionPool }) {
-  let pool = (questionPool ?? await listMockQuestionPool(track)).map((row) => ({ ...row, id: Number(row.id) }));
+export async function generateMockSections({ track, plan, difficulty, avoid, prefer, questionPool, catalogKind = 'preset' }) {
+  const isPrediction = catalogKind === 'prediction';
+  const dates = getPredictionCalendar();
+  const [rows, appearances] = await Promise.all([
+    questionPool ?? listMockQuestionPool(track, { includePrediction: isPrediction }),
+    isPrediction ? listAppearanceSignals({ track }, { recentOnly: true, dates }) : null,
+  ]);
+  let pool = rows.map((row) => ({ ...row, id: Number(row.id) }));
+  const predictionSignals = new Map();
+  if (isPrediction) {
+    for (const { id, isPrediction: tagged, predictionMonth } of pool) {
+      const signal = appearances.get(id);
+      const manual = Boolean(tagged) && normalizePredictionMonth(predictionMonth) === dates.month;
+      const recent = isReportedPrediction(signal);
+      if (manual || recent) predictionSignals.set(id, {
+        manual, recent, weight: (manual ? 5 : 0) + (recent ? signal.recentReporters + signal.weeklyReporters : 0),
+      });
+    }
+  }
   const verified = new Map();
   for (;;) {
-    const result = selectMockQuestions(plan, pool, difficulty, { avoid, prefer });
+    const result = selectMockQuestions(plan, pool, difficulty, { avoid, prefer, predictionSignals });
     if (!result.questions) return result;
 
     const unchecked = result.questions.filter(({ id }) => !verified.has(id));
@@ -60,7 +79,18 @@ export async function generateMockSections({ track, plan, difficulty, avoid, pre
       if (identities.has(identity)) outdated.add(row.id);
       identities.add(identity);
     }
-    if (!outdated.size) return { sections: organizeMockQuestions(plan, selected) };
+    if (!outdated.size) {
+      const selectedSignals = selected.map(({ id }) => predictionSignals.get(id)).filter(Boolean);
+      return {
+        sections: organizeMockQuestions(plan, selected),
+        ...(isPrediction && { predictionCoverage: {
+          month: dates.month,
+          count: selectedSignals.length,
+          manual: selectedSignals.filter(({ manual }) => manual).length,
+          recent: selectedSignals.filter(({ recent }) => recent).length,
+        } }),
+      };
+    }
     pool = pool.filter(({ id }) => !outdated.has(id));
   }
 }

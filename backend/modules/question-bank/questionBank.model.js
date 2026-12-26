@@ -5,6 +5,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { getPredictionMonthTags } from '../../shared/predictionCalendar.js';
 import { CORE_INHERITED_ID_OFFSET, MAX_QUESTION_REFERENCE_ID, getQuestionReference, parseQuestionReference } from '../../shared/questionReference.js';
 import { Questions } from './questionBank.entities.js';
 import { normalizePassageDocument, passagePlainText, readPracticePassage } from './questionPassage.js';
@@ -42,7 +43,7 @@ const questionColumns = {
   createdAt: 'created_at',
 };
 const questionFields = Object.keys(questionColumns);
-const practiceIndexFields = ['questionCode', 'title', 'difficulty', 'isPrediction', 'imageType'];
+const practiceIndexFields = ['questionCode', 'title', 'difficulty', 'isPrediction', 'predictionMonth', 'imageType'];
 const scoringQuestionFields = ['questionCode', 'title', 'promptText', 'promptDocument', 'transcriptText', 'audioUrl', 'imageUrl', 'modelAnswer'];
 
 function selectQuestionFields(manager, fields) {
@@ -145,7 +146,7 @@ async function readMergedDatePage(queries, offset, pageSize, direction) {
   return page.map(({ id }) => rows.get(id)).filter(Boolean);
 }
 
-async function readTrackRows(queries, limit, paging, dateDirection) {
+async function readTrackRows(queries, limit, paging, dateDirection, compareRows) {
   const mergeByDate = dateDirection && queries.length > 1;
   if (!paging) {
     if (mergeByDate) return { rows: await readMergedDatePage(queries, 0, limit, dateDirection) };
@@ -163,6 +164,10 @@ async function readTrackRows(queries, limit, paging, dateDirection) {
   let offset = (page - 1) * pageSize;
   if (mergeByDate) {
     return { rows: total ? await readMergedDatePage(queries, offset, pageSize, dateDirection) : [], pagination };
+  }
+  if (compareRows && queries.length > 1) {
+    const blocks = await Promise.all(queries.map((query) => query.limit(offset + pageSize).getRawMany()));
+    return { rows: blocks.flat().sort(compareRows).slice(offset, offset + pageSize), pagination };
   }
   const rows = [];
   for (const [index, query] of queries.entries()) {
@@ -520,24 +525,26 @@ function filterByQuestionCodes(query, codes, exclude = false) {
   else if (!exclude) query.andWhere('1 = 0');
 }
 
-function orderByPracticeAppearance(queries, appeared) {
-  if (!appeared.length) return queries;
-  const overriddenCodes = appeared.map(([code]) => code);
-  const groups = new Map([[1, overriddenCodes]]);
-  for (const [code, count] of appeared) {
+function orderByPracticeAppearance(sources, appeared) {
+  const groups = new Map();
+  for (const [id, count] of appeared) {
     if (!groups.has(count)) groups.set(count, []);
-    groups.get(count).push(code);
+    groups.get(count).push(id);
   }
-  // Questions share a default count of one. Page through each count in descending order, keeping the usual ID order within it.
-  return [...groups.keys()].sort((left, right) => right - left).flatMap((count) => {
-    const appearanceCodes = groups.get(count);
-    const condition = count === 1 ? 'NOT IN' : 'IN';
-    return queries.map((selection) => selection.clone().andWhere(`q.question_code ${condition} (:...appearanceCodes)`, { appearanceCodes }));
+  return sources.map(({ query, inherited }) => {
+    const id = inherited ? `q.id + ${CORE_INHERITED_ID_OFFSET}` : 'q.id';
+    const clauses = [...groups].map(([count, ids]) => {
+      const parameter = `appearanceIds${count}`;
+      query.setParameter(parameter, ids);
+      return `WHEN ${id} IN (:...${parameter}) THEN ${count}`;
+    });
+    return query.addSelect(`CASE ${clauses.join(' ')} ELSE 0 END`, 'appearanceOrder')
+      .orderBy('appearanceOrder', 'DESC').addOrderBy('q.id', 'DESC');
   });
 }
 
 export async function listPracticeQuestionPage({ track, skill, taskSlug }, {
-  page, pageSize, sort, difficulty, mediaKind, category, query, prediction, predictedCodes, bookmarkStatus,
+  page, pageSize, sort, difficulty, mediaKind, category, query, prediction, predictionMonth, reportedPredictionIds, bookmarkStatus,
   bookmarkCodes, appeared, practiceStatus, practicedCodes,
 }) {
   await ensureQuestionBankTables();
@@ -545,7 +552,7 @@ export async function listPracticeQuestionPage({ track, skill, taskSlug }, {
   const exact = Boolean(parsed?.taskKeys.length);
   const matchesScope = parsed?.taskKeys.includes(`${skill}/${taskSlug}`);
   const displayPrefix = getQuestionReference({ id: 1, skill, taskSlug }).slice(0, -1).toLowerCase();
-  const queries = await trackQueries(track, (manager, id) => {
+  const sources = await questionTrackQueries(track, (manager, id) => {
     const selection = practiceIndexQuery(manager, skill, taskSlug);
     if (difficulty) selection.andWhere('q.difficulty = :difficulty', { difficulty });
     if (mediaKind) selection.andWhere(`(${practiceMediaKind}) = :mediaKind`, { mediaKind });
@@ -557,8 +564,9 @@ export async function listPracticeQuestionPage({ track, skill, taskSlug }, {
       } else if (practiceStatus === 'practiced') selection.andWhere('1 = 0');
     }
     if (prediction) selection.andWhere(new Brackets((where) => {
-      where.where('q.is_prediction = 1');
-      if (predictedCodes.length) where.orWhere('q.question_code IN (:...predictedCodes)', { predictedCodes });
+      where.where("(q.is_prediction = 1 AND (NULLIF(TRIM(q.prediction_month), '') IS NULL OR LOWER(TRIM(q.prediction_month)) IN (:...monthTags)))",
+        { monthTags: getPredictionMonthTags(predictionMonth) });
+      if (reportedPredictionIds.length) where.orWhere(`${id} IN (:...reportedPredictionIds)`, { reportedPredictionIds });
     }));
     if (exact) {
       if (matchesScope && query === `${displayPrefix}${parsed.id}`) selection.andWhere(`${id} = :exactId`, { exactId: parsed.id });
@@ -574,12 +582,14 @@ export async function listPracticeQuestionPage({ track, skill, taskSlug }, {
     return selection;
   });
   if (sort === 'oldest') {
-    queries.reverse();
-    for (const selection of queries) selection.orderBy('q.id', 'ASC');
+    sources.reverse();
+    for (const { query: selection } of sources) selection.orderBy('q.id', 'ASC');
   }
-  const ordered = sort === 'appeared' ? orderByPracticeAppearance(queries, appeared) : queries;
-  const { rows, pagination } = await readTrackRows(ordered, pageSize, { page, pageSize });
-  return { rows, ...pagination };
+  const sortByAppearance = sort === 'appeared' && appeared.length > 0;
+  const ordered = sortByAppearance ? orderByPracticeAppearance(sources, appeared) : sources.map(({ query: selection }) => selection);
+  const compareAppearance = sortByAppearance ? (left, right) => right.appearanceOrder - left.appearanceOrder || right.id - left.id : null;
+  const { rows, pagination } = await readTrackRows(ordered, pageSize, { page, pageSize }, null, compareAppearance);
+  return { rows: rows.map(({ appearanceOrder: _appearanceOrder, ...row }) => row), ...pagination };
 }
 
 export async function getPracticeQuestionPosition({ track, skill, taskSlug }, questionId) {
@@ -602,10 +612,10 @@ export async function listPracticeContent({ track, skill, taskSlug }, codes) {
   return (await Promise.all(sources.map((source) => source.getRawMany()))).flat();
 }
 
-export async function listMockQuestionPool(track) {
+export async function listMockQuestionPool(track, { includePrediction = false } = {}) {
   await ensureQuestionBankTables();
   const queries = await trackQueries(track, (manager) =>
-    selectQuestionFields(manager, ['skill', 'taskSlug', 'difficulty'])
+    selectQuestionFields(manager, ['skill', 'taskSlug', 'difficulty', ...(includePrediction ? ['isPrediction', 'predictionMonth'] : [])])
       .where('q.is_active = 1 AND q.difficulty IS NOT NULL'));
   return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
 }
@@ -800,7 +810,7 @@ export async function upsertQuestionInTrack(track, item, { connection, publishTo
   const { publishedTracks, coreInherited, coreLinkDraft, academicRecycled, coreRecycled, ...question } = saved;
   const changedQuestion = !previous || previous.difficulty !== question.difficulty ||
     previous.title !== question.title || previous.modelAnswer !== question.modelAnswer ||
-    previous.isPrediction !== question.isPrediction ||
+    previous.isPrediction !== question.isPrediction || previous.predictionMonth !== question.predictionMonth ||
     previous.imageType !== question.imageType ||
     previous.promptText !== question.promptText || previous.promptDocument !== question.promptDocument ||
     previous.transcriptText !== question.transcriptText ||

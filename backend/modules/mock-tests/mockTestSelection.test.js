@@ -83,6 +83,22 @@ test('a narrow pool can use another level while keeping the requested overall mi
   assert.equal(questions.filter(({ taskSlug, difficulty }) => taskSlug === 'write-email' && difficulty === 'hard').length, 2);
 });
 
+test('prediction signals influence the task allocation and ranking within the overall difficulty constraints', () => {
+  const plan = getMockTestPlan('core', 'full');
+  const pool = makePool(plan);
+  const signals = new Map(pool.filter(({ difficulty, taskSlug }) =>
+    difficulty === 'hard' || taskSlug === 'write-email').map(({ id }) => [id, { weight: 1 }]));
+  const stronger = pool.filter(({ difficulty, taskSlug }) => difficulty === 'hard' && taskSlug === 'read-aloud').at(-1);
+  signals.set(stronger.id, { weight: 5 });
+  const preset = selectMockQuestions(plan, pool, 'easy', { random: () => 0.42 }).questions;
+  const prediction = selectMockQuestions(plan, pool, 'easy', { predictionSignals: signals, random: () => 0.42 }).questions;
+  const signalCount = (questions) => questions.filter(({ id }) => signals.has(id)).length;
+  assert.ok(signalCount(prediction) > signalCount(preset));
+  assert.ok(prediction.some(({ id }) => id === stronger.id));
+  assert.ok(hasMockDifficultyMix(countMockDifficulties(prediction), 'easy'));
+  assert.ok(prediction.every((question, index) => question.taskSlug === preset[index].taskSlug));
+});
+
 test('missing tasks and unavailable difficulty mixes are reported separately', () => {
   const plan = getMockTestPlan('core', 'full');
   const pool = makePool(plan);

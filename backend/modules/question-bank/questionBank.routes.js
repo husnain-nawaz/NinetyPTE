@@ -2,18 +2,21 @@ import { Router } from 'express';
 import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { downloadQuestionModuleArchive } from './export/questionArchive.js';
 import {
+  deleteQuestionAppearance,
   generateQuestionAgentAudio,
   getAdminTrackQuestions,
   getPracticeIndex,
   getPracticePage,
   getPracticeQuestion,
   getPracticeContent,
+  getQuestionAppearances,
   getQuestionSummary,
   getTrackRecycleBin,
   getTrackQuestions,
   inheritCoreDraftQuestions,
   inheritCoreQuestions,
   purgeTrackQuestion,
+  reportQuestionAppearance,
   restoreTrackQuestion,
   searchTrackQuestions,
   streamTrackQuestionUpdates,
@@ -36,6 +39,9 @@ questionBankRouter.get('/:track/practice-index', requireStudentPortal, getPracti
 questionBankRouter.post('/:track/practice-page', requireStudentPortal, getPracticePage);
 questionBankRouter.get('/:track/practice-question', requireStudentPortal, getPracticeQuestion);
 questionBankRouter.get('/:track/practice-content', requireStudentPortal, getPracticeContent);
+questionBankRouter.get('/:track/appearances/:questionId', requireStudentPortal, getQuestionAppearances);
+questionBankRouter.post('/:track/appearances/:questionId', requireStudentPortal, reportQuestionAppearance);
+questionBankRouter.delete('/:track/appearances/:questionId/:examDate', requireStudentPortal, deleteQuestionAppearance);
 questionBankRouter.get('/:track/search', requireStudentPortal, searchTrackQuestions);
 questionBankRouter.get('/:track', requireStudentPortal, getTrackQuestions);
 questionBankRouter.post('/core/inherit', requireDashboardPermission('questions'), inheritCoreQuestions);
