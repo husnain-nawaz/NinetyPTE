@@ -1,16 +1,34 @@
-import { evaluateQuestionReadiness, resolvePracticeTask } from '../../../PTEDashboard/practice-arena/practiceTaskCatalog.js';
-import { mapPracticeQuestion } from '../../../PTEDashboard/practice-arena/services/practiceQuestionData.js';
 import { MOCK_DIFFICULTY_LABELS, hasMockDifficultyMix } from '../../shared/mockTestPlans.js';
+import { findPracticeTaskMeta } from '../../shared/practiceTasksMeta.js';
+import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
+import { evaluateQuestionReadiness } from '../question-bank/practiceQuestionReadiness.js';
 import { listMockQuestionDetails, listMockQuestionPool } from '../question-bank/questionBank.model.js';
+import { getOptionalQuestionMediaTypes } from '../question-bank/questionVisuals.js';
 import { countMockDifficulties, organizeMockQuestions, selectMockQuestions } from './mockTestSelection.js';
 
 export async function getEligibleMockQuestions(track, ids) {
   const rows = await listMockQuestionDetails(track, ids);
   return new Map(rows.filter((row) => {
     if (!row.questionCode || !row.title?.trim() || !Object.hasOwn(MOCK_DIFFICULTY_LABELS, row.difficulty)) return false;
-    const task = resolvePracticeTask(row.skill, row.taskSlug, track === 'core');
-    const question = mapPracticeQuestion(row, row, true);
-    if (task.hasAudioPrompt && !question.audioUrl && !(task.hasOptionalQuestionVisuals && question.videoUrl)) return false;
+    const { skill, taskSlug, audioUrl, videoUrl, modelAnswer } = row;
+    const meta = findPracticeTaskMeta(skill, taskSlug);
+    if (meta.skill !== skill || meta.slug !== taskSlug) return false;
+    const task = {
+      ...meta,
+      hasAudioPrompt: meta.supportsAudio,
+      hasImagePrompt: meta.supportsImage,
+      hasDropdownBlanks: meta.editorMode === 'blanks-dropdown',
+      hasDragDropBlanks: meta.editorMode === 'blanks-dragdrop',
+      hasOptionalQuestionVisuals: Boolean(getOptionalQuestionMediaTypes(skill, taskSlug)),
+    };
+    if (task.hasAudioPrompt && !audioUrl?.trim() && !(task.hasOptionalQuestionVisuals && videoUrl?.trim())) return false;
+    const isEssay = isWriteEssayTask(skill, taskSlug);
+    const question = {
+      ...row,
+      contentSnippet: isEssay ? getEssayQuestionText(row) : row.promptText,
+      transcriptText: isEssay ? '' : row.transcriptText,
+      modelAnswer: modelAnswer && typeof modelAnswer === 'object' && !Array.isArray(modelAnswer) ? modelAnswer : null,
+    };
     return evaluateQuestionReadiness(task, question).ready;
   }).map((row) => [Number(row.id), { ...row, id: Number(row.id) }]));
 }

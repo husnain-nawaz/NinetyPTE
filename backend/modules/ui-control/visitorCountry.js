@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
-import { Reader } from 'maxmind';
 import { readRequestNetwork } from '../../shared/requestNetwork.js';
 
 const decompress = promisify(gunzip);
@@ -18,10 +17,12 @@ function normalizeCountry(value) {
 
 function lookupCountry(ip) {
   if (!ip) return null;
-  countryDatabase ??= readFile(database).then(decompress).then((buffer) => new Reader(buffer)).catch((error) => {
-    console.error('[Visitor country] Could not load the offline country database:', error.message);
-    return null;
-  });
+  countryDatabase ??= Promise.all([import('maxmind'), readFile(database).then(decompress)])
+    .then(([{ Reader }, buffer]) => new Reader(buffer))
+    .catch((error) => {
+      console.error('[Visitor country] Could not load the offline country database:', error.message);
+      return null;
+    });
   return countryDatabase.then((reader) => normalizeCountry(reader?.get(ip)?.country?.iso_code));
 }
 
