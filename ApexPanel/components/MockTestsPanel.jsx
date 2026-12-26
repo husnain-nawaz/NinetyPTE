@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Eye, FileText, Gift, GripVertical, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { Eye, FileText, Gift, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { compareMockCatalogPosition, mergeMockCatalogOrder } from '../../backend/shared/mockCatalogOrder.js';
 import { matchesMockCatalogKind, MOCK_CATALOG_KINDS } from '../../backend/shared/mockCatalogKinds.js';
@@ -14,8 +14,9 @@ import {
 import { ModuleTabsBar } from '../../PTEDashboard/mock-tests/MockTestSharedUI';
 import { getMockTestsDataset } from '../../PTEDashboard/mock-tests/mockTestsData';
 import { apiRequest } from '../services/adminApiRequest';
-import { useMockReorder } from './mock-tests/MockOrderControls';
 import MockTestBuilder from './mock-tests/MockTestBuilder';
+import { iconButton } from './mock-tests/mockTestControls';
+import { useMockReorder } from './mock-tests/useMockReorder';
 
 const modeTabs = Object.entries(MOCK_MODE_LABELS).map(([id, label]) => ({ id, label }));
 const skillTabs = Object.values(MOCK_SKILLS);
@@ -107,9 +108,7 @@ function MockCatalogList({
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const start = (currentPage - 1) * pageSize;
-  const reorder = useMockReorder(filtered, (next) => {
-    if (rowsDraggable) onOrder(ordered, next);
-  }, { cardList: listRef, cardsEnabled: rowsDraggable });
+  const reorderRow = useMockReorder(filtered, (next) => onOrder(ordered, next), { listRef, enabled: rowsDraggable });
 
   function setFilter(name, value) {
     setFilters((previous) => ({ ...previous, [name]: value }));
@@ -176,7 +175,7 @@ function MockCatalogList({
           const position = start + index;
           return <MockCatalogCard key={mock.blueprintCode} role="listitem" data-mock-row={mock.blueprintCode}
             number={number} title={mock.title} kind={mock.isFree ? 'free' : undefined} icon={mock.isFree ? Gift : FileText}
-            {...(rowsDraggable ? { ...reorder.itemProps(position), ...reorder.cardProps(position), 'aria-describedby': reorderHelp } : {})}
+            {...reorderRow(position)} aria-describedby={rowsDraggable ? reorderHelp : undefined}
             metadata={<>
               <MockCatalogQuestionCount count={mock.questionCount} />
               {MOCK_CATALOG_KINDS[mock.catalogKind ?? 'preset']}
@@ -188,11 +187,9 @@ function MockCatalogList({
             </>}
             actions={<>
               <MockCatalogBadges track={QUESTION_TRACK_LABELS[mock.track]} difficulty={MOCK_DIFFICULTY_LABELS[mock.difficulty]} timed={false} />
-              {canReorder && <GripVertical aria-hidden="true" className="size-4 text-slate-500 dark:text-zinc-400" />}
-              {mock.isManaged && <button type="button" className={`${mockCatalogAction} min-h-11 min-w-11 px-2 sm:min-h-9 sm:px-3`}
-                aria-label={`Preview ${mock.title}`} title="Preview mock test"
-                onClick={() => onPreview(mock.blueprintCode)}>
-                <Eye aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Preview</span>
+              {mock.isManaged && <button type="button" className={iconButton} aria-label={`Preview ${mock.title}`}
+                title="Preview mock test" onClick={() => onPreview(mock.blueprintCode)}>
+                <Eye aria-hidden="true" className="size-4" />
               </button>}
               {canBuild && <button type="button" className={mockCatalogAction}
                 aria-label={`${mock.isManaged ? 'Edit' : 'Use preset'} ${mock.title}`}

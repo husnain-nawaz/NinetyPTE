@@ -1,11 +1,11 @@
-import { Fragment } from 'react';
+import { useId, useRef } from 'react';
 import { Eye, RefreshCw, Trash2 } from 'lucide-react';
 import { MOCK_DIFFICULTY_LABELS, MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
 import { findPracticeTaskMeta } from '../../../backend/shared/practiceTasksMeta.js';
 import { fullMockPart } from '../../../backend/shared/mockTestTiming.js';
 import { getQuestionReference } from '../../../backend/shared/questionReference.js';
-import { MockOrderControls, useMockReorder } from './MockOrderControls';
 import { iconButton } from './mockTestControls';
+import { useMockReorder } from './useMockReorder';
 
 const tones = {
   easy: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
@@ -23,7 +23,13 @@ export function QuestionMix({ counts, percentages = false }) {
 }
 
 export default function MockQuestionReview({ mode, track, questions, onChange, onReplace, onPreview, canEdit, canOpenQuestionBank, disabled }) {
-  const reorder = useMockReorder(questions, onChange);
+  const listRef = useRef(null);
+  const reorderHelp = useId();
+  const canReorder = canEdit && !disabled && questions.length > 1;
+  const reorderRow = useMockReorder(questions, onChange, {
+    listRef, enabled: canReorder,
+    canDrop: mode === 'full' ? (source, target) => fullMockPart(source.skill) === fullMockPart(target.skill) : undefined,
+  });
   const counts = { easy: 0, medium: 0, hard: 0, unrated: 0 };
   const groups = [];
   for (const [index, question] of questions.entries()) {
@@ -42,21 +48,28 @@ export default function MockQuestionReview({ mode, track, questions, onChange, o
 
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold">{questions.length} questions</h3><QuestionMix counts={counts} /></div>
-    <ol aria-label="Question order" className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-zinc-800 dark:border-zinc-700">
-      {groups.map(({ section, start, rows }) => <Fragment key={`${section}/${start}`}>
-        <li className="bg-slate-50 px-3 py-2.5 text-xs dark:bg-zinc-800" role="presentation">
+    {canReorder && <p id={reorderHelp} className="text-xs text-slate-600 dark:text-zinc-400">
+      <span className="hidden pointer-fine:inline">Drag a question row to reorder it.</span>
+      <span className="pointer-fine:hidden">Press and hold a question row, then drag to reorder it.</span>
+      <span className="sr-only"> With the keyboard, hold Alt and use the arrow keys on a question row.</span>
+    </p>}
+    <ol ref={listRef} aria-label="Question order" className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-zinc-800 dark:border-zinc-700">
+      {groups.flatMap(({ section, start, rows }) => [
+        <li key={`${section}/${start}`} className="bg-slate-50 px-3 py-2.5 text-xs dark:bg-zinc-800" role="presentation">
           <h4 className="flex items-center justify-between gap-2 font-bold">{section}<span className="font-medium tabular-nums">{rows.length} questions</span></h4>
-        </li>
-        {rows.map(({ question, index, task }) => {
+        </li>,
+        ...rows.map(({ question, index, task }) => {
           const { id, title, difficulty, skill, taskSlug, questionCode } = question;
           const reference = getQuestionReference(question);
           const url = new URLSearchParams({ view: 'questions', track, skill, task: taskSlug, questionCode });
-          return <li key={id} {...(canEdit && !disabled ? reorder.itemProps(index) : {})} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+          return <li key={id} {...reorderRow(index)} aria-describedby={canReorder ? reorderHelp : undefined}
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary data-[mock-draggable=true]:cursor-grab data-[mock-draggable=true]:select-none data-[mock-dragging=true]:cursor-grabbing data-[mock-dragging=true]:opacity-60 data-[drop-target=true]:bg-theme-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-theme-primary">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <span className="min-w-8 text-center text-xs font-bold tabular-nums text-slate-500 dark:text-zinc-400">{index + 1}</span>
               <div className="min-w-0">
                 {canOpenQuestionBank ? <a href={`/apexpanel?${url}`} target="_blank" rel="noopener"
-                  className="wrap-anywhere text-sm font-semibold text-cyan-800 hover:underline dark:text-cyan-300">{title}</a>
+                  draggable={canReorder ? false : undefined} data-mock-drag-origin={canReorder || undefined}
+                  className="wrap-anywhere text-sm font-semibold text-cyan-800 hover:underline data-[mock-drag-origin]:[-webkit-touch-callout:none] dark:text-cyan-300">{title}</a>
                   : <p className="wrap-anywhere text-sm font-semibold">{title}</p>}
                 <p className="text-xs text-slate-600 dark:text-zinc-400">{reference} · {task} · {MOCK_DIFFICULTY_LABELS[difficulty] ?? 'Unrated'}</p>
               </div>
@@ -65,7 +78,6 @@ export default function MockQuestionReview({ mode, track, questions, onChange, o
               <button type="button" disabled={disabled} className={iconButton} aria-label={`Preview ${reference}`} title="Preview question"
                 onClick={() => onPreview(question)}><Eye aria-hidden="true" className="size-4" /></button>
               {canEdit && <>
-                <MockOrderControls index={index} length={questions.length} reorder={reorder} label={reference} disabled={disabled} />
                 <button type="button" disabled={disabled} className={iconButton} data-replace-question={id} aria-label={`Replace ${reference}`} title="Replace question"
                   onClick={() => onReplace(index)}><RefreshCw aria-hidden="true" className="size-4" /></button>
                 <button type="button" disabled={disabled} className={iconButton} aria-label={`Remove ${reference}`} title="Remove question"
@@ -73,8 +85,8 @@ export default function MockQuestionReview({ mode, track, questions, onChange, o
               </>}
             </div>
           </li>;
-        })}
-      </Fragment>)}
+        }),
+      ])}
     </ol>
   </div>;
 }

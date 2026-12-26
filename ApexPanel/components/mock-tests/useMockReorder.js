@@ -1,6 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
-import { iconButton } from './mockTestControls';
 
 function rowAt(group, x, y) {
   const row = document.elementFromPoint(x, y)?.closest('[data-mock-reorder]');
@@ -13,15 +11,27 @@ function clearTouch(touch) {
   touch.current = null;
 }
 
-export function useMockReorder(items, onChange, { cardList, cardsEnabled } = {}) {
+function scrollParent(list) {
+  for (let parent = list.parentElement; parent; parent = parent.parentElement) {
+    if (parent.scrollHeight > parent.clientHeight && /auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent;
+  }
+  return document.scrollingElement;
+}
+
+function isRowAction(target) {
+  return Boolean(target.closest('button, a:not([data-mock-drag-origin])'));
+}
+
+export function useMockReorder(items, onChange, { listRef, enabled, canDrop } = {}) {
   const dragged = useRef(null);
+  const actionStart = useRef(false);
   const touch = useRef(null);
   const group = useId();
   const [dropIndex, setDropIndex] = useState(null);
 
   useEffect(() => {
-    const list = cardList?.current;
-    if (!cardsEnabled || !list) return;
+    const list = listRef?.current;
+    if (!enabled || !list) return;
 
     function followTouch(event) {
       const active = touch.current;
@@ -37,10 +47,9 @@ export function useMockReorder(items, onChange, { cardList, cardsEnabled } = {})
       active.y = point.clientY;
       setDropIndex(rowAt(group, active.x, active.y));
 
-      const main = list.closest('main');
-      const scrollArea = main && main.scrollHeight > main.clientHeight && /auto|scroll/.test(getComputedStyle(main).overflowY)
-        ? main : document.scrollingElement;
-      const bounds = scrollArea === main ? main.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      const scrollArea = active.scrollArea ??= scrollParent(list);
+      const bounds = !scrollArea || scrollArea === document.scrollingElement
+        ? { top: 0, bottom: window.innerHeight } : scrollArea.getBoundingClientRect();
       const top = Math.max(0, bounds.top);
       const bottom = Math.min(window.innerHeight, bounds.bottom);
       const step = active.y < top + 48 ? -8 : active.y > bottom - 48 ? 8 : 0;
@@ -60,13 +69,15 @@ export function useMockReorder(items, onChange, { cardList, cardsEnabled } = {})
     list.addEventListener('touchmove', followTouch, { passive: false });
     return () => {
       list.removeEventListener('touchmove', followTouch);
-      if (touch.current) dragged.current = null;
+      dragged.current = null;
       clearTouch(touch);
     };
-  }, [cardList, cardsEnabled, group]);
+  }, [listRef, enabled, group]);
 
+  const canMove = (from, to) => Number.isInteger(from) && Number.isInteger(to) &&
+    from >= 0 && from < items.length && to >= 0 && to < items.length && from !== to && (!canDrop || canDrop(items[from], items[to]));
   function move(from, to) {
-    if (from === to || from == null || to < 0 || to >= items.length) return;
+    if (!canMove(from, to)) return;
     const reordered = [...items];
     reordered.splice(to, 0, ...reordered.splice(from, 1));
     onChange(reordered);
@@ -76,29 +87,16 @@ export function useMockReorder(items, onChange, { cardList, cardsEnabled } = {})
     setDropIndex(null);
     clearTouch(touch);
   }
-  function dragProps(index) {
+  return (index) => {
+    if (!enabled) return {};
     return {
-      draggable: true,
-      onDragStart: (event) => {
-        clearTouch(touch);
-        dragged.current = index;
-        setDropIndex(index);
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', String(index + 1));
-      },
-      onDragEnd: endDrag,
-    };
-  }
-  return {
-    move,
-    itemProps: (index) => ({
       'data-mock-reorder': group,
       'data-mock-index': index,
-      'data-drop-target': dropIndex === index && dragged.current !== null && dragged.current !== index || undefined,
+      'data-drop-target': dropIndex === index && canMove(dragged.current, index) || undefined,
       onDragOver: (event) => {
         if (dragged.current === null) return;
         event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
+        event.dataTransfer.dropEffect = dragged.current === index || canMove(dragged.current, index) ? 'move' : 'none';
         setDropIndex(index);
       },
       onDrop: (event) => {
@@ -107,9 +105,17 @@ export function useMockReorder(items, onChange, { cardList, cardsEnabled } = {})
         move(dragged.current, index);
         endDrag();
       },
-    }),
-    cardProps: (index) => ({
-      ...dragProps(index),
+      draggable: true,
+      onPointerDown: (event) => { actionStart.current = isRowAction(event.target); },
+      onDragStart: (event) => {
+        if (actionStart.current || isRowAction(event.target)) { event.preventDefault(); return; }
+        clearTouch(touch);
+        dragged.current = index;
+        setDropIndex(index);
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(index + 1));
+      },
+      onDragEnd: endDrag,
       'data-mock-draggable': true,
       'data-mock-dragging': dragged.current === index || undefined,
       tabIndex: 0,
@@ -121,7 +127,7 @@ export function useMockReorder(items, onChange, { cardList, cardsEnabled } = {})
       },
       onTouchStart: (event) => {
         if (event.touches.length !== 1) { endDrag(); return; }
-        if (event.target.closest('button, a')) return;
+        if (isRowAction(event.target)) return;
         const { identifier, clientX, clientY } = event.touches[0];
         touch.current = {
           identifier, x: clientX, y: clientY,
@@ -136,46 +142,14 @@ export function useMockReorder(items, onChange, { cardList, cardsEnabled } = {})
         if (!active) return;
         const point = Array.from(event.changedTouches).find(({ identifier }) => identifier === active.identifier);
         if (!point) return;
-        const to = rowAt(group, point.clientX, point.clientY);
-        if (dragged.current === index && to !== null) move(index, to);
+        if (dragged.current === index) {
+          event.preventDefault();
+          move(index, rowAt(group, point.clientX, point.clientY));
+        }
         endDrag();
       },
       onTouchCancel: endDrag,
       onContextMenu: (event) => { if (touch.current) event.preventDefault(); },
-    }),
-    handleProps: (index) => ({
-      ...dragProps(index),
-      onPointerDown: (event) => {
-        if (event.pointerType !== 'touch') return;
-        event.preventDefault();
-        dragged.current = index;
-        event.currentTarget.setPointerCapture(event.pointerId);
-      },
-      onPointerMove: (event) => {
-        if (event.pointerType === 'touch' && dragged.current === index) setDropIndex(rowAt(group, event.clientX, event.clientY));
-      },
-      onPointerUp: (event) => {
-        if (event.pointerType !== 'touch' || dragged.current !== index) return;
-        const to = rowAt(group, event.clientX, event.clientY);
-        if (to !== null) move(index, to);
-        endDrag();
-      },
-      onPointerCancel: endDrag,
-    }),
+    };
   };
-}
-
-export function MockOrderControls({ index, length, reorder, label, disabled }) {
-  return <div className="flex shrink-0 items-center gap-1">
-    <span {...(!disabled && reorder.handleProps(index))} title={`Drag to move ${label}`} aria-hidden="true"
-      className="grid size-9 touch-none cursor-grab place-items-center rounded-md text-slate-500 active:cursor-grabbing dark:text-zinc-400">
-      <GripVertical className="size-4" />
-    </span>
-    {[{ Icon: ArrowUp, direction: -1, label: 'up' }, { Icon: ArrowDown, direction: 1, label: 'down' }].map(({ Icon, direction, label: directionLabel }) => (
-      <button key={direction} type="button" title={`Move ${directionLabel}`} aria-label={`Move ${label} ${directionLabel}`}
-        disabled={disabled || index + direction < 0 || index + direction >= length}
-        className={iconButton}
-        onClick={() => reorder.move(index, index + direction)}><Icon aria-hidden="true" className="size-4" /></button>
-    ))}
-  </div>;
 }
