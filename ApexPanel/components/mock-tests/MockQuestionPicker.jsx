@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Check, Eye, Plus, RefreshCw } from 'lucide-react';
+import { ArrowLeftRight, Check, Eye, Plus } from 'lucide-react';
 import { MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
 import { getQuestionReference } from '../../../backend/shared/questionReference.js';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -43,7 +43,7 @@ export default function MockQuestionPicker({ form, mode, plan, selected, replaci
     return () => { clearTimeout(timeout); request.abort(); };
   }, [form.track, form.skillSection, mode, task, query, page, queryKey]);
 
-  const PickIcon = replacing ? RefreshCw : Plus;
+  const PickIcon = replacing ? ArrowLeftRight : Plus;
   const visiblePage = result?.page ?? page;
   const canGoBack = !pending && visiblePage > 1;
   const canGoForward = !pending && visiblePage < (result?.totalPages ?? 1);

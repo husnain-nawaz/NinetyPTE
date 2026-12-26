@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react';
-import { Eye, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Eye, Trash2 } from 'lucide-react';
 import { MOCK_DIFFICULTY_LABELS, MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
 import { findPracticeTaskMeta } from '../../../backend/shared/practiceTasksMeta.js';
 import { fullMockPart } from '../../../backend/shared/mockTestTiming.js';
@@ -60,7 +60,7 @@ export default function MockQuestionReview({ mode, track, questions, onChange, o
           onClick={() => onPreview(question)}><Eye aria-hidden="true" className="size-4" /></button>
         {canEdit && <>
           <button type="button" disabled={disabled} className={iconButton} data-replace-question={id} aria-label={`Replace ${reference}`} title="Replace question"
-            onClick={() => onReplace(index)}><RefreshCw aria-hidden="true" className="size-4" /></button>
+            onClick={() => onReplace(index)}><ArrowLeftRight aria-hidden="true" className="size-4" /></button>
           <button type="button" disabled={disabled} className={iconButton} aria-label={`Remove ${reference}`} title="Remove question"
             onClick={() => onChange(questions.filter((item) => item.id !== id))}><Trash2 aria-hidden="true" className="size-4" /></button>
         </>}
