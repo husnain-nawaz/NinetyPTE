@@ -75,9 +75,9 @@ const metadataFields = [
   'm.skill_section AS skillSection', 'm.display_order AS displayOrder',
 ];
 
-export async function listMockDrafts() {
+export async function listMockDrafts(track) {
   const source = await catalogSource();
-  const rows = await managed(source.getRepository('mock_blueprints')).select([
+  const query = managed(source.getRepository('mock_blueprints')).select([
     ...metadataFields, 'm.id AS catalogId', 'm.title AS title', 'm.duration_minutes AS durationMinutes',
     'm.question_count AS questionCount', 'm.is_active AS isPublished',
     "JSON_UNQUOTE(JSON_EXTRACT(m.sections_json, '$.difficulty')) AS difficulty",
@@ -88,7 +88,9 @@ export async function listMockDrafts() {
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.difficulty')) AS publishedDifficulty",
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.questionCount')) AS publishedQuestionCount",
   ]).orderBy('CASE WHEN m.display_order = 0 THEN 1 ELSE 0 END', 'ASC')
-    .addOrderBy('m.display_order', 'ASC').addOrderBy('m.id', 'ASC').getRawMany();
+    .addOrderBy('m.display_order', 'ASC').addOrderBy('m.id', 'ASC');
+  if (track) query.andWhere('m.track = :track', { track });
+  const rows = await query.getRawMany();
   return rows.map((row) => ({ ...row, catalogKind: normalizeCatalogKind(row.catalogKind), isManaged: true, isPublished: Boolean(row.isPublished) }));
 }
 

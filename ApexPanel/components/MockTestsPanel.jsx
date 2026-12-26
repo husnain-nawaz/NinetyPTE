@@ -45,13 +45,13 @@ const sortBy = {
   timeAsc: byNumber('durationMinutes', 1), timeDesc: byNumber('durationMinutes', -1),
 };
 
-const presets = Object.keys(QUESTION_TRACK_LABELS).flatMap((track) => {
+const presetsByTrack = Object.fromEntries(Object.keys(QUESTION_TRACK_LABELS).map((track) => {
   const { freeFullTest: { id, title, questions, durationMinutes } } = getMockTestsDataset(track);
-  return [
+  return [track, [
     { blueprintCode: id, title, track, catalogId: 0, mode: 'full', skillSection: 'all', questionCount: questions, durationMinutes, isFree: true },
     ...getMockPresetPlans(track).map(({ plan: _plan, ...preset }, index) => ({ ...preset, catalogId: index + 1 })),
-  ];
-});
+  ]];
+}));
 
 const scopeMatches = (mock, scope) => mock.track === scope.track && mock.mode === scope.mode &&
   (scope.mode === 'custom' || mock.skillSection === scope.skillSection);
@@ -64,9 +64,22 @@ function CatalogSelect({ label, options, value, onChange, darkMode }) {
   </select>;
 }
 
+function MockTrackSelector({ track, onChange }) {
+  const group = useId();
+  return <fieldset className="ml-auto inline-grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-zinc-700 dark:bg-zinc-900">
+    <legend className="sr-only">Exam track</legend>
+    {Object.entries(QUESTION_TRACK_LABELS).map(([value, label]) => <label key={value} className="relative cursor-pointer">
+      <input type="radio" name={group} value={value} checked={track === value} onChange={() => onChange(value)} className="peer sr-only" />
+      <span className="grid min-h-11 place-items-center whitespace-nowrap rounded-lg px-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-white/70 peer-checked:bg-[#12738b] peer-checked:text-white peer-checked:shadow-2xs peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-cyan-600 sm:px-4 sm:text-sm dark:text-zinc-300 dark:hover:bg-zinc-800 dark:peer-checked:bg-[#12738b]">
+        {label}
+      </span>
+    </label>)}
+  </fieldset>;
+}
+
 function MockCatalogList({
   scope, darkMode, drafts, legacy, pending, ordering, notice, error, onSelectMode, canAuthor, canPublish,
-  onSelectTrack, onSelectSkill, onRefresh, onCreate, onEdit, onPreview, onOrder, hasCustom,
+  onSelectSkill, onRefresh, onCreate, onEdit, onPreview, onOrder, hasCustom,
 }) {
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
@@ -111,8 +124,6 @@ function MockCatalogList({
     <MockCatalogToolbar mode={scope.mode} modes={modes} onSelectMode={onSelectMode} darkMode={darkMode}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <MockCatalogKinds filters={filters} onChange={setFilter} darkMode={darkMode} />
-        <CatalogSelect label="Exam track" options={{ core: QUESTION_TRACK_LABELS.core, academic: QUESTION_TRACK_LABELS.academic }}
-          value={scope.track} darkMode={darkMode} onChange={onSelectTrack} />
         {managedMode && select('Mock status', tags, 'status')}
         <MockCatalogSearch value={filters.search} darkMode={darkMode} onChange={(value) => setFilter('search', value)} />
         {select('Difficulty', { '': 'All difficulties', ...MOCK_DIFFICULTY_LABELS }, 'difficulty')}
@@ -200,14 +211,7 @@ function MockCatalogList({
   </>;
 }
 
-export default function MockTestsPanel({ darkMode = false, canAuthor = true, canPublish = true, canOpenQuestionBank = true }) {
-  const [params, setParams] = useSearchParams();
-  const requestedMode = params.get('mockType');
-  const requestedSkill = params.get('mockSkill');
-  const mode = requestedMode === 'custom' || Object.hasOwn(MOCK_MODE_LABELS, requestedMode) ? requestedMode : 'full';
-  const track = params.get('track') === 'academic' ? 'academic' : 'core';
-  const skillSection = mode === 'full' || mode === 'custom' ? 'all' :
-    (Object.hasOwn(MOCK_SKILLS, requestedSkill) ? requestedSkill : 'reading');
+function TrackMockCatalog({ track, mode, skillSection, updateScope, darkMode, canAuthor, canPublish, canOpenQuestionBank }) {
   const scope = useMemo(() => ({ track, mode, skillSection }), [track, mode, skillSection]);
   const [revision, refresh] = useState(0);
   const [catalog, setCatalog] = useState({ items: [], drafts: [] });
@@ -222,8 +226,9 @@ export default function MockTestsPanel({ darkMode = false, canAuthor = true, can
   useEffect(() => {
     const request = new AbortController();
     const options = { signal: request.signal };
+    const query = new URLSearchParams({ track });
     Promise.allSettled([
-      apiRequest('/api/mock-tests/blueprints', options), apiRequest('/api/mock-tests/drafts', options),
+      apiRequest(`/api/mock-tests/blueprints?${query}`, options), apiRequest(`/api/mock-tests/drafts?${query}`, options),
     ]).then(([items, drafts]) => {
       if (request.signal.aborted) return;
       setCatalog((previous) => ({
@@ -237,25 +242,23 @@ export default function MockTestsPanel({ darkMode = false, canAuthor = true, can
       }));
     });
     return () => request.abort();
-  }, [revision]);
+  }, [track, revision]);
 
   const legacy = useMemo(() => {
-    const byCode = new Map(presets.map((test) => [test.blueprintCode, test]));
+    const byCode = new Map(presetsByTrack[track].map((test) => [test.blueprintCode, test]));
     for (const test of catalog.items) {
+      if (test.track !== track) continue;
       const preset = byCode.get(test.blueprintCode);
       byCode.set(test.blueprintCode, { ...preset, catalogId: test.id, ...test });
     }
     return [...byCode.values()];
-  }, [catalog.items]);
+  }, [catalog.items, track]);
 
   function selectScope(name, value) {
     setBuilder(null);
     setNotice('');
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      next.set(name, value);
-      return next;
-    });
+    setOrderError('');
+    updateScope({ [name]: value });
   }
 
   async function reorderMocks(current, visibleOrder) {
@@ -300,27 +303,19 @@ export default function MockTestsPanel({ darkMode = false, canAuthor = true, can
     });
     refresh((value) => value + 1);
     if (action === 'save' && !builder?.code && test.revision === 1) setListReset((value) => value + 1);
-    if (test.track !== track || test.skillSection !== skillSection) {
-      setParams((previous) => {
-        const next = new URLSearchParams(previous);
-        next.set('track', test.track);
-        if (mode !== 'full') next.set('mockSkill', test.skillSection);
-        return next;
-      });
-    }
+    if (mode !== 'full' && test.skillSection !== skillSection) updateScope({ mockSkill: test.skillSection });
     const verb = action === 'publish' ? 'Published' : action === 'unpublish' ? 'Unpublished' : 'Saved';
     setNotice(`${verb} ${test.title}.`);
   }
 
-  return <section aria-label="Mock Tests" className="min-w-0 space-y-5">
-    <MockCatalogHeading darkMode={darkMode} />
+  return <>
     <MockCatalogSurface darkMode={darkMode}>
       <MockCatalogList key={`${mode}/${track}/${skillSection}/${listReset}`} scope={scope} darkMode={darkMode} drafts={catalog.drafts}
         canAuthor={canAuthor} canPublish={canPublish}
         legacy={legacy} hasCustom={mode === 'custom' || legacy.some((mock) => mock.mode === 'custom')}
         pending={pending} ordering={ordering} notice={notice} error={orderError || (!pending && catalog.error)}
         onRefresh={() => { setOrderError(''); refresh((value) => value + 1); }}
-        onSelectMode={(value) => selectScope('mockType', value)} onSelectTrack={(value) => selectScope('track', value)}
+        onSelectMode={(value) => selectScope('mockType', value)}
         onSelectSkill={(value) => selectScope('mockSkill', value)} onOrder={reorderMocks}
         onCreate={(template) => { setNotice(''); setBuilder({ mode, scope, template }); }}
         onPreview={(code) => { setNotice(''); setBuilder({ mode, scope, code, preview: true }); }}
@@ -330,5 +325,32 @@ export default function MockTestsPanel({ darkMode = false, canAuthor = true, can
       mode={builder.mode} code={builder.code} initialScope={builder.scope} template={builder.template}
       preview={builder.preview || !canAuthor} canPublish={canPublish} canOpenQuestionBank={canOpenQuestionBank}
       onClose={() => setBuilder(null)} onSaved={handleSaved} />}
+  </>;
+}
+
+export default function MockTestsPanel({ darkMode = false, canAuthor = true, canPublish = true, canOpenQuestionBank = true }) {
+  const [params, setParams] = useSearchParams();
+  const requestedMode = params.get('mockType');
+  const requestedSkill = params.get('mockSkill');
+  const mode = requestedMode === 'custom' || Object.hasOwn(MOCK_MODE_LABELS, requestedMode) ? requestedMode : 'full';
+  const track = params.get('track') === 'academic' ? 'academic' : 'core';
+  const skillSection = mode === 'full' || mode === 'custom' ? 'all' :
+    (Object.hasOwn(MOCK_SKILLS, requestedSkill) ? requestedSkill : 'reading');
+
+  function updateScope(fields) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const [name, value] of Object.entries(fields)) next.set(name, value);
+      return next;
+    });
+  }
+
+  return <section aria-label="Mock Tests" className="min-w-0 space-y-5">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <MockCatalogHeading darkMode={darkMode} />
+      <MockTrackSelector track={track} onChange={(value) => updateScope({ track: value, ...(mode === 'custom' && { mockType: 'full' }) })} />
+    </header>
+    <TrackMockCatalog key={track} track={track} mode={mode} skillSection={skillSection} updateScope={updateScope}
+      darkMode={darkMode} canAuthor={canAuthor} canPublish={canPublish} canOpenQuestionBank={canOpenQuestionBank} />
   </section>;
 }

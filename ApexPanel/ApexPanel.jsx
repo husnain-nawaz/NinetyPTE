@@ -241,16 +241,17 @@ export default function ApexPanel() {
     });
   };
 
+  const selectedTrackParams = requestedTrack === 'academic' || questionTrack === 'core' ? { track: questionTrack } : {};
   const setActiveView = (view) => setSearchParams({
     ...(view !== 'overview' && { view }),
-    ...(questionTrack === 'core' && { track: questionTrack }),
+    ...selectedTrackParams,
   });
   const openAdvancedFiles = () => {
     if (!window.matchMedia('(min-width: 64rem)').matches) setNavigationDrawerOpen(true);
     setSearchParams({
       view: 'file-manager',
       mode: 'advanced',
-      ...(questionTrack === 'core' && { track: questionTrack }),
+      ...selectedTrackParams,
     });
   };
   const selectFiles = (folder, collection) => {

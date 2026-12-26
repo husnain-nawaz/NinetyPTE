@@ -31,7 +31,11 @@ const validDifficulty = (value) => typeof value === 'string' && Object.hasOwn(MO
 const validId = (id) => Number.isSafeInteger(id) && id > 0 && id <= MAX_QUESTION_REFERENCE_ID;
 const fullRangeMessage = `A Full Mock Test needs ${FULL_MOCK_QUESTION_RANGE.min}–${FULL_MOCK_QUESTION_RANGE.max} questions.`;
 
-router.get('/', canView, asyncHandler(async (_req, res) => sendSuccess(res, await listMockDrafts())));
+router.get('/', canView, asyncHandler(async (req, res) => {
+  const { track } = req.query;
+  if (track !== undefined && track !== 'academic' && track !== 'core') return sendError(res, 'Choose a supported exam track.');
+  return sendSuccess(res, await listMockDrafts(track));
+}));
 
 router.get('/questions', canAuthor, asyncHandler(async (req, res) => {
   const { track, mode, skillSection = 'all', skill, taskSlug, q } = req.query;

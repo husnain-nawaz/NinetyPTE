@@ -25,6 +25,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
   const initialSkill = mode === 'full' ? 'all' : initialScope?.skillSection ?? 'reading';
   const builderBody = useRef(null);
   const replacementFocus = useRef(null);
+  const mounted = useRef(false);
   const [form, setForm] = useState(() => ({
     track: initialTrack, skillSection: initialSkill, difficulty: template?.difficulty ?? 'medium', title: template?.title ?? '',
     catalogKind: template?.catalogKind ?? 'preset', questionCount: template?.questionCount,
@@ -57,6 +58,11 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
     generatedCoverage.ids === JSON.stringify(ids(questions)) ? generatedCoverage : null;
 
   useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useLayoutEffect(() => {
     if (replacementFocus.current == null) return;
     const id = CSS.escape(String(replacementFocus.current));
     builderBody.current.querySelector(`[data-replace-question="${id}"]`)?.focus({ preventScroll: true });
@@ -79,7 +85,8 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
     const request = new AbortController();
     apiRequest(`${endpoint}/${code}`, { signal: request.signal }).then((test) => {
       if (request.signal.aborted) return;
-      loadDraft(test);
+      if (test.track === initialTrack && test.mode === mode) loadDraft(test);
+      else setIssue(new Error('This mock is unavailable in the selected exam track and test type.'));
       setOperation('');
     }, (error) => {
       if (request.signal.aborted) return;
@@ -87,11 +94,11 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
       setOperation('');
     });
     return () => request.abort();
-  }, [code, retry]);
+  }, [code, initialTrack, mode, retry]);
 
   function changeField(name, value) {
     const next = { ...form, [name]: value };
-    if (name === 'track' || name === 'skillSection') {
+    if (name === 'skillSection') {
       next.questionCount = undefined;
       setQuestions([]);
     }
@@ -132,6 +139,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
         ? { ...form, mode, questionIds: ids(questions), revision: saved?.revision ?? 0 }
         : { published: confirm === 'publish', revision: saved.revision };
       const test = await apiRequest(`${endpoint}/${target}${save ? '' : '/publication'}`, { method: 'PUT', body: JSON.stringify(body) });
+      if (!mounted.current) return;
       loadDraft(test);
       onSaved(test, confirm);
       setConfirm('');
@@ -173,6 +181,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
 
   const title = preview ? (saved ? `Preview ${saved.title}` : 'Mock preview') : saved?.title || (code ? 'Edit mock' : `New ${MOCK_MODE_LABELS[mode]}`);
   const status = saved && (saved.isPublished ? (needsPublish ? 'Published · Draft changes ready to publish' : 'Published') : 'Draft');
+  const description = [QUESTION_TRACK_LABELS[initialTrack], status].filter(Boolean).join(' · ');
   const actionsBar = (!preview || (canPublish && saved)) && <div className="flex flex-wrap justify-end gap-2">
     {!preview && <button type="button" className={primaryButton} disabled={Boolean(code && !saved) || !changed || !questions.length || questions.length > questionLimit || !form.title.trim() || Boolean(operation)}
       onClick={() => setConfirm('save')}><Save aria-hidden="true" className="size-4" />Save draft</button>}
@@ -180,7 +189,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
     {canPublish && saved?.isPublished && <button type="button" className={actionButton} disabled={Boolean(operation)} onClick={() => setConfirm('unpublish')}>Unpublish</button>}
   </div>;
 
-  return <MockDialog title={title} description={status} closeLabel={preview ? 'Close mock preview' : 'Close mock builder'}
+  return <MockDialog title={title} description={description} closeLabel={preview ? 'Close mock preview' : 'Close mock builder'}
     onClose={onClose} busy={Boolean(picker || questionPreview || action || (operation && operation !== 'load'))} footer={actionsBar}>
     <div ref={builderBody} className="apex-mock-dialog-scroll space-y-4 px-4 py-4 sm:px-5">
       {operation === 'load' && <div role="status" aria-label="Loading mock draft" className="grid gap-3 sm:grid-cols-3">
@@ -194,8 +203,6 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
           <label className="min-w-0 space-y-1 text-xs font-semibold sm:col-span-2"><span className="block">Mock test name</span>
             <input className={`${field} px-3`} value={form.title} maxLength={180} disabled={Boolean(operation)}
               onChange={(event) => changeField('title', event.target.value)} /></label>
-          <SelectFilter label="Exam track" options={{ core: QUESTION_TRACK_LABELS.core, academic: QUESTION_TRACK_LABELS.academic }}
-            value={form.track} onChange={(value) => changeField('track', value)} disabled={lockedScope} />
           {mode !== 'full' && <SelectFilter label={mode === 'sectional' ? 'Scored skill' : 'Timed module'} options={MOCK_SKILLS} value={form.skillSection}
             onChange={(value) => changeField('skillSection', value)} disabled={lockedScope} />}
           <SelectFilter label="Overall difficulty" options={MOCK_DIFFICULTY_LABELS} value={form.difficulty}
@@ -244,7 +251,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, pr
         {selectionIssueDetails}
       </div>}
       {preview && saved && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span>{QUESTION_TRACK_LABELS[form.track]}</span><span>{MOCK_MODE_LABELS[mode]}</span>
+        <span>{MOCK_MODE_LABELS[mode]}</span>
         <span>{MOCK_CATALOG_KINDS[form.catalogKind]}</span><span>{MOCK_DIFFICULTY_LABELS[form.difficulty]}</span>
         <span>{timing.durationMinutes} min{mode === 'sectional' ? ' estimated' : ''}</span>
       </div>}
