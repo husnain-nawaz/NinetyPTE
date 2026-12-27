@@ -5,19 +5,17 @@ import {
   BarChart2,
   BookOpen,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Headphones,
   Mic,
   PenLine,
-  Sparkles,
 } from 'lucide-react';
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import { getLearningHistoryViewKey } from '../../../frontend/src/utils/auth';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { formatCalendarDate, parseCalendarDay } from '../../../ApexPanel/components/adminCalendarDates';
 import ScoreAnalysisModal from './ScoreAnalysisModal';
 import { buildModalPayload } from '../../practice-arena/BottomCommunityTabs';
@@ -30,8 +28,10 @@ import {
   TASK_BADGE_THEMES,
 } from './practiceHistoryData';
 import { practiceHistoryBounds } from './practiceHistoryDates';
+import { PracticeDetailRow, PracticeDetailsPagination } from './SectionPracticeHistoryDetails';
 
 const ROWS_PER_PAGE = 10;
+const DEFAULT_PLACEHOLDER_ROWS = 4;
 
 const TASK_HEADER_ICONS = {
   speaking: Mic,
@@ -39,6 +39,20 @@ const TASK_HEADER_ICONS = {
   reading: BookOpen,
   listening: Headphones,
 };
+
+function PracticeCount({ icon: Icon, color, label, value, pending }) {
+  return (
+    <div className="min-w-[82px] rounded-xl bg-slate-50/90 border border-slate-100 px-3.5 py-2.5 text-center space-y-1">
+      <span className={`w-6 h-6 mx-auto rounded-full ${color} text-white flex items-center justify-center`}>
+        <Icon className="w-3.5 h-3.5" />
+      </span>
+      <p className="flex h-5 items-center justify-center text-sm font-extrabold text-slate-900">
+        {pending ? <Shimmer className="h-3 w-4" /> : value}
+      </p>
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+    </div>
+  );
+}
 
 /**
  * In-portal Section Practice History page (/v1/section-practice-history &
@@ -91,6 +105,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
     return () => controller.abort();
   }, [catalogTask, activeTrack, isCoreMode, scope, selectedDay, user?.id]);
   const currentSection = savedSection?.scope === scope ? savedSection : null;
+  const loadingSection = !currentSection;
   const savedRows = currentSection?.rows ?? [];
   const taskMeta = { ...catalogTask, rows: savedRows, ansCount: savedRows.length,
     pracQs: new Set(savedRows.map(row => row.questionId)).size,
@@ -115,19 +130,17 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
 
   const scopeKey = `${activeTrack}:${taskMeta.skill}:${taskMeta.code}:${selectedDay}`;
   const currentPage = pageByTask[scopeKey] || 1;
-  const setCurrentPage = (updater) => {
-    setPageByTask((prev) => {
-      const curr = prev[scopeKey] || 1;
-      const next = typeof updater === 'function' ? updater(curr) : updater;
-      return { ...prev, [scopeKey]: next };
-    });
-  };
+  const setCurrentPage = (page) => setPageByTask((prev) => ({ ...prev, [scopeKey]: page }));
 
   const totalRows = taskMeta.rows.length;
   const totalPages = Math.max(1, Math.ceil(totalRows / ROWS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
   const startIdx = (safePage - 1) * ROWS_PER_PAGE;
   const visibleRows = taskMeta.rows.slice(startIdx, startIdx + ROWS_PER_PAGE);
+  const attemptCountHint = state?.practiceHistoryAttemptCount;
+  const expectedRows = Number.isSafeInteger(attemptCountHint) && attemptCountHint > 0
+    ? Math.min(attemptCountHint, 100) : DEFAULT_PLACEHOLDER_ROWS;
+  const placeholderPages = Math.ceil(expectedRows / ROWS_PER_PAGE);
   const [questionReferences, setQuestionReferences] = useState(null);
   const visibleScope = visibleRows[0]?.options;
   const referencesKey = visibleScope ? JSON.stringify([...new Set(visibleRows.map(({ lookup }) => lookup))]) : '';
@@ -138,11 +151,15 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
       if (controller.signal.aborted) return;
       const byId = new Map(questions.flatMap((question) => [[String(question.dbId), question], [question.id, question]]));
       setQuestionReferences({ scope: visibleScope, key: referencesKey, byId });
-    }).catch(() => {});
+    }).catch(() => {
+      if (!controller.signal.aborted) setQuestionReferences({ scope: visibleScope, key: referencesKey, byId: null });
+    });
     return () => controller.abort();
   }, [visibleScope, referencesKey]);
-  const visibleQuestions = questionReferences?.scope === visibleScope && questionReferences?.key === referencesKey
-    ? questionReferences.byId : null;
+  const currentReferences = questionReferences?.scope === visibleScope && questionReferences?.key === referencesKey
+    ? questionReferences : null;
+  const loadingQuestions = Boolean(referencesKey && !currentReferences);
+  const visibleQuestions = currentReferences?.byId;
   const rowsWithQuestions = visibleRows.map((entry) => {
     const question = visibleQuestions?.get(entry.lookup);
     return question ? { ...entry, ...buildModalPayload(entry.meta, question, entry.attempt).row } : entry;
@@ -154,6 +171,8 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 flex flex-col font-sans">
       <PTEDashboardHeader />
+
+      {(loadingSection || loadingQuestions) && <p role="status" className="sr-only">Loading practice details</p>}
 
       <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 py-7 sm:py-9 space-y-6">
         {/* Top Task Header Card */}
@@ -180,39 +199,22 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
                 <h1 className="text-lg sm:text-xl font-extrabold text-slate-900">
                   {taskMeta.title}
                 </h1>
-                {taskMeta.dateLabel && <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-slate-400">
+                {(taskMeta.dateLabel || loadingSection) && <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-slate-400">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>{taskMeta.dateLabel}</span>
+                  {taskMeta.dateLabel ? <span>{taskMeta.dateLabel}</span> : <Shimmer className="h-3 w-20" />}
                 </p>}
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="min-w-[82px] rounded-xl bg-slate-50/90 border border-slate-100 px-3.5 py-2.5 text-center space-y-1">
-                <span className="w-6 h-6 mx-auto rounded-full bg-[#38c6bd] text-white flex items-center justify-center">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                </span>
-                <p className="text-sm font-extrabold text-slate-900">{taskMeta.pracQs}</p>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                  PRAC. QS
-                </p>
-              </div>
-
-              <div className="min-w-[82px] rounded-xl bg-slate-50/90 border border-slate-100 px-3.5 py-2.5 text-center space-y-1">
-                <span className="w-6 h-6 mx-auto rounded-full bg-[#3b82f6] text-white flex items-center justify-center">
-                  <BarChart2 className="w-3.5 h-3.5" />
-                </span>
-                <p className="text-sm font-extrabold text-slate-900">{taskMeta.ansCount}</p>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                  ANS. COUNT
-                </p>
-              </div>
+            <div aria-busy={loadingSection} className="flex items-center gap-3">
+              <PracticeCount icon={CheckCircle2} color="bg-[#38c6bd]" label="PRAC. QS" value={currentSection?.error ? '—' : taskMeta.pracQs} pending={loadingSection} />
+              <PracticeCount icon={BarChart2} color="bg-[#3b82f6]" label="ANS. COUNT" value={currentSection?.error ? '—' : taskMeta.ansCount} pending={loadingSection} />
             </div>
           </div>
         </section>
 
         {/* Practice Details Table Card */}
-        <section className="rounded-2xl bg-white border border-slate-200/80 p-5 sm:p-6 shadow-md space-y-4">
+        <section aria-busy={loadingSection || loadingQuestions} className="rounded-2xl bg-white border border-slate-200/80 p-5 sm:p-6 shadow-md space-y-4">
           <h2 className="text-sm sm:text-base font-extrabold text-slate-900">Practice Details</h2>
 
           <div className="border-b border-slate-100 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -220,113 +222,36 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
           </div>
 
           <div className="space-y-2.5">
-            {!totalRows && <p role="status" className="text-sm text-slate-600">
-              {currentSection?.error || (currentSection ? 'No saved attempts for this task.' : 'Loading saved attempts…')}
-            </p>}
-            {rowsWithQuestions.map((row) => (
-              <div
+            {loadingSection ? Array.from({ length: Math.min(expectedRows, ROWS_PER_PAGE) }, (_, index) => (
+              <PracticeDetailRow key={index} />
+            )) : rowsWithQuestions.map((row) => (
+              <PracticeDetailRow
                 key={row.id}
-                className="rounded-xl border border-slate-100 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:border-[#9be5de] transition"
-              >
-                <div className="flex items-center gap-3 min-w-[200px] sm:w-[260px]">
-                  <span
-                    className={`w-7 h-7 rounded-md ${theme.codeBg} text-white font-bold text-[10px] flex items-center justify-center shrink-0`}
-                  >
-                    {taskMeta.code}
-                  </span>
-                  <div className="min-w-0 flex items-center gap-2 text-xs">
-                    <span className="font-medium text-slate-600 shrink-0">{row.qid}</span>
-                    <span className="font-semibold text-slate-800 truncate">{row.title}</span>
-                  </div>
-                </div>
-
-                {/* Score Badges + Modal Button */}
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {row.badges.map((badge, bIdx) => (
-                    <span
-                      key={`${row.id}-b-${bIdx}`}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#67e0d8] bg-white pl-1 pr-3 py-0.5 text-xs font-semibold text-[#23b6ae]"
-                    >
-                      <span className="w-5 h-5 rounded-full bg-[#3dc8c1] text-white text-[10px] font-extrabold flex items-center justify-center">
-                        {badge.skill}
-                      </span>
-                      <span>{badge.value}</span>
-                    </span>
-                  ))}
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedAttempt({ scope, row })}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#eb8c44] hover:bg-[#d97831] px-3.5 py-1 text-xs font-bold text-white shadow-2xs transition cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{row.scoreMeta.buttonLabel}</span>
-                  </button>
-                </div>
-
-                {/* Practiced Count & Prediction Badges */}
-                <div className="flex items-center gap-1.5 ml-auto">
-                  <span className="rounded bg-[#dff5e3] px-2.5 py-0.5 text-[11px] font-semibold text-[#289c46]">
-                    Practiced ({row.practicedCount})
-                  </span>
-                  {row.isPrediction && (
-                    <span className="rounded bg-[#dff4f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1ea7a1]">
-                      Prediction
-                    </span>
-                  )}
-                </div>
-              </div>
+                row={row}
+                code={taskMeta.code}
+                theme={theme}
+                questionPending={loadingQuestions}
+                onSelect={(attempt) => setSelectedAttempt({ scope, row: attempt })}
+              />
             ))}
+            {!loadingSection && !totalRows && (
+              <p role={currentSection.error ? "alert" : "status"} className="text-sm text-slate-600">
+                {currentSection.error || 'No saved attempts for this task.'}
+              </p>
+            )}
           </div>
 
-          {/* Pagination & Showing Count */}
-          {totalRows > 0 && <div className="pt-3 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span className="hidden sm:block w-28" />
-            <p className="text-[11px] font-medium text-slate-500">
-              showing {startIdx + 1} - {Math.min(startIdx + visibleRows.length, totalRows)} out of{' '}
-              {totalRows}
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={safePage === 1}
-                aria-label="Previous page"
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              {Array.from({ length: totalPages }, (_, idx) => {
-                const pageNum = idx + 1;
-                const active = pageNum === safePage;
-                return (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    onClick={() => setCurrentPage(pageNum)}
-                    className={`w-7 h-7 rounded-lg text-xs font-bold transition cursor-pointer ${
-                      active
-                        ? 'bg-[#3dc8c1] text-white rotate-45 shadow-2xs'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span className={active ? '-rotate-45 inline-block' : ''}>{pageNum}</span>
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={safePage === totalPages}
-                aria-label="Next page"
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>}
+          {(loadingSection || totalRows > 0) && (
+            <PracticeDetailsPagination
+              page={safePage}
+              totalPages={loadingSection ? placeholderPages : totalPages}
+              first={startIdx + 1}
+              last={Math.min(startIdx + visibleRows.length, totalRows)}
+              total={totalRows}
+              pending={loadingSection}
+              onPageChange={setCurrentPage}
+            />
+          )}
         </section>
       </main>
 

@@ -226,7 +226,7 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
                             key={`${card.skill}:${card.code}`}
                             to={{ pathname: overview.sectionHistoryBasePath,
                               search: `?${new URLSearchParams({ task: card.code, skill: card.skill, date: day.id })}` }}
-                            state={{ practiceHistorySearch: searchParams.toString() }}
+                            state={{ practiceHistorySearch: searchParams.toString(), practiceHistoryAttemptCount: card.attemptCount }}
                             className={`rounded-xl border ${theme.cardBorder} ${theme.cardBg} px-4 py-3.5 flex items-center gap-3.5 hover:shadow-xs transition group`}
                           >
                             <span

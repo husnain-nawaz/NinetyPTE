@@ -50,7 +50,7 @@ export function getPracticeHistoryOverview(track, attempts = []) {
     const rows = days.get(day);
     const cards = modules.flatMap(task => {
       const count = rows.filter(row => row.skill === task.skill && row.taskSlug === task.slug).length;
-      return count ? [{ ...task, practicedLabel: `Practiced ${count} Qs` }] : [];
+      return count ? [{ ...task, attemptCount: count, practicedLabel: `Practiced ${count} Qs` }] : [];
     });
     const skillBreakdown = PRACTICE_SKILL_GROUPS.map(({ skill, label }) => {
       const entries = rows.filter(row => row.skill === skill);
