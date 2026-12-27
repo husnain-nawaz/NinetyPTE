@@ -42,7 +42,7 @@ export default function SupportRecoveryReferral({ record, busy, setBusy, onSaved
     <button type="button" className={BUTTON} disabled={busy} onClick={() => setOpen(true)}>Refer for recovery</button>
     {open && <SupportDialog title={`Refer case #${record.id} for recovery?`} busy={busy} onClose={close}>
       <form className="space-y-4" onSubmit={refer}>
-        <p className={MUTED}>The Recovery team will review the reset for {record.customerEmail}.</p>
+        <p className={MUTED}>Confirm in Tawk that the student wants their old learning history back. The Recovery team will review the reset for {record.customerEmail}.</p>
         <label className="block text-sm font-semibold">Reason for recovery
           <textarea className={FIELD} rows={3} value={reason} onChange={event => setReason(event.target.value)}
             required maxLength={LEARNING_RECOVERY_REASON_LIMIT} disabled={busy} />

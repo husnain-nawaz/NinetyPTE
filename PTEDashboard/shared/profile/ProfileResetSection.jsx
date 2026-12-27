@@ -90,7 +90,7 @@ export default function ProfileResetSection() {
       <p className="font-semibold">{reset.status === 'hiding' ? 'Reset is in progress' : reset.status === 'restoring' ? 'Your history is being restored' : 'Learning history removed'}</p>
       {reset.canRestore && <>
         <p>Message support in Tawk before {new Date(reset.purgeAt).toLocaleString()} to ask about recovering records still within retention.</p>
-        <p>A paid subscription confirmed before this deadline automatically restores the records still in your reset archive.</p>
+        <p>Your reset archive stays hidden after a subscription purchase. Recovery requires your request through Tawk and staff approval.</p>
         <TawkSupportLink className="inline-flex min-h-10 items-center font-semibold underline" />
       </>}
     </div>}
@@ -101,7 +101,7 @@ export default function ProfileResetSection() {
       Reset learning history
     </button>
     <ConfirmDeleteModal native open={open} title="Reset learning history?"
-      message="Your learning history and public shares disappear when you confirm. Each record is permanently deleted when its regular retention ends or the 15-day window closes, whichever comes first. A paid subscription confirmed during the window automatically restores the records still in your archive. You can also ask support about recovery in Tawk."
+      message="Your learning history and public shares disappear when you confirm. Each record is permanently deleted when its regular retention ends or the 15-day window closes, whichever comes first. Your archive stays hidden after a subscription purchase. For recovery, message support in Tawk before the deadline."
       confirmLabel="Reset and remove history" busyLabel="Resetting…" busy={busy} confirmDisabled={confirmation !== 'RESET'} error={error}
       onCancel={close} onConfirm={resetHistory}>
       <label htmlFor="learning-reset-confirmation" className="block text-sm font-semibold">Type RESET to confirm</label>

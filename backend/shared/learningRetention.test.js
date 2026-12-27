@@ -24,6 +24,8 @@ test('paid protection can extend ordinary retention, while a manual reset still 
   const retainUntil = '2027-08-01T00:00:00Z';
   assert.equal(learningHistoryBoundaries({ retainUntil }, now).discardThrough, 0);
   const reset = { requestedAt: '2026-12-01T12:00:00Z', purgeAt: '2026-12-16T12:00:00Z', status: 'pending' };
+  const duringReset = learningHistoryBoundaries({ retainUntil, reset }, new Date('2026-12-10T12:00:00Z'));
+  assert.deepEqual(duringReset, { hiddenThrough: Date.parse(reset.requestedAt), discardThrough: 0 });
   assert.equal(learningHistoryBoundaries({ retainUntil, reset }, now).discardThrough, Date.parse(reset.requestedAt));
   const later = new Date('2027-08-02T00:00:00Z');
   assert.equal(learningHistoryBoundaries({ retainUntil }, later).discardThrough, learningRetentionCutoff(later));

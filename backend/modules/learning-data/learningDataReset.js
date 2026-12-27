@@ -2,9 +2,7 @@ import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { LEARNING_RESET_GRACE_DAYS } from '../../shared/learningRetention.js';
 import { learningTables, recoverableLearningData, retiredLearningDate, storedLearningDay } from './learningDataPolicy.js';
-import {
-  findPaidRecoveryCandidates, getPaidLearningRetention, withPaidLearningRetention, withPaidRecoveryPurchase,
-} from './paidLearningRetention.js';
+import { getPaidLearningRetention, withPaidLearningRetention } from './paidLearningRetention.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 
 const resetTable = 'learning_data_resets';
@@ -77,15 +75,7 @@ export async function getStudentLearningHistory(userId) {
   const [status, retainUntil] = await Promise.all([
     getLearningResetStatus(userId), getPaidLearningRetention(userId).catch(() => undefined),
   ]);
-  if (retainUntil === undefined) return { ...status, retentionUnknown: true };
-  if (status.reset?.status === 'pending' && Date.parse(retainUntil) > Date.now()) {
-    const restored = await recoverPaidReset(userId, status.reset.id).catch(error => {
-      console.error('[Paid learning recovery]', status.reset.id, error.code || error.message);
-      return false;
-    });
-    if (restored) return { ...await getLearningResetStatus(userId), retainUntil };
-  }
-  return { ...status, retainUntil };
+  return retainUntil === undefined ? { ...status, retentionUnknown: true } : { ...status, retainUntil };
 }
 
 export async function getRecoverableLearningResetId(userId) {
@@ -171,29 +161,6 @@ async function restoreReset(connection, job) {
     WHERE id = ? AND status = 'restoring'`, [job.id]);
 }
 
-async function startPaidRecovery(connection, job, purgeIfDue = false) {
-  return withPaidRecoveryPurchase(job, async purchaseId => {
-    if (purchaseId) {
-      await connection.query(`UPDATE ${resetTable} SET status = 'restoring', recovery_reference = ? WHERE id = ?`,
-        [`Paid subscription #${purchaseId}`, job.id]);
-      return true;
-    }
-    if (purgeIfDue) await connection.query(`UPDATE ${resetTable} SET status = 'purging' WHERE id = ?`, [job.id]);
-    return false;
-  });
-}
-
-async function recoverPaidReset(userId, resetId) {
-  const result = await withLearningLock(userLock(userId), async connection => {
-    const [job] = await connection.query(`SELECT * FROM ${resetTable} WHERE active_user_id = ? AND id = ? AND status = 'pending'`,
-      [userId, resetId]);
-    if (!job || !await startPaidRecovery(connection, job)) return false;
-    await restoreReset(connection, job);
-    return true;
-  }, 0);
-  return result === true;
-}
-
 export async function hasRecoverableLearningRows(userId, resetId) {
   const retainUntil = await getPaidLearningRetention(userId);
   const deadline = retainUntil ? new Date(retainUntil) : null;
@@ -213,7 +180,8 @@ export async function restoreLearningReset(userId, actorId, resetId, caseId, { r
   const result = await withLearningLock(userLock(userId), async connection => {
     const [job] = await connection.query(`SELECT *, purge_at > UTC_TIMESTAMP(3) AS can_restore FROM ${resetTable}
       WHERE id = ? AND active_user_id = ?`, [resetId, userId]);
-    if (!job || (job.status !== 'restoring' && (job.status !== 'pending' || !Number(job.can_restore)))) {
+    const approvedRestore = job?.status === 'restoring' && job.restored_by != null;
+    if (!job || (!approvedRestore && (job.status !== 'pending' || !Number(job.can_restore)))) {
       throw failure('This reset is no longer available to restore.', 409);
     }
     if (job.status === 'pending') {
@@ -333,20 +301,17 @@ async function advanceReset(id, userId) {
     const [job] = await connection.query(`SELECT *, purge_at <= UTC_TIMESTAMP(3) AS due FROM ${resetTable}
       WHERE id = ? AND active_user_id = ?`, [id, userId]);
     if (!job) return;
-    if (job.status === 'hiding') {
-      await hideReset(connection, job);
-      job.status = 'pending';
+    if (job.status === 'hiding') await hideReset(connection, job);
+    if (job.status === 'restoring' && job.restored_by != null) {
+      await restoreReset(connection, job);
+      return;
     }
     if (job.status === 'restoring') {
-      await restoreReset(connection, job);
-      return;
+      // Return unfinished purchase-triggered restores to the approval flow.
+      await connection.query(`UPDATE ${resetTable} SET status = 'pending', recovery_reference = NULL WHERE id = ?`, [id]);
     }
-    const due = Boolean(Number(job.due));
-    if (job.status === 'pending' && await startPaidRecovery(connection, job, due)) {
-      await restoreReset(connection, job);
-      return;
-    }
-    if (!due) return;
+    if (!Number(job.due)) return;
+    await connection.query(`UPDATE ${resetTable} SET status = 'purging' WHERE id = ?`, [id]);
     const more = await purgeResetRows(job);
     if (!more) await connection.query(`UPDATE ${resetTable} SET status = 'purged', active_user_id = NULL WHERE id = ?`, [id]);
     return more;
@@ -357,24 +322,6 @@ async function advanceReset(id, userId) {
 let nextPass;
 let pass;
 let stopped = true;
-let pendingCursor;
-
-async function reconcilePendingPurchases(source) {
-  const query = pendingCursor ? ' AND (purge_at > ? OR (purge_at = ? AND id > ?))' : '';
-  const args = pendingCursor ? [pendingCursor.purgeAt, pendingCursor.purgeAt, pendingCursor.id] : [];
-  const resets = await source.query(`SELECT id, user_id AS userId, requested_at AS requestedAt, purge_at AS purgeAt
-    FROM ${resetTable} WHERE status = 'pending' AND purge_at > UTC_TIMESTAMP(3)${query}
-    ORDER BY purge_at, id LIMIT ?`, [...args, batchSize]);
-  if (resets.length) {
-    const candidates = await findPaidRecoveryCandidates(resets);
-    for (const reset of candidates) {
-      await recoverPaidReset(reset.userId, reset.id)
-        .catch(error => console.error('[Paid learning recovery]', reset.id, error.code || error.message));
-    }
-  }
-  pendingCursor = resets.length === batchSize ? resets.at(-1) : undefined;
-  return Boolean(pendingCursor);
-}
 
 export async function runLearningDataMaintenance() {
   await ensureResetSchema();
@@ -387,11 +334,6 @@ export async function runLearningDataMaintenance() {
     const more = await advanceReset(job.id, job.userId).catch(error => console.error('[Learning reset]', job.id, error.code || error.message));
     moreWork ||= more === true;
   }
-  const morePending = await reconcilePendingPurchases(source).catch(error => {
-    console.error('[Paid learning recovery]', error.code || error.message);
-    return false;
-  });
-  moreWork ||= morePending;
   await withLearningLock('ninetypte-learning-retention', async () => {
     for (const [table, definition] of tables) {
       for (let batch = 0; batch < 4; batch++) {
