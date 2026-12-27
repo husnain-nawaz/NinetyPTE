@@ -4,6 +4,7 @@ import { getPortalHomePath, hasDashboardAccess } from '../../../backend/shared/d
 import { fetchWithServiceRetry } from './fetchWithServiceRetry';
 
 export const USER_STORAGE_KEY = 'ninetypte_user';
+export const PROFILE_DELETION_NOTICE_KEY = 'ninetypte_profile_deletion_deadline';
 export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
 const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
 const GOOGLE_GSI_SCRIPT_ID = 'ninetypte-google-gsi';

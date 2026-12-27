@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, CheckCircle2, Clock3, RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Clock3, FolderLock, RefreshCw, RotateCcw, Search, UserRound } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { LoadingNumber, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
@@ -17,6 +17,7 @@ const views = [
 const cell = 'px-4 py-3 align-middle';
 
 function RecoveryQueue({ params, setParams }) {
+  const kind = params.get('type') === 'profile' ? 'profile' : 'learning';
   const view = views.some(item => item.id === params.get('queue')) ? params.get('queue') : 'active';
   const requestedPage = Number(params.get('queuePage'));
   const page = Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 0xffffffff ? requestedPage : 1;
@@ -26,13 +27,13 @@ function RecoveryQueue({ params, setParams }) {
   const [draft, setDraft] = useState(search);
   const [revision, setRevision] = useState(0);
   const [savedTotals, setSavedTotals] = useState(null);
-  const query = new URLSearchParams({ view, page, pageSize, search, soon: soon ? '1' : '' });
+  const query = new URLSearchParams({ kind, view, page, pageSize, search, soon: soon ? '1' : '' });
   const { data, pending, error } = useSupportData(`/api/learning-data/recovery?${query}`, revision, true);
-  const totals = data?.totals ?? (savedTotals?.search === search ? savedTotals.counts : null);
+  const totals = data?.totals ?? (savedTotals?.search === search && savedTotals?.kind === kind ? savedTotals.counts : null);
 
   useEffect(() => {
-    if (data?.totals) setSavedTotals({ search, counts: data.totals });
-  }, [data?.totals, search]);
+    if (data?.totals) setSavedTotals({ search, kind, counts: data.totals });
+  }, [data?.totals, search, kind]);
 
   useEffect(() => setDraft(search), [search]);
 
@@ -61,6 +62,17 @@ function RecoveryQueue({ params, setParams }) {
         <span className="hidden sm:inline">Refresh</span>
       </button>
     </header>
+
+    <div className="flex flex-wrap gap-2" role="group" aria-label="What to recover">
+      <button type="button" aria-pressed={kind === 'profile'} className={kind === 'profile' ? PRIMARY : BUTTON}
+        onClick={() => update({ type: 'profile', queue: null, queuePage: null, soon: null })}>
+        <UserRound aria-hidden="true" className="size-4" /> Profile
+      </button>
+      <button type="button" aria-pressed={kind === 'learning'} className={kind === 'learning' ? PRIMARY : BUTTON}
+        onClick={() => update({ type: null, queue: null, queuePage: null, soon: null })}>
+        <FolderLock aria-hidden="true" className="size-4" /> Learning History
+      </button>
+    </div>
 
     <div className="grid grid-cols-3 gap-2 sm:gap-3" role="group" aria-label="Recovery views">
       {views.map(({ id, label, Icon }) => <button key={id} type="button" aria-pressed={view === id} aria-label={`${label} referrals`}
@@ -107,13 +119,13 @@ function RecoveryQueue({ params, setParams }) {
                     <UserAvatar account={row} className="size-8 text-xs" />
                     <div className="min-w-0">
                       <p className="break-words font-semibold">{row.name}</p>
-                      <p className="break-all text-xs text-slate-600 dark:text-zinc-400">{row.email}</p>
-                      <p className="mt-1 text-xs text-slate-600 @lg:hidden dark:text-zinc-400">Case #{row.caseId}</p>
+                      {row.email && <p className="break-all text-xs text-slate-600 dark:text-zinc-400">{row.email}</p>}
+                      <p className="mt-1 text-xs text-slate-600 @lg:hidden dark:text-zinc-400">{row.caseId ? `Case #${row.caseId}` : `Deletion #${row.resetId}`}</p>
                       <div className="mt-1 @md:hidden"><RecoveryStatus record={row} /></div>
                     </div>
                   </div>
                 </th>
-                <td className={`${cell} hidden @lg:table-cell`}><p className="text-xs font-semibold">Case #{row.caseId}</p>
+                <td className={`${cell} hidden @lg:table-cell`}><p className="text-xs font-semibold">{row.caseId ? `Case #${row.caseId}` : 'Profile purged'}</p>
                   <p className="line-clamp-2 break-words">{row.reason}</p></td>
                 <td className={`${cell} hidden tabular-nums @xl:table-cell`}>{formatDateTime(row.deadline)}</td>
                 <td className={`${cell} hidden @md:table-cell`}><RecoveryStatus record={row} /></td>

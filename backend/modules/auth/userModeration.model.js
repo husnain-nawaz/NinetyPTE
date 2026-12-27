@@ -1,5 +1,6 @@
 import { LessThan } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
+import { ensureResetSchema } from '../learning-data/learningDataReset.js';
 import { ensureUsersTable, moderationState } from './auth.model.js';
 import { UserModerationEvents } from './auth.entities.js';
 import { isSuperAdminEmail } from './auth.service.js';
@@ -50,6 +51,7 @@ export function planModerationChange(account, { action, restrictions }, now) {
 
 export async function getUserModeration(userId, beforeId) {
   await ensureUsersTable();
+  await ensureResetSchema();
   const source = await getDataSource('auth');
   return source.transaction('REPEATABLE READ', async (manager) => {
     const account = await manager.getRepository(User).findOneBy({ id: userId });
@@ -60,12 +62,17 @@ export async function getUserModeration(userId, beforeId) {
       take: HISTORY_PAGE_SIZE + 1,
     });
     const page = events.slice(0, HISTORY_PAGE_SIZE);
-    return { state: moderationState(account), events: page, beforeId: events.length > HISTORY_PAGE_SIZE ? page.at(-1).id : null };
+    const [profileDeletion] = account.deletedAt
+      ? await manager.query('SELECT id, purge_at AS deadline FROM learning_data_resets WHERE active_profile_user_id = ?', [userId])
+      : [];
+    return { state: moderationState(account), profileDeletion: profileDeletion || null, events: page,
+      beforeId: events.length > HISTORY_PAGE_SIZE ? page.at(-1).id : null };
   });
 }
 
 export async function updateUserModeration(userId, actor, command) {
   await ensureUsersTable();
+  if (command.action === 'restore') await ensureResetSchema();
   const source = await getDataSource('auth');
   return source.transaction(async (manager) => {
     const users = manager.getRepository(User);
@@ -73,6 +80,10 @@ export async function updateUserModeration(userId, actor, command) {
     ensureEligible(account);
     const before = moderationState(account);
     if (command.version !== before.version) fail('This account changed. Reload the account and try again.');
+    if (command.action === 'restore') {
+      const [profileDeletion] = await manager.query('SELECT id FROM learning_data_resets WHERE active_profile_user_id = ?', [userId]);
+      if (profileDeletion) fail('Use the Profile queue in Recovery with a verified Tawk case.');
+    }
 
     const now = new Date();
     const changes = { ...planModerationChange(account, command, now), moderationVersion: before.version + 1 };

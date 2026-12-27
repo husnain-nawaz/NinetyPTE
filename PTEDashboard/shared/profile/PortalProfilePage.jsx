@@ -17,7 +17,6 @@ import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import LogoutConfirmModal from './LogoutConfirmModal';
 import {
-  ProfileDeleteSection,
   ProfileDetailsSection,
   ProfileNotificationSection,
   ProfilePaymentHistorySection,
@@ -26,6 +25,7 @@ import {
 } from './ProfileSections';
 import ProfileSidebar from './ProfileSidebar';
 import ProfileResetSection from './ProfileResetSection';
+import ProfileDeleteSection from './ProfileDeleteSection';
 import ShareAndEarnSection from './ShareAndEarnSection';
 
 const PROFILE_META = {

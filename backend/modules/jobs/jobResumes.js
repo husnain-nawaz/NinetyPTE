@@ -119,6 +119,18 @@ async function processStoredResume(source, id) {
   });
 }
 
+export async function purgeProfileResumes(userId, limit) {
+  await ensureJobTables();
+  const source = await getDataSource('cms');
+  const resumes = source.getRepository('job_resumes');
+  const rows = await resumes.find({ where: { user_id: userId }, select: { id: true }, order: { id: 'ASC' }, take: limit });
+  for (const { id } of rows) {
+    await resumes.update({ id, user_id: userId }, { purge_requested_at: new Date() });
+    await processStoredResume(source, id);
+  }
+  return rows.length === limit;
+}
+
 function resumeStorageFilename(file) {
   if (!file.filename?.endsWith('.job')) return file.filename;
   return file.filename.slice(0, -4) + getJobResumeExtension(file.mime_type);

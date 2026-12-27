@@ -45,7 +45,7 @@ export const HELP_DESK_FAQS = {
     },
     {
       q: 'How to delete my data or user profile?',
-      a: 'Use Reset Learning History in your profile to clear your learning history. If you reset by mistake, contact support in Tawk within 15 days. Use Delete Profile to close your account once any active subscription ends.',
+      a: 'Use Reset Learning History to clear your learning history or Delete Profile to close your account, including during an active subscription. Contact support in Tawk within 15 days if you need recovery.',
     },
     {
       q: "How to enable microphone on my computer's browser?",

@@ -240,10 +240,11 @@ function TicketEditor({ accountId, record, onUpdated }) {
   );
 }
 
-function RecordDetail({ account, config, recordId, back, recovery, archivePath, searchParams }) {
+function RecordDetail({ account, config, recordId, back, recovery, archivePath, workspacePath, searchParams }) {
   const mode = recovery ? '?recovery=1' : '';
   const recordPath = `${config.id}/${encodeURIComponent(recordId)}`;
-  const request = useWorkspaceRequest(account.id, `workspace/${recordPath}${mode}`, archivePath && `${archivePath}/${recordPath}`);
+  const endpoint = archivePath || workspacePath;
+  const request = useWorkspaceRequest(account.id, `workspace/${recordPath}${mode}`, endpoint && `${endpoint}/${recordPath}`);
   const [notice, setNotice] = useState('');
   const [playRecording, setPlayRecording] = useState(false);
   const [mockQuestion, setMockQuestion] = useState(null);
@@ -321,14 +322,15 @@ function RecordDetail({ account, config, recordId, back, recovery, archivePath, 
   );
 }
 
-function RecordTable({ config, account, searchParams, onChange, recovery, archivePath }) {
+function RecordTable({ config, account, searchParams, onChange, recovery, archivePath, workspacePath }) {
   const signIns = config.id === 'sign-ins';
   const [search, setSearch] = useState(searchParams.get('recordSearch') || '');
   const filterValues = Object.fromEntries(Object.keys(config.filters || {}).map((key) => [key, searchParams.get(filterKey(key)) || '']));
   const pageSize = [10, 20, 50].includes(Number(searchParams.get('recordSize'))) ? Number(searchParams.get('recordSize')) : 20;
   const query = new URLSearchParams({ ...filterValues, search: searchParams.get('recordSearch') || '', pageSize, page: searchParams.get('recordPage') || 1 });
   if (recovery && !archivePath) query.set('recovery', '1');
-  const request = useWorkspaceRequest(account.id, `workspace/${config.id}?${query}`, archivePath && `${archivePath}/${config.id}?${query}`);
+  const endpoint = archivePath || workspacePath;
+  const request = useWorkspaceRequest(account.id, `workspace/${config.id}?${query}`, endpoint && `${endpoint}/${config.id}?${query}`);
   const page = request.data?.page ?? 1;
 
   return (
@@ -420,7 +422,7 @@ export function WorkspacePlan({ plan }) {
   </div>;
 }
 
-export default function UserWorkspaceRecords({ account, tab, canSeeLearningContent, canReviewMocks, recovery, archivePath, archiveCounts, sectionIds }) {
+export default function UserWorkspaceRecords({ account, tab, canSeeLearningContent, canReviewMocks, recovery, archivePath, workspacePath, archiveCounts, sectionIds }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const available = (archivePath ? archiveViews : views[tab]).filter(({ id, private: privateView, requiresMockReview }) =>
     (!sectionIds || sectionIds.includes(id)) && (recovery || ((!privateView || canSeeLearningContent) && (!requiresMockReview || canReviewMocks))));
@@ -448,9 +450,9 @@ export default function UserWorkspaceRecords({ account, tab, canSeeLearningConte
         ))}
       </nav>}
       {recordId ? <RecordDetail key={`${config.id}:${recordId}`} account={account} config={config} recordId={recordId}
-        back={`?${back}`} recovery={recovery} archivePath={archivePath} searchParams={searchParams} /> :
+        back={`?${back}`} recovery={recovery} archivePath={archivePath} workspacePath={workspacePath} searchParams={searchParams} /> :
         <RecordTable key={`${config.id}:${searchParams.get('recordSearch') || ''}`} config={config} account={account}
-          searchParams={searchParams} onChange={onChange} recovery={recovery} archivePath={archivePath} />}
+          searchParams={searchParams} onChange={onChange} recovery={recovery} archivePath={archivePath} workspacePath={workspacePath} />}
     </section>
   );
 }

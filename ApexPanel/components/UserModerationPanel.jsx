@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Flag, ShieldAlert, Trash2 } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
@@ -164,7 +165,8 @@ export default function UserModerationPanel({ account, onUpdated }) {
               : <span className="font-normal text-slate-500 dark:text-zinc-400">Required for access changes, ending sessions, deletion, and reinstatement.</span>}
           </label>
           {archived ? (
-            <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation('restore')} className={buttonClass}>Reinstate account</button>
+            record.profileDeletion ? <Link to={`?view=recovery&type=profile&q=${account.id}`} className={buttonClass}>Open Profile Recovery</Link>
+              : <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation('restore')} className={buttonClass}>Reinstate account</button>
           ) : (
             <>
               <div className="flex flex-wrap gap-2">

@@ -425,14 +425,3 @@ export function ProfileSettingsSection() {
     </section>
   );
 }
-
-export function ProfileDeleteSection() {
-  return (
-    <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-7 shadow-2xs space-y-3">
-      <h2 className="text-base font-extrabold text-slate-800">Delete Profile</h2>
-      <p className="text-xs sm:text-sm text-slate-600">
-        You cannot delete this profile as it has an active subscription.
-      </p>
-    </section>
-  );
-}

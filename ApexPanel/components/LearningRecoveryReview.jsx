@@ -67,16 +67,16 @@ function ReviewSummary({ record, remaining, canRestore }) {
         <Detail label="Last sign-in">{dateTime(record.lastLoginAt)}</Detail>
         <Detail label="Phone">{record.phone?.trim() || '—'}</Detail>
         <Detail label="Email verification">{Number(record.emailVerified) ? 'Verified' : 'Unverified'}</Detail>
-        <Detail label="Account access">{record.accountDeletedAt ? `Deleted ${dateTime(record.accountDeletedAt)}`
+        <Detail label="Account access">{record.accountDeletedAt ? `Closed ${dateTime(record.accountDeletedAt)}`
           : Number(record.studentRestricted) ? `Restricted${record.studentRestrictedUntil ? ` until ${dateTime(record.studentRestrictedUntil)}` : ''}` : 'Active'}</Detail>
         <Detail label="Recorded subscription terms">{record.subscriptions?.total ?? 'Unavailable'}</Detail>
       </dl>
-      <Link className={BUTTON} to={`?view=users&account=${record.userId}`}>Open student profile <ArrowUpRight aria-hidden="true" className="size-4" /></Link>
+      {!record.accountDeletedAt && <Link className={BUTTON} to={`?view=users&account=${record.userId}`}>Open student profile <ArrowUpRight aria-hidden="true" className="size-4" /></Link>}
     </section>
     <section className={`${CARD} space-y-4`}>
       <div className="flex items-center gap-2"><CalendarClock aria-hidden="true" className="size-4 text-theme-primary" /><h2 className="font-bold">Recovery window</h2></div>
       <dl className="grid gap-4 sm:grid-cols-2">
-        <Detail label="History reset">{dateTime(record.resetAt)}</Detail>
+        <Detail label={record.kind === 'profile' ? 'Profile closed' : 'History reset'}>{dateTime(record.resetAt)}</Detail>
         <Detail label="Recovery deadline">{dateTime(record.deadline)}</Detail>
         <Detail label="Record retention">{record.eligibilityUnavailable ? 'Needs verification'
           : record.retainUntil && Date.parse(record.retainUntil) > Date.now()
@@ -84,7 +84,9 @@ function ReviewSummary({ record, remaining, canRestore }) {
         <Detail label="Eligibility">{record.restoredAt ? 'Restored' : record.declinedAt ? 'Declined'
           : remaining <= 0 ? 'Window closed' : canRestore ? 'Ready for review' : 'Requires review'}</Detail>
       </dl>
-      <p className={MUTED}>A reset hides prior practice, scores, recordings and community history. Recovery requires a verified Tawk request and staff approval. Records can expire before the reset deadline.</p>
+      <p className={MUTED}>{record.kind === 'profile'
+        ? 'Profile recovery reinstates account access and restores eligible learning records. Learning history reset separately keeps its own deadline.'
+        : 'A reset hides prior practice, scores, recordings and community history. Recovery requires a verified Tawk request and staff approval. Records can expire before the reset deadline.'}</p>
     </section>
     <section className={`${CARD} space-y-2 lg:col-span-2`}>
       <h2 className="font-bold">Referral from Support · Case #{record.caseId}</h2>
@@ -212,7 +214,7 @@ function SubscriptionHistory({ path, record, canSeeBilling }) {
       <PageSteps label="Subscription pages" page={subscriptions?.page ?? page} totalPages={initial.totalPages} busy={pending} change={setPage} />
     </section>
     {canSeeBilling && <div className="space-y-2"><h2 className="font-bold">Payment history</h2>
-      <UserWorkspaceRecords account={account} tab="billing" sectionIds={paymentSections} /></div>}
+      <UserWorkspaceRecords account={account} tab="billing" sectionIds={paymentSections} workspacePath={path} /></div>}
   </div>;
 }
 
@@ -225,10 +227,10 @@ function ResetHistory({ path, record }) {
     {pending && <ListRowsSkeleton label="Loading reset history" />}
     {data?.items.map(item => <article key={item.resetId} className={`space-y-3 rounded-xl border p-3.5 sm:p-4 ${item.resetId === record.resetId ? 'border-theme-primary/40' : 'border-slate-200 dark:border-zinc-800'}`}>
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold">Reset #{item.resetId}</h3><RecoveryStatus record={item} />
+        <h3 className="text-sm font-bold">{item.kind === 'profile' ? 'Profile deletion' : 'Learning reset'} #{item.resetId}</h3><RecoveryStatus record={item} />
       </header>
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Detail label="Reset requested">{dateTime(item.resetAt)}</Detail>
+        <Detail label={item.kind === 'profile' ? 'Deletion requested' : 'Reset requested'}>{dateTime(item.resetAt)}</Detail>
         <Detail label="Recovery deadline">{dateTime(item.deadline)}</Detail>
         {item.caseId && <Detail label={`Case #${item.caseId} referred`}>{dateTime(item.referredAt)} · {item.referredBy || 'Support agent'}</Detail>}
         {item.restoredAt && <Detail label="Restored">{dateTime(item.restoredAt)} · {item.restoredBy || item.recoveryReference || 'Staff'}</Detail>}
@@ -259,6 +261,8 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
   const open = Boolean(record?.canReview && remaining > 0);
   const canRestore = open && record.canRestore;
   const isDecline = action === 'decline';
+  const profile = record?.kind === 'profile';
+  const purgedProfile = profile && !record.userId;
 
   useEffect(() => {
     if (!record?.canReview || !Number.isFinite(deadline)) return;
@@ -286,7 +290,7 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
         body: JSON.stringify({ confirmation: isDecline ? 'DECLINE' : 'RESTORE', ...(isDecline && { reason: reason.trim() }) }),
       });
       setAction('');
-      setNotice(isDecline ? 'Recovery referral declined.' : 'Learning history restored.');
+      setNotice(isDecline ? 'Recovery referral declined.' : profile ? 'Profile restored.' : 'Learning history restored.');
       setParams(reviewUrl('history'));
       setRevision(value => value + 1);
     } catch (failure) {
@@ -312,7 +316,7 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
         <div className="flex min-w-0 items-center gap-3">
           <UserAvatar account={record} className="size-12 text-base sm:size-14" />
           <div className="min-w-0">
-            <p className={MUTED}>Case #{record.caseId} · Reset #{record.resetId}</p>
+            <p className={MUTED}>{record.caseId ? `Case #${record.caseId} · ` : ''}{profile ? 'Profile deletion' : 'Learning reset'} #{record.resetId}</p>
             <h1 className="break-words text-2xl font-extrabold tracking-tight sm:text-3xl">{record.name}</h1>
             <p className="break-all text-sm text-slate-600 dark:text-zinc-400">{record.email}</p>
           </div>
@@ -325,29 +329,31 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
           {open && <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={BUTTON} disabled={busy || pending} onClick={() => { setIssue(''); setAction('decline'); }}>Decline recovery</button>
             <button type="button" className={PRIMARY} disabled={busy || pending || !canRestore}
-              onClick={() => { setIssue(''); setAction('restore'); }}>Restore learning history</button>
+              onClick={() => { setIssue(''); setAction('restore'); }}>{profile ? 'Reinstate profile' : 'Restore learning history'}</button>
           </div>}
         </div>
-        {open && !canRestore && <p className={`${MUTED} w-full`}>{record.accountDeletedAt ? 'The student account is deleted.'
+        {open && !canRestore && <p className={`${MUTED} w-full`}>{!record.accountEligible ? 'The account is outside this recovery state.'
           : !record.caseMatches ? 'Verify the linked Support case, account email and Tawk reference before restoring.'
             : record.eligibilityUnavailable ? 'Unable to verify eligible records. Refresh the review to try again.'
               : 'No learning records remain within retention.'}</p>}
       </header>
       <nav aria-label="Recovery review sections" className="flex flex-wrap gap-2">
-        {reviewTabs.map(({ id, label, Icon }) => <Link key={id} to={reviewUrl(id)} aria-current={tab === id ? 'page' : undefined}
+        {reviewTabs.filter(({ id }) => !purgedProfile || ['overview', 'history'].includes(id)).map(({ id, label, Icon }) => <Link key={id} to={reviewUrl(id)} aria-current={tab === id ? 'page' : undefined}
           className={tab === id ? PRIMARY : BUTTON}><Icon aria-hidden="true" className="size-4" />{label}</Link>)}
       </nav>
-      {tab === 'overview' && <ReviewSummary record={record} remaining={remaining} canRestore={canRestore} />}
-      {tab === 'archive' && <ArchiveSection record={record} path={path} open={open && !record.accountDeletedAt} />}
-      {tab === 'support' && <SupportEvidence record={record} path={path} />}
-      {tab === 'billing' && (record.subscriptions
+      {purgedProfile && tab !== 'history' && <p className={`${CARD} ${MUTED}`}>Permanent deletion completed {dateTime(record.purgedAt)}.</p>}
+      {!purgedProfile && tab === 'overview' && <ReviewSummary record={record} remaining={remaining} canRestore={canRestore} />}
+      {!purgedProfile && tab === 'archive' && <ArchiveSection record={record} path={path} open={open && record.accountEligible} />}
+      {!purgedProfile && tab === 'support' && <SupportEvidence record={record} path={path} />}
+      {!purgedProfile && tab === 'billing' && (record.subscriptions
         ? <SubscriptionHistory path={path} record={record} canSeeBilling={canSeeBilling} />
         : <SupportError>Subscription history is temporarily unavailable. Refresh the review to try again.</SupportError>)}
       {tab === 'history' && <ResetHistory key={revision} path={path} record={record} />}
-      {action && <SupportDialog title={isDecline ? 'Decline recovery?' : 'Restore learning history?'} busy={busy} onClose={() => setAction('')}>
+      {action && <SupportDialog title={isDecline ? 'Decline recovery?' : profile ? 'Reinstate profile?' : 'Restore learning history?'} busy={busy} onClose={() => setAction('')}>
         <form className="space-y-3" onSubmit={decide}>
           <p className={MUTED}>{isDecline ? 'The referral moves to Closed. Automatic expiry remains scheduled.'
-            : `Eligible original records will return to ${record.name}’s learning history.`}</p>
+            : profile ? `Restore sign-in access and eligible learning records for ${record.name}.`
+              : `Eligible original records will return to ${record.name}’s learning history.`}</p>
           {isDecline && <label className="block text-sm font-semibold">Decision reason
             <textarea className={FIELD} rows={3} value={reason} onChange={event => setReason(event.target.value)}
               required maxLength={LEARNING_RECOVERY_REASON_LIMIT} disabled={busy} />

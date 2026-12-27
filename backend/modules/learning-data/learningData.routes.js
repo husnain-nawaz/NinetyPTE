@@ -2,15 +2,17 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { LEARNING_RECOVERY_REASON_LIMIT } from '../../shared/learningRetention.js';
-import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
+import { requireAuth, requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
+import { AUTH_COOKIE_NAME } from '../auth/auth.service.js';
+import { withDashboardPermissions } from '../roles/roles.model.js';
 import {
   getRecoveryMockRecording, getRecoveryWorkspaceCounts, getWorkspaceRecordingKey, listWorkspaceRecords,
-  readWorkspaceRecord, recoveryWorkspaceCollection,
+  readWorkspaceRecord, recoveryWorkspaceCollection, workspaceCollection,
 } from '../auth/userWorkspace.model.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { sendBufferWithRange, streamVoiceStorageFile } from '../media/media.controller.js';
 import {
-  getLearningResetStatus, getStudentLearningHistory, requestLearningReset, restoreLearningReset,
+  getLearningResetStatus, getStudentLearningHistory, requestLearningReset, requestProfileDeletion, restoreLearningReset,
 } from './learningDataReset.js';
 import {
   declineLearningRecovery, getLearningRecoveryDetails, getRecoveryArchiveScope, getRecoveryCaseActivity,
@@ -40,7 +42,8 @@ router.get('/recovery', requireRecovery, asyncHandler(async (req, res) => {
   const pageSize = readCommerceRecordId(req.query.pageSize ?? 20);
   if (!page || ![10, 20, 50].includes(pageSize)) return sendError(res, 'Choose a valid page.');
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
-  return sendSuccess(res, await listLearningRecoveryQueue(req.query.view ?? 'active', page, pageSize, { search, soon: req.query.soon === '1' }));
+  return sendSuccess(res, await listLearningRecoveryQueue(req.query.view ?? 'active', page, pageSize,
+    { search, soon: req.query.soon === '1', kind: req.query.kind ?? 'learning' }));
 }));
 
 router.get('/recovery/:resetId', requireRecovery, asyncHandler(async (req, res) => {
@@ -60,6 +63,21 @@ router.get('/recovery/:resetId/history', requireRecovery, asyncHandler(async (re
   if (!page) return sendError(res, 'Choose a valid history page.');
   return sendSuccess(res, await getRecoveryResetHistory(req.params.resetId, page));
 }));
+
+const readRecoveryPayments = asyncHandler(async (req, res) => {
+  const referral = await readLearningRecoveryReferral(req.params.resetId);
+  if (!referral.userId) return sendError(res, 'The profile has been permanently deleted.', 404);
+  const account = { id: referral.userId };
+  const collection = workspaceCollection('payments');
+  if (!req.params.recordId) return sendSuccess(res, await listWorkspaceRecords(collection, account, req.query));
+  const id = readCommerceRecordId(req.params.recordId);
+  if (!id) return sendError(res, 'Choose a valid payment.');
+  const payment = await readWorkspaceRecord(collection, account, id, false);
+  return payment ? sendSuccess(res, payment) : sendError(res, 'Payment not found for this profile.', 404);
+});
+const requireBilling = requireDashboardPermission('users.billing');
+router.get('/recovery/:resetId/payments', requireRecovery, requireBilling, readRecoveryPayments);
+router.get('/recovery/:resetId/payments/:recordId', requireRecovery, requireBilling, readRecoveryPayments);
 
 router.get('/recovery/:resetId/archive', requireRecovery, asyncHandler(async (req, res) => {
   const { account, recovery } = await getRecoveryArchiveScope(req.params.resetId);
@@ -114,12 +132,13 @@ router.post('/recovery/:resetId/restore', requireRecovery, asyncHandler(async (r
   const { resetId } = req.params;
   if (!isResetId(resetId) || req.body?.confirmation !== 'RESTORE') return sendError(res, 'Confirm this history restoration.');
   const referral = await readLearningRecoveryReferral(resetId);
-  if (!referral.canReview || !referral.caseMatches || referral.accountDeletedAt) {
+  if (!referral.canReview || !referral.caseMatches || !referral.accountEligible) {
     return sendError(res, 'This referral is no longer eligible for recovery. Review the account and Support case.', 409);
   }
-  await restoreLearningReset(referral.userId, req.user.id, resetId, referral.caseId, { referred: true });
-  await auditRecovery(req, referral.userId, resetId, 'restore_learning_history');
-  return sendSuccess(res, { resetId }, 'Learning history restored.');
+  await restoreLearningReset(referral.userId, req.user.id, resetId, referral.caseId, { referred: true, kind: referral.kind });
+  const profile = referral.kind === 'profile';
+  await auditRecovery(req, referral.userId, resetId, profile ? 'restore_student_profile' : 'restore_learning_history');
+  return sendSuccess(res, { resetId }, profile ? 'Profile restored.' : 'Learning history restored.');
 }));
 
 router.post('/recovery/:resetId/decline', requireRecovery, asyncHandler(async (req, res) => {
@@ -130,7 +149,7 @@ router.post('/recovery/:resetId/decline', requireRecovery, asyncHandler(async (r
   }
   const referral = await readLearningRecoveryReferral(resetId);
   await declineLearningRecovery(resetId, req.user.id, reason);
-  await auditRecovery(req, referral.userId, resetId, 'decline_learning_history_recovery');
+  await auditRecovery(req, referral.userId, resetId, referral.kind === 'profile' ? 'decline_profile_recovery' : 'decline_learning_history_recovery');
   return sendSuccess(res, { resetId }, 'Recovery referral declined.');
 }));
 
@@ -141,6 +160,17 @@ router.post('/reset', requireStudentPortal, asyncHandler(async (req, res) => {
   if (req.body?.confirmation !== 'RESET') return sendError(res, 'Type RESET to confirm.');
   await requestLearningReset(req.user.id);
   return sendSuccess(res, await getStudentLearningHistory(req.user.id));
+}));
+
+router.post('/profile-delete', requireAuth, asyncHandler(async (req, res) => {
+  if (req.body?.confirmation !== 'DELETE') return sendError(res, 'Type DELETE to confirm.');
+  const user = await withDashboardPermissions(req.user);
+  if (user.role !== 'student' || user.dashboardPermissions?.length) {
+    return sendError(res, 'Student profile deletion is available to student accounts.', 403);
+  }
+  const deletion = await requestProfileDeletion(user);
+  res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+  return sendSuccess(res, deletion, 'Profile closed and scheduled for deletion.');
 }));
 
 router.param('userId', (req, res, next, value) => {
