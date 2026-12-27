@@ -157,7 +157,7 @@ export const BUY_SUBSCRIPTION_FAQS = [
   },
   {
     q: 'Why am I unable to make the payment?',
-    a: 'Please confirm international or online e-commerce transactions are enabled on your card, verify your billing postal/ZIP details, or use the Raise A Ticket button above for instant support.',
+    a: 'Confirm that online transactions are enabled on your card and verify your billing postal or ZIP code. If you still need help, message support in Tawk.',
   },
   {
     q: 'How can I purchase only the mock tests?',
@@ -169,6 +169,6 @@ export const BUY_SUBSCRIPTION_FAQS = [
   },
   {
     q: 'I have made the payment successfully, but I did not get the access.',
-    a: 'Refresh your dashboard or check Payment History to verify transaction confirmation. If your access does not activate within 2 minutes, click Raise A Ticket with your Transaction ID for immediate activation.',
+    a: 'Refresh your dashboard or check Payment History to confirm the transaction. If your access still has not activated, message support in Tawk and share your transaction ID.',
   },
 ];

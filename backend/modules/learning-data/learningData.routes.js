@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
-import { findLearningRecoveryTicket } from './learningRecoveryTickets.js';
 import {
-  getLearningRecoveryDetails, getStudentLearningHistory, requestLearningRecovery, requestLearningReset, restoreLearningReset,
+  getLearningResetStatus, getStudentLearningHistory, requestLearningReset, restoreLearningReset,
 } from './learningDataReset.js';
 
 const router = Router();
@@ -15,25 +15,13 @@ router.use((_req, res, next) => {
 const requireRecovery = requireDashboardPermission('users.learning-recovery');
 const isResetId = value => /^\d{1,20}$/.test(value);
 
-async function studentResetDetails(userId) {
-  const status = await getStudentLearningHistory(userId);
-  if (!status.reset) return status;
-  const ticket = await findLearningRecoveryTicket(userId, status.reset.id).catch(() => null);
-  return { ...status, ticket };
-}
-
 router.get('/reset', requireStudentPortal, asyncHandler(async (req, res) =>
-  sendSuccess(res, await studentResetDetails(req.user.id))));
+  sendSuccess(res, await getStudentLearningHistory(req.user.id))));
 
 router.post('/reset', requireStudentPortal, asyncHandler(async (req, res) => {
   if (req.body?.confirmation !== 'RESET') return sendError(res, 'Type RESET to confirm.');
   await requestLearningReset(req.user.id);
-  return sendSuccess(res, await studentResetDetails(req.user.id));
-}));
-
-router.post('/reset/:resetId/recovery-request', requireStudentPortal, asyncHandler(async (req, res) => {
-  if (!isResetId(req.params.resetId)) return sendError(res, 'Invalid reset reference.');
-  return sendSuccess(res, await requestLearningRecovery(req.user.id, req.params.resetId));
+  return sendSuccess(res, await getStudentLearningHistory(req.user.id));
 }));
 
 router.param('userId', (req, res, next, value) => {
@@ -43,13 +31,13 @@ router.param('userId', (req, res, next, value) => {
 });
 
 router.get('/users/:userId/reset', requireRecovery, asyncHandler(async (req, res) =>
-  sendSuccess(res, await getLearningRecoveryDetails(req.learningUserId))));
+  sendSuccess(res, await getLearningResetStatus(req.learningUserId))));
 
 router.post('/users/:userId/reset/:resetId/restore', requireRecovery, asyncHandler(async (req, res) => {
-  const reference = req.body?.tawkReference ?? '';
+  const caseId = readCommerceRecordId(req.body?.supportCaseId);
   if (!isResetId(req.params.resetId) || req.body?.confirmation !== 'RESTORE') return sendError(res, 'Confirm this reset restoration.');
-  if (typeof reference !== 'string' || reference.length > 120 || /[\r\n]/.test(reference)) return sendError(res, 'Enter a valid Tawk conversation reference.');
-  return sendSuccess(res, await restoreLearningReset(req.learningUserId, req.user.id, req.params.resetId, reference.trim()));
+  if (!caseId) return sendError(res, 'Enter the ApexPanel support case number.');
+  return sendSuccess(res, await restoreLearningReset(req.learningUserId, req.user.id, req.params.resetId, caseId));
 }));
 
 export default router;

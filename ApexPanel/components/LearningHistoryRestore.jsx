@@ -1,25 +1,23 @@
 import { useEffect, useState } from 'react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import { readCommerceRecordId } from '../../backend/shared/commerceRecords.js';
 import { TAWK_INBOX_URL } from '../../backend/shared/siteSupport.js';
 import { apiRequest } from '../services/adminApiRequest';
 
 export default function LearningHistoryRestore({ userId, onRestored, viewingRecovery, onViewRecovery }) {
   const [reset, setReset] = useState(null);
-  const [ticket, setTicket] = useState(null);
-  const [tawkReference, setTawkReference] = useState('');
+  const [caseNumber, setCaseNumber] = useState('');
   const [loading, setLoading] = useState(true);
   const [issue, setIssue] = useState('');
   const [confirmation, setConfirmation] = useState(false);
   const [working, setWorking] = useState(false);
   const base = `/api/learning-data/users/${userId}/reset`;
+  const supportCaseId = readCommerceRecordId(caseNumber.trim());
 
   useEffect(() => {
     const controller = new AbortController();
     apiRequest(base, { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) {
-        setReset(data.reset);
-        setTicket(data.ticket);
-      }
+      if (!controller.signal.aborted) setReset(data.reset);
     }).catch(error => {
       if (!controller.signal.aborted) setIssue(error.message);
     }).finally(() => {
@@ -39,11 +37,12 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
   }, [reset, viewingRecovery, onViewRecovery]);
 
   async function restore() {
+    if (!supportCaseId || !reset?.canRestore) return;
     setWorking(true);
     setIssue('');
     try {
       await apiRequest(`${base}/${reset.id}/restore`, {
-        method: 'POST', body: JSON.stringify({ confirmation: 'RESTORE', tawkReference: tawkReference.trim() }),
+        method: 'POST', body: JSON.stringify({ confirmation: 'RESTORE', supportCaseId }),
       });
       setConfirmation(false);
       setReset(null);
@@ -62,23 +61,21 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
     {!confirmation && issue && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{issue}</p>}
     {reset && <p className="text-sm">Recovery deadline {new Date(reset.purgeAt).toLocaleString()}.</p>}
     {reset?.canRestore && <>
-      <p className="text-sm">{ticket ? `Student recovery request received as support ticket #${ticket.id}.` : 'Verify the student’s request in Tawk before restoring.'}</p>
+      <p className="text-sm">An agent records the student’s Tawk conversation in Support. Review the case before restoring.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => onViewRecovery(!viewingRecovery)}
           className="min-h-10 rounded-lg border border-theme-primary/30 px-3 text-sm font-semibold">{viewingRecovery ? 'Return to current history' : 'View reset records'}</button>
-        <button type="button" onClick={() => { setIssue(''); setTawkReference(''); setConfirmation(true); }}
+        <button type="button" onClick={() => { setIssue(''); setCaseNumber(''); setConfirmation(true); }}
           className="min-h-10 rounded-lg border border-theme-primary/30 px-3 text-sm font-semibold">Restore learning history</button>
         <a href={TAWK_INBOX_URL} target="_blank" rel="noreferrer" className="px-2 py-2 text-sm underline">Open Tawk inbox</a>
       </div>
     </>}
-    <ConfirmDeleteModal native primary open={confirmation} busy={working} error={issue} confirmDisabled={!ticket && !tawkReference.trim()}
+    <ConfirmDeleteModal native primary open={confirmation} busy={working} error={issue} confirmDisabled={!supportCaseId}
       title="Restore this student’s learning history?" confirmLabel="Restore history" busyLabel="Restoring…"
-      message="Confirm the student has asked for recovery. The retained records and shares become visible again, with their original dates and regular retention rules."
+      message="Use the case recorded or updated by the support agent after this reset. The case needs the student's account email and Tawk conversation reference."
       onCancel={() => setConfirmation(false)} onConfirm={restore}>
-      <label htmlFor="learning-tawk-reference" className="block text-sm font-semibold">
-        Tawk conversation reference {ticket ? '(optional)' : '(required)'}
-      </label>
-      <input id="learning-tawk-reference" value={tawkReference} onChange={event => setTawkReference(event.target.value)} maxLength={120}
+      <label htmlFor="learning-support-case" className="block text-sm font-semibold">ApexPanel support case number</label>
+      <input id="learning-support-case" value={caseNumber} onChange={event => setCaseNumber(event.target.value)} maxLength={10} inputMode="numeric"
         disabled={working} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm dark:border-zinc-700" />
     </ConfirmDeleteModal>
   </section>;

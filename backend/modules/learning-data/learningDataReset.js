@@ -3,7 +3,7 @@ import { ensureTables } from '../../database/schema.js';
 import { LEARNING_RESET_GRACE_DAYS } from '../../shared/learningRetention.js';
 import { learningTables, retiredLearningDate, storedLearningDay } from './learningDataPolicy.js';
 import { getPaidLearningRetention, withPaidLearningRetention } from './paidLearningRetention.js';
-import { createLearningRecoveryTicket, findLearningRecoveryTicket } from './learningRecoveryTickets.js';
+import { ensureSupportTables } from '../support/supportAccess.js';
 
 const resetTable = 'learning_data_resets';
 const tables = Object.entries(learningTables);
@@ -75,30 +75,12 @@ export async function getStudentLearningHistory(userId) {
   return retainUntil === undefined ? { ...status, retentionUnknown: true } : { ...status, retainUntil };
 }
 
-export async function getLearningRecoveryDetails(userId) {
-  const status = await getLearningResetStatus(userId);
-  const ticket = status.reset ? await findLearningRecoveryTicket(userId, status.reset.id) : null;
-  return { ...status, ticket };
-}
-
 export async function getRecoverableLearningResetId(userId) {
   await ensureResetSchema();
   const source = await getDataSource('auth');
   const [reset] = await source.query(`SELECT id FROM ${resetTable}
     WHERE active_user_id = ? AND status = 'pending' AND purge_at > UTC_TIMESTAMP(3)`, [userId]);
   return reset ? String(reset.id) : null;
-}
-
-export async function requestLearningRecovery(userId, resetId) {
-  await ensureResetSchema();
-  const result = await withLearningLock(userLock(userId), async connection => {
-    const [reset] = await connection.query(`SELECT id FROM ${resetTable}
-      WHERE id = ? AND active_user_id = ? AND status = 'pending' AND purge_at > UTC_TIMESTAMP(3)`, [resetId, userId]);
-    if (!reset) throw failure('This reset is no longer eligible for recovery.', 409);
-    return createLearningRecoveryTicket(userId, resetId);
-  });
-  if (result === skip) throw failure('Learning history is being updated. Please retry.', 409);
-  return result;
 }
 
 export async function saveLearningEvaluation(userId, startedAt, save) {
@@ -171,8 +153,8 @@ async function restoreReset(connection, job) {
     WHERE id = ? AND status = 'restoring'`, [job.id]);
 }
 
-export async function restoreLearningReset(userId, actorId, resetId, tawkReference = '') {
-  await ensureResetSchema();
+export async function restoreLearningReset(userId, actorId, resetId, caseId) {
+  await Promise.all([ensureResetSchema(), ensureSupportTables()]);
   const result = await withLearningLock(userLock(userId), async connection => {
     const [job] = await connection.query(`SELECT *, purge_at > UTC_TIMESTAMP(3) AS can_restore FROM ${resetTable}
       WHERE id = ? AND active_user_id = ?`, [resetId, userId]);
@@ -180,11 +162,16 @@ export async function restoreLearningReset(userId, actorId, resetId, tawkReferen
       throw failure('This reset is no longer available to restore.', 409);
     }
     if (job.status === 'pending') {
-      const ticket = tawkReference ? null : await findLearningRecoveryTicket(userId, resetId);
-      if (!ticket && !tawkReference) throw failure('Add the verified Tawk conversation reference or ask the student to request recovery from their profile.', 409);
-      const reference = tawkReference || `Support ticket #${ticket.id}`;
-      await connection.query(`UPDATE ${resetTable} SET status = 'restoring', restored_by = ?, recovery_reference = ? WHERE id = ?`,
-        [actorId, reference, job.id]);
+      const started = await connection.query(`UPDATE ${resetTable} r
+        JOIN users u ON u.id = r.user_id
+        JOIN support_cases c ON c.id = ? AND c.customer_email = u.email
+        SET r.status = 'restoring', r.restored_by = ?, r.recovery_reference = ?
+        WHERE r.id = ? AND r.active_user_id = ? AND r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3)
+          AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at`,
+      [caseId, actorId, `Support case #${caseId}`, resetId, userId]);
+      if (!started.affectedRows) {
+        throw failure('Before the recovery deadline, use an active Support case recorded or updated after this reset with the student’s account email and Tawk conversation reference.', 409);
+      }
     }
     await restoreReset(connection, job);
   });

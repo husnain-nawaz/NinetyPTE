@@ -4,7 +4,6 @@ import { requireStudentPortal } from '../auth/auth.middleware.js';
 import { listRecruitmentNotifications, updateRecruitmentNotifications } from '../jobs/recruitment.model.js';
 import {
   createContactMessage,
-  createSupportTicket,
   ensureNotificationTables,
   listUserNotifications,
   markNotificationRead,
@@ -58,19 +57,6 @@ notificationsRouter.post(
     await ensureNotificationTables();
     const created = await createContactMessage(req.body);
     return sendSuccess(res, created, 'Submitted contact inquiry', 201);
-  })
-);
-
-notificationsRouter.post(
-  '/tickets',
-  requireStudentPortal,
-  asyncHandler(async (req, res) => {
-    if (!req.body?.description) {
-      return sendError(res, 'Ticket description is required.', 400);
-    }
-    await ensureNotificationTables();
-    const ticket = await createSupportTicket(req.user.id, req.body);
-    return sendSuccess(res, ticket, 'Created support ticket', 201);
   })
 );
 

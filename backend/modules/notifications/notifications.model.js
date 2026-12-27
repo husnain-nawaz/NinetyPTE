@@ -42,16 +42,3 @@ export async function createContactMessage(payload) {
     .updateEntity(false).execute();
   return { messageId: res.raw.insertId };
 }
-
-export async function createSupportTicket(userId, payload) {
-  const source = await getDataSource('notify');
-  const res = await source.createQueryBuilder().insert().into('support_tickets')
-    .values(scalarFields({
-      user_id: userId,
-      category: payload.category || 'General',
-      subject: payload.subject || 'Support Request',
-      description: payload.description,
-    }))
-    .updateEntity(false).execute();
-  return { ticketId: res.raw.insertId };
-}

@@ -2,12 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Headphones,
-  Mail,
   MessageCircle,
-  MessageSquare,
   Minus,
   Monitor,
-  Phone,
   Plus,
   Send,
 } from 'lucide-react';
@@ -15,10 +12,10 @@ import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
 import QuerySupportModal from '../subscription/QuerySupportModal';
-import RaiseTicketModal from '../subscription/RaiseTicketModal';
 import InstituteSalesModal from '../subscription/InstituteSalesModal';
+import TawkSupportLink from './TawkSupportLink';
 import {
-  DIRECT_CONTACT_DETAILS,
+  WHATSAPP_CHANNEL_URL,
   HELP_DESK_CHANNELS,
   HELP_DESK_FAQS,
   HELP_DESK_FAQ_TABS,
@@ -26,7 +23,6 @@ import {
 
 const CHANNEL_ICONS = {
   chat: MessageCircle,
-  mail: MessageSquare,
   monitor: Monitor,
 };
 
@@ -45,7 +41,6 @@ export default function PortalHelpDeskPage({ syncCoreMode = false }) {
 
   const [activeFaqTab, setActiveFaqTab] = useState('Practice');
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
-  const [ticketCategory, setTicketCategory] = useState(null);
   const [salesModalOpen, setSalesModalOpen] = useState(false);
   const [queryModalOpen, setQueryModalOpen] = useState(false);
 
@@ -56,14 +51,6 @@ export default function PortalHelpDeskPage({ syncCoreMode = false }) {
   }, [setPortalMode, syncCoreMode]);
 
   const currentFaqs = HELP_DESK_FAQS[activeFaqTab] || [];
-
-  const handleChannelClick = (channelId) => {
-    if (channelId === 'sales') {
-      setSalesModalOpen(true);
-    } else {
-      setTicketCategory('Technical');
-    }
-  };
 
   return (
     <div className="min-h-screen bg-[#f5f8fc] text-slate-800 flex flex-col font-sans">
@@ -78,10 +65,9 @@ export default function PortalHelpDeskPage({ syncCoreMode = false }) {
           <h1 className="text-lg sm:text-xl font-extrabold text-[#0c4a7e]">Help Desk</h1>
         </div>
 
-        {/* 3 Support Channel Cards */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {HELP_DESK_CHANNELS.map((channel) => {
-            const ChannelIcon = CHANNEL_ICONS[channel.icon] || MessageSquare;
+            const ChannelIcon = CHANNEL_ICONS[channel.icon];
             return (
               <div
                 key={channel.id}
@@ -105,19 +91,16 @@ export default function PortalHelpDeskPage({ syncCoreMode = false }) {
                 </div>
 
                 <div className="relative z-10">
-                  {channel.href ? (
-                    <a
-                      href={channel.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                  {channel.id === 'chat' ? (
+                    <TawkSupportLink
                       className={`inline-block rounded-full px-5 py-2 text-xs font-bold shadow-2xs transition ${channel.btnClass}`}
                     >
                       {channel.buttonLabel}
-                    </a>
+                    </TawkSupportLink>
                   ) : (
                     <button
                       type="button"
-                      onClick={() => handleChannelClick(channel.id)}
+                      onClick={() => setSalesModalOpen(true)}
                       className={`rounded-full px-5 py-2 text-xs font-bold shadow-2xs transition cursor-pointer ${channel.btnClass}`}
                     >
                       {channel.buttonLabel}
@@ -132,39 +115,6 @@ export default function PortalHelpDeskPage({ syncCoreMode = false }) {
               </div>
             );
           })}
-        </section>
-
-        {/* Direct Phone & E-mail Pills */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <a
-            href={DIRECT_CONTACT_DETAILS.phoneHref}
-            className="rounded-xl border border-[#dbe8f5] bg-[#f4f8fc] hover:border-[#00b4c6] px-5 py-3.5 flex items-center justify-between gap-4 shadow-2xs transition"
-          >
-            <span className="inline-flex items-center gap-3 text-xs sm:text-sm font-bold text-[#0b4a7b]">
-              <span className="w-7 h-7 rounded-lg bg-[#e4edf7] text-[#0b4a7b] flex items-center justify-center shrink-0">
-                <Phone className="w-3.5 h-3.5" />
-              </span>
-              <span>Phone</span>
-            </span>
-            <span className="text-xs sm:text-sm font-semibold text-slate-700">
-              {DIRECT_CONTACT_DETAILS.phone}
-            </span>
-          </a>
-
-          <a
-            href={DIRECT_CONTACT_DETAILS.emailHref}
-            className="rounded-xl border border-[#f5ddca] bg-[#fdf7f2] hover:border-[#eb8c44] px-5 py-3.5 flex items-center justify-between gap-4 shadow-2xs transition"
-          >
-            <span className="inline-flex items-center gap-3 text-xs sm:text-sm font-bold text-[#d97736]">
-              <span className="w-7 h-7 rounded-lg bg-[#fcebd9] text-[#d97736] flex items-center justify-center shrink-0">
-                <Mail className="w-3.5 h-3.5" />
-              </span>
-              <span>E-mail</span>
-            </span>
-            <span className="text-xs sm:text-sm font-semibold text-slate-700">
-              {DIRECT_CONTACT_DETAILS.email}
-            </span>
-          </a>
         </section>
 
         {/* Join Our Community Section */}
@@ -258,7 +208,7 @@ export default function PortalHelpDeskPage({ syncCoreMode = false }) {
 
               <div className="relative z-10">
                 <a
-                  href={DIRECT_CONTACT_DETAILS.whatsappChannelHref}
+                  href={WHATSAPP_CHANNEL_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-block rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white px-5 py-1.5 text-[11px] font-bold transition"
@@ -339,14 +289,6 @@ export default function PortalHelpDeskPage({ syncCoreMode = false }) {
       </main>
 
       <PTEDashboardTealFooter />
-
-      {ticketCategory && (
-        <RaiseTicketModal
-          key={ticketCategory}
-          initialCategory={ticketCategory}
-          onClose={() => setTicketCategory(null)}
-        />
-      )}
 
       <InstituteSalesModal isOpen={salesModalOpen} onClose={() => setSalesModalOpen(false)} />
 

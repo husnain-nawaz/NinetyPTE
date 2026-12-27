@@ -25,10 +25,10 @@ import {
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
+import TawkSupportLink from '../contact/TawkSupportLink';
 import PaymentReceiptModal from '../profile/PaymentReceiptModal';
 import { PAYMENT_HISTORY_RECORDS } from '../profile/profileData';
 import QuerySupportModal from './QuerySupportModal';
-import RaiseTicketModal from './RaiseTicketModal';
 import InstituteSalesModal from './InstituteSalesModal';
 import { subscriptionRequest } from './subscriptionApi';
 import {
@@ -221,7 +221,6 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const [discount, setDiscount] = useState(null);
   const [discountError, setDiscountError] = useState('');
   const [checkingDiscount, setCheckingDiscount] = useState(false);
-  const [ticketModalCategory, setTicketModalCategory] = useState(null);
   const [salesModalOpen, setSalesModalOpen] = useState(false);
   const [checkoutKey, setCheckoutKey] = useState(null);
   const [checkoutOrder, setCheckoutOrder] = useState(null);
@@ -256,7 +255,6 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
         hasShownQueryModalRef.current ||
         selectedPlan ||
         discountModalOpen ||
-        ticketModalCategory ||
         salesModalOpen ||
         selectedReceipt
       ) {
@@ -279,7 +277,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [salesModalOpen, selectedPlan, selectedReceipt, ticketModalCategory, discountModalOpen, requestedOffer]);
+  }, [salesModalOpen, selectedPlan, selectedReceipt, discountModalOpen, requestedOffer]);
 
   const plans = activeTab === 'mock-tests' ? MOCK_TEST_PACKS : SUBSCRIPTION_PLANS;
 
@@ -352,14 +350,12 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
       <main className="flex-1 w-full max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-12">
         {/* Top Support Pill Actions */}
         <div className="flex items-center justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={() => setTicketModalCategory('Technical')}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#0b4a7b] hover:bg-[#08385f] text-white px-4 py-1.5 text-xs font-semibold shadow-2xs transition cursor-pointer"
+          <TawkSupportLink
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#0b4a7b] hover:bg-[#08385f] text-white px-4 py-1.5 text-xs font-semibold shadow-2xs transition"
           >
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>Raise A Ticket</span>
-          </button>
+            <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Open Tawk support chat</span>
+          </TawkSupportLink>
           <Link
             to={contactPath}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#0b4a7b] hover:bg-[#08385f] text-white px-4 py-1.5 text-xs font-semibold shadow-2xs transition"
@@ -704,14 +700,6 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
             </button>
           </form>
         </ActionDialog>
-      )}
-
-      {ticketModalCategory && (
-        <RaiseTicketModal
-          key={ticketModalCategory}
-          initialCategory={ticketModalCategory}
-          onClose={() => setTicketModalCategory(null)}
-        />
       )}
 
       <InstituteSalesModal isOpen={salesModalOpen} onClose={() => setSalesModalOpen(false)} />

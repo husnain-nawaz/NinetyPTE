@@ -3,24 +3,12 @@ export const HELP_DESK_CHANNELS = [
     id: 'chat',
     title: 'Chat with Us',
     desc: 'Get in touch and let us know how we can help.',
-    buttonLabel: 'Chat Now',
-    href: 'https://wa.me/61470260221',
+    buttonLabel: 'Open Tawk support chat',
     cardClass: 'border-[#f3daf0] bg-gradient-to-br from-[#fcf4f9] to-white',
     iconClass: 'bg-[#fae6f7] text-[#d936c7]',
     titleClass: 'text-[#d936c7]',
     btnClass: 'bg-[#d936c7] hover:bg-[#c026b0] text-white',
     icon: 'chat',
-  },
-  {
-    id: 'message',
-    title: 'Leave a Message',
-    desc: "Feel free to send us your queries or leave a message, and we'll get back to you.",
-    buttonLabel: 'Get Support',
-    cardClass: 'border-[#d6e4f2] bg-gradient-to-br from-[#f2f6fb] to-white',
-    iconClass: 'bg-[#e4edf7] text-[#0b4a7b]',
-    titleClass: 'text-[#0b4a7b]',
-    btnClass: 'bg-[#0b4a7b] hover:bg-[#08385f] text-white',
-    icon: 'mail',
   },
   {
     id: 'sales',
@@ -35,14 +23,7 @@ export const HELP_DESK_CHANNELS = [
   },
 ];
 
-export const DIRECT_CONTACT_DETAILS = {
-  phone: '+61 470 260 221',
-  phoneHref: 'tel:+61470260221',
-  whatsappHref: 'https://wa.me/61470260221',
-  whatsappChannelHref: 'https://whatsapp.com/channel/ninetypte',
-  email: 'help@ninetypte.com',
-  emailHref: 'mailto:help@ninetypte.com',
-};
+export const WHATSAPP_CHANNEL_URL = 'https://whatsapp.com/channel/ninetypte';
 
 export const HELP_DESK_FAQ_TABS = ['Practice', 'Mock Test', 'Subscription'];
 
@@ -64,7 +45,7 @@ export const HELP_DESK_FAQS = {
     },
     {
       q: 'How to delete my data or user profile?',
-      a: 'Open Profile > Reset Profile to clear practice history, or visit Profile > Delete Profile once any active subscription period ends.',
+      a: 'Use Reset Learning History in your profile to clear your learning history. If you reset by mistake, contact support in Tawk within 15 days. Use Delete Profile to close your account once any active subscription ends.',
     },
     {
       q: "How to enable microphone on my computer's browser?",
@@ -92,7 +73,7 @@ export const HELP_DESK_FAQS = {
     },
     {
       q: 'I think my Speaking scores are not accurate. There seems to be some issue.',
-      a: 'Run a quick Pitch Analyzer check on your Home dashboard to avoid clipping or breath noise, and raise a ticket above if audio distortion persists.',
+      a: 'Run a quick Pitch Analyzer check on your Home dashboard to avoid clipping or breath noise. If audio distortion persists, message support in Tawk.',
     },
     {
       q: 'How accurate is the AI scoring on the portal when compared to PTE?',
@@ -180,7 +161,7 @@ export const HELP_DESK_FAQS = {
     },
     {
       q: 'I am unable to make the payment. Why?',
-      a: 'Payment failures commonly occur due to international online transactions being disabled on the card, insufficient funds, 3D Secure timeouts, or browser pop-up blockers. Try enabling online payments with your bank or contact our support team via Raise A Ticket or Live Chat.',
+      a: 'Payment failures commonly occur due to international online transactions being disabled on the card, insufficient funds, 3D Secure timeouts, or browser pop-up blockers. Try enabling online payments with your bank or message support in Tawk.',
     },
   ],
 };
