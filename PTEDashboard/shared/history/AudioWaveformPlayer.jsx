@@ -224,13 +224,11 @@ export default function AudioWaveformPlayer({
   }, [effectiveTotalDuration]);
 
   const syncPlayhead = useCallback((audio) => {
-    if (scrubRef.current) return;
-    const playing = !audio.paused && !audio.ended && !audio.seeking;
-    const moving = playing && !mediaWaiting.current;
+    if (scrubRef.current || audio.seeking) return;
+    const moving = !audio.paused && !audio.ended && !mediaWaiting.current;
     const rate = audio.playbackRate || 1;
-    const holdWaveform = !moving && !audio.ended && !audio.seeking;
-    displayPosition(audio.ended && !compact ? 0 : audio.currentTime, moving ? rate : 0, holdWaveform);
-  }, [compact, displayPosition]);
+    displayPosition(audio.currentTime, moving ? rate : 0, !moving);
+  }, [displayPosition]);
 
   const timedSeconds = timedPlayback?.seconds;
   const timedPlaying = timedPlayback?.playing;
@@ -362,6 +360,7 @@ export default function AudioWaveformPlayer({
       const el = audioRef.current;
       if (!el.paused || playing || waitingToPlayRef.current) {
         waitingToPlayRef.current = false;
+        if (!scrubRef.current) displayPosition(positionRef.current, 0, true);
         el.pause();
         syncPlayhead(el);
         setLoadingPlayback(false);
@@ -425,10 +424,11 @@ export default function AudioWaveformPlayer({
     if (!scrub?.released || !audio || !decodedAudio || !audio.readyState || audio.currentSrc !== audio.src) return;
     if (decodedAudio.seekUrl && audio.src !== decodedAudio.seekUrl) return;
     audio.currentTime = scrub.seconds;
+    displayPosition(scrub.seconds);
     audio.playbackRate = Number(speed);
     scrubRef.current = null;
     if (scrub.resume) audio.play().catch(() => setPlaying(false));
-  }, [decodedAudio, speed]);
+  }, [decodedAudio, displayPosition, speed]);
 
   useEffect(() => { finishSeek(); }, [finishSeek, seekSource]);
 
@@ -514,7 +514,7 @@ export default function AudioWaveformPlayer({
             syncPlayhead(event.currentTarget);
           }}
           onSeeking={event => {
-            if (!scrubRef.current) displayPosition(event.currentTarget.currentTime);
+            if (!scrubRef.current && !event.currentTarget.paused) displayPosition(event.currentTarget.currentTime);
           }}
           onSeeked={event => syncPlayhead(event.currentTarget)}
           onRateChange={event => syncPlayhead(event.currentTarget)}
