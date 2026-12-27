@@ -209,7 +209,7 @@ export default function AudioWaveformPlayer({
   const effectiveTotalDuration = Math.min(limit, sourceDuration);
   const preparingClip = (bufferedRecording && !decodedAudio) || checkSavedRecording && !decodedAudio && !(audioDuration > 0 && audioDuration <= limit);
 
-  const displayPosition = useCallback((seconds, rate = 0, buffering = false) => {
+  const displayPosition = useCallback((seconds, rate = 0, holdWaveform = false) => {
     seconds = Math.min(seconds, effectiveTotalDuration);
     const wholeSeconds = Math.floor(seconds);
     if (wholeSeconds !== Math.floor(positionRef.current)) setCurrentTime(wholeSeconds);
@@ -220,7 +220,7 @@ export default function AudioWaveformPlayer({
       seek.value = String(seconds);
       seek.style.setProperty('--volume', `${fraction * 100}%`);
     }
-    progressRef.current?.(fraction, Math.max(0.05, effectiveTotalDuration), rate, buffering);
+    progressRef.current?.(fraction, Math.max(0.05, effectiveTotalDuration), rate, holdWaveform);
   }, [effectiveTotalDuration]);
 
   const syncPlayhead = useCallback((audio) => {
@@ -228,7 +228,8 @@ export default function AudioWaveformPlayer({
     const playing = !audio.paused && !audio.ended && !audio.seeking;
     const moving = playing && !mediaWaiting.current;
     const rate = audio.playbackRate || 1;
-    displayPosition(audio.ended && !compact ? 0 : audio.currentTime, moving ? rate : 0, playing && !moving);
+    const holdWaveform = !moving && !audio.ended && !audio.seeking;
+    displayPosition(audio.ended && !compact ? 0 : audio.currentTime, moving ? rate : 0, holdWaveform);
   }, [compact, displayPosition]);
 
   const timedSeconds = timedPlayback?.seconds;
@@ -362,6 +363,7 @@ export default function AudioWaveformPlayer({
       if (!el.paused || playing || waitingToPlayRef.current) {
         waitingToPlayRef.current = false;
         el.pause();
+        syncPlayhead(el);
         setLoadingPlayback(false);
         setPlaying(false);
       } else {
@@ -385,7 +387,7 @@ export default function AudioWaveformPlayer({
     if (playing) {
       stopPreviewRef.current?.();
       stopPreviewRef.current = null;
-      displayPosition(positionRef.current);
+      displayPosition(positionRef.current, 0, true);
       setPlaying(false);
       return;
     }
@@ -399,7 +401,7 @@ export default function AudioWaveformPlayer({
     if (pausePreview) {
       stopPreviewRef.current?.();
       setPlaying(false);
-      displayPosition(positionRef.current);
+      displayPosition(positionRef.current, 0, true);
     }
   }, [pausePreview, displayPosition]);
 
@@ -529,8 +531,7 @@ export default function AudioWaveformPlayer({
             setLoadingPlayback(false);
             mediaWaiting.current = false;
             onPlayingChange?.(false);
-            const audio = event.currentTarget;
-            if (!scrubRef.current) displayPosition(audio.ended && !compact ? 0 : audio.currentTime);
+            syncPlayhead(event.currentTarget);
             setPlaying(false);
           }}
           onError={() => {

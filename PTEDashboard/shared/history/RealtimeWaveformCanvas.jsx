@@ -22,6 +22,7 @@ export default function RealtimeWaveformCanvas({
   const animationsRef = useRef([]);
   const lastTargetRef = useRef(0);
   const lastBaseRateRef = useRef(0);
+  const holdingPositionRef = useRef(false);
 
   useLayoutEffect(() => {
     // Slide the mask and counter-slide its contents so the waveform stays fixed.
@@ -42,7 +43,7 @@ export default function RealtimeWaveformCanvas({
     };
   }, []);
 
-  useImperativeHandle(progressRef, () => (ratio, duration = 1, rate = 0, buffering = false) => {
+  useImperativeHandle(progressRef, () => (ratio, duration = 1, rate = 0, holdPosition = false) => {
     const target = Math.min(1, Math.max(0, ratio)) * 1000;
     const animations = animationsRef.current;
     const cursor = animations[2];
@@ -52,7 +53,9 @@ export default function RealtimeWaveformCanvas({
     const rendered = Math.min(1000, Math.max(0, Number(cursor.currentTime) || 0));
     const running = cursor.playState === 'running';
     if (!rate || target === 1000) {
-      const position = buffering ? Math.max(rendered, target) : target;
+      // Pausing preserves the visible position. A seek or reset supplies a new position.
+      holdingPositionRef.current = holdPosition && (running || holdingPositionRef.current || target !== rendered);
+      const position = holdPosition ? rendered : target;
       if (cursor.playState === 'paused' && position === rendered) return;
       for (const animation of animations) {
         animation.pause();
@@ -73,13 +76,15 @@ export default function RealtimeWaveformCanvas({
     if (!running || needsResync) {
       // The media playing event can precede the first audible sample.
       if (!freshSample) return;
+      const position = holdingPositionRef.current ? rendered : target;
+      holdingPositionRef.current = false;
       const timelineTime = cursor.timeline?.currentTime;
       for (const animation of animations) {
         animation.playbackRate = playbackRate;
         if (typeof timelineTime === 'number') {
-          animation.startTime = timelineTime - target / playbackRate;
+          animation.startTime = timelineTime - position / playbackRate;
         } else {
-          animation.currentTime = target;
+          animation.currentTime = position;
           animation.play();
         }
       }
