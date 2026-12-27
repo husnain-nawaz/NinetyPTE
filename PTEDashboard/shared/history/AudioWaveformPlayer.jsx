@@ -111,6 +111,8 @@ export default function AudioWaveformPlayer({
   const localRecording = /^(blob|data):/i.test(audioUrl);
   const bufferedRecording = bufferRecording && !compact && !localRecording;
   const waitingToPlayRef = useRef(false);
+  const pausedOnPressRef = useRef(false);
+  const manuallyPausedRef = useRef(false);
   const scrubRef = useRef(null);
   const [seekSource, setSeekSource] = useState('');
   const internalAudioRef = useRef(null);
@@ -153,6 +155,8 @@ export default function AudioWaveformPlayer({
     setPlaying(false);
     setAudioDuration(0);
     waitingToPlayRef.current = false;
+    pausedOnPressRef.current = false;
+    manuallyPausedRef.current = false;
     scrubRef.current = null;
     setSeekSource('');
     mediaWaiting.current = false;
@@ -360,12 +364,14 @@ export default function AudioWaveformPlayer({
       const el = audioRef.current;
       if (!el.paused || playing || waitingToPlayRef.current) {
         waitingToPlayRef.current = false;
+        manuallyPausedRef.current = !compact;
         if (!scrubRef.current) displayPosition(positionRef.current, 0, true);
         el.pause();
         syncPlayhead(el);
         setLoadingPlayback(false);
         setPlaying(false);
       } else {
+        manuallyPausedRef.current = false;
         stopPronunciation();
         pauseAllPageAudioPlayers(el);
         if (bufferedRecording) setLoadingPlayback(true);
@@ -521,6 +527,7 @@ export default function AudioWaveformPlayer({
           preload={preload}
           data-practice-recording=""
           onPlay={(event) => {
+            if (!event.currentTarget.paused) manuallyPausedRef.current = false;
             mediaWaiting.current = true;
             stopPronunciation();
             pauseAllPageAudioPlayers(event.currentTarget);
@@ -559,7 +566,7 @@ export default function AudioWaveformPlayer({
             onPlayingChange?.(false);
             onEnded?.();
             setPlaying(false);
-            displayPosition(compact ? effectiveTotalDuration : 0);
+            if (!manuallyPausedRef.current) displayPosition(compact ? effectiveTotalDuration : 0);
           }}
           className="hidden"
         />
@@ -583,7 +590,19 @@ export default function AudioWaveformPlayer({
         <div className={`flex items-center gap-2.5 ${compact ? 'min-w-0 flex-1 basis-full sm:basis-auto' : ''}`}>
           <button
             type="button"
-            onClick={() => {
+            onPointerDown={event => {
+              if (!event.isPrimary || event.button !== 0) return;
+              pausedOnPressRef.current = false;
+              const audio = audioRef.current;
+              if (compact || playDisabled || timedPlayback?.onStart || !(playing || (audio && !audio.paused))) return;
+              pausedOnPressRef.current = true;
+              handleTogglePlay();
+            }}
+            onPointerCancel={() => { pausedOnPressRef.current = false; }}
+            onClick={event => {
+              const pausedOnPress = pausedOnPressRef.current;
+              pausedOnPressRef.current = false;
+              if (pausedOnPress && (event.detail > 0 || event.nativeEvent.pointerType)) return;
               if (timedPlayback?.onStart) {
                 stopPronunciation();
                 pauseAllPageAudioPlayers();

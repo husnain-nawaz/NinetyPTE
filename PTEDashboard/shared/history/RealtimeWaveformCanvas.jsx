@@ -1,8 +1,7 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { useEffect, useImperativeHandle, useRef } from 'react';
 import { useTheme } from '../../../frontend/src/theme/themeContext';
 
 const CLOCK_DRIFT_TOLERANCE_MS = 120;
-const CLOCK_RESET_THRESHOLD_MS = 750;
 const MAX_RATE_CORRECTION = 0.12;
 
 export default function RealtimeWaveformCanvas({
@@ -14,108 +13,74 @@ export default function RealtimeWaveformCanvas({
   onScrubEnd,
 }) {
   const playedColor = useTheme().effectiveTheme.tokens.primary;
+  const waveformRef = useRef(null);
   const canvasRef = useRef(null);
   const playedRef = useRef(null);
   const dragPointer = useRef(null);
-  const revealRef = useRef(null);
-  const cursorRef = useRef(null);
-  const animationsRef = useRef([]);
-  const lastTargetRef = useRef(0);
-  const lastBaseRateRef = useRef(0);
-  const frozenPositionRef = useRef(null);
+  const frameRef = useRef(null);
 
-  useLayoutEffect(() => {
-    // Slide the mask and counter-slide its contents so the waveform stays fixed.
-    const layers = [[revealRef.current, -100, 0], [playedRef.current, 100, 0], [cursorRef.current, 0, 100]];
-    const animations = layers.map(([element, from, to]) => {
-      const animation = element.animate([
-        { transform: `translateX(${from}%)` },
-        { transform: `translateX(${to}%)` },
-      ], { duration: 1000, fill: 'both' });
-      animation.pause();
-      animation.currentTime = 0;
-      return animation;
-    });
-    animationsRef.current = animations;
-    return () => {
-      animations.forEach(animation => animation.cancel());
-      animationsRef.current = [];
-    };
+  useEffect(() => () => {
+    if (frameRef.current != null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
   }, []);
 
-  useImperativeHandle(progressRef, () => (ratio, duration = 1, rate = 0, holdPosition = false) => {
-    const target = Math.min(1, Math.max(0, ratio)) * 1000;
-    const animations = animationsRef.current;
-    const cursor = animations[2];
-    if (!cursor) return;
-    const previousTarget = lastTargetRef.current;
-    lastTargetRef.current = target;
-    const frozenPosition = frozenPositionRef.current;
-    const rendered = frozenPosition ?? Math.min(1000, Math.max(0, Number(cursor.currentTime) || 0));
-    const running = cursor.playState === 'running';
-    if (holdPosition) {
-      if (frozenPosition != null || cursor.playState === 'paused') return;
+  useImperativeHandle(progressRef, () => {
+    let position = 0;
+    let lastTarget = 0;
+    let lastFrame = 0;
+    let baseRate = 0;
+    let progressRate = 0;
+    let resuming = false;
 
-      // Read all three rendered layers before removing their running animations.
-      const layers = animations.map(animation => animation.effect.target);
-      const width = cursorRef.current.getBoundingClientRect().width;
-      const positions = width ? layers.map(layer => {
-        const transform = getComputedStyle(layer).transform;
-        return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41 / width * 100;
-      }) : [rendered / 10 - 100, 100 - rendered / 10, rendered / 10];
-      frozenPositionRef.current = Math.max(0, Math.min(1000, positions[2] * 10));
-      animations.forEach((animation, index) => {
-        layers[index].style.transform = `translateX(${positions[index]}%)`;
-        animation.cancel();
-      });
-      return;
+    function drawPosition(next) {
+      if (next === position) return;
+      position = next;
+      // The line and both waveform layers use the same position in every paint.
+      waveformRef.current?.style.setProperty('--waveform-progress', `${position * 100}%`);
     }
 
-    if (!rate || target === 1000) {
-      frozenPositionRef.current = null;
-      if (cursor.playState === 'paused' && target === rendered) return;
-      for (const animation of animations) {
-        animation.pause();
-        animation.currentTime = target;
+    function advance(now) {
+      const elapsed = Math.max(0, now - lastFrame);
+      lastFrame = Math.max(lastFrame, now);
+      drawPosition(Math.min(1, position + elapsed * progressRate));
+      frameRef.current = position < 1 ? requestAnimationFrame(advance) : null;
+    }
+
+    return (ratio, duration = 1, rate = 0, holdPosition = false) => {
+      const target = Math.min(1, Math.max(0, ratio));
+      const freshSample = target > lastTarget;
+      lastTarget = target;
+      if (holdPosition || !rate) {
+        // Pause leaves the last painted position alone, even if the media clock lags behind it.
+        resuming = holdPosition && (resuming || frameRef.current != null);
+        if (frameRef.current != null) cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+        if (!holdPosition) drawPosition(target);
+        return;
       }
-      return;
-    }
 
-    const playbackRate = rate / duration;
-    const driftMs = (target - rendered) * duration;
-    // Some browsers report the same media time for many consecutive frames.
-    // Keep the compositor moving between samples and adjust only on new ones.
-    const freshSample = target > previousTarget;
-    const needsResync = freshSample && Math.abs(driftMs) > CLOCK_RESET_THRESHOLD_MS;
-    const baseRateChanged = lastBaseRateRef.current !== playbackRate;
-    lastBaseRateRef.current = playbackRate;
-    if (cursor.playState === 'finished' && !needsResync) return;
-    if (!running || needsResync) {
-      // The media playing event can precede the first audible sample.
-      if (!freshSample) return;
-      const position = frozenPosition ?? target;
-      frozenPositionRef.current = null;
-      const timelineTime = cursor.timeline?.currentTime;
-      for (const animation of animations) {
-        animation.playbackRate = playbackRate;
-        if (typeof timelineTime === 'number') {
-          animation.startTime = timelineTime - position / playbackRate;
-        } else {
-          animation.currentTime = position;
-          animation.play();
-        }
+      const nextRate = rate / (duration * 1000);
+      if (frameRef.current == null) {
+        // Initial playback waits for the media clock. Resume already has a displayed position.
+        if ((!freshSample && !resuming) || position >= 1) return;
+        if (!resuming) drawPosition(Math.max(position, target));
+        resuming = false;
+        lastFrame = performance.now();
+        baseRate = nextRate;
+        progressRate = baseRate;
+        frameRef.current = requestAnimationFrame(advance);
+        return;
       }
-      return;
-    }
 
-    if (!baseRateChanged && !freshSample) return;
-    const correction = !baseRateChanged && Math.abs(driftMs) > CLOCK_DRIFT_TOLERANCE_MS
-      ? Math.max(-MAX_RATE_CORRECTION, Math.min(MAX_RATE_CORRECTION, driftMs / 1600))
-      : 0;
-    const correctedRate = playbackRate * (1 + correction);
-    if (Math.abs(cursor.playbackRate - correctedRate) > 0.000001) {
-      animations.forEach(animation => animation.updatePlaybackRate(correctedRate));
-    }
+      if (baseRate === nextRate && !freshSample) return;
+      const predicted = position + Math.max(0, performance.now() - lastFrame) * progressRate;
+      const driftMs = (target - predicted) * duration * 1000;
+      const correction = baseRate === nextRate && Math.abs(driftMs) > CLOCK_DRIFT_TOLERANCE_MS
+        ? Math.max(-MAX_RATE_CORRECTION, Math.min(MAX_RATE_CORRECTION, driftMs / 1600))
+        : 0;
+      baseRate = nextRate;
+      progressRate = baseRate * (1 + correction);
+    };
   }, []);
 
   useEffect(() => {
@@ -199,7 +164,7 @@ export default function RealtimeWaveformCanvas({
   }
 
   return (
-    <div className="relative overflow-hidden" style={{ height }}>
+    <div ref={waveformRef} className="relative overflow-hidden" style={{ height }}>
       <canvas
         ref={canvasRef}
         className={`block size-full select-none ${onSeekRatio ? 'cursor-pointer touch-pan-y' : ''}`}
@@ -223,10 +188,22 @@ export default function RealtimeWaveformCanvas({
           onScrubEnd();
         }}
       />
-      <div ref={revealRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <canvas ref={playedRef} className="block size-full" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{ transform: 'translate3d(calc(var(--waveform-progress, 0%) - 100%), 0, 0)' }}
+      >
+        <canvas
+          ref={playedRef}
+          className="block size-full"
+          style={{ transform: 'translate3d(calc(100% - var(--waveform-progress, 0%)), 0, 0)' }}
+        />
       </div>
-      <div ref={cursorRef} aria-hidden="true" className="pointer-events-none absolute inset-x-0 inset-y-1.5">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 inset-y-1.5"
+        style={{ transform: 'translate3d(var(--waveform-progress, 0%), 0, 0)' }}
+      >
         <span className="absolute right-full h-full w-px bg-[#b4b4b4]" />
       </div>
     </div>
