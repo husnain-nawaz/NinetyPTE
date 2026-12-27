@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ListRowsSkeleton, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { Eye, FilePlus, Pencil } from 'lucide-react';
 import { LEARNING_RECOVERY_REASON_LIMIT } from '../../../backend/shared/learningRetention.js';
@@ -7,7 +7,7 @@ import { apiRequest } from '../../services/adminApiRequest';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import SupportCaseFilters from './SupportCaseFilters';
 import SupportCaseRetention from './SupportCaseRetention';
-import SupportRecoveryReferral from './SupportRecoveryReferral';
+import SupportRecoveryReferral, { recoveryTypes, SupportRecoveryOutcome } from './SupportRecoveryReferral';
 import { SupportDialog, SupportError } from './SupportDialog';
 import { BUTTON, CARD, FIELD, KIND_LABELS, MUTED, PRIMARY, RETENTION_LABELS, STATUS_LABELS, SUPPORT_API, useSupportData } from './supportUi';
 
@@ -42,12 +42,12 @@ function RemovalRequest({ request }) {
   </p>;
 }
 
-function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
+function CaseForm({ record, today, busy, setBusy, onSaved, onClose, startResolving }) {
   const fieldId = useId();
   const [draft, setDraft] = useState(() => ({
-    title: record?.title || '', kind: record?.kind || 'chat', status: record?.status || 'open',
+    title: record?.title || '', kind: record?.kind || 'chat', status: startResolving ? 'resolved' : record?.status || 'open',
     reasonCode: record?.recovery?.resetId ? 'recovery' : record?.reasonCode || 'general',
-    recoveryKind: record?.recovery?.kind || '', recoveryReason: '',
+    recoveryKind: '', recoveryReason: '',
     agentIds: record?.assignees.map(({ id }) => id) ?? [], customerName: record?.customerName || '',
     contactEmail: record?.customerEmail || '', contactPhone: record?.customerPhone || '', reference: record?.reference || '',
     description: record?.description || '', resolution: record?.resolution || '', resolvedOn: record?.resolvedOn || today,
@@ -57,6 +57,7 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
   const [statusReason, setStatusReason] = useState('');
   const sentToRecovery = Boolean(record?.recovery?.resetId);
   const needsReferral = draft.reasonCode === 'recovery' && !sentToRecovery;
+  const awaitingRecovery = ['queued', 'restoring'].includes(record?.recovery?.status);
   const update = (event) => {
     const { name, value } = event.target;
     setDraft((previous) => ({ ...previous, [name]: value,
@@ -109,6 +110,7 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
   ];
   return <>
     <form onSubmit={submit} className="space-y-3">
+      {sentToRecovery && <SupportRecoveryOutcome record={record} />}
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         <label className="block text-sm font-semibold">Subject
           <input name="title" className={FIELD} value={draft.title} onChange={update} maxLength={SUPPORT_LIMITS.title} required />
@@ -129,7 +131,7 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
             <label htmlFor={`${fieldId}-status`}>Status</label>
             <select id={`${fieldId}-status`} name="status" className={FIELD} value={draft.status} onChange={update}>
               {Object.entries(STATUS_LABELS).map(([id, label]) => <option key={id} value={id}
-                disabled={needsReferral && id === 'resolved'}>{label}</option>)}
+                disabled={(needsReferral || awaitingRecovery) && id === 'resolved'}>{label}</option>)}
             </select>
           </div>
         </div>
@@ -139,8 +141,7 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
           <label className="block text-sm font-semibold">Recovery type
             <select name="recoveryKind" className={FIELD} value={draft.recoveryKind} onChange={update} required>
               <option value="">Choose recovery type</option>
-              <option value="profile">Profile reinstatement</option>
-              <option value="learning">Learning history recovery</option>
+              {Object.entries(recoveryTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="block text-sm font-semibold">Reason for recovery
@@ -167,7 +168,8 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
           {contactFields.map(([name, label, max, type]) => <label key={name} className="block text-sm font-semibold">
             {needsReferral && name === 'contactEmail' ? 'Student account email' : label}
             <input className={FIELD} name={name} type={type} value={draft[name]} onChange={update} maxLength={max}
-              required={name === 'customerName' || (needsReferral && ['contactEmail', 'reference'].includes(name))} />
+              required={name === 'customerName' || (needsReferral && ['contactEmail', 'reference'].includes(name))}
+              readOnly={sentToRecovery && ['contactEmail', 'reference'].includes(name)} />
           </label>)}
         </div>
         <label className="block text-sm font-semibold">Case summary
@@ -280,20 +282,35 @@ function CaseActivity({ record, path, refresh, busy, setBusy }) {
 function CaseDialog({ id, startEditing, isAdmin, today, onClose, onSaved }) {
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState(startEditing);
+  const [resolving, setResolving] = useState(false);
   const [busy, setBusy] = useState(false);
   const path = `${SUPPORT_API}/cases/${id}`;
-  const { data: record, error } = useSupportData(path, revision);
+  const { data: record, error } = useSupportData(path, revision, true);
   const refresh = () => setRevision((value) => value + 1);
   const contact = record && [record.customerEmail, record.customerPhone].filter(Boolean).join(' · ');
   const active = record?.retentionState === 'active';
   const showEditor = editing && (!record || active);
+  const watchRecovery = !editing && record?.status !== 'resolved' && ['queued', 'restoring', 'declined'].includes(record?.recovery?.status);
+  useEffect(() => {
+    if (!watchRecovery) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') setRevision(value => value + 1);
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [watchRecovery]);
+
+  function editCase(resolve = false) {
+    setResolving(resolve);
+    setEditing(true);
+  }
 
   return (
     <SupportDialog title={`${showEditor ? 'Edit support case' : 'Support case'} #${id}`} busy={busy} onClose={onClose}
       fixedHeight scrollKey={showEditor}>
-      {error ? <SupportError>{error.message}</SupportError> : !record ? <ListRowsSkeleton label="Loading case" /> : showEditor ? (
-        <CaseForm record={record} today={today} busy={busy} setBusy={setBusy} onSaved={onSaved}
-          onClose={startEditing ? onClose : () => setEditing(false)} />
+      <SupportError>{error?.message}</SupportError>
+      {!record ? !error && <ListRowsSkeleton label="Loading case" /> : showEditor ? (
+        <CaseForm record={record} today={today} busy={busy} setBusy={setBusy} onSaved={onSaved} startResolving={resolving}
+          onClose={startEditing ? onClose : () => { setEditing(false); setResolving(false); }} />
       ) : <>
         <div className="space-y-3 break-words">
           <header className="flex flex-wrap items-start justify-between gap-2">
@@ -302,7 +319,7 @@ function CaseDialog({ id, startEditing, isAdmin, today, onClose, onSaved }) {
             </p></div>
             <div className="flex flex-wrap items-center gap-2">
               <Status value={record.status} />
-              {active && <button type="button" className={BUTTON} disabled={busy} onClick={() => setEditing(true)}>Edit case</button>}
+              {active && <button type="button" className={BUTTON} disabled={busy} onClick={() => editCase()}>Edit case</button>}
             </div>
           </header>
           <p className={MUTED}>Assigned to · {record.assignees.map(({ name }) => name).join(', ')}</p>
@@ -328,7 +345,7 @@ function CaseDialog({ id, startEditing, isAdmin, today, onClose, onSaved }) {
             </>}
           </div>}
           <SupportCaseRetention record={record} isAdmin={isAdmin} busy={busy} setBusy={setBusy} onSaved={onSaved} />
-          {active && <SupportRecoveryReferral record={record} busy={busy} setBusy={setBusy} onSaved={onSaved} />}
+          {active && <SupportRecoveryReferral record={record} busy={busy} setBusy={setBusy} onSaved={onSaved} onResolve={() => editCase(true)} />}
         </div>
         <CaseActivity record={record} path={path} refresh={refresh} busy={busy} setBusy={setBusy} />
       </>}

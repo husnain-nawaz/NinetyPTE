@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { LEARNING_RECOVERY_REASON_LIMIT } from '../../shared/learningRetention.js';
-import { SUPPORT_CASE_STATUSES, SUPPORT_LIMITS } from '../../shared/supportWorkspace.js';
 import { requireAuth, requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
 import { AUTH_COOKIE_NAME } from '../auth/auth.service.js';
 import { withDashboardPermissions } from '../roles/roles.model.js';
@@ -12,7 +11,6 @@ import {
 } from '../auth/userWorkspace.model.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { sendBufferWithRange, streamVoiceStorageFile } from '../media/media.controller.js';
-import { changeRecoveryCaseStatus } from '../support/support.model.js';
 import {
   getLearningResetStatus, getStudentLearningHistory, requestLearningReset, requestProfileDeletion, restoreLearningReset,
 } from './learningDataReset.js';
@@ -87,16 +85,6 @@ router.get('/recovery/:resetId/decisions', requireRecovery, asyncHandler(async (
   const page = readCommerceRecordId(req.query.page ?? 1);
   if (!page) return sendError(res, 'Choose a valid history page.');
   return sendSuccess(res, await getRecoveryDecisions(req.params.resetId, page));
-}));
-
-router.patch('/recovery/:resetId/case-status', requireRecovery, asyncHandler(async (req, res) => {
-  const { status, version } = req.body ?? {};
-  const reason = decisionReason(req.body);
-  if (!SUPPORT_CASE_STATUSES.includes(status) || !Number.isInteger(version) || version < 0 || version > 0xffffffff ||
-    !reason || reason.length > SUPPORT_LIMITS.statusReason) {
-    return sendError(res, 'Choose a case status and enter the reason for the change.');
-  }
-  return sendSuccess(res, await changeRecoveryCaseStatus(req.user, req.params.resetId, { status, version, reason }), 'Support case status updated.');
 }));
 
 const readRecoveryPayments = asyncHandler(async (req, res) => {

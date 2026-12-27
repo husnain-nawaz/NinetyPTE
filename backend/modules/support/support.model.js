@@ -3,7 +3,7 @@ import { isPortalRestricted } from '../../shared/accountAccess.js';
 import { nextSupportDate, SUPPORT_CASE_BIN_STATES, SUPPORT_CASE_REASONS, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
 import { User } from '../auth/user.entity.js';
 import { ensureResetSchema } from '../learning-data/learningDataReset.js';
-import { getCaseRecoveryReferral, referLearningRecovery } from '../learning-data/learningRecoveryQueue.js';
+import { getCaseRecoveryReferral, lockCaseRecovery, referLearningRecovery } from '../learning-data/learningRecoveryQueue.js';
 import { getSupportSource } from './supportAccess.js';
 import { SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal } from './support.entities.js';
 
@@ -294,17 +294,18 @@ function requireActiveCase(record) {
   if (record.retentionState !== 'active') throw supportError('Restore this case before changing it.', 409);
 }
 
-export async function referSupportCaseRecovery(user, caseId, reason) {
+export async function referSupportCaseRecovery(user, caseId, recovery) {
   await ensureResetSchema();
   const source = await getSupportSource();
   return source.transaction(async (manager) => {
     const record = await lockCase(manager, user, caseId);
     await requireSupportAgent(manager, user, writeLock);
     requireActiveCase(record);
-    await sendCaseToRecovery(manager, caseId, user, { reason });
+    if (record.status === 'resolved') throw supportError('Reopen the Support case before sending it to Recovery.', 409);
     await manager.getRepository(SupportCase).update({ id: caseId }, {
       reasonCode: 'recovery', version: record.version + 1, updatedAt: new Date(),
     });
+    await sendCaseToRecovery(manager, caseId, user, recovery);
     return { id: caseId };
   });
 }
@@ -343,24 +344,30 @@ const caseFieldLabels = { title: 'subject', kind: 'case type', reasonCode: 'case
 const agentList = (ids) => ids.map((id) => `#${id}`).join(', ');
 
 export async function saveSupportCase(user, id, details) {
-  if (details.recovery || details.reasonCode === 'recovery') await ensureResetSchema();
+  if (id || details.recovery || details.reasonCode === 'recovery') await ensureResetSchema();
   const source = await getSupportSource();
   return source.transaction(async (manager) => {
     const record = id ? await lockCase(manager, user, id) : null;
     if (record) await requireSupportAgent(manager, user);
     const { version, confirmedStatus, statusReason, agentIds, recovery, ...fields } = details;
-    fields.reasonCode ??= record?.reasonCode ?? 'general';
+    const linked = record ? await lockCaseRecovery(manager, id) : null;
+    fields.reasonCode ??= linked ? 'recovery' : record?.reasonCode ?? 'general';
     if (recovery && (fields.reasonCode !== 'recovery' || fields.status === 'resolved')) {
       throw supportError('Choose Recovery and an open or in-progress case to send this request.');
     }
     if (!recovery && fields.reasonCode === 'recovery' && record?.reasonCode !== 'recovery') {
-      const [linked] = record ? await manager.query('SELECT reset_id FROM learning_recovery_referrals WHERE case_id = ? LIMIT 1', [id]) : [];
       if (!linked) throw supportError('Complete the recovery details before saving this case.');
     }
-    if (record?.reasonCode === 'recovery' && fields.reasonCode !== 'recovery') {
+    if (linked && fields.reasonCode !== 'recovery') {
       throw supportError('Keep Recovery as the reason for a referred case.', 409);
     }
+    if (linked && (record.customerEmail?.toLowerCase() !== fields.customerEmail?.toLowerCase() || record.reference !== fields.reference)) {
+      throw supportError('The verified email and Tawk reference are fixed for this referral.', 409);
+    }
     const statusChanged = record && record.status !== fields.status;
+    if (statusChanged && fields.status === 'resolved' && ['queued', 'restoring'].includes(linked?.status)) {
+      throw supportError('Wait for Recovery to complete or decline the request before resolving the Support case.', 409);
+    }
     if (agentIds && (!record || !canAssignCase(user))) {
       throw supportError('An ApexPanel administrator can assign agents to an existing case.', 403);
     }
@@ -423,29 +430,6 @@ export async function saveSupportCase(user, id, details) {
     if (activity.length) await addCaseEvent(manager, id, user, 'activity', activity.join('\n'), activityClass);
     if (recovery) await sendCaseToRecovery(manager, id, user, recovery);
     return { id, referred: Boolean(recovery) };
-  });
-}
-
-export async function changeRecoveryCaseStatus(user, resetId, { status, version, reason }) {
-  await ensureResetSchema();
-  const source = await getSupportSource();
-  return source.transaction(async manager => {
-    const [linked] = await manager.query(`SELECT c.id FROM learning_recovery_referrals q
-      JOIN learning_data_resets r ON r.id = q.reset_id
-      JOIN users u ON u.id = IF(r.status = 'restored', COALESCE(r.replacement_user_id, r.user_id), r.user_id)
-      JOIN support_cases c ON c.id = q.case_id AND c.customer_email = COALESCE(r.recovery_email, u.email)
-      WHERE r.id = ? AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL
-        AND c.updated_at >= r.requested_at FOR UPDATE`, [resetId]);
-    if (!linked) throw supportError('Verify the linked Support case before changing its status.', 409);
-    const cases = manager.getRepository(SupportCase);
-    const record = await cases.findOneBy({ id: linked.id });
-    checkVersion(record, version);
-    if (record.status === status) return { id: record.id, status };
-    const resolution = resolutionFields(record, { status, resolution: reason }, user);
-    await cases.update({ id: record.id }, { ...resolution, resolvedAgentId: null, status, version: version + 1, updatedAt: new Date() });
-    await addCaseEvent(manager, record.id, user, 'activity',
-      `Recovery changed case status from ${statusText[record.status]} to ${statusText[status]}.\nReason: ${reason}`, 'administrative');
-    return { id: record.id, status };
   });
 }
 

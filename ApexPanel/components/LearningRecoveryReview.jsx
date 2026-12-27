@@ -3,7 +3,6 @@ import { ArrowLeft, ArrowUpRight, CalendarClock, Clock3, FolderLock, History, Li
 import { Link, useSearchParams } from 'react-router-dom';
 import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { LEARNING_RECOVERY_REASON_LIMIT } from '../../backend/shared/learningRetention.js';
-import { SUPPORT_LIMITS } from '../../backend/shared/supportWorkspace.js';
 import { TAWK_INBOX_URL } from '../../backend/shared/siteSupport.js';
 import { apiRequest } from '../services/adminApiRequest';
 import { formatDateTime, PlanBadge, UserAvatar } from './UserIdentity';
@@ -37,6 +36,9 @@ export function RecoveryStatus({ record, ended = Date.parse(record.deadline) <= 
     label = 'Restoring';
   } else if (ended || ['purging', 'purged'].includes(record.resetStatus)) {
     label = 'Expired';
+    tone = 'bg-slate-100 text-slate-800 dark:bg-zinc-800 dark:text-zinc-200';
+  } else if (record.caseStatus === 'resolved' || (record.caseRetentionState && record.caseRetentionState !== 'active')) {
+    label = 'Support case closed';
     tone = 'bg-slate-100 text-slate-800 dark:bg-zinc-800 dark:text-zinc-200';
   } else if (showReferralState && record.resetStatus === 'hiding') {
     label = 'Processing';
@@ -160,66 +162,12 @@ function CaseActivity({ path }) {
   </section>;
 }
 
-function RecoveryCaseStatus({ record, path, onUpdated }) {
-  const [status, setStatus] = useState('');
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [issue, setIssue] = useState('');
-  if (!record.caseMatches || record.caseVersion == null) return null;
-
-  async function save(event) {
-    event.preventDefault();
-    if (busy || status === record.caseStatus || !reason.trim()) return;
-    setBusy(true);
-    setIssue('');
-    try {
-      await apiRequest(`${path}/case-status`, {
-        method: 'PATCH', body: JSON.stringify({ status, reason: reason.trim(), version: record.caseVersion }),
-      });
-      setStatus('');
-      onUpdated();
-    } catch (failure) {
-      setIssue(failure.message);
-      if (failure.status === 409) onUpdated(false);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <>
-    <button type="button" className={BUTTON} onClick={() => { setReason(''); setIssue(''); setStatus(record.caseStatus); }}>
-      Change case status
-    </button>
-    {status && <SupportDialog title="Change Support case status" busy={busy} onClose={() => setStatus('')}>
-      <form onSubmit={save} className="space-y-3">
-        <label className="block text-sm font-semibold">New case status
-          <select className={FIELD} value={status} onChange={event => setStatus(event.target.value)} disabled={busy}>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm font-semibold">Reason for status change
-          <textarea className={FIELD} rows={3} required maxLength={SUPPORT_LIMITS.statusReason} value={reason}
-            onChange={event => setReason(event.target.value)} disabled={busy} />
-        </label>
-        <SupportError>{issue}</SupportError>
-        <div className="flex justify-end gap-2">
-          <button type="button" className={BUTTON} disabled={busy} onClick={() => setStatus('')}>Cancel</button>
-          <button type="submit" className={PRIMARY} disabled={busy || status === record.caseStatus || !reason.trim()}>Save case status</button>
-        </div>
-      </form>
-    </SupportDialog>}
-  </>;
-}
-
-function SupportEvidence({ record, path, onCaseUpdated }) {
+function SupportEvidence({ record, path }) {
   return <div className="space-y-4">
     <section className={`${CARD} space-y-4`}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">Support case #{record.caseId}</h2>
-        <div className="flex flex-wrap gap-2">
-          <a href={TAWK_INBOX_URL} target="_blank" rel="noreferrer" className={BUTTON}>Open Tawk inbox <ArrowUpRight aria-hidden="true" className="size-4" /></a>
-          <RecoveryCaseStatus record={record} path={path} onUpdated={onCaseUpdated} />
-        </div>
+        <a href={TAWK_INBOX_URL} target="_blank" rel="noreferrer" className={BUTTON}>Open Tawk inbox <ArrowUpRight aria-hidden="true" className="size-4" /></a>
       </header>
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label="Referred by">{record.referredBy || 'Support agent'}</Detail>
@@ -350,7 +298,8 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
   const canRestore = open && record.canRestore;
   const isDecline = action === 'decline';
   const isReopen = action === 'reopen';
-  const canReopen = Boolean(record?.declinedAt && record.resetStatus === 'pending' && record.caseMatches && record.accountEligible && remaining > 0);
+  const canReopen = Boolean(record?.declinedAt && record.resetStatus === 'pending' && record.caseMatches && record.accountEligible &&
+    record.caseStatus !== 'resolved' && remaining > 0);
   const canDecide = isReopen ? canReopen : isDecline ? open : canRestore;
   const profile = record?.kind === 'profile';
   const purgedProfile = profile && !record.userId;
@@ -387,8 +336,8 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
         body: JSON.stringify({ confirmation: isReopen ? 'REOPEN' : isDecline ? 'DECLINE' : 'RESTORE', reason: reason.trim() }),
       });
       setAction('');
-      setNotice(isReopen ? 'Recovery referral reopened.' : isDecline ? 'Recovery referral declined.'
-        : profile ? 'Profile restored.' : 'Learning history restored.');
+      setNotice(isReopen ? 'Referral reopened and Support updated.' : isDecline ? 'Recovery declined. Your comment is in the linked Support case.'
+        : `${profile ? 'Profile data' : 'Learning history'} restored. Your comment is in the linked Support case.`);
       setParams(reviewUrl('history'));
       setRevision(value => value + 1);
     } catch (failure) {
@@ -445,10 +394,7 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
       {purgedProfile && tab !== 'history' && <p className={`${CARD} ${MUTED}`}>Permanent deletion completed {dateTime(record.purgedAt)}.</p>}
       {!purgedProfile && tab === 'overview' && <ReviewSummary record={record} remaining={remaining} canRestore={canRestore} />}
       {!purgedProfile && tab === 'archive' && <ArchiveSection record={record} path={path} open={open && record.accountEligible} />}
-      {!purgedProfile && tab === 'support' && <SupportEvidence record={record} path={path} onCaseUpdated={(saved = true) => {
-        if (saved) setNotice('Support case status updated.');
-        setRevision(value => value + 1);
-      }} />}
+      {!purgedProfile && tab === 'support' && <SupportEvidence record={record} path={path} />}
       {!purgedProfile && tab === 'billing' && (record.subscriptions
         ? <SubscriptionHistory path={path} record={record} canSeeBilling={canSeeBilling} />
         : <SupportError>Subscription history is temporarily unavailable. Refresh the review to try again.</SupportError>)}
@@ -465,7 +411,7 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
             : profile ? (record.replacementUserId ? `Restore eligible profile data for ${record.name}. New activity and purchases will be kept.`
               : `Restore sign-in access and eligible learning records for ${record.name}.`)
               : `Eligible original records will return to ${record.name}’s learning history.`}</p>
-          <label className="block text-sm font-semibold">Decision reason
+          <label className="block text-sm font-semibold">Comment for Support
             <textarea className={FIELD} rows={3} value={reason} onChange={event => setReason(event.target.value)}
               required maxLength={LEARNING_RECOVERY_REASON_LIMIT} disabled={busy} />
           </label>

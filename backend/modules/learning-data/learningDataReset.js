@@ -6,7 +6,7 @@ import { getPaidLearningRetention, withPaidLearningRetention } from './paidLearn
 import { ensureSupportTables } from '../support/supportAccess.js';
 import { purgeProfileAccount } from './profileDeletionPurge.js';
 import { ensureResetSchema, getExternalRecordingCutoffs } from './learningDataAccess.js';
-import { recordRecoveryDecision } from './learningRecoveryDecisions.js';
+import { lockRecoverySupportCase, publishRecoveryOutcome, recordRecoveryDecision } from './learningRecoveryDecisions.js';
 import { finishRestartedProfileRecovery, mergeRestartedProfileData, stageProfileRestart } from './profileRestart.js';
 
 export { ensureResetSchema } from './learningDataAccess.js';
@@ -98,7 +98,8 @@ export async function getRecoverableLearningResetId(userId) {
     JOIN learning_recovery_referrals q ON q.reset_id = r.id
     JOIN support_cases c ON c.id = q.case_id AND c.customer_email = u.email
     WHERE r.active_user_id = ? AND r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3) AND q.declined_at IS NULL
-      AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at`, [userId]);
+      AND c.retention_state = 'active' AND c.status IN ('open', 'in_progress')
+      AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at`, [userId]);
   return reset ? String(reset.id) : null;
 }
 
@@ -250,14 +251,21 @@ async function restoreReset(connection, job) {
     // Only expired records and older versions of conflicting records are still marked with this reset.
     await purgeResetRows(job, true);
   });
-  if (job.kind === 'profile') {
-    await connection.query(`UPDATE ${resetTable} r JOIN users u ON u.id = r.active_profile_user_id
+  await connection.startTransaction();
+  try {
+    await lockRecoverySupportCase(connection, job.id);
+    const update = job.kind === 'profile' ? `UPDATE ${resetTable} r JOIN users u ON u.id = r.active_profile_user_id
       SET r.status = 'restored', r.restored_at = UTC_TIMESTAMP(3), r.active_profile_user_id = NULL,
         u.account_deleted_at = NULL, u.moderation_version = u.moderation_version + 1
-      WHERE r.id = ? AND r.status = 'restoring' AND u.account_deleted_at = r.requested_at`, [job.id]);
-  } else {
-    await connection.query(`UPDATE ${resetTable} SET status = 'restored', restored_at = UTC_TIMESTAMP(3), active_user_id = NULL
-      WHERE id = ? AND status = 'restoring'`, [job.id]);
+      WHERE r.id = ? AND r.status = 'restoring' AND u.account_deleted_at = r.requested_at`
+      : `UPDATE ${resetTable} SET status = 'restored', restored_at = UTC_TIMESTAMP(3), active_user_id = NULL
+        WHERE id = ? AND status = 'restoring'`;
+    const updated = await connection.query(update, [job.id]);
+    if (updated.affectedRows) await publishRecoveryOutcome(connection, job.id, 'approved');
+    await connection.commitTransaction();
+  } catch (error) {
+    await connection.rollbackTransaction();
+    throw error;
   }
 }
 
@@ -301,6 +309,7 @@ export async function restoreLearningReset(userId, actorId, resetId, caseId, {
       }
       await connection.startTransaction();
       try {
+        await lockRecoverySupportCase(connection, resetId);
         const started = await connection.query(`UPDATE ${resetTable} r
         JOIN users u ON u.id = r.user_id AND
           IF(r.kind = 'profile', u.account_deleted_at = r.requested_at, u.account_deleted_at IS NULL)
@@ -311,7 +320,8 @@ export async function restoreLearningReset(userId, actorId, resetId, caseId, {
         WHERE r.id = ? AND COALESCE(r.active_user_id, r.active_profile_user_id) = ? AND r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3)
           AND (r.replacement_user_id IS NULL OR (replacement.account_deleted_at IS NULL AND replacement.role = 'student'
             AND replacement.email = r.recovery_email))
-          AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at
+          AND c.retention_state = 'active' AND c.status IN ('open', 'in_progress')
+          AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at
           AND q.declined_at IS NULL AND (q.reset_id IS NULL OR q.case_id = c.id) AND (? = 0 OR q.reset_id IS NOT NULL)`,
         [caseId, actorId, `Support case #${caseId}`, resetId, userId, Number(referred)]);
         if (!started.affectedRows) {

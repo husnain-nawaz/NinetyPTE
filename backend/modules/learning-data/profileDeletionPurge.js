@@ -22,32 +22,63 @@ async function sourceFor(domain, tables) {
   return getDataSource(domain);
 }
 
-async function retireRecoveryHistory(connection, job, restoredOwners) {
+function profileHistoryScope(job, restoredOwners) {
+  const owners = [job.user_id, ...restoredOwners];
+  return {
+    sql: `(r.user_id IN (${owners.map(() => '?').join(', ')}) OR (r.replacement_user_id = ? AND r.status = 'restored'))`,
+    args: [...owners, job.user_id],
+  };
+}
+
+async function retireRecoveryHistory(connection, job, history, pendingCaseIds) {
   const [archive] = await connection.query('SELECT replacement_user_id FROM learning_data_resets WHERE id = ? FOR UPDATE', [job.id]);
   const replacement = archive.replacement_user_id;
-  const owners = [job.user_id, ...restoredOwners];
-  const history = `(r.user_id IN (${owners.map(() => '?').join(', ')}) OR (r.replacement_user_id = ? AND r.status = 'restored'))`;
-  const historyArgs = [...owners, job.user_id];
+  const keepCase = pendingCaseIds.length ? `IF(q.case_id IN (${pendingCaseIds.map(() => '?').join(', ')}), q.case_id, 0)` : '0';
+  const clearReferral = `q.case_id = ${keepCase}, q.reason = '', q.referred_by = 0, q.decline_reason = NULL, q.declined_by = NULL`;
 
   if (replacement) {
     // Keep the action dates for the surviving login and clear details from the deleted profile.
     await connection.query(`UPDATE learning_recovery_decisions d JOIN learning_data_resets r ON r.id = d.reset_id
-      SET d.reason = '', d.actor_id = 0 WHERE ${history}`, historyArgs);
+      SET d.reason = '', d.actor_id = 0 WHERE ${history.sql}`, history.args);
     await connection.query(`UPDATE learning_recovery_referrals q JOIN learning_data_resets r ON r.id = q.reset_id
-      SET q.case_id = 0, q.reason = '', q.referred_by = 0, q.decline_reason = NULL, q.declined_by = NULL WHERE ${history}`, historyArgs);
+      SET ${clearReferral} WHERE ${history.sql}`, [...pendingCaseIds, ...history.args]);
     await connection.query(`UPDATE learning_data_resets r SET r.user_id = 0, r.active_user_id = NULL, r.active_profile_user_id = NULL,
       r.status = IF(r.status = 'restored', 'restored', 'purged'), r.purged_at = COALESCE(r.purged_at, UTC_TIMESTAMP(3)),
       r.recovery_reference = NULL, r.recovery_email = NULL, r.restored_by = NULL, r.replacement_user_id = ?
-      WHERE ${history}`, [replacement, ...historyArgs]);
+      WHERE ${history.sql}`, [replacement, ...history.args]);
   } else {
-    await connection.query(`DELETE r FROM learning_data_resets r WHERE ${history} AND r.id <> ?`, [...historyArgs, job.id]);
+    await connection.query(`DELETE r FROM learning_data_resets r WHERE ${history.sql} AND r.id <> ?`, [...history.args, job.id]);
     await connection.query('DELETE FROM learning_recovery_decisions WHERE reset_id = ?', [job.id]);
-    await connection.query(`UPDATE learning_recovery_referrals
-      SET case_id = 0, reason = '', decline_reason = NULL WHERE reset_id = ?`, [job.id]);
+    await connection.query(`UPDATE learning_recovery_referrals q SET ${clearReferral} WHERE q.reset_id = ?`, [...pendingCaseIds, job.id]);
     await connection.query(`UPDATE learning_data_resets SET user_id = 0, active_profile_user_id = NULL,
       status = 'purged', purged_at = UTC_TIMESTAMP(3), recovery_reference = NULL,
       recovery_email = NULL, replacement_user_id = NULL WHERE id = ? AND kind = 'profile'`, [job.id]);
   }
+}
+
+async function purgeProfileSupportCases(connection, job, emailScope, history) {
+  const caseScope = `c.customer_email = ?${job.recovery_email
+    ? ' AND (c.created_at < ? OR c.id IN (SELECT case_id FROM learning_recovery_referrals WHERE reset_id = ?))' : ''}
+    AND NOT EXISTS (SELECT 1 FROM learning_recovery_referrals q JOIN learning_data_resets r ON r.id = q.reset_id
+      WHERE q.case_id = c.id AND NOT ${history.sql})`;
+  const args = [...emailScope, ...(job.recovery_email ? [job.id] : []), ...history.args];
+  const followUps = await connection.query(`SELECT c.id FROM support_cases c
+    JOIN learning_recovery_referrals linked ON linked.case_id = c.id
+    WHERE ${caseScope} AND c.retention_state = 'active' AND c.status IN ('open', 'in_progress')
+      AND (? IS NOT NULL OR linked.reset_id = ?) FOR UPDATE`, [...args, job.replacement_user_id, job.id]);
+  const keep = [...new Set(followUps.map(row => row.id))];
+  await connection.query(`DELETE e FROM support_case_events e JOIN support_cases c ON c.id = e.case_id WHERE ${caseScope}`, args);
+  const keepPlaceholders = keep.map(() => '?').join(', ');
+  await connection.query(`DELETE c FROM support_cases c WHERE ${caseScope}${keep.length ? ` AND c.id NOT IN (${keepPlaceholders})` : ''}`,
+    [...args, ...keep]);
+  if (keep.length) {
+    // The assigned agent can close the handoff after the archived profile's private data is erased.
+    await connection.query(`UPDATE support_cases SET title = 'Recovery follow-up', customer_name = 'Deleted profile',
+      customer_email = NULL, customer_phone = NULL, reference = NULL, resolution = NULL, trash_reason = NULL,
+      description = 'Profile data was permanently deleted. Complete the recovery follow-up in Support.',
+      version = version + 1, updated_at = UTC_TIMESTAMP(3) WHERE id IN (${keepPlaceholders})`, keep);
+  }
+  return keep;
 }
 
 export async function purgeProfileAccount(connection, job, restoredOwners) {
@@ -86,15 +117,10 @@ export async function purgeProfileAccount(connection, job, restoredOwners) {
   await ensureSupportTables();
   await connection.startTransaction();
   try {
-    const caseScope = job.recovery_email
-      ? 'c.customer_email = ? AND (c.created_at < ? OR c.id IN (SELECT case_id FROM learning_recovery_referrals WHERE reset_id = ?))'
-      : 'c.customer_email = ?';
-    const caseArgs = job.recovery_email ? [...emailScope, job.id] : emailScope;
-    await connection.query(`DELETE e FROM support_case_events e JOIN support_cases c ON c.id = e.case_id
-      WHERE ${caseScope}`, caseArgs);
-    await connection.query(`DELETE c FROM support_cases c WHERE ${caseScope}`, caseArgs);
+    const history = profileHistoryScope(job, restoredOwners);
+    const pendingCaseIds = await purgeProfileSupportCases(connection, job, emailScope, history);
     await connection.query('DELETE FROM user_moderation_events WHERE user_id = ?', [job.user_id]);
-    await retireRecoveryHistory(connection, job, restoredOwners);
+    await retireRecoveryHistory(connection, job, history, pendingCaseIds);
     const deleted = await connection.query("DELETE FROM users WHERE id = ? AND role = 'student' AND account_deleted_at = ?",
       [job.user_id, job.requested_at]);
     if (!deleted.affectedRows) throw new Error('The profile deletion state changed.');

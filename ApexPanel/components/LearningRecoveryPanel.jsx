@@ -187,7 +187,7 @@ function RecoveryQueue({ params, setParams }) {
         </table>
         {data && !data.items.length && <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
           <p className="font-semibold">No matching referrals</p>
-          {!search && !hasDateRange && view === 'active' && <p className={MUTED}>Eligible referrals from Support appear here.</p>}
+          {!search && !hasDateRange && view === 'active' && <p className={MUTED}>Open Support cases manually referred for {kind === 'profile' ? 'Profile' : 'Learning History'} recovery appear here.</p>}
         </div>}
       </TableViewport>}
       <TablePagination label={showingUsers ? 'Recovery user pages' : 'Recovery pages'} itemName={showingUsers ? 'user' : 'referral'}

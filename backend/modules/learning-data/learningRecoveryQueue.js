@@ -3,7 +3,7 @@ import { getRecoverySubscriptionHistory } from '../auth/userDirectoryData.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 import { ensureResetSchema, hasRecoverableLearningRows } from './learningDataReset.js';
 import { getPaidLearningRetention } from './paidLearningRetention.js';
-import { recordRecoveryDecision } from './learningRecoveryDecisions.js';
+import { lockRecoverySupportCase, publishRecoveryOutcome, recordRecoveryDecision } from './learningRecoveryDecisions.js';
 
 const failure = (message, statusCode = 409) => Object.assign(new Error(message), { statusCode });
 const displayOwner = "IF(r.status = 'restored', COALESCE(r.replacement_user_id, r.user_id), r.user_id)";
@@ -13,50 +13,62 @@ const queueFrom = `FROM learning_recovery_referrals q
 const queueFields = `r.id AS resetId, ${displayOwner} AS userId, r.replacement_user_id AS replacementUserId, r.kind, r.status AS resetStatus, r.requested_at AS resetAt,
   r.purge_at AS deadline, r.restored_at AS restoredAt, r.purged_at AS purgedAt, r.recovery_reference AS recoveryReference,
   COALESCE(u.name, 'Purged profile') AS name, COALESCE(r.recovery_email, u.email) AS email,
-  q.case_id AS caseId, q.reason, q.referred_at AS referredAt,
+  IF(r.user_id > 0, q.case_id, 0) AS caseId, q.reason, q.referred_at AS referredAt,
   q.declined_at AS declinedAt, q.decline_reason AS declineReason`;
-const active = `q.declined_at IS NULL AND (r.status = 'restoring' OR
+const openSupportCase = "c.retention_state = 'active' AND c.status IN ('open', 'in_progress')";
+const active = `COALESCE(${openSupportCase}, FALSE) AND q.declined_at IS NULL AND (r.status = 'restoring' OR
   (r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3)))`;
 const queueViews = {
   active: { where: active, date: 'r.purge_at', defaultSort: 'oldest' },
   restored: { where: "r.status = 'restored'", date: 'r.restored_at', defaultSort: 'newest' },
   closed: { where: `r.status <> 'restored' AND NOT (${active})`, date: 'COALESCE(q.declined_at, r.purge_at)', defaultSort: 'newest' },
 };
-const reviewOpen = `r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3) AND q.declined_at IS NULL`;
+const reviewOpen = `r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3) AND q.declined_at IS NULL AND ${openSupportCase}`;
 const accountMatches = "IF(r.kind = 'profile', u.account_deleted_at = r.requested_at, u.account_deleted_at IS NULL)";
 const caseMatches = `c.id IS NOT NULL AND c.retention_state = 'active' AND c.customer_email = COALESCE(r.recovery_email, u.email)
   AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at`;
 const dueSoon = `(${reviewOpen}) AND r.purge_at <= UTC_TIMESTAMP(3) + INTERVAL 1 DAY`;
 const countViews = { ...queueViews, soon: { where: dueSoon, date: queueViews.active.date } };
-const format = row => ({ ...row, resetId: String(row.resetId) });
+const format = row => ({ ...row, resetId: String(row.resetId), caseId: row.caseId == null ? null : Number(row.caseId) });
 const caseResetFrom = `FROM support_cases c JOIN users u ON u.email = c.customer_email
   JOIN learning_data_resets r ON ((r.active_user_id = u.id AND u.account_deleted_at IS NULL)
     OR (r.active_profile_user_id = u.id AND u.account_deleted_at = r.requested_at)
     OR (r.replacement_user_id = u.id AND u.account_deleted_at IS NULL AND r.recovery_email = u.email
       AND r.active_profile_user_id IS NOT NULL))`;
-const eligibleCase = `c.id = ? AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL
-  AND c.updated_at >= r.requested_at AND r.purge_at > UTC_TIMESTAMP(3)`;
+const eligibleCase = `c.id = ? AND ${openSupportCase} AND NULLIF(TRIM(c.reference), '') IS NOT NULL
+  AND r.purge_at > UTC_TIMESTAMP(3)`;
+
+const recoveryCaseResult = `CASE WHEN r.status = 'restored' THEN 'restored'
+  WHEN q.declined_at IS NOT NULL THEN 'declined'
+  WHEN r.status = 'restoring' THEN 'restoring'
+  WHEN r.status IN ('purging', 'purged') OR r.purge_at <= UTC_TIMESTAMP(3) THEN 'expired' ELSE 'queued' END`;
+
+export async function lockCaseRecovery(manager, caseId) {
+  const [linked] = await manager.query(`SELECT ${recoveryCaseResult} AS status
+    FROM learning_recovery_referrals q JOIN learning_data_resets r ON r.id = q.reset_id
+    WHERE q.case_id = ? ORDER BY q.referred_at DESC, r.id DESC LIMIT 1 FOR UPDATE`, [caseId]);
+  return linked ?? null;
+}
 
 export async function referLearningRecovery(manager, caseId, agentId, reason, expectedKind) {
+  if (!['profile', 'learning'].includes(expectedKind)) throw failure('Choose Profile or Learning History before sending the case.', 400);
   const [linked] = await manager.query('SELECT reset_id FROM learning_recovery_referrals WHERE case_id = ? LIMIT 1', [caseId]);
   if (linked) throw failure('This Support case already has a recovery referral.');
-  const [reset] = await manager.query(`SELECT r.id AS id, r.user_id AS userId, r.kind, q.reset_id AS existing
+  const [reset] = await manager.query(`SELECT CAST(r.id AS CHAR) AS id, r.kind, q.reset_id AS existing
     ${caseResetFrom} LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id
-    WHERE ${eligibleCase} AND r.status = 'pending' AND (? IS NULL OR r.kind = ?)
-    ORDER BY r.requested_at DESC, r.id DESC LIMIT 1`, [caseId, expectedKind || null, expectedKind || null]);
+    WHERE ${eligibleCase} AND r.status = 'pending' AND r.kind = ?
+    ORDER BY r.requested_at DESC, r.id DESC LIMIT 1`, [caseId, expectedKind]);
   if (!reset) {
-    throw failure('Use an active Tawk case with the student’s account email and conversation reference. The account must have a reset within the recovery window.');
+    const type = expectedKind === 'profile' ? 'Profile' : 'Learning History';
+    throw failure(`No ${type} reset is available for this open case. Verify the account email, Tawk reference and recovery window.`);
   }
-  if (expectedKind && reset.kind !== expectedKind) throw failure('The recovery type does not match the student’s current request.');
   if (reset.existing) throw failure('This reset already has a recovery referral.');
-  if (reset.kind === 'learning' && !await hasRecoverableLearningRows(reset.userId, String(reset.id))) {
-    throw failure('No learning records remain within retention for this reset.');
-  }
   try {
     const result = await manager.query(`INSERT INTO learning_recovery_referrals
         (reset_id, case_id, reason, referred_by, referred_at)
       SELECT r.id, c.id, ?, ?, UTC_TIMESTAMP(3) ${caseResetFrom}
-      WHERE ${eligibleCase} AND r.id = ? AND r.status = 'pending'`, [reason, agentId, caseId, reset.id]);
+      WHERE ${eligibleCase} AND r.id = ? AND r.kind = ? AND r.status = 'pending' AND c.updated_at >= r.requested_at`,
+    [reason, agentId, caseId, reset.id, expectedKind]);
     if (!result.affectedRows) throw failure('This reset is no longer eligible for a recovery referral.');
     return reset.kind;
   } catch (error) {
@@ -68,19 +80,21 @@ export async function referLearningRecovery(manager, caseId, agentId, reason, ex
 export async function getCaseRecoveryReferral(caseId) {
   await ensureResetSchema();
   const source = await getDataSource('auth');
-  const [linked] = await source.query(`SELECT CAST(r.id AS CHAR) AS resetId, r.kind,
-    CASE WHEN r.status = 'restored' THEN 'restored'
-      WHEN r.status IN ('purging', 'purged') OR (r.status <> 'restoring' AND r.purge_at <= UTC_TIMESTAMP(3)) THEN 'expired'
-      WHEN q.declined_at IS NOT NULL THEN 'declined' ELSE 'queued' END AS status
+  const [linked] = await source.query(`SELECT CAST(r.id AS CHAR) AS resetId, r.kind, ${recoveryCaseResult} AS status,
+    IF(r.status = 'restored', d.reason, IF(q.declined_at IS NOT NULL, q.decline_reason, NULL)) AS decisionComment,
+    COALESCE(r.restored_at, q.declined_at) AS decidedAt, reviewer.name AS reviewerName
     FROM learning_recovery_referrals q JOIN learning_data_resets r ON r.id = q.reset_id
+    LEFT JOIN users reviewer ON reviewer.id = COALESCE(r.restored_by, q.declined_by)
+    LEFT JOIN learning_recovery_decisions d ON d.id = (SELECT approved.id FROM learning_recovery_decisions approved
+      WHERE approved.reset_id = r.id AND approved.action = 'approved' ORDER BY approved.id DESC LIMIT 1)
     WHERE q.case_id = ? ORDER BY q.referred_at DESC, r.id DESC LIMIT 1`, [caseId]);
   if (linked) return linked;
-  const [recovery] = await source.query(`SELECT r.kind, 'eligible' AS status
+  const eligible = await source.query(`SELECT kind FROM (SELECT r.kind, q.reset_id AS referred,
+      ROW_NUMBER() OVER (PARTITION BY r.kind ORDER BY r.requested_at DESC, r.id DESC) AS position
     ${caseResetFrom}
     LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id
-    WHERE ${eligibleCase} AND r.status = 'pending' AND q.reset_id IS NULL
-    ORDER BY r.requested_at DESC, r.id DESC LIMIT 1`, [caseId]);
-  return recovery ?? null;
+    WHERE ${eligibleCase} AND r.status = 'pending') latest WHERE position = 1 AND referred IS NULL`, [caseId]);
+  return eligible.length ? { status: 'eligible', kinds: eligible.map(row => row.kind) } : null;
 }
 
 function readRecoveryDate(value) {
@@ -120,15 +134,16 @@ export async function listLearningRecoveryQueue(view, requestedPage, pageSize, {
     `(${where})`, ...(from ? [`${date} >= ?`] : []), ...(through ? [`${date} <= ?`] : []),
   ].join(' AND ');
 
-  await ensureResetSchema();
+  await Promise.all([ensureResetSchema(), ensureSupportTables()]);
   const source = await getDataSource('auth');
   const conditions = ['r.kind = ?', "(r.user_id > 0 OR (r.kind = 'profile' AND r.status = 'purged'))"];
   const args = [kind];
   addRecoverySearch(conditions, args, search);
   const filters = conditions.join(' AND ');
   const counters = Object.entries(countViews);
+  const withCase = `${queueFrom} LEFT JOIN support_cases c ON c.id = q.case_id`;
   const [counts] = await source.query(`SELECT ${counters.map(([key, config]) => `SUM(${dated(config)}) AS ${key}`).join(', ')}
-    ${queueFrom} WHERE ${filters}`, [...counters.flatMap(() => bounds), ...args]);
+    ${withCase} WHERE ${filters}`, [...counters.flatMap(() => bounds), ...args]);
   const totals = Object.fromEntries(Object.entries(counts).map(([key, count]) => [key, Number(count)]));
   const scope = view === 'active' && soon ? 'soon' : view;
   const total = totals[scope];
@@ -136,7 +151,8 @@ export async function listLearningRecoveryQueue(view, requestedPage, pageSize, {
   const page = Math.min(requestedPage, totalPages);
   const date = countViews[scope].date;
   const direction = (sort ?? queueViews[view].defaultSort) === 'oldest' ? 'ASC' : 'DESC';
-  const rows = total ? await source.query(`SELECT ${queueFields}, ${date} AS queueDate ${queueFrom}
+  const rows = total ? await source.query(`SELECT ${queueFields}, ${date} AS queueDate,
+    c.status AS caseStatus, c.retention_state AS caseRetentionState ${withCase}
     WHERE ${filters} AND ${dated(countViews[scope])}
     ORDER BY ${date} ${direction}, r.id ${direction} LIMIT ? OFFSET ?`, [...args, ...bounds, pageSize, (page - 1) * pageSize]) : [];
   return { items: rows.map(format), totals, total, totalPages, page, pageSize };
@@ -267,14 +283,17 @@ export async function getRecoveryResetHistory(resetId, page) {
 }
 
 export async function declineLearningRecovery(resetId, actorId, reason) {
-  await ensureResetSchema();
+  await Promise.all([ensureResetSchema(), ensureSupportTables()]);
   const source = await getDataSource('auth');
   await source.transaction(async manager => {
+    await lockRecoverySupportCase(manager, resetId);
     const result = await manager.query(`UPDATE learning_recovery_referrals q JOIN learning_data_resets r ON r.id = q.reset_id
+      JOIN support_cases c ON c.id = q.case_id
       SET q.declined_at = UTC_TIMESTAMP(3), q.declined_by = ?, q.decline_reason = ?
       WHERE r.id = ? AND ${reviewOpen}`, [actorId, reason, resetId]);
     if (!result.affectedRows) throw failure('This referral is no longer open for a decision.');
     await recordRecoveryDecision(manager, resetId, actorId, 'declined', reason);
+    await publishRecoveryOutcome(manager, resetId, 'declined');
   });
 }
 
@@ -282,10 +301,11 @@ export async function reopenLearningRecovery(resetId, actorId, reason) {
   await Promise.all([ensureResetSchema(), ensureSupportTables()]);
   const source = await getDataSource('auth');
   await source.transaction(async manager => {
+    await lockRecoverySupportCase(manager, resetId);
     const [declined] = await manager.query(`SELECT q.declined_by, q.declined_at, q.decline_reason
       ${queueFrom} JOIN support_cases c ON c.id = q.case_id
       WHERE r.id = ? AND r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3)
-        AND q.declined_at IS NOT NULL AND ${accountMatches} AND ${caseMatches} FOR UPDATE`, [resetId]);
+        AND q.declined_at IS NOT NULL AND ${openSupportCase} AND ${accountMatches} AND ${caseMatches} FOR UPDATE`, [resetId]);
     if (!declined) throw failure('This referral cannot be reopened. Verify the case and the original recovery deadline.');
     if (declined.declined_by) {
       await manager.query(`INSERT INTO learning_recovery_decisions (reset_id, actor_id, action, reason, created_at)
@@ -296,5 +316,6 @@ export async function reopenLearningRecovery(resetId, actorId, reason) {
     await manager.query(`UPDATE learning_recovery_referrals SET declined_by = NULL, declined_at = NULL, decline_reason = NULL
       WHERE reset_id = ?`, [resetId]);
     await recordRecoveryDecision(manager, resetId, actorId, 'reopened', reason);
+    await publishRecoveryOutcome(manager, resetId, 'reopened');
   });
 }

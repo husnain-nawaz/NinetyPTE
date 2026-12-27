@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { LEARNING_RESET_GRACE_DAYS } from '../../shared/learningRetention.js';
+import { lockRecoverySupportCase, publishRecoveryOutcome } from './learningRecoveryDecisions.js';
 
 export const FRESH_PROFILE_NAME = 'NinetyPTE Student';
 
@@ -113,6 +114,7 @@ export async function mergeRestartedProfileData(job) {
 export async function finishRestartedProfileRecovery(connection, job) {
   await connection.startTransaction();
   try {
+    await lockRecoverySupportCase(connection, job.id);
     const merged = await connection.query(`UPDATE users current JOIN users old ON old.id = ?
       SET current.name = IF(current.name = ?, old.name, current.name),
         current.phone_code = COALESCE(current.phone_code, old.phone_code), current.phone = COALESCE(current.phone, old.phone),
@@ -130,8 +132,9 @@ export async function finishRestartedProfileRecovery(connection, job) {
       avatar_url = NULL, profile_address = NULL, profile_photo = NULL, profile_photo_key = NULL WHERE id = ?`, [job.user_id]);
     await connection.query(`UPDATE learning_data_resets SET replacement_user_id = ?
       WHERE replacement_user_id = ? AND status = 'restored'`, [job.replacement_user_id, job.user_id]);
-    await connection.query(`UPDATE learning_data_resets SET status = 'restored', restored_at = UTC_TIMESTAMP(3),
+    const updated = await connection.query(`UPDATE learning_data_resets SET status = 'restored', restored_at = UTC_TIMESTAMP(3),
       active_profile_user_id = NULL, recovery_email = NULL WHERE id = ? AND status = 'restoring'`, [job.id]);
+    if (updated.affectedRows) await publishRecoveryOutcome(connection, job.id, 'approved');
     await connection.commitTransaction();
   } catch (error) {
     await connection.rollbackTransaction();

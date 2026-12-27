@@ -28,11 +28,11 @@ export async function listRecoveryUsers(requestedPage, pageSize, {
   if (numeric) searchArgs.push(...Array(4).fill(search.replace(/^#/, '')));
   const match = search ? `MAX(LOCATE(?, ${accountEmail}) > 0 OR COALESCE(LOCATE(?, owner.name), 0) > 0
     OR COALESCE(LOCATE(?, login.name), 0) > 0${numeric ? ` OR r.user_id = CAST(? AS UNSIGNED)
-      OR r.replacement_user_id = CAST(? AS UNSIGNED) OR q.case_id = CAST(? AS UNSIGNED) OR r.id = CAST(? AS UNSIGNED)` : ''})
+      OR r.replacement_user_id = CAST(? AS UNSIGNED) OR (r.user_id > 0 AND q.case_id = CAST(? AS UNSIGNED)) OR r.id = CAST(? AS UNSIGNED)` : ''})
     OVER (PARTITION BY ${accountEmail})` : '1';
   const cte = `WITH ranked AS (
     SELECT r.id AS resetId, ${accountFields}, r.kind, r.status AS resetStatus, r.requested_at AS resetAt,
-      r.purge_at AS deadline, r.restored_at AS restoredAt, q.case_id AS caseId, q.declined_at AS declinedAt,
+      r.purge_at AS deadline, r.restored_at AS restoredAt, IF(r.user_id > 0, q.case_id, 0) AS caseId, q.declined_at AS declinedAt,
       ${match} AS matchesSearch,
       ROW_NUMBER() OVER (PARTITION BY ${accountEmail} ORDER BY r.requested_at DESC, r.id DESC) AS recency
     FROM learning_data_resets r ${activityScope} WHERE ${knownEmail}
@@ -56,7 +56,8 @@ export async function listRecoveryUsers(requestedPage, pageSize, {
       SELECT CAST(resetId AS CHAR) AS resetId, userId, currentUserId, name, email, kind, resetStatus, resetAt,
         deadline, restoredAt, caseId, declinedAt ${scope}
       ORDER BY resetAt ${direction}, ranked.resetId ${direction} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]) : [];
-    return { items: items.map(accountResult), total, totalPages, page, pageSize };
+    return { items: items.map(row => ({ ...accountResult(row), caseId: row.caseId == null ? null : Number(row.caseId) })),
+      total, totalPages, page, pageSize };
   });
 }
 
@@ -75,7 +76,7 @@ const timeline = `WITH matching_logins AS (
   ), activity AS (
     SELECT r.id, r.kind, r.status, ${accountEmail} AS email, NULLIF(r.user_id, 0) AS userId, r.requested_at,
       r.purge_at, r.restored_by, r.restored_at, r.purged_at,
-      IF(q.case_id > 0, q.case_id, NULL) AS caseId, q.referred_at, q.referred_by, q.reason,
+      IF(r.user_id > 0 AND q.case_id > 0, q.case_id, NULL) AS caseId, q.referred_at, q.referred_by, q.reason,
       q.declined_at, q.declined_by, q.decline_reason
     FROM reset_ids ids JOIN learning_data_resets r ON r.id = ids.id ${activityScope} WHERE ${accountEmail} = ?
   ), events AS (

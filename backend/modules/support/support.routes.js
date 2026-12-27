@@ -66,6 +66,13 @@ function readEnum(value, options, label) {
   return value;
 }
 
+function readRecoveryReferral(value) {
+  return {
+    kind: readEnum(value?.kind, ['profile', 'learning'], 'recovery type'),
+    reason: readText(value?.reason, 'recovery reason', LEARNING_RECOVERY_REASON_LIMIT, true),
+  };
+}
+
 function audit(req, action, target, details) {
   writeAdminAuditLog({ adminUserId: req.user.id, action, targetType: 'support_workspace',
     targetKey: String(target), details, ipAddress: req.ip }).catch(() => {});
@@ -189,10 +196,7 @@ function writeCase(editing) {
       description: readText(description, 'case summary', SUPPORT_LIMITS.description, true),
       resolution: caseStatus === 'resolved' ? readText(resolution, 'resolution summary', SUPPORT_LIMITS.resolution, true) : null,
       resolvedOn: caseStatus === 'resolved' && resolvedOn ? readDay(resolvedOn) : null,
-      ...(recovery !== undefined && { recovery: {
-        kind: readEnum(recovery?.kind, ['profile', 'learning'], 'recovery type'),
-        reason: readText(recovery?.reason, 'recovery reason', LEARNING_RECOVERY_REASON_LIMIT, true),
-      } }),
+      ...(recovery !== undefined && { recovery: readRecoveryReferral(recovery) }),
       ...(editing && { version: readNumber(version, 'record version', 0, 0xffffffff), confirmedStatus,
         statusReason: readText(statusReason, 'status change reason', SUPPORT_LIMITS.statusReason) }),
     };
@@ -221,8 +225,8 @@ router.post('/cases/:id/notes', asyncHandler(async (req, res) => {
 }));
 
 router.post('/cases/:id/recovery', asyncHandler(async (req, res) => {
-  const reason = readText(req.body?.reason, 'recovery reason', LEARNING_RECOVERY_REASON_LIMIT, true);
-  return sendSuccess(res, await referSupportCaseRecovery(req.user, readId(req.params.id), reason), 'Sent to Recovery.', 201);
+  const recovery = readRecoveryReferral(req.body);
+  return sendSuccess(res, await referSupportCaseRecovery(req.user, readId(req.params.id), recovery), 'Sent to Recovery.', 201);
 }));
 
 export default router;
