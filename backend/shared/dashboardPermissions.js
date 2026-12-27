@@ -29,8 +29,6 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'mock-tests', label: 'Manage Mock Tests', group: 'Learning tools', description: 'Build drafts, preview questions, publish tests, and manage student catalog order.', view: 'mock-tests' },
   { id: 'mock-tests.author', label: 'Author mock drafts', group: 'Learning tools', description: 'Generate, assemble, edit, and preview drafts using eligible Question Bank questions.' },
   { id: 'mock-tests.publish', label: 'Publish and reorder mocks', group: 'Learning tools', description: 'Preview saved drafts, publish or unpublish them, and change their student catalog order.' },
-  // Existing roles store the charts permission for this report.
-  { id: 'charts', label: 'Analytics', group: 'Learning tools', description: 'View question bank totals and breakdowns by track, skill, and task type.', view: 'analytics' },
   { id: 'ai-scoring', label: 'AI Scoring', group: 'Learning tools', description: 'Change AI scoring settings and run scoring tests.', view: 'ai-scoring' },
   { id: 'notifications', label: 'Notifications', group: 'Dashboard', description: 'View dashboard activity and admin audit events in the notification menu.' },
 ];

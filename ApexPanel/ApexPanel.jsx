@@ -53,7 +53,8 @@ const DASHBOARD_VIEWS = new Map([
   ['jobs', null],
   ...DASHBOARD_PERMISSIONS.flatMap(({ view, id }) => view ? [[view, id]] : []),
 ]);
-const LEGACY_VIEWS = new Map([['library', 'file-manager'], ['charts', 'analytics']]);
+const LEGACY_VIEWS = new Map([['library', 'file-manager']]);
+const RETIRED_VIEWS = new Set(['analytics', 'charts']);
 
 function readSidebarCollapsed() {
   try {
@@ -99,13 +100,14 @@ export default function ApexPanel() {
     return hasDashboardPermission(user, DASHBOARD_VIEWS.get(permission) ?? permission);
   }, [user, superAdmin]);
   const canSeeNotifications = canUse('notifications');
-  const canSeeSummary = ['overview', 'analytics', 'questions'].some(canUse);
+  const canSeeSummary = ['overview', 'questions'].some(canUse);
   const canSeeAiScoring = canUse('ai-scoring');
 
   const requestedSkill = searchParams.get('skill');
   const requestedTask = searchParams.get('task');
   const requestedTrack = searchParams.get('track');
   const routeView = searchParams.get('view');
+  const retiredView = RETIRED_VIEWS.has(routeView);
   const legacyView = LEGACY_VIEWS.get(routeView);
   const requestedView = legacyView ?? (routeView || 'overview');
   const requestedPage = getPublicCmsPagePath(searchParams.get('page'));
@@ -115,6 +117,7 @@ export default function ApexPanel() {
     : canOpenPageArchive || (DASHBOARD_VIEWS.has(requestedView) || SUPER_ADMIN_VIEWS.has(requestedView)) && canUse(requestedView);
   const fallbackView = DASHBOARD_PERMISSIONS.find(({ view }) => view && canUse(view))?.view;
   const activeView = canOpenRequestedView ? requestedView : fallbackView;
+  const redirectView = retiredView ? fallbackView : (canOpenRequestedView ? legacyView : null);
   const questionBankActive = activeView === 'questions';
   const requiredTrack = questionBankActive ? getRequiredQuestionTrack(requestedSkill, requestedTask) : null;
   const questionTrack = requiredTrack ?? (requestedTrack === 'core' ? 'core' : 'academic');
@@ -164,7 +167,7 @@ export default function ApexPanel() {
       canSeeSummary && fetchQuestionSummary({ signal }).then((data) => {
         if (!signal.aborted) setQuestionSummary({ data: data || EMPTY_SUMMARY });
       }, () => {
-        if (!signal.aborted) setQuestionSummary((previous) => ({ data: previous.data, error: true }));
+        if (!signal.aborted) setQuestionSummary((previous) => ({ data: previous.data }));
       }),
       canSeeAiScoring && fetchAiScoringStatus({ signal }).then((status) => {
         if (!signal.aborted) setAiStatus((previous) => status ?? previous ?? null);
@@ -185,13 +188,13 @@ export default function ApexPanel() {
   }, [refreshMetadata]);
 
   useEffect(() => {
-    if (!legacyView || !canOpenRequestedView) return;
+    if (!redirectView) return;
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
-      next.set('view', legacyView);
+      next.set('view', redirectView);
       return next;
     }, { replace: true });
-  }, [legacyView, canOpenRequestedView, setSearchParams]);
+  }, [redirectView, setSearchParams]);
 
   useEffect(() => {
     if (!requiredTrack || requestedTrack === requiredTrack) return;
@@ -290,11 +293,6 @@ export default function ApexPanel() {
 
   const openNavigationDrawer = useCallback(() => setNavigationDrawerOpen(true), []);
   const closeNavigationDrawer = useCallback(() => setNavigationDrawerOpen(false), []);
-  const retryMetadata = () => {
-    setQuestionSummary((previous) => ({ data: previous.data, pending: true }));
-    refreshMetadata();
-  };
-
   const pluginProps = {
     'power-seo': { darkMode, canUseMedia: canUse('file-manager'), user },
     'puck-editor': {
@@ -313,9 +311,6 @@ export default function ApexPanel() {
       activeFolder: advancedFiles ? activeFileFolder : undefined,
       onRefreshStorage: advancedFiles ? fileStorage.refresh : undefined,
       onOpenAdvancedFiles: openAdvancedFiles,
-    },
-    analytics: {
-      darkMode, summary: questionSummary.data, pending: questionSummary.pending, error: questionSummary.error, onRetry: retryMetadata,
     },
   };
   const dashboardHeight = editorActive ? 'fixed inset-0 overflow-hidden'
@@ -443,7 +438,7 @@ export default function ApexPanel() {
           <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `apexpanel-panel-enter mx-auto ${plugin?.wide || activeView === 'payments' ? 'max-w-[1440px]' : 'max-w-5xl'} ${
             questionBankActive ? 'lg:flex lg:h-full lg:flex-col' : ''
           }`}>
-            {routeView && !canOpenRequestedView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}
+            {routeView && !canOpenRequestedView && !retiredView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}
             {!activeView && <h1 className="text-2xl font-extrabold">{APEX_PANEL_NAME}</h1>}
             {activeView === 'overview' && (
               <ApexPanelOverview

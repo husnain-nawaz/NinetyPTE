@@ -28,7 +28,7 @@ import {
 
 const questionBankRouter = Router();
 
-questionBankRouter.get('/summary', requireDashboardPermission('questions', 'overview', 'charts'), getQuestionSummary);
+questionBankRouter.get('/summary', requireDashboardPermission('questions', 'overview'), getQuestionSummary);
 questionBankRouter.post('/generate-audio', requireDashboardPermission('questions'), generateQuestionAgentAudio);
 questionBankRouter.get('/:track/manage', requireDashboardPermission('questions'), getAdminTrackQuestions);
 questionBankRouter.get('/:track/export.zip', requireSuperAdmin, downloadQuestionModuleArchive);

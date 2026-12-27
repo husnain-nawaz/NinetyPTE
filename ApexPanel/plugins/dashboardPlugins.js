@@ -1,6 +1,5 @@
 import { lazy } from 'react';
-import { ChartNoAxesColumn, FolderOpen, SearchCheck, SquarePen } from 'lucide-react';
-import AnalyticsPanel from './analytics/AnalyticsPanel';
+import { FolderOpen, SearchCheck, SquarePen } from 'lucide-react';
 
 export const DASHBOARD_PLUGINS = {
   'puck-editor': {
@@ -13,12 +12,6 @@ export const DASHBOARD_PLUGINS = {
     label: 'File Manager',
     Icon: FolderOpen,
     Panel: lazy(() => import('./file-manager/FileManagerPanel')),
-    wide: true,
-  },
-  analytics: {
-    label: 'Analytics',
-    Icon: ChartNoAxesColumn,
-    Panel: AnalyticsPanel,
     wide: true,
   },
   'power-seo': {

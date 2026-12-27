@@ -48,8 +48,8 @@ export const BUILT_IN_DASHBOARD_ROLES = [
   },
   {
     key: 'question-editor', name: 'Question Editor',
-    description: 'Create and update Academic and Core practice questions, link shared questions, generate audio, and review question coverage.',
-    permissions: ['questions', 'charts'],
+    description: 'Create and update Academic and Core practice questions, link shared questions, and generate audio.',
+    permissions: ['questions'],
   },
   {
     key: 'content-editor', name: 'Content Editor',
