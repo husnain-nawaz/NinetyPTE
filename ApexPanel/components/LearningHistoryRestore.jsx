@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { readCommerceRecordId } from '../../backend/shared/commerceRecords.js';
+import { LEARNING_RECOVERY_REASON_LIMIT } from '../../backend/shared/learningRetention.js';
 import { TAWK_INBOX_URL } from '../../backend/shared/siteSupport.js';
 import { apiRequest } from '../services/adminApiRequest';
 
@@ -14,6 +15,7 @@ function recoveryTimeLabel(minutes) {
 export default function LearningHistoryRestore({ userId, onRestored, viewingRecovery, onViewRecovery }) {
   const [reset, setReset] = useState(null);
   const [caseNumber, setCaseNumber] = useState('');
+  const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(true);
   const [issue, setIssue] = useState('');
   const [confirmation, setConfirmation] = useState(false);
@@ -49,12 +51,12 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
   }, [reset, viewingRecovery, onViewRecovery]);
 
   async function restore() {
-    if (!supportCaseId || !reset?.canRestore) return;
+    if (!supportCaseId || !reason.trim() || !reset?.canRestore) return;
     setWorking(true);
     setIssue('');
     try {
       await apiRequest(`${base}/${reset.id}/restore`, {
-        method: 'POST', body: JSON.stringify({ confirmation: 'RESTORE', supportCaseId }),
+        method: 'POST', body: JSON.stringify({ confirmation: 'RESTORE', supportCaseId, reason: reason.trim() }),
       });
       setConfirmation(false);
       setReset(null);
@@ -85,18 +87,22 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => onViewRecovery(!viewingRecovery)}
           className="min-h-10 rounded-lg border border-theme-primary/30 px-3 text-sm font-semibold">{viewingRecovery ? 'Return to current history' : 'View reset records'}</button>
-        <button type="button" onClick={() => { setIssue(''); setCaseNumber(''); setConfirmation(true); }}
+        <button type="button" onClick={() => { setIssue(''); setCaseNumber(''); setReason(''); setConfirmation(true); }}
           className="min-h-10 rounded-lg border border-theme-primary/30 px-3 text-sm font-semibold">Restore learning history</button>
         <a href={TAWK_INBOX_URL} target="_blank" rel="noreferrer" className="px-2 py-2 text-sm underline">Open Tawk inbox</a>
       </div>
     </>}
-    <ConfirmDeleteModal native primary open={confirmation} busy={working} error={issue} confirmDisabled={!supportCaseId}
+    <ConfirmDeleteModal native primary open={confirmation} busy={working} error={issue} confirmDisabled={!supportCaseId || !reason.trim()}
       title="Restore this student’s learning history?" confirmLabel="Restore history" busyLabel="Restoring…"
       message="Only records still within their retention period can be restored. Use an ApexPanel Support case recorded or updated after the reset with the student's account email and Tawk conversation reference."
       onCancel={() => setConfirmation(false)} onConfirm={restore}>
       <label htmlFor="learning-support-case" className="block text-sm font-semibold">ApexPanel support case number</label>
       <input id="learning-support-case" value={caseNumber} onChange={event => setCaseNumber(event.target.value)} maxLength={10} inputMode="numeric"
         disabled={working} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm dark:border-zinc-700" />
+      <label className="mt-3 block text-sm font-semibold">Approval reason
+        <textarea value={reason} onChange={event => setReason(event.target.value)} maxLength={LEARNING_RECOVERY_REASON_LIMIT}
+          rows={3} disabled={working} className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm dark:border-zinc-700" />
+      </label>
     </ConfirmDeleteModal>
   </section>;
 }

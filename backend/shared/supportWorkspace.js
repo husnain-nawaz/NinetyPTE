@@ -1,5 +1,13 @@
 export const SUPPORT_CASE_STATUSES = ['open', 'in_progress', 'resolved'];
 export const SUPPORT_CASE_TYPES = ['chat', 'ticket'];
+export const SUPPORT_CASE_REASONS = {
+  general: 'General support',
+  account: 'Account access',
+  billing: 'Billing and subscriptions',
+  practice: 'Practice and scoring',
+  recovery: 'Recovery',
+  other: 'Other',
+};
 export const SUPPORT_CASE_BIN_STATES = ['recycle_bin', 'admin_review', 'final_bin'];
 export const SUPPORT_CASE_RETENTION_STATES = ['active', ...SUPPORT_CASE_BIN_STATES];
 export const SUPPORT_CASE_VIEWS = ['active', 'recycle_bin'];

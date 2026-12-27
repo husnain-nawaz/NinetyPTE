@@ -73,7 +73,7 @@ const addedColumns = {
   user_subscriptions: [],
   ui_controls: ['recycle_bin_json'],
   dashboard_roles: ['trashed_at', 'system_key'],
-  support_cases: ['retention_state', 'trashed_at', 'trash_reason', 'agent_bin_dismissals'],
+  support_cases: ['retention_state', 'trashed_at', 'trash_reason', 'agent_bin_dismissals', 'reason_code'],
   support_case_events: ['activity_class'],
   job_resumes: ['country_code', 'flat_storage', 'purge_requested_at'],
   job_listings: ['status', 'revision'],

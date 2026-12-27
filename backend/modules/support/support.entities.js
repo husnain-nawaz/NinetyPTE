@@ -25,6 +25,7 @@ export const SupportCase = new EntitySchema({
   columns: {
     id,
     kind: { type: 'enum', enum: SUPPORT_CASE_TYPES },
+    reasonCode: { name: 'reason_code', type: 'varchar', length: 24, default: 'general' },
     status: { type: 'enum', enum: SUPPORT_CASE_STATUSES, default: 'open' },
     title: { type: 'varchar', length: SUPPORT_LIMITS.title },
     customerName: { name: 'customer_name', type: 'varchar', length: SUPPORT_LIMITS.customerName },

@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Search, X } from 'lucide-react';
-import { SUPPORT_CASE_BIN_STATES } from '../../../backend/shared/supportWorkspace.js';
+import { SUPPORT_CASE_BIN_STATES, SUPPORT_CASE_REASONS } from '../../../backend/shared/supportWorkspace.js';
 import AdminDateSort from '../AdminDateSort';
 import { formatCalendarRange } from '../adminCalendarDates';
 import { BUTTON, FIELD, KIND_LABELS, RETENTION_LABELS, STATUS_LABELS } from './supportUi';
@@ -34,6 +34,7 @@ export default function SupportCaseFilters({ query, draftSearch, isAdmin, agents
     <div className="flex flex-wrap items-end gap-2">
       <SelectFilter label="Status" name="status" query={query} onChange={onChange} options={[["", 'All statuses'], ...Object.entries(STATUS_LABELS)]} />
       <SelectFilter label="Type" name="kind" query={query} onChange={onChange} options={[["", 'All types'], ...Object.entries(KIND_LABELS)]} />
+      <SelectFilter label="Reason" name="reasonCode" query={query} onChange={onChange} options={[["", 'All reasons'], ...Object.entries(SUPPORT_CASE_REASONS)]} />
       {isAdmin && <SelectFilter label="Agent" name="agent" query={query} onChange={onChange}
         options={[["", 'All agents'], ...agentOptions]} />}
       {isAdmin && query.view === 'recycle_bin' && <SelectFilter label="Recycle Bin stage" name="binState" query={query} onChange={onChange}

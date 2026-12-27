@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { LEARNING_RECOVERY_REASON_LIMIT } from '../../shared/learningRetention.js';
-import { SUPPORT_CASE_BIN_STATES, SUPPORT_CASE_DATE_FIELDS, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS,
+import { SUPPORT_CASE_BIN_STATES, SUPPORT_CASE_DATE_FIELDS, SUPPORT_CASE_REASONS, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS,
   SUPPORT_QUOTA_METRICS, SUPPORT_QUOTA_PERIODS, isSupportQuotaRange, supportDay, supportQuotaRange } from '../../shared/supportWorkspace.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
@@ -137,7 +137,7 @@ router.put('/agents/:id/daily-total', adminOnly, asyncHandler(async (req, res) =
 }));
 
 router.get('/cases', asyncHandler(async (req, res) => {
-  const { status, kind, agent, search, view, binState, dateField, from, to, sort } = req.query;
+  const { status, kind, reasonCode, agent, search, view, binState, dateField, from, to, sort } = req.query;
   const page = req.query.page === undefined ? 1 : readNumber(readId(req.query.page), 'page', 1, 0xffffffff);
   const pageSize = req.query.pageSize === undefined ? 25 : readNumber(readId(req.query.pageSize), 'page size', 1, 50);
   const filters = {
@@ -146,6 +146,7 @@ router.get('/cases', asyncHandler(async (req, res) => {
     binState: binState ? readEnum(binState, SUPPORT_CASE_BIN_STATES, 'Recycle Bin stage') : null,
     status: status ? readEnum(status, SUPPORT_CASE_STATUSES, 'status') : null,
     kind: kind ? readEnum(kind, SUPPORT_CASE_TYPES, 'case type') : null,
+    reasonCode: reasonCode ? readEnum(reasonCode, Object.keys(SUPPORT_CASE_REASONS), 'case reason') : null,
     agent: agent && req.user.role === 'superadmin' ? (agent === 'unassigned' ? agent : readId(agent)) : null,
     search: readText(search, 'search term', 120),
     dateField: readEnum(dateField ?? 'updated', SUPPORT_CASE_DATE_FIELDS, 'date field'),
@@ -164,32 +165,39 @@ router.get('/cases/:id', asyncHandler(async (req, res) => {
 function writeCase(editing) {
   return asyncHandler(async (req, res) => {
     const body = req.body ?? {};
-    const { agentIds, contactEmail, contactPhone, description, kind, reference, resolution, resolvedOn,
-      status, title, customerName, version, confirmedStatus, statusReason } = body;
+    const { agentIds, contactEmail, contactPhone, description, kind, reasonCode, reference, resolution, resolvedOn,
+      status, title, customerName, version, confirmedStatus, statusReason, recovery } = body;
     if (agentIds !== undefined && (!Array.isArray(agentIds) || agentIds.length > SUPPORT_LIMITS.caseAssignees)) {
       return sendError(res, `Choose up to ${SUPPORT_LIMITS.caseAssignees} agents.`);
     }
     const assignees = agentIds && [...new Set(agentIds.map(readId))];
     const email = readText(contactEmail, 'customer email', SUPPORT_LIMITS.email);
     if (email && !emailPattern.test(email)) return sendError(res, 'Enter a valid customer email.');
+    const tawkReference = readText(reference, 'Tawk reference', SUPPORT_LIMITS.reference);
+    if (recovery !== undefined && (!email || !tawkReference)) return sendError(res, 'Enter the account email and verified Tawk conversation reference.');
     const caseStatus = readEnum(status, SUPPORT_CASE_STATUSES, 'case status');
     const details = {
       agentIds: assignees,
       kind: readEnum(kind, SUPPORT_CASE_TYPES, 'case type'),
+      reasonCode: reasonCode === undefined ? undefined : readEnum(reasonCode, Object.keys(SUPPORT_CASE_REASONS), 'case reason'),
       status: caseStatus,
       title: readText(title, 'case subject', SUPPORT_LIMITS.title, true),
       customerName: readText(customerName, 'customer name', SUPPORT_LIMITS.customerName, true),
       customerEmail: email || null,
       customerPhone: readText(contactPhone, 'customer phone', SUPPORT_LIMITS.phone) || null,
-      reference: readText(reference, 'Tawk reference', SUPPORT_LIMITS.reference) || null,
+      reference: tawkReference || null,
       description: readText(description, 'case summary', SUPPORT_LIMITS.description, true),
       resolution: caseStatus === 'resolved' ? readText(resolution, 'resolution summary', SUPPORT_LIMITS.resolution, true) : null,
       resolvedOn: caseStatus === 'resolved' && resolvedOn ? readDay(resolvedOn) : null,
+      ...(recovery !== undefined && { recovery: {
+        kind: readEnum(recovery?.kind, ['profile', 'learning'], 'recovery type'),
+        reason: readText(recovery?.reason, 'recovery reason', LEARNING_RECOVERY_REASON_LIMIT, true),
+      } }),
       ...(editing && { version: readNumber(version, 'record version', 0, 0xffffffff), confirmedStatus,
         statusReason: readText(statusReason, 'status change reason', SUPPORT_LIMITS.statusReason) }),
     };
     const saved = await saveSupportCase(req.user, editing ? readId(req.params.id) : null, details);
-    return sendSuccess(res, saved, editing ? 'Case updated.' : 'Case created.', editing ? 200 : 201);
+    return sendSuccess(res, saved, saved.referred ? 'Case sent to Recovery.' : editing ? 'Case updated.' : 'Case created.', editing ? 200 : 201);
   });
 }
 

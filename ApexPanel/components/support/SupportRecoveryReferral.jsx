@@ -28,9 +28,10 @@ export default function SupportRecoveryReferral({ record, busy, setBusy, onSaved
     }
   }
 
-  if (status === 'queued' || status === 'declined') {
-    return <p className={MUTED}>{status === 'queued' ? 'This case has been referred to Recovery.' : 'This recovery referral was declined.'}</p>;
-  }
+  if (status === 'queued') return <p className={MUTED}>This case is in Recovery for review.</p>;
+  if (status === 'declined') return <p className={MUTED}>This recovery referral was declined.</p>;
+  if (status === 'restored') return <p className={MUTED}>Recovery was completed for this case.</p>;
+  if (status === 'expired') return <p className={MUTED}>The recovery window has expired.</p>;
   if (status !== 'eligible') return null;
 
   function close() {

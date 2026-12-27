@@ -1,6 +1,6 @@
 import { In } from 'typeorm';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
-import { nextSupportDate, SUPPORT_CASE_BIN_STATES, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
+import { nextSupportDate, SUPPORT_CASE_BIN_STATES, SUPPORT_CASE_REASONS, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
 import { User } from '../auth/user.entity.js';
 import { ensureResetSchema } from '../learning-data/learningDataReset.js';
 import { getCaseRecoveryReferral, referLearningRecovery } from '../learning-data/learningRecoveryQueue.js';
@@ -196,7 +196,7 @@ export async function listSupportCases(user, filters) {
   return source.transaction('REPEATABLE READ', (manager) => readCasePage(manager, user, filters));
 }
 
-async function readCasePage(manager, user, { page: requestedPage, pageSize, view, binState, status, kind, agent, search, dateField, from, to, sort }) {
+async function readCasePage(manager, user, { page: requestedPage, pageSize, view, binState, status, kind, reasonCode, agent, search, dateField, from, to, sort }) {
   await requireSupportAgent(manager, user);
   const query = caseQuery(manager, user);
   const isAdmin = user.role === 'superadmin';
@@ -206,6 +206,7 @@ async function readCasePage(manager, user, { page: requestedPage, pageSize, view
   if (isAdmin && inRecycleBin && binState) query.andWhere('supportCase.retentionState = :binState', { binState });
   if (status) query.andWhere('supportCase.status = :status', { status });
   if (kind) query.andWhere('supportCase.kind = :kind', { kind });
+  if (reasonCode) query.andWhere('supportCase.reasonCode = :reasonCode', { reasonCode });
   if (isAdmin && agent === 'unassigned') query.andWhere('COALESCE(supportCase.agentId, supportCase.createdBy) IS NULL');
   else if (isAdmin && agent) query.andWhere(caseMembership, { memberId: agent });
   if (search) query.andWhere(`LOCATE(:search, CONCAT_WS(' ', supportCase.id, supportCase.title, supportCase.customerName,
@@ -220,6 +221,7 @@ async function readCasePage(manager, user, { page: requestedPage, pageSize, view
   const page = Math.min(requestedPage, totalPages);
   const items = total ? await query.select([
     'supportCase.id AS id', 'supportCase.kind AS kind', 'supportCase.status AS status', 'supportCase.title AS title',
+    'supportCase.reasonCode AS reasonCode',
     'supportCase.customerName AS customerName', 'supportCase.agentId AS agentId', 'supportCase.updatedAt AS updatedAt',
     'supportCase.retentionState AS retentionState', 'supportCase.createdAt AS createdAt',
     'supportCase.resolvedOn AS resolvedOn', 'supportCase.trashedAt AS trashedAt', 'supportCase.createdBy AS createdBy',
@@ -299,10 +301,18 @@ export async function referSupportCaseRecovery(user, caseId, reason) {
     const record = await lockCase(manager, user, caseId);
     await requireSupportAgent(manager, user, writeLock);
     requireActiveCase(record);
-    await referLearningRecovery(manager, caseId, user.id, reason);
-    await addCaseEvent(manager, caseId, user, 'activity', 'Learning history referred for recovery review.');
+    await sendCaseToRecovery(manager, caseId, user, { reason });
+    await manager.getRepository(SupportCase).update({ id: caseId }, {
+      reasonCode: 'recovery', version: record.version + 1, updatedAt: new Date(),
+    });
     return { id: caseId };
   });
+}
+
+async function sendCaseToRecovery(manager, caseId, user, { kind, reason }) {
+  const referredKind = await referLearningRecovery(manager, caseId, user.id, reason, kind);
+  const subject = referredKind === 'profile' ? 'Profile' : 'Learning history';
+  await addCaseEvent(manager, caseId, user, 'activity', `${subject} referred for recovery review.\nReason: ${reason}`);
 }
 
 export async function requireAssignableAgent(manager, agentId) {
@@ -328,16 +338,28 @@ function resolutionFields(record, details, user) {
 }
 
 const statusText = { open: 'open', in_progress: 'in progress', resolved: 'resolved' };
-const caseFieldLabels = { title: 'subject', kind: 'case type', customerName: 'customer name', customerEmail: 'customer email',
+const caseFieldLabels = { title: 'subject', kind: 'case type', reasonCode: 'case reason', customerName: 'customer name', customerEmail: 'customer email',
   customerPhone: 'customer phone', reference: 'Tawk reference', description: 'case summary' };
 const agentList = (ids) => ids.map((id) => `#${id}`).join(', ');
 
 export async function saveSupportCase(user, id, details) {
+  if (details.recovery || details.reasonCode === 'recovery') await ensureResetSchema();
   const source = await getSupportSource();
   return source.transaction(async (manager) => {
     const record = id ? await lockCase(manager, user, id) : null;
     if (record) await requireSupportAgent(manager, user);
-    const { version, confirmedStatus, statusReason, agentIds, ...fields } = details;
+    const { version, confirmedStatus, statusReason, agentIds, recovery, ...fields } = details;
+    fields.reasonCode ??= record?.reasonCode ?? 'general';
+    if (recovery && (fields.reasonCode !== 'recovery' || fields.status === 'resolved')) {
+      throw supportError('Choose Recovery and an open or in-progress case to send this request.');
+    }
+    if (!recovery && fields.reasonCode === 'recovery' && record?.reasonCode !== 'recovery') {
+      const [linked] = record ? await manager.query('SELECT reset_id FROM learning_recovery_referrals WHERE case_id = ? LIMIT 1', [id]) : [];
+      if (!linked) throw supportError('Complete the recovery details before saving this case.');
+    }
+    if (record?.reasonCode === 'recovery' && fields.reasonCode !== 'recovery') {
+      throw supportError('Keep Recovery as the reason for a referred case.', 409);
+    }
     const statusChanged = record && record.status !== fields.status;
     if (agentIds && (!record || !canAssignCase(user))) {
       throw supportError('An ApexPanel administrator can assign agents to an existing case.', 403);
@@ -371,30 +393,58 @@ export async function saveSupportCase(user, id, details) {
     if (!record) {
       const saved = await cases.insert({ ...changes, createdBy: user.id });
       const caseId = saved.identifiers[0].id;
-      const event = [`Case created as ${statusText[fields.status]}.`, `Assigned accounts: ${agentList([agentId])}.`];
+      const event = [`Case created as ${statusText[fields.status]}.`, `Case reason: ${SUPPORT_CASE_REASONS[fields.reasonCode]}.`,
+        `Assigned accounts: ${agentList([agentId])}.`];
+      if (recovery) event.push(`Case summary: ${fields.description}`);
       if (changes.resolution) event.push(`Resolution: ${changes.resolution}`);
       await addCaseEvent(manager, caseId, user, 'activity', event.join('\n'), recordWork);
-      return { id: caseId };
+      if (recovery) await sendCaseToRecovery(manager, caseId, user, recovery);
+      return { id: caseId, referred: Boolean(recovery) };
     }
     const activity = [];
     if (statusChanged) activity.push(`Status changed from ${statusText[record.status]} to ${statusText[fields.status]}.`, `Reason: ${statusReason}`);
     const editedFields = Object.entries(caseFieldLabels).filter(([field]) => record[field] !== changes[field]).map(([, label]) => label);
     if (editedFields.length) activity.push(`Updated ${editedFields.join(', ')}.`);
+    if (record.reasonCode !== changes.reasonCode) activity.push(`Case reason: ${SUPPORT_CASE_REASONS[changes.reasonCode]}.`);
+    if (changes.reasonCode === 'recovery' && changes.description !== record.description) activity.push(`Case summary: ${changes.description}`);
     if (record.status === 'resolved' && fields.status === 'resolved' && record.resolvedOn !== changes.resolvedOn) {
       activity.push(`Resolution date changed to ${changes.resolvedOn}.`);
     }
     if (changes.resolution && changes.resolution !== record.resolution) activity.push(`Resolution: ${changes.resolution}`);
     const activityClass = activity.length ? recordWork : 'administrative';
     if (assignmentChanged) activity.push(`Assigned accounts changed from ${agentList(previousAssignees)} to ${agentList(assigneeIds)}.`);
-    if (!activity.length) return { id };
+    if (!activity.length && !recovery) return { id };
     await cases.update({ id }, { ...changes, version: record.version + 1 });
     if (assignmentChanged) {
       const collaborators = manager.getRepository(SupportCaseCollaborator);
       await collaborators.delete({ caseId: id });
       if (assigneeIds.length > 1) await collaborators.insert(assigneeIds.slice(1).map((agentId) => ({ caseId: id, agentId })));
     }
-    await addCaseEvent(manager, id, user, 'activity', activity.join('\n'), activityClass);
-    return { id };
+    if (activity.length) await addCaseEvent(manager, id, user, 'activity', activity.join('\n'), activityClass);
+    if (recovery) await sendCaseToRecovery(manager, id, user, recovery);
+    return { id, referred: Boolean(recovery) };
+  });
+}
+
+export async function changeRecoveryCaseStatus(user, resetId, { status, version, reason }) {
+  await ensureResetSchema();
+  const source = await getSupportSource();
+  return source.transaction(async manager => {
+    const [linked] = await manager.query(`SELECT c.id FROM learning_recovery_referrals q
+      JOIN learning_data_resets r ON r.id = q.reset_id JOIN users u ON u.id = r.user_id
+      JOIN support_cases c ON c.id = q.case_id AND c.customer_email = u.email
+      WHERE r.id = ? AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL
+        AND c.updated_at >= r.requested_at FOR UPDATE`, [resetId]);
+    if (!linked) throw supportError('Verify the linked Support case before changing its status.', 409);
+    const cases = manager.getRepository(SupportCase);
+    const record = await cases.findOneBy({ id: linked.id });
+    checkVersion(record, version);
+    if (record.status === status) return { id: record.id, status };
+    const resolution = resolutionFields(record, { status, resolution: reason }, user);
+    await cases.update({ id: record.id }, { ...resolution, resolvedAgentId: null, status, version: version + 1, updatedAt: new Date() });
+    await addCaseEvent(manager, record.id, user, 'activity',
+      `Recovery changed case status from ${statusText[record.status]} to ${statusText[status]}.\nReason: ${reason}`, 'administrative');
+    return { id: record.id, status };
   });
 }
 

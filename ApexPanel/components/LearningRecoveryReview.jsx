@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowUpRight, CalendarClock, Clock3, FolderLock, History, Li
 import { Link, useSearchParams } from 'react-router-dom';
 import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { LEARNING_RECOVERY_REASON_LIMIT } from '../../backend/shared/learningRetention.js';
+import { SUPPORT_LIMITS } from '../../backend/shared/supportWorkspace.js';
 import { TAWK_INBOX_URL } from '../../backend/shared/siteSupport.js';
 import { apiRequest } from '../services/adminApiRequest';
 import { formatDateTime, PlanBadge, UserAvatar } from './UserIdentity';
@@ -146,7 +147,7 @@ function CaseActivity({ path }) {
     {Boolean(data?.items.length) && <ol className="divide-y divide-slate-200 dark:divide-zinc-800">
       {[...data.items, ...(older?.items || [])].map(event => <li key={event.id} className="space-y-1 py-3">
         <p className="text-xs font-semibold text-slate-600 dark:text-zinc-400">
-          {event.kind === 'note' ? 'Internal note' : 'Activity'} · {event.authorName || 'Support'} · {dateTime(event.createdAt)}
+          {event.kind === 'note' ? 'Internal note' : 'Activity'} · {event.authorName || `Account #${event.authorId}`} · {dateTime(event.createdAt)}
         </p>
         <p className="whitespace-pre-wrap break-words text-sm">{event.body}</p>
       </li>)}
@@ -156,19 +157,75 @@ function CaseActivity({ path }) {
   </section>;
 }
 
-function SupportEvidence({ record, path }) {
+function RecoveryCaseStatus({ record, path, onUpdated }) {
+  const [status, setStatus] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState('');
+  if (!record.caseMatches || record.caseVersion == null) return null;
+
+  async function save(event) {
+    event.preventDefault();
+    if (busy || status === record.caseStatus || !reason.trim()) return;
+    setBusy(true);
+    setIssue('');
+    try {
+      await apiRequest(`${path}/case-status`, {
+        method: 'PATCH', body: JSON.stringify({ status, reason: reason.trim(), version: record.caseVersion }),
+      });
+      setStatus('');
+      onUpdated();
+    } catch (failure) {
+      setIssue(failure.message);
+      if (failure.status === 409) onUpdated(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <button type="button" className={BUTTON} onClick={() => { setReason(''); setIssue(''); setStatus(record.caseStatus); }}>
+      Change case status
+    </button>
+    {status && <SupportDialog title="Change Support case status" busy={busy} onClose={() => setStatus('')}>
+      <form onSubmit={save} className="space-y-3">
+        <label className="block text-sm font-semibold">New case status
+          <select className={FIELD} value={status} onChange={event => setStatus(event.target.value)} disabled={busy}>
+            {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm font-semibold">Reason for status change
+          <textarea className={FIELD} rows={3} required maxLength={SUPPORT_LIMITS.statusReason} value={reason}
+            onChange={event => setReason(event.target.value)} disabled={busy} />
+        </label>
+        <SupportError>{issue}</SupportError>
+        <div className="flex justify-end gap-2">
+          <button type="button" className={BUTTON} disabled={busy} onClick={() => setStatus('')}>Cancel</button>
+          <button type="submit" className={PRIMARY} disabled={busy || status === record.caseStatus || !reason.trim()}>Save case status</button>
+        </div>
+      </form>
+    </SupportDialog>}
+  </>;
+}
+
+function SupportEvidence({ record, path, onCaseUpdated }) {
   return <div className="space-y-4">
     <section className={`${CARD} space-y-4`}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">Support case #{record.caseId}</h2>
-        <a href={TAWK_INBOX_URL} target="_blank" rel="noreferrer" className={BUTTON}>Open Tawk inbox <ArrowUpRight aria-hidden="true" className="size-4" /></a>
+        <div className="flex flex-wrap gap-2">
+          <a href={TAWK_INBOX_URL} target="_blank" rel="noreferrer" className={BUTTON}>Open Tawk inbox <ArrowUpRight aria-hidden="true" className="size-4" /></a>
+          <RecoveryCaseStatus record={record} path={path} onUpdated={onCaseUpdated} />
+        </div>
       </header>
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Detail label="Agent">{record.referredBy || 'Support agent'}</Detail>
+        <Detail label="Referred by">{record.referredBy || 'Support agent'}</Detail>
         <Detail label="Referred at">{dateTime(record.referredAt)}</Detail>
+        {record.caseCreatedAt && <Detail label="Case opened">{record.caseCreatedBy || 'Staff'} · {dateTime(record.caseCreatedAt)}</Detail>}
         <Detail label="Case email">{record.caseEmail || '—'}</Detail>
         <Detail label="Tawk conversation reference">{record.tawkReference || '—'}</Detail>
         <Detail label="Case status">{record.caseStatus ? STATUS_LABELS[record.caseStatus] : 'Unavailable'}</Detail>
+        {record.caseResolvedOn && <Detail label="Case resolved">{record.caseResolvedBy || 'Staff'} · {record.caseResolvedOn}</Detail>}
         <Detail label="Recovery check">{record.caseMatches ? 'Case and account email match' : 'Review case details before restoring'}</Detail>
       </dl>
       <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-800/60">
@@ -177,8 +234,10 @@ function SupportEvidence({ record, path }) {
       </div>
       {record.caseTitle && <div><h3 className="text-sm font-bold">{record.caseTitle}</h3>
         <p className="mt-1 whitespace-pre-wrap break-words text-sm">{record.caseSummary}</p></div>}
+      {record.caseResolution && <div><h3 className="text-sm font-bold">Case resolution</h3>
+        <p className="mt-1 whitespace-pre-wrap break-words text-sm">{record.caseResolution}</p></div>}
     </section>
-    <CaseActivity key={record.caseEmail} path={path} />
+    <CaseActivity key={record.caseVersion ?? record.caseEmail} path={path} />
   </div>;
 }
 
@@ -248,6 +307,27 @@ function ResetHistory({ path, record }) {
   </section>;
 }
 
+const decisionLabels = { approved: 'Recovery approved', declined: 'Recovery declined', reopened: 'Referral reopened' };
+
+function DecisionHistory({ path }) {
+  const [page, setPage] = useState(1);
+  const { data, pending, error } = useSupportData(`${path}/decisions?page=${page}`);
+  return <section className={`${CARD} space-y-3`}>
+    <h2 className="font-bold">Recovery decisions</h2>
+    <SupportError>{error?.message}</SupportError>
+    {pending && <ListRowsSkeleton label="Loading recovery decisions" />}
+    {data?.items.length === 0 && <p className={MUTED}>No Recovery decisions have been recorded for this referral.</p>}
+    {Boolean(data?.items.length) && <ol className="divide-y divide-slate-200 dark:divide-zinc-800">
+      {data.items.map(item => <li key={item.id} className="space-y-1 py-3">
+        <p className="text-sm font-semibold">{decisionLabels[item.action]}</p>
+        <p className={MUTED}>{item.actorName || `Account #${item.actorId}`} · {dateTime(item.createdAt)}</p>
+        <p className="whitespace-pre-wrap break-words text-sm">{item.reason}</p>
+      </li>)}
+    </ol>}
+    <PageSteps label="Recovery decision pages" page={data?.page ?? page} totalPages={data?.totalPages} busy={pending} change={setPage} />
+  </section>;
+}
+
 export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
   const [params, setParams] = useSearchParams();
   const path = `/api/learning-data/recovery/${resetId}`;
@@ -266,15 +346,18 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
   const open = Boolean(record?.canReview && remaining > 0);
   const canRestore = open && record.canRestore;
   const isDecline = action === 'decline';
+  const isReopen = action === 'reopen';
+  const canReopen = Boolean(record?.declinedAt && record.resetStatus === 'pending' && record.caseMatches && record.accountEligible && remaining > 0);
+  const canDecide = isReopen ? canReopen : isDecline ? open : canRestore;
   const profile = record?.kind === 'profile';
   const purgedProfile = profile && !record.userId;
 
   useEffect(() => {
-    if (!record?.canReview || !Number.isFinite(deadline)) return;
+    if (!(record?.canReview || record?.declinedAt) || !Number.isFinite(deadline) || deadline <= Date.now()) return;
     const tick = setInterval(() => setNow(Date.now()), 15_000);
     const end = setTimeout(() => { setNow(Date.now()); setRevision(value => value + 1); }, Math.max(0, deadline - Date.now()));
     return () => { clearInterval(tick); clearTimeout(end); };
-  }, [record?.canReview, deadline]);
+  }, [record?.canReview, record?.declinedAt, deadline]);
 
   function reviewUrl(next) {
     const updated = new URLSearchParams(workspaceUrl(params).slice(1));
@@ -284,18 +367,25 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
     return `?${updated}`;
   }
 
+  function prepareDecision(next) {
+    setIssue('');
+    setReason('');
+    setAction(next);
+  }
+
   async function decide(event) {
     event.preventDefault();
-    if (busy || !open || (isDecline ? !reason.trim() : !canRestore)) return;
+    if (busy || !canDecide || !reason.trim()) return;
     setBusy(true);
     setIssue('');
     try {
       await apiRequest(`${path}/${action}`, {
         method: 'POST',
-        body: JSON.stringify({ confirmation: isDecline ? 'DECLINE' : 'RESTORE', ...(isDecline && { reason: reason.trim() }) }),
+        body: JSON.stringify({ confirmation: isReopen ? 'REOPEN' : isDecline ? 'DECLINE' : 'RESTORE', reason: reason.trim() }),
       });
       setAction('');
-      setNotice(isDecline ? 'Recovery referral declined.' : profile ? 'Profile restored.' : 'Learning history restored.');
+      setNotice(isReopen ? 'Recovery referral reopened.' : isDecline ? 'Recovery referral declined.'
+        : profile ? 'Profile restored.' : 'Learning history restored.');
       setParams(reviewUrl('history'));
       setRevision(value => value + 1);
     } catch (failure) {
@@ -333,10 +423,12 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
               <Clock3 aria-hidden="true" className="size-4" /> {timeLeft(remaining)}</span>}
           </div>
           {open && <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={BUTTON} disabled={busy || pending} onClick={() => { setIssue(''); setAction('decline'); }}>Decline recovery</button>
+            <button type="button" className={BUTTON} disabled={busy || pending} onClick={() => prepareDecision('decline')}>Decline recovery</button>
             <button type="button" className={PRIMARY} disabled={busy || pending || !canRestore}
-              onClick={() => { setIssue(''); setAction('restore'); }}>{profile ? 'Reinstate profile' : 'Restore learning history'}</button>
+              onClick={() => prepareDecision('restore')}>{profile ? 'Reinstate profile' : 'Restore learning history'}</button>
           </div>}
+          {canReopen && <button type="button" className={PRIMARY} disabled={busy || pending}
+            onClick={() => prepareDecision('reopen')}>Reopen referral</button>}
         </div>
         {open && !canRestore && <p className={`${MUTED} w-full`}>{!record.accountEligible ? 'The account is outside this recovery state.'
           : !record.caseMatches ? 'Verify the linked Support case, account email and Tawk reference before restoring.'
@@ -350,27 +442,35 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
       {purgedProfile && tab !== 'history' && <p className={`${CARD} ${MUTED}`}>Permanent deletion completed {dateTime(record.purgedAt)}.</p>}
       {!purgedProfile && tab === 'overview' && <ReviewSummary record={record} remaining={remaining} canRestore={canRestore} />}
       {!purgedProfile && tab === 'archive' && <ArchiveSection record={record} path={path} open={open && record.accountEligible} />}
-      {!purgedProfile && tab === 'support' && <SupportEvidence record={record} path={path} />}
+      {!purgedProfile && tab === 'support' && <SupportEvidence record={record} path={path} onCaseUpdated={(saved = true) => {
+        if (saved) setNotice('Support case status updated.');
+        setRevision(value => value + 1);
+      }} />}
       {!purgedProfile && tab === 'billing' && (record.subscriptions
         ? <SubscriptionHistory path={path} record={record} canSeeBilling={canSeeBilling} />
         : <SupportError>Subscription history is temporarily unavailable. Refresh the review to try again.</SupportError>)}
-      {tab === 'history' && <ResetHistory key={revision} path={path} record={record} />}
-      {action && <SupportDialog title={isDecline ? 'Decline recovery?' : profile ? 'Reinstate profile?' : 'Restore learning history?'} busy={busy} onClose={() => setAction('')}>
+      {tab === 'history' && <div className="space-y-4" key={revision}>
+        {!purgedProfile && <DecisionHistory path={path} />}
+        <ResetHistory path={path} record={record} />
+        {!purgedProfile && record.caseMatches && <CaseActivity path={path} />}
+      </div>}
+      {action && <SupportDialog title={isReopen ? 'Reopen referral?' : isDecline ? 'Decline recovery?' : profile ? 'Reinstate profile?' : 'Restore learning history?'}
+        busy={busy} onClose={() => setAction('')}>
         <form className="space-y-3" onSubmit={decide}>
-          <p className={MUTED}>{isDecline ? 'The referral moves to Closed. Automatic expiry remains scheduled.'
+          <p className={MUTED}>{isReopen ? 'The referral returns to Active. The original recovery deadline still applies.'
+            : isDecline ? 'The referral moves to Closed. Automatic expiry remains scheduled.'
             : profile ? `Restore sign-in access and eligible learning records for ${record.name}.`
               : `Eligible original records will return to ${record.name}’s learning history.`}</p>
-          {isDecline && <label className="block text-sm font-semibold">Decision reason
+          <label className="block text-sm font-semibold">Decision reason
             <textarea className={FIELD} rows={3} value={reason} onChange={event => setReason(event.target.value)}
               required maxLength={LEARNING_RECOVERY_REASON_LIMIT} disabled={busy} />
-          </label>}
-          {!open && <p className={MUTED}>This referral is no longer open for a decision.</p>}
+          </label>
+          {!canDecide && <p className={MUTED}>This referral is no longer available for this action.</p>}
           <SupportError>{issue}</SupportError>
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className={BUTTON} disabled={busy} onClick={() => setAction('')}>Cancel</button>
-            <button type="submit" className={isDecline ? DANGER : PRIMARY}
-              disabled={busy || pending || !open || (isDecline ? !reason.trim() : !canRestore)}>
-              {busy ? 'Saving…' : isDecline ? 'Confirm decline' : 'Confirm restore'}
+            <button type="submit" className={isDecline ? DANGER : PRIMARY} disabled={busy || pending || !canDecide || !reason.trim()}>
+              {busy ? 'Saving…' : isReopen ? 'Confirm reopen' : isDecline ? 'Confirm decline' : 'Confirm restore'}
             </button>
           </div>
         </form>

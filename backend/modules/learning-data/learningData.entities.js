@@ -41,3 +41,17 @@ export const LearningRecoveryReferrals = new EntitySchema({
   indices: [{ name: 'idx_recovery_case', columns: ['case_id', 'referred_at'] }],
   foreignKeys: [{ target: 'learning_data_resets', columnNames: ['reset_id'], referencedColumnNames: ['id'], onDelete: 'CASCADE' }],
 });
+
+export const LearningRecoveryDecisions = new EntitySchema({
+  name: 'learning_recovery_decisions',
+  columns: {
+    id: { type: 'bigint', unsigned: true, primary: true, generated: 'increment' },
+    reset_id: { type: 'bigint', unsigned: true },
+    actor_id: { type: 'int', unsigned: true },
+    action: { type: 'enum', enum: ['approved', 'declined', 'reopened'] },
+    reason: { type: 'varchar', length: LEARNING_RECOVERY_REASON_LIMIT },
+    created_at: { type: 'datetime', precision: 3, default: () => 'CURRENT_TIMESTAMP(3)' },
+  },
+  indices: [{ name: 'idx_recovery_decision_reset', columns: ['reset_id', 'id'] }],
+  foreignKeys: [{ target: 'learning_data_resets', columnNames: ['reset_id'], referencedColumnNames: ['id'], onDelete: 'CASCADE' }],
+});

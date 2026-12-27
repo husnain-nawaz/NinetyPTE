@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { LEARNING_RECOVERY_REASON_LIMIT } from '../../shared/learningRetention.js';
+import { SUPPORT_CASE_STATUSES, SUPPORT_LIMITS } from '../../shared/supportWorkspace.js';
 import { requireAuth, requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
 import { AUTH_COOKIE_NAME } from '../auth/auth.service.js';
 import { withDashboardPermissions } from '../roles/roles.model.js';
@@ -11,12 +12,14 @@ import {
 } from '../auth/userWorkspace.model.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { sendBufferWithRange, streamVoiceStorageFile } from '../media/media.controller.js';
+import { changeRecoveryCaseStatus } from '../support/support.model.js';
 import {
   getLearningResetStatus, getStudentLearningHistory, requestLearningReset, requestProfileDeletion, restoreLearningReset,
 } from './learningDataReset.js';
 import {
   declineLearningRecovery, getLearningRecoveryDetails, getRecoveryArchiveScope, getRecoveryCaseActivity,
-  getRecoveryResetHistory, listLearningRecoveryQueue, listRecoveryUsers, readLearningRecoveryReferral,
+  getRecoveryDecisions, getRecoveryResetHistory, listLearningRecoveryQueue, listRecoveryUsers,
+  readLearningRecoveryReferral, reopenLearningRecovery,
 } from './learningRecoveryQueue.js';
 
 const router = Router();
@@ -36,6 +39,8 @@ function auditRecovery(req, userId, resetId, action) {
     details: { resetId }, ipAddress: req.ip,
   }).catch(error => console.error('[Learning recovery audit]', resetId, error.code || error.message));
 }
+
+const decisionReason = body => typeof body?.reason === 'string' ? body.reason.trim() : '';
 
 function recoveryList(read) {
   return asyncHandler(async (req, res) => {
@@ -69,6 +74,22 @@ router.get('/recovery/:resetId/history', requireRecovery, asyncHandler(async (re
   const page = readCommerceRecordId(req.query.page ?? 1);
   if (!page) return sendError(res, 'Choose a valid history page.');
   return sendSuccess(res, await getRecoveryResetHistory(req.params.resetId, page));
+}));
+
+router.get('/recovery/:resetId/decisions', requireRecovery, asyncHandler(async (req, res) => {
+  const page = readCommerceRecordId(req.query.page ?? 1);
+  if (!page) return sendError(res, 'Choose a valid history page.');
+  return sendSuccess(res, await getRecoveryDecisions(req.params.resetId, page));
+}));
+
+router.patch('/recovery/:resetId/case-status', requireRecovery, asyncHandler(async (req, res) => {
+  const { status, version } = req.body ?? {};
+  const reason = decisionReason(req.body);
+  if (!SUPPORT_CASE_STATUSES.includes(status) || !Number.isInteger(version) || version < 0 || version > 0xffffffff ||
+    !reason || reason.length > SUPPORT_LIMITS.statusReason) {
+    return sendError(res, 'Choose a case status and enter the reason for the change.');
+  }
+  return sendSuccess(res, await changeRecoveryCaseStatus(req.user, req.params.resetId, { status, version, reason }), 'Support case status updated.');
 }));
 
 const readRecoveryPayments = asyncHandler(async (req, res) => {
@@ -137,12 +158,15 @@ router.get('/recovery/:resetId/archive/:collection/:recordId/recording', require
 
 router.post('/recovery/:resetId/restore', requireRecovery, asyncHandler(async (req, res) => {
   const { resetId } = req.params;
-  if (!isResetId(resetId) || req.body?.confirmation !== 'RESTORE') return sendError(res, 'Confirm this history restoration.');
+  const reason = decisionReason(req.body);
+  if (req.body?.confirmation !== 'RESTORE' || !reason || reason.length > LEARNING_RECOVERY_REASON_LIMIT) {
+    return sendError(res, 'Confirm the restoration and enter a recovery decision reason.');
+  }
   const referral = await readLearningRecoveryReferral(resetId);
   if (!referral.canReview || !referral.caseMatches || !referral.accountEligible) {
     return sendError(res, 'This referral is no longer eligible for recovery. Review the account and Support case.', 409);
   }
-  await restoreLearningReset(referral.userId, req.user.id, resetId, referral.caseId, { referred: true, kind: referral.kind });
+  await restoreLearningReset(referral.userId, req.user.id, resetId, referral.caseId, { referred: true, kind: referral.kind, reason });
   const profile = referral.kind === 'profile';
   await auditRecovery(req, referral.userId, resetId, profile ? 'restore_student_profile' : 'restore_learning_history');
   return sendSuccess(res, { resetId }, profile ? 'Profile restored.' : 'Learning history restored.');
@@ -150,7 +174,7 @@ router.post('/recovery/:resetId/restore', requireRecovery, asyncHandler(async (r
 
 router.post('/recovery/:resetId/decline', requireRecovery, asyncHandler(async (req, res) => {
   const { resetId } = req.params;
-  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  const reason = decisionReason(req.body);
   if (!isResetId(resetId) || req.body?.confirmation !== 'DECLINE' || !reason || reason.length > LEARNING_RECOVERY_REASON_LIMIT) {
     return sendError(res, 'Confirm the decline and enter a recovery decision reason.');
   }
@@ -158,6 +182,18 @@ router.post('/recovery/:resetId/decline', requireRecovery, asyncHandler(async (r
   await declineLearningRecovery(resetId, req.user.id, reason);
   await auditRecovery(req, referral.userId, resetId, referral.kind === 'profile' ? 'decline_profile_recovery' : 'decline_learning_history_recovery');
   return sendSuccess(res, { resetId }, 'Recovery referral declined.');
+}));
+
+router.post('/recovery/:resetId/reopen', requireRecovery, asyncHandler(async (req, res) => {
+  const { resetId } = req.params;
+  const reason = decisionReason(req.body);
+  if (req.body?.confirmation !== 'REOPEN' || !reason || reason.length > LEARNING_RECOVERY_REASON_LIMIT) {
+    return sendError(res, 'Confirm the reopening and enter a recovery decision reason.');
+  }
+  const referral = await readLearningRecoveryReferral(resetId);
+  await reopenLearningRecovery(resetId, req.user.id, reason);
+  await auditRecovery(req, referral.userId, resetId, 'reopen_recovery_referral');
+  return sendSuccess(res, { resetId }, 'Recovery referral reopened.');
 }));
 
 router.get('/reset', requireStudentPortal, asyncHandler(async (req, res) =>
@@ -191,10 +227,13 @@ router.get('/users/:userId/reset', requireRecovery, asyncHandler(async (req, res
 
 router.post('/users/:userId/reset/:resetId/restore', requireRecovery, asyncHandler(async (req, res) => {
   const caseId = readCommerceRecordId(req.body?.supportCaseId);
-  if (!isResetId(req.params.resetId) || req.body?.confirmation !== 'RESTORE') return sendError(res, 'Confirm this reset restoration.');
+  const reason = decisionReason(req.body);
+  if (req.body?.confirmation !== 'RESTORE' || !reason || reason.length > LEARNING_RECOVERY_REASON_LIMIT) {
+    return sendError(res, 'Confirm the restoration and enter a recovery decision reason.');
+  }
   if (!caseId) return sendError(res, 'Enter the ApexPanel support case number.');
   const { learningUserId, params: { resetId }, user } = req;
-  const status = await restoreLearningReset(learningUserId, user.id, resetId, caseId, { referred: true });
+  const status = await restoreLearningReset(learningUserId, user.id, resetId, caseId, { referred: true, reason });
   await auditRecovery(req, learningUserId, resetId, 'restore_learning_history');
   return sendSuccess(res, status);
 }));

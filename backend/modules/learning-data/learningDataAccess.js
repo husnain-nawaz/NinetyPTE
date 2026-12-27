@@ -6,7 +6,7 @@ const transitions = "status IN ('hiding', 'restoring')";
 let resetSchema;
 
 export function ensureResetSchema() {
-  resetSchema ??= ensureTables('auth', ['learning_data_resets', 'learning_recovery_referrals']).catch(error => {
+  resetSchema ??= ensureTables('auth', ['learning_data_resets', 'learning_recovery_referrals', 'learning_recovery_decisions']).catch(error => {
     resetSchema = undefined;
     throw error;
   });

@@ -60,6 +60,7 @@ export async function purgeProfileAccount(connection, job) {
     await connection.query('DELETE FROM support_cases WHERE customer_email = ?', [account.email]);
     await connection.query('DELETE FROM user_moderation_events WHERE user_id = ?', [job.user_id]);
     await connection.query('DELETE FROM learning_data_resets WHERE user_id = ? AND id <> ?', [job.user_id, job.id]);
+    await connection.query('DELETE FROM learning_recovery_decisions WHERE reset_id = ?', [job.id]);
     await connection.query(`UPDATE learning_recovery_referrals
       SET case_id = 0, reason = '', decline_reason = NULL WHERE reset_id = ?`, [job.id]);
     await connection.query(`UPDATE learning_data_resets SET user_id = 0, active_profile_user_id = NULL,

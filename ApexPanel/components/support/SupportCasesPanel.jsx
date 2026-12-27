@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { ListRowsSkeleton, TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { Eye, FilePlus, Pencil } from 'lucide-react';
-import { SUPPORT_CASE_VIEWS, SUPPORT_LIMITS, SUPPORT_TIME_ZONE } from '../../../backend/shared/supportWorkspace.js';
+import { LEARNING_RECOVERY_REASON_LIMIT } from '../../../backend/shared/learningRetention.js';
+import { SUPPORT_CASE_REASONS, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS, SUPPORT_TIME_ZONE } from '../../../backend/shared/supportWorkspace.js';
 import { apiRequest } from '../../services/adminApiRequest';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import SupportCaseFilters from './SupportCaseFilters';
@@ -17,7 +18,7 @@ const statusClasses = {
   in_progress: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
   resolved: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
 };
-const emptyFilters = { search: '', status: '', kind: '', agent: '', binState: '', dateField: 'updated', from: '', to: '', sort: 'newest', page: 1 };
+const emptyFilters = { search: '', status: '', kind: '', reasonCode: '', agent: '', binState: '', dateField: 'updated', from: '', to: '', sort: 'newest', page: 1 };
 const caseViewLabels = { active: 'Active cases', recycle_bin: 'Recycle Bin' };
 const rowDateKeys = { updated: 'updatedAt', created: 'createdAt', resolved: 'resolvedOn', trashed: 'trashedAt' };
 const pageSizes = [10, 25, 50];
@@ -45,6 +46,8 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
   const fieldId = useId();
   const [draft, setDraft] = useState(() => ({
     title: record?.title || '', kind: record?.kind || 'chat', status: record?.status || 'open',
+    reasonCode: record?.recovery?.resetId ? 'recovery' : record?.reasonCode || 'general',
+    recoveryKind: record?.recovery?.kind || '', recoveryReason: '',
     agentIds: record?.assignees.map(({ id }) => id) ?? [], customerName: record?.customerName || '',
     contactEmail: record?.customerEmail || '', contactPhone: record?.customerPhone || '', reference: record?.reference || '',
     description: record?.description || '', resolution: record?.resolution || '', resolvedOn: record?.resolvedOn || today,
@@ -52,9 +55,13 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
   const [error, setError] = useState('');
   const [confirmStatus, setConfirmStatus] = useState(false);
   const [statusReason, setStatusReason] = useState('');
+  const sentToRecovery = Boolean(record?.recovery?.resetId);
+  const needsReferral = draft.reasonCode === 'recovery' && !sentToRecovery;
   const update = (event) => {
     const { name, value } = event.target;
-    setDraft((previous) => ({ ...previous, [name]: value }));
+    setDraft((previous) => ({ ...previous, [name]: value,
+      ...(name === 'reasonCode' && value === 'recovery' && !sentToRecovery && previous.status === 'resolved' && { status: 'open' }),
+    }));
   };
 
   function submit(event) {
@@ -67,16 +74,17 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
   async function save(confirmedStatus) {
     setBusy(true);
     setError('');
-    const { agentIds, ...details } = draft;
+    const { agentIds, recoveryKind, recoveryReason, ...details } = draft;
     const assignmentChanged = record?.assignmentOptions &&
       (agentIds.length !== record.assignees.length || agentIds.some((id, index) => id !== record.assignees[index].id));
     try {
-      await apiRequest(`${SUPPORT_API}/cases${record ? `/${record.id}` : ''}`, {
+      const result = await apiRequest(`${SUPPORT_API}/cases${record ? `/${record.id}` : ''}`, {
         method: record ? 'PATCH' : 'POST',
         body: JSON.stringify({ ...details, ...(assignmentChanged && { agentIds }),
+          ...(needsReferral && { recovery: { kind: recoveryKind, reason: recoveryReason } }),
           ...(record && { version: record.version, confirmedStatus, ...(confirmedStatus && { statusReason }) }) }),
       });
-      onSaved(record ? 'Case updated.' : 'Case created.');
+      onSaved(result?.referred ? 'Case sent to Recovery for review.' : record ? 'Case updated.' : 'Case created.');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -105,20 +113,41 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
         <label className="block text-sm font-semibold">Subject
           <input name="title" className={FIELD} value={draft.title} onChange={update} maxLength={SUPPORT_LIMITS.title} required />
         </label>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           <div className="text-sm font-semibold">
             <label htmlFor={`${fieldId}-kind`}>Type</label>
             <select id={`${fieldId}-kind`} name="kind" className={FIELD} value={draft.kind} onChange={update}>
               {Object.entries(KIND_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </div>
+          <label className="block text-sm font-semibold">Case reason
+            <select name="reasonCode" className={FIELD} value={draft.reasonCode} disabled={sentToRecovery} onChange={update}>
+              {Object.entries(SUPPORT_CASE_REASONS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
           <div className="text-sm font-semibold">
             <label htmlFor={`${fieldId}-status`}>Status</label>
             <select id={`${fieldId}-status`} name="status" className={FIELD} value={draft.status} onChange={update}>
-              {Object.entries(STATUS_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              {Object.entries(STATUS_LABELS).map(([id, label]) => <option key={id} value={id}
+                disabled={needsReferral && id === 'resolved'}>{label}</option>)}
             </select>
           </div>
         </div>
+        {needsReferral && <fieldset className="space-y-3 rounded-xl border border-theme-primary/25 bg-theme-accent-soft p-3">
+          <legend className="px-1 text-sm font-bold">Recovery request</legend>
+          <p className={MUTED}>Use the student’s account email and the reference for their verified Tawk conversation.</p>
+          <label className="block text-sm font-semibold">Recovery type
+            <select name="recoveryKind" className={FIELD} value={draft.recoveryKind} onChange={update} required>
+              <option value="">Choose recovery type</option>
+              <option value="profile">Profile reinstatement</option>
+              <option value="learning">Learning history recovery</option>
+            </select>
+          </label>
+          <label className="block text-sm font-semibold">Reason for recovery
+            <textarea name="recoveryReason" className={FIELD} rows={3} value={draft.recoveryReason} onChange={update}
+              maxLength={LEARNING_RECOVERY_REASON_LIMIT} required />
+          </label>
+        </fieldset>}
         {record?.assignmentOptions && <fieldset className="space-y-1.5">
           <legend className="text-sm font-semibold">Assigned to · {draft.agentIds.length} / {SUPPORT_LIMITS.caseAssignees}</legend>
           <p className="text-xs text-slate-600 dark:text-zinc-400">Assignments default to the case creator.</p>
@@ -135,8 +164,10 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
           </div> : <p className={MUTED}>No active agents are available.</p>}
         </fieldset>}
         <div className="grid gap-3 sm:grid-cols-2">
-          {contactFields.map(([name, label, max, type]) => <label key={name} className="block text-sm font-semibold">{label}
-            <input className={FIELD} name={name} type={type} value={draft[name]} onChange={update} maxLength={max} required={name === 'customerName'} />
+          {contactFields.map(([name, label, max, type]) => <label key={name} className="block text-sm font-semibold">
+            {needsReferral && name === 'contactEmail' ? 'Student account email' : label}
+            <input className={FIELD} name={name} type={type} value={draft[name]} onChange={update} maxLength={max}
+              required={name === 'customerName' || (needsReferral && ['contactEmail', 'reference'].includes(name))} />
           </label>)}
         </div>
         <label className="block text-sm font-semibold">Case summary
@@ -154,7 +185,7 @@ function CaseForm({ record, today, busy, setBusy, onSaved, onClose }) {
       <SupportError>{error}</SupportError>
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className={BUTTON} disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="submit" className={PRIMARY} disabled={busy}>{busy ? 'Saving…' : record ? 'Save changes' : 'Create case'}</button>
+        <button type="submit" className={PRIMARY} disabled={busy}>{busy ? 'Saving…' : needsReferral ? 'Send to Recovery' : record ? 'Save changes' : 'Create case'}</button>
       </div>
     </form>
     {confirmStatus && <SupportDialog title="Change case status?" busy={busy} onClose={() => setConfirmStatus(false)}>
@@ -266,7 +297,9 @@ function CaseDialog({ id, startEditing, isAdmin, today, onClose, onSaved }) {
       ) : <>
         <div className="space-y-3 break-words">
           <header className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0"><h3 className="text-lg font-bold">{record.title}</h3><p className={MUTED}>{KIND_LABELS[record.kind]}</p></div>
+            <div className="min-w-0"><h3 className="text-lg font-bold">{record.title}</h3><p className={MUTED}>
+              {KIND_LABELS[record.kind]} · {SUPPORT_CASE_REASONS[record.reasonCode] ?? 'General support'}
+            </p></div>
             <div className="flex flex-wrap items-center gap-2">
               <Status value={record.status} />
               {active && <button type="button" className={BUTTON} disabled={busy} onClick={() => setEditing(true)}>Edit case</button>}
@@ -390,6 +423,7 @@ export default function SupportCasesPanel({ isAdmin, agents, today, initialAgent
                         #{item.id} {item.title}
                       </button>
                       <p className={rowMetaClass}>{item.customerName}</p>
+                      {item.reasonCode && item.reasonCode !== 'general' && <p className={rowMetaClass}>{SUPPORT_CASE_REASONS[item.reasonCode]}</p>}
                       <p className={`${rowMetaClass} @md:hidden`}>{KIND_LABELS[item.kind]}</p>
                       <p className={`${rowMetaClass} @2xl:hidden`}>{assignedTo}</p>
                       {date && <p className={`${rowMetaClass} @xl:hidden`}>{date}</p>}
