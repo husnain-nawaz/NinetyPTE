@@ -2,6 +2,7 @@ import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { getPredictionCalendar } from '../../shared/predictionCalendar.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { listBlockedLearningOwners } from '../learning-data/learningDataAccess.js';
 
 const table = 'question_appearances';
 let schemaReady;
@@ -21,7 +22,8 @@ async function repository() {
 
 export async function listAppearanceSignals({ track, skill, taskSlug }, { ids, recentOnly = false, dates = getPredictionCalendar() } = {}) {
   if (ids && !ids.length) return new Map();
-  const query = (await repository()).createQueryBuilder('report')
+  const [repo, blocked] = await Promise.all([repository(), listBlockedLearningOwners()]);
+  const query = repo.createQueryBuilder('report')
     .select('report.question_id', 'questionId')
     .addSelect('COUNT(*)', 'count')
     .addSelect('COUNT(DISTINCT CASE WHEN report.exam_date >= :recentSince THEN report.user_id END)', 'recentReporters')
@@ -29,6 +31,7 @@ export async function listAppearanceSignals({ track, skill, taskSlug }, { ids, r
     .where('report.track = :track AND report.exam_date <= :today', { track, ...dates })
     .andWhere(visibleLearningData(table, 'report'))
     .groupBy('report.question_id');
+  if (blocked.length) query.andWhere('report.user_id NOT IN (:...blocked)', { blocked });
   if (skill && taskSlug) query.andWhere('report.skill = :skill AND report.task_slug = :taskSlug', { skill, taskSlug });
   if (ids) query.andWhere('report.question_id IN (:...ids)', { ids });
   if (recentOnly) query.andWhere('report.exam_date >= :recentSince');
@@ -39,15 +42,17 @@ export async function listAppearanceSignals({ track, skill, taskSlug }, { ids, r
 }
 
 export async function getAppearanceHistory(track, questionId, userId, today) {
-  const rows = await (await repository()).createQueryBuilder('report')
+  const [repo, blocked] = await Promise.all([repository(), listBlockedLearningOwners()]);
+  const query = repo.createQueryBuilder('report')
     .select("DATE_FORMAT(report.exam_date, '%Y-%m-%d')", 'date')
     .addSelect('COUNT(*)', 'count')
     .addSelect('MAX(report.user_id = :userId)', 'reportedByYou')
     .where('report.track = :track AND report.question_id = :questionId AND report.exam_date <= :today', { track, questionId, userId, today })
     .andWhere(visibleLearningData(table, 'report'))
     .groupBy('report.exam_date')
-    .orderBy('report.exam_date', 'DESC')
-    .getRawMany();
+    .orderBy('report.exam_date', 'DESC');
+  if (blocked.length) query.andWhere('report.user_id NOT IN (:...blocked)', { blocked });
+  const rows = await query.getRawMany();
   const dates = rows.map(({ date, count, reportedByYou }) => ({ date, count: Number(count), reportedByYou: Boolean(Number(reportedByYou)) }));
   return { today, count: dates.reduce((total, date) => total + date.count, 0), dates };
 }

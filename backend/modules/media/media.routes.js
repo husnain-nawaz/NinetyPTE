@@ -1,5 +1,6 @@
 import { json, Router } from 'express';
 import { requireStudentPortal, requireDashboardPermission, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { isGradingMediaKey } from './managedMediaReference.js';
 import { downloadMediaLibraryArchive } from './mediaArchive.js';
 import {
@@ -33,10 +34,10 @@ mediaRouter.post('/library/:id/trash', requireFileDeletion, trashMediaLibraryFil
 mediaRouter.delete('/library/:id', requireFileDeletion, trashMediaLibraryFile);
 mediaRouter.post('/library/recycle-bin/:id/restore', requireFileDeletion, restoreMediaLibraryFile);
 mediaRouter.delete('/library/recycle-bin/:id', requireFileDeletion, purgeMediaLibraryFile);
-mediaRouter.get('/', requireStudentPortal, getUserMediaList);
+mediaRouter.get('/', requireStudentPortal, requireLiveLearning, getUserMediaList);
 mediaRouter.get('/file/:assetKey', protectGradingMedia, streamMediaBlob);
 mediaRouter.get('/voice/:assetKey', requireStudentPortal, streamVoiceStorageFile);
 mediaRouter.post('/upload', requireDashboardPermission('file-manager', 'questions', 'promotions', 'pages', 'blog', 'puck-editor', 'power-seo.edit'), json({ limit: '34mb' }), uploadMediaBlob);
-mediaRouter.post('/', requireStudentPortal, createMediaMetadata);
+mediaRouter.post('/', requireStudentPortal, requireLiveLearning, createMediaMetadata);
 
 export default mediaRouter;

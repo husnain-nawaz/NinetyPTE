@@ -142,14 +142,12 @@ export async function getLearningRecoveryDetails(resetId, subscriptionPage) {
 }
 
 export async function getRecoveryArchiveScope(resetId) {
-  await ensureResetSchema();
-  const source = await getDataSource('auth');
-  const [row] = await source.query(`SELECT u.id ${queueFrom}
-    WHERE r.id = ? AND ((r.active_user_id = u.id AND u.account_deleted_at IS NULL)
-      OR (r.active_profile_user_id = u.id AND u.account_deleted_at = r.requested_at)) AND ${reviewOpen}`, [resetId]);
-  if (!row) throw failure('This reset archive is no longer available for review.', 404);
-  const retainUntil = await getPaidLearningRetention(row.id);
-  return { account: row, recovery: { resetId, retainUntil: retainUntil ? new Date(retainUntil) : null } };
+  const referral = await readLearningRecoveryReferral(resetId);
+  if (!referral.canReview || !referral.accountEligible || !referral.caseMatches) {
+    throw failure('This reset archive is no longer available for review.', 404);
+  }
+  const retainUntil = await getPaidLearningRetention(referral.userId);
+  return { account: { id: referral.userId }, recovery: { resetId, retainUntil: retainUntil ? new Date(retainUntil) : null } };
 }
 
 export async function getRecoveryCaseActivity(resetId, before) {

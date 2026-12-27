@@ -4,6 +4,7 @@ import { getDataSource } from '../../config/database.js';
 import { ensureVoicePitchResultsTable } from './voicePitch.model.js';
 import { ensureQuestionAppearanceTable } from './questionAppearances.model.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { listBlockedLearningOwners } from '../learning-data/learningDataAccess.js';
 import { COMMUNITY_DISPLAY_LIMIT, COMMUNITY_PAGE_SIZE, communityPageResult } from '../../shared/communityPages.js';
 
 /**
@@ -54,8 +55,8 @@ export async function savePracticeAttempt(userId, payload) {
 }
 
 export async function listCommunityAnswers(questionCode, { offset }) {
-  const source = await getDataSource('practice');
-  const rows = await source.getRepository('community_answers').createQueryBuilder()
+  const [source, blocked] = await Promise.all([getDataSource('practice'), listBlockedLearningOwners()]);
+  const query = source.getRepository('community_answers').createQueryBuilder()
     .select([
       'id', 'user_id AS userId', 'user_name AS userName',
       'question_code AS questionCode', 'answer_text AS answerText', 'likes_count AS likesCount',
@@ -66,8 +67,9 @@ export async function listCommunityAnswers(questionCode, { offset }) {
     .orderBy('created_at', 'DESC')
     .addOrderBy('id', 'DESC')
     .offset(offset)
-    .limit(Math.min(COMMUNITY_PAGE_SIZE + 1, COMMUNITY_DISPLAY_LIMIT - offset))
-    .getRawMany();
+    .limit(Math.min(COMMUNITY_PAGE_SIZE + 1, COMMUNITY_DISPLAY_LIMIT - offset));
+  if (blocked.length) query.andWhere('user_id NOT IN (:...blocked)', { blocked });
+  const rows = await query.getRawMany();
   return communityPageResult(rows, { offset });
 }
 

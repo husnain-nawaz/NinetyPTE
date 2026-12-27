@@ -321,14 +321,14 @@ export async function getRecoveryMockRecording(account, sessionId, questionNumbe
   return { key: voiceAssetKey(response?.recordingUrl, account.id), base64: response?.audioBase64, mime: response?.audioMimeType };
 }
 
-export async function getWorkspaceOverview(account, actor) {
+export async function getWorkspaceOverview(account, actor, learningTransition) {
   const { id } = account;
   const queries = await Promise.allSettled([
     read('auth', `SELECT active_track AS track, target_score AS targetScore, exam_countdown_at AS examDate, preferred_language AS language
       FROM user_profiles WHERE user_id = ?`, [id]),
-    read('practice', `SELECT track, COUNT(*) AS attempts, SUM(duration_seconds) AS seconds, MAX(UNIX_TIMESTAMP(created_at)) AS lastEpoch
+    learningTransition ? [] : read('practice', `SELECT track, COUNT(*) AS attempts, SUM(duration_seconds) AS seconds, MAX(UNIX_TIMESTAMP(created_at)) AS lastEpoch
       FROM practice_attempts WHERE user_id = ? AND ${visibleLearningData('practice_attempts')} GROUP BY track`, [id]),
-    read('mocks', `SELECT track, COUNT(*) AS mocks, SUM(status = 'completed') AS completed, SUM(status = 'in_progress') AS inProgress
+    learningTransition ? [] : read('mocks', `SELECT track, COUNT(*) AS mocks, SUM(status = 'completed') AS completed, SUM(status = 'in_progress') AS inProgress
       FROM mock_sessions WHERE user_id = ? AND ${visibleLearningData('mock_sessions')} GROUP BY track`, [id]),
     hasDashboardPermission(actor, support) && read('notify', "SELECT COUNT(*) AS total FROM support_tickets WHERE user_id = ? AND status <> 'resolved'", [id]),
     hasDashboardPermission(actor, billing) && getAccountPlan(id),

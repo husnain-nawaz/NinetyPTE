@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { asyncHandler, sendSuccess } from '../../shared/apiResponse.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
+import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
+import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import {
   ensureStatsTables,
   getRealtimePortalAnalytics,
@@ -13,6 +15,7 @@ const analyticsRouter = Router();
 analyticsRouter.get(
   '/realtime',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     const summary = await getRealtimePortalAnalytics(req.user.id, {
@@ -30,6 +33,7 @@ analyticsRouter.get(
 analyticsRouter.get(
   '/dashboard',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     await ensureStatsTables();
     const summary = await getUserDashboardStats(req.user.id, req.query.track);
@@ -40,9 +44,10 @@ analyticsRouter.get(
 analyticsRouter.post(
   '/record',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     await ensureStatsTables();
-    const saved = await recordDailyProgress(req.user.id, req.body || {});
+    const saved = await saveLearningChange(req.user.id, req.learningStartedAt, () => recordDailyProgress(req.user.id, req.body || {}));
     return sendSuccess(res, saved, 'Recorded analytics progress', 201);
   })
 );

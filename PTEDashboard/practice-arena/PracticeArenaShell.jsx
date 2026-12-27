@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
+import { getLearningHistoryViewKey } from '../../frontend/src/utils/auth';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import { formatMMSS } from '../shared/formatMMSS';
 import PTEDashboardHeader from '../shared/PTEDashboardHeader';
@@ -31,7 +33,6 @@ import {
   MicrophoneSetupModal,
   QuestionNoteModal,
 } from './ToolbarFeatureModals';
-import { recordTodayPracticeAttempt } from '../shared/history/practiceHistoryData';
 import TranslateModal from './TranslateModal';
 import { getPracticeQuestionText } from './practiceQuestionText';
 import { resolvePracticeTask } from './practiceTaskCatalog';
@@ -78,7 +79,12 @@ const RECORD_SECONDS_BY_TASK = {
  * with shared top controls, speaking/writing/reading/listening modules, translate dialog,
  * Forum/My Score/Community Score tabs, and collapsible right Question Bank drawer.
  */
-export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false }) {
+export default function PracticeArenaShell(props) {
+  const user = useStoredAuthUser();
+  return <PracticeArena key={getLearningHistoryViewKey(user)} {...props} />;
+}
+
+function PracticeArena({ skill, taskSlug, isCoreMode = false }) {
   const location = useLocation();
   const requestedQuestionId = useMemo(() => {
     const stateId = location.state?.questionId;
@@ -574,7 +580,6 @@ export default function PracticeArenaShell({ skill, taskSlug, isCoreMode = false
       }
 
       setSubmittedScoreModal(buildModalPayload(taskMeta, activeQuestion, newAttempt));
-      recordTodayPracticeAttempt(isCoreMode ? 'core' : 'academic', taskMeta.code);
     } catch (err) {
       setBannerToastType('error');
       setBannerToast(toFriendlyUserError(err, 'Unable to submit your response right now. Please try again.'));

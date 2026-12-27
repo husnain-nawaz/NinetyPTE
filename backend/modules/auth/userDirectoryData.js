@@ -1,6 +1,7 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { listBlockedLearningOwners } from '../learning-data/learningDataAccess.js';
 
 const tables = {
   practice: ['practice_attempts'],
@@ -29,14 +30,17 @@ async function query(domain, sql, params) {
 const placeholders = (ids) => ids.map(() => '?').join(', ');
 
 async function learningSummaries(ids) {
-  const users = placeholders(ids);
+  const blocked = new Set(await listBlockedLearningOwners(ids));
+  const visible = ids.filter(id => !blocked.has(Number(id)));
+  const summaries = new Map(ids.map((id) => [id, { tracks: [], lastActivityAt: null }]));
+  if (!visible.length) return summaries;
+  const users = placeholders(visible);
   const groups = await Promise.all([
     query('practice', `SELECT user_id, track, MAX(UNIX_TIMESTAMP(created_at)) AS lastActivityEpoch FROM practice_attempts
-      WHERE user_id IN (${users}) AND ${visibleLearningData('practice_attempts')} GROUP BY user_id, track`, ids),
+      WHERE user_id IN (${users}) AND ${visibleLearningData('practice_attempts')} GROUP BY user_id, track`, visible),
     query('mocks', `SELECT user_id, track, MAX(${mockActivityEpoch}) AS lastActivityEpoch FROM mock_sessions m
-      WHERE status = 'completed' AND user_id IN (${users}) AND ${visibleLearningData('mock_sessions', 'm')} GROUP BY user_id, track`, ids),
+      WHERE status = 'completed' AND user_id IN (${users}) AND ${visibleLearningData('mock_sessions', 'm')} GROUP BY user_id, track`, visible),
   ]);
-  const summaries = new Map(ids.map((id) => [id, { tracks: [], lastActivityAt: null }]));
   for (const { user_id, track, lastActivityEpoch } of groups.flat()) {
     const summary = summaries.get(user_id);
     const lastActivityAt = dateFromEpoch(lastActivityEpoch);
@@ -99,8 +103,10 @@ export async function matchDirectorySegment(ids, segment, now) {
       WHERE user_id IN (${placeholders(ids)}) AND status = 'pending' AND trashed_at IS NULL`, ids);
     return new Set(rows.map(({ user_id }) => user_id));
   }
-  const rows = await query('practice', `SELECT DISTINCT user_id FROM practice_attempts
-    WHERE user_id IN (${placeholders(ids)}) AND ${visibleLearningData('practice_attempts')}`, ids);
+  const blocked = new Set(await listBlockedLearningOwners(ids));
+  const visible = ids.filter(id => !blocked.has(Number(id)));
+  const rows = visible.length ? await query('practice', `SELECT DISTINCT user_id FROM practice_attempts
+    WHERE user_id IN (${placeholders(visible)}) AND ${visibleLearningData('practice_attempts')}`, visible) : [];
   const practiced = new Set(rows.map(({ user_id }) => user_id));
   return new Set(ids.filter((id) => !practiced.has(id)));
 }

@@ -5,18 +5,15 @@ import { learningTables, recoverableLearningData, retiredLearningDate, storedLea
 import { getPaidLearningRetention, withPaidLearningRetention } from './paidLearningRetention.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 import { purgeProfileAccount } from './profileDeletionPurge.js';
+import { ensureResetSchema, getExternalRecordingCutoffs } from './learningDataAccess.js';
+
+export { ensureResetSchema } from './learningDataAccess.js';
 
 const resetTable = 'learning_data_resets';
 const tables = Object.entries(learningTables);
 const batchSize = 200;
-const recordingScope = "purpose = 'user_recording' AND owner_user_id IS NOT NULL AND file_url LIKE '/api/media/voice/%'";
-let resetSchema;
+const recordingScope = "purpose = 'user_recording' AND owner_user_id IS NOT NULL AND (storage_provider = 'external' OR file_url LIKE '/api/media/voice/%')";
 const dataSchemas = new Map();
-
-export function ensureResetSchema() {
-  resetSchema ??= ensureTables('auth', [resetTable, 'learning_recovery_referrals']).catch(error => { resetSchema = null; throw error; });
-  return resetSchema;
-}
 
 function ensureLearningTable(table, database) {
   if (!dataSchemas.has(table)) {
@@ -67,6 +64,7 @@ export async function getLearningResetStatus(userId, { staff = false } = {}) {
       id: String(active.id), status: active.status, requestedAt: iso(active.requested_at), purgeAt: iso(active.purge_at),
       canRestore: active.status === 'pending' && Boolean(Number(active.can_restore)) && (!staff || !active.declined_at),
       ...(staff && active.declined_at && { declinedAt: iso(active.declined_at) }),
+      ...(staff && active.status === 'pending' && { referralReady: Boolean(await getRecoverableLearningResetId(userId)) }),
     } : null,
     purgedThrough: iso(previous?.requested_at),
   };
@@ -80,21 +78,25 @@ export async function getStudentLearningHistory(userId) {
 }
 
 export async function getRecoverableLearningResetId(userId) {
-  await ensureResetSchema();
+  await Promise.all([ensureResetSchema(), ensureSupportTables()]);
   const source = await getDataSource('auth');
   const [reset] = await source.query(`SELECT r.id FROM ${resetTable} r
-    LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id
-    WHERE r.active_user_id = ? AND r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3) AND q.declined_at IS NULL`, [userId]);
+    JOIN users u ON u.id = r.user_id AND u.account_deleted_at IS NULL
+    JOIN learning_recovery_referrals q ON q.reset_id = r.id
+    JOIN support_cases c ON c.id = q.case_id AND c.customer_email = u.email
+    WHERE r.active_user_id = ? AND r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3) AND q.declined_at IS NULL
+      AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at`, [userId]);
   return reset ? String(reset.id) : null;
 }
 
-export async function saveLearningEvaluation(userId, startedAt, save) {
+export async function saveLearningChange(userId, startedAt, save) {
   await ensureResetSchema();
   const result = await withLearningLock(userLock(userId), async connection => {
     const [reset] = await connection.query(`SELECT id FROM ${resetTable}
-      WHERE user_id = ? AND (requested_at >= ? OR active_profile_user_id = ?)
-        AND status IN ('hiding','pending','restoring','purging','purged') LIMIT 1`, [userId, startedAt, userId]);
-    if (reset) throw failure('This evaluation was cleared by a learning history reset.', 409);
+      WHERE user_id = ? AND (requested_at >= ? OR active_profile_user_id = ?
+        OR (active_user_id = ? AND status IN ('hiding','restoring'))) LIMIT 1`, [userId, startedAt, userId, userId]);
+    const [account] = await connection.query('SELECT id FROM users WHERE id = ? AND account_deleted_at IS NULL', [userId]);
+    if (reset || !account) throw failure('This request started before the account history changed. Please try again.', 409);
     return save();
   });
   if (result === skip) throw failure('Learning history is being updated. Please retry.', 409);
@@ -137,6 +139,20 @@ async function updateInBatches(source, sql, args) {
 async function hideReset(connection, job) {
   await updateHiddenRows(job);
   await connection.query(`UPDATE ${resetTable} SET status = 'pending' WHERE id = ? AND status = 'hiding'`, [job.id]);
+}
+
+function preResetExternalRecordings(job, purgedThrough) {
+  return {
+    sql: `owner_user_id = ? AND learning_reset_id = 0 AND purpose = 'user_recording' AND storage_provider = 'external'
+      AND created_at <= FROM_UNIXTIME(?)${purgedThrough ? ' AND created_at > FROM_UNIXTIME(?)' : ''}`,
+    args: [job.user_id, new Date(job.requested_at).getTime() / 1000, ...(purgedThrough ? [new Date(purgedThrough).getTime() / 1000] : [])],
+  };
+}
+
+async function archiveLegacyExternalRecordings(job, purgedThrough) {
+  const { sql, args } = preResetExternalRecordings(job, purgedThrough);
+  await ensureLearningTable('media_assets', 'media');
+  await updateInBatches(await getDataSource('media'), `UPDATE media_assets SET learning_reset_id = ? WHERE ${sql}`, [job.id, ...args]);
 }
 
 export async function requestLearningReset(userId) {
@@ -194,6 +210,10 @@ export async function requestProfileDeletion(user) {
 }
 
 async function restoreReset(connection, job) {
+  if (job.kind === 'learning') {
+    const { purgedThrough } = await getExternalRecordingCutoffs(job.user_id);
+    await archiveLegacyExternalRecordings(job, purgedThrough);
+  }
   await withPaidLearningRetention([job.user_id], async holds => {
     await updateHiddenRows(job, true, holds.get(job.user_id) ?? null);
     // Only expired records and older versions of conflicting records are still marked with this reset.
@@ -220,6 +240,15 @@ export async function hasRecoverableLearningRows(userId, resetId, retainUntil = 
     const [row] = await source.query(`SELECT 1 FROM ${table}
       WHERE learning_reset_id = ? AND ${owner} = ?${scope} AND ${recoverableLearningData(table)} LIMIT 1`, [resetId, userId, deadline]);
     if (row) return true;
+    if (recording) {
+      const auth = await getDataSource('auth');
+      const [job] = await auth.query("SELECT requested_at, user_id FROM learning_data_resets WHERE id = ? AND kind = 'learning'", [resetId]);
+      if (!job) continue;
+      const { purgedThrough } = await getExternalRecordingCutoffs(userId);
+      const { sql, args } = preResetExternalRecordings(job, purgedThrough);
+      const [legacy] = await source.query(`SELECT 1 FROM media_assets WHERE ${sql} AND ${recoverableLearningData(table)} LIMIT 1`, [...args, deadline]);
+      if (legacy) return true;
+    }
   }
   return false;
 }
@@ -266,13 +295,15 @@ async function purgeRecordings(source, where, args) {
         storage_provider AS storageProvider, storage_path AS storagePath FROM media_assets
         WHERE id = ? AND ${recordingScope} AND (${where}) FOR UPDATE`, [id, ...args]);
       if (!asset) return;
-      if (!/^voice_\d+_[a-f0-9]{20}$/.test(asset.assetKey) || !asset.assetKey.startsWith(`voice_${asset.ownerId}_`) ||
-        asset.fileUrl !== `/api/media/voice/${asset.assetKey}`) throw new Error('Invalid learning recording reference.');
-      await removeUserVoiceFiles(asset);
-      try {
-        await manager.query('DELETE FROM media_blobs WHERE asset_key = ?', [asset.assetKey]);
-      } catch (error) {
-        if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+      if (asset.storageProvider !== 'external') {
+        if (!/^voice_\d+_[a-f0-9]{20}$/.test(asset.assetKey) || !asset.assetKey.startsWith(`voice_${asset.ownerId}_`) ||
+          asset.fileUrl !== `/api/media/voice/${asset.assetKey}`) throw new Error('Invalid learning recording reference.');
+        await removeUserVoiceFiles(asset);
+        try {
+          await manager.query('DELETE FROM media_blobs WHERE asset_key = ?', [asset.assetKey]);
+        } catch (error) {
+          if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+        }
       }
       await manager.query('DELETE FROM media_assets WHERE id = ?', [id]);
     });
@@ -367,6 +398,7 @@ async function advanceReset(id, userId) {
     }
     if (!Number(job.due)) return;
     await connection.query(`UPDATE ${resetTable} SET status = 'purging' WHERE id = ?`, [id]);
+    if (job.kind === 'learning') await archiveLegacyExternalRecordings(job);
     const more = await purgeResetRows(job, false, job.kind === 'profile');
     if (!more) {
       if (job.kind === 'profile') return purgeProfileAccount(connection, job);

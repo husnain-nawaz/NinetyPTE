@@ -1,6 +1,7 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { communityPageInput } from '../../shared/communityPages.js';
 import { COMMUNITY_TIERS } from './communityScoreList.js';
+import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import {
   ensureAiEvaluationTables,
   listUserAiEvaluations,
@@ -57,7 +58,7 @@ export const updateCommunityScoreSharing = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid attempt or sharing setting.', 400);
   }
   await ensureAiEvaluationTables();
-  if (!await setCommunityScoreShared(req.user, id, shared)) {
+  if (!await saveLearningChange(req.user.id, req.learningStartedAt, () => setCommunityScoreShared(req.user, id, shared))) {
     return sendError(res, 'This attempt is unavailable for community sharing.', 404);
   }
   return sendSuccess(res, { shared });
@@ -104,6 +105,6 @@ export const createDirectEvaluation = asyncHandler(async (req, res) => {
     return sendError(res, 'skill is required for AI evaluation.', 400);
   }
   await ensureAiEvaluationTables();
-  const saved = await saveAiEvaluation(req.user.id, req.body);
+  const saved = await saveLearningChange(req.user.id, req.learningStartedAt, () => saveAiEvaluation(req.user.id, req.body));
   return sendSuccess(res, saved, 'Saved AI scoring evaluation', 201);
 });

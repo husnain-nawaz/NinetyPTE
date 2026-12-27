@@ -1,16 +1,15 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
+import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
+import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { isMockDraftCode } from './mockTestDrafts.model.js';
 import {
   checkpointManagedMock, gradeManagedQuestion, listManagedReports, readManagedMock, readManagedReport, startManagedMock,
 } from './mockExamRuns.model.js';
 
 const router = Router();
-router.use((_req, res, next) => {
-  res.set('Cache-Control', 'private, no-store');
-  next();
-}, requireStudentPortal);
+router.use(requireStudentPortal, requireLiveLearning);
 
 const uuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 const validOrdinal = (value) => Number.isInteger(value) && value >= 0 && value < 120;
@@ -64,7 +63,8 @@ router.get('/history', asyncHandler(async (req, res) => {
 router.post('/', asyncHandler(async (req, res) => {
   const { code, version, key } = req.body ?? {};
   if (!isMockDraftCode(code) || !uuid(version) || !uuid(key)) return sendError(res, 'Choose a published mock test.');
-  return sendSuccess(res, await startManagedMock(req.user, code, version, key), 'Opened mock test', 201);
+  const started = await saveLearningChange(req.user.id, req.learningStartedAt, () => startManagedMock(req.user, code, version, key));
+  return sendSuccess(res, started, 'Opened mock test', 201);
 }));
 
 router.get('/:id', asyncHandler(async (req, res) => sendSuccess(res, await readManagedMock(req.user, req.mockRunId))));
@@ -73,9 +73,10 @@ router.put('/:id/progress', asyncHandler(async (req, res) => {
   const { ordinal, response: rawResponse, advance, finish } = req.body ?? {};
   const response = responseInput(rawResponse);
   if (!validOrdinal(ordinal) || response === null) return sendError(res, 'This response exceeds the mock answer limits.');
-  return sendSuccess(res, await checkpointManagedMock(req.user, req.mockRunId, {
+  const progress = await saveLearningChange(req.user.id, req.learningStartedAt, () => checkpointManagedMock(req.user, req.mockRunId, {
     ordinal, response, advance: advance === true, finish: finish === true,
   }));
+  return sendSuccess(res, progress);
 }));
 
 router.post('/:id/grade', asyncHandler(async (req, res) => {

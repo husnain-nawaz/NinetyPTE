@@ -5,6 +5,7 @@ import { withQuestionMediaAssets } from '../media/media.model.js';
 import { questionUploadTarget } from '../media/mediaUploadTargets.js';
 import { invalidateMediaStorageIndex, invalidateQuestionMediaFolders } from '../media/mediaStorageFolders.js';
 import { NEURAL_VOICE_MAP, synthesizeNeuralSpeech } from '../practice/pronunciation.service.js';
+import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import {
   getAppearanceHistory, listAppearanceSignals, removeQuestionAppearance, saveQuestionAppearance,
 } from '../practice/questionAppearances.model.js';
@@ -253,10 +254,13 @@ const questionAppearanceHandler = (method) => asyncHandler(async (req, res) => {
 
   const userId = req.user.id;
   res.setHeader('Cache-Control', 'private, no-store');
-  if (method === 'POST' && !await saveQuestionAppearance(scope, id, userId, examDate)) {
-    return sendError(res, 'You already reported this question for that date.', 409);
+  if (method === 'POST') {
+    const saved = await saveLearningChange(userId, req.learningStartedAt, () => saveQuestionAppearance(scope, id, userId, examDate));
+    if (!saved) return sendError(res, 'You already reported this question for that date.', 409);
   }
-  if (method === 'DELETE') await removeQuestionAppearance(scope.track, id, userId, examDate);
+  if (method === 'DELETE') {
+    await saveLearningChange(userId, req.learningStartedAt, () => removeQuestionAppearance(scope.track, id, userId, examDate));
+  }
   return sendSuccess(res, await getAppearanceHistory(scope.track, id, userId, today),
     method === 'POST' ? 'Appearance reported.' : 'OK', method === 'POST' ? 201 : 200);
 });

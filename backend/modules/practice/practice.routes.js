@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { communityPageInput } from '../../shared/communityPages.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
+import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
+import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { lookupDictionaryEntry } from './dictionary.service.js';
 import { getPrivateAiConfig } from '../ai-evaluation/aiEvaluation.model.js';
 import { translateSentences } from '../ai-evaluation/providers/gemini.provider.js';
@@ -23,13 +25,13 @@ import {
 
 const practiceRouter = Router();
 
-practiceRouter.get('/voice-pitch/results/latest', requireStudentPortal, asyncHandler(async (req, res) => {
+practiceRouter.get('/voice-pitch/results/latest', requireStudentPortal, requireLiveLearning, asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   return sendSuccess(res, await getLatestVoicePitchResult(req.user.id));
 }));
 
-practiceRouter.post('/voice-pitch/results', requireStudentPortal, asyncHandler(async (req, res) => {
-  const result = await saveVoicePitchResult(req.user.id, req.body);
+practiceRouter.post('/voice-pitch/results', requireStudentPortal, requireLiveLearning, asyncHandler(async (req, res) => {
+  const result = await saveLearningChange(req.user.id, req.learningStartedAt, () => saveVoicePitchResult(req.user.id, req.body));
   return sendSuccess(res, result, 'Voice pitch result saved.', 201);
 }));
 
@@ -109,6 +111,7 @@ practiceRouter.post('/pronunciation', requireStudentPortal, asyncHandler(async (
 practiceRouter.get(
   '/attempts',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     await ensurePracticeTables();
     const attempts = await listPracticeAttempts(req.user.id, req.query.skill);
@@ -119,13 +122,14 @@ practiceRouter.get(
 practiceRouter.post(
   '/attempts',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     const { skill, taskSlug, questionCode } = req.body || {};
     if (!skill || !taskSlug || !questionCode) {
       return sendError(res, 'skill, taskSlug, and questionCode are required.', 400);
     }
     await ensurePracticeTables();
-    const saved = await savePracticeAttempt(req.user.id, req.body);
+    const saved = await saveLearningChange(req.user.id, req.learningStartedAt, () => savePracticeAttempt(req.user.id, req.body));
     return sendSuccess(res, saved, 'Saved practice attempt', 201);
   })
 );
@@ -146,6 +150,7 @@ practiceRouter.get(
 practiceRouter.post(
   '/community/:questionCode',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     const answerText = String(req.body?.answerText || '').trim();
     const category = req.body?.category ?? 'Forum';
@@ -153,16 +158,19 @@ practiceRouter.post(
       return sendError(res, 'Choose a valid forum post.');
     }
     await ensurePracticeTables();
-    const created = await createCommunityAnswer(req.user, req.params.questionCode, answerText, category);
+    const created = await saveLearningChange(req.user.id, req.learningStartedAt,
+      () => createCommunityAnswer(req.user, req.params.questionCode, answerText, category));
     return sendSuccess(res, created, 'Posted community answer', 201);
   })
 );
 
-practiceRouter.delete('/community/:questionCode/:id', requireStudentPortal, asyncHandler(async (req, res) => {
+practiceRouter.delete('/community/:questionCode/:id', requireStudentPortal, requireLiveLearning, asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   if (!/^\d+$/.test(req.params.id) || id < 1 || id > 0xffffffff || req.params.questionCode.length > 64) return sendError(res, 'Invalid forum post.');
   await ensurePracticeTables();
-  if (!await deleteCommunityAnswer(req.user.id, req.params.questionCode, id)) return sendError(res, 'Forum post not found.', 404);
+  const deleted = await saveLearningChange(req.user.id, req.learningStartedAt,
+    () => deleteCommunityAnswer(req.user.id, req.params.questionCode, id));
+  if (!deleted) return sendError(res, 'Forum post not found.', 404);
   return sendSuccess(res, { deleted: true });
 }));
 

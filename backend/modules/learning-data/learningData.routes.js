@@ -187,7 +187,7 @@ router.post('/users/:userId/reset/:resetId/restore', requireRecovery, asyncHandl
   if (!isResetId(req.params.resetId) || req.body?.confirmation !== 'RESTORE') return sendError(res, 'Confirm this reset restoration.');
   if (!caseId) return sendError(res, 'Enter the ApexPanel support case number.');
   const { learningUserId, params: { resetId }, user } = req;
-  const status = await restoreLearningReset(learningUserId, user.id, resetId, caseId);
+  const status = await restoreLearningReset(learningUserId, user.id, resetId, caseId, { referred: true });
   await auditRecovery(req, learningUserId, resetId, 'restore_learning_history');
   return sendSuccess(res, status);
 }));

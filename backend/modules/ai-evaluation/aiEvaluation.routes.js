@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { requireStudentPortal, requireDashboardPermission } from '../auth/auth.middleware.js';
+import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import {
   createDirectEvaluation,
   evaluatePracticeAttempt,
@@ -33,15 +34,15 @@ const quickDiagnosticLimit = rateLimit({
   message: { success: false, message: 'Too many quick audio checks right now. Please wait a few seconds.' },
 });
 
-aiEvaluationRouter.get('/', requireStudentPortal, getUserEvaluations);
+aiEvaluationRouter.get('/', requireStudentPortal, requireLiveLearning, getUserEvaluations);
 aiEvaluationRouter.get('/community', requireStudentPortal, getCommunityScores);
-aiEvaluationRouter.put('/:id/community', requireStudentPortal, updateCommunityScoreSharing);
+aiEvaluationRouter.put('/:id/community', requireStudentPortal, requireLiveLearning, updateCommunityScoreSharing);
 aiEvaluationRouter.get('/status', requireDashboardPermission('ai-scoring'), getScoringEngineStatus);
 aiEvaluationRouter.put('/config', requireDashboardPermission('ai-scoring'), updateAiEngineConfig);
-aiEvaluationRouter.post('/score', requireStudentPortal, evaluatePracticeAttempt);
-aiEvaluationRouter.post('/sample-response', requireStudentPortal, sampleResponseLimit, generatePracticeSampleResponse);
+aiEvaluationRouter.post('/score', requireStudentPortal, requireLiveLearning, evaluatePracticeAttempt);
+aiEvaluationRouter.post('/sample-response', requireStudentPortal, requireLiveLearning, sampleResponseLimit, generatePracticeSampleResponse);
 aiEvaluationRouter.post('/word-detail', requireStudentPortal, evaluateWordPronunciation);
 aiEvaluationRouter.post('/quick-check', requireStudentPortal, quickDiagnosticLimit, runQuickAudioCheck);
-aiEvaluationRouter.post('/', requireStudentPortal, createDirectEvaluation);
+aiEvaluationRouter.post('/', requireStudentPortal, requireLiveLearning, createDirectEvaluation);
 
 export default aiEvaluationRouter;

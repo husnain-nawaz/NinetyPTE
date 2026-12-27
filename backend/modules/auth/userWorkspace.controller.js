@@ -4,6 +4,7 @@ import { findDirectoryAccount, parseDirectoryAccountId } from './auth.model.js';
 import { getAccountPlan } from './userDirectoryData.js';
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { getRecoverableLearningResetId } from '../learning-data/learningDataReset.js';
+import { getLearningAccessBlock } from '../learning-data/learningDataAccess.js';
 import { getPaidLearningRetention } from '../learning-data/paidLearningRetention.js';
 import {
   canReadWorkspaceCollection, canReadWorkspaceContent, changeWorkspaceTicket, getWorkspaceOverview, getWorkspaceRecordingKey, listWorkspaceRecords,
@@ -16,6 +17,9 @@ const withAccount = (read) => asyncHandler(async (req, res, next) => {
   if (!id) return sendError(res, 'Invalid user ID.');
   const account = await findDirectoryAccount(id, req.user.role === 'superadmin');
   if (!account) return sendError(res, 'User account not found.', 404);
+  const learningBlock = await getLearningAccessBlock(id);
+  if (learningBlock === 'profile') return sendError(res, 'This profile is available through Recovery while it is closed.', 404);
+  res.locals.learningTransition = learningBlock === 'learning';
   return read(account, req, res, next);
 });
 
@@ -31,7 +35,7 @@ async function recoveryScope(req, account, collection) {
 }
 
 export const readWorkspaceOverview = withAccount(async (account, { user }, res) =>
-  sendSuccess(res, await getWorkspaceOverview(account, user)));
+  sendSuccess(res, await getWorkspaceOverview(account, user, res.locals.learningTransition)));
 
 export const readWorkspaceSubscriptionAccess = withAccount(async (account, _req, res) =>
   sendSuccess(res, await getAccountPlan(account.id)));
@@ -41,6 +45,9 @@ export const readWorkspaceCollection = withAccount(async (account, req, res) => 
   if (!collection) return sendError(res, 'History section not found.', 404);
   const recovery = await recoveryScope(req, account, collection);
   if (!recovery && !canReadWorkspaceCollection(req.user, collection)) return sendError(res, 'You do not have access to this history.', 403);
+  if (!recovery && res.locals.learningTransition && isLearningWorkspaceCollection(collection)) {
+    return sendError(res, 'Learning history is being updated. Please try again shortly.', 409);
+  }
   if (!req.params.recordId) return sendSuccess(res, await listWorkspaceRecords(collection, account, req.query, recovery));
   const id = parseDirectoryAccountId(req.params.recordId);
   if (!id) return sendError(res, 'Invalid record ID.');
@@ -64,6 +71,7 @@ export const streamWorkspaceRecording = withAccount(async (account, req, res, ne
   if (!id) return sendError(res, 'Invalid evaluation ID.');
   const recovery = await recoveryScope(req, account, workspaceCollection('evaluations'));
   if (!recovery && !hasDashboardPermission(req.user, 'users.learning-content')) return sendError(res, 'You do not have access to this recording.', 403);
+  if (!recovery && res.locals.learningTransition) return sendError(res, 'Recording not found for this account.', 404);
   const key = await getWorkspaceRecordingKey(account.id, id, recovery);
   if (!key) return sendError(res, 'Recording not found for this account.', 404);
   req.params.assetKey = key;

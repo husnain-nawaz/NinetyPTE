@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { isCommunityRecordingShared } from '../ai-evaluation/aiEvaluation.model.js';
 import { getDashboardMediaOwnerId } from '../auth/auth.model.js';
+import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { listQuestionAttachments, listQuestionMediaReferences } from '../question-bank/questionBank.model.js';
 import { isGradingMediaKey } from './managedMediaReference.js';
 import { describeMediaStorageFolders, getMediaFileUsage, getMediaStorageIndex, invalidateMediaStorageIndex } from './mediaStorageFolders.js';
@@ -255,12 +256,12 @@ export const createMediaMetadata = asyncHandler(async (req, res) => {
     return sendError(res, 'A valid external HTTP or HTTPS media URL is required.', 400);
   }
   await ensureMediaTables();
-  const saved = await registerMediaAsset(req.user.id, {
+  const saved = await saveLearningChange(req.user.id, req.learningStartedAt, () => registerMediaAsset(req.user.id, {
     fileUrl: url.href,
     storageProvider: 'external',
     mimeType: typeof mimeType === 'string' ? mimeType.slice(0, 96) : null,
     transcriptText: typeof transcriptText === 'string' ? transcriptText : null,
-  });
+  }));
   return sendSuccess(res, saved, 'Registered media asset metadata', 201);
 });
 

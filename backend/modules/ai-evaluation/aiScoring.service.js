@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { env } from '../../config/env.js';
 import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
-import { saveLearningEvaluation } from '../learning-data/learningDataReset.js';
+import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from '../question-bank/dragDropBlanks.js';
@@ -503,7 +503,7 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, st
 
   evaluated.breakdown = { ...evaluated.breakdown, scoredSkills: rule.skills };
 
-  const saved = await saveLearningEvaluation(user.id, startedAt, async () => {
+  const saved = await saveLearningChange(user.id, startedAt, async () => {
     const storedVoice = skill === 'speaking' && response.audioBase64 ? await saveUserVoiceAttemptFile(user.id, {
       audioBase64: response.audioBase64,
       mimeType: response.audioMimeType || 'audio/webm',

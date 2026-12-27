@@ -5,6 +5,7 @@ import { getDataSource } from '../../config/database.js';
 import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX, isGradingMediaKey, libraryAssetKey } from './managedMediaReference.js';
 import { GENERAL_MEDIA_FOLDER, QUESTION_MEDIA_ROOT } from './mediaUploadTargets.js';
 import { retiredLearningDate, visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { getExternalRecordingCutoffs } from '../learning-data/learningDataAccess.js';
 
 /**
  * Ensures media asset metadata table exists in `u340392193_npte_media`.
@@ -349,8 +350,8 @@ export async function withLibraryMediaPair(keys, apply, check) {
 
 export async function listUserMediaAssets(userId) {
   await ensureMediaTables();
-  const source = await getDataSource('media');
-  const rows = await source.getRepository('media_assets').createQueryBuilder()
+  const [source, { hiddenThrough }] = await Promise.all([getDataSource('media'), getExternalRecordingCutoffs(userId)]);
+  const query = source.getRepository('media_assets').createQueryBuilder()
     .select([
       'id', 'asset_key AS assetKey', 'owner_user_id AS ownerUserId',
       'purpose', 'storage_provider AS storageProvider', 'file_url AS fileUrl',
@@ -358,10 +359,15 @@ export async function listUserMediaAssets(userId) {
       'duration_ms AS durationMs', 'transcript_text AS transcriptText', 'created_at AS createdAt',
     ])
     .where('owner_user_id = :userId AND trashed_at IS NULL', scalarFields({ userId }))
+    .andWhere(visibleLearningData('media_assets'))
     .orderBy('id', 'DESC')
-    .limit(100)
-    .getRawMany();
-  return rows;
+    .limit(100);
+  // Older resets did not tag metadata for recordings hosted outside the app.
+  if (hiddenThrough) {
+    query.andWhere("(purpose <> 'user_recording' OR storage_provider <> 'external' OR created_at > FROM_UNIXTIME(:cutoff))",
+      { cutoff: new Date(hiddenThrough).getTime() / 1000 });
+  }
+  return query.getRawMany();
 }
 
 export async function getMediaAssetByKey(assetKey) {

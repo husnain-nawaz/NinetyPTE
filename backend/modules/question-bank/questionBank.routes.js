@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { downloadQuestionModuleArchive } from './export/questionArchive.js';
 import {
   deleteQuestionAppearance,
@@ -40,8 +41,8 @@ questionBankRouter.post('/:track/practice-page', requireStudentPortal, getPracti
 questionBankRouter.get('/:track/practice-question', requireStudentPortal, getPracticeQuestion);
 questionBankRouter.get('/:track/practice-content', requireStudentPortal, getPracticeContent);
 questionBankRouter.get('/:track/appearances/:questionId', requireStudentPortal, getQuestionAppearances);
-questionBankRouter.post('/:track/appearances/:questionId', requireStudentPortal, reportQuestionAppearance);
-questionBankRouter.delete('/:track/appearances/:questionId/:examDate', requireStudentPortal, deleteQuestionAppearance);
+questionBankRouter.post('/:track/appearances/:questionId', requireStudentPortal, requireLiveLearning, reportQuestionAppearance);
+questionBankRouter.delete('/:track/appearances/:questionId/:examDate', requireStudentPortal, requireLiveLearning, deleteQuestionAppearance);
 questionBankRouter.get('/:track/search', requireStudentPortal, searchTrackQuestions);
 questionBankRouter.get('/:track', requireStudentPortal, getTrackQuestions);
 questionBankRouter.post('/core/inherit', requireDashboardPermission('questions'), inheritCoreQuestions);

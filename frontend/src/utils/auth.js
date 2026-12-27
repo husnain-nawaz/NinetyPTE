@@ -16,6 +16,10 @@ let syncSessionPromise = null;
 let cachedSnapshotRaw;
 let cachedSnapshotUser = null;
 
+export function getLearningHistoryViewKey(user) {
+  const { reset, purgedThrough } = user?.learningHistory ?? {};
+  return `${user?.id ?? 'guest'}:${reset?.id ?? ''}:${reset?.status ?? ''}:${purgedThrough ?? ''}`;
+}
 /**
  * Returns true if the given pathname points to an auth entry route.
  */

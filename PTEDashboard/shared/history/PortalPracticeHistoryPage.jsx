@@ -13,6 +13,9 @@ import {
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
+import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
+import { getLearningHistoryViewKey } from '../../../frontend/src/utils/auth';
+import { fetchRecentPracticeHistory } from '../../practice-arena/services/aiScoringApi';
 import {
   getPracticeHistoryOverview,
   PRACTICE_HISTORY_PERIODS,
@@ -41,7 +44,22 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
     }
   }, [syncCoreMode, setPortalMode]);
 
-  const overview = useMemo(() => getPracticeHistoryOverview(activeTrack), [activeTrack]);
+  const user = useStoredAuthUser();
+  const scope = `${activeTrack}:${getLearningHistoryViewKey(user)}`;
+  const [history, setHistory] = useState(null);
+  useEffect(() => {
+    if (!user?.id) return;
+    const controller = new AbortController();
+    fetchRecentPracticeHistory(activeTrack, controller.signal)
+      .then(attempts => {
+        if (!controller.signal.aborted) setHistory({ scope, attempts });
+      }).catch(error => {
+        if (!controller.signal.aborted) setHistory({ scope, error: error.message });
+      });
+    return () => controller.abort();
+  }, [activeTrack, scope, user?.id]);
+  const currentHistory = history?.scope === scope ? history : null;
+  const overview = useMemo(() => getPracticeHistoryOverview(activeTrack, currentHistory?.attempts), [activeTrack, currentHistory]);
   const [periodId, setPeriodId] = useState('custom');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [showAllCategories, setShowAllCategories] = useState(false);
@@ -82,10 +100,10 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
             <div className="flex flex-wrap items-center gap-5 self-start sm:self-auto">
               <div className="text-left sm:text-right">
                 <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                  LIFETIME ACTIVITY
+                  RECENT PRACTICE
                 </p>
                 <p className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5">
-                  {overview.lifetimeQuestions} Questions
+                  {overview.recentAttempts} Attempts
                 </p>
               </div>
 
@@ -134,8 +152,8 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
         {/* Daily Activity Section */}
         {filteredDays.length === 0 ? (
           <div className="py-6 text-center">
-            <p className="text-xs sm:text-sm font-medium text-slate-400">
-              Not Practiced Any Question Yet
+            <p role="status" className="text-xs sm:text-sm font-medium text-slate-600">
+              {currentHistory?.error || (currentHistory ? 'No saved practice in this period.' : 'Loading practice history…')}
             </p>
           </div>
         ) : (
@@ -163,8 +181,8 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
                         const theme = TASK_BADGE_THEMES[card.skill] || TASK_BADGE_THEMES.speaking;
                         return (
                           <Link
-                            key={card.code}
-                            to={`${overview.sectionHistoryBasePath}?task=${card.code}`}
+                            key={`${card.skill}:${card.code}`}
+                            to={`${overview.sectionHistoryBasePath}?task=${card.code}&skill=${card.skill}`}
                             className={`rounded-xl border ${theme.cardBorder} ${theme.cardBg} px-4 py-3.5 flex items-center gap-3.5 hover:shadow-xs transition group`}
                           >
                             <span
@@ -258,12 +276,11 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
         {/* Bottom 60-Day Activity Note */}
         <section className="max-w-[660px] mx-auto rounded-xl border border-[#cde9e6] bg-[#ebf7f6] px-6 py-4 shadow-2xs">
           <ul className="list-disc pl-4 space-y-1.5 text-xs sm:text-[13px] leading-relaxed text-slate-600">
-            <li>Practice history displays activity from the last 60 days only.</li>
+            <li>This summary shows up to 100 recent practice attempts from the last 60 days.</li>
             <li>
               Scores and attempt counts for deleted questions may still appear in this history;
               however, the original questions will no longer be accessible.
             </li>
-            <li>Overall module scores are calculated using Pearson&apos;s dual scoring effect.</li>
           </ul>
         </section>
       </main>

@@ -16,6 +16,8 @@ import {
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
+import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
+import { getLearningHistoryViewKey } from '../../../frontend/src/utils/auth';
 import ScoreAnalysisModal from './ScoreAnalysisModal';
 import { buildModalPayload } from '../../practice-arena/BottomCommunityTabs';
 import { fetchTaskEvaluationsGrouped, mapStoredEvaluations } from '../../practice-arena/services/aiScoringApi';
@@ -23,7 +25,7 @@ import { fetchPracticeQuestion, fetchPracticeReferences } from '../../practice-a
 import { resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog';
 import {
   getPracticeHistoryOverview,
-  HISTORY_TASK_CATALOG,
+  getPracticeHistoryTask,
   TASK_BADGE_THEMES,
 } from './practiceHistoryData';
 
@@ -54,36 +56,44 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
   }, [syncCoreMode, setPortalMode]);
 
   const rawCode = (searchParams.get('task') || 'RS').toUpperCase();
-  const catalogTask = HISTORY_TASK_CATALOG[rawCode] || HISTORY_TASK_CATALOG.RS;
+  const skill = searchParams.get('skill');
+  const catalogTask = getPracticeHistoryTask(rawCode, skill);
+  const user = useStoredAuthUser();
+  const scope = `${activeTrack}:${catalogTask.skill}:${catalogTask.slug}:${getLearningHistoryViewKey(user)}`;
   const [savedSection, setSavedSection] = useState(null);
   useEffect(() => {
-    if (catalogTask.skill !== 'speaking') return;
+    if (!user?.id) return;
     const controller = new AbortController();
-    const taskSlug = { RA: 'read-aloud', RS: 'repeat-sentence', DI: 'describe-image', RTS: 'respond-to-a-situation' }[catalogTask.code];
-    const options = { track: activeTrack, skill: 'speaking', taskSlug };
-    const meta = resolvePracticeTask('speaking', taskSlug, isCoreMode);
+    const { skill: taskSkill, slug: taskSlug } = catalogTask;
+    const options = { track: activeTrack, skill: taskSkill, taskSlug };
+    const meta = resolvePracticeTask(taskSkill, taskSlug, isCoreMode);
     fetchTaskEvaluationsGrouped({ ...options, signal: controller.signal })
       .then((grouped) => {
         if (controller.signal.aborted) return;
         const rows = Object.entries(grouped).flatMap(([qid, entries]) => {
           const attempts = mapStoredEvaluations(entries.filter(e => !e.sourceType || e.sourceType === 'practice'));
           return attempts.map(attempt => {
-            const { row } = buildModalPayload(meta, { id: qid, title: catalogTask.title }, attempt);
-            return { ...row, sortTime: attempt.sortTime, detectedTranscript: attempt.detectedTranscript, lookup: qid, attempt, options, meta,
-              badges: [{ skill: 'S', value: `${attempt.score}/90` }], practicedCount: attempts.length };
+            const { row, meta: scoreMeta } = buildModalPayload(meta, { id: qid, title: catalogTask.title }, attempt);
+            return { ...row, sortTime: attempt.sortTime, detectedTranscript: attempt.detectedTranscript, lookup: qid, attempt, options, meta, scoreMeta,
+              badges: [{ skill: taskSkill[0].toUpperCase(), value: `${attempt.score}/90` }], practicedCount: attempts.length };
           });
         }).sort((a, b) => b.sortTime - a.sortTime);
-        setSavedSection({ track: activeTrack, code: catalogTask.code, rows });
-      }).catch(() => {});
+        setSavedSection({ scope, rows });
+      }).catch(error => {
+        if (!controller.signal.aborted) setSavedSection({ scope, rows: [], error: error.message });
+      });
     return () => controller.abort();
-  }, [catalogTask, activeTrack, isCoreMode]);
-  const savedRows = savedSection?.track === activeTrack && savedSection.code === catalogTask.code && savedSection.rows;
-  const taskMeta = savedRows?.length ? { ...catalogTask, rows: savedRows, ansCount: savedRows.length,
-    pracQs: new Set(savedRows.map(row => row.questionId)).size, dateLabel: new Date(savedRows[0].sortTime).toLocaleDateString() } : catalogTask;
+  }, [catalogTask, activeTrack, isCoreMode, scope, user?.id]);
+  const currentSection = savedSection?.scope === scope ? savedSection : null;
+  const savedRows = currentSection?.rows ?? [];
+  const taskMeta = { ...catalogTask, rows: savedRows, ansCount: savedRows.length,
+    pracQs: new Set(savedRows.map(row => row.questionId)).size,
+    dateLabel: savedRows.length ? new Date(savedRows[0].sortTime).toLocaleDateString() : '' };
   const overview = useMemo(() => getPracticeHistoryOverview(activeTrack), [activeTrack]);
 
   const [pageByTask, setPageByTask] = useState({});
-  const [selectedAttempt, setSelectedAttempt] = useState(null);
+  const [selection, setSelectedAttempt] = useState(null);
+  const selectedAttempt = selection?.scope === scope ? selection.row : null;
   const [detailedAttempt, setDetailedAttempt] = useState(null);
   useEffect(() => {
     if (!selectedAttempt?.lookup) return;
@@ -97,7 +107,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
     return () => controller.abort();
   }, [selectedAttempt]);
 
-  const scopeKey = `${activeTrack}:${taskMeta.code}`;
+  const scopeKey = `${activeTrack}:${taskMeta.skill}:${taskMeta.code}`;
   const currentPage = pageByTask[scopeKey] || 1;
   const setCurrentPage = (updater) => {
     setPageByTask((prev) => {
@@ -164,10 +174,10 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
                 <h1 className="text-lg sm:text-xl font-extrabold text-slate-900">
                   {taskMeta.title}
                 </h1>
-                <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-slate-400">
+                {taskMeta.dateLabel && <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-slate-400">
                   <Clock className="w-3.5 h-3.5" />
                   <span>{taskMeta.dateLabel}</span>
-                </p>
+                </p>}
               </div>
             </div>
 
@@ -204,6 +214,9 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
           </div>
 
           <div className="space-y-2.5">
+            {!totalRows && <p role="status" className="text-sm text-slate-600">
+              {currentSection?.error || (currentSection ? 'No saved attempts for this task.' : 'Loading saved attempts…')}
+            </p>}
             {rowsWithQuestions.map((row) => (
               <div
                 key={row.id}
@@ -237,11 +250,11 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
 
                   <button
                     type="button"
-                    onClick={() => setSelectedAttempt(row)}
+                    onClick={() => setSelectedAttempt({ scope, row })}
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#eb8c44] hover:bg-[#d97831] px-3.5 py-1 text-xs font-bold text-white shadow-2xs transition cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>{taskMeta.buttonLabel}</span>
+                    <span>{row.scoreMeta.buttonLabel}</span>
                   </button>
                 </div>
 
@@ -261,7 +274,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
           </div>
 
           {/* Pagination & Showing Count */}
-          <div className="pt-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+          {totalRows > 0 && <div className="pt-3 flex flex-col sm:flex-row items-center justify-between gap-3">
             <span className="hidden sm:block w-28" />
             <p className="text-[11px] font-medium text-slate-500">
               showing {startIdx + 1} - {Math.min(startIdx + visibleRows.length, totalRows)} out of{' '}
@@ -307,7 +320,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
-          </div>
+          </div>}
         </section>
       </main>
 
@@ -316,7 +329,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
       {selectedAttempt && (
         <ScoreAnalysisModal
           key={selectedAttempt.id}
-          taskMeta={taskMeta}
+          taskMeta={selectedAttempt.scoreMeta}
           row={detailedAttempt?.source === selectedAttempt ? detailedAttempt.row : selectedAttempt}
           onClose={() => setSelectedAttempt(null)}
         />

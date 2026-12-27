@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JOB_RESUME_DIRECTORY } from '../../shared/jobListings.js';
+import { getLearningAccessBlock } from '../learning-data/learningDataAccess.js';
 import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX } from './managedMediaReference.js';
 import { isQuestionMediaStoragePath } from './questionMediaPaths.js';
 import { GENERAL_MEDIA_FOLDER, GENERAL_MEDIA_LIMIT, MEDIA_PURPOSE_LABELS, QUESTION_MEDIA_LIMIT, QUESTION_VIDEO_LIMIT, questionUploadTarget } from './mediaUploadTargets.js';
@@ -486,7 +487,8 @@ export async function resolveStoredMediaFile(assetKey, { recovery } = {}) {
   if (recovery) {
     if (meta?.purpose !== 'user_recording' || String(meta.learningResetId) !== recovery.resetId) return null;
     if (!Number(meta.learningWithinRetention) && !(recovery.retainUntil > new Date())) return null;
-  } else if (meta?.purpose === 'user_recording' && !Number(meta.learningVisible)) return null;
+  } else if (meta?.purpose === 'user_recording' &&
+    (!Number(meta.learningVisible) || (meta.ownerUserId && await getLearningAccessBlock(meta.ownerUserId)))) return null;
 
   if (meta?.storageProvider === 'local' && meta.storagePath) {
     const roots = new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);

@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { hasDashboardPermission, MOCK_CATALOG_PERMISSIONS } from '../../shared/dashboardPermissions.js';
 import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
+import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
+import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { listPublishedMocks } from './mockTestDrafts.model.js';
 import { getMockAccess } from './mockAccess.js';
 import draftRouter from './mockTestDrafts.routes.js';
@@ -62,6 +64,7 @@ mockTestsRouter.post(
 mockTestsRouter.get(
   '/attempts',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     await ensureMockTestTables();
     const attempts = await listUserMockAttempts(req.user.id, req.query.track);
@@ -72,12 +75,13 @@ mockTestsRouter.get(
 mockTestsRouter.post(
   '/attempts',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     if (String(req.body?.blueprintCode ?? '').toLowerCase().startsWith('apex-mock-')) {
       return sendError(res, 'Submit this test through its published exam session.');
     }
     await ensureMockTestTables();
-    const created = await createUserMockAttempt(req.user.id, req.body || {});
+    const created = await saveLearningChange(req.user.id, req.learningStartedAt, () => createUserMockAttempt(req.user.id, req.body || {}));
     return sendSuccess(res, created, 'Saved mock test attempt and score report', 201);
   })
 );
@@ -85,9 +89,10 @@ mockTestsRouter.post(
 mockTestsRouter.delete(
   '/attempts/:id',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     await ensureMockTestTables();
-    const deleted = await deleteUserMockAttempt(req.user.id, req.params.id);
+    const deleted = await saveLearningChange(req.user.id, req.learningStartedAt, () => deleteUserMockAttempt(req.user.id, req.params.id));
     if (!deleted) {
       return sendError(res, 'Mock test attempt not found.', 404);
     }
@@ -98,12 +103,13 @@ mockTestsRouter.delete(
 mockTestsRouter.post(
   '/reports',
   requireStudentPortal,
+  requireLiveLearning,
   asyncHandler(async (req, res) => {
     if (!req.body?.description) {
       return sendError(res, 'Issue description is required.', 400);
     }
     await ensureMockTestTables();
-    const report = await submitMockIssueReport(req.user.id, req.body);
+    const report = await saveLearningChange(req.user.id, req.learningStartedAt, () => submitMockIssueReport(req.user.id, req.body));
     return sendSuccess(res, report, 'Submitted mock test issue report', 201);
   })
 );

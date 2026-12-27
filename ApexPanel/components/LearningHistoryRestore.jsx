@@ -79,7 +79,8 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
       {reset.declinedAt ? <span className="ms-2">Recovery declined</span>
         : !reset.canRestore && ['pending', 'purging'].includes(reset.status) && <span className="ms-2">Window closed</span>}
     </p>}
-    {reset?.canRestore && <>
+    {reset?.canRestore && !reset.referralReady && <p className="text-sm">A Support agent must verify the Tawk case and send it to Recovery before the archived records can be opened.</p>}
+    {reset?.canRestore && reset.referralReady && <>
       <p className="text-sm">Review the verified Tawk case before restoring. Each archived record still expires on its own retention date if that comes sooner.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => onViewRecovery(!viewingRecovery)}
