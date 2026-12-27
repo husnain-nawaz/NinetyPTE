@@ -80,6 +80,7 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
     </p>}
     {reset?.canRestore && <>
       <p className="text-sm">Review the verified Tawk case before restoring. Each archived record still expires on its own retention date if that comes sooner.</p>
+      <p className="text-sm">A paid subscription confirmed before the recovery deadline automatically restores the remaining archive.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => onViewRecovery(!viewingRecovery)}
           className="min-h-10 rounded-lg border border-theme-primary/30 px-3 text-sm font-semibold">{viewingRecovery ? 'Return to current history' : 'View reset records'}</button>

@@ -70,6 +70,7 @@ const addedColumns = {
   discount_redemptions: ['audience', 'welcome_user_id', 'offer_id'],
   exam_voucher_orders: ['trashed_at'],
   payment_transactions: ['trashed_at', 'checkout_key', 'discount_coupon_id', 'discount_code', 'discount_saved', 'discount_offer_id'],
+  user_subscriptions: [],
   ui_controls: ['recycle_bin_json'],
   dashboard_roles: ['trashed_at', 'system_key'],
   support_cases: ['retention_state', 'trashed_at', 'trash_reason', 'agent_bin_dismissals'],
@@ -116,6 +117,9 @@ export async function ensureTables(dbKey, names) {
         } catch (error) {
           if (error.code !== 'ER_DUP_KEYNAME') throw error;
         }
+      }
+      if (name === 'user_subscriptions' && Number(existing.findColumnByName('created_at').precision ?? 0) < 3) {
+        await runner.query('ALTER TABLE user_subscriptions MODIFY created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)');
       }
       if (name === 'media_assets') {
         const purposes = existing.findColumnByName('purpose').enum;

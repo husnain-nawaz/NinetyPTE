@@ -16,12 +16,41 @@ const standardPaidPlans = Object.keys(CHECKOUT_PRICES_PKR).filter(code => code.s
 const paidPlan = `(s.plan_code IN (${standardPaidPlans.map(() => '?').join(', ')}) OR EXISTS (
   SELECT 1 FROM subscription_plans p WHERE p.plan_code = s.plan_code AND (p.price_pkr > 0 OR p.price_usd > 0)
 ))`;
+const currentPaidRetention = `s.status IN ('active', 'expired') AND ${retentionDate} > UTC_TIMESTAMP() AND ${paidPlan}`;
 
 export async function getPaidLearningRetention(userId) {
   const source = await billingSource();
   const [row] = await source.query(`SELECT MAX(${retentionDate}) AS retainUntil FROM user_subscriptions s
     WHERE user_id = ? AND status IN ('active', 'expired') AND ${paidPlan}`, [userId, ...standardPaidPlans]);
   return row?.retainUntil ? new Date(row.retainUntil).toISOString() : null;
+}
+
+export async function findPaidRecoveryCandidates(resets) {
+  const source = await billingSource();
+  const byUser = new Map(resets.map(reset => [reset.userId, reset]));
+  const earliest = Math.min(...resets.map(reset => +reset.requestedAt)) / 1000;
+  const rows = await source.query(`SELECT s.user_id AS userId, UNIX_TIMESTAMP(s.created_at) AS purchasedAt
+    FROM user_subscriptions s WHERE s.user_id IN (${resets.map(() => '?').join(', ')})
+      AND UNIX_TIMESTAMP(s.created_at) > ? AND ${currentPaidRetention}`, [...byUser.keys(), earliest, ...standardPaidPlans]);
+  const eligible = new Set(rows.filter(({ userId, purchasedAt }) => {
+    const reset = byUser.get(userId);
+    const time = Number(purchasedAt);
+    return time > +reset.requestedAt / 1000 && time < +reset.purgeAt / 1000;
+  }).map(({ userId }) => userId));
+  return resets.filter(({ userId }) => eligible.has(userId));
+}
+
+export async function withPaidRecoveryPurchase(reset, consume) {
+  const source = await billingSource();
+  // Serialize the decision to start purging with writes of a qualifying subscription term.
+  return source.transaction('REPEATABLE READ', async manager => {
+    const [purchase] = await manager.query(`SELECT s.id FROM user_subscriptions s FORCE INDEX (idx_sub_user)
+      WHERE s.user_id = ? AND UNIX_TIMESTAMP(s.created_at) > ? AND UNIX_TIMESTAMP(s.created_at) < ?
+        AND ${currentPaidRetention}
+      ORDER BY s.created_at DESC, s.id DESC LIMIT 1 LOCK IN SHARE MODE`,
+    [reset.user_id, +reset.requested_at / 1000, +reset.purge_at / 1000, ...standardPaidPlans]);
+    return consume(purchase?.id ?? null);
+  });
 }
 
 export async function withPaidLearningRetention(userIds, consume) {

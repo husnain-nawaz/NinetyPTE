@@ -14,6 +14,13 @@ async function learningRequest(options = {}) {
   return payload.data;
 }
 
+function syncLearningHistory(account, learningHistory) {
+  const user = getStoredUser();
+  if (!account || user?.id !== account.id || user.loginTime !== account.loginTime || user.token !== account.token) return;
+  if (JSON.stringify(user.learningHistory) === JSON.stringify(learningHistory)) return;
+  persistUserSession({ ...user, learningHistory }, user.token, { cookieAuthenticated: user.cookieAuthenticated });
+}
+
 export default function ProfileResetSection() {
   const [history, setHistory] = useState(null);
   const [open, setOpen] = useState(false);
@@ -22,16 +29,35 @@ export default function ProfileResetSection() {
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const reset = history?.reset;
+  const watchingReset = ['hiding', 'pending', 'restoring'].includes(reset?.status);
 
   useEffect(() => {
     const controller = new AbortController();
+    const account = getStoredUser();
     learningRequest({ signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) { setHistory(result); setError(''); }
+      if (!controller.signal.aborted) {
+        setHistory(result);
+        syncLearningHistory(account, result);
+        setError('');
+      }
     }).catch(failure => {
       if (!controller.signal.aborted) setError(failure.message);
     });
     return () => controller.abort();
   }, [revision]);
+
+  useEffect(() => {
+    if (!watchingReset) return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setRevision(value => value + 1);
+    };
+    const timer = setInterval(refresh, 30_000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [watchingReset]);
 
   function close() {
     setOpen(false);
@@ -43,15 +69,11 @@ export default function ProfileResetSection() {
     if (confirmation !== 'RESET' || busy) return;
     setBusy(true);
     setError('');
+    const account = getStoredUser();
     try {
       const result = await learningRequest({ method: 'POST', body: JSON.stringify({ confirmation }) });
       setHistory(result);
-      const user = getStoredUser();
-      if (user) {
-        const { reset: savedReset, purgedThrough, retainUntil, retentionUnknown } = result;
-        persistUserSession({ ...user, learningHistory: { reset: savedReset, purgedThrough, retainUntil, retentionUnknown } },
-          user.token, { cookieAuthenticated: user.cookieAuthenticated });
-      }
+      syncLearningHistory(account, result);
       close();
     } catch (failure) {
       setError(failure.message);
@@ -65,9 +87,10 @@ export default function ProfileResetSection() {
     <p className="max-w-prose text-sm">Remove your practice and mock test attempts, answers, recordings, scores, progress and forum posts from Academic and Core. Account details, plans, purchase history and mock pack access are kept.</p>
     <p className="max-w-prose text-sm">Free accounts keep each learning record for six months. A paid plan extends automatic retention through the plan and six months from the next day after it ends. Renewing extends that date for history still on file.</p>
     {reset && <div role="status" className="space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-      <p className="font-semibold">{reset.status === 'hiding' ? 'Reset is in progress' : reset.status === 'restoring' ? 'Support is restoring your history' : 'Learning history removed'}</p>
+      <p className="font-semibold">{reset.status === 'hiding' ? 'Reset is in progress' : reset.status === 'restoring' ? 'Your history is being restored' : 'Learning history removed'}</p>
       {reset.canRestore && <>
         <p>Message support in Tawk before {new Date(reset.purgeAt).toLocaleString()} to ask about recovering records still within retention.</p>
+        <p>A paid subscription confirmed before this deadline automatically restores the records still in your reset archive.</p>
         <TawkSupportLink className="inline-flex min-h-10 items-center font-semibold underline" />
       </>}
     </div>}
@@ -78,7 +101,7 @@ export default function ProfileResetSection() {
       Reset learning history
     </button>
     <ConfirmDeleteModal native open={open} title="Reset learning history?"
-      message="Your learning history and public shares disappear when you confirm. Message support in Tawk within 15 days to ask about recovery. Each record is permanently deleted when its regular retention ends or the 15 days are up, whichever comes first. The reset deadline stays fixed if you buy or renew a plan."
+      message="Your learning history and public shares disappear when you confirm. Each record is permanently deleted when its regular retention ends or the 15-day window closes, whichever comes first. A paid subscription confirmed during the window automatically restores the records still in your archive. You can also ask support about recovery in Tawk."
       confirmLabel="Reset and remove history" busyLabel="Resetting…" busy={busy} confirmDisabled={confirmation !== 'RESET'} error={error}
       onCancel={close} onConfirm={resetHistory}>
       <label htmlFor="learning-reset-confirmation" className="block text-sm font-semibold">Type RESET to confirm</label>

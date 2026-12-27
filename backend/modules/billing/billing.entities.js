@@ -23,7 +23,7 @@ export const UserSubscriptions = new EntitySchema({
     status: { type: 'enum', enum: ['active', 'expired', 'cancelled'], default: 'active' },
     starts_at: { type: 'datetime' },
     expires_at: { type: 'datetime' },
-    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+    created_at: { type: 'timestamp', precision: 3, default: () => 'CURRENT_TIMESTAMP(3)' },
   },
   indices: [
     { name: 'idx_sub_user', columns: ['user_id', 'expires_at'] },
