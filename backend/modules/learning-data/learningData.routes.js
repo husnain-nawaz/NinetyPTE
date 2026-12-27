@@ -16,7 +16,7 @@ import {
 } from './learningDataReset.js';
 import {
   declineLearningRecovery, getLearningRecoveryDetails, getRecoveryArchiveScope, getRecoveryCaseActivity,
-  getRecoveryResetHistory, listLearningRecoveryQueue, readLearningRecoveryReferral,
+  getRecoveryResetHistory, listLearningRecoveryQueue, listRecoveryUsers, readLearningRecoveryReferral,
 } from './learningRecoveryQueue.js';
 
 const router = Router();
@@ -37,15 +37,21 @@ function auditRecovery(req, userId, resetId, action) {
   }).catch(error => console.error('[Learning recovery audit]', resetId, error.code || error.message));
 }
 
-router.get('/recovery', requireRecovery, asyncHandler(async (req, res) => {
-  const page = readCommerceRecordId(req.query.page ?? 1);
-  const pageSize = readCommerceRecordId(req.query.pageSize ?? 20);
-  if (!page || ![10, 20, 50].includes(pageSize)) return sendError(res, 'Choose a valid page.');
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
-  const { dateFrom, dateThrough, sort } = req.query;
-  return sendSuccess(res, await listLearningRecoveryQueue(req.query.view ?? 'active', page, pageSize,
-    { search, soon: req.query.soon === '1', kind: req.query.kind ?? 'learning', sort, dateFrom, dateThrough }));
-}));
+function recoveryList(read) {
+  return asyncHandler(async (req, res) => {
+    const page = readCommerceRecordId(req.query.page ?? 1);
+    const pageSize = readCommerceRecordId(req.query.pageSize ?? 20);
+    if (!page || ![10, 20, 50].includes(pageSize)) return sendError(res, 'Choose a valid page.');
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
+    const { dateFrom, dateThrough, sort, kind } = req.query;
+    return sendSuccess(res, await read(req.query, page, pageSize, { search, dateFrom, dateThrough, sort, kind }));
+  });
+}
+
+router.get('/recovery', requireRecovery, recoveryList((query, page, pageSize, filters) =>
+  listLearningRecoveryQueue(query.view ?? 'active', page, pageSize, { ...filters, soon: query.soon === '1' })));
+router.get('/recovery/users', requireRecovery, recoveryList((_query, page, pageSize, filters) =>
+  listRecoveryUsers(page, pageSize, filters)));
 
 router.get('/recovery/:resetId', requireRecovery, asyncHandler(async (req, res) => {
   const page = readCommerceRecordId(req.query.subscriptionPage ?? 1);

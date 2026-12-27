@@ -118,11 +118,14 @@ export async function ensureTables(dbKey, names) {
           if (error.code !== 'ER_DUP_KEYNAME') throw error;
         }
       }
-      if (name === 'learning_data_resets' && !existing.indices.some(({ name }) => name === 'uq_active_profile_deletion')) {
-        try {
-          await runner.createIndex(name, table.indices.find(({ name }) => name === 'uq_active_profile_deletion'));
-        } catch (error) {
-          if (error.code !== 'ER_DUP_KEYNAME') throw error;
+      if (name === 'learning_data_resets') {
+        for (const index of ['uq_active_profile_deletion', 'idx_learning_reset_requested']) {
+          if (existing.indices.some(({ name }) => name === index)) continue;
+          try {
+            await runner.createIndex(name, table.indices.find(({ name }) => name === index));
+          } catch (error) {
+            if (error.code !== 'ER_DUP_KEYNAME') throw error;
+          }
         }
       }
       if (name === 'user_subscriptions' && Number(existing.findColumnByName('created_at').precision ?? 0) < 3) {

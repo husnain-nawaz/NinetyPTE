@@ -72,16 +72,29 @@ function readRecoveryDate(value) {
   throw failure('Choose a valid recovery date.', 400);
 }
 
+function recoveryDateRange(dateFrom, dateThrough) {
+  const from = readRecoveryDate(dateFrom);
+  const through = readRecoveryDate(dateThrough);
+  if (from && through && from > through) throw failure('Choose an end date on or after the start date.', 400);
+  through?.setUTCHours(23, 59, 59, 999);
+  return { from, through };
+}
+
+function addRecoverySearch(conditions, args, search) {
+  if (!search) return;
+  const numeric = /^#?\d{1,20}$/.test(search);
+  conditions.push(`(LOCATE(?, u.name) > 0 OR LOCATE(?, u.email) > 0${numeric ? ' OR u.id = ? OR q.case_id = ? OR r.id = ?' : ''})`);
+  args.push(search, search);
+  if (numeric) args.push(...Array(3).fill(search.replace(/^#/, '')));
+}
+
 export async function listLearningRecoveryQueue(view, requestedPage, pageSize, {
   search = '', soon = false, kind = 'learning', sort, dateFrom, dateThrough,
 } = {}) {
   if (!Object.hasOwn(queueViews, view)) throw failure('Choose a recovery queue view.', 400);
   if (!['profile', 'learning'].includes(kind)) throw failure('Choose a recovery type.', 400);
   if (sort !== undefined && !['newest', 'oldest'].includes(sort)) throw failure('Choose a valid sort order.', 400);
-  const from = readRecoveryDate(dateFrom);
-  const through = readRecoveryDate(dateThrough);
-  if (from && through && from > through) throw failure('Choose an end date on or after the start date.', 400);
-  through?.setUTCHours(23, 59, 59, 999);
+  const { from, through } = recoveryDateRange(dateFrom, dateThrough);
   const bounds = [from, through].filter(Boolean);
   const dated = ({ where, date }) => [
     `(${where})`, ...(from ? [`${date} >= ?`] : []), ...(through ? [`${date} <= ?`] : []),
@@ -91,12 +104,7 @@ export async function listLearningRecoveryQueue(view, requestedPage, pageSize, {
   const source = await getDataSource('auth');
   const conditions = ['r.kind = ?'];
   const args = [kind];
-  if (search) {
-    const numeric = /^#?\d{1,20}$/.test(search);
-    conditions.push(`(LOCATE(?, u.name) > 0 OR LOCATE(?, u.email) > 0${numeric ? ' OR u.id = ? OR q.case_id = ? OR r.id = ?' : ''})`);
-    args.push(search, search);
-    if (numeric) args.push(...Array(3).fill(search.replace(/^#/, '')));
-  }
+  addRecoverySearch(conditions, args, search);
   const filters = conditions.join(' AND ');
   const counters = Object.entries(countViews);
   const [counts] = await source.query(`SELECT ${counters.map(([key, config]) => `SUM(${dated(config)}) AS ${key}`).join(', ')}
@@ -112,6 +120,44 @@ export async function listLearningRecoveryQueue(view, requestedPage, pageSize, {
     WHERE ${filters} AND ${dated(countViews[scope])}
     ORDER BY ${date} ${direction}, r.id ${direction} LIMIT ? OFFSET ?`, [...args, ...bounds, pageSize, (page - 1) * pageSize]) : [];
   return { items: rows.map(format), totals, total, totalPages, page, pageSize };
+}
+
+export async function listRecoveryUsers(requestedPage, pageSize, {
+  search, kind = 'all', sort = 'newest', dateFrom, dateThrough,
+} = {}) {
+  if (!['all', 'profile', 'learning'].includes(kind)) throw failure('Choose a recovery action.', 400);
+  if (!['newest', 'oldest'].includes(sort)) throw failure('Choose a valid sort order.', 400);
+  const { from, through } = recoveryDateRange(dateFrom, dateThrough);
+  const conditions = ['r.user_id > 0'];
+  const args = [];
+  if (kind !== 'all') {
+    conditions.push('r.kind = ?');
+    args.push(kind);
+  }
+  if (from) {
+    conditions.push('r.requested_at >= ?');
+    args.push(from);
+  }
+  if (through) {
+    conditions.push('r.requested_at <= ?');
+    args.push(through);
+  }
+  addRecoverySearch(conditions, args, search);
+  const scope = `FROM learning_data_resets r JOIN users u ON u.id = r.user_id
+    LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id WHERE ${conditions.join(' AND ')}`;
+
+  await ensureResetSchema();
+  const source = await getDataSource('auth');
+  const [count] = await source.query(`SELECT COUNT(*) AS total ${scope}`, args);
+  const total = Number(count.total);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const direction = sort === 'oldest' ? 'ASC' : 'DESC';
+  const rows = total ? await source.query(`SELECT r.id AS resetId, r.user_id AS userId, u.name, u.email, r.kind,
+    r.status AS resetStatus, r.requested_at AS resetAt, r.purge_at AS deadline,
+    q.case_id AS caseId, q.declined_at AS declinedAt ${scope}
+    ORDER BY r.requested_at ${direction}, r.id ${direction} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]) : [];
+  return { items: rows.map(format), total, totalPages, page, pageSize };
 }
 
 export async function readLearningRecoveryReferral(resetId) {

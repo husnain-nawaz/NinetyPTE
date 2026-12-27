@@ -20,7 +20,7 @@ const reviewTabs = [
 const paymentSections = ['payments'];
 const dateTime = value => value ? formatDateTime(value) : '—';
 
-export function RecoveryStatus({ record, ended = Date.parse(record.deadline) <= Date.now() }) {
+export function RecoveryStatus({ record, ended = Date.parse(record.deadline) <= Date.now(), showReferralState = false }) {
   let label = 'Active';
   let tone = 'bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200';
   if (record.restoredAt || record.resetStatus === 'restored') {
@@ -32,8 +32,13 @@ export function RecoveryStatus({ record, ended = Date.parse(record.deadline) <= 
   } else if (record.resetStatus === 'restoring') {
     label = 'Restoring';
   } else if (ended || ['purging', 'purged'].includes(record.resetStatus)) {
-    label = 'Expired';
+    label = showReferralState && record.resetStatus === 'purged' ? 'Purged' : 'Expired';
     tone = 'bg-slate-100 text-slate-800 dark:bg-zinc-800 dark:text-zinc-200';
+  } else if (showReferralState && record.resetStatus === 'hiding') {
+    label = 'Processing';
+  } else if (showReferralState && !record.caseId) {
+    label = 'Awaiting referral';
+    tone = 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200';
   } else if (Date.parse(record.deadline) - Date.now() <= 86_400_000) {
     label = 'Due soon';
     tone = 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200';
@@ -303,7 +308,8 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <Link to={reviewUrl(null)} className={BUTTON}><ArrowLeft aria-hidden="true" className="size-4" /> Recovery queue</Link>
+      <Link to={reviewUrl(null)} className={BUTTON}><ArrowLeft aria-hidden="true" className="size-4" />
+        {params.get('recoveryList') === 'users' ? 'Back to Recovery users' : 'Recovery queue'}</Link>
       <button type="button" className={BUTTON} disabled={busy} aria-label="Refresh recovery review" onClick={() => setRevision(value => value + 1)}>
         <RefreshCw aria-hidden="true" className={`size-4 ${pending ? 'motion-safe:animate-spin' : ''}`} />
         <span className="hidden sm:inline">Refresh review</span>

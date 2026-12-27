@@ -22,6 +22,7 @@ export const LearningDataResets = new EntitySchema({
     { name: 'uq_active_profile_deletion', columns: ['active_profile_user_id'], unique: true },
     { name: 'idx_learning_reset_user', columns: ['user_id', 'status', 'requested_at'] },
     { name: 'idx_due_learning_reset', columns: ['status', 'purge_at', 'id'] },
+    { name: 'idx_learning_reset_requested', columns: ['requested_at', 'id'] },
   ],
 });
 
