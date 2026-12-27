@@ -292,7 +292,7 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
       return sendError(res, 'Invalid media asset key.', 400);
     }
 
-    const found = await resolveStoredMediaFile(assetKey);
+    const found = await resolveStoredMediaFile(assetKey, { workspaceResetId: res.locals.workspaceRecordingResetId });
     if (!found) {
       return sendError(res, notFoundMessage, 404);
     }

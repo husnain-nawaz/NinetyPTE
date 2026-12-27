@@ -480,9 +480,10 @@ async function unlinkStoredMedia(relative, assetKey) {
  * Resolves any stored voice recording or question media file from Hostinger SSD storage,
  * transparently migrating older pre-SSD `media_blobs` rows onto SSD on read if encountered.
  */
-export async function resolveStoredMediaFile(assetKey) {
+export async function resolveStoredMediaFile(assetKey, { workspaceResetId } = {}) {
   const meta = await getMediaAssetByKey(assetKey);
-  if (meta?.purgeStartedAt || (meta?.purpose === 'user_recording' && !Number(meta.learningVisible)) || (!meta && /^voice_\d+_/.test(assetKey))) return null;
+  const matchesRecovery = workspaceResetId && String(meta?.learningResetId) === workspaceResetId;
+  if (meta?.purgeStartedAt || (meta?.purpose === 'user_recording' && !Number(meta.learningVisible) && !matchesRecovery) || (!meta && /^voice_\d+_/.test(assetKey))) return null;
 
   if (meta?.storageProvider === 'local' && meta.storagePath) {
     const roots = new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);

@@ -7,6 +7,7 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'users', label: 'Users', group: 'Accounts', description: 'Search current accounts and review profiles and learning history.', view: 'users' },
   { id: 'users.billing', label: 'User billing history', group: 'Accounts', requires: 'users', description: 'View user subscriptions, payments, and voucher codes from their profiles.' },
   { id: 'users.learning-content', label: 'User learning content', group: 'Accounts', requires: 'users', description: 'Review private responses, notes, recordings, and detailed feedback.' },
+  { id: 'users.learning-recovery', label: 'Recover reset learning history', group: 'Accounts', requires: 'users', description: 'Review hidden learning records and restore verified requests within the 15-day recovery window.' },
   { id: 'users.support', label: 'Student support records', group: 'Accounts', requires: 'users', description: 'Review student portal tickets, issue reports, notifications and referrals, and update ticket status.' },
   { id: 'users.mock-review', label: 'Review Mock Tests', group: 'Learning tools', requires: 'users', description: 'Review Academic and Core mock sessions, saved answers, scores, feedback, and issue reports from user profiles.' },
   { id: 'payments', label: 'View Payments', group: 'Commerce', description: 'View transaction details, reports, and archived transactions.', view: 'payments' },

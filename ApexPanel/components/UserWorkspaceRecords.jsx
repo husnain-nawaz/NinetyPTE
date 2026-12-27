@@ -63,6 +63,7 @@ export function workspaceUrl(params, tab, section, filters = {}) {
   for (const key of recordKeys) next.delete(key);
   if (tab === 'overview' || !tab) next.delete('tab');
   else next.set('tab', tab);
+  if (tab !== 'learning') next.delete('recovery');
   if (section) next.set('section', section);
   for (const [key, value] of Object.entries(filters)) next.set(filterKey(key), value);
   return `?${next}`;
@@ -225,8 +226,9 @@ function TicketEditor({ accountId, record, onUpdated }) {
   );
 }
 
-function RecordDetail({ account, config, recordId, back }) {
-  const request = useWorkspaceRequest(account.id, `workspace/${config.id}/${encodeURIComponent(recordId)}`);
+function RecordDetail({ account, config, recordId, back, recovery }) {
+  const mode = recovery ? '?recovery=1' : '';
+  const request = useWorkspaceRequest(account.id, `workspace/${config.id}/${encodeURIComponent(recordId)}${mode}`);
   const [notice, setNotice] = useState('');
   const [playRecording, setPlayRecording] = useState(false);
   const titleRef = useRef(null);
@@ -273,12 +275,12 @@ function RecordDetail({ account, config, recordId, back }) {
           <DetailText title="Enabling skills" value={enablingSkills} />
           <DetailText title="Evaluation breakdown" value={breakdown} />
           {config.id === 'mock-reports' && row.sessionId && <Link className={workspaceButton}
-            to={`?view=users&account=${account.id}&tab=learning&section=mocks&record=${row.sessionId}`}>Open related mock session</Link>}
+            to={`?view=users&account=${account.id}&tab=learning&section=mocks&record=${row.sessionId}${recovery ? '&recovery=1' : ''}`}>Open related mock session</Link>}
           {config.id === 'referrals' && <Link className={workspaceButton}
             to={`?view=users&account=${row.referrerId === account.id ? row.referredId : row.referrerId}`}>Open related user profile</Link>}
           {hasRecording && (playRecording ? (
             <audio controls preload="metadata" className="max-w-full"
-              src={`/api/auth/users/${account.id}/workspace/evaluations/${row.id}/recording`} aria-label="Saved student recording" />
+              src={`/api/auth/users/${account.id}/workspace/evaluations/${row.id}/recording${mode}`} aria-label="Saved student recording" />
           ) : <button type="button" onClick={() => setPlayRecording(true)} className={`${workspaceButton} cursor-pointer`}>Load saved recording</button>)}
           {config.id === 'tickets' && !account.moderation?.deletedAt && <TicketEditor key={row.status} accountId={account.id} record={row}
             onUpdated={() => { setNotice('Latest ticket status loaded.'); request.refresh(); }} />}
@@ -288,12 +290,13 @@ function RecordDetail({ account, config, recordId, back }) {
   );
 }
 
-function RecordTable({ config, account, searchParams, onChange }) {
+function RecordTable({ config, account, searchParams, onChange, recovery }) {
   const signIns = config.id === 'sign-ins';
   const [search, setSearch] = useState(searchParams.get('recordSearch') || '');
   const filterValues = Object.fromEntries(Object.keys(config.filters || {}).map((key) => [key, searchParams.get(filterKey(key)) || '']));
   const pageSize = [10, 20, 50].includes(Number(searchParams.get('recordSize'))) ? Number(searchParams.get('recordSize')) : 20;
   const query = new URLSearchParams({ ...filterValues, search: searchParams.get('recordSearch') || '', pageSize, page: searchParams.get('recordPage') || 1 });
+  if (recovery) query.set('recovery', '1');
   const request = useWorkspaceRequest(account.id, `workspace/${config.id}?${query}`);
   const page = request.data?.page ?? 1;
 
@@ -386,10 +389,10 @@ export function WorkspacePlan({ plan }) {
   </div>;
 }
 
-export default function UserWorkspaceRecords({ account, tab, canSeeLearningContent, canReviewMocks }) {
+export default function UserWorkspaceRecords({ account, tab, canSeeLearningContent, canReviewMocks, recovery }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const available = views[tab].filter(({ private: privateView, requiresMockReview }) =>
-    (!privateView || canSeeLearningContent) && (!requiresMockReview || canReviewMocks));
+    recovery || ((!privateView || canSeeLearningContent) && (!requiresMockReview || canReviewMocks)));
   const config = available.find(({ id }) => id === searchParams.get('section')) || available[0];
   const recordId = searchParams.get('record');
   const back = new URLSearchParams(searchParams);
@@ -404,7 +407,7 @@ export default function UserWorkspaceRecords({ account, tab, canSeeLearningConte
     if (next.toString() !== searchParams.toString()) setSearchParams(next);
   }
   return (
-    <section aria-label={`${label(tab)} records`} className="space-y-3">
+    <section aria-label={recovery ? 'Recoverable learning records' : `${label(tab)} records`} className="space-y-3">
       <nav aria-label={`${label(tab)} history sections`} className="flex flex-wrap gap-2">
         {available.map(({ id, label: text }) => (
           <Link key={id} to={workspaceUrl(searchParams, tab, id)} aria-current={id === config.id ? 'page' : undefined}
@@ -413,8 +416,8 @@ export default function UserWorkspaceRecords({ account, tab, canSeeLearningConte
           </Link>
         ))}
       </nav>
-      {recordId ? <RecordDetail key={`${config.id}:${recordId}`} account={account} config={config} recordId={recordId} back={`?${back}`} /> :
-        <RecordTable key={`${config.id}:${searchParams.get('recordSearch') || ''}`} config={config} account={account} searchParams={searchParams} onChange={onChange} />}
+      {recordId ? <RecordDetail key={`${config.id}:${recordId}`} account={account} config={config} recordId={recordId} back={`?${back}`} recovery={recovery} /> :
+        <RecordTable key={`${config.id}:${searchParams.get('recordSearch') || ''}`} config={config} account={account} searchParams={searchParams} onChange={onChange} recovery={recovery} />}
     </section>
   );
 }

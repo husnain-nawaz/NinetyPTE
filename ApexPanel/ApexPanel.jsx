@@ -463,7 +463,8 @@ export default function ApexPanel() {
 
             {activeView === 'users' && <UsersDirectoryPanel darkMode={darkMode} canManageRoles={superAdmin}
               canSeeBilling={canUse('users.billing')} canSeeLearningContent={canUse('users.learning-content')}
-              canReviewMocks={canUse('users.mock-review')} canSeeSupport={canUse('users.support')} />}
+              canReviewMocks={canUse('users.mock-review')} canSeeSupport={canUse('users.support')}
+              canRecoverLearning={canUse('users.learning-recovery')} />}
 
             {activeView === 'profile' && <ApexPanelProfile key={user.id} />}
             {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}

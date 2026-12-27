@@ -11,6 +11,7 @@ export const LearningDataResets = new EntitySchema({
     purge_at: { type: 'datetime', precision: 3 },
     restored_by: { type: 'int', unsigned: true, nullable: true },
     restored_at: { type: 'datetime', precision: 3, nullable: true },
+    recovery_reference: { type: 'varchar', length: 120, nullable: true },
   },
   indices: [
     { name: 'uq_active_learning_reset', columns: ['active_user_id'], unique: true },

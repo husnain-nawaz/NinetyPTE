@@ -37,7 +37,9 @@ export const SupportTickets = new EntitySchema({
     category: { type: 'varchar', length: 80 },
     subject: { type: 'varchar', length: 200 },
     description: { type: 'text' },
+    learning_reset_id: { type: 'bigint', unsigned: true, nullable: true },
     status: { type: 'enum', enum: ['open', 'in_progress', 'resolved'], default: 'open' },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
   },
+  indices: [{ name: 'uq_ticket_learning_reset', columns: ['learning_reset_id'], unique: true }],
 });

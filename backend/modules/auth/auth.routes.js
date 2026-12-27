@@ -81,7 +81,7 @@ authRouter.get('/users/:userId/learning', requireDashboardPermission('users'), r
 authRouter.get('/users/:userId/billing', requireDashboardPermission('users.billing'), readDirectoryBilling);
 authRouter.get('/users/:userId/workspace', requireDashboardPermission('users'), readWorkspaceOverview);
 authRouter.get('/users/:userId/workspace/subscription-access', requireDashboardPermission('users.billing'), readWorkspaceSubscriptionAccess);
-authRouter.get('/users/:userId/workspace/evaluations/:recordId/recording', requireDashboardPermission('users.learning-content'), streamWorkspaceRecording);
+authRouter.get('/users/:userId/workspace/evaluations/:recordId/recording', requireDashboardPermission('users.learning-content', 'users.learning-recovery'), streamWorkspaceRecording);
 authRouter.patch('/users/:userId/workspace/tickets/:recordId', requireDashboardPermission('users.support'), updateWorkspaceTicket);
 authRouter.get('/users/:userId/workspace/:collection/:recordId?', requireDashboardPermission('users'), readWorkspaceCollection);
 authRouter.get('/users/:userId/moderation', requireSuperAdmin, readUserModeration);

@@ -1,5 +1,5 @@
 import { getPortalHomePath, hasDashboardPermission } from '../../shared/dashboardPermissions.js';
-import { getLearningResetStatus } from '../learning-data/learningDataReset.js';
+import { getStudentLearningHistory } from '../learning-data/learningDataReset.js';
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readRequestNetwork } from '../../shared/requestNetwork.js';
@@ -421,7 +421,7 @@ export const getSessionStatus = asyncHandler(async (req, res) => {
   }
 
   const [user, learningHistory] = await Promise.all([
-    withSessionDashboardPermissions(req.user), getLearningResetStatus(req.user.id).catch(() => null),
+    withSessionDashboardPermissions(req.user), getStudentLearningHistory(req.user.id).catch(() => null),
   ]);
   return sendSuccess(
     res,

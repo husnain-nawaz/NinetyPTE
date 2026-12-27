@@ -374,6 +374,7 @@ export async function getMediaAssetByKey(assetKey) {
       'storage_path AS storagePath', 'mime_type AS mimeType', 'byte_size AS byteSize', 'original_name AS originalName',
       'duration_ms AS durationMs', 'transcript_text AS transcriptText',
       'trashed_at AS trashedAt', 'purge_started_at AS purgeStartedAt',
+      'learning_reset_id AS learningResetId',
       `CASE WHEN purpose = 'user_recording' THEN (${visibleLearningData('media_assets')}) ELSE 1 END AS learningVisible`,
     ])
     .where('asset_key = :assetKey', scalarFields({ assetKey }))

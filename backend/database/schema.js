@@ -16,8 +16,16 @@ async function ensureLearningColumns(runner, name) {
       if (error.code !== 'ER_DUP_FIELDNAME') throw error;
     }
   }
+  if (!existing.findColumnByName('learning_recheck_at')) {
+    try {
+      await runner.addColumn(name, new TableColumn({ name: 'learning_recheck_at', type: 'datetime', isNullable: true }));
+    } catch (error) {
+      if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+    }
+  }
   const needed = {
     idx_learning_age: [age], idx_learning_reset_rows: ['learning_reset_id'],
+    idx_learning_recheck: ['learning_reset_id', 'learning_recheck_at', age],
     idx_learning_owner: [owner, age], ...indexes,
   };
   for (const [indexName, columnNames] of Object.entries(needed)) {
@@ -48,6 +56,8 @@ async function ensureLearningColumns(runner, name) {
 
 // Only add fields introduced after the original release to an existing installation.
 const addedColumns = {
+  learning_data_resets: ['recovery_reference'],
+  support_tickets: ['learning_reset_id'],
   mock_blueprints: ['published_json', 'display_order'],
   mock_sessions: ['exam_json', 'exam_key', 'expires_at'],
   users: ['flagged_at', 'account_deleted_at', 'dashboard_restricted', 'dashboard_restricted_until',
@@ -104,6 +114,13 @@ export async function ensureTables(dbKey, names) {
       if (name === 'support_case_events' && !existing.indices.some(({ name }) => name === 'idx_support_event_author_date')) {
         try {
           await runner.createIndex(name, table.indices.find(({ name }) => name === 'idx_support_event_author_date'));
+        } catch (error) {
+          if (error.code !== 'ER_DUP_KEYNAME') throw error;
+        }
+      }
+      if (name === 'support_tickets' && !existing.indices.some(({ name }) => name === 'uq_ticket_learning_reset')) {
+        try {
+          await runner.createIndex(name, table.indices.find(({ name }) => name === 'uq_ticket_learning_reset'));
         } catch (error) {
           if (error.code !== 'ER_DUP_KEYNAME') throw error;
         }

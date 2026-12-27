@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, BookOpen, CreditCard, Headphones, ShieldCheck, UserRound } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { LoadingSkeleton, Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
@@ -226,17 +226,28 @@ function Access({ account, onUpdated, onRolesSaved }) {
   );
 }
 
-export default function UserAccountProfile({ accountId, searchParams, canSeeBilling, canSeeLearningContent, canReviewMocks, canSeeSupport, canManageRoles, onDirectoryChanged }) {
+export default function UserAccountProfile({ accountId, searchParams, canSeeBilling, canSeeLearningContent, canReviewMocks, canSeeSupport, canManageRoles, canRecoverLearning, onDirectoryChanged }) {
   const request = useAccountSection(accountId);
   const account = request.data;
   const headingRef = useRef(null);
   const availableTabs = tabs.filter(({ id }) => (id !== 'billing' || canSeeBilling) && (id !== 'access' || canManageRoles) && (id !== 'support' || canSeeSupport));
   const [learningRevision, setLearningRevision] = useState(0);
+  const [, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab') || 'overview';
   const currentTab = availableTabs.some(({ id }) => id === requestedTab) ? requestedTab : 'overview';
+  const viewingRecovery = currentTab === 'learning' && canRecoverLearning && searchParams.get('recovery') === '1';
   const listParams = new URLSearchParams(workspaceUrl(searchParams));
   listParams.delete('account');
   listParams.delete('tab');
+
+  function setViewingRecovery(value) {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set('recovery', '1');
+    else next.delete('recovery');
+    next.delete('record');
+    next.delete('recordPage');
+    setSearchParams(next);
+  }
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
@@ -289,10 +300,11 @@ export default function UserAccountProfile({ accountId, searchParams, canSeeBill
               else request.refresh();
               onDirectoryChanged();
             }} />}
-          {currentTab === 'learning' && canManageRoles && <LearningHistoryRestore key={account.id} userId={account.id}
-            onRestored={() => setLearningRevision(value => value + 1)} />}
-          {currentTab !== 'overview' && <UserWorkspaceRecords key={`${currentTab}:${learningRevision}`} account={account} tab={currentTab}
-            canSeeLearningContent={canSeeLearningContent} canReviewMocks={canReviewMocks} />}
+          {currentTab === 'learning' && canRecoverLearning && <LearningHistoryRestore key={account.id} userId={account.id}
+            viewingRecovery={viewingRecovery} onViewRecovery={setViewingRecovery}
+            onRestored={() => { setViewingRecovery(false); setLearningRevision(value => value + 1); }} />}
+          {currentTab !== 'overview' && <UserWorkspaceRecords key={`${currentTab}:${learningRevision}:${viewingRecovery}`} account={account} tab={currentTab}
+            canSeeLearningContent={canSeeLearningContent} canReviewMocks={canReviewMocks} recovery={viewingRecovery} />}
         </>
       )}
     </section>

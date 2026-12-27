@@ -2,6 +2,8 @@ import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { LEARNING_RESET_GRACE_DAYS } from '../../shared/learningRetention.js';
 import { learningTables, retiredLearningDate, storedLearningDay } from './learningDataPolicy.js';
+import { getPaidLearningRetention, withPaidLearningRetention } from './paidLearningRetention.js';
+import { createLearningRecoveryTicket, findLearningRecoveryTicket } from './learningRecoveryTickets.js';
 
 const resetTable = 'learning_data_resets';
 const tables = Object.entries(learningTables);
@@ -66,6 +68,39 @@ export async function getLearningResetStatus(userId) {
   };
 }
 
+export async function getStudentLearningHistory(userId) {
+  const [status, retainUntil] = await Promise.all([
+    getLearningResetStatus(userId), getPaidLearningRetention(userId).catch(() => undefined),
+  ]);
+  return retainUntil === undefined ? { ...status, retentionUnknown: true } : { ...status, retainUntil };
+}
+
+export async function getLearningRecoveryDetails(userId) {
+  const status = await getLearningResetStatus(userId);
+  const ticket = status.reset ? await findLearningRecoveryTicket(userId, status.reset.id) : null;
+  return { ...status, ticket };
+}
+
+export async function getRecoverableLearningResetId(userId) {
+  await ensureResetSchema();
+  const source = await getDataSource('auth');
+  const [reset] = await source.query(`SELECT id FROM ${resetTable}
+    WHERE active_user_id = ? AND status = 'pending' AND purge_at > UTC_TIMESTAMP(3)`, [userId]);
+  return reset ? String(reset.id) : null;
+}
+
+export async function requestLearningRecovery(userId, resetId) {
+  await ensureResetSchema();
+  const result = await withLearningLock(userLock(userId), async connection => {
+    const [reset] = await connection.query(`SELECT id FROM ${resetTable}
+      WHERE id = ? AND active_user_id = ? AND status = 'pending' AND purge_at > UTC_TIMESTAMP(3)`, [resetId, userId]);
+    if (!reset) throw failure('This reset is no longer eligible for recovery.', 409);
+    return createLearningRecoveryTicket(userId, resetId);
+  });
+  if (result === skip) throw failure('Learning history is being updated. Please retry.', 409);
+  return result;
+}
+
 export async function saveLearningEvaluation(userId, startedAt, save) {
   await ensureResetSchema();
   const result = await withLearningLock(userLock(userId), async connection => {
@@ -86,16 +121,27 @@ async function updateHiddenRows(job, restoring = false) {
     const preserveDate = age === 'updated_at' ? ', updated_at = updated_at' : '';
     if (restoring) {
       // A newer same-day aggregate, note or appearance created after reset takes precedence.
-      await source.query(`UPDATE ${replaceUnique || composite ? 'IGNORE ' : ''}${table}
+      const mergeExisting = replaceUnique || composite;
+      const sql = `UPDATE ${mergeExisting ? 'IGNORE ' : ''}${table}
         SET learning_reset_id = 0${preserveDate}
-        WHERE learning_reset_id = ? AND ${owner} = ? AND ${age} > ${retiredLearningDate(age)}${scope}`, [job.id, job.user_id]);
+        WHERE learning_reset_id = ? AND ${owner} = ?${scope}`;
+      if (mergeExisting) await source.query(sql, [job.id, job.user_id]);
+      else await updateInBatches(source, sql, [job.id, job.user_id]);
     } else {
       const dateOnly = storedLearningDay(age);
       const cutoff = dateOnly ? iso(job.requested_at).slice(0, 10) : new Date(job.requested_at).getTime() / 1000;
-      await source.query(`UPDATE ${table} SET learning_reset_id = ?${preserveDate}
-        WHERE ${owner} = ? AND learning_reset_id = 0 AND ${age} <= ${dateOnly ? '?' : 'FROM_UNIXTIME(?)'}
-          AND ${age} > ${retiredLearningDate(age)}${scope}`, [job.id, job.user_id, cutoff]);
+      await updateInBatches(source, `UPDATE ${table} SET learning_reset_id = ?${preserveDate}
+        WHERE ${owner} = ? AND learning_reset_id = 0 AND ${age} <= ${dateOnly ? '?' : 'FROM_UNIXTIME(?)'}${scope}`,
+      [job.id, job.user_id, cutoff]);
     }
+  }
+}
+
+async function updateInBatches(source, sql, args) {
+  const size = 1000;
+  for (;;) {
+    const result = await source.query(`${sql} LIMIT ${size}`, args);
+    if (result.affectedRows < size) return;
   }
 }
 
@@ -125,7 +171,7 @@ async function restoreReset(connection, job) {
     WHERE id = ? AND status = 'restoring'`, [job.id]);
 }
 
-export async function restoreLearningReset(userId, actorId, resetId) {
+export async function restoreLearningReset(userId, actorId, resetId, tawkReference = '') {
   await ensureResetSchema();
   const result = await withLearningLock(userLock(userId), async connection => {
     const [job] = await connection.query(`SELECT *, purge_at > UTC_TIMESTAMP(3) AS can_restore FROM ${resetTable}
@@ -133,7 +179,13 @@ export async function restoreLearningReset(userId, actorId, resetId) {
     if (!job || (job.status !== 'restoring' && (job.status !== 'pending' || !Number(job.can_restore)))) {
       throw failure('This reset is no longer available to restore.', 409);
     }
-    if (job.status === 'pending') await connection.query(`UPDATE ${resetTable} SET status = 'restoring', restored_by = ? WHERE id = ?`, [actorId, job.id]);
+    if (job.status === 'pending') {
+      const ticket = tawkReference ? null : await findLearningRecoveryTicket(userId, resetId);
+      if (!ticket && !tawkReference) throw failure('Add the verified Tawk conversation reference or ask the student to request recovery from their profile.', 409);
+      const reference = tawkReference || `Support ticket #${ticket.id}`;
+      await connection.query(`UPDATE ${resetTable} SET status = 'restoring', restored_by = ?, recovery_reference = ? WHERE id = ?`,
+        [actorId, reference, job.id]);
+    }
     await restoreReset(connection, job);
   });
   if (result === skip) throw failure('Learning history is being updated. Please retry.', 409);
@@ -164,14 +216,59 @@ async function purgeRecordings(source, where, args) {
 }
 
 async function purgeLearningRows(table, definition, job) {
-  const { database, owner = 'user_id', age = 'created_at', recording } = definition;
+  const { database, owner = 'user_id', age = 'created_at', recording, composite } = definition;
   await ensureLearningTable(table, database);
   const source = await getDataSource(database);
-  const where = job ? `learning_reset_id = ? AND ${owner} = ?` : `${age} <= ${retiredLearningDate(age)}`;
-  const args = job ? [job.id, job.user_id] : [];
-  if (recording) return purgeRecordings(source, where, args);
-  const result = await source.query(`DELETE FROM ${table} WHERE ${where} LIMIT ?`, [...args, batchSize]);
-  return Number(result.affectedRows);
+  if (job) {
+    const where = `learning_reset_id = ? AND ${owner} = ?`;
+    const args = [job.id, job.user_id];
+    if (recording) return purgeRecordings(source, where, args);
+    const result = await source.query(`DELETE FROM ${table} WHERE ${where} LIMIT ?`, [...args, batchSize]);
+    return Number(result.affectedRows);
+  }
+
+  const keys = composite ?? ['id'];
+  const columns = keys.map(key => storedLearningDay(key) ? `DATE_FORMAT(${key}, '%Y-%m-%d') AS ${key}` : key);
+  const where = `learning_reset_id = 0 AND ${age} <= ${retiredLearningDate(age)}`;
+  const scope = recording ? ` AND ${recordingScope}` : '';
+  const select = `SELECT ${owner} AS userId, ${columns.join(', ')} FROM ${table} WHERE ${where}${scope}`;
+  const revisitLimit = Math.floor(batchSize / 2);
+  const revisits = await source.query(`${select} AND learning_recheck_at <= UTC_TIMESTAMP()
+    ORDER BY learning_recheck_at, ${age} LIMIT ?`, [revisitLimit]);
+  const fresh = await source.query(`${select} AND learning_recheck_at IS NULL ORDER BY ${age} LIMIT ?`, [batchSize - revisits.length]);
+  const candidates = [...revisits, ...fresh];
+  if (!candidates.length) return 0;
+  const byOwner = [...new Set(candidates.map(candidate => Number(candidate.userId)))];
+
+  function matchingKeys(rows) {
+    const placeholders = rows.map(() => composite ? `(${keys.map(() => '?').join(', ')})` : '?');
+    return {
+      sql: `${where} AND ${composite ? `(${keys.join(', ')})` : 'id'} IN (${placeholders.join(', ')})`,
+      args: rows.flatMap(row => keys.map(key => row[key])),
+    };
+  }
+
+  await withPaidLearningRetention(byOwner, async holds => {
+    const expired = [];
+    const deferred = new Map();
+    for (const row of candidates) {
+      const until = holds.get(Number(row.userId));
+      if (!until) { expired.push(row); continue; }
+      const key = iso(until);
+      if (!deferred.has(key)) deferred.set(key, []);
+      deferred.get(key).push(row);
+    }
+    for (const [until, rows] of deferred) {
+      const { sql, args } = matchingKeys(rows);
+      const preserveDate = age === 'updated_at' ? ', updated_at = updated_at' : '';
+      await source.query(`UPDATE ${table} SET learning_recheck_at = ?${preserveDate} WHERE ${sql}`, [new Date(until), ...args]);
+    }
+    if (!expired.length) return;
+    const { sql, args } = matchingKeys(expired);
+    if (recording) await purgeRecordings(source, sql, args);
+    else await source.query(`DELETE FROM ${table} WHERE ${sql}`, args);
+  });
+  return revisits.length === revisitLimit ? batchSize : candidates.length;
 }
 
 async function advanceReset(id, userId) {

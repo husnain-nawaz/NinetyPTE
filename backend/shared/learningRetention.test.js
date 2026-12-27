@@ -8,15 +8,25 @@ test('six calendar months clamp the original day at shorter months', () => {
   assert.equal(learningRetentionCutoff(new Date('2025-08-31T12:00:00Z')), Date.parse('2025-02-28T12:00:00Z'));
 });
 
-test('a pending reset hides old local data without shortening the original recovery window', () => {
+test('a pending reset hides saved data for the full recovery window', () => {
   const reset = { requestedAt: '2026-12-01T12:00:00Z', purgeAt: '2026-12-16T12:00:00Z', status: 'pending' };
   const beforeDeadline = new Date('2026-12-15T12:00:00Z');
   const { hiddenThrough, discardThrough } = learningHistoryBoundaries({ reset }, beforeDeadline);
   assert.equal(hiddenThrough, Date.parse(reset.requestedAt));
-  assert.equal(discardThrough, learningRetentionCutoff(beforeDeadline));
+  assert.equal(discardThrough, 0);
   assert.equal(learningHistoryBoundaries({ reset }, new Date(reset.purgeAt)).discardThrough, hiddenThrough);
   assert.equal(learningHistoryBoundaries({ reset: null }, new Date(reset.purgeAt)).discardThrough,
     learningRetentionCutoff(new Date(reset.purgeAt)));
+});
+
+test('paid protection can extend ordinary retention, while a manual reset still expires after 15 days', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  const retainUntil = '2027-08-01T00:00:00Z';
+  assert.equal(learningHistoryBoundaries({ retainUntil }, now).discardThrough, 0);
+  const reset = { requestedAt: '2026-12-01T12:00:00Z', purgeAt: '2026-12-16T12:00:00Z', status: 'pending' };
+  assert.equal(learningHistoryBoundaries({ retainUntil, reset }, now).discardThrough, Date.parse(reset.requestedAt));
+  const later = new Date('2027-08-02T00:00:00Z');
+  assert.equal(learningHistoryBoundaries({ retainUntil }, later).discardThrough, learningRetentionCutoff(later));
 });
 
 test('a community page sends five entries and stops at the 500th one', () => {
