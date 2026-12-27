@@ -71,10 +71,17 @@ export default function RealtimeWaveformCanvas({
     lastBaseRateRef.current = playbackRate;
     if (cursor.playState === 'finished' && !needsResync) return;
     if (!running || needsResync) {
+      // The media playing event can precede the first audible sample.
+      if (!freshSample) return;
+      const timelineTime = cursor.timeline?.currentTime;
       for (const animation of animations) {
-        animation.currentTime = target;
         animation.playbackRate = playbackRate;
-        animation.play();
+        if (typeof timelineTime === 'number') {
+          animation.startTime = timelineTime - target / playbackRate;
+        } else {
+          animation.currentTime = target;
+          animation.play();
+        }
       }
       return;
     }

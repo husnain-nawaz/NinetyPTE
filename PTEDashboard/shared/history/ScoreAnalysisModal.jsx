@@ -484,7 +484,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs sm:py-8"
+      className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-900/55 p-4 sm:py-8"
       onClick={handleClose}
     >
       <div
