@@ -67,6 +67,7 @@ export const CommunityAnswers = new EntitySchema({
     user_name: { type: 'varchar', length: 120 },
     question_code: { type: 'varchar', length: 64 },
     answer_text: { type: 'text' },
+    category: { type: 'varchar', length: 16, default: 'Forum' },
     likes_count: { type: 'int', unsigned: true, default: 0 },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
   },

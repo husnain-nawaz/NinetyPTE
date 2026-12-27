@@ -19,7 +19,7 @@ const SIDEBAR_ITEMS = [
   { id: 'payment-history', label: 'Payment History', to: '/v1/profile/payment-history', Icon: History },
   { id: 'share-and-earn', label: 'Share and Earn', to: '/v1/profile/share-and-earn', Icon: Gift },
   { id: 'settings', label: 'Settings', to: '/v1/profile/settings', Icon: Settings },
-  { id: 'reset', label: 'Reset Profile', to: '/v1/profile/reset', Icon: FilePenLine },
+  { id: 'reset', label: 'Reset Learning History', to: '/v1/profile/reset', Icon: FilePenLine },
   { id: 'delete', label: 'Delete Profile', to: '/v1/profile/delete', Icon: Trash2 },
 ];
 

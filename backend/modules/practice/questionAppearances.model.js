@@ -1,6 +1,7 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { getPredictionCalendar } from '../../shared/predictionCalendar.js';
+import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 
 const table = 'question_appearances';
 let schemaReady;
@@ -26,6 +27,7 @@ export async function listAppearanceSignals({ track, skill, taskSlug }, { ids, r
     .addSelect('COUNT(DISTINCT CASE WHEN report.exam_date >= :recentSince THEN report.user_id END)', 'recentReporters')
     .addSelect('COUNT(DISTINCT CASE WHEN report.exam_date >= :weekSince THEN report.user_id END)', 'weeklyReporters')
     .where('report.track = :track AND report.exam_date <= :today', { track, ...dates })
+    .andWhere(visibleLearningData(table, 'report'))
     .groupBy('report.question_id');
   if (skill && taskSlug) query.andWhere('report.skill = :skill AND report.task_slug = :taskSlug', { skill, taskSlug });
   if (ids) query.andWhere('report.question_id IN (:...ids)', { ids });
@@ -42,6 +44,7 @@ export async function getAppearanceHistory(track, questionId, userId, today) {
     .addSelect('COUNT(*)', 'count')
     .addSelect('MAX(report.user_id = :userId)', 'reportedByYou')
     .where('report.track = :track AND report.question_id = :questionId AND report.exam_date <= :today', { track, questionId, userId, today })
+    .andWhere(visibleLearningData(table, 'report'))
     .groupBy('report.exam_date')
     .orderBy('report.exam_date', 'DESC')
     .getRawMany();
@@ -61,5 +64,6 @@ export async function saveQuestionAppearance({ track, skill, taskSlug }, questio
 }
 
 export async function removeQuestionAppearance(track, questionId, userId, examDate) {
-  await (await repository()).delete({ track, question_id: questionId, user_id: userId, exam_date: examDate });
+  await (await repository()).createQueryBuilder().delete().where('track = :track AND question_id = :questionId AND user_id = :userId AND exam_date = :examDate',
+    { track, questionId, userId, examDate }).andWhere(visibleLearningData(table)).execute();
 }

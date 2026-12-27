@@ -1,6 +1,7 @@
 import { getMockPlanTiming, resizeMockTestPlan } from '../../backend/shared/mockPresetPlans.js';
 import { getMockTestPlan } from '../../backend/shared/mockTestPlans.js';
 import { FULL_MOCK_QUESTION_RANGE } from '../../backend/shared/mockTestTiming.js';
+import { localMockKey, readMockLearningLists } from './learningHistoryStorage';
 
 export const MOCK_TEST_MODES = [
   { id: 'full', label: 'Full Mock Test' },
@@ -115,10 +116,12 @@ export function getFullMockTiming(track, questionCount) {
 const BOOKMARKS_KEY = 'ninetypte_mock_bookmarks_v1';
 const ATTEMPTS_KEY_PREFIX = 'ninetypte_mock_attempts_v1_';
 const CUSTOM_TESTS_KEY_PREFIX = 'ninetypte_custom_mocks_v1_';
+const attemptDate = attempt => Date.parse(attempt.startedAt || attempt.completedAt);
+const customDate = mock => Number(String(mock.id).split('-').at(-1));
 
 export function readMockBookmarks() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '[]');
+    const parsed = JSON.parse(localStorage.getItem(localMockKey(BOOKMARKS_KEY)) || '[]');
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
@@ -127,19 +130,14 @@ export function readMockBookmarks() {
 
 export function saveMockBookmarks(ids) {
   try {
-    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(ids));
+    localStorage.setItem(localMockKey(BOOKMARKS_KEY), JSON.stringify(ids));
   } catch {
     // Ignore storage errors gracefully
   }
 }
 
 export function readMockAttempts(track) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(`${ATTEMPTS_KEY_PREFIX}${track}`) || '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readMockLearningLists(localMockKey(`${ATTEMPTS_KEY_PREFIX}${track}`), attemptDate).visible;
 }
 
 export function readMockAttemptById(track, attemptId) {
@@ -149,29 +147,34 @@ export function readMockAttemptById(track, attemptId) {
 }
 
 export function appendMockAttempt(track, attempt) {
-  const prev = readMockAttempts(track);
-  const next = [attempt, ...prev.filter((item) => item.id !== attempt.id)];
+  const key = localMockKey(`${ATTEMPTS_KEY_PREFIX}${track}`);
+  const { visible, hidden } = readMockLearningLists(key, attemptDate);
+  const next = [attempt, ...visible.filter((item) => item.id !== attempt.id)];
   try {
-    localStorage.setItem(`${ATTEMPTS_KEY_PREFIX}${track}`, JSON.stringify(next));
+    localStorage.setItem(key, JSON.stringify([...next, ...hidden]));
   } catch {
     // Ignore storage errors gracefully
   }
-  return next;
+  return readMockAttempts(track);
 }
 
 export function clearMockAttempts(track) {
   try {
-    localStorage.removeItem(`${ATTEMPTS_KEY_PREFIX}${track}`);
+    const key = localMockKey(`${ATTEMPTS_KEY_PREFIX}${track}`);
+    const { hidden } = readMockLearningLists(key, attemptDate);
+    if (hidden.length) localStorage.setItem(key, JSON.stringify(hidden));
+    else localStorage.removeItem(key);
   } catch {
     // Ignore storage errors gracefully
   }
 }
 
 export function deleteMockAttempt(track, attemptId) {
-  const prev = readMockAttempts(track);
-  const next = prev.filter((item) => String(item.id) !== String(attemptId));
+  const key = localMockKey(`${ATTEMPTS_KEY_PREFIX}${track}`);
+  const { visible, hidden } = readMockLearningLists(key, attemptDate);
+  const next = visible.filter((item) => String(item.id) !== String(attemptId));
   try {
-    localStorage.setItem(`${ATTEMPTS_KEY_PREFIX}${track}`, JSON.stringify(next));
+    localStorage.setItem(key, JSON.stringify([...next, ...hidden]));
   } catch {
     // Ignore storage errors gracefully
   }
@@ -179,22 +182,21 @@ export function deleteMockAttempt(track, attemptId) {
 }
 
 export function readCustomMocks(track) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(`${CUSTOM_TESTS_KEY_PREFIX}${track}`) || '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readMockLearningLists(localMockKey(`${CUSTOM_TESTS_KEY_PREFIX}${track}`), customDate).visible;
 }
 
 export function appendCustomMock(track, mockItem) {
-  const next = [mockItem, ...readCustomMocks(track)];
-  localStorage.setItem(`${CUSTOM_TESTS_KEY_PREFIX}${track}`, JSON.stringify(next));
+  const key = localMockKey(`${CUSTOM_TESTS_KEY_PREFIX}${track}`);
+  const { visible, hidden } = readMockLearningLists(key, customDate);
+  const next = [mockItem, ...visible];
+  localStorage.setItem(key, JSON.stringify([...next, ...hidden]));
   return next;
 }
 
 export function deleteCustomMock(track, mockId) {
-  const next = readCustomMocks(track).filter((item) => item.id !== mockId);
-  localStorage.setItem(`${CUSTOM_TESTS_KEY_PREFIX}${track}`, JSON.stringify(next));
+  const key = localMockKey(`${CUSTOM_TESTS_KEY_PREFIX}${track}`);
+  const { visible, hidden } = readMockLearningLists(key, customDate);
+  const next = visible.filter((item) => item.id !== mockId);
+  localStorage.setItem(key, JSON.stringify([...next, ...hidden]));
   return next;
 }

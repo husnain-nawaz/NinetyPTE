@@ -1,5 +1,6 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
+import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 
 const tables = {
   practice: ['practice_attempts'],
@@ -31,9 +32,9 @@ async function learningSummaries(ids) {
   const users = placeholders(ids);
   const groups = await Promise.all([
     query('practice', `SELECT user_id, track, MAX(UNIX_TIMESTAMP(created_at)) AS lastActivityEpoch FROM practice_attempts
-      WHERE user_id IN (${users}) GROUP BY user_id, track`, ids),
+      WHERE user_id IN (${users}) AND ${visibleLearningData('practice_attempts')} GROUP BY user_id, track`, ids),
     query('mocks', `SELECT user_id, track, MAX(${mockActivityEpoch}) AS lastActivityEpoch FROM mock_sessions m
-      WHERE status = 'completed' AND user_id IN (${users}) GROUP BY user_id, track`, ids),
+      WHERE status = 'completed' AND user_id IN (${users}) AND ${visibleLearningData('mock_sessions', 'm')} GROUP BY user_id, track`, ids),
   ]);
   const summaries = new Map(ids.map((id) => [id, { tracks: [], lastActivityAt: null }]));
   for (const { user_id, track, lastActivityEpoch } of groups.flat()) {
@@ -99,7 +100,7 @@ export async function matchDirectorySegment(ids, segment, now) {
     return new Set(rows.map(({ user_id }) => user_id));
   }
   const rows = await query('practice', `SELECT DISTINCT user_id FROM practice_attempts
-    WHERE user_id IN (${placeholders(ids)})`, ids);
+    WHERE user_id IN (${placeholders(ids)}) AND ${visibleLearningData('practice_attempts')}`, ids);
   const practiced = new Set(rows.map(({ user_id }) => user_id));
   return new Set(ids.filter((id) => !practiced.has(id)));
 }
@@ -109,7 +110,7 @@ export async function getAccountLearning(id) {
     const [attempts, mocks] = await Promise.all([
       query('practice', `SELECT id, skill, task_slug AS task, question_code AS questionCode,
         score_obtained AS score, score_max AS maxScore, is_ai_scored AS aiScored, UNIX_TIMESTAMP(created_at) AS savedEpoch
-        FROM practice_attempts WHERE user_id = ? AND track = ? ORDER BY created_at DESC, id DESC LIMIT 8`, [id, track]),
+        FROM practice_attempts WHERE user_id = ? AND track = ? AND ${visibleLearningData('practice_attempts')} ORDER BY created_at DESC, id DESC LIMIT 8`, [id, track]),
       query('mocks', `SELECT m.id, m.title, m.mode, ${mockActivityEpoch} AS completedEpoch,
         r.overall_score AS score, r.speaking_score AS speaking, r.writing_score AS writing,
         r.reading_score AS reading, r.listening_score AS listening
@@ -117,7 +118,7 @@ export async function getAccountLearning(id) {
           SELECT MAX(report.id) FROM mock_score_reports report
           WHERE report.session_id = m.id AND report.user_id = m.user_id
         )
-        WHERE m.user_id = ? AND m.track = ? AND m.status = 'completed'
+        WHERE m.user_id = ? AND m.track = ? AND m.status = 'completed' AND ${visibleLearningData('mock_sessions', 'm')}
         ORDER BY completedEpoch DESC, m.id DESC LIMIT 8`, [id, track]),
     ]);
     return {

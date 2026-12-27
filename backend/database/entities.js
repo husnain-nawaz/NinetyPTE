@@ -18,13 +18,14 @@ import { DashboardRole, DashboardRoleAssignment } from '../modules/roles/roles.e
 import { SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota } from '../modules/support/support.entities.js';
 import { UiControls, AdminAnnouncements } from '../modules/ui-control/uiControl.entities.js';
 import { ExamVoucherOrders } from '../modules/vouchers/vouchers.entities.js';
+import { LearningDataResets } from '../modules/learning-data/learningData.entities.js';
 
 export const entitiesByDatabase = {
   aiEval: [AiEvaluations, CommunityRecordings],
   admin: [AdminAiConfig, UiControls, AdminAnnouncements],
   stats: [DailyProgressStats, SkillAnalyticsSnapshots],
   auth: [User, UserProfiles, PasswordResets, UserModerationEvents, DashboardRole, DashboardRoleAssignment,
-    SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota],
+    SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota, LearningDataResets],
   billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders, MockPackUnlocks],
   cms: [BlogPosts, JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],

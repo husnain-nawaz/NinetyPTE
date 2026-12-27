@@ -475,7 +475,10 @@ export async function restoreOrVerifySession({ force = false } = {}) {
       }
 
       if (result.data.authenticated && result.data.user) {
-        const serverUser = result.data.user;
+        const serverUser = { ...result.data.user };
+        if (serverUser.learningHistory === undefined && serverUser.id === existing?.id && existing?.learningHistory) {
+          serverUser.learningHistory = existing.learningHistory;
+        }
         const expectedRole = serverUser.role || 'student';
 
         const isAlreadySynced =
@@ -492,6 +495,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
           (existing.sessionVersion ?? 0) === (serverUser.sessionVersion ?? 0) &&
           JSON.stringify(existing.access ?? null) === JSON.stringify(serverUser.access ?? null) &&
           JSON.stringify(existing.dashboardPermissions ?? []) === JSON.stringify(serverUser.dashboardPermissions ?? []) &&
+          JSON.stringify(existing.learningHistory ?? null) === JSON.stringify(serverUser.learningHistory ?? null) &&
           existing.plan === serverUser.plan &&
           Boolean(existing.token || existing.cookieAuthenticated);
 

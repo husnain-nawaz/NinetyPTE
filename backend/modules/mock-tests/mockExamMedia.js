@@ -2,6 +2,7 @@ import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { isGradingMediaKey, libraryAssetKey } from '../media/managedMediaReference.js';
 import { ensureMediaTables } from '../media/media.model.js';
+import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 
 let usageReady;
 const fields = ['audioUrl', 'imageUrl', 'videoUrl'];
@@ -38,6 +39,7 @@ export async function isMockMediaInUse(fileUrl) {
     sessions.getRepository('mock_sessions').createQueryBuilder('s').select('1', 'used')
       .where(`s.status = 'in_progress' AND (s.expires_at IS NULL OR s.expires_at > :now)
         AND JSON_SEARCH(s.exam_json, 'one', :pattern, '!', ${paths}) IS NOT NULL`, { pattern, now: new Date() })
+      .andWhere(visibleLearningData('mock_sessions', 's'))
       .limit(1).getRawOne(),
   ]);
   return Boolean(published || active);

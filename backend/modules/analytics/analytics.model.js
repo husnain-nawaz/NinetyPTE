@@ -3,6 +3,7 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { listActiveQuestionMetadata } from '../question-bank/questionBank.model.js';
+import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 
 /**
  * Ensures analytics & daily progress snapshot tables exist inside `u340392193_npte_stats`.
@@ -23,6 +24,7 @@ export async function getUserDashboardStats(userId, track = 'academic') {
       'listening_avg AS listeningAvg', 'total_avg_score AS totalAvgScore', 'updated_at AS updatedAt',
     ])
     .where('user_id = :userId AND track = :safeTrack', scalarFields({ userId, safeTrack }))
+    .andWhere(visibleLearningData('daily_progress_stats'))
     .orderBy('stat_date', 'DESC')
     .limit(30)
     .getRawMany();
@@ -32,6 +34,7 @@ export async function getUserDashboardStats(userId, track = 'academic') {
       'period_key AS periodKey', 'metrics_json AS metrics', 'updated_at AS updatedAt',
     ])
     .where('user_id = :userId AND track = :safeTrack', scalarFields({ userId, safeTrack }))
+    .andWhere(visibleLearningData('skill_analytics_snapshots'))
     .getRawMany();
 
   return {
@@ -233,12 +236,14 @@ export async function getRealtimePortalAnalytics(
         'breakdown_json AS breakdown', 'created_at AS createdAt',
       ])
       .where('user_id = :userId AND track = :safeTrack', scalarFields({ userId, safeTrack }))
+      .andWhere(visibleLearningData('ai_evaluations'))
       .orderBy('created_at', 'ASC')),
     analyticsRows('aiEval', source => source.getRepository('ai_evaluations').createQueryBuilder()
       .select([
         'skill', 'task_slug AS taskSlug', 'COUNT(*) AS cnt',
       ])
       .where('track = :safeTrack AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)', scalarFields({ safeTrack }))
+      .andWhere(visibleLearningData('ai_evaluations'))
       .groupBy('skill')
       .addGroupBy('task_slug')),
     analyticsRows('mockCatalog', source => source.getRepository('mock_blueprints').createQueryBuilder()
@@ -252,6 +257,7 @@ export async function getRealtimePortalAnalytics(
         'mode', 'COUNT(*) AS done',
       ])
       .where('user_id = :userId AND track = :safeTrack AND status = \'completed\'', scalarFields({ userId, safeTrack }))
+      .andWhere(visibleLearningData('mock_sessions'))
       .groupBy('mode')),
   ]);
 

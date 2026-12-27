@@ -15,7 +15,6 @@ import {
   getMediaAssetByKey,
   listLegacyMediaBlobKeys,
   registerLibraryMedia,
-  registerMediaAsset,
   withLibraryAssetForRepair,
   withLibraryMediaPair,
 } from './media.model.js';
@@ -134,11 +133,8 @@ export async function saveUserVoiceAttemptFile(
     fileName
   );
   const fullPath = path.join(MEDIA_STORAGE_ROOT, relativeStoragePath);
-  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-  await fs.promises.writeFile(fullPath, buffer);
-
   const fileUrl = `/api/media/voice/${assetKey}`;
-  const saved = await registerMediaAsset(userId, {
+  const saved = await registerLibraryMedia(userId, {
     assetKey,
     purpose: 'user_recording',
     storageProvider: 'local',
@@ -148,6 +144,13 @@ export async function saveUserVoiceAttemptFile(
     byteSize: buffer.length,
     durationMs: Math.max(0, Math.round((Number(durationSeconds) || 0) * 1000)),
     transcriptText: transcriptText || null,
+    originalName: fileName,
+  }, async () => {
+    await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
+    await fs.promises.writeFile(fullPath, buffer, { flag: 'wx' });
+  }).catch(async error => {
+    if (error.code !== 'EEXIST') await fs.promises.unlink(fullPath).catch(() => {});
+    throw error;
   });
 
   return {
@@ -450,6 +453,19 @@ export async function removeManagedMediaFiles({ storageProvider, storagePath, as
   if (storageProvider !== 'local' || !storagePath) return;
   const relative = registeredMediaPath(storagePath, assetKey);
   if (!isManagedPath(relative)) throw new Error('The registered media storage path cannot be removed safely.');
+  await unlinkStoredMedia(relative, assetKey);
+}
+
+export async function removeUserVoiceFiles({ storageProvider, storagePath, assetKey }) {
+  if (storageProvider !== 'local' || !storagePath) return;
+  const registered = registeredMediaPath(storagePath, assetKey);
+  if (!registered || !/^voice_\d+_[a-f0-9]{20}$/.test(assetKey) ||
+      registered.split('/').some(segment => !segment || segment === '.')) throw new Error('Invalid registered recording path.');
+  const relative = registered.startsWith('voice-attempts/') ? registered : `voice-attempts/${registered}`;
+  await unlinkStoredMedia(relative, assetKey);
+}
+
+async function unlinkStoredMedia(relative, assetKey) {
   for (const root of managedStorageRoots) {
     const file = await resolveLocalMediaFile(relative, assetKey, [root], { strict: true });
     if (!file) continue;
@@ -466,7 +482,7 @@ export async function removeManagedMediaFiles({ storageProvider, storagePath, as
  */
 export async function resolveStoredMediaFile(assetKey) {
   const meta = await getMediaAssetByKey(assetKey);
-  if (meta?.purgeStartedAt) return null;
+  if (meta?.purgeStartedAt || (meta?.purpose === 'user_recording' && !Number(meta.learningVisible)) || (!meta && /^voice_\d+_/.test(assetKey))) return null;
 
   if (meta?.storageProvider === 'local' && meta.storagePath) {
     const roots = new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);

@@ -7,6 +7,7 @@ import { assertOpenedMockAccess, withMockStartAccess } from './mockAccess.js';
 import { getPublishedMock } from './mockTestDrafts.model.js';
 import { withMockMedia } from './mockExamMedia.js';
 import { buildManagedMockReport, hasMockResponse, publicMockQuestion } from './mockExamContent.js';
+import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 
 let ready;
 const sessionRepository = (manager) => manager.getRepository('mock_sessions');
@@ -27,7 +28,8 @@ async function examSource() {
 
 async function findRun(manager, userId, id, lock = false) {
   const query = sessionRepository(manager).createQueryBuilder('s')
-    .where('s.id = :id AND s.user_id = :userId AND s.exam_json IS NOT NULL', { id, userId });
+    .where('s.id = :id AND s.user_id = :userId AND s.exam_json IS NOT NULL', { id, userId })
+    .andWhere(visibleLearningData('mock_sessions', 's'));
   if (lock) query.setLock('pessimistic_write');
   const row = await query.getOne();
   if (!row) throw examError('Mock attempt not found.', 404);
@@ -162,6 +164,7 @@ export async function checkpointManagedMock(user, id, { ordinal, response, advan
 }
 
 export async function gradeManagedQuestion(user, id, ordinal) {
+  const startedAt = new Date();
   const source = await examSource();
   const reserved = await source.transaction(async (manager) => {
     const row = await findRun(manager, user.id, id, true);
@@ -185,8 +188,15 @@ export async function gradeManagedQuestion(user, id, ordinal) {
   try {
     const evaluated = await scoreAndPersistAttempt(user, {
       sourceType: 'mock', track: exam.track, skill: question.skill, taskSlug: question.taskSlug, response,
-    }, { mockQuestion: question });
+    }, { mockQuestion: question, startedAt });
+    const storedResponse = { ...response };
+    if (evaluated.recordingUrl && storedResponse.audioBase64) {
+      delete storedResponse.audioBase64;
+      delete storedResponse.audioMimeType;
+      storedResponse.recordingUrl = evaluated.recordingUrl;
+    }
     await repository.update({ ...key, grading_at: reservation }, {
+      ...(storedResponse.recordingUrl && { response_json: serializeJsonParam(storedResponse) }),
       result_json: serializeJsonParam({
         overallScore: Number(evaluated.overallScore) || 0,
         readingScore: evaluated.breakdown?.writtenSummary?.readingScore,
@@ -233,6 +243,7 @@ export async function listManagedReports(userId, track) {
     .select('r.ai_feedback_json', 'report')
     .innerJoin('mock_sessions', 's', 's.id = r.session_id')
     .where('r.user_id = :userId AND s.track = :track AND s.exam_json IS NOT NULL', { userId, track })
+    .andWhere(visibleLearningData('mock_sessions', 's'))
     .orderBy('s.completed_at', 'DESC').limit(100).getRawMany();
   return rows.map(({ report }) => parseJsonColumn(report)).filter(Boolean);
 }

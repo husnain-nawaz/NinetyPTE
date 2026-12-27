@@ -5,6 +5,7 @@ import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { isLoopbackAddress, normalizeClientIp } from '../../shared/requestNetwork.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { dateFromEpoch, getAccountPlan } from './userDirectoryData.js';
+import { learningTables, visibleLearningData } from '../learning-data/learningDataPolicy.js';
 
 const schema = {
   auth: ['user_profiles'],
@@ -155,6 +156,7 @@ export function canReadWorkspaceContent(actor, collection) {
 }
 function filtersFor(collection, account, filters) {
   const conditions = [collection.owner || 'r.user_id = ?'];
+  if (Object.hasOwn(learningTables, collection.table)) conditions.push(visibleLearningData(collection.table, 'r'));
   const args = collection.ownerArgs ? collection.ownerArgs(account) : [account.id];
   for (const [key, choices] of Object.entries(collection.filters || {})) {
     const value = filters[key];
@@ -216,9 +218,9 @@ export async function readWorkspaceRecord(collection, account, recordId, include
   if (includeContent && table === 'mock_sessions' && Number(managedMock)) {
     const saved = await read('mocks', `SELECT a.ordinal,
       JSON_REMOVE(a.response_json, '$.audioBase64', '$.audioMimeType') AS answer,
-      JSON_CONTAINS_PATH(a.response_json, 'one', '$.audioBase64') AS hasAudio
+      JSON_CONTAINS_PATH(a.response_json, 'one', '$.audioBase64', '$.recordingUrl') AS hasAudio
       FROM mock_responses a JOIN mock_sessions s ON s.id = a.session_id
-      WHERE a.session_id = ? AND s.user_id = ? ORDER BY a.ordinal`, [recordId, account.id]);
+      WHERE a.session_id = ? AND s.user_id = ? AND ${visibleLearningData('mock_sessions', 's')} ORDER BY a.ordinal`, [recordId, account.id]);
     result.answers = saved.map(({ ordinal, answer, hasAudio }) => ({
       question: Number(ordinal) + 1, ...parseJsonColumn(answer, {}), ...(Number(hasAudio) && { recordedAudio: true }),
     }));
@@ -241,7 +243,7 @@ function voiceAssetKey(recording, userId) {
 }
 
 export async function getWorkspaceRecordingKey(userId, recordId) {
-  const [row] = await read('aiEval', 'SELECT recording_url AS recording FROM ai_evaluations WHERE id = ? AND user_id = ?', [recordId, userId]);
+  const [row] = await read('aiEval', `SELECT recording_url AS recording FROM ai_evaluations WHERE id = ? AND user_id = ? AND ${visibleLearningData('ai_evaluations')}`, [recordId, userId]);
   return voiceAssetKey(row?.recording, userId);
 }
 
@@ -251,9 +253,9 @@ export async function getWorkspaceOverview(account, actor) {
     read('auth', `SELECT active_track AS track, target_score AS targetScore, exam_countdown_at AS examDate, preferred_language AS language
       FROM user_profiles WHERE user_id = ?`, [id]),
     read('practice', `SELECT track, COUNT(*) AS attempts, SUM(duration_seconds) AS seconds, MAX(UNIX_TIMESTAMP(created_at)) AS lastEpoch
-      FROM practice_attempts WHERE user_id = ? GROUP BY track`, [id]),
+      FROM practice_attempts WHERE user_id = ? AND ${visibleLearningData('practice_attempts')} GROUP BY track`, [id]),
     read('mocks', `SELECT track, COUNT(*) AS mocks, SUM(status = 'completed') AS completed, SUM(status = 'in_progress') AS inProgress
-      FROM mock_sessions WHERE user_id = ? GROUP BY track`, [id]),
+      FROM mock_sessions WHERE user_id = ? AND ${visibleLearningData('mock_sessions')} GROUP BY track`, [id]),
     hasDashboardPermission(actor, support) && read('notify', "SELECT COUNT(*) AS total FROM support_tickets WHERE user_id = ? AND status <> 'resolved'", [id]),
     hasDashboardPermission(actor, billing) && getAccountPlan(id),
     hasDashboardPermission(actor, support) && read('promo', 'SELECT referral_code AS code, points_balance AS points, total_invited AS invited FROM referral_profiles WHERE user_id = ?', [id]),

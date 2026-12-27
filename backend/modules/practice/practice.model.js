@@ -3,6 +3,8 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureVoicePitchResultsTable } from './voicePitch.model.js';
 import { ensureQuestionAppearanceTable } from './questionAppearances.model.js';
+import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { COMMUNITY_DISPLAY_LIMIT, COMMUNITY_PAGE_SIZE, communityPageResult } from '../../shared/communityPages.js';
 
 /**
  * Ensures Practice Arena attempts, notes, community answers, and issue reports exist in `u340392193_npte_practice`.
@@ -23,6 +25,7 @@ export async function listPracticeAttempts(userId, skill) {
       'score_max AS scoreMax', 'is_ai_scored AS isAiScored', 'created_at AS createdAt',
     ])
     .where('user_id = :userId', scalarFields({ userId }))
+    .andWhere(visibleLearningData('practice_attempts'))
     .orderBy('id', 'DESC')
     .limit(100);
   if (skill) query.andWhere('skill = :skill', scalarFields({ skill }));
@@ -50,22 +53,25 @@ export async function savePracticeAttempt(userId, payload) {
   return { attemptId: res.raw.insertId };
 }
 
-export async function listCommunityAnswers(questionCode) {
+export async function listCommunityAnswers(questionCode, { offset }) {
   const source = await getDataSource('practice');
   const rows = await source.getRepository('community_answers').createQueryBuilder()
     .select([
       'id', 'user_id AS userId', 'user_name AS userName',
       'question_code AS questionCode', 'answer_text AS answerText', 'likes_count AS likesCount',
-      'created_at AS createdAt',
+      'created_at AS createdAt', 'category',
     ])
     .where('question_code = :questionCode', scalarFields({ questionCode }))
-    .orderBy('id', 'DESC')
-    .limit(50)
+    .andWhere(visibleLearningData('community_answers'))
+    .orderBy('created_at', 'DESC')
+    .addOrderBy('id', 'DESC')
+    .offset(offset)
+    .limit(Math.min(COMMUNITY_PAGE_SIZE + 1, COMMUNITY_DISPLAY_LIMIT - offset))
     .getRawMany();
-  return rows;
+  return communityPageResult(rows, { offset });
 }
 
-export async function createCommunityAnswer(user, questionCode, answerText) {
+export async function createCommunityAnswer(user, questionCode, answerText, category) {
   const source = await getDataSource('practice');
   const res = await source.createQueryBuilder().insert().into('community_answers')
     .values(scalarFields({
@@ -73,7 +79,16 @@ export async function createCommunityAnswer(user, questionCode, answerText) {
       user_name: user.name || 'NinetyPTE Student',
       question_code: questionCode,
       answer_text: answerText,
+      category,
     }))
     .updateEntity(false).execute();
   return { id: res.raw.insertId };
+}
+
+export async function deleteCommunityAnswer(userId, questionCode, id) {
+  const source = await getDataSource('practice');
+  const result = await source.createQueryBuilder().delete().from('community_answers')
+    .where('id = :id AND user_id = :userId AND question_code = :questionCode', { id, userId, questionCode })
+    .andWhere(visibleLearningData('community_answers')).execute();
+  return result.affected > 0;
 }

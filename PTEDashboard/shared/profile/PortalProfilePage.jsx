@@ -22,10 +22,10 @@ import {
   ProfileNotificationSection,
   ProfilePaymentHistorySection,
   ProfilePlanInfoSection,
-  ProfileResetSection,
   ProfileSettingsSection,
 } from './ProfileSections';
 import ProfileSidebar from './ProfileSidebar';
+import ProfileResetSection from './ProfileResetSection';
 import ShareAndEarnSection from './ShareAndEarnSection';
 
 const PROFILE_META = {
@@ -35,7 +35,7 @@ const PROFILE_META = {
   'payment-history': { title: 'Payment History', Icon: History },
   'share-and-earn': { title: 'Share and Earn', Icon: Gift, showInfo: true, showGuide: true },
   settings: { title: 'Settings', Icon: Settings },
-  reset: { title: 'Reset Profile', Icon: FilePenLine },
+  reset: { title: 'Reset Learning History', Icon: FilePenLine },
   delete: { title: 'Delete Profile', Icon: Trash2 },
 };
 

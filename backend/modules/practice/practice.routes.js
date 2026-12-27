@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { communityPageInput } from '../../shared/communityPages.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
 import { lookupDictionaryEntry } from './dictionary.service.js';
 import { getPrivateAiConfig } from '../ai-evaluation/aiEvaluation.model.js';
@@ -13,6 +14,7 @@ import {
 } from './pronunciation.service.js';
 import {
   createCommunityAnswer,
+  deleteCommunityAnswer,
   ensurePracticeTables,
   listCommunityAnswers,
   listPracticeAttempts,
@@ -133,7 +135,10 @@ practiceRouter.get(
   requireStudentPortal,
   asyncHandler(async (req, res) => {
     await ensurePracticeTables();
-    const posts = await listCommunityAnswers(req.params.questionCode);
+    const page = communityPageInput(req.query);
+    if (!page || req.params.questionCode.length > 64) return sendError(res, 'Choose a valid question and forum page.');
+    res.setHeader('Cache-Control', 'private, no-store');
+    const posts = await listCommunityAnswers(req.params.questionCode, page);
     return sendSuccess(res, posts, 'Loaded community answers');
   })
 );
@@ -143,14 +148,23 @@ practiceRouter.post(
   requireStudentPortal,
   asyncHandler(async (req, res) => {
     const answerText = String(req.body?.answerText || '').trim();
-    if (!answerText) {
-      return sendError(res, 'answerText is required.', 400);
+    const category = req.body?.category ?? 'Forum';
+    if (!answerText || answerText.length > 5000 || req.params.questionCode.length > 64 || !['Forum', 'Error', 'Appeared', 'New Ques'].includes(category)) {
+      return sendError(res, 'Choose a valid forum post.');
     }
     await ensurePracticeTables();
-    const created = await createCommunityAnswer(req.user, req.params.questionCode, answerText);
+    const created = await createCommunityAnswer(req.user, req.params.questionCode, answerText, category);
     return sendSuccess(res, created, 'Posted community answer', 201);
   })
 );
+
+practiceRouter.delete('/community/:questionCode/:id', requireStudentPortal, asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!/^\d+$/.test(req.params.id) || id < 1 || id > 0xffffffff || req.params.questionCode.length > 64) return sendError(res, 'Invalid forum post.');
+  await ensurePracticeTables();
+  if (!await deleteCommunityAnswer(req.user.id, req.params.questionCode, id)) return sendError(res, 'Forum post not found.', 404);
+  return sendSuccess(res, { deleted: true });
+}));
 
 practiceRouter.get(
   '/dictionary',

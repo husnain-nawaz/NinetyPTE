@@ -7,6 +7,9 @@ import { DRAG_DROP_TASK, getDragDropReview } from '../question-bank/dragDropBlan
 import { getTypedBlanksReview, TYPED_BLANKS_TASK } from '../question-bank/typedBlanks.js';
 import { getHiwReview, HIW_TASK } from '../question-bank/highlightIncorrect.js';
 import { getDictationReview, WFD_TASK } from '../question-bank/writeFromDictation.js';
+import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { communityPageResult } from '../../shared/communityPages.js';
+import { readCommunityScorePage } from './communityScoreList.js';
 
 let aiTablesReadyPromise = null;
 
@@ -84,6 +87,7 @@ export async function listUserPracticeCounts(userId, scope, questionIds) {
     .select('e.source_ref_id', 'questionId')
     .addSelect('COUNT(*)', 'count')
     .where('e.user_id = :userId', scalarFields({ userId }))
+    .andWhere(visibleLearningData('ai_evaluations', 'e'))
     .groupBy('e.source_ref_id');
   if (questionIds) query.andWhere('e.source_ref_id IN (:...questionIds)', { questionIds });
   const rows = await limitToPracticeTask(query, scope).getRawMany();
@@ -106,6 +110,7 @@ export async function listUserAiEvaluations(userId, { track, skill, taskSlug, qu
     .from('ai_evaluations', 'e')
     .leftJoin('community_recordings', 'c', 'c.evaluation_id = e.id')
     .where('user_id = :userId', scalarFields({ userId }))
+    .andWhere(visibleLearningData('ai_evaluations', 'e'))
     .orderBy('e.id', 'DESC');
   if (scoped) {
     limitToPracticeTask(query, { track, skill, taskSlug });
@@ -123,6 +128,7 @@ export async function findPracticeAttemptForSample(userId, { evaluationId, track
     .select('e.breakdown_json', 'breakdown')
     .from('ai_evaluations', 'e')
     .where('e.id = :evaluationId AND e.user_id = :userId', scalarFields({ evaluationId, userId }))
+    .andWhere(visibleLearningData('ai_evaluations', 'e'))
     .andWhere("e.source_type = 'practice' AND e.skill = :skill", { skill })
     .andWhere('e.track = :track AND e.task_slug = :taskSlug AND e.source_ref_id = :questionCode', { track, taskSlug, questionCode })
     .getRawOne();
@@ -134,6 +140,7 @@ export async function setCommunityScoreShared(user, evaluationId, shared) {
   const attempt = await source.getRepository('ai_evaluations').createQueryBuilder()
     .select(['skill', 'task_slug AS taskSlug', 'recording_url AS url', 'breakdown_json AS breakdown'])
     .where("id = :evaluationId AND user_id = :id AND source_type = 'practice'", scalarFields({ evaluationId, id: user.id }))
+    .andWhere(visibleLearningData('ai_evaluations'))
     .andWhere("(skill = 'speaking' OR (skill = 'reading' AND task_slug IN (:reorderTask, :dragDropTask)) OR (skill = 'listening' AND task_slug IN (:typedBlanksTask, :hiwTask, :wfdTask)))",
       { reorderTask: REORDER_TASK, dragDropTask: DRAG_DROP_TASK, typedBlanksTask: TYPED_BLANKS_TASK, hiwTask: HIW_TASK, wfdTask: WFD_TASK })
     .getRawOne();
@@ -167,27 +174,16 @@ export async function setCommunityScoreShared(user, evaluationId, shared) {
   return true;
 }
 
-export async function listCommunityScores(track, taskSlug, questionId, skill = 'speaking') {
+export async function listCommunityScores({ track, taskSlug, questionId, skill = 'speaking', ...page }) {
   const isReading = taskSlug === REORDER_TASK || (skill === 'reading' && taskSlug === DRAG_DROP_TASK);
   const isListeningTyped = skill === 'listening' && taskSlug === TYPED_BLANKS_TASK;
   const isListeningHiw = skill === 'listening' && taskSlug === HIW_TASK;
   const isListeningWfd = skill === 'listening' && taskSlug === WFD_TASK;
   const effectiveSkill = isReading ? 'reading' : isListeningTyped || isListeningHiw || isListeningWfd ? 'listening' : 'speaking';
   const source = await getDataSource('aiEval');
-  const rows = await source.createQueryBuilder()
-    .select([
-      'e.id AS id', 'c.author_name AS author', 'e.overall_score AS overallScore',
-      'e.content_score AS contentScore', 'e.pronunciation_score AS pronunciationScore', 'e.fluency_score AS fluencyScore',
-      'e.recording_url AS recordingUrl', 'e.breakdown_json AS breakdown', 'e.created_at AS createdAt',
-    ])
-    .from('community_recordings', 'c')
-    .innerJoin('ai_evaluations', 'e', 'e.id = c.evaluation_id')
-    .where("e.source_type = 'practice' AND e.skill = :skill AND e.track = :track AND e.task_slug = :taskSlug AND e.source_ref_id = :questionId",
-      scalarFields({ skill: effectiveSkill, track, taskSlug, questionId }))
-    .orderBy('e.id', 'DESC')
-    .limit(100)
-    .getRawMany();
-  return rows.flatMap(row => {
+  const rows = await readCommunityScorePage(source, { ...page, track, skill: effectiveSkill, taskSlug, questionId });
+  const result = communityPageResult(rows, page);
+  result.items = result.items.flatMap(row => {
     const stats = parseJsonColumn(row.breakdown, {}) || {};
     if (isReading || isListeningTyped || isListeningHiw || isListeningWfd) {
       const isReorder = taskSlug === REORDER_TASK;
@@ -222,6 +218,7 @@ export async function listCommunityScores(track, taskSlug, questionId, skill = '
       wordStats: stats.wordStats,
     } }];
   });
+  return result;
 }
 
 export async function isCommunityRecordingShared(fileUrl, ownerId) {
@@ -230,11 +227,13 @@ export async function isCommunityRecordingShared(fileUrl, ownerId) {
     .from('community_recordings', 'c')
     .innerJoin('ai_evaluations', 'e', 'e.id = c.evaluation_id')
     .where("e.skill = 'speaking' AND e.recording_url = :fileUrl AND e.user_id = :ownerId", { fileUrl, ownerId })
+    .andWhere(visibleLearningData('ai_evaluations', 'e'))
     .limit(1).getRawOne();
   return Boolean(shared);
 }
 
 export async function countTodayUserAiEvaluations(userId) {
+  // Keep today's usage even when its history is hidden by a reset. The grace period outlasts this quota window.
   const source = await getDataSource('aiEval');
   const rows = await source.getRepository('ai_evaluations').createQueryBuilder()
     .select([

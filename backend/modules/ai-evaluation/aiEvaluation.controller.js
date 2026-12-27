@@ -1,4 +1,6 @@
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { communityPageInput } from '../../shared/communityPages.js';
+import { COMMUNITY_TIERS } from './communityScoreList.js';
 import {
   ensureAiEvaluationTables,
   listUserAiEvaluations,
@@ -36,13 +38,16 @@ export const getUserEvaluations = asyncHandler(async (req, res) => {
 });
 
 export const getCommunityScores = asyncHandler(async (req, res) => {
-  const { track, taskSlug, questionId, skill } = req.query;
-  if (!['academic', 'core'].includes(track) || typeof taskSlug !== 'string' || !taskSlug ||
-      typeof questionId !== 'string' || !questionId) {
+  const { track, taskSlug, questionId, skill, sort = 'latest', tier = 'All Scores' } = req.query;
+  const page = communityPageInput(req.query);
+  if (!page || !['latest', 'highest'].includes(sort) || !Object.hasOwn(COMMUNITY_TIERS, tier) ||
+      !['academic', 'core'].includes(track) || typeof taskSlug !== 'string' || !/^[a-z0-9-]{1,80}$/.test(taskSlug) ||
+      typeof questionId !== 'string' || !questionId.trim() || questionId.length > 80) {
     return sendError(res, 'A track, task and question are required.', 400);
   }
   await ensureAiEvaluationTables();
-  return sendSuccess(res, await listCommunityScores(track, taskSlug, questionId, skill));
+  res.setHeader('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await listCommunityScores({ track, taskSlug, questionId, skill, sort, tier, ...page }));
 });
 
 export const updateCommunityScoreSharing = asyncHandler(async (req, res) => {

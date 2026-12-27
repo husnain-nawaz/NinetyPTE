@@ -1,4 +1,4 @@
-import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { getAuthToken, getStoredUser } from '../../../frontend/src/utils/auth';
 import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 import { isMcqTask } from '../../../backend/modules/question-bank/mcqOptions.js';
 import { getReorderReview, REORDER_TASK } from '../../../backend/modules/question-bank/reorderParagraphs.js';
@@ -180,13 +180,28 @@ export function scoreTier(score) {
   return score >= 79 ? 'Superior' : score >= 65 ? 'Proficient' : score >= 50 ? 'Competent' : 'Vocational';
 }
 
-export async function fetchCommunityScores({ track, skill, taskSlug, questionId }, signal) {
-  const params = new URLSearchParams({ track, ...(skill && { skill }), taskSlug, questionId });
-  const rows = await authFetchJson(`/api/ai-eval/community?${params}`, { signal });
-  return mapStoredEvaluations(rows).map(row => ({
-    ...row,
-    tier: scoreTier(row.score),
-  }));
+export async function fetchCommunityScores({ track, skill, taskSlug, questionId, sort, tier }, { signal, offset }) {
+  const params = new URLSearchParams({ track, ...(skill && { skill }), taskSlug, questionId, sort, tier, offset });
+  const page = await authFetchJson(`/api/ai-eval/community?${params}`, { signal, cache: 'no-store' });
+  return { ...page, items: mapStoredEvaluations(page.items).map(row => ({ ...row, tier: scoreTier(row.score) })) };
+}
+
+export async function fetchQuestionForum(questionCode, { signal, offset }) {
+  const params = new URLSearchParams({ offset });
+  const page = await authFetchJson(`/api/practice/community/${encodeURIComponent(questionCode)}?${params}`, { signal, cache: 'no-store' });
+  return { ...page, items: page.items.map(row => ({
+    id: `forum-${row.id}`, postId: row.id, author: row.userName,
+    isOwn: Number(row.userId) === Number(getStoredUser()?.id), text: row.answerText, likes: row.likesCount, badge: row.category,
+    createdAt: new Date(row.createdAt).toLocaleString(), dateOnly: new Date(row.createdAt).toLocaleDateString(), replies: [],
+  })) };
+}
+
+export function saveQuestionForumPost(questionCode, { answerText, category }) {
+  return authFetchJson(`/api/practice/community/${encodeURIComponent(questionCode)}`, { method: 'POST', body: JSON.stringify({ answerText, category }) });
+}
+
+export function deleteQuestionForumPost(questionCode, id) {
+  return authFetchJson(`/api/practice/community/${encodeURIComponent(questionCode)}/${id}`, { method: 'DELETE' });
 }
 
 export function setCommunityScoreShared(evaluationId, shared) {

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { env } from '../../config/env.js';
 import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
+import { saveLearningEvaluation } from '../learning-data/learningDataReset.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from '../question-bank/dragDropBlanks.js';
@@ -184,7 +185,7 @@ function requiresAiModel(skill, taskSlug) {
  * - Objective Reading & Listening tasks run deterministically at $0 API cost.
  * - Speaking, Writing, and SST run via Gemini Free Tier with per-user daily quota enforcement.
  */
-export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion } = {}) {
+export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, startedAt = new Date() } = {}) {
   await ensureAiEvaluationTables();
 
   const track = body.track;
@@ -312,21 +313,8 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion } =
   const writingForm = isPracticeWriting && rule.form ? checkResponseForm(responseText, rule.form) : null;
 
   let evaluated = null;
-  let storedVoice = null;
   let activeRuntimeCfg = null;
   let usedBeforeSave = null;
-
-  if (skill === 'speaking' && response.audioBase64) {
-    storedVoice = await saveUserVoiceAttemptFile(user.id, {
-      audioBase64: response.audioBase64,
-      mimeType: response.audioMimeType || 'audio/webm',
-      durationSeconds: response.durationSeconds || 0,
-      transcriptText: (referencePassage ?? (transcriptText || promptText)).slice(0, 500),
-      track,
-      skill,
-      taskSlug,
-    }).catch(() => null);
-  }
 
   if (!requiresAiModel(skill, taskSlug)) {
     evaluated = evaluateObjectiveAttempt({
@@ -515,24 +503,29 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion } =
 
   evaluated.breakdown = { ...evaluated.breakdown, scoredSkills: rule.skills };
 
-  const recordingUrl = storedVoice?.fileUrl || null;
-  const saved = await saveAiEvaluation(user.id, {
-    sourceType,
-    sourceRefId,
-    track,
-    skill,
-    taskSlug,
-    overallScore: evaluated.overallScore,
-    contentScore: evaluated.contentScore,
-    pronunciationScore: evaluated.pronunciationScore,
-    fluencyScore: evaluated.fluencyScore,
-    grammarScore: evaluated.grammarScore,
-    spellingScore: evaluated.spellingScore,
-    vocabularyScore: evaluated.vocabularyScore,
-    recordingUrl,
-    feedbackSummary: evaluated.feedbackSummary,
-    breakdown: evaluated.breakdown,
-    modelVersion: evaluated.modelVersion,
+  const saved = await saveLearningEvaluation(user.id, startedAt, async () => {
+    const storedVoice = skill === 'speaking' && response.audioBase64 ? await saveUserVoiceAttemptFile(user.id, {
+      audioBase64: response.audioBase64,
+      mimeType: response.audioMimeType || 'audio/webm',
+      durationSeconds: response.durationSeconds || 0,
+      transcriptText: (referencePassage ?? (transcriptText || promptText)).slice(0, 500),
+      track, skill, taskSlug,
+    }).catch(() => null) : null;
+    const recordingUrl = storedVoice?.fileUrl || null;
+    const result = await saveAiEvaluation(user.id, {
+      sourceType, sourceRefId, track, skill, taskSlug, recordingUrl,
+      overallScore: evaluated.overallScore,
+      contentScore: evaluated.contentScore,
+      pronunciationScore: evaluated.pronunciationScore,
+      fluencyScore: evaluated.fluencyScore,
+      grammarScore: evaluated.grammarScore,
+      spellingScore: evaluated.spellingScore,
+      vocabularyScore: evaluated.vocabularyScore,
+      feedbackSummary: evaluated.feedbackSummary,
+      breakdown: evaluated.breakdown,
+      modelVersion: evaluated.modelVersion,
+    });
+    return { ...result, recordingUrl };
   });
 
   const runtimeCfg = activeRuntimeCfg || (await resolveRuntimeAiConfig().catch(() => ({ freeDailyLimit: env.aiScoreFreeDailyLimit || 10 })));
@@ -544,7 +537,7 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion } =
 
   return {
     evaluationId: saved.evaluationId,
-    recordingUrl,
+    recordingUrl: saved.recordingUrl,
     track,
     skill,
     taskSlug,

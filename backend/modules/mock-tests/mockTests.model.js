@@ -1,4 +1,5 @@
 import { scalarFields } from '../../database/parameters.js';
+import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
@@ -64,6 +65,7 @@ export async function listUserMockAttempts(userId, track) {
     .from('mock_sessions', 's')
     .leftJoin('mock_score_reports', 'r', 'r.session_id = s.id')
     .where('s.user_id = :userId', scalarFields({ userId }))
+    .andWhere(visibleLearningData('mock_sessions', 's'))
     .orderBy('s.id', 'DESC')
     .limit(100);
   if (track === 'academic' || track === 'core') query.andWhere('s.track = :track', { track });
@@ -116,7 +118,9 @@ export async function createUserMockAttempt(userId, payload) {
 
 export async function deleteUserMockAttempt(userId, sessionId) {
   const source = await getDataSource('mocks');
-  const result = await source.getRepository('mock_sessions').delete(scalarFields({ id: sessionId, user_id: userId }));
+  const result = await source.createQueryBuilder().delete().from('mock_sessions')
+    .where('id = :sessionId AND user_id = :userId', { sessionId, userId })
+    .andWhere(visibleLearningData('mock_sessions')).execute();
   return result.affected > 0;
 }
 

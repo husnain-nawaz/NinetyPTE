@@ -1,4 +1,5 @@
 import { getAuthToken, getStoredUser } from '../../frontend/src/utils/auth';
+import { readMockLearningSession } from './learningHistoryStorage';
 
 export async function mockExamRequest(path, { method = 'GET', body, signal } = {}) {
   const token = getAuthToken();
@@ -22,13 +23,12 @@ function keyForTrack(track) {
 }
 
 export function readManagedResume(track) {
-  try { return JSON.parse(localStorage.getItem(keyForTrack(track)) || 'null'); }
-  catch { return null; }
+  return readMockLearningSession(keyForTrack(track), value => value.savedAt);
 }
 
 export function writeManagedResume(track, value) {
   try {
-    if (value) localStorage.setItem(keyForTrack(track), JSON.stringify(value));
+    if (value) localStorage.setItem(keyForTrack(track), JSON.stringify({ ...value, savedAt: new Date().toISOString() }));
     else localStorage.removeItem(keyForTrack(track));
   } catch {
     // The live session can still run when local storage is unavailable.

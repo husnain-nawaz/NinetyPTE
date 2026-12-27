@@ -8,6 +8,7 @@ import { fetchDirectoryAccount, fetchUserDashboardRoles } from '../services/apex
 import { formatDateTime, ModerationBadges, PROVIDER_LABELS, UserAvatar, UserRoleBadge } from './UserIdentity';
 import UserModerationPanel from './UserModerationPanel';
 import UserRolesDialog from './UserRolesDialog';
+import LearningHistoryRestore from './LearningHistoryRestore';
 import UserWorkspaceRecords, { useWorkspaceRequest, WorkspaceLoad, WorkspacePlan, workspaceUrl } from './UserWorkspaceRecords';
 
 const tabs = [
@@ -230,6 +231,7 @@ export default function UserAccountProfile({ accountId, searchParams, canSeeBill
   const account = request.data;
   const headingRef = useRef(null);
   const availableTabs = tabs.filter(({ id }) => (id !== 'billing' || canSeeBilling) && (id !== 'access' || canManageRoles) && (id !== 'support' || canSeeSupport));
+  const [learningRevision, setLearningRevision] = useState(0);
   const requestedTab = searchParams.get('tab') || 'overview';
   const currentTab = availableTabs.some(({ id }) => id === requestedTab) ? requestedTab : 'overview';
   const listParams = new URLSearchParams(workspaceUrl(searchParams));
@@ -287,7 +289,9 @@ export default function UserAccountProfile({ accountId, searchParams, canSeeBill
               else request.refresh();
               onDirectoryChanged();
             }} />}
-          {currentTab !== 'overview' && <UserWorkspaceRecords key={currentTab} account={account} tab={currentTab}
+          {currentTab === 'learning' && canManageRoles && <LearningHistoryRestore key={account.id} userId={account.id}
+            onRestored={() => setLearningRevision(value => value + 1)} />}
+          {currentTab !== 'overview' && <UserWorkspaceRecords key={`${currentTab}:${learningRevision}`} account={account} tab={currentTab}
             canSeeLearningContent={canSeeLearningContent} canReviewMocks={canReviewMocks} />}
         </>
       )}

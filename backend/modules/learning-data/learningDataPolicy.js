@@ -1,0 +1,25 @@
+import { LEARNING_RETENTION_MONTHS } from '../../shared/learningRetention.js';
+
+export const storedLearningDay = age => age === 'stat_date' || age === 'exam_date';
+export const retiredLearningDate = age => `DATE_SUB(${storedLearningDay(age) ? 'UTC_DATE()' : 'CURRENT_TIMESTAMP()'}, INTERVAL ${LEARNING_RETENTION_MONTHS} MONTH)`;
+
+export const learningTables = {
+  ai_evaluations: { database: 'aiEval', indexes: { idx_eval_community: ['track', 'skill', 'task_slug', 'source_ref_id', 'source_type', 'learning_reset_id', 'created_at', 'id'] } },
+  mock_sessions: { database: 'mocks', age: 'started_at' },
+  mock_issue_reports: { database: 'mocks' },
+  practice_attempts: { database: 'practice' },
+  voice_pitch_results: { database: 'practice' },
+  community_answers: { database: 'practice', indexes: { idx_forum_recent: ['question_code', 'learning_reset_id', 'created_at', 'id'] } },
+  question_issue_reports: { database: 'practice' },
+  question_appearances: { database: 'practice', age: 'exam_date', composite: ['track', 'question_id', 'exam_date', 'user_id'] },
+  practice_notes: { database: 'practice', age: 'updated_at', replaceUnique: ['uq_user_question_note', ['user_id', 'question_code']] },
+  daily_progress_stats: { database: 'stats', age: 'stat_date', replaceUnique: ['uq_user_date_track', ['user_id', 'stat_date', 'track']] },
+  skill_analytics_snapshots: { database: 'stats', age: 'updated_at', replaceUnique: ['uq_user_track_period', ['user_id', 'track', 'period_key']] },
+  media_assets: { database: 'media', owner: 'owner_user_id', recording: true },
+};
+
+export function visibleLearningData(table, alias = '') {
+  const prefix = alias ? `${alias}.` : '';
+  const { age = 'created_at' } = learningTables[table];
+  return `${prefix}learning_reset_id = 0 AND ${prefix}${age} > ${retiredLearningDate(age)}`;
+}

@@ -8,6 +8,7 @@ import {
   resolvePracticeTask,
 } from '../../practice-arena/practiceTaskCatalog';
 import { formatMMSS } from '../../shared/formatMMSS';
+import { localMockKey, readMockLearningSession } from '../learningHistoryStorage';
 export { formatMMSS };
 import {
   HIGHLIGHT_INCORRECT_WORDS_PASSAGES,
@@ -328,20 +329,14 @@ export function buildMockExamQueue(testItem, isCore) {
 }
 
 export function readInProgressMock(track) {
-  try {
-    const raw = localStorage.getItem(`${IN_PROGRESS_KEY_PREFIX}${track}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && parsed.testId ? parsed : null;
-  } catch {
-    return null;
-  }
+  const saved = readMockLearningSession(localMockKey(`${IN_PROGRESS_KEY_PREFIX}${track}`), value => value.startedAt);
+  return saved?.testId ? saved : null;
 }
 
 export function saveInProgressMock(track, session) {
   try {
     localStorage.setItem(
-      `${IN_PROGRESS_KEY_PREFIX}${track}`,
+      localMockKey(`${IN_PROGRESS_KEY_PREFIX}${track}`),
       JSON.stringify({ ...session, updatedAt: new Date().toISOString() })
     );
   } catch {
@@ -351,7 +346,7 @@ export function saveInProgressMock(track, session) {
 
 export function clearInProgressMock(track) {
   try {
-    localStorage.removeItem(`${IN_PROGRESS_KEY_PREFIX}${track}`);
+    localStorage.removeItem(localMockKey(`${IN_PROGRESS_KEY_PREFIX}${track}`));
   } catch {
     // Ignore storage errors gracefully
   }
@@ -1215,6 +1210,7 @@ export function buildMockAttemptScore(testItem, session, trackLabel, isCore = fa
     elapsedSeconds,
     totalAllowedSeconds,
     questionResults,
+    startedAt: session.startedAt,
     completedAt: new Date().toISOString(),
   };
 }

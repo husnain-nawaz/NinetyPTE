@@ -1,5 +1,50 @@
-import { Table, TableForeignKey } from 'typeorm';
+import { Table, TableColumn, TableForeignKey, TableIndex } from 'typeorm';
 import { getDataSource } from '../config/database.js';
+import { learningTables } from '../modules/learning-data/learningDataPolicy.js';
+
+const establishedLearningTables = new Set();
+
+async function ensureLearningColumns(runner, name) {
+  const definition = learningTables[name];
+  if (!definition || establishedLearningTables.has(name)) return;
+  const { age = 'created_at', owner = 'user_id', indexes, replaceUnique, composite } = definition;
+  const existing = await runner.getTable(name);
+  if (!existing.findColumnByName('learning_reset_id')) {
+    try {
+      await runner.addColumn(name, new TableColumn({ name: 'learning_reset_id', type: 'bigint', unsigned: true, default: 0 }));
+    } catch (error) {
+      if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+    }
+  }
+  const needed = {
+    idx_learning_age: [age], idx_learning_reset_rows: ['learning_reset_id'],
+    idx_learning_owner: [owner, age], ...indexes,
+  };
+  for (const [indexName, columnNames] of Object.entries(needed)) {
+    if (existing.indices.some(index => index.name === indexName ||
+      columnNames.every((column, position) => index.columnNames[position] === column))) continue;
+    try {
+      await runner.createIndex(name, new TableIndex({ name: indexName, columnNames }));
+    } catch (error) {
+      if (error.code !== 'ER_DUP_KEYNAME') throw error;
+    }
+  }
+  if (replaceUnique) {
+    const [oldName, columns] = replaceUnique;
+    const newName = `${oldName}_reset`;
+    if (existing.indices.some(index => index.name === oldName)) {
+      try {
+        await runner.query(`ALTER TABLE \`${name}\` DROP INDEX \`${oldName}\`, ADD UNIQUE KEY \`${newName}\` (${[...columns, 'learning_reset_id'].join(', ')})`);
+      } catch (error) {
+        if (error.code !== 'ER_CANT_DROP_FIELD_OR_KEY' || !(await runner.getTable(name)).indices.some(index => index.name === newName)) throw error;
+      }
+    }
+  }
+  if (composite && !existing.primaryColumns.some(column => column.name === 'learning_reset_id')) {
+    await runner.query(`ALTER TABLE \`${name}\` DROP PRIMARY KEY, ADD PRIMARY KEY (${[...composite, 'learning_reset_id'].join(', ')})`);
+  }
+  establishedLearningTables.add(name);
+}
 
 // Only add fields introduced after the original release to an existing installation.
 const addedColumns = {
@@ -11,6 +56,7 @@ const addedColumns = {
   questions: ['audio_url', 'image_url', 'image_type', 'video_url', 'prompt_document_json', 'published_tracks', 'core_inherited', 'core_link_draft'],
   media_assets: ['storage_path', 'original_name', 'trashed_at', 'purge_started_at'],
   ai_evaluations: ['recording_url'],
+  community_answers: ['category'],
   promo_coupons: ['trashed_at', 'starts_at', 'max_uses_per_user', 'audience', 'new_user_days', 'eligible_user_ids', 'is_draft', 'system_key'],
   discount_redemptions: ['audience', 'welcome_user_id', 'offer_id'],
   exam_voucher_orders: ['trashed_at'],
@@ -44,6 +90,7 @@ export async function ensureTables(dbKey, names) {
       } catch (error) {
         if (error.code !== 'ER_TABLE_EXISTS_ERROR') throw error;
       }
+      await ensureLearningColumns(runner, name);
       if (!addedColumns[name]) continue;
       const existing = await runner.getTable(name);
       for (const columnName of addedColumns[name]) {

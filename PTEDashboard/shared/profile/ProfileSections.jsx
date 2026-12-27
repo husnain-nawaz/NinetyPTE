@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle,
   BarChart2,
   Calendar,
   ChevronRight,
@@ -423,78 +422,6 @@ export function ProfileSettingsSection() {
           savePrefs({ displayDifficulty: next });
         }}
       />
-    </section>
-  );
-}
-
-export function ProfileResetSection() {
-  const [confirmText, setConfirmText] = useState('');
-  const [includeMockTests, setIncludeMockTests] = useState(false);
-  const [resetMessage, setResetMessage] = useState('');
-  const canReset = confirmText.trim() === 'RESET';
-
-  const handleReset = (e) => {
-    e.preventDefault();
-    if (!canReset) return;
-    setConfirmText('');
-    setResetMessage(
-      includeMockTests
-        ? 'Account practice history and mock test records have been reset.'
-        : 'Account practice history has been reset.'
-    );
-  };
-
-  return (
-    <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-7 shadow-2xs space-y-4">
-      <h2 className="text-base font-extrabold text-slate-800">Reset Profile</h2>
-
-      <form onSubmit={handleReset} className="space-y-4 max-w-lg">
-        <p className="text-xs text-slate-600">To reset your account, Type &ldquo;RESET&rdquo; here.</p>
-
-        <input
-          type="text"
-          value={confirmText}
-          onChange={(e) => setConfirmText(e.target.value)}
-          placeholder="RESET"
-          aria-label="Type RESET to confirm"
-          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-[#00b4c6]"
-        />
-
-        <div className="flex items-center gap-2 text-xs font-medium text-rose-500">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>This will delete all your practice history. You cannot undo this action.</span>
-        </div>
-
-        <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={includeMockTests}
-            onChange={(e) => setIncludeMockTests(e.target.checked)}
-            className="rounded border-slate-300 text-[#0d5488] focus:ring-[#0d5488]"
-          />
-          <span>Include mock tests</span>
-        </label>
-
-        {resetMessage && (
-          <p className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-semibold text-emerald-700">
-            {resetMessage}
-          </p>
-        )}
-
-        <div>
-          <button
-            type="submit"
-            disabled={!canReset}
-            className={`rounded-full px-6 py-2 text-xs sm:text-sm font-bold text-white transition ${
-              canReset
-                ? 'bg-[#0d5488] hover:bg-[#093e66] cursor-pointer'
-                : 'bg-[#94adc2] cursor-not-allowed'
-            }`}
-          >
-            Reset Account
-          </button>
-        </div>
-      </form>
     </section>
   );
 }

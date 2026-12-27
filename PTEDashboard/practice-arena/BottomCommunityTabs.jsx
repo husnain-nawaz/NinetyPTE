@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Calendar,
@@ -27,14 +27,14 @@ import { formatQuestionReference, getQuestionReference } from '../../backend/sha
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
-import { fetchCommunityScores, scoreTier, setCommunityScoreShared } from './services/aiScoringApi';
+import { deleteQuestionForumPost, fetchCommunityScores, fetchQuestionForum, saveQuestionForumPost, scoreTier, setCommunityScoreShared } from './services/aiScoringApi';
+import usePagedQuestionFeed from './usePagedQuestionFeed';
 import { toFriendlyUserError } from './services/userFacingError';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { notify } from '../../frontend/src/notifications';
 import { resolveQuestionPromptAudioUrl } from './services/pronunciation';
 import { emitPortalNotification } from '../shared/notificationsData';
-import { COMMUNITY_SCORE_SEEDS, INITIAL_FORUM_POSTS } from './practiceTaskCatalog';
 
 const TABS = [
   { id: 'forum', label: 'Forum' },
@@ -413,26 +413,20 @@ export default function BottomCommunityTabs({
   onDeleteMyScore,
   onToggleLikeScore,
 }) {
-  const [forumPosts, setForumPosts] = useState(INITIAL_FORUM_POSTS);
   const isSpeaking = taskMeta.skill === 'speaking';
   const sharesAnswerScores = taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks || isListeningTypedBlanks(taskMeta.skill, taskMeta.slug) || isHighlightIncorrectTask(taskMeta.skill, taskMeta.slug) || isWriteFromDictationTask(taskMeta.skill, taskMeta.slug);
   const hasSharedScores = isSpeaking || sharesAnswerScores;
-  const [communityRows, setCommunityRows] = useState(hasSharedScores ? [] : COMMUNITY_SCORE_SEEDS);
-  const [fetchingScores, setFetchingScores] = useState(hasSharedScores && activeTab === 'community-score');
-  const [communityRevision, setCommunityRevision] = useState(0);
-  const [communityError, setCommunityError] = useState('');
   const [savingShare, setSavingShare] = useState(false);
-  const [showAllForum, setShowAllForum] = useState(false);
-  const [showAllCommunity, setShowAllCommunity] = useState(false);
   const [likedIds, setLikedIds] = useState([]);
 
-  const [communityTier, setCommunityTier] = useState(hasSharedScores ? 'All Scores' : 'Superior');
-  const [communitySort, setCommunitySort] = useState(sharesAnswerScores ? 'latest' : 'highest');
+  const [communityTier, setCommunityTier] = useState('All Scores');
+  const [communitySort, setCommunitySort] = useState('latest');
   const [myTier, setMyTier] = useState('All Scores');
   const [mySort, setMySort] = useState('latest');
   const [showAllMine, setShowAllMine] = useState(false);
   const [openRecording, setOpenRecording] = useState(null);
-  const [communityLoading, setCommunityLoading] = useState(false);
+  const [savingComment, setSavingComment] = useState(false);
+  const [deletingComment, setDeletingComment] = useState(false);
 
   const [shareModalRow, setShareModalRow] = useState(null);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -450,28 +444,15 @@ export default function BottomCommunityTabs({
   const [toastMessage, setToastMessage] = useState('');
 
   const toastTimerRef = useRef(null);
-  const loadingTimerRef = useRef(null);
-
-  useEffect(() => {
-    if (!hasSharedScores || activeTab !== 'community-score') return;
-    const request = new AbortController();
-    setFetchingScores(true);
-    setCommunityError('');
-    fetchCommunityScores({ track, skill: taskMeta.skill, taskSlug: taskMeta.slug, questionId: activeQuestion.id }, request.signal)
-      .then(rows => {
-        if (!request.signal.aborted) setCommunityRows(prev => {
-          const replies = new Map(prev.map(row => [row.id, row.replies]));
-          return rows.map(row => ({ ...row, replies: replies.get(row.id) || [] }));
-        });
-      })
-      .catch(error => {
-        if (!request.signal.aborted) {
-          setCommunityError(toFriendlyUserError(error, 'Unable to load community scores right now.'));
-        }
-      })
-      .finally(() => { if (!request.signal.aborted) setFetchingScores(false); });
-    return () => request.abort();
-  }, [activeTab, hasSharedScores, track, taskMeta.slug, activeQuestion.id, communityRevision]);
+  const questionCode = activeQuestion.id;
+  const loadForum = useCallback(page => fetchQuestionForum(questionCode, page), [questionCode]);
+  const loadScores = useCallback(page => fetchCommunityScores({
+    track, skill: taskMeta.skill, taskSlug: taskMeta.slug, questionId: questionCode, sort: communitySort, tier: communityTier,
+  }, page), [track, taskMeta.skill, taskMeta.slug, questionCode, communitySort, communityTier]);
+  const forumFeed = usePagedQuestionFeed(activeTab === 'forum' && Boolean(questionCode), loadForum);
+  const scoreFeed = usePagedQuestionFeed(activeTab === 'community-score' && hasSharedScores, loadScores);
+  const { rows: forumPosts, setRows: setForumPosts } = forumFeed;
+  const { rows: communityRows, setRows: setCommunityRows } = scoreFeed;
 
   async function changeSharing(item, shared) {
     setSavingShare(true);
@@ -479,7 +460,7 @@ export default function BottomCommunityTabs({
       await setCommunityScoreShared(item.evaluationId, shared);
       onSharingChange(item.id, shared);
       if (!shared) setCommunityRows((prev) => prev.filter((row) => row.id !== item.id));
-      setCommunityRevision((revision) => revision + 1);
+      if (activeTab === 'community-score') scoreFeed.refresh();
       setShareModalRow(null);
       const label = sharesAnswerScores ? 'Score' : 'Recording';
       triggerToast(shared ? `${label} shared with Community Score.` : `${label} removed from Community Score.`);
@@ -498,31 +479,10 @@ export default function BottomCommunityTabs({
     toastTimerRef.current = setTimeout(() => setToastMessage(''), 2600);
   };
 
-  const triggerCommunityLoading = () => {
-    setCommunityLoading(true);
-    if (loadingTimerRef.current) clearTimeout(loadingTimerRef.current);
-    loadingTimerRef.current = setTimeout(() => setCommunityLoading(false), 220);
-  };
-
   const toggleLikedId = (id) => {
     setLikedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const filteredCommunityRows = useMemo(() => {
-    const base =
-      communityTier === 'All Scores'
-        ? communityRows
-        : communityRows.filter((r) => r.tier === communityTier);
-    const sorted = [...base].sort((a, b) =>
-      communitySort === 'latest' ? b.sortTime - a.sortTime : b.score - a.score
-    );
-    return sorted;
-  }, [communityRows, communityTier, communitySort]);
-
-  const visibleForumPosts = showAllForum ? forumPosts : forumPosts.slice(0, 6);
-  const visibleCommunityRows = showAllCommunity
-    ? filteredCommunityRows
-    : filteredCommunityRows.slice(0, 5);
   const student = getStoredUser();
   const filteredMine = myScores.filter(item => myTier === 'All Scores' || scoreTier(item.score) === myTier);
   if (mySort === 'highest') filteredMine.sort((a, b) => b.score - a.score);
@@ -557,30 +517,26 @@ export default function BottomCommunityTabs({
     URL.revokeObjectURL(url);
   };
 
-  const handleSubmitCommentModal = (e) => {
+  const handleSubmitCommentModal = async (e) => {
     e.preventDefault();
     const text = commentDraft.trim();
-    if (!text || !commentDialog) return;
+    if (!text || !commentDialog || savingComment) return;
 
     const now = new Date();
     const dateOnly = now.toLocaleDateString('en-GB');
     const createdAt = `${dateOnly} ${now.toTimeString().slice(0, 5)}`;
 
     if (commentDialog.mode === 'new-post') {
-      setForumPosts((prev) => [
-        {
-          id: `fp-${Date.now()}`,
-          author: 'Student',
-          isOwn: true,
-          createdAt,
-          dateOnly,
-          badge: commentCategory,
-          text,
-          likes: 0,
-          replies: [],
-        },
-        ...prev,
-      ]);
+      setSavingComment(true);
+      try {
+        await saveQuestionForumPost(questionCode, { answerText: text, category: commentCategory });
+        forumFeed.refresh();
+      } catch (error) {
+        notify.error(toFriendlyUserError(error, 'Could not post this comment.'));
+        return;
+      } finally {
+        setSavingComment(false);
+      }
       if (commentCategory === 'Error') {
         emitPortalNotification({
           title: 'You: reported an ERROR',
@@ -667,13 +623,7 @@ export default function BottomCommunityTabs({
               key={tab.id}
               type="button"
               aria-pressed={active}
-              onClick={() => {
-                if (hasSharedScores && !active && tab.id === 'community-score') {
-                  setFetchingScores(true);
-                  setCommunityError('');
-                }
-                onChangeTab(tab.id);
-              }}
+              onClick={() => onChangeTab(tab.id)}
               className={`relative pb-2 transition cursor-pointer ${
                 active
                   ? 'font-bold text-theme-secondary dark:text-theme-dark-accent after:absolute after:bottom-0 after:left-1/2 after:h-0.5 after:w-9 after:-translate-x-1/2 after:bg-theme-primary after:block'
@@ -817,7 +767,10 @@ export default function BottomCommunityTabs({
           </div>
 
           <div className="space-y-2.5">
-            {visibleForumPosts.map((post) => {
+            {forumFeed.loading && !forumPosts.length && <CyanBarsLoader label="Loading forum posts" />}
+            {forumFeed.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{forumFeed.error} <button type="button" className="underline" onClick={forumFeed.refresh}>Retry</button></p>}
+            {!forumFeed.loading && !forumFeed.error && !forumPosts.length && <p className="py-3 text-center text-sm">No forum posts for this question yet.</p>}
+            {forumPosts.map((post) => {
               const liked = likedIds.includes(post.id);
               const likesTotal = (post.likes || 0) + (liked ? 1 : 0);
               const replies = post.replies || [];
@@ -861,8 +814,10 @@ export default function BottomCommunityTabs({
                             setPendingCommunityDelete({
                               title: 'Delete Forum Post?',
                               message: 'Are you sure you want to delete this forum post?',
-                              onConfirm: () =>
-                                setForumPosts((prev) => prev.filter((item) => item.id !== post.id)),
+                              onConfirm: async () => {
+                                await deleteQuestionForumPost(questionCode, post.postId);
+                                forumFeed.refresh();
+                              },
                             })
                           }
                           aria-label="Delete forum post"
@@ -937,14 +892,14 @@ export default function BottomCommunityTabs({
             })}
           </div>
 
-          {forumPosts.length > 5 && (
+          {forumFeed.hasMore && (
             <div className="pt-1 flex justify-center">
               <button
                 type="button"
-                onClick={() => setShowAllForum((p) => !p)}
-                className="rounded-full bg-[#4bd5cc] hover:bg-[#38c6bd] px-7 py-1.5 text-xs font-bold text-white cursor-pointer"
+                onClick={forumFeed.loadMore} disabled={forumFeed.loading}
+                className={moreButton}
               >
-                {showAllForum ? 'Show Less' : 'View More'}
+                {forumFeed.loading ? 'Loading…' : 'View More'}
               </button>
             </div>
           )}
@@ -955,20 +910,19 @@ export default function BottomCommunityTabs({
       {activeTab === 'community-score' && (
         <div className={panel}>
           <ScoreFilters tierFilter={communityTier} sort={communitySort} showTiers={!sharesAnswerScores}
-            onTier={tier => { setCommunityTier(tier); setShowAllCommunity(false); triggerCommunityLoading(); }}
-            onSort={sort => { setCommunitySort(sort); triggerCommunityLoading(); }} />
+            onTier={setCommunityTier} onSort={setCommunitySort} />
 
-          {communityLoading || fetchingScores ? (
+          {scoreFeed.loading && !communityRows.length ? (
             <div className="py-10 flex items-center justify-center">
               <CyanBarsLoader label="Loading community scores" />
             </div>
           ) : (
             <div className="space-y-5">
-              {communityError ? <p role="alert" className="py-3 text-center text-sm text-rose-600">{communityError}</p>
-                : visibleCommunityRows.length === 0 && <p className="py-3 text-center text-sm text-slate-500">
-                  {communityRows.length ? 'No attempts in this score range.' : 'No scores shared for this question yet.'}
+              {scoreFeed.error ? <p role="alert" className="py-3 text-center text-sm text-rose-600">{scoreFeed.error} <button type="button" className="underline" onClick={scoreFeed.refresh}>Retry</button></p>
+                : communityRows.length === 0 && <p className="py-3 text-center text-sm text-slate-500">
+                  {communityTier === 'All Scores' ? 'No scores shared for this question yet.' : 'No recent scores in this range.'}
                 </p>}
-              {visibleCommunityRows.map((item) => {
+              {communityRows.map((item) => {
                 const liked = likedIds.includes(item.id);
                 const likesTotal = (item.likes || 0) + (liked ? 1 : 0);
 
@@ -1055,14 +1009,14 @@ export default function BottomCommunityTabs({
                 );
               })}
 
-              {filteredCommunityRows.length > 5 && (
+              {scoreFeed.hasMore && (
                 <div className="pt-1 flex justify-center">
                   <button
                     type="button"
-                    onClick={() => setShowAllCommunity((p) => !p)}
+                    onClick={scoreFeed.loadMore} disabled={scoreFeed.loading}
                     className={moreButton}
                   >
-                    {showAllCommunity ? 'Show Less' : 'View More'}
+                    {scoreFeed.loading ? 'Loading…' : 'View More'}
                   </button>
                 </div>
               )}
@@ -1183,6 +1137,7 @@ export default function BottomCommunityTabs({
               <textarea
                 rows={5}
                 value={commentDraft}
+                maxLength={5000}
                 onChange={(e) => setCommentDraft(e.target.value)}
                 placeholder="Comment Here.."
                 className="w-full rounded-xl border border-slate-200 p-3.5 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-[#45d0c7]"
@@ -1215,6 +1170,7 @@ export default function BottomCommunityTabs({
 
                 <button
                   type="submit"
+                  disabled={savingComment}
                   className="rounded-full border border-[#7ce0d9] text-[#2cc3b9] hover:bg-[#effbfa] px-8 py-1.5 text-xs font-bold cursor-pointer"
                 >
                   Submit
@@ -1383,13 +1339,21 @@ export default function BottomCommunityTabs({
 
       <ConfirmDeleteModal
         open={Boolean(pendingCommunityDelete)}
+        busy={deletingComment}
         title={pendingCommunityDelete?.title || 'Confirm Delete'}
         message={pendingCommunityDelete?.message || 'Are you sure you want to delete this item?'}
         onCancel={() => setPendingCommunityDelete(null)}
-        onConfirm={() => {
-          pendingCommunityDelete?.onConfirm?.();
-          notify.deleted('Deleted item cleanly.');
-          setPendingCommunityDelete(null);
+        onConfirm={async () => {
+          setDeletingComment(true);
+          try {
+            await pendingCommunityDelete?.onConfirm?.();
+            notify.deleted('Item deleted.');
+            setPendingCommunityDelete(null);
+          } catch (error) {
+            notify.error(toFriendlyUserError(error, 'Could not delete this item.'));
+          } finally {
+            setDeletingComment(false);
+          }
         }}
       />
     </section>

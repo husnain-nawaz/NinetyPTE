@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
@@ -17,10 +18,12 @@ export default function ProtectedRoute({ children }) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
   if (isPortalRestricted(user, 'student')) return <Navigate to={getDashboardHomePath(user)} replace />;
-  if (/^\/v1\/(?:core\/)?practice\//.test(location.pathname)) return children;
+  const { reset, purgedThrough } = user.learningHistory ?? {};
+  const learningKey = `${user.id}:${reset?.id ?? ''}:${reset?.status ?? ''}:${purgedThrough ?? ''}`;
+  if (/^\/v1\/(?:core\/)?practice\//.test(location.pathname)) return <Fragment key={learningKey}>{children}</Fragment>;
 
   return (
-    <PortalLoadGate refreshKey={portalMode}>
+    <PortalLoadGate key={learningKey} refreshKey={portalMode}>
       {children}
     </PortalLoadGate>
   );

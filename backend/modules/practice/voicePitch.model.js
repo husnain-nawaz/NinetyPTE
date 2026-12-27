@@ -6,6 +6,7 @@ import {
 } from '../../shared/voicePitch.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
+import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 
 const TABLE = 'voice_pitch_results';
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -97,6 +98,7 @@ export async function saveVoicePitchResult(userId, payload) {
 export async function getLatestVoicePitchResult(userId) {
   await ensureVoicePitchResultsTable();
   const source = await getDataSource('practice');
-  const result = await source.getRepository(TABLE).findOne({ where: { user_id: userId }, order: { id: 'DESC' } });
+  const result = await source.getRepository(TABLE).createQueryBuilder('pitch')
+    .where('pitch.user_id = :userId', { userId }).andWhere(visibleLearningData(TABLE, 'pitch')).orderBy('pitch.id', 'DESC').getOne();
   return presentResult(result);
 }

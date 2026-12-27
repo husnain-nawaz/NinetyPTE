@@ -13,6 +13,7 @@ export default function ConfirmDeleteModal({
   cancelLabel = 'Cancel',
   darkMode = false,
   busy = false,
+  confirmDisabled = false,
   error = '',
   native = false,
   primary = false,
@@ -122,7 +123,7 @@ export default function ConfirmDeleteModal({
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             onClick={onConfirm}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer disabled:opacity-50 ${
               primary ? 'bg-cyan-700 hover:bg-cyan-800' : 'bg-rose-600 hover:bg-rose-700'

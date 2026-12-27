@@ -4,6 +4,7 @@ import { env } from './config/env.js';
 import { initializeDatabase } from './database/initDatabase.js';
 import { startJobResumeWorker, stopJobResumeWorker } from './modules/jobs/jobResumes.js';
 import { closeQuestionBankUpdateStreams } from './modules/question-bank/questionBankUpdates.js';
+import { startLearningDataWorker, stopLearningDataWorker } from './modules/learning-data/learningDataReset.js';
 
 let serverInstance = null;
 
@@ -27,6 +28,7 @@ async function startServer() {
     );
   }
   startJobResumeWorker();
+  startLearningDataWorker();
 }
 
 async function shutdown(signal) {
@@ -36,6 +38,7 @@ async function shutdown(signal) {
   if (serverInstance) {
     await new Promise((resolve) => serverInstance.close(resolve));
   }
+  await stopLearningDataWorker();
   await closeDatabasePool();
   process.exit(0);
 }
