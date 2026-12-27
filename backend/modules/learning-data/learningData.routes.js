@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
+import { writeAdminAuditLog } from '../logs/logs.model.js';
 import {
   getLearningResetStatus, getStudentLearningHistory, requestLearningReset, restoreLearningReset,
 } from './learningDataReset.js';
@@ -37,7 +38,13 @@ router.post('/users/:userId/reset/:resetId/restore', requireRecovery, asyncHandl
   const caseId = readCommerceRecordId(req.body?.supportCaseId);
   if (!isResetId(req.params.resetId) || req.body?.confirmation !== 'RESTORE') return sendError(res, 'Confirm this reset restoration.');
   if (!caseId) return sendError(res, 'Enter the ApexPanel support case number.');
-  return sendSuccess(res, await restoreLearningReset(req.learningUserId, req.user.id, req.params.resetId, caseId));
+  const { learningUserId, params: { resetId }, user, ip } = req;
+  const status = await restoreLearningReset(learningUserId, user.id, resetId, caseId);
+  await writeAdminAuditLog({
+    adminUserId: user.id, action: 'restore_learning_history', targetType: 'users', targetKey: String(learningUserId),
+    details: { resetId }, ipAddress: ip,
+  }).catch(error => console.error('[Learning recovery audit]', resetId, error.code || error.message));
+  return sendSuccess(res, status);
 }));
 
 export default router;

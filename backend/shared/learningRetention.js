@@ -15,12 +15,11 @@ export function learningHistoryBoundaries(history, now = new Date()) {
   const { reset, purgedThrough, retainUntil, retentionUnknown } = history ?? {};
   const hiddenThrough = Date.parse(reset?.requestedAt) || 0;
   const expiredReset = reset && reset.status !== 'restoring' && Date.parse(reset.purgeAt) <= now.getTime();
-  const graceActive = reset && !expiredReset;
   const paidProtection = retentionUnknown || Date.parse(retainUntil) > now.getTime();
   return {
     hiddenThrough,
     discardThrough: Math.max(
-      graceActive || paidProtection ? 0 : learningRetentionCutoff(now),
+      paidProtection ? 0 : learningRetentionCutoff(now),
       Date.parse(purgedThrough) || 0,
       expiredReset ? hiddenThrough : 0,
     ),

@@ -1,7 +1,7 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { LEARNING_RESET_GRACE_DAYS } from '../../shared/learningRetention.js';
-import { learningTables, retiredLearningDate, storedLearningDay } from './learningDataPolicy.js';
+import { learningTables, recoverableLearningData, retiredLearningDate, storedLearningDay } from './learningDataPolicy.js';
 import { getPaidLearningRetention, withPaidLearningRetention } from './paidLearningRetention.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 
@@ -95,7 +95,7 @@ export async function saveLearningEvaluation(userId, startedAt, save) {
   return result;
 }
 
-async function updateHiddenRows(job, restoring = false) {
+async function updateHiddenRows(job, restoring = false, retainUntil = null) {
   for (const [table, { database, age = 'created_at', owner = 'user_id', recording, replaceUnique, composite }] of tables) {
     await ensureLearningTable(table, database);
     const source = await getDataSource(database);
@@ -106,9 +106,10 @@ async function updateHiddenRows(job, restoring = false) {
       const mergeExisting = replaceUnique || composite;
       const sql = `UPDATE ${mergeExisting ? 'IGNORE ' : ''}${table}
         SET learning_reset_id = 0${preserveDate}
-        WHERE learning_reset_id = ? AND ${owner} = ?${scope}`;
-      if (mergeExisting) await source.query(sql, [job.id, job.user_id]);
-      else await updateInBatches(source, sql, [job.id, job.user_id]);
+        WHERE learning_reset_id = ? AND ${owner} = ?${scope} AND ${recoverableLearningData(table)}`;
+      const args = [job.id, job.user_id, retainUntil];
+      if (mergeExisting) await source.query(sql, args);
+      else await updateInBatches(source, sql, args);
     } else {
       const dateOnly = storedLearningDay(age);
       const cutoff = dateOnly ? iso(job.requested_at).slice(0, 10) : new Date(job.requested_at).getTime() / 1000;
@@ -148,7 +149,11 @@ export async function requestLearningReset(userId) {
 }
 
 async function restoreReset(connection, job) {
-  await updateHiddenRows(job, true);
+  await withPaidLearningRetention([job.user_id], async holds => {
+    await updateHiddenRows(job, true, holds.get(job.user_id) ?? null);
+    // Only expired records and older versions of conflicting records are still marked with this reset.
+    await purgeResetRows(job, true);
+  });
   await connection.query(`UPDATE ${resetTable} SET status = 'restored', restored_at = UTC_TIMESTAMP(3), active_user_id = NULL
     WHERE id = ? AND status = 'restoring'`, [job.id]);
 }
@@ -216,7 +221,7 @@ async function purgeLearningRows(table, definition, job) {
 
   const keys = composite ?? ['id'];
   const columns = keys.map(key => storedLearningDay(key) ? `DATE_FORMAT(${key}, '%Y-%m-%d') AS ${key}` : key);
-  const where = `learning_reset_id = 0 AND ${age} <= ${retiredLearningDate(age)}`;
+  const where = `${age} <= ${retiredLearningDate(age)}`;
   const scope = recording ? ` AND ${recordingScope}` : '';
   const select = `SELECT ${owner} AS userId, ${columns.join(', ')} FROM ${table} WHERE ${where}${scope}`;
   const revisitLimit = Math.floor(batchSize / 2);
@@ -258,6 +263,16 @@ async function purgeLearningRows(table, definition, job) {
   return revisits.length === revisitLimit ? batchSize : candidates.length;
 }
 
+async function purgeResetRows(job, finish = false) {
+  let more = false;
+  for (const [table, definition] of tables) {
+    let count = await purgeLearningRows(table, definition, job);
+    while (finish && count >= batchSize) count = await purgeLearningRows(table, definition, job);
+    more ||= count >= batchSize;
+  }
+  return more;
+}
+
 async function advanceReset(id, userId) {
   const result = await withLearningLock(userLock(userId), async connection => {
     const [job] = await connection.query(`SELECT *, purge_at <= UTC_TIMESTAMP(3) AS due FROM ${resetTable}
@@ -270,10 +285,7 @@ async function advanceReset(id, userId) {
     }
     if (!Number(job.due)) return;
     await connection.query(`UPDATE ${resetTable} SET status = 'purging' WHERE id = ?`, [id]);
-    let more = false;
-    for (const [table, definition] of tables) {
-      if (await purgeLearningRows(table, definition, job) >= batchSize) more = true;
-    }
+    const more = await purgeResetRows(job);
     if (!more) await connection.query(`UPDATE ${resetTable} SET status = 'purged', active_user_id = NULL WHERE id = ?`, [id]);
     return more;
   }, 0);

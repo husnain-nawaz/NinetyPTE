@@ -4,7 +4,7 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX, isGradingMediaKey, libraryAssetKey } from './managedMediaReference.js';
 import { GENERAL_MEDIA_FOLDER, QUESTION_MEDIA_ROOT } from './mediaUploadTargets.js';
-import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { retiredLearningDate, visibleLearningData } from '../learning-data/learningDataPolicy.js';
 
 /**
  * Ensures media asset metadata table exists in `u340392193_npte_media`.
@@ -375,6 +375,7 @@ export async function getMediaAssetByKey(assetKey) {
       'duration_ms AS durationMs', 'transcript_text AS transcriptText',
       'trashed_at AS trashedAt', 'purge_started_at AS purgeStartedAt',
       'learning_reset_id AS learningResetId',
+      `created_at > ${retiredLearningDate('created_at')} AS learningWithinRetention`,
       `CASE WHEN purpose = 'user_recording' THEN (${visibleLearningData('media_assets')}) ELSE 1 END AS learningVisible`,
     ])
     .where('asset_key = :assetKey', scalarFields({ assetKey }))

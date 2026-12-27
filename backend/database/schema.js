@@ -25,7 +25,7 @@ async function ensureLearningColumns(runner, name) {
   }
   const needed = {
     idx_learning_age: [age], idx_learning_reset_rows: ['learning_reset_id'],
-    idx_learning_recheck: ['learning_reset_id', 'learning_recheck_at', age],
+    idx_learning_retention: ['learning_recheck_at', age],
     idx_learning_owner: [owner, age], ...indexes,
   };
   for (const [indexName, columnNames] of Object.entries(needed)) {

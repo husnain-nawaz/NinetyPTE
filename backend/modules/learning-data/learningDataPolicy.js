@@ -18,6 +18,12 @@ export const learningTables = {
   media_assets: { database: 'media', owner: 'owner_user_id', recording: true },
 };
 
+export function recoverableLearningData(table, alias = '') {
+  const age = learningTables[table].age ?? 'created_at';
+  const column = alias ? `${alias}.${age}` : age;
+  return `(${column} > ${retiredLearningDate(age)} OR ? > UTC_TIMESTAMP())`;
+}
+
 export function visibleLearningData(_table, alias = '') {
   const prefix = alias ? `${alias}.` : '';
   // The cleanup worker combines record age with the user's current billing term before deletion.

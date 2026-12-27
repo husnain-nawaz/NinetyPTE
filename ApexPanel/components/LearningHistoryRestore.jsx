@@ -4,6 +4,13 @@ import { readCommerceRecordId } from '../../backend/shared/commerceRecords.js';
 import { TAWK_INBOX_URL } from '../../backend/shared/siteSupport.js';
 import { apiRequest } from '../services/adminApiRequest';
 
+function recoveryTimeLabel(minutes) {
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor(minutes / 60) % 24;
+  const remainder = minutes % 60;
+  return [days && `${days}d`, hours && `${hours}h`, remainder && `${remainder}m`].filter(Boolean).join(' ');
+}
+
 export default function LearningHistoryRestore({ userId, onRestored, viewingRecovery, onViewRecovery }) {
   const [reset, setReset] = useState(null);
   const [caseNumber, setCaseNumber] = useState('');
@@ -11,6 +18,7 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
   const [issue, setIssue] = useState('');
   const [confirmation, setConfirmation] = useState(false);
   const [working, setWorking] = useState(false);
+  const [minutesRemaining, setMinutesRemaining] = useState(null);
   const base = `/api/learning-data/users/${userId}/reset`;
   const supportCaseId = readCommerceRecordId(caseNumber.trim());
 
@@ -28,12 +36,16 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
 
   useEffect(() => {
     if (!reset?.canRestore) return;
-    const timer = setTimeout(() => {
+    const expiresAt = Date.parse(reset.purgeAt);
+    const updateCountdown = () => setMinutesRemaining(Math.max(0, Math.ceil((expiresAt - Date.now()) / 60_000)));
+    updateCountdown();
+    const countdown = setInterval(updateCountdown, 15_000);
+    const deadline = setTimeout(() => {
       setReset(current => current ? { ...current, canRestore: false } : current);
       setConfirmation(false);
       if (viewingRecovery) onViewRecovery(false);
-    }, Math.max(0, new Date(reset.purgeAt).getTime() - Date.now()));
-    return () => clearTimeout(timer);
+    }, Math.max(0, expiresAt - Date.now()));
+    return () => { clearInterval(countdown); clearTimeout(deadline); };
   }, [reset, viewingRecovery, onViewRecovery]);
 
   async function restore() {
@@ -59,9 +71,15 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
     <h2 className="text-sm font-bold">Learning history reset</h2>
     {loading && <p role="status" className="text-sm">Checking recovery availability…</p>}
     {!confirmation && issue && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{issue}</p>}
-    {reset && <p className="text-sm">Recovery deadline {new Date(reset.purgeAt).toLocaleString()}.</p>}
+    {reset && <p className="text-sm">
+      Recovery deadline <time dateTime={reset.purgeAt}>{new Date(reset.purgeAt).toLocaleString()}</time>
+      {reset.canRestore && minutesRemaining > 0 && <strong className="ms-2 tabular-nums">{recoveryTimeLabel(minutesRemaining)} left</strong>}
+      {reset.status === 'hiding' && <span className="ms-2">Reset in progress</span>}
+      {reset.status === 'restoring' && <span className="ms-2">Restore in progress</span>}
+      {!reset.canRestore && ['pending', 'purging'].includes(reset.status) && <span className="ms-2">Window closed</span>}
+    </p>}
     {reset?.canRestore && <>
-      <p className="text-sm">An agent records the student’s Tawk conversation in Support. Review the case before restoring.</p>
+      <p className="text-sm">Review the verified Tawk case before restoring. Each archived record still expires on its own retention date if that comes sooner.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => onViewRecovery(!viewingRecovery)}
           className="min-h-10 rounded-lg border border-theme-primary/30 px-3 text-sm font-semibold">{viewingRecovery ? 'Return to current history' : 'View reset records'}</button>
@@ -72,7 +90,7 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
     </>}
     <ConfirmDeleteModal native primary open={confirmation} busy={working} error={issue} confirmDisabled={!supportCaseId}
       title="Restore this student’s learning history?" confirmLabel="Restore history" busyLabel="Restoring…"
-      message="Use the case recorded or updated by the support agent after this reset. The case needs the student's account email and Tawk conversation reference."
+      message="Only records still within their retention period can be restored. Use an ApexPanel Support case recorded or updated after the reset with the student's account email and Tawk conversation reference."
       onCancel={() => setConfirmation(false)} onConfirm={restore}>
       <label htmlFor="learning-support-case" className="block text-sm font-semibold">ApexPanel support case number</label>
       <input id="learning-support-case" value={caseNumber} onChange={event => setCaseNumber(event.target.value)} maxLength={10} inputMode="numeric"
