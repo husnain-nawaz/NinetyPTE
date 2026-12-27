@@ -64,16 +64,16 @@ router.get('/history', asyncHandler(async (req, res) => {
 router.post('/', asyncHandler(async (req, res) => {
   const { code, version, key } = req.body ?? {};
   if (!isMockDraftCode(code) || !uuid(version) || !uuid(key)) return sendError(res, 'Choose a published mock test.');
-  return sendSuccess(res, await startManagedMock(req.user.id, code, version, key), 'Opened mock test', 201);
+  return sendSuccess(res, await startManagedMock(req.user, code, version, key), 'Opened mock test', 201);
 }));
 
-router.get('/:id', asyncHandler(async (req, res) => sendSuccess(res, await readManagedMock(req.user.id, req.mockRunId))));
+router.get('/:id', asyncHandler(async (req, res) => sendSuccess(res, await readManagedMock(req.user, req.mockRunId))));
 
 router.put('/:id/progress', asyncHandler(async (req, res) => {
   const { ordinal, response: rawResponse, advance, finish } = req.body ?? {};
   const response = responseInput(rawResponse);
   if (!validOrdinal(ordinal) || response === null) return sendError(res, 'This response exceeds the mock answer limits.');
-  return sendSuccess(res, await checkpointManagedMock(req.user.id, req.mockRunId, {
+  return sendSuccess(res, await checkpointManagedMock(req.user, req.mockRunId, {
     ordinal, response, advance: advance === true, finish: finish === true,
   }));
 }));

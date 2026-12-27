@@ -1,5 +1,7 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
+import { hasMockCatalogPermission } from '../../shared/dashboardPermissions.js';
+import { withDashboardPermissions } from '../roles/roles.model.js';
 
 const packSizes = { 'mock-1': 1, 'mock-3': 3, 'mock-5': 5 };
 let billingReady;
@@ -36,17 +38,24 @@ async function readAccess(manager, userId, lockPacks = false) {
 
 const required = () => Object.assign(new Error('A paid plan or an available mock pack credit is required.'), { statusCode: 403 });
 
-export async function getMockAccess(userId) {
+async function hasStaffMockAccess(user) {
+  return hasMockCatalogPermission(await withDashboardPermissions(user), 'view');
+}
+
+export async function getMockAccess(user) {
+  if (await hasStaffMockAccess(user)) return { staffAccess: true, subscription: false, credits: 0, unlockedCodes: [] };
   const source = await billingSource();
-  return readAccess(source.manager, userId);
+  return readAccess(source.manager, user.id);
 }
 
-export async function assertOpenedMockAccess(userId, code) {
-  const { subscription, unlockedCodes } = await getMockAccess(userId);
-  if (!subscription && !unlockedCodes.includes(code)) throw required();
+export async function assertOpenedMockAccess(user, code) {
+  const { staffAccess, subscription, unlockedCodes } = await getMockAccess(user);
+  if (!staffAccess && !subscription && !unlockedCodes.includes(code)) throw required();
 }
 
-export async function withMockStartAccess(userId, code, start) {
+export async function withMockStartAccess(user, code, start) {
+  if (await hasStaffMockAccess(user)) return start();
+  const userId = user.id;
   const source = await billingSource();
   return source.transaction(async (manager) => {
     const { subscription, credits, unlockedCodes } = await readAccess(manager, userId, true);

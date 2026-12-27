@@ -1,4 +1,4 @@
-import { BarChart2, ChevronLeft, ChevronRight, ClipboardCheck, Clock, FileText, LockKeyhole, Plus, Search, Sliders } from 'lucide-react';
+import { BarChart2, ChevronLeft, ChevronRight, ClipboardCheck, Clock, FileText, Plus, Search, ShoppingBag, Sliders } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { MOCK_CATALOG_KINDS } from '../../backend/shared/mockCatalogKinds';
 import { MOCK_TEST_MODES } from './mockTestsData';
@@ -95,14 +95,21 @@ export function MockCatalogBadges({ track, difficulty, timed = false }) {
   </>;
 }
 
-export function MockCatalogCreate({ title = 'Create Your Own Mock Test', detail, range, label = 'Create', onCreate, lockedHref, checkingAccess }) {
-  const action = 'inline-flex min-h-9 items-center gap-1 rounded-full bg-theme-secondary px-4 py-1.5 text-xs font-bold text-theme-on-secondary shadow-2xs hover:bg-theme-secondary-hover hover:text-theme-on-secondary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary';
+const catalogPrimaryAction = 'inline-flex min-h-10 items-center justify-center gap-1.5 bg-theme-secondary px-4 py-1.5 text-xs font-bold text-theme-on-secondary shadow-2xs hover:bg-theme-secondary-hover hover:text-theme-on-secondary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary';
+
+export function MockCatalogBuyLink({ to, title }) {
+  return <Link to={to} className={`${catalogPrimaryAction} rounded-lg`} aria-label={`Buy access to ${title}`}>
+    <ShoppingBag aria-hidden="true" className="size-3.5" />Buy
+  </Link>;
+}
+
+export function MockCatalogCreate({ title = 'Create Your Own Mock Test', detail, range, label = 'Create', onCreate, buyHref, checkingAccess }) {
   return <MockCatalogCard kind="create" icon={Sliders} title={title} detail={detail}
     actions={<>
       {range && <span className={`text-[11px] font-medium ${mockCatalogInk}`}>{range}</span>}
-      {checkingAccess ? <span aria-hidden="true" className="loading-shimmer loading-shimmer--block h-9 w-18 rounded-full" /> :
-      lockedHref ? <Link to={lockedHref} className={action}><LockKeyhole aria-hidden="true" className="size-3.5" />Unlock</Link> :
-      <button type="button" onClick={onCreate} className={`${action} cursor-pointer`}>
+      {checkingAccess ? <span aria-hidden="true" className="loading-shimmer loading-shimmer--block h-10 w-18 rounded-lg" /> :
+      buyHref ? <MockCatalogBuyLink to={buyHref} title={title} /> : onCreate &&
+      <button type="button" onClick={onCreate} className={`${catalogPrimaryAction} cursor-pointer rounded-full`}>
         <Plus aria-hidden="true" className="size-3.5" />{label}
       </button>}
     </>} />;

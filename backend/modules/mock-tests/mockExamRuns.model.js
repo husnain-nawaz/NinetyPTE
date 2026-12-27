@@ -77,15 +77,16 @@ async function syncRunTiming(manager, row, exam, now) {
   return row;
 }
 
-export function startManagedMock(userId, code, version, key) {
-  return withMockStartAccess(userId, code, () => openManagedMock(userId, code, version, key));
+export function startManagedMock(user, code, version, key) {
+  return withMockStartAccess(user, code, () => openManagedMock(user, code, version, key));
 }
 
-async function openManagedMock(userId, code, version, key) {
+async function openManagedMock(user, code, version, key) {
+  const userId = user.id;
   const source = await examSource();
   const repository = sessionRepository(source);
   const previous = await repository.findOneBy({ exam_key: key, user_id: userId, blueprint_code: code });
-  if (previous) return loadManagedMock(userId, previous.id, false);
+  if (previous) return loadManagedMock(user, previous.id, false);
   const exam = await getPublishedMock(code);
   if (!exam || exam.version !== version) throw examError('This mock changed. Refresh the catalog before starting.', 409);
   const startedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
@@ -98,24 +99,24 @@ async function openManagedMock(userId, code, version, key) {
       answers_json: serializeJsonParam({ ordinal: 0, questionStartedAt: startedAt.getTime(), partStartedAt: startedAt.getTime() }), started_at: startedAt,
       expires_at: timed ? new Date(startedAt.getTime() + exam.durationMinutes * 60_000) : null,
     }));
-    return loadManagedMock(userId, inserted.raw.insertId, false);
+    return loadManagedMock(user, inserted.raw.insertId, false);
   } catch (error) {
     if ((error.driverError?.code ?? error.code) !== 'ER_DUP_ENTRY') throw error;
     const existing = await repository.findOneBy({ exam_key: key, user_id: userId, blueprint_code: code });
     if (!existing) throw examError('Start the mock again from its catalog entry.', 409);
-    return loadManagedMock(userId, existing.id, false);
+    return loadManagedMock(user, existing.id, false);
   }
 }
 
-export function readManagedMock(userId, id) {
-  return loadManagedMock(userId, id, true);
+export function readManagedMock(user, id) {
+  return loadManagedMock(user, id, true);
 }
 
-async function loadManagedMock(userId, id, checkAccess) {
+async function loadManagedMock(user, id, checkAccess) {
   const source = await examSource();
   return source.transaction(async (manager) => {
-    let row = await findRun(manager, userId, id, true);
-    if (checkAccess && row.status === 'in_progress') await assertOpenedMockAccess(userId, row.blueprint_code);
+    let row = await findRun(manager, user.id, id, true);
+    if (checkAccess && row.status === 'in_progress') await assertOpenedMockAccess(user, row.blueprint_code);
     const now = new Date();
     if (row.status === 'in_progress') row = await syncRunTiming(manager, row, parseJsonColumn(row.exam_json), now);
     const result = publicRun(row);
@@ -125,12 +126,12 @@ async function loadManagedMock(userId, id, checkAccess) {
   });
 }
 
-export async function checkpointManagedMock(userId, id, { ordinal, response, advance, finish }) {
+export async function checkpointManagedMock(user, id, { ordinal, response, advance, finish }) {
   const source = await examSource();
   return source.transaction(async (manager) => {
-    let row = await findRun(manager, userId, id, true);
+    let row = await findRun(manager, user.id, id, true);
     if (row.status !== 'in_progress') return publicRun(row);
-    await assertOpenedMockAccess(userId, row.blueprint_code);
+    await assertOpenedMockAccess(user, row.blueprint_code);
     const now = new Date();
     const exam = parseJsonColumn(row.exam_json);
     row = await syncRunTiming(manager, row, exam, now);

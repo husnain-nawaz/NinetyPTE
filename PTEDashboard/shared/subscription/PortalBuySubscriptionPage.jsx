@@ -213,10 +213,10 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const offer = offerResult?.requestedOffer === requestedOffer ? offerResult?.offer : null;
   const offerApplied = offer && appliedOfferId === offer.offerId;
   const contactPath = portalMode === 'core' ? '/v1/core/contact' : '/v1/contact';
-  const [activeTab, setActiveTab] = useState('subscription');
+  const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') === 'mock-tests' ? 'mock-tests' : 'subscription');
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [selectedReceipt, setSelectedReceipt] = useState(null);
-  const [discountModalOpen, setDiscountModalOpen] = useState(false);
+  const [discountModalOpen, setDiscountModalOpen] = useState(() => searchParams.get('discount') === '1');
   const [discountCode, setDiscountCode] = useState('');
   const [discount, setDiscount] = useState(null);
   const [discountError, setDiscountError] = useState('');

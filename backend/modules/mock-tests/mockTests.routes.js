@@ -21,7 +21,7 @@ mockTestsRouter.use('/drafts', draftRouter);
 mockTestsRouter.use('/runs', runRouter);
 mockTestsRouter.get('/access', requireStudentPortal, asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  return sendSuccess(res, await getMockAccess(req.user.id));
+  return sendSuccess(res, await getMockAccess(req.user));
 }));
 mockTestsRouter.get('/catalog', asyncHandler(async (req, res) => {
   const { track } = req.query;

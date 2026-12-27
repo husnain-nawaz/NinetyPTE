@@ -8,7 +8,6 @@ import {
   Clock,
   FileText,
   Gift,
-  LockKeyhole,
   Monitor,
   Play,
   RotateCcw,
@@ -29,7 +28,7 @@ import { mockExamRequest, readManagedResume } from './managedMockApi';
 import { MockActionToast } from './MockReportIssueModal';
 import {
   mockCatalogAction, mockCatalogControlTone, mockCatalogInk, mockCatalogPanel,
-  MockCatalogAttempts, MockCatalogBadges, MockCatalogCard, MockCatalogCreate, MockCatalogHeading, MockCatalogKinds,
+  MockCatalogAttempts, MockCatalogBadges, MockCatalogBuyLink, MockCatalogCard, MockCatalogCreate, MockCatalogHeading, MockCatalogKinds,
   MockCatalogPagination, MockCatalogQuestionCount, MockCatalogSearch, MockCatalogSurface, MockCatalogToolbar,
 } from './MockCatalogUI';
 import {
@@ -108,7 +107,7 @@ function MockProgressRing({ percent }) {
 }
 
 function StudentMockCard({
-  item, attemptsCount, inProgressPercent, bookmarked, onStart, onToggleBookmark, featured, lockedHref, checkingAccess,
+  item, attemptsCount, inProgressPercent, bookmarked, onStart, onToggleBookmark, featured, buyHref, discountHref, checkingAccess,
 }) {
   const isResumable = inProgressPercent !== null;
   const ButtonIcon = isResumable ? RotateCcw : Play;
@@ -122,18 +121,21 @@ function StudentMockCard({
       <MockCatalogAttempts count={attemptsCount} />
     </>}
     actions={<>
+      {discountHref && <Link to={discountHref}
+        className={`inline-flex min-h-10 items-center rounded-md px-1 text-xs font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-theme-primary ${mockCatalogInk}`}>
+        Enter discount code
+      </Link>}
       <MockCatalogBadges track={item.trackLabel} difficulty={item.isTimedBadge ? undefined : item.difficulty} timed={item.isTimedBadge} />
-      {!lockedHref && isResumable && <MockProgressRing percent={inProgressPercent} />}
-      {checkingAccess ? <span aria-hidden="true" className="loading-shimmer loading-shimmer--block h-8 w-17 rounded-lg" /> :
-      lockedHref ? <Link to={lockedHref} className={rowAction} aria-label={`Unlock ${item.title}`}>
-        <LockKeyhole className="size-3" aria-hidden="true" />Locked
-      </Link> : <button type="button" onClick={() => onStart(item)} className={rowAction}>
+      {onStart && isResumable && <MockProgressRing percent={inProgressPercent} />}
+      {checkingAccess ? <span aria-hidden="true" className="loading-shimmer loading-shimmer--block h-10 w-18 rounded-lg" /> :
+      buyHref ? <MockCatalogBuyLink to={buyHref} title={item.title} /> : onStart &&
+      <button type="button" onClick={() => onStart(item)} className={`${rowAction} min-h-10`}>
         <ButtonIcon className="size-3" aria-hidden="true" />
         <span>{isResumable ? 'Resume' : attemptsCount > 0 ? 'Retake' : 'Start'}</span>
       </button>}
       <button type="button" onClick={() => onToggleBookmark(item.id)}
         aria-label={bookmarked ? `Remove bookmark for ${item.title}` : `Bookmark ${item.title}`}
-        className={`cursor-pointer rounded-md p-1 focus-visible:outline-2 focus-visible:outline-theme-primary ${bookmarked ? 'text-theme-secondary dark:text-theme-dark-accent' : 'text-slate-500 hover:text-theme-secondary dark:text-[var(--theme-dark-muted-text,#94a3b8)] dark:hover:text-theme-dark-accent'}`}>
+        className={`grid size-10 cursor-pointer place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-theme-primary ${bookmarked ? 'text-theme-secondary dark:text-theme-dark-accent' : 'text-slate-500 hover:text-theme-secondary dark:text-[var(--theme-dark-muted-text,#94a3b8)] dark:hover:text-theme-dark-accent'}`}>
         <Bookmark className="size-4" fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
       </button>
     </>} />;
@@ -204,11 +206,13 @@ export default function PortalMockTestsPage({
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef(null);
   const buyPath = isCoreMode ? '/v1/core/buy-subscription' : '/v1/buy-subscription';
-  const canResumeManagedMock = (id) => access?.subscription || access?.unlockedCodes?.includes(id);
+  const checkingAccess = !access && !accessError;
+  const hasFullMockAccess = Boolean(access?.staffAccess || access?.subscription);
+  const canResumeManagedMock = (id) => hasFullMockAccess || access?.unlockedCodes?.includes(id);
   function canOpenMock(item) {
     if (item?.id === dataset.freeFullTest.id) return true;
     if (item?.isManaged) return canResumeManagedMock(item.id) || access?.credits > 0;
-    return access?.subscription && item?.id?.startsWith(`${activeTrack}-custom-`);
+    return hasFullMockAccess && item?.id?.startsWith(`${activeTrack}-custom-`);
   }
 
   const triggerToast = useCallback((msg) => {
@@ -358,7 +362,7 @@ export default function PortalMockTestsPage({
   };
 
   const handleCreateCustomMock = (payload) => {
-    if (!access?.subscription || !isFullMockQuestionCount(payload.questions)) return;
+    if (!hasFullMockAccess || !isFullMockQuestionCount(payload.questions)) return;
     const created = {
       id: `${activeTrack}-custom-${Date.now()}`,
       mode: 'full',
@@ -536,8 +540,9 @@ export default function PortalMockTestsPage({
                   inProgressPercent={freeInProgressPercent} bookmarked={bookmarkedIds.includes(dataset.freeFullTest.id)}
                   onStart={handleRequestStartTest} onToggleBookmark={handleToggleBookmark} featured />
                 <MockCatalogCreate detail="Choose the length and difficulty of a full mock."
-                  range={dataset.customRangeLabel} checkingAccess={!access && !accessError}
-                  lockedHref={access?.subscription ? undefined : buyPath} onCreate={() => setCustomModalOpen(true)} />
+                  range={dataset.customRangeLabel} checkingAccess={checkingAccess}
+                  buyHref={access && !hasFullMockAccess ? buyPath : undefined}
+                  onCreate={hasFullMockAccess ? () => setCustomModalOpen(true) : undefined} />
                 <h2 className={`text-sm font-extrabold pt-2 ${mockCatalogInk}`}>
                   Mock Tests
                 </h2>
@@ -565,28 +570,35 @@ export default function PortalMockTestsPage({
               {catalogError} <button type="button" className="underline" onClick={() => refreshCatalog((value) => value + 1)}>Retry</button>
             </p>}
             {accessError && <p role="status" className="text-xs text-rose-700 dark:text-rose-300">
-              Could not check paid mock access. <button type="button" className="underline" onClick={() => refreshCatalog((value) => value + 1)}>Retry</button>
+              Could not check mock access. <button type="button" className="underline" onClick={() => refreshCatalog((value) => value + 1)}>Retry</button>
             </p>}
             {visibleRows.length > 0 ? (
               <div className="space-y-2.5">
-                {visibleRows.map((item) => (
-                  <StudentMockCard
-                    key={item.id}
-                    item={item}
-                    attemptsCount={getAttemptsCount(item, attemptsCountMap)}
-                    inProgressPercent={
-                      managedResume?.item?.id === item.id && managedResume.id && canResumeManagedMock(item.id) ? 0 :
-                      inProgressSession?.testId === item.id
-                        ? getSessionProgressPercent(inProgressSession)
-                        : null
-                    }
-                    bookmarked={bookmarkedIds.includes(item.id)}
-                    onStart={handleRequestStartTest}
-                    onToggleBookmark={handleToggleBookmark}
-                    checkingAccess={!access && !accessError}
-                    lockedHref={canOpenMock(item) ? undefined : buyPath}
-                  />
-                ))}
+                {visibleRows.map((item) => {
+                  const canStart = canOpenMock(item);
+                  const needsPurchase = Boolean(access && !canStart);
+                  const purchaseHref = item.isManaged ? `${buyPath}?tab=mock-tests` : buyPath;
+                  const discountHref = `${purchaseHref}${item.isManaged ? '&' : '?'}discount=1`;
+                  return (
+                    <StudentMockCard
+                      key={item.id}
+                      item={item}
+                      attemptsCount={getAttemptsCount(item, attemptsCountMap)}
+                      inProgressPercent={
+                        managedResume?.item?.id === item.id && managedResume.id && canResumeManagedMock(item.id) ? 0 :
+                        inProgressSession?.testId === item.id
+                          ? getSessionProgressPercent(inProgressSession)
+                          : null
+                      }
+                      bookmarked={bookmarkedIds.includes(item.id)}
+                      onStart={canStart ? handleRequestStartTest : undefined}
+                      onToggleBookmark={handleToggleBookmark}
+                      checkingAccess={checkingAccess}
+                      buyHref={needsPurchase ? purchaseHref : undefined}
+                      discountHref={needsPurchase ? discountHref : undefined}
+                    />
+                  );
+                })}
               </div>
             ) : !Object.hasOwn(managedCatalog, activeTrack) && !catalogError ? <ListRowsSkeleton label="Loading mock tests" /> : !catalogError && (
               <ScoreEmptyState
@@ -730,7 +742,7 @@ export default function PortalMockTestsPage({
       <PTEDashboardTealFooter />
       <MockActionToast message={toastMsg} />
 
-      {customModalOpen && access?.subscription && (
+      {customModalOpen && hasFullMockAccess && (
         <CreateCustomMockModal
           key={`${activeTrack}-${dataset.customDefaultCount}`}
           onClose={() => setCustomModalOpen(false)}
