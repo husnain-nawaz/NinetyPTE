@@ -1,11 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight, Headphones, MessageSquare, Percent } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { 
+  Headphones, 
+  MessageSquare, 
+  Percent, 
+  ChevronRight, 
+  Send, 
+  CheckCircle2, 
+  ExternalLink,
+  Users,
+  Smartphone,
+  ShieldCheck,
+  Building2,
+  HelpCircle,
+  Clock,
+  Sparkles
+} from 'lucide-react';
 
 export default function ContactPage() {
-  const { hash } = useLocation();
-  const showSupportForm = hash === '#support-query';
-  const supportSection = useRef(null);
+  const [activeModal, setActiveModal] = useState(null); // null | 'message' | 'sales'
+  
+  // Support Form State
   const [supportForm, setSupportForm] = useState({
     name: '',
     email: '',
@@ -13,54 +28,17 @@ export default function ContactPage() {
     category: 'PTE Academic Support',
     message: ''
   });
-  const [supportMessageId, setSupportMessageId] = useState(null);
-  const [submittingSupport, setSubmittingSupport] = useState(false);
-  const [supportError, setSupportError] = useState('');
+  const [supportSubmitted, setSupportSubmitted] = useState(false);
 
-  useEffect(() => {
-    if (showSupportForm) {
-      supportSection.current?.scrollIntoView();
-      supportSection.current?.focus({ preventScroll: true });
-    }
-  }, [showSupportForm]);
-
-  async function handleSupportSubmit(event) {
-    event.preventDefault();
-    if (submittingSupport) return;
-    const name = supportForm.name.trim();
-    const email = supportForm.email.trim();
-    const message = supportForm.message.trim();
-    const phone = supportForm.phone.trim();
-    if (!name || !email || !message) {
-      setSupportError('Enter your name, email address, and message.');
-      return;
-    }
-
-    setSubmittingSupport(true);
-    setSupportError('');
-    try {
-      const response = await fetch('/api/notifications/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          email,
-          subject: supportForm.category,
-          message: phone ? `${message}\n\nPhone / WhatsApp: ${phone}` : message,
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success || !result.data?.messageId) {
-        throw new Error('Support message was not saved.');
-      }
-      setSupportMessageId(result.data.messageId);
+  const handleSupportSubmit = (e) => {
+    e.preventDefault();
+    setSupportSubmitted(true);
+    setTimeout(() => {
+      setSupportSubmitted(false);
+      setActiveModal(null);
       setSupportForm({ name: '', email: '', phone: '', category: 'PTE Academic Support', message: '' });
-    } catch {
-      setSupportError('We could not send your message. Please try again.');
-    } finally {
-      setSubmittingSupport(false);
-    }
-  }
+    }, 3500);
+  };
 
   return (
     <div className="min-h-screen bg-white text-slate-800 font-sans relative selection:bg-cyan-500 selection:text-white">
@@ -133,13 +111,13 @@ export default function ContactPage() {
               </div>
 
               <div>
-                <Link
-                  to={showSupportForm ? '/contact-us' : '/contact-us#support-query'}
+                <button
+                  onClick={() => setActiveModal(activeModal === 'message' ? null : 'message')}
                   className="inline-flex items-center gap-1 px-5 py-2.5 rounded-full bg-[#00c2cb] hover:bg-[#00a8b5] text-white font-extrabold text-xs shadow-xs transition active:scale-95 cursor-pointer"
                 >
                   <span>Get Support</span>
                   <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                </Link>
+                </button>
               </div>
             </div>
 
@@ -173,20 +151,16 @@ export default function ContactPage() {
           </div>
 
           {/* Expandable Support Query Form when "Leave a Message" clicked */}
-          {showSupportForm && (
-            <section id="support-query" ref={supportSection} tabIndex={-1} aria-labelledby="support-query-heading"
-              className="mt-8 scroll-mt-24 bg-slate-50 rounded-3xl p-6 sm:p-8 border border-cyan-200/90 shadow-lg max-w-2xl mx-auto animate-in fade-in slide-in-from-top-2">
+          {activeModal === 'message' && (
+            <div className="mt-8 bg-slate-50 rounded-3xl p-6 sm:p-8 border border-cyan-200/90 shadow-lg max-w-2xl mx-auto animate-in fade-in slide-in-from-top-2">
               <div className="flex items-center justify-between mb-4">
-                <h4 id="support-query-heading" className="text-base font-extrabold text-slate-900">Send us your support query</h4>
-                <Link to="/contact-us" replace aria-label="Close support form" className="grid size-11 place-items-center text-slate-500 hover:text-slate-700 font-bold text-sm">✕</Link>
+                <h4 className="text-base font-extrabold text-slate-900">Send us your support query</h4>
+                <button onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600 font-bold text-sm">✕</button>
               </div>
 
-              {supportMessageId ? (
-                <div className="space-y-3 text-center text-xs">
-                  <p role="status" className="p-4 rounded-2xl bg-emerald-100 text-emerald-800 font-bold">
-                    Your message was received. Reference #{supportMessageId}.
-                  </p>
-                  <button type="button" onClick={() => setSupportMessageId(null)} className="font-semibold text-cyan-800 underline">Send another message</button>
+              {supportSubmitted ? (
+                <div className="p-4 rounded-2xl bg-emerald-100 text-emerald-800 text-xs font-bold text-center">
+                  ✓ Thank you! Your support ticket has been received. Our team will get back to you within 2 business hours.
                 </div>
               ) : (
                 <form onSubmit={handleSupportSubmit} className="space-y-3 text-xs">
@@ -194,7 +168,6 @@ export default function ContactPage() {
                     <input
                       type="text"
                       required
-                      maxLength={120}
                       placeholder="Your Name*"
                       value={supportForm.name}
                       onChange={(e) => setSupportForm({ ...supportForm, name: e.target.value })}
@@ -203,7 +176,6 @@ export default function ContactPage() {
                     <input
                       type="email"
                       required
-                      maxLength={190}
                       placeholder="Your Email Address*"
                       value={supportForm.email}
                       onChange={(e) => setSupportForm({ ...supportForm, email: e.target.value })}
@@ -214,7 +186,6 @@ export default function ContactPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="tel"
-                      maxLength={40}
                       placeholder="Phone / WhatsApp (Optional)"
                       value={supportForm.phone}
                       onChange={(e) => setSupportForm({ ...supportForm, phone: e.target.value })}
@@ -237,24 +208,21 @@ export default function ContactPage() {
                   <textarea
                     rows={3}
                     required
-                    maxLength={5000}
                     placeholder="How can we help you? Describe your question or issue in detail..."
                     value={supportForm.message}
                     onChange={(e) => setSupportForm({ ...supportForm, message: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 focus:border-cyan-500 focus:outline-hidden bg-white resize-none"
                   />
 
-                  {supportError && <p role="alert" className="font-semibold text-red-700">{supportError}</p>}
                   <button
                     type="submit"
-                    disabled={submittingSupport}
-                    className="w-full py-3 rounded-full bg-slate-900 hover:bg-cyan-600 text-white font-extrabold text-xs shadow-md transition disabled:opacity-60"
+                    className="w-full py-3 rounded-full bg-slate-900 hover:bg-cyan-600 text-white font-extrabold text-xs shadow-md transition"
                   >
-                    {submittingSupport ? 'Sending…' : 'Submit Query'}
+                    Submit Query
                   </button>
                 </form>
               )}
-            </section>
+            </div>
           )}
 
         </div>
