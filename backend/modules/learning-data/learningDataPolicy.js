@@ -2,6 +2,7 @@ import { LEARNING_RETENTION_MONTHS } from '../../shared/learningRetention.js';
 
 export const storedLearningDay = age => age === 'stat_date' || age === 'exam_date';
 export const retiredLearningDate = age => `DATE_SUB(${storedLearningDay(age) ? 'UTC_DATE()' : 'CURRENT_TIMESTAMP()'}, INTERVAL ${LEARNING_RETENTION_MONTHS} MONTH)`;
+export const learningRecordingScope = "purpose = 'user_recording' AND owner_user_id IS NOT NULL AND (storage_provider = 'external' OR file_url LIKE '/api/media/voice/%')";
 
 export const learningTables = {
   ai_evaluations: { database: 'aiEval', indexes: { idx_eval_community: ['track', 'skill', 'task_slug', 'source_ref_id', 'source_type', 'learning_reset_id', 'created_at', 'id'] } },

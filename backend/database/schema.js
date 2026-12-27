@@ -56,7 +56,8 @@ async function ensureLearningColumns(runner, name) {
 
 // Only add fields introduced after the original release to an existing installation.
 const addedColumns = {
-  learning_data_resets: ['recovery_reference', 'purged_at', 'kind', 'active_profile_user_id', 'replacement_user_id', 'recovery_email'],
+  learning_data_resets: ['recovery_reference', 'purged_at', 'kind', 'active_profile_user_id', 'replacement_user_id', 'recovery_email',
+    'requested_by_name', 'archive_storage', 'purge_storage', 'archive_measured_at'],
   mock_blueprints: ['published_json', 'display_order'],
   mock_sessions: ['exam_json', 'exam_key', 'expires_at'],
   users: ['flagged_at', 'account_deleted_at', 'dashboard_restricted', 'dashboard_restricted_until',
@@ -119,7 +120,7 @@ export async function ensureTables(dbKey, names) {
         }
       }
       if (name === 'learning_data_resets') {
-        for (const index of ['uq_active_profile_deletion', 'idx_learning_reset_requested', 'idx_profile_replacement', 'idx_recovery_email']) {
+        for (const index of ['uq_active_profile_deletion', 'idx_learning_reset_requested', 'idx_profile_replacement', 'idx_recovery_email', 'idx_reset_storage_audit']) {
           if (existing.indices.some(({ name }) => name === index)) continue;
           try {
             await runner.createIndex(name, table.indices.find(({ name }) => name === index));

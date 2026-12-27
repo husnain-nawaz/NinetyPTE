@@ -142,7 +142,7 @@ function RecoveryQueue({ params, setParams }) {
         </div>
       </form>
       {error && <div className="p-3"><SupportError>{error.message}</SupportError></div>}
-      {showingUsers ? <RecoveryUsersTable data={data} pending={pending} sort={sort} params={params} /> :
+      {showingUsers ? <RecoveryUsersTable data={data} pending={pending} sort={sort} /> :
       <TableViewport label={`${view} recovery referrals`} fitContent loading={pending && !data}
         className="flex h-[clamp(17rem,40svh,27rem)] flex-col">
         <table className="w-full shrink-0 table-fixed text-left text-sm" aria-busy={pending}>

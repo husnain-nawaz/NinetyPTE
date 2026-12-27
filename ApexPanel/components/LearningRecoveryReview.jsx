@@ -20,13 +20,10 @@ const reviewTabs = [
 const paymentSections = ['payments'];
 const dateTime = value => value ? formatDateTime(value) : '—';
 
-export function RecoveryStatus({ record, ended = Date.parse(record.deadline) <= Date.now(), showReferralState = false }) {
+export function RecoveryStatus({ record, ended = Date.parse(record.deadline) <= Date.now() }) {
   let label = 'Active';
   let tone = 'bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200';
-  if (showReferralState && record.resetStatus === 'purged') {
-    label = 'Purged';
-    tone = 'bg-slate-100 text-slate-800 dark:bg-zinc-800 dark:text-zinc-200';
-  } else if (record.restoredAt || record.resetStatus === 'restored') {
+  if (record.restoredAt || record.resetStatus === 'restored') {
     label = 'Restored';
     tone = 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200';
   } else if (record.declinedAt) {
@@ -40,11 +37,6 @@ export function RecoveryStatus({ record, ended = Date.parse(record.deadline) <= 
   } else if (record.caseStatus === 'resolved' || (record.caseRetentionState && record.caseRetentionState !== 'active')) {
     label = 'Support case closed';
     tone = 'bg-slate-100 text-slate-800 dark:bg-zinc-800 dark:text-zinc-200';
-  } else if (showReferralState && record.resetStatus === 'hiding') {
-    label = 'Processing';
-  } else if (showReferralState && !record.caseId) {
-    label = 'Awaiting referral';
-    tone = 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200';
   } else if (Date.parse(record.deadline) - Date.now() <= 86_400_000) {
     label = 'Due soon';
     tone = 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200';

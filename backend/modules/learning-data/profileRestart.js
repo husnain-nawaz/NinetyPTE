@@ -7,7 +7,7 @@ import { lockRecoverySupportCase, publishRecoveryOutcome } from './learningRecov
 export const FRESH_PROFILE_NAME = 'NinetyPTE Student';
 
 export async function stageProfileRestart(connection, user) {
-  const [account] = await connection.query(`SELECT id, role, email, account_deleted_at, session_version,
+  const [account] = await connection.query(`SELECT id, role, name, email, account_deleted_at, session_version,
     UTC_TIMESTAMP(3) AS requested_at FROM users WHERE id = ? FOR UPDATE`, [user.id]);
   if (account?.role !== 'student' || account.account_deleted_at || account.session_version !== (user.sessionVersion ?? 0)) {
     throw Object.assign(new Error('This student session can no longer delete the profile.'), { statusCode: 409 });
@@ -36,9 +36,9 @@ export async function stageProfileRestart(connection, user) {
       OR (active_profile_user_id IS NOT NULL AND status IN ('hiding', 'pending', 'purging')))`,
   [replacement.insertId, user.id]);
   return connection.query(`INSERT INTO learning_data_resets
-    (user_id, active_profile_user_id, replacement_user_id, recovery_email, kind, status, requested_at, purge_at)
-    VALUES (?, ?, ?, ?, 'profile', 'hiding', ?, DATE_ADD(?, INTERVAL ${LEARNING_RESET_GRACE_DAYS} DAY))`,
-  [user.id, user.id, replacement.insertId, account.email, account.requested_at, account.requested_at]);
+    (user_id, active_profile_user_id, replacement_user_id, recovery_email, requested_by_name, kind, status, requested_at, purge_at)
+    VALUES (?, ?, ?, ?, ?, 'profile', 'hiding', ?, DATE_ADD(?, INTERVAL ${LEARNING_RESET_GRACE_DAYS} DAY))`,
+  [user.id, user.id, replacement.insertId, account.email, account.name, account.requested_at, account.requested_at]);
 }
 
 const profileDataTables = {

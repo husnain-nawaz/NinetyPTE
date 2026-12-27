@@ -1,20 +1,20 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { LEARNING_RESET_GRACE_DAYS } from '../../shared/learningRetention.js';
-import { learningTables, recoverableLearningData, retiredLearningDate, storedLearningDay } from './learningDataPolicy.js';
+import { learningRecordingScope as recordingScope, learningTables, recoverableLearningData, retiredLearningDate, storedLearningDay } from './learningDataPolicy.js';
 import { getPaidLearningRetention, withPaidLearningRetention } from './paidLearningRetention.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 import { purgeProfileAccount } from './profileDeletionPurge.js';
 import { ensureResetSchema, getExternalRecordingCutoffs } from './learningDataAccess.js';
 import { lockRecoverySupportCase, publishRecoveryOutcome, recordRecoveryDecision } from './learningRecoveryDecisions.js';
 import { finishRestartedProfileRecovery, mergeRestartedProfileData, stageProfileRestart } from './profileRestart.js';
+import { captureResetStorage } from './resetStorageAudit.js';
 
 export { ensureResetSchema } from './learningDataAccess.js';
 
 const resetTable = 'learning_data_resets';
 const tables = Object.entries(learningTables);
 const batchSize = 200;
-const recordingScope = "purpose = 'user_recording' AND owner_user_id IS NOT NULL AND (storage_provider = 'external' OR file_url LIKE '/api/media/voice/%')";
 const dataSchemas = new Map();
 
 function ensureLearningTable(table, database) {
@@ -186,13 +186,15 @@ export async function requestLearningReset(userId) {
     if (recovering) throw failure('Your profile is being updated. Please try again shortly.', 409);
     let [job] = await connection.query(`SELECT * FROM ${resetTable} WHERE active_user_id = ?`, [userId]);
     if (!job) {
-      const inserted = await connection.query(`INSERT INTO ${resetTable} (user_id, active_user_id, status, requested_at, purge_at)
-        VALUES (?, ?, 'hiding', UTC_TIMESTAMP(3), DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ${LEARNING_RESET_GRACE_DAYS} DAY))`, [userId, userId]);
+      const inserted = await connection.query(`INSERT INTO ${resetTable} (user_id, active_user_id, requested_by_name, status, requested_at, purge_at)
+        SELECT id, id, name, 'hiding', UTC_TIMESTAMP(3), DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ${LEARNING_RESET_GRACE_DAYS} DAY)
+        FROM users WHERE id = ?`, [userId]);
       [job] = await connection.query(`SELECT * FROM ${resetTable} WHERE id = ?`, [inserted.insertId]);
     }
     if (job.status === 'hiding') await hideReset(connection, job);
   });
   if (result === skip) throw failure('Learning history is being updated. Please retry.', 409);
+  wakeLearningWorker();
   return getLearningResetStatus(userId);
 }
 
@@ -218,10 +220,7 @@ export async function requestProfileDeletion(user) {
     return { id: String(job.id), purgeAt: iso(job.purge_at) };
   });
   if (result === skip) throw failure('Profile history is being updated. Please retry.', 409);
-  if (!stopped && !pass) {
-    clearTimeout(nextPass);
-    schedulePass(100);
-  }
+  wakeLearningWorker();
   return result;
 }
 
@@ -231,6 +230,7 @@ async function restoreReset(connection, job) {
       const [current] = await connection.query("SELECT id FROM users WHERE id = ? AND email = ? AND role = 'student' AND account_deleted_at IS NULL",
         [job.replacement_user_id, job.recovery_email]);
       if (!current) throw failure('The current student profile is unavailable for recovery.', 409);
+      await captureResetStorage(connection, job, ensureLearningTable);
       await withPaidLearningRetention([job.user_id, job.replacement_user_id], async holds => {
         const retainUntil = [holds.get(job.user_id), holds.get(job.replacement_user_id)].filter(Boolean).sort((a, b) => b - a)[0] ?? null;
         await updateHiddenRows(job, true, retainUntil);
@@ -246,6 +246,7 @@ async function restoreReset(connection, job) {
     const { purgedThrough } = await getExternalRecordingCutoffs(job.user_id);
     await archiveLegacyExternalRecordings(job, purgedThrough);
   }
+  await captureResetStorage(connection, job, ensureLearningTable);
   await withPaidLearningRetention([job.user_id], async holds => {
     await updateHiddenRows(job, true, holds.get(job.user_id) ?? null);
     // Only expired records and older versions of conflicting records are still marked with this reset.
@@ -449,6 +450,10 @@ async function purgeRestartedProfile(connection, job) {
     for (const reset of pending) {
       const more = await withConnectionLock(connection, userLock(reset.user_id), async () => {
         await archiveLegacyExternalRecordings(reset);
+        if (reset.status !== 'purging') {
+          await captureResetStorage(connection, reset, ensureLearningTable, 'purge');
+          await connection.query(`UPDATE ${resetTable} SET status = 'purging' WHERE id = ? AND active_user_id IS NOT NULL`, [reset.id]);
+        }
         return purgeResetRows(reset);
       }, 0);
       if (more === true || more === skip) return true;
@@ -477,8 +482,12 @@ async function advanceReset(id, userId) {
       await connection.query(`UPDATE ${resetTable} SET status = 'pending', recovery_reference = NULL WHERE id = ?`, [id]);
     }
     if (!Number(job.due)) return;
-    await connection.query(`UPDATE ${resetTable} SET status = 'purging' WHERE id = ?`, [id]);
     if (job.kind === 'learning') await archiveLegacyExternalRecordings(job);
+    if (job.status !== 'purging') {
+      await captureResetStorage(connection, job, ensureLearningTable);
+      await captureResetStorage(connection, job, ensureLearningTable, 'purge');
+      await connection.query(`UPDATE ${resetTable} SET status = 'purging' WHERE id = ?`, [id]);
+    }
     const more = await purgeResetRows(job, false, job.kind === 'profile');
     if (!more) {
       if (job.kind === 'profile') return purgeRestartedProfile(connection, job);
@@ -504,6 +513,16 @@ export async function runLearningDataMaintenance() {
     const more = await advanceReset(job.id, job.userId).catch(error => console.error('[Learning reset]', job.id, error.code || error.message));
     moreWork ||= more === true;
   }
+  const unmeasured = await source.query(`SELECT id, user_id FROM ${resetTable}
+    WHERE status = 'pending' AND archive_measured_at IS NULL ORDER BY id LIMIT 3`);
+  for (const item of unmeasured) {
+    await withLearningLock(userLock(item.user_id), async connection => {
+      const [job] = await connection.query(`SELECT * FROM ${resetTable} WHERE id = ? AND user_id = ?
+        AND status = 'pending' AND archive_measured_at IS NULL`, [item.id, item.user_id]);
+      if (job) await captureResetStorage(connection, job, ensureLearningTable);
+    }, 0);
+  }
+  moreWork ||= unmeasured.length === 3;
   await withLearningLock('ninetypte-learning-retention', async () => {
     for (const [table, definition] of tables) {
       for (let batch = 0; batch < 4; batch++) {
@@ -527,6 +546,13 @@ function schedulePass(delay) {
       .finally(() => { pass = null; });
   }, delay);
   nextPass.unref();
+}
+
+function wakeLearningWorker() {
+  if (!stopped && !pass) {
+    clearTimeout(nextPass);
+    schedulePass(100);
+  }
 }
 
 export function startLearningDataWorker() {

@@ -1,4 +1,5 @@
 import { getDataSource } from '../../config/database.js';
+import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 import { ensureResetSchema } from './learningDataAccess.js';
 import { recoveryDateRange } from './learningRecoveryQueue.js';
@@ -61,7 +62,7 @@ export async function listRecoveryUsers(requestedPage, pageSize, {
   });
 }
 
-const timeline = `WITH matching_logins AS (
+const userActivity = `WITH matching_logins AS (
     SELECT id FROM users WHERE email = ?
     UNION SELECT active_profile_user_id FROM learning_data_resets
       WHERE recovery_email = ? AND active_profile_user_id IS NOT NULL
@@ -75,13 +76,16 @@ const timeline = `WITH matching_logins AS (
     UNION SELECT id FROM learning_data_resets WHERE recovery_email = ?
   ), activity AS (
     SELECT r.id, r.kind, r.status, ${accountEmail} AS email, NULLIF(r.user_id, 0) AS userId, r.requested_at,
-      r.purge_at, r.restored_by, r.restored_at, r.purged_at,
+      r.purge_at, r.restored_by, r.restored_at, r.purged_at, r.archive_storage, r.purge_storage,
+      IF(r.user_id > 0, COALESCE(r.requested_by_name, NULLIF(requester.name, 'Retired profile')), NULL) AS requesterName,
       IF(r.user_id > 0 AND q.case_id > 0, q.case_id, NULL) AS caseId, q.referred_at, q.referred_by, q.reason,
       q.declined_at, q.declined_by, q.decline_reason
-    FROM reset_ids ids JOIN learning_data_resets r ON r.id = ids.id ${activityScope} WHERE ${accountEmail} = ?
-  ), events AS (
+    FROM reset_ids ids JOIN learning_data_resets r ON r.id = ids.id ${activityScope}
+    LEFT JOIN users requester ON requester.id = r.user_id WHERE ${accountEmail} = ?
+  )`;
+const timeline = `${userActivity}, events AS (
     SELECT id AS reset_id, 1 AS step, 0 AS event_id, 'requested' AS event_type, requested_at AS event_at,
-      NULL AS actor_id, NULL AS reason FROM activity
+      userId AS actor_id, NULL AS reason FROM activity
     UNION ALL SELECT id, 2, 0, 'referred', referred_at, NULLIF(referred_by, 0), NULLIF(reason, '') FROM activity WHERE referred_at IS NOT NULL
     UNION ALL SELECT a.id, 3, d.id, d.action, d.created_at, NULLIF(d.actor_id, 0), NULLIF(d.reason, '')
       FROM activity a JOIN learning_recovery_decisions d ON d.reset_id = a.id
@@ -99,25 +103,43 @@ const timeline = `WITH matching_logins AS (
     UNION ALL SELECT id, 7, 0, 'purged', purged_at, NULL, NULL FROM activity WHERE purged_at IS NOT NULL
   )`;
 
-export async function getRecoveryUserTimeline(resetId, requestedPage, pageSize) {
-  await Promise.all([ensureResetSchema(), ensureSupportTables()]);
+async function readUserActivity(resetId, requestedPage, pageSize, events) {
   const source = await getDataSource('auth');
   return source.transaction('REPEATABLE READ', async manager => {
-    const [account] = await manager.query(`SELECT ${accountFields} FROM learning_data_resets r ${activityScope}
+    const [account] = await manager.query(`SELECT ${accountFields}, COALESCE(login.created_at, owner.created_at) AS accountCreatedAt
+      FROM learning_data_resets r ${activityScope}
       WHERE r.id = ? AND ${knownEmail}`, [resetId]);
     if (!account) throw failure('This user’s recovery timeline is unavailable.', 404);
     const emailArgs = Array(4).fill(account.email);
-    const [count] = await manager.query(`${timeline} SELECT COUNT(*) AS total FROM events`, emailArgs);
+    const [count] = await manager.query(events ? `${timeline} SELECT COUNT(*) AS total FROM events`
+      : `${userActivity} SELECT COUNT(*) AS total FROM activity`, emailArgs);
     const total = Number(count.total);
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(requestedPage, totalPages);
-    const items = total ? await manager.query(`${timeline}
+    const query = events ? `${timeline}
       SELECT CONCAT(e.reset_id, '-', e.step, '-', e.event_id) AS id, CAST(e.reset_id AS CHAR) AS resetId,
         a.kind, a.userId, a.caseId, a.purge_at AS deadline, e.event_type AS eventType, e.event_at AS eventAt,
-        e.actor_id AS actorId, staff.name AS actorName, e.reason
+        e.actor_id AS actorId, IF(e.step = 1, a.requesterName, staff.name) AS actorName, e.reason
       FROM events e JOIN activity a ON a.id = e.reset_id LEFT JOIN users staff ON staff.id = e.actor_id
-      ORDER BY e.event_at DESC, e.reset_id DESC, e.step DESC, e.event_id DESC LIMIT ? OFFSET ?`,
-    [...emailArgs, pageSize, (page - 1) * pageSize]) : [];
-    return { account: accountResult(account), items, total, totalPages, page, pageSize };
+      ORDER BY e.event_at DESC, e.reset_id DESC, e.step DESC, e.event_id DESC LIMIT ? OFFSET ?` : `${userActivity}
+      SELECT CAST(id AS CHAR) AS resetId, kind, status, userId, requesterName,
+        IF(userId IS NOT NULL, email, NULL) AS requesterEmail, requested_at AS requestedAt, purge_at AS deadline,
+        restored_at AS restoredAt, purged_at AS purgedAt, archive_storage AS archiveStorage, purge_storage AS purgeStorage
+      FROM activity ORDER BY requested_at DESC, id DESC LIMIT ? OFFSET ?`;
+    const items = total ? await manager.query(query, [...emailArgs, pageSize, (page - 1) * pageSize]) : [];
+    const rows = events ? items : items.map(item => ({ ...item,
+      archiveStorage: parseJsonColumn(item.archiveStorage), purgeStorage: parseJsonColumn(item.purgeStorage),
+    }));
+    return { account: accountResult(account), items: rows, total, totalPages, page, pageSize };
   });
+}
+
+export async function getRecoveryUserDetails(resetId, requestedPage, pageSize) {
+  await ensureResetSchema();
+  return readUserActivity(resetId, requestedPage, pageSize, false);
+}
+
+export async function getRecoveryUserTimeline(resetId, requestedPage, pageSize) {
+  await Promise.all([ensureResetSchema(), ensureSupportTables()]);
+  return readUserActivity(resetId, requestedPage, pageSize, true);
 }

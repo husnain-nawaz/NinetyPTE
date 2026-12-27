@@ -44,7 +44,7 @@ async function retireRecoveryHistory(connection, job, history, pendingCaseIds) {
       SET ${clearReferral} WHERE ${history.sql}`, [...pendingCaseIds, ...history.args]);
     await connection.query(`UPDATE learning_data_resets r SET r.user_id = 0, r.active_user_id = NULL, r.active_profile_user_id = NULL,
       r.status = IF(r.status = 'restored', 'restored', 'purged'), r.purged_at = COALESCE(r.purged_at, UTC_TIMESTAMP(3)),
-      r.recovery_reference = NULL, r.recovery_email = NULL, r.restored_by = NULL, r.replacement_user_id = ?
+      r.recovery_reference = NULL, r.recovery_email = NULL, r.requested_by_name = NULL, r.restored_by = NULL, r.replacement_user_id = ?
       WHERE ${history.sql}`, [replacement, ...history.args]);
   } else {
     await connection.query(`DELETE r FROM learning_data_resets r WHERE ${history.sql} AND r.id <> ?`, [...history.args, job.id]);
@@ -52,7 +52,7 @@ async function retireRecoveryHistory(connection, job, history, pendingCaseIds) {
     await connection.query(`UPDATE learning_recovery_referrals q SET ${clearReferral} WHERE q.reset_id = ?`, [...pendingCaseIds, job.id]);
     await connection.query(`UPDATE learning_data_resets SET user_id = 0, active_profile_user_id = NULL,
       status = 'purged', purged_at = UTC_TIMESTAMP(3), recovery_reference = NULL,
-      recovery_email = NULL, replacement_user_id = NULL WHERE id = ? AND kind = 'profile'`, [job.id]);
+      recovery_email = NULL, requested_by_name = NULL, replacement_user_id = NULL WHERE id = ? AND kind = 'profile'`, [job.id]);
   }
 }
 

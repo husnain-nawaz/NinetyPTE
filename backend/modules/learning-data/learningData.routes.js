@@ -19,7 +19,7 @@ import {
   getRecoveryDecisions, getRecoveryResetHistory, listLearningRecoveryQueue,
   readLearningRecoveryReferral, reopenLearningRecovery,
 } from './learningRecoveryQueue.js';
-import { getRecoveryUserTimeline, listRecoveryUsers } from './recoveryUserActivity.js';
+import { getRecoveryUserDetails, getRecoveryUserTimeline, listRecoveryUsers } from './recoveryUserActivity.js';
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -56,12 +56,17 @@ router.get('/recovery', requireRecovery, recoveryList((query, page, pageSize, fi
   listLearningRecoveryQueue(query.view ?? 'active', page, pageSize, { ...filters, soon: query.soon === '1' })));
 router.get('/recovery/users', requireRecovery, recoveryList((_query, page, pageSize, filters) =>
   listRecoveryUsers(page, pageSize, filters)));
-router.get('/recovery/users/:resetId/timeline', requireRecovery, asyncHandler(async (req, res) => {
-  const page = readCommerceRecordId(req.query.page ?? 1);
-  const pageSize = readCommerceRecordId(req.query.pageSize ?? 10);
-  if (!page || ![10, 20, 50].includes(pageSize)) return sendError(res, 'Choose a valid timeline page.');
-  return sendSuccess(res, await getRecoveryUserTimeline(req.params.resetId, page, pageSize));
-}));
+function recoveryUserPage(read, pageSizes = [10, 20, 50]) {
+  return asyncHandler(async (req, res) => {
+    const page = readCommerceRecordId(req.query.page ?? 1);
+    const pageSize = readCommerceRecordId(req.query.pageSize ?? pageSizes[0]);
+    if (!page || !pageSizes.includes(pageSize)) return sendError(res, 'Choose a valid page.');
+    return sendSuccess(res, await read(req.params.resetId, page, pageSize));
+  });
+}
+
+router.get('/recovery/users/:resetId/details', requireRecovery, recoveryUserPage(getRecoveryUserDetails, [1, 10, 20, 50]));
+router.get('/recovery/users/:resetId/timeline', requireRecovery, recoveryUserPage(getRecoveryUserTimeline));
 
 router.get('/recovery/:resetId', requireRecovery, asyncHandler(async (req, res) => {
   const page = readCommerceRecordId(req.query.subscriptionPage ?? 1);
