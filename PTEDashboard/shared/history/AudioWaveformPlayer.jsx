@@ -108,7 +108,8 @@ export default function AudioWaveformPlayer({
   const [loadingPlayback, setLoadingPlayback] = useState(false);
   // Saved recordings may need a local copy for uninterrupted playback and seeking.
   // A just-recorded take already has a local source, like the pre-submit player.
-  const bufferedRecording = bufferRecording && !compact && !/^(blob|data):/i.test(audioUrl);
+  const localRecording = /^(blob|data):/i.test(audioUrl);
+  const bufferedRecording = bufferRecording && !compact && !localRecording;
   const waitingToPlayRef = useRef(false);
   const scrubRef = useRef(null);
   const [seekSource, setSeekSource] = useState('');
@@ -162,8 +163,11 @@ export default function AudioWaveformPlayer({
 
   const hasPlayableFile = Boolean(audioUrl) && !audioUnavailable;
   const limit = taskCode === 'RS' ? REPEAT_SENTENCE_SECONDS : Infinity;
-  const checkSavedRecording = Number.isFinite(limit) && Boolean(audioUrl) && !audioUrl.startsWith('blob:');
-  const needsDecodedAudio = !compact || seekSource === audioUrl;
+  const highResSavedBars = Array.isArray(waveformBars) && waveformBars.length >= 256 ? waveformBars : null;
+  // The recorder already measured this take. Only decode again when a seek needs an indexed copy.
+  const readyLocalRecording = localRecording && Boolean(highResSavedBars) && durationSeconds > 0 && durationSeconds <= limit;
+  const checkSavedRecording = Number.isFinite(limit) && Boolean(audioUrl) && !audioUrl.startsWith('blob:') && !readyLocalRecording;
+  const needsDecodedAudio = (!compact && !readyLocalRecording) || seekSource === audioUrl;
 
   // Recover detail for older attempts that stored only a coarse outline.
   useEffect(() => {
@@ -199,10 +203,9 @@ export default function AudioWaveformPlayer({
   const storedDuration = durationSeconds > 0
     ? durationSeconds
     : parseDurationLabelToSec(durationLabel) || (compact || bufferRecording ? 0 : 10);
-  const sourceDuration =
-    Number.isFinite(audioDuration) && audioDuration > 0
-      ? audioDuration
-      : decodedAudio?.decodedDuration || storedDuration;
+  const measuredDuration = !compact && (decodedAudio?.decodedDuration || (readyLocalRecording && durationSeconds));
+  const nativeDuration = Number.isFinite(audioDuration) && audioDuration > 0 ? audioDuration : 0;
+  const sourceDuration = measuredDuration || nativeDuration || decodedAudio?.decodedDuration || storedDuration;
   const effectiveTotalDuration = Math.min(limit, sourceDuration);
   const preparingClip = (bufferedRecording && !decodedAudio) || checkSavedRecording && !decodedAudio && !(audioDuration > 0 && audioDuration <= limit);
 
@@ -220,10 +223,10 @@ export default function AudioWaveformPlayer({
     progressRef.current?.(fraction, Math.max(0.05, effectiveTotalDuration), rate, buffering);
   }, [effectiveTotalDuration]);
 
-  const syncPlayhead = useCallback((audio, waiting = false) => {
+  const syncPlayhead = useCallback((audio) => {
     if (scrubRef.current) return;
     const playing = !audio.paused && !audio.ended && !audio.seeking;
-    const moving = playing && !waiting && !mediaWaiting.current && audio.readyState >= 3;
+    const moving = playing && !mediaWaiting.current;
     const rate = audio.playbackRate || 1;
     displayPosition(audio.ended && !compact ? 0 : audio.currentTime, moving ? rate : 0, playing && !moving);
   }, [compact, displayPosition]);
@@ -238,11 +241,6 @@ export default function AudioWaveformPlayer({
     if (audioRef.current) syncPlayhead(audioRef.current);
     else displayPosition(positionRef.current);
   }, [syncPlayhead, displayPosition, audioRef]);
-
-  const highResSavedBars = useMemo(() => {
-    if (Array.isArray(waveformBars) && waveformBars.length >= 256) return waveformBars;
-    return null;
-  }, [waveformBars]);
 
   const simulatorSamples = useMemo(() => {
     if (!timedPlayback || decodedAudio?.waveformBars?.length || highResSavedBars?.length) return null;
@@ -511,7 +509,7 @@ export default function AudioWaveformPlayer({
           onWaiting={event => {
             mediaWaiting.current = true;
             if (bufferedRecording && !event.currentTarget.paused) setLoadingPlayback(true);
-            syncPlayhead(event.currentTarget, true);
+            syncPlayhead(event.currentTarget);
           }}
           onSeeking={event => {
             if (!scrubRef.current) displayPosition(event.currentTarget.currentTime);
@@ -521,6 +519,7 @@ export default function AudioWaveformPlayer({
           preload={preload}
           data-practice-recording=""
           onPlay={(event) => {
+            mediaWaiting.current = true;
             stopPronunciation();
             pauseAllPageAudioPlayers(event.currentTarget);
             setPlaying(true);

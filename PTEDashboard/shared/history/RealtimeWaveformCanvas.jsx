@@ -1,7 +1,9 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { useTheme } from '../../../frontend/src/theme/themeContext';
 
-const CLOCK_DRIFT_LIMIT_MS = 120;
+const CLOCK_DRIFT_TOLERANCE_MS = 120;
+const CLOCK_RESET_THRESHOLD_MS = 750;
+const MAX_RATE_CORRECTION = 0.12;
 
 export default function RealtimeWaveformCanvas({
   samples,
@@ -19,6 +21,7 @@ export default function RealtimeWaveformCanvas({
   const cursorRef = useRef(null);
   const animationsRef = useRef([]);
   const lastTargetRef = useRef(0);
+  const lastBaseRateRef = useRef(0);
 
   useLayoutEffect(() => {
     // Slide the mask and counter-slide its contents so the waveform stays fixed.
@@ -48,23 +51,41 @@ export default function RealtimeWaveformCanvas({
     lastTargetRef.current = target;
     const rendered = Math.min(1000, Math.max(0, Number(cursor.currentTime) || 0));
     const running = cursor.playState === 'running';
-    const playbackRate = rate / duration;
-    const aligned = Math.abs(rendered - target) * duration < CLOCK_DRIFT_LIMIT_MS;
-    if (rate && running && aligned && Math.abs(cursor.playbackRate - playbackRate) < 0.000001) return;
-
-    // Wait for the playback clock to advance. If the cursor gets ahead, hold it
-    // until the audio catches up so startup and buffering cannot rewind the line.
-    const position = rate || buffering ? Math.max(rendered, target) : target;
-    const advance = rate && position < 1000 && ((running && aligned) || (target > previousTarget && target >= rendered));
-    for (const animation of animations) {
-      if (advance) {
-        animation.currentTime = position;
-        animation.playbackRate = playbackRate;
-        animation.play();
-      } else {
+    if (!rate || target === 1000) {
+      const position = buffering ? Math.max(rendered, target) : target;
+      if (cursor.playState === 'paused' && position === rendered) return;
+      for (const animation of animations) {
         animation.pause();
         animation.currentTime = position;
       }
+      return;
+    }
+
+    const playbackRate = rate / duration;
+    const driftMs = (target - rendered) * duration;
+    // Some browsers report the same media time for many consecutive frames.
+    // Keep the compositor moving between samples and adjust only on new ones.
+    const freshSample = target > previousTarget;
+    const needsResync = freshSample && Math.abs(driftMs) > CLOCK_RESET_THRESHOLD_MS;
+    const baseRateChanged = lastBaseRateRef.current !== playbackRate;
+    lastBaseRateRef.current = playbackRate;
+    if (cursor.playState === 'finished' && !needsResync) return;
+    if (!running || needsResync) {
+      for (const animation of animations) {
+        animation.currentTime = target;
+        animation.playbackRate = playbackRate;
+        animation.play();
+      }
+      return;
+    }
+
+    if (!baseRateChanged && !freshSample) return;
+    const correction = !baseRateChanged && Math.abs(driftMs) > CLOCK_DRIFT_TOLERANCE_MS
+      ? Math.max(-MAX_RATE_CORRECTION, Math.min(MAX_RATE_CORRECTION, driftMs / 1600))
+      : 0;
+    const correctedRate = playbackRate * (1 + correction);
+    if (Math.abs(cursor.playbackRate - correctedRate) > 0.000001) {
+      animations.forEach(animation => animation.updatePlaybackRate(correctedRate));
     }
   }, []);
 
