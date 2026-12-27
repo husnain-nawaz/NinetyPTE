@@ -228,6 +228,7 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
         <MockQuestionAiScoreModal
           questionResult={selectedAiItem}
           isCore={isCoreMode}
+          isManaged={attempt.isManaged}
           onClose={() => setSelectedAiItem(null)}
         />
       )}

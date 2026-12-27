@@ -3,9 +3,17 @@ import { useTheme } from '../../../frontend/src/theme/themeContext';
 
 const CLOCK_DRIFT_LIMIT_MS = 120;
 
+function positionWaveform(mask, played, cursor, progress) {
+  const percent = progress * 100;
+  mask.style.transform = `translate3d(${percent - 100}%, 0, 0)`;
+  played.style.transform = `translate3d(${100 - percent}%, 0, 0)`;
+  cursor.style.transform = `translate3d(${percent}%, 0, 0)`;
+}
+
 export default function RealtimeWaveformCanvas({
   samples,
   progressRef,
+  frameDriven = false,
   height = 138,
   onSeekRatio,
   onScrubStart,
@@ -21,6 +29,15 @@ export default function RealtimeWaveformCanvas({
   const lastTargetRef = useRef(0);
 
   useLayoutEffect(() => {
+    if (frameDriven) {
+      const mask = revealRef.current;
+      const played = playedRef.current;
+      const cursor = cursorRef.current;
+      positionWaveform(mask, played, cursor, 0);
+      return () => {
+        for (const element of [mask, played, cursor]) element.style.removeProperty('transform');
+      };
+    }
     // Slide the mask and counter-slide its contents so the waveform stays fixed.
     const layers = [[revealRef.current, -100, 0], [playedRef.current, 100, 0], [cursorRef.current, 0, 100]];
     const animations = layers.map(([element, from, to]) => {
@@ -33,11 +50,19 @@ export default function RealtimeWaveformCanvas({
       return animation;
     });
     animationsRef.current = animations;
-    return () => animations.forEach(animation => animation.cancel());
-  }, []);
+    return () => {
+      animations.forEach(animation => animation.cancel());
+      animationsRef.current = [];
+    };
+  }, [frameDriven]);
 
   useImperativeHandle(progressRef, () => (ratio, duration = 1, rate = 0, buffering = false) => {
-    const target = Math.min(1, Math.max(0, ratio)) * 1000;
+    const clamped = Math.min(1, Math.max(0, ratio));
+    if (frameDriven) {
+      positionWaveform(revealRef.current, playedRef.current, cursorRef.current, clamped);
+      return;
+    }
+    const target = clamped * 1000;
     const animations = animationsRef.current;
     const cursor = animations[2];
     if (!cursor) return;
@@ -63,7 +88,7 @@ export default function RealtimeWaveformCanvas({
         animation.currentTime = position;
       }
     }
-  }, []);
+  }, [frameDriven]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

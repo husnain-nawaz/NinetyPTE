@@ -138,7 +138,7 @@ function RedoConfirmDialog({ onConfirmYes, onCancel }) {
  * Writing (SWT, WE, WEM), Reading Score Analysis, Listening SST, WFD diff analysis,
  * and Listening Score Analysis (FIB, MCS, SMW, MCM, HCS, HIW) + Re-do confirmation popup.
  */
-export default function MockQuestionAiScoreModal({ questionResult, isCore, onClose }) {
+export default function MockQuestionAiScoreModal({ questionResult, isCore, isManaged = false, onClose }) {
   const navigate = useNavigate();
   const variant = questionResult.modalVariant || 'speaking-ai-score';
   const isReadingModal = variant === 'reading-score-analysis';
@@ -159,7 +159,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
   const hasWordAccuracy = questionResult.code === 'RA' || questionResult.code === 'RS';
   const showAnnotationCard = questionResult.code === 'RA' || questionResult.code === 'ASQ';
   const showQuestionAccordion = questionResult.code !== 'RA';
-  const respDuration = questionResult.code === 'RS' ? 15 : questionResult.code === 'ASQ' ? 10 : 36;
+  const respDuration = questionResult.audioDurationSeconds || 0;
   const promptAudioDuration =
     questionResult.code === 'SGD'
       ? 125
@@ -188,6 +188,24 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
   const goodCount = wordTokens.filter((w) => w.status === 'good').length;
   const avgCount = wordTokens.filter((w) => w.status === 'average').length;
   const missedCount = wordTokens.filter((w) => w.status === 'missed').length;
+
+  if (isManaged) {
+    return (
+      <ScoreAnalysisModal taskMeta={{ modalType: 'recording' }} row={{ qid: formatQuestionReference(questionResult) }} onClose={onClose}>
+        <div className="flex flex-wrap gap-3">
+          {questionResult.skillPills?.map(({ key, score, max }) => <ModalSkillRingCard key={key} skillKey={key} score={score} max={max} />)}
+        </div>
+        <AudioWaveformPlayer
+          smoothReviewProgress
+          taskCode={questionResult.code}
+          audioUrl={questionResult.audioUrl}
+          audioLabel="your recording"
+          durationSeconds={respDuration}
+        />
+        {questionResult.feedbackSummary && <p className="text-sm leading-relaxed text-slate-600">{questionResult.feedbackSummary}</p>}
+      </ScoreAnalysisModal>
+    );
+  }
 
   if (isChoiceReview) {
     const row = {
@@ -837,6 +855,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, onClo
 
             {isSpeaking && (
               <AudioWaveformPlayer
+                smoothReviewProgress
                 taskCode={questionResult.code}
                 audioUrl={questionResult.audioUrl || ''}
                 waveformBars={questionResult.waveformBars || null}

@@ -134,9 +134,10 @@ export function QuestionAnalysisSection({
                       </span>
                     ))}
 
-                    {isManaged ? <span className="max-w-sm text-xs text-slate-600 dark:text-zinc-400">
+                    {isManaged && <span className="max-w-sm text-xs text-slate-600 dark:text-zinc-400">
                       {item.feedbackSummary || (item.isAttempted ? 'Scoring pending' : 'Unanswered')}
-                    </span> : <button
+                    </span>}
+                    {(!isManaged || item.audioUrl) && <button
                       type="button"
                       onClick={() => onOpenAiScore(item)}
                       className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${

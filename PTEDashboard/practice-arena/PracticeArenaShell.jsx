@@ -579,7 +579,9 @@ function PracticeArena({ skill, taskSlug, isCoreMode = false }) {
         } : current);
       }
 
-      setSubmittedScoreModal(buildModalPayload(taskMeta, activeQuestion, newAttempt));
+      // Replay the take already on this device. Saved score rows keep the server URL.
+      const reviewAttempt = latestAudio?.objectUrl ? { ...newAttempt, audioUrl: latestAudio.objectUrl } : newAttempt;
+      setSubmittedScoreModal(buildModalPayload(taskMeta, activeQuestion, reviewAttempt));
     } catch (err) {
       setBannerToastType('error');
       setBannerToast(toFriendlyUserError(err, 'Unable to submit your response right now. Please try again.'));

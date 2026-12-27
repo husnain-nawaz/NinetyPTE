@@ -107,6 +107,7 @@ export function buildManagedMockReport(run, exam, responses) {
       id: question.id, code: task.code, slug: task.slug, skillGroup: MOCK_SKILLS[question.skill],
       title: question.title, skillPills, scoredSkills: rule.skills, isAttempted: Boolean(answer),
       feedbackSummary: result?.feedbackSummary, timeSpentSeconds: answer?.timeSpentSeconds ?? 0,
+      ...(answer?.recordingUrl && { audioUrl: answer.recordingUrl, audioDurationSeconds: answer.recordingDurationSeconds }),
     };
   });
   const scores = Object.fromEntries(Object.keys(MOCK_SKILLS).map((skill) => {

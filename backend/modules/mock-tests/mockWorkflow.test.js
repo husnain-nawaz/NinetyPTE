@@ -93,12 +93,15 @@ test('the Reading score includes cross-module scores and counts unattempted ques
     ],
   };
   const report = buildManagedMockReport({ id: 4, elapsed_seconds: 98 }, exam, [
-    { ordinal: 0, result: { overallScore: 60 } },
+    { ordinal: 0, result: { overallScore: 60 }, recordingUrl: '/api/media/voice/voice_1_abcd', recordingDurationSeconds: 8 },
     { ordinal: 1, result: { overallScore: 50, readingScore: 80 } },
     { ordinal: 2, result: null },
   ]);
   assert.equal(report.reading, 47);
   assert.equal(report.writing, null);
   assert.deepEqual(report.pending, [2]);
+  assert.equal(report.questionResults[0].audioUrl, '/api/media/voice/voice_1_abcd');
+  assert.equal(report.questionResults[0].audioDurationSeconds, 8);
+  assert.equal(report.questionResults[1].audioUrl, undefined);
   assert.deepEqual(report.questionResults[2].skillPills, []);
 });

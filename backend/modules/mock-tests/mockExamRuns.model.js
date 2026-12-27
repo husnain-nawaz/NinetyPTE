@@ -219,11 +219,14 @@ export async function readManagedReport(userId, id) {
     if (row.status !== 'completed') throw examError('Submit the mock before opening its score report.', 409);
     const responses = await responseRepository(manager).createQueryBuilder('r')
       .select(['r.ordinal AS ordinal', 'r.result_json AS resultJson',
-        "JSON_UNQUOTE(JSON_EXTRACT(r.response_json, '$.timeSpentSeconds')) AS timeSpentSeconds"])
+        "JSON_UNQUOTE(JSON_EXTRACT(r.response_json, '$.timeSpentSeconds')) AS timeSpentSeconds",
+        "JSON_UNQUOTE(JSON_EXTRACT(r.response_json, '$.durationSeconds')) AS recordingDurationSeconds",
+        "JSON_UNQUOTE(JSON_EXTRACT(r.response_json, '$.recordingUrl')) AS recordingUrl"])
       .where('r.session_id = :id', { id }).getRawMany();
     const report = buildManagedMockReport(row, parseJsonColumn(row.exam_json),
-      responses.map(({ ordinal, resultJson, timeSpentSeconds }) => ({
+      responses.map(({ ordinal, resultJson, timeSpentSeconds, recordingUrl, recordingDurationSeconds }) => ({
         ordinal: Number(ordinal), result: parseJsonColumn(resultJson), timeSpentSeconds: Number(timeSpentSeconds) || 0,
+        recordingUrl, recordingDurationSeconds: Number(recordingDurationSeconds) || undefined,
       })));
     const reports = reportRepository(manager);
     const key = { session_id: id, user_id: userId };

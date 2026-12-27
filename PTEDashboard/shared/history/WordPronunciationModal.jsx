@@ -162,7 +162,7 @@ export default function WordPronunciationModal({
                   <Volume2 className="w-4 h-4" />
                 </button>}
               </div>
-              {userAudioUrl && <AudioWaveformPlayer audioUrl={userAudioUrl} audioLabel="your pronunciation" />}
+              {userAudioUrl && <AudioWaveformPlayer smoothReviewProgress audioUrl={userAudioUrl} audioLabel="your pronunciation" />}
             </div>
           </div>
 
