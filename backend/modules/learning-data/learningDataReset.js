@@ -81,8 +81,9 @@ export async function getStudentLearningHistory(userId) {
 export async function getRecoverableLearningResetId(userId) {
   await ensureResetSchema();
   const source = await getDataSource('auth');
-  const [reset] = await source.query(`SELECT id FROM ${resetTable}
-    WHERE active_user_id = ? AND status = 'pending' AND purge_at > UTC_TIMESTAMP(3)`, [userId]);
+  const [reset] = await source.query(`SELECT r.id FROM ${resetTable} r
+    LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id
+    WHERE r.active_user_id = ? AND r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3) AND q.declined_at IS NULL`, [userId]);
   return reset ? String(reset.id) : null;
 }
 
@@ -161,8 +162,8 @@ async function restoreReset(connection, job) {
     WHERE id = ? AND status = 'restoring'`, [job.id]);
 }
 
-export async function hasRecoverableLearningRows(userId, resetId) {
-  const retainUntil = await getPaidLearningRetention(userId);
+export async function hasRecoverableLearningRows(userId, resetId, retainUntil = undefined) {
+  if (retainUntil === undefined) retainUntil = await getPaidLearningRetention(userId);
   const deadline = retainUntil ? new Date(retainUntil) : null;
   for (const [table, { database, owner = 'user_id', recording }] of tables) {
     await ensureLearningTable(table, database);
@@ -313,7 +314,7 @@ async function advanceReset(id, userId) {
     if (!Number(job.due)) return;
     await connection.query(`UPDATE ${resetTable} SET status = 'purging' WHERE id = ?`, [id]);
     const more = await purgeResetRows(job);
-    if (!more) await connection.query(`UPDATE ${resetTable} SET status = 'purged', active_user_id = NULL WHERE id = ?`, [id]);
+    if (!more) await connection.query(`UPDATE ${resetTable} SET status = 'purged', purged_at = UTC_TIMESTAMP(3), active_user_id = NULL WHERE id = ?`, [id]);
     return more;
   }, 0);
   return result === true;

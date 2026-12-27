@@ -18,7 +18,7 @@ export const RETENTION_LABELS = {
   final_bin: 'Ready for permanent deletion',
 };
 
-export function useSupportData(path, revision = 0) {
+export function useSupportData(path, revision = 0, keepOnError = false) {
   const [result, setResult] = useState(null);
   useEffect(() => {
     if (!path) return;
@@ -26,10 +26,12 @@ export function useSupportData(path, revision = 0) {
     apiRequest(path, { signal: request.signal }).then((data) => {
       if (!request.signal.aborted) setResult({ path, revision, data });
     }, (error) => {
-      if (!request.signal.aborted) setResult({ path, revision, error });
+      if (!request.signal.aborted) setResult(previous => ({
+        path, revision, error, data: keepOnError && previous?.path === path ? previous.data : undefined,
+      }));
     });
     return () => request.abort();
-  }, [path, revision]);
+  }, [path, revision, keepOnError]);
   const current = result?.path === path ? result : null;
   return { data: current?.data, error: current?.revision === revision ? current.error : null, pending: Boolean(path) && current?.revision !== revision };
 }

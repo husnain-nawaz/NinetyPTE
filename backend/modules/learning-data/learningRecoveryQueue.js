@@ -2,13 +2,14 @@ import { getDataSource } from '../../config/database.js';
 import { getRecoverySubscriptionHistory } from '../auth/userDirectoryData.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 import { ensureResetSchema, hasRecoverableLearningRows } from './learningDataReset.js';
+import { getPaidLearningRetention } from './paidLearningRetention.js';
 
 const failure = (message, statusCode = 409) => Object.assign(new Error(message), { statusCode });
 const queueFrom = `FROM learning_recovery_referrals q
   JOIN learning_data_resets r ON r.id = q.reset_id
   JOIN users u ON u.id = r.user_id`;
 const queueFields = `r.id AS resetId, r.user_id AS userId, r.status AS resetStatus, r.requested_at AS resetAt,
-  r.purge_at AS deadline, r.restored_at AS restoredAt, r.recovery_reference AS recoveryReference,
+  r.purge_at AS deadline, r.restored_at AS restoredAt, r.purged_at AS purgedAt, r.recovery_reference AS recoveryReference,
   u.name, u.email, q.case_id AS caseId, q.reason, q.referred_at AS referredAt,
   q.declined_at AS declinedAt, q.decline_reason AS declineReason`;
 const active = `q.declined_at IS NULL AND (r.status = 'restoring' OR
@@ -19,6 +20,7 @@ const queueViews = {
   closed: { where: `r.status <> 'restored' AND NOT (${active})`, order: 'COALESCE(q.declined_at, r.purge_at) DESC, r.id DESC' },
 };
 const reviewOpen = `r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3) AND q.declined_at IS NULL`;
+const dueSoon = `(${reviewOpen}) AND r.purge_at <= UTC_TIMESTAMP(3) + INTERVAL 1 DAY`;
 const format = row => ({ ...row, resetId: String(row.resetId) });
 const caseResetFrom = `FROM support_cases c JOIN users u ON u.email = c.customer_email
   JOIN learning_data_resets r ON r.active_user_id = u.id`;
@@ -59,28 +61,46 @@ export async function getCaseRecoveryReferral(caseId) {
   return recovery ?? null;
 }
 
-export async function listLearningRecoveryQueue(view, requestedPage, pageSize) {
+export async function listLearningRecoveryQueue(view, requestedPage, pageSize, { search = '', soon = false } = {}) {
   if (!Object.hasOwn(queueViews, view)) throw failure('Choose a recovery queue view.', 400);
   await ensureResetSchema();
   const { where, order } = queueViews[view];
   const source = await getDataSource('auth');
-  const [count] = await source.query(`SELECT COUNT(*) AS total ${queueFrom} WHERE ${where}`);
-  const total = Number(count.total);
+  const conditions = [];
+  const args = [];
+  if (search) {
+    const numeric = /^#?\d{1,20}$/.test(search);
+    conditions.push(`(LOCATE(?, u.name) > 0 OR LOCATE(?, u.email) > 0${numeric ? ' OR u.id = ? OR q.case_id = ? OR r.id = ?' : ''})`);
+    args.push(search, search);
+    if (numeric) args.push(...Array(3).fill(search.replace(/^#/, '')));
+  }
+  const filters = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
+  const [counts] = await source.query(`SELECT
+    SUM(${active}) AS active, SUM(${dueSoon}) AS soon,
+    SUM(r.status = 'restored') AS restored, SUM(${queueViews.closed.where}) AS closed ${queueFrom}${filters}`, args);
+  const totals = Object.fromEntries(Object.entries(counts).map(([key, count]) => [key, Number(count)]));
+  const scope = view === 'active' && soon ? 'soon' : view;
+  const total = totals[scope];
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, totalPages);
-  const rows = total ? await source.query(`SELECT ${queueFields} ${queueFrom} WHERE ${where}
-    ORDER BY ${order} LIMIT ? OFFSET ?`, [pageSize, (page - 1) * pageSize]) : [];
-  return { items: rows.map(format), total, totalPages, page, pageSize };
+  const rows = total ? await source.query(`SELECT ${queueFields} ${queueFrom} WHERE
+    ${[...conditions, scope === 'soon' ? dueSoon : where].join(' AND ')}
+    ORDER BY ${order} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]) : [];
+  return { items: rows.map(format), totals, total, totalPages, page, pageSize };
 }
 
 export async function readLearningRecoveryReferral(resetId) {
   await Promise.all([ensureResetSchema(), ensureSupportTables()]);
   const source = await getDataSource('auth');
   const [row] = await source.query(`SELECT ${queueFields}, u.created_at AS accountCreatedAt, u.account_deleted_at AS accountDeletedAt,
+    u.email_verified AS emailVerified, CONCAT_WS(' ', u.phone_code, u.phone) AS phone,
     u.last_login_at AS lastLoginAt,
     (u.student_restricted AND (u.student_restricted_until IS NULL OR u.student_restricted_until > UTC_TIMESTAMP())) AS studentRestricted,
     u.student_restricted_until AS studentRestrictedUntil,
-    c.title AS caseTitle, c.description AS caseSummary, c.reference AS tawkReference, c.customer_email AS caseEmail,
+    IF(c.customer_email = u.email, c.title, NULL) AS caseTitle,
+    IF(c.customer_email = u.email, c.description, NULL) AS caseSummary,
+    IF(c.customer_email = u.email, c.reference, NULL) AS tawkReference,
+    c.customer_email AS caseEmail, c.status AS caseStatus, c.retention_state AS caseRetentionState,
     agent.name AS referredBy, restorer.name AS restoredBy, decliner.name AS declinedBy,
     (${reviewOpen}) AS canReview,
     (c.id IS NOT NULL AND c.retention_state = 'active' AND c.customer_email = u.email
@@ -97,11 +117,67 @@ export async function readLearningRecoveryReferral(resetId) {
 
 export async function getLearningRecoveryDetails(resetId, subscriptionPage) {
   const row = await readLearningRecoveryReferral(resetId);
-  const [subscriptions, canRestore] = await Promise.all([
+  const [subscriptionResult, retentionResult] = await Promise.allSettled([
     getRecoverySubscriptionHistory(row.userId, subscriptionPage),
-    row.canReview && row.caseMatches && !row.accountDeletedAt && hasRecoverableLearningRows(row.userId, row.resetId),
+    getPaidLearningRetention(row.userId),
   ]);
-  return { ...row, subscriptions, canRestore };
+  const subscriptions = subscriptionResult.status === 'fulfilled' ? subscriptionResult.value : null;
+  const retainUntil = retentionResult.status === 'fulfilled' ? retentionResult.value : null;
+  let eligibilityUnavailable = retentionResult.status === 'rejected';
+  let canRestore = false;
+  if (row.canReview && row.caseMatches && !row.accountDeletedAt && !eligibilityUnavailable) {
+    try {
+      canRestore = await hasRecoverableLearningRows(row.userId, row.resetId, retainUntil);
+    } catch (error) {
+      console.error('[Recovery eligibility]', resetId, error.code || error.message);
+      eligibilityUnavailable = true;
+    }
+  }
+  return { ...row, subscriptions, retainUntil, canRestore, eligibilityUnavailable };
+}
+
+export async function getRecoveryArchiveScope(resetId) {
+  await ensureResetSchema();
+  const source = await getDataSource('auth');
+  const [row] = await source.query(`SELECT u.id ${queueFrom}
+    WHERE r.id = ? AND r.active_user_id = u.id AND u.account_deleted_at IS NULL AND ${reviewOpen}`, [resetId]);
+  if (!row) throw failure('This reset archive is no longer available for review.', 404);
+  const retainUntil = await getPaidLearningRetention(row.id);
+  return { account: row, recovery: { resetId, retainUntil: retainUntil ? new Date(retainUntil) : null } };
+}
+
+export async function getRecoveryCaseActivity(resetId, before) {
+  await Promise.all([ensureResetSchema(), ensureSupportTables()]);
+  const source = await getDataSource('auth');
+  const items = await source.query(`SELECT e.id, e.kind, e.body, e.created_at AS createdAt, author.name AS authorName
+    ${queueFrom}
+    JOIN support_cases c ON c.id = q.case_id AND c.customer_email = u.email
+    JOIN support_case_events e ON e.case_id = c.id
+    LEFT JOIN users author ON author.id = e.author_id
+    WHERE r.id = ?${before ? ' AND e.id < ?' : ''} ORDER BY e.id DESC LIMIT 26`, before ? [resetId, before] : [resetId]);
+  const nextBefore = items.length > 25 ? items[24].id : null;
+  return { items: items.slice(0, 25), nextBefore };
+}
+
+export async function getRecoveryResetHistory(resetId, page) {
+  const referral = await readLearningRecoveryReferral(resetId);
+  const source = await getDataSource('auth');
+  const pageSize = 10;
+  const [count] = await source.query('SELECT COUNT(*) AS total FROM learning_data_resets WHERE user_id = ?', [referral.userId]);
+  const total = Number(count.total);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const current = Math.min(page, totalPages);
+  const items = await source.query(`SELECT r.id AS resetId, r.status AS resetStatus, r.requested_at AS resetAt,
+    r.purge_at AS deadline, r.purged_at AS purgedAt, r.restored_at AS restoredAt, r.recovery_reference AS recoveryReference,
+    q.case_id AS caseId, q.referred_at AS referredAt, q.reason, agent.name AS referredBy,
+    q.declined_at AS declinedAt, q.decline_reason AS declineReason, decliner.name AS declinedBy, restorer.name AS restoredBy
+    FROM learning_data_resets r
+    LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id
+    LEFT JOIN users agent ON agent.id = q.referred_by
+    LEFT JOIN users decliner ON decliner.id = q.declined_by
+    LEFT JOIN users restorer ON restorer.id = r.restored_by
+    WHERE r.user_id = ? ORDER BY r.requested_at DESC, r.id DESC LIMIT ? OFFSET ?`, [referral.userId, pageSize, (current - 1) * pageSize]);
+  return { items: items.map(format), total, totalPages, page: current, pageSize };
 }
 
 export async function declineLearningRecovery(resetId, actorId, reason) {

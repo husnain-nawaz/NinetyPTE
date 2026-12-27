@@ -470,7 +470,7 @@ export default function ApexPanel() {
             {activeView === 'profile' && <ApexPanelProfile key={user.id} />}
             {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}
             {activeView === 'support' && <SupportPanel isAdmin={superAdmin} canRecover={canUse('recovery')} />}
-            {activeView === 'recovery' && <LearningRecoveryPanel />}
+            {activeView === 'recovery' && <LearningRecoveryPanel canSeeBilling={canUse('users.billing')} />}
             {activeView === 'settings' && <SettingsPanel canUse={canUse} canManageWebsite={superAdmin} canManageAdministrators={user.isWebsiteOwner} sidebarCollapsed={sidebarCollapsed}
               onSidebarChange={setSidebarCollapsed} onSelectView={setActiveView} />}
 

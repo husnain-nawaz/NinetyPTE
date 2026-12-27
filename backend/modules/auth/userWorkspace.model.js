@@ -134,17 +134,60 @@ const collections = new Map(Object.entries({
   },
 }));
 
-async function read(domain, sql, parameters) {
-  if (!readiness.has(domain)) readiness.set(domain, ensureTables(domain, schema[domain]).catch((error) => {
-    readiness.delete(domain);
+const additionalArchiveCollections = new Map(Object.entries({
+  recordings: {
+    domain: 'media', table: 'media_assets', date: 'r.created_at',
+    owner: "r.owner_user_id = ? AND r.purpose = 'user_recording' AND r.file_url LIKE '/api/media/voice/%' AND r.purge_started_at IS NULL",
+    fields: "COALESCE(NULLIF(r.original_name, ''), 'Voice recording') AS title",
+    detail: 'r.file_url AS recording, r.duration_ms AS durationMs, r.byte_size AS byteSize, r.mime_type AS mimeType',
+  },
+  'voice-pitch': {
+    domain: 'practice', table: 'voice_pitch_results', date: 'r.created_at',
+    fields: "'Voice pitch check' AS title, r.score, r.session_id AS reference",
+    detail: 'r.average_hz AS averageHz, r.min_hz AS minimumHz, r.max_hz AS maximumHz, r.average_dbfs AS averageDbfs, r.duration_ms AS durationMs, r.voiced_samples AS voicedSamples, r.clipped_samples AS clippedSamples',
+  },
+  'skill-progress': {
+    domain: 'stats', table: 'skill_analytics_snapshots', date: 'r.updated_at',
+    fields: 'r.period_key AS title, r.track', privateFields: 'r.metrics_json AS breakdown', filters: { track: tracks },
+  },
+  appearances: {
+    domain: 'practice', table: 'question_appearances', date: 'r.exam_date',
+    recordKey: "CONCAT(r.track, ':', r.question_id, ':', r.exam_date)",
+    order: 'r.exam_date DESC, r.question_id DESC, r.track ASC',
+    fields: 'r.task_slug AS title, r.track, r.skill, r.question_id AS reference',
+    detail: "DATE_FORMAT(r.exam_date, '%Y-%m-%d') AS examDate", filters: { track: tracks, skill: skills },
+  },
+}));
+
+async function read(domain, sql, parameters, table = null) {
+  const key = table ?? domain;
+  if (!readiness.has(key)) readiness.set(key, ensureTables(domain, table ? [table] : schema[domain]).catch((error) => {
+    readiness.delete(key);
     throw error;
   }));
-  await readiness.get(domain);
+  await readiness.get(key);
   return (await getDataSource(domain)).query(sql, parameters);
 }
 
 export const workspaceCollection = (name) => collections.get(name);
 export const isLearningWorkspaceCollection = collection => Object.hasOwn(learningTables, collection.table);
+export const recoveryWorkspaceCollection = name => {
+  const collection = additionalArchiveCollections.get(name) ?? workspaceCollection(name);
+  return collection && isLearningWorkspaceCollection(collection) ? collection : null;
+};
+
+export async function getRecoveryWorkspaceCounts(account, recovery) {
+  const names = [...collections.keys(), ...additionalArchiveCollections.keys()].filter(recoveryWorkspaceCollection);
+  const counts = await Promise.all(names.map(async name => {
+    const collection = recoveryWorkspaceCollection(name);
+    const { table, domain } = collection;
+    const { where, args } = filtersFor(collection, account, {}, recovery);
+    const [row] = await read(domain, `SELECT COUNT(*) AS total FROM ${table} r WHERE ${where}`, args,
+      schema[domain]?.includes(table) ? null : table);
+    return [name, Number(row.total)];
+  }));
+  return Object.fromEntries(counts);
+}
 
 export function canReadWorkspaceCollection(actor, collection) {
   if (collection.adminOnly) return actor.role === 'superadmin';
@@ -196,24 +239,27 @@ function formatWorkspaceRecord({ eventEpoch, ...row }, table) {
 }
 
 export async function listWorkspaceRecords(collection, account, filters, recovery = null) {
-  const { table, domain, joins = '', fields, date, order = 'r.id DESC' } = collection;
+  const { table, domain, joins = '', fields, date, order = 'r.id DESC', recordKey = 'r.id' } = collection;
+  const schemaTable = schema[domain]?.includes(table) ? null : table;
   const { where, args } = filtersFor(collection, account, filters, recovery);
   const pageSize = [10, 20, 50].includes(Number(filters.pageSize)) ? Number(filters.pageSize) : 20;
   const requestedPage = Math.max(1, Math.trunc(Number(filters.page)) || 1);
-  const [{ total: count }] = await read(domain, `SELECT COUNT(*) AS total FROM ${table} r WHERE ${where}`, args);
+  const [{ total: count }] = await read(domain, `SELECT COUNT(*) AS total FROM ${table} r WHERE ${where}`, args, schemaTable);
   const total = Number(count);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(totalPages, requestedPage);
-  const rows = total ? await read(domain, `SELECT r.id, ${fields}, ${timestamp(date)} FROM ${table} r ${joins}
-    WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]) : [];
+  const rows = total ? await read(domain, `SELECT ${recordKey} AS id, ${fields}, ${timestamp(date)} FROM ${table} r ${joins}
+    WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize], schemaTable) : [];
   return { items: rows.map((row) => formatWorkspaceRecord(row, table)), total, totalPages, page, pageSize };
 }
 
 export async function readWorkspaceRecord(collection, account, recordId, includeContent, recovery = null) {
-  const { table, domain, joins = '', fields, date } = collection;
+  const { table, domain, joins = '', fields, date, recordKey = 'r.id' } = collection;
+  const schemaTable = schema[domain]?.includes(table) ? null : table;
   const { where, args } = filtersFor(collection, account, {}, recovery);
   const columns = [fields, collection.detail, includeContent && collection.privateFields, timestamp(date)].filter(Boolean).join(', ');
-  const [row] = await read(domain, `SELECT r.id, ${columns} FROM ${table} r ${joins} WHERE ${where} AND r.id = ?`, [...args, recordId]);
+  const [row] = await read(domain, `SELECT ${recordKey} AS id, ${columns} FROM ${table} r ${joins}
+    WHERE ${where} AND ${recordKey} = ?`, [...args, recordId], schemaTable);
   if (!row) return null;
   const { recording, audit, managedMock, ...result } = formatWorkspaceRecord(row, table);
   for (const field of ['answers', 'breakdown', 'enablingSkills']) {
@@ -224,7 +270,7 @@ export async function readWorkspaceRecord(collection, account, recordId, include
     const params = [recordId, account.id, recovery?.resetId ?? 0];
     if (recovery) params.push(recovery.retainUntil);
     const saved = await read('mocks', `SELECT a.ordinal,
-      JSON_REMOVE(a.response_json, '$.audioBase64', '$.audioMimeType') AS answer,
+      JSON_REMOVE(a.response_json, '$.audioBase64', '$.audioMimeType', '$.recordingUrl') AS answer,
       JSON_CONTAINS_PATH(a.response_json, 'one', '$.audioBase64', '$.recordingUrl') AS hasAudio
       FROM mock_responses a JOIN mock_sessions s ON s.id = a.session_id
       WHERE a.session_id = ? AND s.user_id = ? AND s.learning_reset_id = ?${retention} ORDER BY a.ordinal`, params);
@@ -249,13 +295,30 @@ function voiceAssetKey(recording, userId) {
   return key && Number(key[2]) === userId ? key[1] : null;
 }
 
-export async function getWorkspaceRecordingKey(userId, recordId, recovery = null) {
+export async function getWorkspaceRecordingKey(userId, recordId, recovery = null, collectionId = 'evaluations') {
+  if (collectionId === 'recordings' && recovery) {
+    const collection = recoveryWorkspaceCollection(collectionId);
+    const { where, args } = filtersFor(collection, { id: userId }, {}, recovery);
+    const [row] = await read('media', `SELECT r.file_url AS recording FROM media_assets r WHERE ${where} AND r.id = ?`,
+      [...args, recordId], 'media_assets');
+    return voiceAssetKey(row?.recording, userId);
+  }
   const retention = recovery ? ` AND ${recoverableLearningData('ai_evaluations')}` : '';
   const params = [recordId, userId, recovery?.resetId ?? 0];
   if (recovery) params.push(recovery.retainUntil);
   const [row] = await read('aiEval', `SELECT recording_url AS recording FROM ai_evaluations
     WHERE id = ? AND user_id = ? AND learning_reset_id = ?${retention}`, params);
   return voiceAssetKey(row?.recording, userId);
+}
+
+export async function getRecoveryMockRecording(account, sessionId, questionNumber, recovery) {
+  const [row] = await read('mocks', `SELECT a.response_json AS response FROM mock_responses a
+    JOIN mock_sessions s ON s.id = a.session_id
+    WHERE s.id = ? AND a.ordinal = ? AND s.user_id = ? AND s.learning_reset_id = ?
+      AND ${recoverableLearningData('mock_sessions', 's')}`,
+  [sessionId, questionNumber - 1, account.id, recovery.resetId, recovery.retainUntil]);
+  const response = parseJsonColumn(row?.response, {});
+  return { key: voiceAssetKey(response?.recordingUrl, account.id), base64: response?.audioBase64, mime: response?.audioMimeType };
 }
 
 export async function getWorkspaceOverview(account, actor) {

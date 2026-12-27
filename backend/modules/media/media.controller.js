@@ -25,7 +25,7 @@ import {
   saveMediaFileToSsdStorage,
 } from './voiceStorage.service.js';
 
-function sendBufferWithRange(req, res, buffer, mimeType, cacheControl) {
+export function sendBufferWithRange(req, res, buffer, mimeType, cacheControl) {
   const total = buffer.length;
   const rangeHeader = req.headers.range;
 

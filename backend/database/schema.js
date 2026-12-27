@@ -56,7 +56,7 @@ async function ensureLearningColumns(runner, name) {
 
 // Only add fields introduced after the original release to an existing installation.
 const addedColumns = {
-  learning_data_resets: ['recovery_reference'],
+  learning_data_resets: ['recovery_reference', 'purged_at'],
   mock_blueprints: ['published_json', 'display_order'],
   mock_sessions: ['exam_json', 'exam_key', 'expires_at'],
   users: ['flagged_at', 'account_deleted_at', 'dashboard_restricted', 'dashboard_restricted_until',

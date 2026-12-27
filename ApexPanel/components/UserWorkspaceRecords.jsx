@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { DISCOUNT_AUDIENCES } from '../../backend/shared/discountAudience';
 import { LoadingSkeleton, Shimmer, TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { fetchDirectoryAccount, updateUserWorkspaceTicket } from '../services/apexPanelApi';
+import { apiRequest } from '../services/adminApiRequest';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
 import { TablePagination, TableViewport } from './PaginatedTable';
 import { formatDateTime, PlanBadge } from './UserIdentity';
@@ -46,6 +47,15 @@ const views = {
   ],
 };
 
+const archiveViews = [
+  ...views.learning,
+  { id: 'recordings', label: 'Voice recordings' },
+  { id: 'skill-progress', label: 'Skill analytics', filters: { track: tracks } },
+  { id: 'voice-pitch', label: 'Voice pitch checks' },
+  { id: 'appearances', label: 'Question appearances', filters: { track: tracks, skill: skills } },
+  views.support.find(({ id }) => id === 'question-reports'),
+];
+
 const recordKeys = ['section', 'record', 'recordPage', 'recordSize', 'recordSearch', 'recordTrack', 'recordSkill', 'recordStatus', 'recordType', 'recordVisibility'];
 const signInIpReasons = {
   proxy_only: 'Only the hosting proxy address was saved for this sign-in.',
@@ -69,20 +79,24 @@ export function workspaceUrl(params, tab, section, filters = {}) {
   return `?${next}`;
 }
 
-export function useWorkspaceRequest(accountId, path) {
+export function useWorkspaceRequest(accountId, path, apiUrl) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
-  const key = `${accountId}:${path}:${revision}`;
+  const scope = apiUrl ?? `${accountId}:${path}`;
   useEffect(() => {
     const controller = new AbortController();
-    fetchDirectoryAccount(accountId, controller.signal, path).then((data) => {
-      if (!controller.signal.aborted) setResult({ key, data });
+    const request = apiUrl ? apiRequest(apiUrl, { signal: controller.signal }) : fetchDirectoryAccount(accountId, controller.signal, path);
+    request.then((data) => {
+      if (!controller.signal.aborted) setResult({ scope, revision, data });
     }, (error) => {
-      if (!controller.signal.aborted) setResult({ key, error });
+      if (!controller.signal.aborted) setResult({ scope, revision, error });
     });
     return () => controller.abort();
-  }, [accountId, path, key]);
-  return { ...(result?.key === key ? result : { loading: true }), refresh: () => setRevision((current) => current + 1) };
+  }, [accountId, path, scope, revision, apiUrl]);
+  const current = result?.scope === scope ? result : null;
+  const pending = current?.revision !== revision;
+  const state = !pending || (apiUrl && current?.data) ? current : { loading: true };
+  return { ...state, pending, refresh: () => setRevision((current) => current + 1) };
 }
 
 export function WorkspaceLoad({ request, title }) {
@@ -226,17 +240,24 @@ function TicketEditor({ accountId, record, onUpdated }) {
   );
 }
 
-function RecordDetail({ account, config, recordId, back, recovery }) {
+function RecordDetail({ account, config, recordId, back, recovery, archivePath, searchParams }) {
   const mode = recovery ? '?recovery=1' : '';
-  const request = useWorkspaceRequest(account.id, `workspace/${config.id}/${encodeURIComponent(recordId)}${mode}`);
+  const recordPath = `${config.id}/${encodeURIComponent(recordId)}`;
+  const request = useWorkspaceRequest(account.id, `workspace/${recordPath}${mode}`, archivePath && `${archivePath}/${recordPath}`);
   const [notice, setNotice] = useState('');
   const [playRecording, setPlayRecording] = useState(false);
+  const [mockQuestion, setMockQuestion] = useState(null);
   const titleRef = useRef(null);
   const row = request.data;
   const { id, status, title: _title, message, response, feedback, answers, enablingSkills, breakdown, hasRecording, ipStatus,
     currency: _currency, maxScore: _maxScore, code, ...fields } = row || {};
   const entries = Object.entries({ code, ...fields }).filter(([key, value]) =>
     (config.id === 'sign-ins' && key === 'reference') || (value != null && value !== ''));
+  const mockRecordings = archivePath && config.id === 'mocks' && Array.isArray(answers)
+    ? answers.filter((answer) => answer?.recordedAudio && Number.isInteger(answer.question)) : [];
+  const relatedMock = archivePath
+    ? `${workspaceUrl(searchParams, 'learning', 'mocks')}&record=${row?.sessionId}`
+    : `?view=users&account=${account.id}&tab=learning&section=mocks&record=${row?.sessionId}${recovery ? '&recovery=1' : ''}`;
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
     titleRef.current?.scrollIntoView({ block: 'nearest' });
@@ -275,13 +296,23 @@ function RecordDetail({ account, config, recordId, back, recovery }) {
           <DetailText title="Enabling skills" value={enablingSkills} />
           <DetailText title="Evaluation breakdown" value={breakdown} />
           {config.id === 'mock-reports' && row.sessionId && <Link className={workspaceButton}
-            to={`?view=users&account=${account.id}&tab=learning&section=mocks&record=${row.sessionId}${recovery ? '&recovery=1' : ''}`}>Open related mock session</Link>}
+            to={relatedMock}>Open related mock session</Link>}
           {config.id === 'referrals' && <Link className={workspaceButton}
             to={`?view=users&account=${row.referrerId === account.id ? row.referredId : row.referrerId}`}>Open related user profile</Link>}
           {hasRecording && (playRecording ? (
             <audio controls preload="metadata" className="max-w-full"
-              src={`/api/auth/users/${account.id}/workspace/evaluations/${row.id}/recording${mode}`} aria-label="Saved student recording" />
+              src={archivePath ? `${archivePath}/${recordPath}/recording` : `/api/auth/users/${account.id}/workspace/evaluations/${row.id}/recording${mode}`}
+              aria-label="Saved student recording" />
           ) : <button type="button" onClick={() => setPlayRecording(true)} className={`${workspaceButton} cursor-pointer`}>Load saved recording</button>)}
+          {mockRecordings.length > 0 && <section className="space-y-2">
+            <h4 className="text-sm font-bold">Mock response recordings</h4>
+            <div className="flex flex-wrap gap-2">
+              {mockRecordings.map(({ question }) => <button key={question} type="button" className={workspaceButton}
+                aria-pressed={mockQuestion === question} onClick={() => setMockQuestion(question)}>Question {question}</button>)}
+            </div>
+            {mockQuestion && <audio key={mockQuestion} controls preload="metadata" className="max-w-full"
+              src={`${archivePath}/${recordPath}/recording?question=${mockQuestion}`} aria-label={`Mock question ${mockQuestion} recording`} />}
+          </section>}
           {config.id === 'tickets' && !account.moderation?.deletedAt && <TicketEditor key={row.status} accountId={account.id} record={row}
             onUpdated={() => { setNotice('Latest ticket status loaded.'); request.refresh(); }} />}
         </article>
@@ -290,14 +321,14 @@ function RecordDetail({ account, config, recordId, back, recovery }) {
   );
 }
 
-function RecordTable({ config, account, searchParams, onChange, recovery }) {
+function RecordTable({ config, account, searchParams, onChange, recovery, archivePath }) {
   const signIns = config.id === 'sign-ins';
   const [search, setSearch] = useState(searchParams.get('recordSearch') || '');
   const filterValues = Object.fromEntries(Object.keys(config.filters || {}).map((key) => [key, searchParams.get(filterKey(key)) || '']));
   const pageSize = [10, 20, 50].includes(Number(searchParams.get('recordSize'))) ? Number(searchParams.get('recordSize')) : 20;
   const query = new URLSearchParams({ ...filterValues, search: searchParams.get('recordSearch') || '', pageSize, page: searchParams.get('recordPage') || 1 });
-  if (recovery) query.set('recovery', '1');
-  const request = useWorkspaceRequest(account.id, `workspace/${config.id}?${query}`);
+  if (recovery && !archivePath) query.set('recovery', '1');
+  const request = useWorkspaceRequest(account.id, `workspace/${config.id}?${query}`, archivePath && `${archivePath}/${config.id}?${query}`);
   const page = request.data?.page ?? 1;
 
   return (
@@ -389,10 +420,10 @@ export function WorkspacePlan({ plan }) {
   </div>;
 }
 
-export default function UserWorkspaceRecords({ account, tab, canSeeLearningContent, canReviewMocks, recovery }) {
+export default function UserWorkspaceRecords({ account, tab, canSeeLearningContent, canReviewMocks, recovery, archivePath, archiveCounts, sectionIds }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const available = views[tab].filter(({ private: privateView, requiresMockReview }) =>
-    recovery || ((!privateView || canSeeLearningContent) && (!requiresMockReview || canReviewMocks)));
+  const available = (archivePath ? archiveViews : views[tab]).filter(({ id, private: privateView, requiresMockReview }) =>
+    (!sectionIds || sectionIds.includes(id)) && (recovery || ((!privateView || canSeeLearningContent) && (!requiresMockReview || canReviewMocks))));
   const config = available.find(({ id }) => id === searchParams.get('section')) || available[0];
   const recordId = searchParams.get('record');
   const back = new URLSearchParams(searchParams);
@@ -408,16 +439,18 @@ export default function UserWorkspaceRecords({ account, tab, canSeeLearningConte
   }
   return (
     <section aria-label={recovery ? 'Recoverable learning records' : `${label(tab)} records`} className="space-y-3">
-      <nav aria-label={`${label(tab)} history sections`} className="flex flex-wrap gap-2">
+      {available.length > 1 && <nav aria-label={`${label(tab)} history sections`} className="flex flex-wrap gap-2">
         {available.map(({ id, label: text }) => (
           <Link key={id} to={workspaceUrl(searchParams, tab, id)} aria-current={id === config.id ? 'page' : undefined}
             className="rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold aria-[current=page]:border-theme-primary aria-[current=page]:bg-theme-accent-soft aria-[current=page]:text-theme-primary dark:border-zinc-700 dark:bg-zinc-900 dark:aria-[current=page]:text-theme-dark-accent">
-            {text}
+            {text}{archiveCounts && <span className="ms-1 tabular-nums">{archiveCounts[id] ?? 0}</span>}
           </Link>
         ))}
-      </nav>
-      {recordId ? <RecordDetail key={`${config.id}:${recordId}`} account={account} config={config} recordId={recordId} back={`?${back}`} recovery={recovery} /> :
-        <RecordTable key={`${config.id}:${searchParams.get('recordSearch') || ''}`} config={config} account={account} searchParams={searchParams} onChange={onChange} recovery={recovery} />}
+      </nav>}
+      {recordId ? <RecordDetail key={`${config.id}:${recordId}`} account={account} config={config} recordId={recordId}
+        back={`?${back}`} recovery={recovery} archivePath={archivePath} searchParams={searchParams} /> :
+        <RecordTable key={`${config.id}:${searchParams.get('recordSearch') || ''}`} config={config} account={account}
+          searchParams={searchParams} onChange={onChange} recovery={recovery} archivePath={archivePath} />}
     </section>
   );
 }

@@ -3,12 +3,18 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { LEARNING_RECOVERY_REASON_LIMIT } from '../../shared/learningRetention.js';
 import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
+import {
+  getRecoveryMockRecording, getRecoveryWorkspaceCounts, getWorkspaceRecordingKey, listWorkspaceRecords,
+  readWorkspaceRecord, recoveryWorkspaceCollection,
+} from '../auth/userWorkspace.model.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
+import { sendBufferWithRange, streamVoiceStorageFile } from '../media/media.controller.js';
 import {
   getLearningResetStatus, getStudentLearningHistory, requestLearningReset, restoreLearningReset,
 } from './learningDataReset.js';
 import {
-  declineLearningRecovery, getLearningRecoveryDetails, listLearningRecoveryQueue, readLearningRecoveryReferral,
+  declineLearningRecovery, getLearningRecoveryDetails, getRecoveryArchiveScope, getRecoveryCaseActivity,
+  getRecoveryResetHistory, listLearningRecoveryQueue, readLearningRecoveryReferral,
 } from './learningRecoveryQueue.js';
 
 const router = Router();
@@ -19,6 +25,8 @@ router.use((_req, res, next) => {
 
 const requireRecovery = requireDashboardPermission('users.learning-recovery');
 const isResetId = value => /^\d{1,20}$/.test(value);
+router.param('resetId', (req, res, next, value) =>
+  isResetId(value) ? next() : sendError(res, 'Choose a valid recovery referral.'));
 
 function auditRecovery(req, userId, resetId, action) {
   return writeAdminAuditLog({
@@ -31,7 +39,8 @@ router.get('/recovery', requireRecovery, asyncHandler(async (req, res) => {
   const page = readCommerceRecordId(req.query.page ?? 1);
   const pageSize = readCommerceRecordId(req.query.pageSize ?? 20);
   if (!page || ![10, 20, 50].includes(pageSize)) return sendError(res, 'Choose a valid page.');
-  return sendSuccess(res, await listLearningRecoveryQueue(req.query.view ?? 'active', page, pageSize));
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
+  return sendSuccess(res, await listLearningRecoveryQueue(req.query.view ?? 'active', page, pageSize, { search, soon: req.query.soon === '1' }));
 }));
 
 router.get('/recovery/:resetId', requireRecovery, asyncHandler(async (req, res) => {
@@ -39,6 +48,67 @@ router.get('/recovery/:resetId', requireRecovery, asyncHandler(async (req, res) 
   if (!page || !isResetId(req.params.resetId)) return sendError(res, 'Choose a valid recovery referral and page.');
   return sendSuccess(res, await getLearningRecoveryDetails(req.params.resetId, page));
 }));
+
+router.get('/recovery/:resetId/case-activity', requireRecovery, asyncHandler(async (req, res) => {
+  const before = req.query.before === undefined ? null : readCommerceRecordId(req.query.before);
+  if (req.query.before !== undefined && !before) return sendError(res, 'Choose a valid activity cursor.');
+  return sendSuccess(res, await getRecoveryCaseActivity(req.params.resetId, before));
+}));
+
+router.get('/recovery/:resetId/history', requireRecovery, asyncHandler(async (req, res) => {
+  const page = readCommerceRecordId(req.query.page ?? 1);
+  if (!page) return sendError(res, 'Choose a valid history page.');
+  return sendSuccess(res, await getRecoveryResetHistory(req.params.resetId, page));
+}));
+
+router.get('/recovery/:resetId/archive', requireRecovery, asyncHandler(async (req, res) => {
+  const { account, recovery } = await getRecoveryArchiveScope(req.params.resetId);
+  return sendSuccess(res, await getRecoveryWorkspaceCounts(account, recovery));
+}));
+
+const readArchiveRecords = asyncHandler(async (req, res) => {
+  const collection = recoveryWorkspaceCollection(req.params.collection);
+  if (!collection) return sendError(res, 'Archived collection not found.', 404);
+  const { account, recovery } = await getRecoveryArchiveScope(req.params.resetId);
+  if (!req.params.recordId) return sendSuccess(res, await listWorkspaceRecords(collection, account, req.query, recovery));
+  const value = req.params.recordId;
+  const recordId = collection.recordKey
+    ? /^(academic|core):\d{1,20}:\d{4}-\d{2}-\d{2}$/.test(value) && value
+    : readCommerceRecordId(value);
+  if (!recordId) return sendError(res, 'Choose a valid archived record.');
+  const record = await readWorkspaceRecord(collection, account, recordId, true, recovery);
+  return record ? sendSuccess(res, record) : sendError(res, 'Archived record not found.', 404);
+});
+
+router.get('/recovery/:resetId/archive/:collection', requireRecovery, readArchiveRecords);
+router.get('/recovery/:resetId/archive/:collection/:recordId', requireRecovery, readArchiveRecords);
+
+const recordingMime = new Set(['audio/webm', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/flac']);
+router.get('/recovery/:resetId/archive/:collection/:recordId/recording', requireRecovery,
+  asyncHandler(async (req, res, next) => {
+    const { collection, resetId } = req.params;
+    const recordId = readCommerceRecordId(req.params.recordId);
+    if (!recordId || !['evaluations', 'recordings', 'mocks'].includes(collection)) return sendError(res, 'Recording not found.', 404);
+    const { account, recovery } = await getRecoveryArchiveScope(resetId);
+    let key;
+    if (collection === 'mocks') {
+      const question = readCommerceRecordId(req.query.question);
+      if (!question) return sendError(res, 'Choose a question with recorded audio.');
+      const audio = await getRecoveryMockRecording(account, recordId, question, recovery);
+      key = audio.key;
+      if (!key && typeof audio.base64 === 'string' && audio.base64.length <= 6_000_000 && /^[a-zA-Z0-9+/]+={0,2}$/.test(audio.base64)) {
+        const type = typeof audio.mime === 'string' ? audio.mime.split(';', 1)[0].toLowerCase().trim() : '';
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return sendBufferWithRange(req, res, Buffer.from(audio.base64, 'base64'),
+          recordingMime.has(type) ? type : 'audio/webm', 'private, no-store');
+      }
+    } else key = await getWorkspaceRecordingKey(account.id, recordId, recovery, collection);
+    if (!key) return sendError(res, 'Recording not found.', 404);
+    req.params.assetKey = key;
+    res.locals.workspaceRecordingOwner = account.id;
+    res.locals.workspaceRecordingRecovery = recovery;
+    return streamVoiceStorageFile(req, res, next);
+  }));
 
 router.post('/recovery/:resetId/restore', requireRecovery, asyncHandler(async (req, res) => {
   const { resetId } = req.params;
