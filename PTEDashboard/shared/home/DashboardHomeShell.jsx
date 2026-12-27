@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Play, X } from 'lucide-react';
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import { fetchRealtimeAnalytics } from '../analytics/realtimeAnalyticsApi';
+import useStudentLiveData from '../analytics/useStudentLiveData';
 import { usePortal } from '../portalContext';
 import DashboardHomeMain from './DashboardHomeMain';
 import DashboardHomeRightRail from './DashboardHomeRightRail';
@@ -11,44 +12,15 @@ import DashboardHomeRightRail from './DashboardHomeRightRail';
  * Shared portal home layout orchestrator parameterized by track data
  * (PTEAcademic vs PTECore).
  */
-export default function DashboardHomeShell({ data, showExpiryToast = false }) {
-  const { portalMode, portalDarkMode: darkMode } = usePortal();
-  const isCoreMode = portalMode === 'core';
+export default function DashboardHomeShell({ track, data, showExpiryToast = false }) {
+  const { portalDarkMode: darkMode } = usePortal();
+  const isCoreMode = track === 'core';
   const [expiryToastVisible, setExpiryToastVisible] = useState(showExpiryToast);
   const [activeVideo, setActiveVideo] = useState(null);
   const [showReferModal, setShowReferModal] = useState(false);
   const [homeTimeframe, setHomeTimeframe] = useState('All');
-  const [realtime, setRealtime] = useState(null);
-  const refreshRealtime = useRef(null);
-
-  useEffect(() => {
-    const request = new AbortController();
-    let pending = false;
-    const loadRealtime = () => {
-      if (pending) return;
-      pending = true;
-      fetchRealtimeAnalytics({ track: isCoreMode ? 'core' : 'academic', homeTimeframe, signal: request.signal })
-        .then((res) => {
-          if (!request.signal.aborted && res) setRealtime(res);
-        })
-        .catch(() => {}).finally(() => { pending = false; });
-    };
-    refreshRealtime.current = loadRealtime;
-    loadRealtime();
-    const onVisible = () => {
-      if (!document.visibilityState || document.visibilityState === 'visible') {
-        loadRealtime();
-      }
-    };
-    window.addEventListener('focus', onVisible);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      refreshRealtime.current = null;
-      request.abort();
-      window.removeEventListener('focus', onVisible);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [isCoreMode, homeTimeframe]);
+  const load = useCallback((signal) => fetchRealtimeAnalytics({ track, homeTimeframe, signal }), [track, homeTimeframe]);
+  const { data: realtime, pending, error, refresh } = useStudentLiveData(load);
 
   return (
     <div
@@ -63,11 +35,14 @@ export default function DashboardHomeShell({ data, showExpiryToast = false }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-8">
             <DashboardHomeMain
+              track={track}
               data={data}
               realtime={realtime}
+              pending={pending}
+              error={error}
               timeframe={homeTimeframe}
               onTimeframeChange={setHomeTimeframe}
-              onRefreshRealtime={() => refreshRealtime.current?.()}
+              onRefreshRealtime={refresh}
               onSelectVideo={setActiveVideo}
             />
           </div>

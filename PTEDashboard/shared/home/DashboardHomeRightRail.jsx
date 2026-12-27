@@ -80,10 +80,9 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
 
   const activeTasks = useMemo(() => {
     const rawTasks = data.todaysTasksBySkill[taskSkill] || [];
-    const todayCounts = realtime?.todayByTaskSlug || {};
     return rawTasks.map((t) => {
       const slug = todayTaskSlugMap[t.label];
-      const liveDone = slug ? todayCounts[slug] || 0 : t.done;
+      const liveDone = realtime?.practiceByTask?.[`${taskSkill.toLowerCase()}:${slug}`]?.today ?? 0;
       return { ...t, done: liveDone };
     });
   }, [data.todaysTasksBySkill, taskSkill, realtime, todayTaskSlugMap]);
@@ -424,7 +423,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
                   <div className="flex items-center justify-between text-xs text-slate-600 mb-1.5">
                     <span className="truncate pr-1">{t.label}</span>
                     <span className="font-semibold text-slate-500 tabular-nums">
-                      {t.done}/{t.total}
+                      {realtime ? `${t.done}/${t.total}` : '—'}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-200 overflow-hidden">

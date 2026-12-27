@@ -1,4 +1,5 @@
 import { performanceTaskCode } from '../../../shared/performanceTasks.js';
+import { getPracticeSkillGroupsForTrack } from '../../../shared/practiceTasksMeta.js';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -49,22 +50,21 @@ export function summarizePractice({ track, questions, attempts, timeframe, quest
   const start = dayStart - (days - 1) * DAY_MS;
   const matchesFilter = (question) => questionFilter === 'Prediction' ? Boolean(question?.isPrediction)
     : questionFilter === 'New' ? Boolean(question?.isNew) : true;
-  const activeQuestions = questions.map((question) => ({
+  const practiceByTask = Object.fromEntries(getPracticeSkillGroupsForTrack(track).flatMap(({ skill, tasks }) => (
+    tasks.map(({ slug }) => [`${skill}:${slug}`, { total: 0, done: 0, today: 0 }])
+  )));
+  const activeQuestions = questions.filter((question) => Object.hasOwn(practiceByTask, taskKey(question))).map((question) => ({
     ...question, isNew: new Date(question.createdAt).getTime() >= nowMs - 14 * DAY_MS,
   }));
   const byQuestion = new Map(activeQuestions.map((question) => [`${taskKey(question)}:${question.questionCode}`, question]));
   const rows = attempts.flatMap((attempt) => {
     const time = new Date(attempt.createdAt).getTime() + offsetMs;
-    if (!Number.isFinite(time) || time > localNow || !skills.includes(attempt.skill)) return [];
+    if (!Number.isFinite(time) || time > localNow || !Object.hasOwn(practiceByTask, taskKey(attempt))) return [];
     const score = attempt.score == null || !Number.isFinite(Number(attempt.score)) ? null : Math.max(0, Math.min(90, Number(attempt.score)));
     return [{ ...attempt, time, score, seconds: Math.max(0, Math.round(Number(attempt.seconds) || 0)) }];
   });
   const todayRows = rows.filter(({ time }) => time >= dayStart);
-  const todayByTaskSlug = {};
-  for (const row of todayRows) {
-    const key = row.taskSlug;
-    todayByTaskSlug[key] = (todayByTaskSlug[key] ?? 0) + 1;
-  }
+  for (const row of todayRows) practiceByTask[taskKey(row)].today += 1;
   const homeDays = { Weekly: 7, Monthly: 30 }[homeTimeframe];
   const homeRows = rows.filter((row) => (!homeDays || row.time >= dayStart - (homeDays - 1) * DAY_MS) && byQuestion.has(`${taskKey(row)}:${row.questionCode}`));
   const visibleRows = rows.filter((row) => row.time >= start && matchesFilter(byQuestion.get(`${taskKey(row)}:${row.questionCode}`)));
@@ -92,15 +92,9 @@ export function summarizePractice({ track, questions, attempts, timeframe, quest
   topSummaryCounts.predictions = countProgress(activeQuestions.filter((row) => row.isPrediction).length,
     uniqueQuestions(homeRows.filter((row) => byQuestion.get(`${taskKey(row)}:${row.questionCode}`)?.isPrediction)));
 
-  const totalBySlug = {};
-  for (const question of activeQuestions) {
-    const key = question.taskSlug;
-    totalBySlug[key] = (totalBySlug[key] ?? 0) + 1;
-  }
-  const homeDoneBySlug = {};
+  for (const question of activeQuestions) practiceByTask[taskKey(question)].total += 1;
   for (const row of new Map(homeRows.map((attempt) => [`${taskKey(attempt)}:${attempt.questionCode}`, attempt])).values()) {
-    const key = row.taskSlug;
-    homeDoneBySlug[key] = (homeDoneBySlug[key] ?? 0) + 1;
+    practiceByTask[taskKey(row)].done += 1;
   }
   const byCode = new Map();
   for (const row of visibleRows) {
@@ -129,9 +123,9 @@ export function summarizePractice({ track, questions, attempts, timeframe, quest
   const todayMetrics = metrics(todayRows);
   const todayAverageTimeSec = todayRows.length ? Math.round(todayMetrics.seconds / todayRows.length) : 0;
   return {
-    track, todayKey: today, lastUpdatedLabel: longDate.format(localNow), topSummaryCounts, todaysSkills, homeDoneBySlug, totalBySlug,
+    track, todayKey: today, lastUpdatedLabel: longDate.format(localNow), topSummaryCounts, todaysSkills, practiceByTask,
     todayAverageScore: todayMetrics.average === null ? '—' : `${todayMetrics.average}/90`, todayAverageScoreNum: todayMetrics.average ?? 0,
-    todayAverageTime: durationLabel(todayAverageTimeSec), todayAverageTimeSec, todayTotalCount: todayRows.length, todayByTaskSlug,
+    todayAverageTime: durationLabel(todayAverageTimeSec), todayAverageTimeSec, todayTotalCount: todayRows.length,
     bestStreakDays: bestStreak(activityDates), practicedDateKeys: activityDates,
     analytics: { timeframe, questionFilter, attemptCount: visibleRows.length,
       timeline: { rangeLabel: `${longDate.format(start)} to ${longDate.format(localNow)}`, dates, seriesBySkill }, scoresByCode, timesByCode, skillStats },

@@ -35,11 +35,47 @@ test('prediction filters apply to scores, time and the timeline without turning 
   assert(result.analytics.timeline.seriesBySkill.Listening.every((score) => score === null));
 });
 
-test('Core task codes match the personal chart and share a common code for site-wide activity', () => {
+test('practice totals and attempts stay separate when Reading and Listening share a task slug', () => {
+  const readingFill = question('reading', 'fill-in-the-blanks', 'R2', true);
+  const listeningFill = question('listening', 'fill-in-the-blanks', 'L2');
+  const result = summarizePractice({
+    track: 'academic', questions: [read, listen, readingFill, listeningFill],
+    attempts: [...attempts, { ...readingFill, createdAt: '2026-12-27T01:30:00Z' }],
+    nowMs, offsetMs,
+  });
+  assert.deepEqual(result.practiceByTask['reading:multiple-choice-single'], { total: 1, done: 1, today: 2 });
+  assert.deepEqual(result.practiceByTask['listening:multiple-choice-single'], { total: 1, done: 1, today: 1 });
+  assert.deepEqual(result.practiceByTask['reading:fill-in-the-blanks'], { total: 1, done: 1, today: 1 });
+  assert.deepEqual(result.practiceByTask['listening:fill-in-the-blanks'], { total: 1, done: 0, today: 0 });
+});
+
+test('a linked question counts in each eligible bank and other-track tasks stay out of progress', () => {
+  const linked = question('speaking', 'read-aloud', 'RA1', true);
+  const essay = question('writing', 'write-essay', 'E1');
+  const email = question('writing', 'write-email', 'EM1', true);
+  const academic = summarizePractice({
+    track: 'academic', questions: [linked, essay, email],
+    attempts: [{ ...email, createdAt: '2026-12-27T01:30:00Z' }], nowMs, offsetMs,
+  });
+  const core = summarizePractice({
+    track: 'core', questions: [linked, essay, email],
+    attempts: [{ ...email, createdAt: '2026-12-27T01:30:00Z' }], nowMs, offsetMs,
+  });
+  assert.equal(academic.topSummaryCounts.speaking.count, 1);
+  assert.equal(core.topSummaryCounts.speaking.count, 1);
+  assert.equal(academic.topSummaryCounts.predictions.count, 1);
+  assert.equal(core.topSummaryCounts.predictions.count, 2);
+  assert.equal(academic.todayTotalCount, 0);
+  assert.equal(core.todayTotalCount, 1);
+  assert(!Object.hasOwn(academic.practiceByTask, 'writing:write-email'));
+  assert(!Object.hasOwn(core.practiceByTask, 'writing:write-essay'));
+});
+
+test('performance task codes distinguish track-specific tasks for the selected chart', () => {
   assert(performanceChartTasks('core').some(({ code }) => code === 'PC:WEM'));
   assert(!performanceChartTasks('academic').some(({ code }) => code === 'PC:WEM'));
-  assert.equal(performanceTaskCode('writing', 'write-email'), 'WEM');
-  assert.equal(performanceTaskCode('listening', 'summarize-spoken-text'), 'SST');
+  assert.equal(performanceTaskCode('listening', 'summarize-spoken-text', 'academic'), 'SST');
+  assert.equal(performanceTaskCode('listening', 'summarize-spoken-text', 'core'), 'PC:SST');
 });
 
 test('mock progress counts unique published tests and keeps modes independent', () => {

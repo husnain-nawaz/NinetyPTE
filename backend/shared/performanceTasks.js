@@ -17,4 +17,3 @@ function chartTasks(groups, track) {
 }
 
 export const performanceChartTasks = (track) => chartTasks(getPracticeSkillGroupsForTrack(track), track);
-export const communityPracticeTasks = chartTasks(PRACTICE_SKILL_GROUPS);

@@ -80,21 +80,23 @@ export async function getRealtimePortalAnalytics(userId, { track, timeframe, que
   return { ...summary, mockTests: summarizeMockCatalog(catalog, completed) };
 }
 
-async function readSitePracticeActivity() {
+async function readSitePracticeActivity(track) {
   await ensureAnalyticsSources();
   const sources = await practiceSources();
   const rows = await Promise.all(sources.map(({ query }) => query
     .select(['a.skill AS skill', 'a.task_slug AS taskSlug', 'COUNT(*) AS count'])
+    .andWhere('a.track = :track', { track })
     .andWhere('a.created_at >= UTC_TIMESTAMP() - INTERVAL 24 HOUR AND a.created_at <= UTC_TIMESTAMP()')
     .groupBy('a.skill').addGroupBy('a.task_slug').getRawMany()));
   const counts = {};
   for (const { skill, taskSlug, count } of rows.flat()) {
-    const code = performanceTaskCode(skill, taskSlug);
+    const code = performanceTaskCode(skill, taskSlug, track);
     counts[code] = (counts[code] ?? 0) + Number(count);
   }
   return counts;
 }
 
-export function getSitePracticeActivity() {
-  return cachedRead('site-practice', readSitePracticeActivity);
+export function getSitePracticeActivity(track) {
+  const safeTrack = track === 'core' ? 'core' : 'academic';
+  return cachedRead(`site-practice:${safeTrack}`, () => readSitePracticeActivity(safeTrack));
 }

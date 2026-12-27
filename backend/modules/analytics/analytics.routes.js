@@ -29,9 +29,9 @@ analyticsRouter.get(
   })
 );
 
-analyticsRouter.get('/practice-activity', requireStudentPortal, asyncHandler(async (_req, res) => {
+analyticsRouter.get('/practice-activity', requireStudentPortal, asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
-  return sendSuccess(res, await getSitePracticeActivity());
+  return sendSuccess(res, await getSitePracticeActivity(req.query.track));
 }));
 
 analyticsRouter.get(

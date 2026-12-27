@@ -12,7 +12,9 @@ async function requestStats(path, signal) {
   return payload.data;
 }
 
-export const fetchSitePracticeActivity = (signal) => requestStats('/practice-activity', signal);
+export const fetchSitePracticeActivity = (track, signal) => requestStats(
+  `/practice-activity?${new URLSearchParams({ track })}`, signal,
+);
 
 /**
  * Fetches live database-computed Home & Performance Analytics for the active user & track.
@@ -32,5 +34,7 @@ export async function fetchRealtimeAnalytics({
     homeTimeframe,
     tzOffsetMin: String(new Date().getTimezoneOffset()),
   });
-  return requestStats(`/realtime?${params}`, signal);
+  const data = await requestStats(`/realtime?${params}`, signal);
+  if (data.track !== safeTrack) throw new Error('Practice analytics returned a different exam track.');
+  return data;
 }

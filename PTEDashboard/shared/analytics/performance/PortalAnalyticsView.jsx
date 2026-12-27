@@ -18,7 +18,7 @@ import { ANALYTICS_SKILL_COLORS } from '../analyticsConstants';
 import { fetchRealtimeAnalytics, fetchSitePracticeActivity } from '../realtimeAnalyticsApi';
 import useStudentLiveData from '../useStudentLiveData';
 import { getMockTestsDataset } from '../../../mock-tests/mockTestsData';
-import { communityPracticeTasks, performanceChartTasks } from '../../../../backend/shared/performanceTasks.js';
+import { performanceChartTasks } from '../../../../backend/shared/performanceTasks.js';
 import {
   HalfCircleGauge,
   Last24HoursCommunityChart,
@@ -114,7 +114,8 @@ export default function PortalAnalyticsView({ track }) {
   const filter = activeTab === 'progress' ? 'All Questions' : questionFilter;
   const load = useCallback((signal) => fetchRealtimeAnalytics({ track, timeframe, questionFilter: filter, signal }), [track, timeframe, filter]);
   const { data: realtime, pending, error, refresh } = useStudentLiveData(load);
-  const activity = useStudentLiveData(fetchSitePracticeActivity);
+  const loadActivity = useCallback((signal) => fetchSitePracticeActivity(track, signal), [track]);
+  const activity = useStudentLiveData(loadActivity);
   const chartTasks = useMemo(() => performanceChartTasks(track), [track]);
   const timeline = realtime?.analytics?.timeline;
   const skillStatsMap = realtime?.analytics?.skillStats || {};
@@ -127,7 +128,7 @@ export default function PortalAnalyticsView({ track }) {
 
   const scoresMap = realtime?.analytics?.scoresByCode || {};
   const timesMap = realtime?.analytics?.timesByCode || {};
-  const liveCommunityTasks = communityPracticeTasks.map((task) => ({ ...task, communityCount: activity.data?.[task.code] ?? 0 }));
+  const liveCommunityTasks = chartTasks.map((task) => ({ ...task, communityCount: activity.data?.[task.code] ?? 0 }));
   const { routes } = getMockTestsDataset(track);
   const activeColor = ANALYTICS_SKILL_COLORS[activeSkill] || '#eb8c44';
 
@@ -371,7 +372,7 @@ export default function PortalAnalyticsView({ track }) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-800">Total questions practiced in the last 24 hours</h2>
-              <p className="mt-1 text-xs text-slate-500">All students · Academic and Core</p>
+              <p className="mt-1 text-xs text-slate-500">All students · {isCoreMode ? 'PTE Core' : 'PTE Academic / UKVI'}</p>
             </div>
             <SkillLegend />
           </div>

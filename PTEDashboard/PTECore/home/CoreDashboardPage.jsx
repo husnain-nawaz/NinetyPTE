@@ -14,5 +14,5 @@ export default function CoreDashboardPage() {
     setPortalMode('core');
   }, [setPortalMode]);
 
-  return <DashboardHomeShell key="core" data={CORE_HOME_DATA} showExpiryToast={false} />;
+  return <DashboardHomeShell track="core" data={CORE_HOME_DATA} />;
 }

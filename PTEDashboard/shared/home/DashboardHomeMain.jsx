@@ -77,15 +77,18 @@ function DonutRing({ pct, darkMode = false }) {
  * Parameterized left main column shared by PTEAcademic and PTECore home dashboards.
  */
 export default function DashboardHomeMain({
+  track,
   data,
   realtime = null,
+  pending,
+  error,
   timeframe = 'All',
   onTimeframeChange,
   onRefreshRealtime,
   onSelectVideo,
 }) {
-  const { portalMode, portalDarkMode: darkMode } = usePortal();
-  const isCoreMode = portalMode === 'core';
+  const { portalDarkMode: darkMode } = usePortal();
+  const isCoreMode = track === 'core';
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSkillTab, setActiveSkillTab] = useState('Speaking');
   const [activeGuideTab, setActiveGuideTab] = useState(data.guideTabs[0]);
@@ -95,12 +98,10 @@ export default function DashboardHomeMain({
     const liveMap = realtime?.topSummaryCounts || {};
     return data.topSummaryStats.map((stat) => {
       const live = liveMap[stat.key];
-      const countNum = live ? live.count : 0;
-      const pctNum = live ? live.pct : 0;
       return {
         ...stat,
-        count: Number(countNum).toLocaleString(),
-        pct: pctNum,
+        count: live ? live.count.toLocaleString() : '—',
+        pct: live?.pct,
       };
     });
   }, [data.topSummaryStats, realtime]);
@@ -117,20 +118,20 @@ export default function DashboardHomeMain({
             avgScore: live.avgScore,
             scorePct: live.scorePct,
           }
-        : { ...skill, time: '00:00', practiced: 0, avgScore: '0/90', scorePct: 0 };
+        : { ...skill, time: '—', practiced: '—', avgScore: '—', scorePct: 0 };
     });
   }, [data.todaysSkills, realtime]);
 
   const visibleSkillTasks = useMemo(() => {
     const tasks = data.practiceTasks[activeSkillTab] || [];
-    const doneBySlug = realtime?.homeDoneBySlug || {};
-    const totalBySlug = realtime?.totalBySlug || {};
+    const skill = activeSkillTab.toLowerCase();
     const liveTasks = tasks.map((item) => {
       const slug = String(item.to || '').split('/').filter(Boolean).pop() || '';
+      const progress = realtime?.practiceByTask?.[`${skill}:${slug}`];
       return {
         ...item,
-        done: doneBySlug[slug] ?? 0,
-        total: totalBySlug[slug] ?? 0,
+        done: progress?.done ?? 0,
+        total: progress?.total ?? 0,
       };
     });
     const q = searchQuery.trim().toLowerCase();
@@ -149,14 +150,10 @@ export default function DashboardHomeMain({
   }, [data.mockTestCards, realtime]);
 
   const todayAvgNum = realtime?.todayAverageScoreNum || 0;
-  const todayAvgLabel = realtime?.todayAverageScore || '0/90';
-  const todayAvgTime = realtime?.todayAverageTime || '00:00';
+  const todayAvgLabel = realtime?.todayAverageScore || '—';
+  const todayAvgTime = realtime?.todayAverageTime || '—';
   const todayTimeActive = (realtime?.todayAverageTimeSec || 0) > 0;
-  const lastUpdatedText = realtime?.lastUpdatedLabel || new Date().toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  const lastUpdatedText = realtime?.lastUpdatedLabel;
 
   const currentFaqs = data.guideFaqs[activeGuideTab] || [];
 
@@ -210,10 +207,10 @@ export default function DashboardHomeMain({
               <p className="text-xs font-medium text-slate-500 leading-snug">{stat.label}</p>
               <div className="mt-2.5 flex items-baseline gap-1.5">
                 <span className="text-lg font-extrabold text-slate-900">{stat.count}</span>
-                <span className="text-xs font-bold text-[#0c4a7e]">{stat.pct}%</span>
+                {stat.pct != null && <span className="text-xs font-bold text-[#0c4a7e]">{stat.pct}%</span>}
               </div>
             </div>
-            <DonutRing pct={stat.pct} darkMode={darkMode} />
+            <DonutRing pct={stat.pct ?? 0} darkMode={darkMode} />
           </button>
         ))}
       </div>
@@ -312,7 +309,9 @@ export default function DashboardHomeMain({
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
-            <span>Last updated on {lastUpdatedText}</span>
+            {error ? <span role="status">Could not load practice progress.</span>
+              : lastUpdatedText ? <span>Last updated on {lastUpdatedText}</span>
+                : pending && <span role="status">Loading practice progress…</span>}
             <div className="relative">
               <select
                 value={timeframe}
@@ -375,7 +374,7 @@ export default function DashboardHomeMain({
                   </p>
                   <div className="mt-3 flex items-center gap-3">
                     <span className="text-xs font-semibold text-slate-500 w-20 shrink-0 tabular-nums">
-                      {task.done}/{task.total}
+                      {realtime ? `${task.done}/${task.total}` : '—'}
                     </span>
                     <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
                       <div
@@ -417,7 +416,7 @@ export default function DashboardHomeMain({
                   <div>
                     <p className="text-sm font-semibold text-slate-800">{card.name}</p>
                     <p className="text-xs font-medium text-slate-500 mt-0.5">
-                      {card.done}/{card.total}
+                      {realtime ? `${card.done}/${card.total}` : '—'}
                     </p>
                   </div>
                 </div>
