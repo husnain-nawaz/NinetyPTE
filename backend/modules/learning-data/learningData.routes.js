@@ -42,8 +42,9 @@ router.get('/recovery', requireRecovery, asyncHandler(async (req, res) => {
   const pageSize = readCommerceRecordId(req.query.pageSize ?? 20);
   if (!page || ![10, 20, 50].includes(pageSize)) return sendError(res, 'Choose a valid page.');
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
+  const { dateFrom, dateThrough, sort } = req.query;
   return sendSuccess(res, await listLearningRecoveryQueue(req.query.view ?? 'active', page, pageSize,
-    { search, soon: req.query.soon === '1', kind: req.query.kind ?? 'learning' }));
+    { search, soon: req.query.soon === '1', kind: req.query.kind ?? 'learning', sort, dateFrom, dateThrough }));
 }));
 
 router.get('/recovery/:resetId', requireRecovery, asyncHandler(async (req, res) => {

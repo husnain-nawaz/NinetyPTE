@@ -15,12 +15,13 @@ const queueFields = `r.id AS resetId, r.user_id AS userId, r.kind, r.status AS r
 const active = `q.declined_at IS NULL AND (r.status = 'restoring' OR
   (r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3)))`;
 const queueViews = {
-  active: { where: active, order: 'r.purge_at ASC, r.id ASC' },
-  restored: { where: "r.status = 'restored'", order: 'r.restored_at DESC, r.id DESC' },
-  closed: { where: `r.status <> 'restored' AND NOT (${active})`, order: 'COALESCE(q.declined_at, r.purge_at) DESC, r.id DESC' },
+  active: { where: active, date: 'r.purge_at', defaultSort: 'oldest' },
+  restored: { where: "r.status = 'restored'", date: 'r.restored_at', defaultSort: 'newest' },
+  closed: { where: `r.status <> 'restored' AND NOT (${active})`, date: 'COALESCE(q.declined_at, r.purge_at)', defaultSort: 'newest' },
 };
 const reviewOpen = `r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3) AND q.declined_at IS NULL`;
 const dueSoon = `(${reviewOpen}) AND r.purge_at <= UTC_TIMESTAMP(3) + INTERVAL 1 DAY`;
+const countViews = { ...queueViews, soon: { where: dueSoon, date: queueViews.active.date } };
 const format = row => ({ ...row, resetId: String(row.resetId) });
 const caseResetFrom = `FROM support_cases c JOIN users u ON u.email = c.customer_email
   JOIN learning_data_resets r ON ((r.active_user_id = u.id AND u.account_deleted_at IS NULL)
@@ -62,11 +63,31 @@ export async function getCaseRecoveryReferral(caseId) {
   return recovery ?? null;
 }
 
-export async function listLearningRecoveryQueue(view, requestedPage, pageSize, { search = '', soon = false, kind = 'learning' } = {}) {
+function readRecoveryDate(value) {
+  if (value === undefined || value === '') return null;
+  if (typeof value === 'string' && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) {
+    const day = new Date(`${value}T00:00:00Z`);
+    if (Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value) return day;
+  }
+  throw failure('Choose a valid recovery date.', 400);
+}
+
+export async function listLearningRecoveryQueue(view, requestedPage, pageSize, {
+  search = '', soon = false, kind = 'learning', sort, dateFrom, dateThrough,
+} = {}) {
   if (!Object.hasOwn(queueViews, view)) throw failure('Choose a recovery queue view.', 400);
   if (!['profile', 'learning'].includes(kind)) throw failure('Choose a recovery type.', 400);
+  if (sort !== undefined && !['newest', 'oldest'].includes(sort)) throw failure('Choose a valid sort order.', 400);
+  const from = readRecoveryDate(dateFrom);
+  const through = readRecoveryDate(dateThrough);
+  if (from && through && from > through) throw failure('Choose an end date on or after the start date.', 400);
+  through?.setUTCHours(23, 59, 59, 999);
+  const bounds = [from, through].filter(Boolean);
+  const dated = ({ where, date }) => [
+    `(${where})`, ...(from ? [`${date} >= ?`] : []), ...(through ? [`${date} <= ?`] : []),
+  ].join(' AND ');
+
   await ensureResetSchema();
-  const { where, order } = queueViews[view];
   const source = await getDataSource('auth');
   const conditions = ['r.kind = ?'];
   const args = [kind];
@@ -76,18 +97,20 @@ export async function listLearningRecoveryQueue(view, requestedPage, pageSize, {
     args.push(search, search);
     if (numeric) args.push(...Array(3).fill(search.replace(/^#/, '')));
   }
-  const filters = ` WHERE ${conditions.join(' AND ')}`;
-  const [counts] = await source.query(`SELECT
-    SUM(${active}) AS active, SUM(${dueSoon}) AS soon,
-    SUM(r.status = 'restored') AS restored, SUM(${queueViews.closed.where}) AS closed ${queueFrom}${filters}`, args);
+  const filters = conditions.join(' AND ');
+  const counters = Object.entries(countViews);
+  const [counts] = await source.query(`SELECT ${counters.map(([key, config]) => `SUM(${dated(config)}) AS ${key}`).join(', ')}
+    ${queueFrom} WHERE ${filters}`, [...counters.flatMap(() => bounds), ...args]);
   const totals = Object.fromEntries(Object.entries(counts).map(([key, count]) => [key, Number(count)]));
   const scope = view === 'active' && soon ? 'soon' : view;
   const total = totals[scope];
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, totalPages);
-  const rows = total ? await source.query(`SELECT ${queueFields} ${queueFrom} WHERE
-    ${[...conditions, scope === 'soon' ? dueSoon : where].join(' AND ')}
-    ORDER BY ${order} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]) : [];
+  const date = countViews[scope].date;
+  const direction = (sort ?? queueViews[view].defaultSort) === 'oldest' ? 'ASC' : 'DESC';
+  const rows = total ? await source.query(`SELECT ${queueFields}, ${date} AS queueDate ${queueFrom}
+    WHERE ${filters} AND ${dated(countViews[scope])}
+    ORDER BY ${date} ${direction}, r.id ${direction} LIMIT ? OFFSET ?`, [...args, ...bounds, pageSize, (page - 1) * pageSize]) : [];
   return { items: rows.map(format), totals, total, totalPages, page, pageSize };
 }
 
