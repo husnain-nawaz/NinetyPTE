@@ -10,7 +10,6 @@ import {
   stopPronunciation,
 } from '../../practice-arena/services/pronunciation';
 import RealtimeWaveformCanvas from './RealtimeWaveformCanvas';
-import { readReviewPlaybackClock } from './reviewPlaybackClock';
 
 const SPEED_OPTIONS = ['0.5', '0.8', '1.0', '1.2', '1.5', '2.0'];
 const REVIEW_PREPARATION_TIMEOUT_MS = 12_000;
@@ -78,7 +77,7 @@ export default function AudioWaveformPlayer({
   compact = false,
   preview = false,
   preload = 'auto',
-  smoothReviewProgress = false,
+  bufferRecording = false,
 }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState('1.0');
@@ -103,12 +102,13 @@ export default function AudioWaveformPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const positionRef = useRef(0);
-  const reviewClock = useRef(null);
   const mediaWaiting = useRef(false);
   const progressRef = useRef(null);
   const compactSeekRef = useRef(null);
   const [loadingPlayback, setLoadingPlayback] = useState(false);
-  const submittedRecording = smoothReviewProgress && !compact;
+  // Saved recordings may need a local copy for uninterrupted playback and seeking.
+  // A just-recorded take already has a local source, like the pre-submit player.
+  const bufferedRecording = bufferRecording && !compact && !/^(blob|data):/i.test(audioUrl);
   const waitingToPlayRef = useRef(false);
   const scrubRef = useRef(null);
   const [seekSource, setSeekSource] = useState('');
@@ -154,7 +154,6 @@ export default function AudioWaveformPlayer({
     waitingToPlayRef.current = false;
     scrubRef.current = null;
     setSeekSource('');
-    reviewClock.current = null;
     mediaWaiting.current = false;
     positionRef.current = 0;
     progressRef.current?.(0);
@@ -170,7 +169,7 @@ export default function AudioWaveformPlayer({
   useEffect(() => {
     if (!audioUrl || !needsDecodedAudio) return;
     const request = new AbortController();
-    const signal = smoothReviewProgress
+    const signal = bufferRecording
       ? AbortSignal.any([request.signal, AbortSignal.timeout(REVIEW_PREPARATION_TIMEOUT_MS)])
       : request.signal;
     let clipUrl;
@@ -194,18 +193,18 @@ export default function AudioWaveformPlayer({
       request.abort();
       if (clipUrl) URL.revokeObjectURL(clipUrl);
     };
-  }, [audioUrl, limit, needsDecodedAudio, smoothReviewProgress]);
+  }, [audioUrl, bufferRecording, limit, needsDecodedAudio]);
 
   const decodedAudio = decoded?.url === audioUrl ? decoded : null;
   const storedDuration = durationSeconds > 0
     ? durationSeconds
-    : parseDurationLabelToSec(durationLabel) || (compact || submittedRecording ? 0 : 10);
+    : parseDurationLabelToSec(durationLabel) || (compact || bufferRecording ? 0 : 10);
   const sourceDuration =
     Number.isFinite(audioDuration) && audioDuration > 0
       ? audioDuration
       : decodedAudio?.decodedDuration || storedDuration;
   const effectiveTotalDuration = Math.min(limit, sourceDuration);
-  const preparingClip = (submittedRecording && !decodedAudio) || checkSavedRecording && !decodedAudio && !(audioDuration > 0 && audioDuration <= limit);
+  const preparingClip = (bufferedRecording && !decodedAudio) || checkSavedRecording && !decodedAudio && !(audioDuration > 0 && audioDuration <= limit);
 
   const displayPosition = useCallback((seconds, rate = 0, buffering = false) => {
     seconds = Math.min(seconds, effectiveTotalDuration);
@@ -226,19 +225,8 @@ export default function AudioWaveformPlayer({
     const playing = !audio.paused && !audio.ended && !audio.seeking;
     const moving = playing && !waiting && !mediaWaiting.current && audio.readyState >= 3;
     const rate = audio.playbackRate || 1;
-    let seconds = audio.currentTime;
-    if (smoothReviewProgress && moving) {
-      reviewClock.current = readReviewPlaybackClock(reviewClock.current, seconds, performance.now(), rate);
-      seconds = reviewClock.current.displayTime;
-    } else if (smoothReviewProgress && playing) {
-      // Keep the visible position steady during a buffer underrun.
-      if (reviewClock.current) reviewClock.current.frameTime = performance.now();
-      return;
-    } else {
-      reviewClock.current = null;
-    }
-    displayPosition(audio.ended && !compact ? 0 : seconds, moving ? rate : 0, playing && !moving);
-  }, [compact, displayPosition, smoothReviewProgress]);
+    displayPosition(audio.ended && !compact ? 0 : audio.currentTime, moving ? rate : 0, playing && !moving);
+  }, [compact, displayPosition]);
 
   const timedSeconds = timedPlayback?.seconds;
   const timedPlaying = timedPlayback?.playing;
@@ -381,7 +369,7 @@ export default function AudioWaveformPlayer({
       } else {
         stopPronunciation();
         pauseAllPageAudioPlayers(el);
-        if (submittedRecording) setLoadingPlayback(true);
+        if (bufferedRecording) setLoadingPlayback(true);
         if (preparingClip) {
           waitingToPlayRef.current = true;
           return;
@@ -506,7 +494,7 @@ export default function AudioWaveformPlayer({
         <audio
           ref={audioRef}
           muted={isMuted}
-          src={submittedRecording && !decodedAudio ? undefined : ((submittedRecording && decodedAudio?.seekUrl) || (seekSource === audioUrl && decodedAudio?.seekUrl) || decodedAudio?.clipUrl ||
+          src={bufferedRecording && !decodedAudio ? undefined : ((bufferedRecording && decodedAudio?.seekUrl) || (seekSource === audioUrl && decodedAudio?.seekUrl) || decodedAudio?.clipUrl ||
             (Number.isFinite(limit) ? `${audioUrl.split('#')[0]}#t=0,${limit}` : audioUrl))}
           onTimeUpdate={event => {
             const el = event.currentTarget;
@@ -522,11 +510,10 @@ export default function AudioWaveformPlayer({
           }}
           onWaiting={event => {
             mediaWaiting.current = true;
-            if (submittedRecording && !event.currentTarget.paused) setLoadingPlayback(true);
+            if (bufferedRecording && !event.currentTarget.paused) setLoadingPlayback(true);
             syncPlayhead(event.currentTarget, true);
           }}
           onSeeking={event => {
-            reviewClock.current = null;
             if (!scrubRef.current) displayPosition(event.currentTarget.currentTime);
           }}
           onSeeked={event => syncPlayhead(event.currentTarget)}
@@ -542,7 +529,6 @@ export default function AudioWaveformPlayer({
           onPause={event => {
             setLoadingPlayback(false);
             mediaWaiting.current = false;
-            reviewClock.current = null;
             onPlayingChange?.(false);
             const audio = event.currentTarget;
             if (!scrubRef.current) displayPosition(audio.ended && !compact ? 0 : audio.currentTime);
@@ -583,7 +569,6 @@ export default function AudioWaveformPlayer({
           <RealtimeWaveformCanvas
             samples={displayedSamples}
             progressRef={progressRef}
-            frameDriven={smoothReviewProgress && !timedPlayback}
             onScrubStart={startScrub}
             onScrubEnd={endScrub}
             onSeekRatio={allowScrub && effectiveTotalDuration > 0 ? ratio => {
@@ -607,9 +592,9 @@ export default function AudioWaveformPlayer({
                 handleTogglePlay();
               }
             }}
-            disabled={playDisabled || (loadingPlayback && !smoothReviewProgress)}
+            disabled={playDisabled || (loadingPlayback && !bufferRecording)}
             aria-busy={loadingPlayback}
-            aria-label={loadingPlayback ? (smoothReviewProgress ? 'Cancel audio loading' : 'Loading recording') : `${playing ? 'Pause' : 'Play'} ${audioLabel}`}
+            aria-label={loadingPlayback ? (bufferRecording ? 'Cancel audio loading' : 'Loading recording') : `${playing ? 'Pause' : 'Play'} ${audioLabel}`}
             className={`rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover flex items-center justify-center shrink-0 transition enabled:cursor-pointer disabled:opacity-50 ${preview ? 'size-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary' : compact ? 'size-9' : 'size-8'}`}
           >
             {loadingPlayback ? <Loader2 className="size-4 animate-spin" /> : playing || timedPlaying ? <Pause className="size-3.5 fill-current" /> : <Play className="size-4 ml-0.5 fill-current" />}

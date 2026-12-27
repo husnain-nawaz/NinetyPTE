@@ -580,7 +580,13 @@ function PracticeArena({ skill, taskSlug, isCoreMode = false }) {
       }
 
       // Replay the take already on this device. Saved score rows keep the server URL.
-      const reviewAttempt = latestAudio?.objectUrl ? { ...newAttempt, audioUrl: latestAudio.objectUrl } : newAttempt;
+      const recordingDuration = latestAudio?.exactDurationSec || latestAudio?.durationSeconds;
+      const reviewAttempt = latestAudio?.objectUrl ? {
+        ...newAttempt,
+        audioUrl: latestAudio.objectUrl,
+        durationSeconds: recordingDuration || newAttempt.durationSeconds,
+        durationLabel: recordingDuration ? formatMMSS(recordingDuration) : newAttempt.durationLabel,
+      } : newAttempt;
       setSubmittedScoreModal(buildModalPayload(taskMeta, activeQuestion, reviewAttempt));
     } catch (err) {
       setBannerToastType('error');

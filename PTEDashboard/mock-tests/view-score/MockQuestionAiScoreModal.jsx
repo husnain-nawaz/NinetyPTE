@@ -196,7 +196,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, isMan
           {questionResult.skillPills?.map(({ key, score, max }) => <ModalSkillRingCard key={key} skillKey={key} score={score} max={max} />)}
         </div>
         <AudioWaveformPlayer
-          smoothReviewProgress
+          bufferRecording
           taskCode={questionResult.code}
           audioUrl={questionResult.audioUrl}
           audioLabel="your recording"
@@ -286,7 +286,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, isMan
             >
               {isListeningAnalysisModal && (
                 <AudioWaveformPlayer
-                  smoothReviewProgress
+                  bufferRecording
                   compact
                   audioLabel="question audio"
                   audioUrl={promptAudioUrl}
@@ -538,7 +538,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, isMan
               bodyClassName="p-4"
             >
               <AudioWaveformPlayer
-                smoothReviewProgress
+                bufferRecording
                 compact
                 audioLabel="question audio"
                 audioUrl={promptAudioUrl}
@@ -713,7 +713,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, isMan
             >
               {isSstModal ? (
                 <AudioWaveformPlayer
-                  smoothReviewProgress
+                  bufferRecording
                   compact
                   audioLabel="question audio"
                   audioUrl={promptAudioUrl}
@@ -842,7 +842,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, isMan
 
                 {questionResult.hasPromptAudio && (
                   <AudioWaveformPlayer
-                    smoothReviewProgress
+                    bufferRecording
                     compact
                     audioLabel="question audio"
                     audioUrl={promptAudioUrl}
@@ -855,7 +855,7 @@ export default function MockQuestionAiScoreModal({ questionResult, isCore, isMan
 
             {isSpeaking && (
               <AudioWaveformPlayer
-                smoothReviewProgress
+                bufferRecording
                 taskCode={questionResult.code}
                 audioUrl={questionResult.audioUrl || ''}
                 waveformBars={questionResult.waveformBars || null}

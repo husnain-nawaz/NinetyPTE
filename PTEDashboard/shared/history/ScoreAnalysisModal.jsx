@@ -235,7 +235,7 @@ function SpeakingQuestionDetails({ audioUrl, imageUrl, videoUrl, script, title }
     <div className="space-y-4">
       {audioUrl && (
         <AudioWaveformPlayer
-          smoothReviewProgress
+          bufferRecording
           compact
           audioUrl={audioUrl}
           audioLabel="question audio"
@@ -345,7 +345,7 @@ function ChoiceScoreReview({ review, scoreCards, questionAudioUrl }) {
       <CollapsibleTealSection title="Question">
         <div className="space-y-3">
           {questionAudioUrl && (
-            <AudioWaveformPlayer smoothReviewProgress compact audioLabel="question audio" audioUrl={questionAudioUrl} durationLabel={audioDuration} />
+            <AudioWaveformPlayer bufferRecording compact audioLabel="question audio" audioUrl={questionAudioUrl} durationLabel={audioDuration} />
           )}
           {questionText && <QuestionPassage text={questionText} className="text-sm" />}
           {stem && <p className="text-sm font-semibold text-slate-900">{stem}</p>}
@@ -417,7 +417,7 @@ function WritingScoreReview({ scoreLabels, row }) {
 
       <CollapsibleTealSection title="Question">
         <div className="space-y-3">
-          {row.questionAudioUrl && <AudioWaveformPlayer smoothReviewProgress compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />}
+          {row.questionAudioUrl && <AudioWaveformPlayer bufferRecording compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />}
           {row.writingPassage && <QuestionPassage {...row.writingPassage} className="text-sm" />}
         </div>
       </CollapsibleTealSection>
@@ -537,7 +537,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                   ) : (
                     <div className="space-y-4">
                       {row.questionAudioUrl && (
-                        <AudioWaveformPlayer smoothReviewProgress compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />
+                        <AudioWaveformPlayer bufferRecording compact audioUrl={row.questionAudioUrl} audioLabel="question audio" />
                       )}
                       {row.questionText && <p>{pronounceableWords(row.questionText)}</p>}
                     </div>
@@ -546,7 +546,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
               )}
 
               <AudioWaveformPlayer
-                smoothReviewProgress
+                bufferRecording
                 taskCode={taskMeta.code}
                 audioLabel={questionMedia || row.questionAudioUrl ? 'your recording' : 'recording'}
                 audioUrl={row.audioUrl || (row.audioBase64
@@ -669,7 +669,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 {(row.audioDuration || row.questionAudioUrl) && (
                   <div className="mb-3">
                     <AudioWaveformPlayer
-                      smoothReviewProgress
+                      bufferRecording
                       compact
                       durationLabel={row.audioDuration}
                       audioUrl={row.questionAudioUrl || resolveQuestionPromptAudioUrl({
@@ -826,7 +826,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
 
               <CollapsibleTealSection title="Question">
                 <AudioWaveformPlayer
-                  smoothReviewProgress
+                  bufferRecording
                   compact
                   durationLabel={row.audioDuration}
                   audioUrl={row.questionAudioUrl || resolveQuestionPromptAudioUrl({
