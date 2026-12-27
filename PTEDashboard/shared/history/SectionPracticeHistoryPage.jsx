@@ -42,14 +42,16 @@ const TASK_HEADER_ICONS = {
 
 function PracticeCount({ icon: Icon, color, label, value, pending }) {
   return (
-    <div className="min-w-[82px] rounded-xl bg-slate-50/90 border border-slate-100 px-3.5 py-2.5 text-center space-y-1">
-      <span className={`w-6 h-6 mx-auto rounded-full ${color} text-white flex items-center justify-center`}>
+    <div className="flex items-center gap-2.5 rounded-xl border border-slate-100 bg-slate-50/90 px-3 py-2.5 sm:px-4">
+      <span className={`flex size-7 shrink-0 items-center justify-center rounded-full ${color} text-white`}>
         <Icon className="w-3.5 h-3.5" />
       </span>
-      <p className="flex h-5 items-center justify-center text-sm font-extrabold text-slate-900">
-        {pending ? <Shimmer className="h-3 w-4" /> : value}
-      </p>
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+      <div>
+        <p className="text-xs font-medium leading-4 text-slate-500">{label}</p>
+        <p className="flex h-5 items-center text-sm font-extrabold text-slate-900 tabular-nums">
+          {pending ? <Shimmer className="h-3 w-4" /> : value}
+        </p>
+      </div>
     </div>
   );
 }
@@ -175,17 +177,19 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
       {(loadingSection || loadingQuestions) && <p role="status" className="sr-only">Loading practice details</p>}
 
       <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 py-7 sm:py-9 space-y-6">
-        {/* Top Task Header Card */}
-        <section className="rounded-2xl bg-white border border-slate-200/80 border-t-[3px] border-t-[#2cc9ba] px-5 py-4 sm:px-6 sm:py-5 shadow-md space-y-2.5">
-          <Link
-            to={{ pathname: overview.historyBasePath, search: state?.practiceHistorySearch ? `?${state.practiceHistorySearch}` : '' }}
-            aria-label="Back to Practice History"
-            className="inline-flex items-center text-[#2cc9ba] hover:text-[#1fb3a5] transition"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
+        <Link
+          to={{ pathname: overview.historyBasePath, search: state?.practiceHistorySearch ? `?${state.practiceHistorySearch}` : '' }}
+          className="flex w-fit items-center gap-3 text-sm font-semibold text-theme-secondary transition-colors hover:text-theme-secondary-hover sm:text-base"
+        >
+          <span className="flex size-9 items-center justify-center rounded-full bg-theme-accent-soft">
+            <ArrowLeft className="size-4" aria-hidden="true" />
+          </span>
+          Back to Practice History
+        </Link>
 
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        {/* Top Task Header Card */}
+        <section className="rounded-2xl bg-white border border-slate-200/80 border-t-[3px] border-t-[#2cc9ba] px-5 py-4 sm:px-6 sm:py-5 shadow-md">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div className="flex items-center gap-4">
               <div
                 className={`relative w-12 h-12 rounded-xl ${theme.codeBg} text-white flex items-center justify-center shrink-0 shadow-2xs`}
@@ -206,9 +210,9 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
               </div>
             </div>
 
-            <div aria-busy={loadingSection} className="flex items-center gap-3">
-              <PracticeCount icon={CheckCircle2} color="bg-[#38c6bd]" label="PRAC. QS" value={currentSection?.error ? '—' : taskMeta.pracQs} pending={loadingSection} />
-              <PracticeCount icon={BarChart2} color="bg-[#3b82f6]" label="ANS. COUNT" value={currentSection?.error ? '—' : taskMeta.ansCount} pending={loadingSection} />
+            <div aria-busy={loadingSection} className="grid grid-cols-2 gap-2.5 sm:flex sm:items-stretch">
+              <PracticeCount icon={CheckCircle2} color="bg-[#38c6bd]" label="Questions practiced" value={currentSection?.error ? '—' : taskMeta.pracQs} pending={loadingSection} />
+              <PracticeCount icon={BarChart2} color="bg-[#3b82f6]" label="Answers submitted" value={currentSection?.error ? '—' : taskMeta.ansCount} pending={loadingSection} />
             </div>
           </div>
         </section>
@@ -217,29 +221,26 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
         <section aria-busy={loadingSection || loadingQuestions} className="rounded-2xl bg-white border border-slate-200/80 p-5 sm:p-6 shadow-md space-y-4">
           <h2 className="text-sm sm:text-base font-extrabold text-slate-900">Practice Details</h2>
 
-          <div className="border-b border-slate-100 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            QUESTION
-          </div>
-
-          <div className="space-y-2.5">
-            {loadingSection ? Array.from({ length: Math.min(expectedRows, ROWS_PER_PAGE) }, (_, index) => (
-              <PracticeDetailRow key={index} />
-            )) : rowsWithQuestions.map((row) => (
-              <PracticeDetailRow
-                key={row.id}
-                row={row}
-                code={taskMeta.code}
-                theme={theme}
-                questionPending={loadingQuestions}
-                onSelect={(attempt) => setSelectedAttempt({ scope, row: attempt })}
-              />
-            ))}
-            {!loadingSection && !totalRows && (
-              <p role={currentSection.error ? "alert" : "status"} className="text-sm text-slate-600">
-                {currentSection.error || 'No saved attempts for this task.'}
-              </p>
-            )}
-          </div>
+          {loadingSection || totalRows > 0 ? (
+            <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80">
+              {loadingSection ? Array.from({ length: Math.min(expectedRows, ROWS_PER_PAGE) }, (_, index) => (
+                <PracticeDetailRow key={index} />
+              )) : rowsWithQuestions.map((row) => (
+                <PracticeDetailRow
+                  key={row.id}
+                  row={row}
+                  code={taskMeta.code}
+                  theme={theme}
+                  questionPending={loadingQuestions}
+                  onSelect={(attempt) => setSelectedAttempt({ scope, row: attempt })}
+                />
+              ))}
+            </div>
+          ) : (
+            <p role={currentSection.error ? 'alert' : 'status'} className="text-sm text-slate-600">
+              {currentSection.error || 'No saved attempts for this task.'}
+            </p>
+          )}
 
           {(loadingSection || totalRows > 0) && (
             <PracticeDetailsPagination
