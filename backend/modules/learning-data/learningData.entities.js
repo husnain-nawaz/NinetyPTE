@@ -1,4 +1,5 @@
 import { EntitySchema } from 'typeorm';
+import { LEARNING_RECOVERY_REASON_LIMIT } from '../../shared/learningRetention.js';
 
 export const LearningDataResets = new EntitySchema({
   name: 'learning_data_resets',
@@ -18,4 +19,20 @@ export const LearningDataResets = new EntitySchema({
     { name: 'idx_learning_reset_user', columns: ['user_id', 'status', 'requested_at'] },
     { name: 'idx_due_learning_reset', columns: ['status', 'purge_at', 'id'] },
   ],
+});
+
+export const LearningRecoveryReferrals = new EntitySchema({
+  name: 'learning_recovery_referrals',
+  columns: {
+    reset_id: { type: 'bigint', unsigned: true, primary: true },
+    case_id: { type: 'int', unsigned: true },
+    reason: { type: 'varchar', length: LEARNING_RECOVERY_REASON_LIMIT },
+    referred_by: { type: 'int', unsigned: true },
+    referred_at: { type: 'datetime', precision: 3, default: () => 'CURRENT_TIMESTAMP(3)' },
+    declined_by: { type: 'int', unsigned: true, nullable: true },
+    declined_at: { type: 'datetime', precision: 3, nullable: true },
+    decline_reason: { type: 'varchar', length: LEARNING_RECOVERY_REASON_LIMIT, nullable: true },
+  },
+  indices: [{ name: 'idx_recovery_case', columns: ['case_id', 'referred_at'] }],
+  foreignKeys: [{ target: 'learning_data_resets', columnNames: ['reset_id'], referencedColumnNames: ['id'], onDelete: 'CASCADE' }],
 });

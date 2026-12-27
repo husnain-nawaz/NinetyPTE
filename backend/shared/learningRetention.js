@@ -1,5 +1,6 @@
 export const LEARNING_RETENTION_MONTHS = 6;
 export const LEARNING_RESET_GRACE_DAYS = 15;
+export const LEARNING_RECOVERY_REASON_LIMIT = 1000;
 
 export function learningRetentionCutoff(now = new Date()) {
   const cutoff = new Date(now);

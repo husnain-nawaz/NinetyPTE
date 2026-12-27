@@ -76,7 +76,8 @@ export default function LearningHistoryRestore({ userId, onRestored, viewingReco
       {reset.canRestore && minutesRemaining > 0 && <strong className="ms-2 tabular-nums">{recoveryTimeLabel(minutesRemaining)} left</strong>}
       {reset.status === 'hiding' && <span className="ms-2">Reset in progress</span>}
       {reset.status === 'restoring' && <span className="ms-2">Restore in progress</span>}
-      {!reset.canRestore && ['pending', 'purging'].includes(reset.status) && <span className="ms-2">Window closed</span>}
+      {reset.declinedAt ? <span className="ms-2">Recovery declined</span>
+        : !reset.canRestore && ['pending', 'purging'].includes(reset.status) && <span className="ms-2">Window closed</span>}
     </p>}
     {reset?.canRestore && <>
       <p className="text-sm">Review the verified Tawk case before restoring. Each archived record still expires on its own retention date if that comes sooner.</p>

@@ -6,6 +6,7 @@ import { apiRequest } from '../../services/adminApiRequest';
 import { TablePagination, TableViewport } from '../PaginatedTable';
 import SupportCaseFilters from './SupportCaseFilters';
 import SupportCaseRetention from './SupportCaseRetention';
+import SupportRecoveryReferral from './SupportRecoveryReferral';
 import { SupportDialog, SupportError } from './SupportDialog';
 import { BUTTON, CARD, FIELD, KIND_LABELS, MUTED, PRIMARY, RETENTION_LABELS, STATUS_LABELS, SUPPORT_API, useSupportData } from './supportUi';
 
@@ -294,6 +295,7 @@ function CaseDialog({ id, startEditing, isAdmin, today, onClose, onSaved }) {
             </>}
           </div>}
           <SupportCaseRetention record={record} isAdmin={isAdmin} busy={busy} setBusy={setBusy} onSaved={onSaved} />
+          {active && <SupportRecoveryReferral record={record} busy={busy} setBusy={setBusy} onSaved={onSaved} />}
         </div>
         <CaseActivity record={record} path={path} refresh={refresh} busy={busy} setBusy={setBusy} />
       </>}

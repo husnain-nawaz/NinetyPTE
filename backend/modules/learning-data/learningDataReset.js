@@ -14,8 +14,8 @@ const recordingScope = "purpose = 'user_recording' AND owner_user_id IS NOT NULL
 let resetSchema;
 const dataSchemas = new Map();
 
-function ensureResetSchema() {
-  resetSchema ??= ensureTables('auth', [resetTable]).catch(error => { resetSchema = null; throw error; });
+export function ensureResetSchema() {
+  resetSchema ??= ensureTables('auth', [resetTable, 'learning_recovery_referrals']).catch(error => { resetSchema = null; throw error; });
   return resetSchema;
 }
 
@@ -54,17 +54,20 @@ async function withLearningLock(name, callback, wait = 5) {
 const userLock = userId => `ninetypte-learning-user-${userId}`;
 const iso = value => value ? new Date(value).toISOString() : null;
 
-export async function getLearningResetStatus(userId) {
+export async function getLearningResetStatus(userId, { staff = false } = {}) {
   await ensureResetSchema();
   const source = await getDataSource('auth');
-  const [active] = await source.query(`SELECT id, status, requested_at, purge_at, purge_at > UTC_TIMESTAMP(3) AS can_restore
-    FROM ${resetTable} WHERE active_user_id = ?`, [userId]);
+  const [active] = await source.query(`SELECT r.id, r.status, r.requested_at, r.purge_at,
+    r.purge_at > UTC_TIMESTAMP(3) AS can_restore, q.declined_at
+    FROM ${resetTable} r LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id
+    WHERE r.active_user_id = ?`, [userId]);
   const [previous] = await source.query(`SELECT requested_at FROM ${resetTable}
     WHERE user_id = ? AND status = 'purged' ORDER BY requested_at DESC LIMIT 1`, [userId]);
   return {
     reset: active ? {
       id: String(active.id), status: active.status, requestedAt: iso(active.requested_at), purgeAt: iso(active.purge_at),
-      canRestore: active.status === 'pending' && Boolean(Number(active.can_restore)),
+      canRestore: active.status === 'pending' && Boolean(Number(active.can_restore)) && (!staff || !active.declined_at),
+      ...(staff && active.declined_at && { declinedAt: iso(active.declined_at) }),
     } : null,
     purgedThrough: iso(previous?.requested_at),
   };
@@ -191,7 +194,21 @@ async function recoverPaidReset(userId, resetId) {
   return result === true;
 }
 
-export async function restoreLearningReset(userId, actorId, resetId, caseId) {
+export async function hasRecoverableLearningRows(userId, resetId) {
+  const retainUntil = await getPaidLearningRetention(userId);
+  const deadline = retainUntil ? new Date(retainUntil) : null;
+  for (const [table, { database, owner = 'user_id', recording }] of tables) {
+    await ensureLearningTable(table, database);
+    const source = await getDataSource(database);
+    const scope = recording ? ` AND ${recordingScope}` : '';
+    const [row] = await source.query(`SELECT 1 FROM ${table}
+      WHERE learning_reset_id = ? AND ${owner} = ?${scope} AND ${recoverableLearningData(table)} LIMIT 1`, [resetId, userId, deadline]);
+    if (row) return true;
+  }
+  return false;
+}
+
+export async function restoreLearningReset(userId, actorId, resetId, caseId, { referred = false } = {}) {
   await Promise.all([ensureResetSchema(), ensureSupportTables()]);
   const result = await withLearningLock(userLock(userId), async connection => {
     const [job] = await connection.query(`SELECT *, purge_at > UTC_TIMESTAMP(3) AS can_restore FROM ${resetTable}
@@ -200,13 +217,18 @@ export async function restoreLearningReset(userId, actorId, resetId, caseId) {
       throw failure('This reset is no longer available to restore.', 409);
     }
     if (job.status === 'pending') {
+      if (referred && !await hasRecoverableLearningRows(userId, resetId)) {
+        throw failure('No learning records remain within retention for this reset.', 409);
+      }
       const started = await connection.query(`UPDATE ${resetTable} r
-        JOIN users u ON u.id = r.user_id
+        JOIN users u ON u.id = r.user_id AND u.account_deleted_at IS NULL
         JOIN support_cases c ON c.id = ? AND c.customer_email = u.email
+        LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id
         SET r.status = 'restoring', r.restored_by = ?, r.recovery_reference = ?
         WHERE r.id = ? AND r.active_user_id = ? AND r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3)
-          AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at`,
-      [caseId, actorId, `Support case #${caseId}`, resetId, userId]);
+          AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at
+          AND q.declined_at IS NULL AND (q.reset_id IS NULL OR q.case_id = c.id) AND (? = 0 OR q.reset_id IS NOT NULL)`,
+      [caseId, actorId, `Support case #${caseId}`, resetId, userId, Number(referred)]);
       if (!started.affectedRows) {
         throw failure('Before the recovery deadline, use an active Support case recorded or updated after this reset with the student’s account email and Tawk conversation reference.', 409);
       }

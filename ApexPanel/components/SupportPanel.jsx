@@ -1,6 +1,6 @@
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Inbox } from 'lucide-react';
 import { supportDay } from '../../backend/shared/supportWorkspace.js';
 import SupportInboxDialog from './support/SupportInboxDialog';
@@ -10,7 +10,7 @@ import { AgentProgress } from './support/SupportTeamPanel';
 import { SupportError } from './support/SupportDialog';
 import { BUTTON, CARD, MUTED, PRIMARY, SUPPORT_API, useSupportData } from './support/supportUi';
 
-export default function SupportPanel({ isAdmin }) {
+export default function SupportPanel({ isAdmin, canRecover }) {
   const [params, setParams] = useSearchParams();
   const requestedAgent = params.get('agent') ?? '';
   const agent = isAdmin && /^\d+$/.test(requestedAgent) && Number(requestedAgent) > 0 && Number(requestedAgent) <= 0xffffffff
@@ -49,6 +49,7 @@ export default function SupportPanel({ isAdmin }) {
         <button type="button" className={performance ? PRIMARY : BUTTON} aria-pressed={performance} onClick={() => selectTab('performance')}>
           {isAdmin ? 'Performance' : 'My performance'}
         </button>
+        {canRecover && <Link className={BUTTON} to="?view=recovery">Recovery</Link>}
       </div>
       {error && !(isAdmin && performance && !data) && <div className="space-y-2"><SupportError>{error.message}</SupportError>
         <button type="button" className={BUTTON} onClick={refreshWorkspace}>Retry support settings</button></div>}

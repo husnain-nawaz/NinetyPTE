@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { LEARNING_RECOVERY_REASON_LIMIT } from '../../shared/learningRetention.js';
 import { SUPPORT_CASE_BIN_STATES, SUPPORT_CASE_DATE_FIELDS, SUPPORT_CASE_STATUSES, SUPPORT_CASE_TYPES, SUPPORT_CASE_VIEWS, SUPPORT_LIMITS,
   SUPPORT_QUOTA_METRICS, SUPPORT_QUOTA_PERIODS, isSupportQuotaRange, supportDay, supportQuotaRange } from '../../shared/supportWorkspace.js';
 import { requireAuth } from '../auth/auth.middleware.js';
@@ -8,7 +9,7 @@ import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { readSupportConnection } from '../ui-control/uiControl.model.js';
 import { readSupportPerformance, saveSupportQuota } from './supportPerformance.model.js';
 import {
-  addSupportCaseNote, changeCaseRetention, findAgentCandidate, listSupportAgents, listSupportCases, readSupportCase,
+  addSupportCaseNote, changeCaseRetention, findAgentCandidate, listSupportAgents, listSupportCases, readSupportCase, referSupportCaseRecovery,
   saveSupportCase, setSupportDailyTotal, supportError, updateSupportAgentTarget,
 } from './support.model.js';
 
@@ -209,6 +210,11 @@ router.post('/cases/:id/retention', asyncHandler(async (req, res) => {
 router.post('/cases/:id/notes', asyncHandler(async (req, res) => {
   const note = readText(req.body?.note, 'internal note', SUPPORT_LIMITS.note, true);
   return sendSuccess(res, await addSupportCaseNote(req.user, readId(req.params.id), note), 'Internal note added.', 201);
+}));
+
+router.post('/cases/:id/recovery', asyncHandler(async (req, res) => {
+  const reason = readText(req.body?.reason, 'recovery reason', LEARNING_RECOVERY_REASON_LIMIT, true);
+  return sendSuccess(res, await referSupportCaseRecovery(req.user, readId(req.params.id), reason), 'Sent to Recovery.', 201);
 }));
 
 export default router;

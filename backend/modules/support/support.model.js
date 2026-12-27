@@ -2,6 +2,8 @@ import { In } from 'typeorm';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
 import { nextSupportDate, SUPPORT_CASE_BIN_STATES, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
 import { User } from '../auth/user.entity.js';
+import { ensureResetSchema } from '../learning-data/learningDataReset.js';
+import { getCaseRecoveryReferral, referLearningRecovery } from '../learning-data/learningRecoveryQueue.js';
 import { getSupportSource } from './supportAccess.js';
 import { SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal } from './support.entities.js';
 
@@ -251,10 +253,11 @@ export async function readSupportCase(user, id, before) {
     .where('event.caseId = :id', { id }).orderBy('event.id', 'DESC').limit(historyPageSize + 1);
   if (before) query.andWhere('event.id < :before', { before });
   const canAssign = !before && record.retentionState === 'active' && canAssignCase(user);
-  const [entries, assignments, roster, requests] = await Promise.all([
+  const [entries, assignments, roster, requests, recovery] = await Promise.all([
     query.getRawMany(), before ? null : caseAssignmentIds(source.manager, [record]),
     canAssign ? supportAgentAccounts(source).where('agent.active = TRUE').getRawMany() : [],
     !before && user.role === 'superadmin' ? latestRemovalRequests(source, [record]) : null,
+    !before && record.retentionState === 'active' ? getCaseRecoveryReferral(id) : null,
   ]);
   const events = entries.slice(0, historyPageSize);
   const history = { events, nextBefore: entries.length > historyPageSize ? events.at(-1).id : null };
@@ -267,7 +270,7 @@ export async function readSupportCase(user, id, before) {
   if (assignmentOptions && !assignmentOptions.some(({ id: agentId }) => agentId === record.createdBy)) {
     assignmentOptions.unshift(describeAssignee(record.createdBy, names));
   }
-  return { ...details, agentId: assignees[0].id, assignees, assignmentOptions, ...(requests && { removalRequest: requests.get(id) ?? null }), ...history };
+  return { ...details, agentId: assignees[0].id, assignees, assignmentOptions, recovery, ...(requests && { removalRequest: requests.get(id) ?? null }), ...history };
 }
 
 async function lockCase(manager, user, id) {
@@ -287,6 +290,19 @@ async function lockCase(manager, user, id) {
 
 function requireActiveCase(record) {
   if (record.retentionState !== 'active') throw supportError('Restore this case before changing it.', 409);
+}
+
+export async function referSupportCaseRecovery(user, caseId, reason) {
+  await ensureResetSchema();
+  const source = await getSupportSource();
+  return source.transaction(async (manager) => {
+    const record = await lockCase(manager, user, caseId);
+    await requireSupportAgent(manager, user, writeLock);
+    requireActiveCase(record);
+    await referLearningRecovery(manager, caseId, user.id, reason);
+    await addCaseEvent(manager, caseId, user, 'activity', 'Learning history referred for recovery review.');
+    return { id: caseId };
+  });
 }
 
 export async function requireAssignableAgent(manager, agentId) {

@@ -20,6 +20,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
+  RotateCcw,
   Settings,
   ShieldCheck,
   Tags,
@@ -53,6 +54,7 @@ const MAIN_LINKS = [
   { view: 'vouchers', label: 'Vouchers', Icon: Ticket },
   { view: 'discounts', label: 'Discounts', Icon: Tags },
   { view: 'support', label: 'Support', Icon: LifeBuoy },
+  { view: 'recovery', label: 'Recovery', Icon: RotateCcw },
   { view: 'theme', label: 'Theme', Icon: Palette },
   { view: 'mock-tests', label: 'Mock Tests', Icon: ClipboardList },
 ];

@@ -133,6 +133,25 @@ export async function getAccountPlan(id) {
   return (await planSummaries([id], new Date())).get(id);
 }
 
+export async function getRecoverySubscriptionHistory(id, requestedPage) {
+  const pageSize = 10;
+  const [plan, [count]] = await Promise.all([
+    getAccountPlan(id),
+    query('billing', 'SELECT COUNT(*) AS total FROM user_subscriptions WHERE user_id = ?', [id]),
+  ]);
+  const total = Number(count.total);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const items = total ? await query('billing', `SELECT s.id, s.plan_code AS code, p.name, s.starts_at AS startsAt,
+      s.expires_at AS expiresAt, UNIX_TIMESTAMP(s.created_at) AS createdEpoch,
+      CASE WHEN s.status = 'cancelled' THEN 'cancelled'
+        WHEN s.status = 'expired' OR s.expires_at <= UTC_TIMESTAMP() THEN 'expired'
+        WHEN s.starts_at > UTC_TIMESTAMP() THEN 'scheduled' ELSE 'active' END AS status
+    FROM user_subscriptions s LEFT JOIN subscription_plans p ON p.plan_code = s.plan_code
+    WHERE s.user_id = ? ORDER BY s.id DESC LIMIT ? OFFSET ?`, [id, pageSize, (page - 1) * pageSize]) : [];
+  return { plan, total, page, totalPages, items: items.map(({ createdEpoch, ...row }) => ({ ...row, createdAt: dateFromEpoch(createdEpoch) })) };
+}
+
 export async function getAccountBilling(id) {
   const [plan, payments, vouchers] = await Promise.all([
     getAccountPlan(id),

@@ -22,6 +22,7 @@ import QuestionBankManager from './components/QuestionBankManager';
 import RolesPanel from './components/RolesPanel';
 import SettingsPanel from './components/SettingsPanel';
 import SupportPanel from './components/SupportPanel';
+import LearningRecoveryPanel from './components/LearningRecoveryPanel';
 import ApexPanelNotificationsSidebar from './components/ApexPanelNotificationsSidebar';
 import ApexPanelProfile from './components/ApexPanelProfile';
 import { ApexPanelPagePins } from './components/ApexPanelPagePin';
@@ -468,7 +469,8 @@ export default function ApexPanel() {
 
             {activeView === 'profile' && <ApexPanelProfile key={user.id} />}
             {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}
-            {activeView === 'support' && <SupportPanel isAdmin={superAdmin} />}
+            {activeView === 'support' && <SupportPanel isAdmin={superAdmin} canRecover={canUse('recovery')} />}
+            {activeView === 'recovery' && <LearningRecoveryPanel />}
             {activeView === 'settings' && <SettingsPanel canUse={canUse} canManageWebsite={superAdmin} canManageAdministrators={user.isWebsiteOwner} sidebarCollapsed={sidebarCollapsed}
               onSidebarChange={setSidebarCollapsed} onSelectView={setActiveView} />}
 
