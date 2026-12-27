@@ -5,7 +5,7 @@ import {
   BarChart3,
   Bookmark,
   Calendar,
-  Clock,
+  FileClock,
   FileText,
   Gift,
   Monitor,
@@ -28,8 +28,8 @@ import { mockExamRequest, readManagedResume } from './managedMockApi';
 import { MockActionToast } from './MockReportIssueModal';
 import {
   mockCatalogAction, mockCatalogControlTone, mockCatalogInk, mockCatalogPanel,
-  MockCatalogAttempts, MockCatalogBadges, MockCatalogBuyLink, MockCatalogCard, MockCatalogCreate, MockCatalogHeading, MockCatalogKinds,
-  MockCatalogPagination, MockCatalogQuestionCount, MockCatalogSearch, MockCatalogSurface, MockCatalogToolbar,
+  MockCatalogAttempts, MockCatalogBuyLink, MockCatalogCard, MockCatalogCreate, MockCatalogHeading, MockCatalogKinds,
+  MockCatalogPagination, MockCatalogQuestionCount, MockCatalogSearch, MockCatalogToolbar,
 } from './MockCatalogUI';
 import {
   CreateCustomMockModal,
@@ -49,6 +49,7 @@ import {
   appendCustomMock,
   appendMockAttempt,
   clearMockAttempts,
+  deleteCustomMock,
   deleteMockAttempt,
   getMockTestsDataset,
   getFullMockTiming,
@@ -63,7 +64,15 @@ import {
 
 const PAGE_SIZE = 19;
 const defaultKinds = { prediction: false, preset: true };
-const rowAction = `inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-[border-color] motion-reduce:transition-none ${mockCatalogControlTone}`;
+const rowAction = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-[border-color] motion-reduce:transition-none sm:text-sm';
+const catalogList = `divide-y divide-theme-primary/20 overflow-hidden rounded-xl border dark:divide-[var(--theme-dark-border,#283354)] ${mockCatalogPanel}`;
+const mockDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const badgeColors = {
+  Free: 'bg-theme-primary/10 text-theme-secondary dark:text-theme-dark-accent',
+  Easy: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
+  Medium: 'bg-amber-500/10 text-amber-800 dark:text-amber-300',
+  Difficult: 'bg-rose-500/10 text-rose-800 dark:text-rose-300',
+};
 
 const getAttemptsCount = (item, attemptsCountMap) =>
   (item?.attempts || 0) + (attemptsCountMap[item?.id] || 0);
@@ -76,9 +85,9 @@ function MockProgressRing({ percent }) {
 
   return (
     <div
-      className="relative w-9 h-9 rounded-full shrink-0 flex items-center justify-center bg-theme-primary/10"
+      className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-theme-primary/10 sm:size-11"
     >
-      <svg className="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+      <svg className="size-full -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
         <circle
           cx="18"
           cy="18"
@@ -107,35 +116,43 @@ function MockProgressRing({ percent }) {
 }
 
 function StudentMockCard({
-  item, attemptsCount, inProgressPercent, bookmarked, onStart, onToggleBookmark, featured, buyHref, discountHref, checkingAccess,
+  item, attemptsCount, inProgressPercent, bookmarked, onStart, onToggleBookmark, onDelete, featured, buyHref, discountHref, checkingAccess,
 }) {
   const isResumable = inProgressPercent !== null;
   const ButtonIcon = isResumable ? RotateCcw : Play;
+  const badge = featured ? 'Free' : item.difficulty;
 
-  return <MockCatalogCard kind={featured ? 'free' : undefined} icon={featured ? Gift : undefined}
-    number={item.catalogNumber} title={item.title}
+  return <MockCatalogCard student joined={!featured} kind={featured ? 'free' : undefined} icon={featured ? Gift : undefined}
+    title={<>{item.title}{item.createdAt && <time dateTime={item.createdAt} className="ms-2 inline-block text-xs font-normal text-slate-600 dark:text-[var(--theme-dark-muted-text,#94a3b8)]">{mockDateFormat.format(new Date(item.createdAt))}</time>}</>}
     metadata={<>
       <MockCatalogQuestionCount count={item.questions} />
+      <MockCatalogAttempts count={attemptsCount} />
       {MOCK_CATALOG_KINDS[item.catalogKind]}
       {item.mode !== 'sectional' && item.durationMinutes > 0 && <span>{item.durationMinutes} min</span>}
-      <MockCatalogAttempts count={attemptsCount} />
     </>}
     actions={<>
-      {discountHref && <Link to={discountHref}
-        className={`inline-flex min-h-10 items-center rounded-md px-1 text-xs font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-theme-primary ${mockCatalogInk}`}>
-        Enter discount code
-      </Link>}
-      <MockCatalogBadges track={item.trackLabel} difficulty={item.isTimedBadge ? undefined : item.difficulty} timed={item.isTimedBadge} />
+      {discountHref && <span className={`text-xs sm:text-sm ${mockCatalogInk}`}>
+        <span className="hidden xl:inline">Have a discount code? </span>
+        <Link to={discountHref} aria-label={`Enter discount code for ${item.title}`} className="inline-flex min-h-11 items-center rounded-md px-1 font-semibold underline decoration-theme-primary underline-offset-3 focus-visible:outline-2 focus-visible:outline-theme-primary dark:text-theme-dark-accent">
+          <span className="xl:hidden">Enter discount code</span><span className="hidden xl:inline">Enter code</span>
+        </Link>
+      </span>}
+      {badgeColors[badge] && <span className={`rounded-full px-3 py-1 text-xs font-bold ${badgeColors[badge]}`}>{badge}</span>}
       {onStart && isResumable && <MockProgressRing percent={inProgressPercent} />}
-      {checkingAccess ? <span aria-hidden="true" className="loading-shimmer loading-shimmer--block h-10 w-18 rounded-lg" /> :
+      {onDelete && <button type="button" onClick={() => onDelete(item)} aria-label={`Delete ${item.title}`}
+        className={`${rowAction} border-rose-500/30 bg-rose-500/5 text-rose-800 hover:bg-rose-500/10 focus-visible:outline-2 focus-visible:outline-rose-500 dark:text-rose-300`}>
+        <Trash2 aria-hidden="true" className="size-3.5" />Delete
+      </button>}
+      {checkingAccess ? <span aria-hidden="true" className="loading-shimmer loading-shimmer--block h-11 w-24 rounded-lg" /> :
       buyHref ? <MockCatalogBuyLink to={buyHref} title={item.title} /> : onStart &&
-      <button type="button" onClick={() => onStart(item)} className={`${rowAction} min-h-10`}>
+      <button type="button" onClick={() => onStart(item)} className={`${rowAction} ${mockCatalogControlTone} sm:min-w-24`}>
         <ButtonIcon className="size-3" aria-hidden="true" />
         <span>{isResumable ? 'Resume' : attemptsCount > 0 ? 'Retake' : 'Start'}</span>
       </button>}
       <button type="button" onClick={() => onToggleBookmark(item.id)}
         aria-label={bookmarked ? `Remove bookmark for ${item.title}` : `Bookmark ${item.title}`}
-        className={`grid size-10 cursor-pointer place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-theme-primary ${bookmarked ? 'text-theme-secondary dark:text-theme-dark-accent' : 'text-slate-500 hover:text-theme-secondary dark:text-[var(--theme-dark-muted-text,#94a3b8)] dark:hover:text-theme-dark-accent'}`}>
+        aria-pressed={bookmarked}
+        className={`grid size-11 cursor-pointer place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-theme-primary ${bookmarked ? 'text-theme-secondary dark:text-theme-dark-accent' : 'text-slate-500 hover:text-theme-secondary dark:text-[var(--theme-dark-muted-text,#94a3b8)] dark:hover:text-theme-dark-accent'}`}>
         <Bookmark className="size-4" fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
       </button>
     </>} />;
@@ -195,6 +212,7 @@ export default function PortalMockTestsPage({
     location.state?.examAction === 'resume' ? readInProgressMock(activeTrack) : null
   );
   const [pendingNewTestItem, setPendingNewTestItem] = useState(null);
+  const [pendingDeleteMock, setPendingDeleteMock] = useState(null);
   const [pendingDeleteAttempt, setPendingDeleteAttempt] = useState(null);
   const [deletingAttempt, setDeletingAttempt] = useState(false);
   const [managedCatalog, setManagedCatalog] = useState({});
@@ -251,7 +269,6 @@ export default function PortalMockTestsPage({
   }, [catalogRevision]);
 
   useEffect(() => {
-    if (topTab !== 'scores') return;
     const request = new AbortController();
     mockExamRequest(`/runs/history?track=${activeTrack}`, { signal: request.signal }).then((reports) => {
       if (!request.signal.aborted) setAttemptsStore((current) => ({
@@ -281,7 +298,9 @@ export default function PortalMockTestsPage({
   const customMocks = useMemo(
     () => (customMocksStore[activeTrack] || []).map((mock) => {
       const questions = isFullMockQuestionCount(mock.questions) ? mock.questions : dataset.customDefaultCount;
-      return { ...mock, questions, durationMinutes: getFullMockTiming(activeTrack, questions).durationMinutes };
+      const created = new Date(Number(String(mock.id).split('-').at(-1)));
+      const createdAt = created.getFullYear() >= 2000 ? created.toISOString() : undefined;
+      return { ...mock, createdAt, questions, durationMinutes: getFullMockTiming(activeTrack, questions).durationMinutes };
     }),
     [customMocksStore, activeTrack, dataset.customDefaultCount]
   );
@@ -295,38 +314,33 @@ export default function PortalMockTestsPage({
   }, [attemptsByTrack]);
 
   const managedResume = readManagedResume(activeTrack);
-  const rawRows = useMemo(() => {
-    const published = (managedCatalog[activeTrack] ?? []).filter((row) =>
+  const publishedRows = useMemo(() => (
+    (managedCatalog[activeTrack] ?? []).filter((row) =>
       (row.mode === 'timed_sectional' ? 'timed' : row.mode) === mode &&
       (mode === 'full' || MOCK_SKILLS[row.skillSection] === activeSkill))
-      .map((row, index) => ({
-        ...row, id: row.blueprintCode, mode, questions: row.questionCount, catalogNumber: index + 1,
+      .map((row) => ({
+        ...row, id: row.blueprintCode, mode, questions: row.questionCount,
         skill: MOCK_SKILLS[row.skillSection], trackLabel: dataset.trackLabel,
-        difficulty: MOCK_DIFFICULTY_LABELS[row.difficulty], isManaged: true, catalogKind: row.catalogKind ?? 'preset', isTimedBadge: mode === 'timed',
-      }));
-    if (mode === 'full') {
-      return [...customMocks, ...published];
-    }
-    return published;
-  }, [mode, activeSkill, customMocks, dataset, activeTrack, managedCatalog]);
+        difficulty: MOCK_DIFFICULTY_LABELS[row.difficulty], isManaged: true, catalogKind: row.catalogKind ?? 'preset',
+      }))
+  ), [mode, activeSkill, dataset.trackLabel, activeTrack, managedCatalog]);
 
-  const filteredRows = useMemo(() => {
+  const { filteredPublished, filteredCustom } = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return rawRows.filter((item) => {
-      if (!matchesMockCatalogKind(item.isManaged ? item.catalogKind : 'custom', kinds)) return false;
+    const matchesFilters = (item) => {
       if (q && !item.title.toLowerCase().includes(q)) return false;
-
-      if (filterValue === 'Easy' || filterValue === 'Medium' || filterValue === 'Difficult') {
-        return item.difficulty === filterValue;
-      }
       if (filterValue === 'Bookmark') return bookmarkedIds.includes(item.id);
-      return true;
-    });
-  }, [rawRows, kinds, searchQuery, filterValue, bookmarkedIds]);
+      return filterValue === 'All' || item.difficulty === filterValue;
+    };
+    return {
+      filteredPublished: publishedRows.filter((item) => matchesMockCatalogKind(item.catalogKind, kinds) && matchesFilters(item)),
+      filteredCustom: mode === 'full' ? customMocks.filter(matchesFilters) : [],
+    };
+  }, [publishedRows, customMocks, mode, kinds, searchQuery, filterValue, bookmarkedIds]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredPublished.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
-  const visibleRows = filteredRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const visibleRows = filteredPublished.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const scoreFilteredAttempts = useMemo(
     () =>
@@ -362,7 +376,7 @@ export default function PortalMockTestsPage({
   };
 
   const handleCreateCustomMock = (payload) => {
-    if (!hasFullMockAccess || !isFullMockQuestionCount(payload.questions)) return;
+    if (!isFullMockQuestionCount(payload.questions)) return 'Choose a question count within the allowed range.';
     const created = {
       id: `${activeTrack}-custom-${Date.now()}`,
       mode: 'full',
@@ -373,10 +387,34 @@ export default function PortalMockTestsPage({
       difficulty: payload.difficulty,
       durationMinutes: getFullMockTiming(activeTrack, payload.questions).durationMinutes,
     };
-    const next = appendCustomMock(activeTrack, created);
-    setCustomMocksStore((prev) => ({ ...prev, [activeTrack]: next }));
-    setKinds({ prediction: false, preset: false });
-    setCurrentPage(1);
+    try {
+      const next = appendCustomMock(activeTrack, created);
+      setCustomMocksStore((prev) => ({ ...prev, [activeTrack]: next }));
+      setSearchQuery('');
+      setFilterValue('All');
+      setCurrentPage(1);
+    } catch {
+      return 'Your browser could not save this mock test.';
+    }
+  };
+
+  const handleDeleteCustomMock = () => {
+    const { item, track } = pendingDeleteMock;
+    try {
+      const next = deleteCustomMock(track, item.id);
+      setCustomMocksStore((prev) => ({ ...prev, [track]: next }));
+      if (readInProgressMock(track)?.testId === item.id) clearInProgressMock(track);
+      setInProgressStore((prev) => prev[track]?.testId === item.id ? { ...prev, [track]: null } : prev);
+      setBookmarkedIds((prev) => {
+        const bookmarks = prev.filter((id) => id !== item.id);
+        if (bookmarks.length !== prev.length) saveMockBookmarks(bookmarks);
+        return bookmarks;
+      });
+      setPendingDeleteMock(null);
+      triggerToast('Custom mock deleted.');
+    } catch {
+      setPendingDeleteMock({ item, track, error: 'Your browser could not delete this mock test.' });
+    }
   };
 
   const handleCompleteAttempt = (attempt) => {
@@ -457,11 +495,20 @@ export default function PortalMockTestsPage({
     setActiveExamSession(null);
   };
 
-  const freeTestAttempts = getAttemptsCount(dataset.freeFullTest, attemptsCountMap);
-  const freeInProgressPercent =
-    inProgressSession?.testId === dataset.freeFullTest.id
-      ? getSessionProgressPercent(inProgressSession)
-      : null;
+  function renderMockCard(item) {
+    const canStart = canOpenMock(item);
+    const needsPurchase = access && !canStart;
+    const purchaseHref = item.isManaged ? `${buyPath}?tab=mock-tests` : buyPath;
+    const discountHref = `${purchaseHref}${item.isManaged ? '&' : '?'}discount=1`;
+    const managedRunSaved = managedResume?.item?.id === item.id && managedResume.id && canResumeManagedMock(item.id);
+    const inProgressPercent = managedRunSaved ? 0 : inProgressSession?.testId === item.id ? getSessionProgressPercent(inProgressSession) : null;
+    return <StudentMockCard key={item.id} item={item} attemptsCount={getAttemptsCount(item, attemptsCountMap)}
+      featured={item.isFree} inProgressPercent={inProgressPercent} bookmarked={bookmarkedIds.includes(item.id)}
+      onStart={canStart ? handleRequestStartTest : undefined} onToggleBookmark={handleToggleBookmark}
+      onDelete={!item.isFree && !item.isManaged ? (mock) => setPendingDeleteMock({ item: mock, track: activeTrack }) : undefined}
+      checkingAccess={!item.isFree && checkingAccess} buyHref={needsPurchase ? purchaseHref : undefined}
+      discountHref={needsPurchase ? discountHref : undefined} />;
+  }
 
   return (
     <div
@@ -469,18 +516,19 @@ export default function PortalMockTestsPage({
     >
       <PTEDashboardHeader />
 
-      <main className="flex-1 w-full max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
-        <MockCatalogHeading />
+      <main className="mx-auto w-full max-w-[112rem] flex-1 space-y-5 px-4 py-6 sm:px-6 lg:space-y-6 lg:px-8 lg:py-8 2xl:px-10">
+        <MockCatalogHeading student />
 
         {/* Top Segmented Tabs + Score History Button */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div
-            className={`inline-flex overflow-hidden rounded-xl border shadow-2xs ${mockCatalogPanel}`}
+          <nav aria-label="Mock test views"
+            className={`grid w-full grid-cols-2 gap-1 rounded-2xl border p-1 sm:max-w-[32rem] ${mockCatalogPanel}`}
           >
             <button
               type="button"
               onClick={() => handleSelectTopTab('mock-test')}
-              className={`min-w-[140px] px-6 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+              aria-pressed={topTab === 'mock-test'}
+              className={`min-h-11 cursor-pointer rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 ${
                 topTab === 'mock-test'
                   ? 'bg-theme-primary text-theme-on-primary focus-visible:outline-theme-on-primary'
                   : `${mockCatalogInk} hover:bg-theme-primary/10 focus-visible:outline-theme-primary`
@@ -491,7 +539,8 @@ export default function PortalMockTestsPage({
             <button
               type="button"
               onClick={() => handleSelectTopTab('scores')}
-              className={`min-w-[140px] px-6 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+              aria-pressed={topTab === 'scores'}
+              className={`min-h-11 cursor-pointer rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 ${
                 topTab === 'scores'
                   ? 'bg-theme-primary text-theme-on-primary focus-visible:outline-theme-on-primary'
                   : `${mockCatalogInk} hover:bg-theme-primary/10 focus-visible:outline-theme-primary`
@@ -499,36 +548,36 @@ export default function PortalMockTestsPage({
             >
               Scores
             </button>
-          </div>
+          </nav>
 
           <Link
             to={dataset.routes.history}
-            className="inline-flex items-center gap-2 rounded-full bg-theme-secondary px-4 py-2 text-xs font-bold text-theme-on-secondary shadow-2xs hover:bg-theme-secondary-hover hover:text-theme-on-secondary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
+            className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-theme-secondary px-5 text-sm font-bold text-theme-on-secondary shadow-2xs hover:bg-theme-secondary-hover hover:text-theme-on-secondary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary"
           >
-            <Clock className="w-3.5 h-3.5" />
+            <FileClock aria-hidden="true" className="size-4" />
             <span>Score History</span>
           </Link>
         </div>
 
         {topTab === 'mock-test' ? (
-          <MockCatalogSurface>
-            <MockCatalogToolbar mode={mode} onSelectMode={handleSelectMode}>
-              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <section className={`space-y-4 rounded-3xl border p-3 shadow-sm sm:p-5 ${mockCatalogPanel}`}>
+            <MockCatalogToolbar mode={mode} onSelectMode={handleSelectMode} segmented>
+              <div className="flex w-full flex-wrap items-center gap-2.5 text-xs lg:w-auto lg:flex-1 xl:justify-end">
                 <MockCatalogKinds filters={kinds} onChange={(kind, value) => {
                   setKinds((current) => ({ ...current, [kind]: value }));
                   setCurrentPage(1);
                 }} />
-                <MockCatalogSearch value={searchQuery} onChange={(value) => {
+                <MockCatalogSearch stretch value={searchQuery} onChange={(value) => {
                   setSearchQuery(value);
                   setCurrentPage(1);
                 }} />
                 <select aria-label="Filter mock tests" value={filterValue}
-                  className={mockCatalogAction}
+                  className={`${mockCatalogAction} min-h-11 sm:text-sm`}
                   onChange={(event) => { setFilterValue(event.target.value); setCurrentPage(1); }}>
                   {MOCK_DIFFICULTY_FILTERS.map((option) => <option key={option} value={option}>{option === 'All' ? 'All difficulties' : option}</option>)}
                 </select>
                 <button type="button" onClick={handleResetFilters}
-                  className={mockCatalogAction}>
+                  className={`${mockCatalogAction} min-h-11 sm:text-sm`}>
                   Reset
                 </button>
               </div>
@@ -536,16 +585,9 @@ export default function PortalMockTestsPage({
 
             {mode === 'full' ? (
               <div className="space-y-3">
-                <StudentMockCard item={dataset.freeFullTest} attemptsCount={freeTestAttempts}
-                  inProgressPercent={freeInProgressPercent} bookmarked={bookmarkedIds.includes(dataset.freeFullTest.id)}
-                  onStart={handleRequestStartTest} onToggleBookmark={handleToggleBookmark} featured />
-                <MockCatalogCreate detail="Choose the length and difficulty of a full mock."
-                  range={dataset.customRangeLabel} checkingAccess={checkingAccess}
-                  buyHref={access && !hasFullMockAccess ? buyPath : undefined}
-                  onCreate={hasFullMockAccess ? () => setCustomModalOpen(true) : undefined} />
-                <h2 className={`text-sm font-extrabold pt-2 ${mockCatalogInk}`}>
-                  Mock Tests
-                </h2>
+                {renderMockCard(dataset.freeFullTest)}
+                <MockCatalogCreate student detail="Choose the length and difficulty of a full mock."
+                  range={dataset.customRangeLabel} onCreate={() => setCustomModalOpen(true)} />
               </div>
             ) : (
               <ModuleTabsBar
@@ -561,8 +603,8 @@ export default function PortalMockTestsPage({
               />
             )}
 
-            {/* Filtered Mock Tests Rows */}
-            {managedResume?.item && canResumeManagedMock(managedResume.item.id) && <button type="button" onClick={() => setManagedExam({ item: managedResume.item, resume: managedResume })}
+            {managedResume?.item && canResumeManagedMock(managedResume.item.id) && !visibleRows.some(({ id }) => id === managedResume.item.id) &&
+              <button type="button" onClick={() => setManagedExam({ item: managedResume.item, resume: managedResume })}
               className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-theme-primary/35 bg-theme-primary/10 px-4 text-sm font-semibold ${mockCatalogInk}`}>
               <RotateCcw aria-hidden="true" className="size-4" /> Open saved mock · {managedResume.item.title}
             </button>}
@@ -572,43 +614,20 @@ export default function PortalMockTestsPage({
             {accessError && <p role="status" className="text-xs text-rose-700 dark:text-rose-300">
               Could not check mock access. <button type="button" className="underline" onClick={() => refreshCatalog((value) => value + 1)}>Retry</button>
             </p>}
-            {visibleRows.length > 0 ? (
-              <div className="space-y-2.5">
-                {visibleRows.map((item) => {
-                  const canStart = canOpenMock(item);
-                  const needsPurchase = Boolean(access && !canStart);
-                  const purchaseHref = item.isManaged ? `${buyPath}?tab=mock-tests` : buyPath;
-                  const discountHref = `${purchaseHref}${item.isManaged ? '&' : '?'}discount=1`;
-                  return (
-                    <StudentMockCard
-                      key={item.id}
-                      item={item}
-                      attemptsCount={getAttemptsCount(item, attemptsCountMap)}
-                      inProgressPercent={
-                        managedResume?.item?.id === item.id && managedResume.id && canResumeManagedMock(item.id) ? 0 :
-                        inProgressSession?.testId === item.id
-                          ? getSessionProgressPercent(inProgressSession)
-                          : null
-                      }
-                      bookmarked={bookmarkedIds.includes(item.id)}
-                      onStart={canStart ? handleRequestStartTest : undefined}
-                      onToggleBookmark={handleToggleBookmark}
-                      checkingAccess={checkingAccess}
-                      buyHref={needsPurchase ? purchaseHref : undefined}
-                      discountHref={needsPurchase ? discountHref : undefined}
-                    />
-                  );
-                })}
-              </div>
-            ) : !Object.hasOwn(managedCatalog, activeTrack) && !catalogError ? <ListRowsSkeleton label="Loading mock tests" /> : !catalogError && (
-              <ScoreEmptyState
-                message="No mock tests matched your selected filters. Try resetting filters above."
-                darkMode={darkMode}
-              />
-            )}
+            {filteredCustom.length > 0 && <section aria-labelledby="custom-mock-heading" className="space-y-2.5">
+              <h2 id="custom-mock-heading" className={`text-base font-extrabold sm:text-lg ${mockCatalogInk}`}>CYO Mock Tests</h2>
+              <div className={`${catalogList} border-s-[3px] border-s-theme-primary`}>{filteredCustom.map(renderMockCard)}</div>
+            </section>}
 
-            <MockCatalogPagination page={safePage} totalPages={totalPages} onChange={setCurrentPage} />
-          </MockCatalogSurface>
+            <section aria-labelledby="published-mock-heading" className="space-y-2.5">
+              <h2 id="published-mock-heading" className={`text-base font-extrabold sm:text-lg ${mockCatalogInk}`}>Mock Tests</h2>
+              {visibleRows.length > 0 ? <div className={catalogList}>{visibleRows.map(renderMockCard)}</div> :
+                !Object.hasOwn(managedCatalog, activeTrack) && !catalogError ? <ListRowsSkeleton label="Loading mock tests" /> : !catalogError && (
+                  <ScoreEmptyState message="No published mocks match your filters." darkMode={darkMode} />
+                )}
+              <MockCatalogPagination compact page={safePage} totalPages={totalPages} onChange={setCurrentPage} />
+            </section>
+          </section>
         ) : (
           /* Mock Test -> Scores View (/mock-test-result-list) */
           <section
@@ -742,7 +761,7 @@ export default function PortalMockTestsPage({
       <PTEDashboardTealFooter />
       <MockActionToast message={toastMsg} />
 
-      {customModalOpen && hasFullMockAccess && (
+      {customModalOpen && (
         <CreateCustomMockModal
           key={`${activeTrack}-${dataset.customDefaultCount}`}
           onClose={() => setCustomModalOpen(false)}
@@ -753,6 +772,12 @@ export default function PortalMockTestsPage({
           onCreateTest={handleCreateCustomMock}
         />
       )}
+
+      <ConfirmDeleteModal native open={Boolean(pendingDeleteMock)}
+        title="Delete custom mock test?"
+        message="This removes the custom mock and any unfinished attempt from this browser. Completed scores stay in your history."
+        itemLabel={pendingDeleteMock?.item.title || ''} error={pendingDeleteMock?.error} darkMode={darkMode}
+        onConfirm={handleDeleteCustomMock} onCancel={() => setPendingDeleteMock(null)} />
 
       {pendingNewTestItem && (
         <ConfirmStartNewMockModal

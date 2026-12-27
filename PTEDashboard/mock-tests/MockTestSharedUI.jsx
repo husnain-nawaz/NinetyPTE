@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -173,37 +173,52 @@ export function CreateCustomMockModal({
   const [title, setTitle] = useState(`My Custom ${trackLabel} Mock`);
   const [questionCount, setQuestionCount] = useState(defaultCount);
   const [difficulty, setDifficulty] = useState('Medium');
+  const [error, setError] = useState('');
+  const dialogRef = useRef(null);
   const timing = getFullMockTiming(track, Number(questionCount));
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    onCreateTest({
+    const saveError = onCreateTest({
       title: title.trim() || `Custom ${trackLabel} Mock`,
       questions: Number(questionCount),
       difficulty,
     });
+    if (saveError) {
+      setError(saveError);
+      return;
+    }
     onClose();
   };
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
       data-page-scroll-lock="always"
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-      onClick={onClose}
+      aria-labelledby="create-custom-mock-heading"
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-transparent p-0 backdrop:bg-slate-900/50 backdrop:backdrop-blur-xs"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       <div
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-5"
-        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-md space-y-5 rounded-2xl border p-6 shadow-2xl ${mockCatalogPanel} ${mockCatalogInk}`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-[#e6f7f6] text-[#1ea7a1] flex items-center justify-center">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-theme-primary/10 text-theme-secondary dark:text-theme-dark-accent">
               <Sliders className="w-4 h-4" />
             </span>
             <div>
-              <h3 className="text-base font-extrabold text-[#0b4a7b]">
+              <h3 id="create-custom-mock-heading" className="text-base font-extrabold">
                 Create Your Own Mock Test
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-600 dark:text-[var(--theme-dark-muted-text,#94a3b8)]">
                 Customize the length and difficulty of a full {trackLabel} mock.
               </p>
             </div>
@@ -212,7 +227,7 @@ export function CreateCustomMockModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-theme-primary/10 focus-visible:outline-2 focus-visible:outline-theme-primary"
           >
             <X className="w-4 h-4" />
           </button>
@@ -220,19 +235,20 @@ export function CreateCustomMockModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700">Mock Test Name</label>
+            <label htmlFor="custom-mock-name" className="text-xs font-semibold">Mock Test Name</label>
             <input
+              id="custom-mock-name"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-[#00b4c6]"
+              className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:border-theme-primary focus:outline-none ${mockCatalogPanel}`}
             />
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+            <div className="flex items-center justify-between text-xs font-semibold">
               <span>Questions Count</span>
-              <span className="text-[#1ea7a1]">{questionCount} Questions</span>
+              <span>{questionCount} Questions</span>
             </div>
             <input
               type="range"
@@ -241,23 +257,24 @@ export function CreateCustomMockModal({
               max={customBounds.max}
               value={questionCount}
               onChange={(e) => setQuestionCount(Number(e.target.value))}
-              className="w-full accent-[#1ea7a1]"
+              className="w-full accent-theme-primary"
             />
-            <p className="text-xs text-slate-600">{timing.durationMinutes} min total · {timing.parts.map(({ label, minutes }) => `${label} ${minutes} min`).join(' · ')}</p>
+            <p className="text-xs text-slate-600 dark:text-[var(--theme-dark-muted-text,#94a3b8)]">{timing.durationMinutes} min total · {timing.parts.map(({ label, minutes }) => `${label} ${minutes} min`).join(' · ')}</p>
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-xs font-semibold text-slate-700 block">Difficulty Level</span>
+            <span className="block text-xs font-semibold">Difficulty Level</span>
             <div className="grid grid-cols-3 gap-2">
               {['Easy', 'Medium', 'Difficult'].map((level) => (
                 <button
                   key={level}
                   type="button"
+                  aria-pressed={difficulty === level}
                   onClick={() => setDifficulty(level)}
-                  className={`rounded-lg border py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-10 cursor-pointer rounded-lg border py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-theme-primary ${
                     difficulty === level
-                      ? 'border-[#0b4a7b] bg-[#0b4a7b] text-white'
-                      : 'border-slate-200 text-slate-600 hover:border-[#00b4c6]'
+                      ? 'border-theme-secondary bg-theme-secondary text-theme-on-secondary'
+                      : `${mockCatalogPanel} hover:border-theme-primary`
                   }`}
                 >
                   {level}
@@ -266,24 +283,25 @@ export function CreateCustomMockModal({
             </div>
           </div>
 
+          {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              className={`min-h-11 cursor-pointer rounded-xl border px-4 text-xs font-semibold hover:border-theme-primary focus-visible:outline-2 focus-visible:outline-theme-primary ${mockCatalogPanel}`}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#0b4a7b] hover:bg-[#08385f] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+              className="min-h-11 cursor-pointer rounded-xl bg-theme-secondary px-4 text-xs font-bold text-theme-on-secondary hover:bg-theme-secondary-hover hover:text-theme-on-secondary-hover focus-visible:outline-2 focus-visible:outline-theme-primary"
             >
               Create &amp; Save
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }
 

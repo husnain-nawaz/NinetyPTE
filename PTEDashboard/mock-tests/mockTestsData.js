@@ -188,12 +188,13 @@ export function readCustomMocks(track) {
 }
 
 export function appendCustomMock(track, mockItem) {
-  const prev = readCustomMocks(track);
-  const next = [mockItem, ...prev];
-  try {
-    localStorage.setItem(`${CUSTOM_TESTS_KEY_PREFIX}${track}`, JSON.stringify(next));
-  } catch {
-    // Ignore storage errors gracefully
-  }
+  const next = [mockItem, ...readCustomMocks(track)];
+  localStorage.setItem(`${CUSTOM_TESTS_KEY_PREFIX}${track}`, JSON.stringify(next));
+  return next;
+}
+
+export function deleteCustomMock(track, mockId) {
+  const next = readCustomMocks(track).filter((item) => item.id !== mockId);
+  localStorage.setItem(`${CUSTOM_TESTS_KEY_PREFIX}${track}`, JSON.stringify(next));
   return next;
 }
