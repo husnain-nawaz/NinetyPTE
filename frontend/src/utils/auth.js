@@ -4,7 +4,7 @@ import { getPortalHomePath, hasDashboardAccess } from '../../../backend/shared/d
 import { fetchWithServiceRetry } from './fetchWithServiceRetry';
 
 export const USER_STORAGE_KEY = 'ninetypte_user';
-export const PROFILE_CLOSED_NOTICE_KEY = 'ninetypte_profile_closed';
+export const PROFILE_RESTART_NOTICE_KEY = 'ninetypte_profile_restarted';
 export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
 const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
 const GOOGLE_GSI_SCRIPT_ID = 'ninetypte-google-gsi';
@@ -17,8 +17,8 @@ let cachedSnapshotRaw;
 let cachedSnapshotUser = null;
 
 export function getLearningHistoryViewKey(user) {
-  const { reset, purgedThrough } = user?.learningHistory ?? {};
-  return `${user?.id ?? 'guest'}:${reset?.id ?? ''}:${reset?.status ?? ''}:${purgedThrough ?? ''}`;
+  const { reset, purgedThrough, recoveredProfileIds } = user?.learningHistory ?? {};
+  return `${user?.id ?? 'guest'}:${reset?.id ?? ''}:${reset?.status ?? ''}:${purgedThrough ?? ''}:${recoveredProfileIds?.join(',') ?? ''}`;
 }
 /**
  * Returns true if the given pathname points to an auth entry route.
@@ -495,6 +495,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
           existing.phone === serverUser.phone &&
           existing.avatarUrl === serverUser.avatarUrl &&
           existing.authProvider === serverUser.authProvider &&
+          Boolean(existing.profileRestarted) === Boolean(serverUser.profileRestarted) &&
           existing.role === expectedRole &&
           Boolean(existing.isWebsiteOwner) === Boolean(serverUser.isWebsiteOwner) &&
           (existing.sessionVersion ?? 0) === (serverUser.sessionVersion ?? 0) &&

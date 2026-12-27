@@ -213,7 +213,7 @@ router.post('/profile-delete', requireAuth, asyncHandler(async (req, res) => {
   }
   await requestProfileDeletion(user);
   res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
-  return sendSuccess(res, { closed: true }, 'Your profile is closed.');
+  return sendSuccess(res, { reset: true }, 'Profile data removed. Sign in again with your existing credentials.');
 }));
 
 router.param('userId', (req, res, next, value) => {

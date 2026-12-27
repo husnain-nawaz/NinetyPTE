@@ -370,6 +370,13 @@ export async function listUserMediaAssets(userId) {
   return query.getRawMany();
 }
 
+export async function getOwnedVoiceAssetKey(recordingUrl, userId) {
+  const key = typeof recordingUrl === 'string' && /^\/api\/media\/voice\/(voice_\d+_[a-f\d]{20})$/i.exec(recordingUrl);
+  if (!key) return null;
+  const asset = await getMediaAssetByKey(key[1]);
+  return asset?.purpose === 'user_recording' && Number(asset.ownerUserId) === userId && !asset.purgeStartedAt && !asset.trashedAt ? key[1] : null;
+}
+
 export async function getMediaAssetByKey(assetKey) {
   await ensureMediaTables();
   const source = await getDataSource('media');

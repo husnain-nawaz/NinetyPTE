@@ -26,6 +26,7 @@ export const User = new EntitySchema({
     studentRestrictedUntil: { name: 'student_restricted_until', type: 'datetime', precision: 3, nullable: true },
     moderationVersion: { name: 'moderation_version', type: 'int', unsigned: true, default: 0 },
     sessionVersion: { name: 'session_version', type: 'int', unsigned: true, default: 0 },
+    profileRestarted: { name: 'profile_restarted', type: Boolean, default: false },
     emailVerified: { name: 'email_verified', type: Boolean, default: false },
     lastLoginAt: { name: 'last_login_at', type: 'timestamp', nullable: true },
     createdAt: { name: 'created_at', type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },

@@ -139,11 +139,12 @@ export async function getAccountPlan(id) {
   return (await planSummaries([id], new Date())).get(id);
 }
 
-export async function getRecoverySubscriptionHistory(id, requestedPage) {
+export async function getRecoverySubscriptionHistory(id, requestedPage, replacementId) {
   const pageSize = 10;
+  const ids = [id, replacementId || id];
   const [plan, [count]] = await Promise.all([
-    getAccountPlan(id),
-    query('billing', 'SELECT COUNT(*) AS total FROM user_subscriptions WHERE user_id = ?', [id]),
+    getAccountPlan(replacementId || id),
+    query('billing', 'SELECT COUNT(*) AS total FROM user_subscriptions WHERE user_id IN (?, ?)', ids),
   ]);
   const total = Number(count.total);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -154,7 +155,7 @@ export async function getRecoverySubscriptionHistory(id, requestedPage) {
         WHEN s.status = 'expired' OR s.expires_at <= UTC_TIMESTAMP() THEN 'expired'
         WHEN s.starts_at > UTC_TIMESTAMP() THEN 'scheduled' ELSE 'active' END AS status
     FROM user_subscriptions s LEFT JOIN subscription_plans p ON p.plan_code = s.plan_code
-    WHERE s.user_id = ? ORDER BY s.id DESC LIMIT ? OFFSET ?`, [id, pageSize, (page - 1) * pageSize]) : [];
+    WHERE s.user_id IN (?, ?) ORDER BY s.id DESC LIMIT ? OFFSET ?`, [...ids, pageSize, (page - 1) * pageSize]) : [];
   return { plan, total, page, totalPages, items: items.map(({ createdEpoch, ...row }) => ({ ...row, createdAt: dateFromEpoch(createdEpoch) })) };
 }
 

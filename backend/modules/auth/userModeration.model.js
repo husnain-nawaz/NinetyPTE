@@ -82,7 +82,7 @@ export async function updateUserModeration(userId, actor, command) {
     if (command.version !== before.version) fail('This account changed. Reload the account and try again.');
     if (command.action === 'restore') {
       const [profileDeletion] = await manager.query('SELECT id FROM learning_data_resets WHERE active_profile_user_id = ?', [userId]);
-      if (profileDeletion) fail('Use the Profile queue in Recovery with a verified Tawk case.');
+      if (profileDeletion || account.email.endsWith('@profile-reset.invalid')) fail('Use the Profile queue in Recovery with a verified Tawk case.');
     }
 
     const now = new Date();

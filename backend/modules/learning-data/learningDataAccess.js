@@ -19,7 +19,8 @@ export async function getLearningAccessBlock(userId) {
   const [row] = await source.query(`SELECT CASE WHEN active_profile_user_id IS NOT NULL THEN 'profile' ELSE 'learning' END AS kind
     FROM learning_data_resets
     WHERE active_profile_user_id = ? OR (active_user_id = ? AND ${transitions})
-    ORDER BY active_profile_user_id DESC LIMIT 1`, [userId, userId]);
+      OR (replacement_user_id = ? AND status = 'restoring')
+    ORDER BY active_profile_user_id DESC LIMIT 1`, [userId, userId, userId]);
   return row?.kind ?? null;
 }
 
@@ -39,8 +40,9 @@ export async function listBlockedLearningOwners(owners) {
   const source = await getDataSource('auth');
   const scope = column => owners ? `${column} IN (${owners.map(() => '?').join(', ')})` : `${column} IS NOT NULL`;
   const rows = await source.query(`SELECT active_profile_user_id AS id FROM learning_data_resets WHERE ${scope('active_profile_user_id')}
-    UNION SELECT active_user_id FROM learning_data_resets WHERE ${scope('active_user_id')} AND ${transitions}`,
-  owners ? [...owners, ...owners] : []);
+    UNION SELECT active_user_id FROM learning_data_resets WHERE ${scope('active_user_id')} AND ${transitions}
+    UNION SELECT replacement_user_id FROM learning_data_resets WHERE ${scope('replacement_user_id')} AND status = 'restoring'`,
+  owners ? [...owners, ...owners, ...owners] : []);
   return rows.map(row => Number(row.id));
 }
 

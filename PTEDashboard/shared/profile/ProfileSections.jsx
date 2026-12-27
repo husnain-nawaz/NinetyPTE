@@ -43,8 +43,26 @@ const FEATURE_ICONS = {
 
 function loadSavedPrefs() {
   try {
-    const raw = localStorage.getItem(PROFILE_PREFS_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const user = getStoredUser();
+    if (!user?.id) return {};
+    const key = `${PROFILE_PREFS_KEY}:user:${user.id}`;
+    const scoped = localStorage.getItem(key);
+    const recovered = (user.learningHistory?.recoveredProfileIds ?? []).map(id => `${PROFILE_PREFS_KEY}:user:${id}`)
+      .filter(storageKey => localStorage.getItem(storageKey) !== null);
+    if (recovered.length) {
+      const previous = Object.assign({}, ...[...recovered].reverse().map(storageKey => JSON.parse(localStorage.getItem(storageKey))));
+      const merged = { ...previous, ...JSON.parse(scoped || '{}') };
+      localStorage.setItem(key, JSON.stringify(merged));
+      recovered.forEach(storageKey => localStorage.removeItem(storageKey));
+      return merged;
+    }
+    if (scoped) return JSON.parse(scoped);
+    if (user.profileRestarted) return {};
+    const legacy = JSON.parse(localStorage.getItem(PROFILE_PREFS_KEY) || 'null');
+    if (legacy?.email?.toLowerCase() !== user.email?.toLowerCase() || !legacy?.email) return {};
+    localStorage.setItem(key, JSON.stringify(legacy));
+    localStorage.removeItem(PROFILE_PREFS_KEY);
+    return legacy;
   } catch {
     return {};
   }
@@ -52,8 +70,10 @@ function loadSavedPrefs() {
 
 function savePrefs(patch) {
   try {
+    const user = getStoredUser();
+    if (!user?.id) return;
     const next = { ...loadSavedPrefs(), ...patch };
-    localStorage.setItem(PROFILE_PREFS_KEY, JSON.stringify(next));
+    localStorage.setItem(`${PROFILE_PREFS_KEY}:user:${user.id}`, JSON.stringify(next));
   } catch {
     // Ignore storage failures
   }

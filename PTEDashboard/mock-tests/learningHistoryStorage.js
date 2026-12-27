@@ -3,16 +3,39 @@ import { learningHistoryBoundaries } from '../../backend/shared/learningRetentio
 
 const legacyOwner = getStoredUser()?.id;
 
+function mergeRecoveredMocks(key, scoped, recoveredIds) {
+  for (const owner of recoveredIds) {
+    const archived = `${key}:user:${owner}`;
+    const archivedValue = localStorage.getItem(archived);
+    if (archivedValue === null) continue;
+    const current = localStorage.getItem(scoped);
+    if (current === null) {
+      localStorage.setItem(scoped, archivedValue);
+    } else {
+      const currentItems = JSON.parse(current);
+      const archivedItems = JSON.parse(archivedValue);
+      if (Array.isArray(currentItems) && Array.isArray(archivedItems)) {
+        const identity = item => String(item?.id ?? item);
+        const known = new Set(currentItems.map(identity));
+        localStorage.setItem(scoped, JSON.stringify([...currentItems, ...archivedItems.filter(item => !known.has(identity(item)))]));
+      }
+    }
+    localStorage.removeItem(archived);
+  }
+}
+
 export function localMockKey(key) {
-  const userId = getStoredUser()?.id;
+  const user = getStoredUser();
+  const userId = user?.id;
   if (!userId) return `${key}:guest`;
   const scoped = `${key}:user:${userId}`;
   try {
     const legacy = localStorage.getItem(key);
-    if (legacy !== null && userId === legacyOwner) {
+    if (legacy !== null && userId === legacyOwner && !user.profileRestarted) {
       if (localStorage.getItem(scoped) === null) localStorage.setItem(scoped, legacy);
       localStorage.removeItem(key);
     }
+    mergeRecoveredMocks(key, scoped, user.learningHistory?.recoveredProfileIds ?? []);
   } catch {
     // Private browsing can prevent local history access.
   }

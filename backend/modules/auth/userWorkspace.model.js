@@ -6,6 +6,7 @@ import { isLoopbackAddress, normalizeClientIp } from '../../shared/requestNetwor
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { dateFromEpoch, getAccountPlan } from './userDirectoryData.js';
 import { learningTables, recoverableLearningData, visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { getOwnedVoiceAssetKey } from '../media/media.model.js';
 
 const schema = {
   auth: ['user_profiles'],
@@ -286,13 +287,8 @@ export async function readWorkspaceRecord(collection, account, recordId, include
     result.previousStatus = ticketStatuses.includes(previousStatus) ? previousStatus : undefined;
     result.newStatus = ticketStatuses.includes(status) ? status : undefined;
   }
-  if (recording) result.hasRecording = Boolean(voiceAssetKey(recording, account.id));
+  if (recording) result.hasRecording = /^\/api\/media\/voice\/voice_\d+_[a-f\d]{20}$/i.test(recording);
   return result;
-}
-
-function voiceAssetKey(recording, userId) {
-  const key = typeof recording === 'string' && /^\/api\/media\/voice\/(voice_(\d+)_[a-f\d]{20})$/i.exec(recording);
-  return key && Number(key[2]) === userId ? key[1] : null;
 }
 
 export async function getWorkspaceRecordingKey(userId, recordId, recovery = null, collectionId = 'evaluations') {
@@ -301,14 +297,14 @@ export async function getWorkspaceRecordingKey(userId, recordId, recovery = null
     const { where, args } = filtersFor(collection, { id: userId }, {}, recovery);
     const [row] = await read('media', `SELECT r.file_url AS recording FROM media_assets r WHERE ${where} AND r.id = ?`,
       [...args, recordId], 'media_assets');
-    return voiceAssetKey(row?.recording, userId);
+    return getOwnedVoiceAssetKey(row?.recording, userId);
   }
   const retention = recovery ? ` AND ${recoverableLearningData('ai_evaluations')}` : '';
   const params = [recordId, userId, recovery?.resetId ?? 0];
   if (recovery) params.push(recovery.retainUntil);
   const [row] = await read('aiEval', `SELECT recording_url AS recording FROM ai_evaluations
     WHERE id = ? AND user_id = ? AND learning_reset_id = ?${retention}`, params);
-  return voiceAssetKey(row?.recording, userId);
+  return getOwnedVoiceAssetKey(row?.recording, userId);
 }
 
 export async function getRecoveryMockRecording(account, sessionId, questionNumber, recovery) {
@@ -318,7 +314,7 @@ export async function getRecoveryMockRecording(account, sessionId, questionNumbe
       AND ${recoverableLearningData('mock_sessions', 's')}`,
   [sessionId, questionNumber - 1, account.id, recovery.resetId, recovery.retainUntil]);
   const response = parseJsonColumn(row?.response, {});
-  return { key: voiceAssetKey(response?.recordingUrl, account.id), base64: response?.audioBase64, mime: response?.audioMimeType };
+  return { key: await getOwnedVoiceAssetKey(response?.recordingUrl, account.id), base64: response?.audioBase64, mime: response?.audioMimeType };
 }
 
 export async function getWorkspaceOverview(account, actor, learningTransition) {

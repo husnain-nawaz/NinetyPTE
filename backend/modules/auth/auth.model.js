@@ -40,6 +40,7 @@ function accountIdentity(row) {
     authProvider: row.authProvider || 'local',
     role: row.role || 'student',
     emailVerified: Boolean(row.emailVerified),
+    profileRestarted: Boolean(row.profileRestarted),
     lastLoginAt: row.lastLoginAt || null,
     createdAt: row.createdAt || null,
   };

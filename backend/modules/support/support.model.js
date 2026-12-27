@@ -431,8 +431,9 @@ export async function changeRecoveryCaseStatus(user, resetId, { status, version,
   const source = await getSupportSource();
   return source.transaction(async manager => {
     const [linked] = await manager.query(`SELECT c.id FROM learning_recovery_referrals q
-      JOIN learning_data_resets r ON r.id = q.reset_id JOIN users u ON u.id = r.user_id
-      JOIN support_cases c ON c.id = q.case_id AND c.customer_email = u.email
+      JOIN learning_data_resets r ON r.id = q.reset_id
+      JOIN users u ON u.id = IF(r.status = 'restored', COALESCE(r.replacement_user_id, r.user_id), r.user_id)
+      JOIN support_cases c ON c.id = q.case_id AND c.customer_email = COALESCE(r.recovery_email, u.email)
       WHERE r.id = ? AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL
         AND c.updated_at >= r.requested_at FOR UPDATE`, [resetId]);
     if (!linked) throw supportError('Verify the linked Support case before changing its status.', 409);

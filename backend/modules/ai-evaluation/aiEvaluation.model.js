@@ -10,6 +10,7 @@ import { getDictationReview, WFD_TASK } from '../question-bank/writeFromDictatio
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { communityPageResult } from '../../shared/communityPages.js';
 import { readCommunityScorePage } from './communityScoreList.js';
+import { getOwnedVoiceAssetKey } from '../media/media.model.js';
 
 let aiTablesReadyPromise = null;
 
@@ -149,8 +150,7 @@ export async function setCommunityScoreShared(user, evaluationId, shared) {
   if (!attempt) return false;
   if (shared) {
     if (attempt.skill === 'speaking') {
-      const key = /^\/api\/media\/voice\/voice_(\d+)_[a-f0-9]{20}$/.exec(attempt.url);
-      if (!key || key[1] !== String(user.id)) return false;
+      if (!await getOwnedVoiceAssetKey(attempt.url, Number(user.id))) return false;
     } else {
       const readReview = attempt.skill === 'listening'
         ? attempt.taskSlug === HIW_TASK

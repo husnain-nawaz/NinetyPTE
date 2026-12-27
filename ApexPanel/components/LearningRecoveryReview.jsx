@@ -82,7 +82,7 @@ function ReviewSummary({ record, remaining, canRestore }) {
     <section className={`${CARD} space-y-4`}>
       <div className="flex items-center gap-2"><CalendarClock aria-hidden="true" className="size-4 text-theme-primary" /><h2 className="font-bold">Recovery window</h2></div>
       <dl className="grid gap-4 sm:grid-cols-2">
-        <Detail label={record.kind === 'profile' ? 'Profile closed' : 'History reset'}>{dateTime(record.resetAt)}</Detail>
+        <Detail label={record.kind === 'profile' ? 'Profile cleared' : 'History reset'}>{dateTime(record.resetAt)}</Detail>
         <Detail label="Recovery deadline">{dateTime(record.deadline)}</Detail>
         <Detail label="Record retention">{record.eligibilityUnavailable ? 'Needs verification'
           : record.retainUntil && Date.parse(record.retainUntil) > Date.now()
@@ -425,7 +425,7 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
           {open && <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={BUTTON} disabled={busy || pending} onClick={() => prepareDecision('decline')}>Decline recovery</button>
             <button type="button" className={PRIMARY} disabled={busy || pending || !canRestore}
-              onClick={() => prepareDecision('restore')}>{profile ? 'Reinstate profile' : 'Restore learning history'}</button>
+              onClick={() => prepareDecision('restore')}>{profile ? 'Restore profile data' : 'Restore learning history'}</button>
           </div>}
           {canReopen && <button type="button" className={PRIMARY} disabled={busy || pending}
             onClick={() => prepareDecision('reopen')}>Reopen referral</button>}
@@ -454,12 +454,13 @@ export default function LearningRecoveryReview({ resetId, canSeeBilling }) {
         <ResetHistory path={path} record={record} />
         {!purgedProfile && record.caseMatches && <CaseActivity path={path} />}
       </div>}
-      {action && <SupportDialog title={isReopen ? 'Reopen referral?' : isDecline ? 'Decline recovery?' : profile ? 'Reinstate profile?' : 'Restore learning history?'}
+      {action && <SupportDialog title={isReopen ? 'Reopen referral?' : isDecline ? 'Decline recovery?' : profile ? 'Restore profile data?' : 'Restore learning history?'}
         busy={busy} onClose={() => setAction('')}>
         <form className="space-y-3" onSubmit={decide}>
           <p className={MUTED}>{isReopen ? 'The referral returns to Active. The original recovery deadline still applies.'
             : isDecline ? 'The referral moves to Closed. Automatic expiry remains scheduled.'
-            : profile ? `Restore sign-in access and eligible learning records for ${record.name}.`
+            : profile ? (record.replacementUserId ? `Restore eligible profile data for ${record.name}. New activity and purchases will be kept.`
+              : `Restore sign-in access and eligible learning records for ${record.name}.`)
               : `Eligible original records will return to ${record.name}’s learning history.`}</p>
           <label className="block text-sm font-semibold">Decision reason
             <textarea className={FIELD} rows={3} value={reason} onChange={event => setReason(event.target.value)}

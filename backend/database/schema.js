@@ -56,14 +56,14 @@ async function ensureLearningColumns(runner, name) {
 
 // Only add fields introduced after the original release to an existing installation.
 const addedColumns = {
-  learning_data_resets: ['recovery_reference', 'purged_at', 'kind', 'active_profile_user_id'],
+  learning_data_resets: ['recovery_reference', 'purged_at', 'kind', 'active_profile_user_id', 'replacement_user_id', 'recovery_email'],
   mock_blueprints: ['published_json', 'display_order'],
   mock_sessions: ['exam_json', 'exam_key', 'expires_at'],
   users: ['flagged_at', 'account_deleted_at', 'dashboard_restricted', 'dashboard_restricted_until',
     'student_restricted', 'student_restricted_until', 'moderation_version', 'session_version',
-    'profile_address', 'profile_photo_key', 'profile_photo', 'website_administrator'],
+    'profile_address', 'profile_photo_key', 'profile_photo', 'website_administrator', 'profile_restarted'],
   questions: ['audio_url', 'image_url', 'image_type', 'video_url', 'prompt_document_json', 'published_tracks', 'core_inherited', 'core_link_draft'],
-  media_assets: ['storage_path', 'original_name', 'trashed_at', 'purge_started_at'],
+  media_assets: ['storage_path', 'original_name', 'trashed_at', 'purge_started_at', 'recording_origin_owner_id'],
   ai_evaluations: ['recording_url'],
   community_answers: ['category'],
   promo_coupons: ['trashed_at', 'starts_at', 'max_uses_per_user', 'audience', 'new_user_days', 'eligible_user_ids', 'is_draft', 'system_key'],
@@ -119,7 +119,7 @@ export async function ensureTables(dbKey, names) {
         }
       }
       if (name === 'learning_data_resets') {
-        for (const index of ['uq_active_profile_deletion', 'idx_learning_reset_requested']) {
+        for (const index of ['uq_active_profile_deletion', 'idx_learning_reset_requested', 'idx_profile_replacement']) {
           if (existing.indices.some(({ name }) => name === index)) continue;
           try {
             await runner.createIndex(name, table.indices.find(({ name }) => name === index));

@@ -7,6 +7,7 @@ import { ensureSupportTables } from '../support/supportAccess.js';
 import { purgeProfileAccount } from './profileDeletionPurge.js';
 import { ensureResetSchema, getExternalRecordingCutoffs } from './learningDataAccess.js';
 import { recordRecoveryDecision } from './learningRecoveryDecisions.js';
+import { finishRestartedProfileRecovery, mergeRestartedProfileData, stageProfileRestart } from './profileRestart.js';
 
 export { ensureResetSchema } from './learningDataAccess.js';
 
@@ -34,17 +35,20 @@ const skip = Symbol('lock unavailable');
 async function withLearningLock(name, callback, wait = 5) {
   const source = await getDataSource('auth');
   const connection = source.createQueryRunner();
-  let locked = false;
   try {
-    const [result] = await connection.query('SELECT GET_LOCK(?, ?) AS locked', [name, wait]);
-    locked = Number(result.locked) === 1;
-    return locked ? await callback(connection) : skip;
+    return await withConnectionLock(connection, name, callback, wait);
   } finally {
-    try {
-      if (locked) await connection.query('SELECT RELEASE_LOCK(?)', [name]);
-    } finally {
-      await connection.release();
-    }
+    await connection.release();
+  }
+}
+
+async function withConnectionLock(connection, name, callback, wait = 5) {
+  const [result] = await connection.query('SELECT GET_LOCK(?, ?) AS locked', [name, wait]);
+  if (Number(result.locked) !== 1) return skip;
+  try {
+    return await callback(connection);
+  } finally {
+    await connection.query('SELECT RELEASE_LOCK(?)', [name]);
   }
 }
 
@@ -75,10 +79,15 @@ export async function getLearningResetStatus(userId, { staff = false } = {}) {
 }
 
 export async function getStudentLearningHistory(userId) {
-  const [status, retainUntil] = await Promise.all([
+  await ensureResetSchema();
+  const source = await getDataSource('auth');
+  const [status, retainUntil, profiles] = await Promise.all([
     getLearningResetStatus(userId), getPaidLearningRetention(userId).catch(() => undefined),
+    source.query(`SELECT user_id FROM ${resetTable} WHERE replacement_user_id = ? AND status = 'restored'
+      ORDER BY requested_at DESC`, [userId]),
   ]);
-  return retainUntil === undefined ? { ...status, retentionUnknown: true } : { ...status, retainUntil };
+  return { ...status, recoveredProfileIds: profiles.map(row => row.user_id),
+    ...(retainUntil === undefined ? { retentionUnknown: true } : { retainUntil }) };
 }
 
 export async function getRecoverableLearningResetId(userId) {
@@ -108,6 +117,7 @@ export async function saveLearningChange(userId, startedAt, save) {
 }
 
 async function updateHiddenRows(job, restoring = false, retainUntil = null) {
+  const replacement = restoring ? job.replacement_user_id : null;
   for (const [table, { database, age = 'created_at', owner = 'user_id', recording, replaceUnique, composite }] of tables) {
     await ensureLearningTable(table, database);
     const source = await getDataSource(database);
@@ -115,19 +125,26 @@ async function updateHiddenRows(job, restoring = false, retainUntil = null) {
     const preserveDate = age === 'updated_at' ? ', updated_at = updated_at' : '';
     if (restoring) {
       // A newer same-day aggregate, note or appearance created after reset takes precedence.
-      const mergeExisting = replaceUnique || composite;
+      const mergeExisting = replaceUnique || composite || (replacement && table === 'voice_pitch_results');
+      const origin = replacement && recording ? ', recording_origin_owner_id = COALESCE(recording_origin_owner_id, owner_user_id)' : '';
+      if (replacement && table === 'mock_sessions') {
+        await source.query(`UPDATE mock_score_reports report JOIN mock_sessions session ON session.id = report.session_id
+          SET report.user_id = ? WHERE session.user_id = ? AND session.learning_reset_id = ?
+            AND ${recoverableLearningData(table, 'session')}`, [replacement, job.user_id, job.id, retainUntil]);
+      }
       const sql = `UPDATE ${mergeExisting ? 'IGNORE ' : ''}${table}
-        SET learning_reset_id = 0${preserveDate}
+        SET learning_reset_id = 0${origin}${replacement ? `, ${owner} = ?` : ''}${preserveDate}
         WHERE learning_reset_id = ? AND ${owner} = ?${scope} AND ${recoverableLearningData(table)}`;
-      const args = [job.id, job.user_id, retainUntil];
+      const args = [...(replacement ? [replacement] : []), job.id, job.user_id, retainUntil];
       if (mergeExisting) await source.query(sql, args);
       else await updateInBatches(source, sql, args);
     } else {
       const dateOnly = storedLearningDay(age);
       const cutoff = dateOnly ? iso(job.requested_at).slice(0, 10) : new Date(job.requested_at).getTime() / 1000;
+      const entireProfile = job.kind === 'profile';
       await updateInBatches(source, `UPDATE ${table} SET learning_reset_id = ?${preserveDate}
-        WHERE ${owner} = ? AND learning_reset_id = 0 AND ${age} <= ${dateOnly ? '?' : 'FROM_UNIXTIME(?)'}${scope}`,
-      [job.id, job.user_id, cutoff]);
+        WHERE ${owner} = ? AND learning_reset_id = 0${entireProfile ? '' : ` AND ${age} <= ${dateOnly ? '?' : 'FROM_UNIXTIME(?)'}`}${scope}`,
+      [job.id, job.user_id, ...(entireProfile ? [] : [cutoff])]);
     }
   }
 }
@@ -164,6 +181,8 @@ export async function requestLearningReset(userId) {
   const result = await withLearningLock(userLock(userId), async connection => {
     const [closed] = await connection.query(`SELECT id FROM ${resetTable} WHERE active_profile_user_id = ?`, [userId]);
     if (closed) throw failure('This profile is closed.', 409);
+    const [recovering] = await connection.query(`SELECT id FROM ${resetTable} WHERE replacement_user_id = ? AND status = 'restoring' LIMIT 1`, [userId]);
+    if (recovering) throw failure('Your profile is being updated. Please try again shortly.', 409);
     let [job] = await connection.query(`SELECT * FROM ${resetTable} WHERE active_user_id = ?`, [userId]);
     if (!job) {
       const inserted = await connection.query(`INSERT INTO ${resetTable} (user_id, active_user_id, status, requested_at, purge_at)
@@ -187,16 +206,7 @@ export async function requestProfileDeletion(user) {
     if (!job) {
       await connection.startTransaction();
       try {
-        const [account] = await connection.query(`SELECT role, account_deleted_at, session_version, UTC_TIMESTAMP(3) AS requested_at
-          FROM users WHERE id = ? FOR UPDATE`, [user.id]);
-        if (account?.role !== 'student' || account.account_deleted_at || account.session_version !== (user.sessionVersion ?? 0)) {
-          throw failure('This student session can no longer delete the profile.', 409);
-        }
-        await connection.query(`UPDATE users SET account_deleted_at = ?, session_version = session_version + 1,
-          moderation_version = moderation_version + 1 WHERE id = ?`, [account.requested_at, user.id]);
-        const inserted = await connection.query(`INSERT INTO ${resetTable} (user_id, active_profile_user_id, kind, status, requested_at, purge_at)
-          VALUES (?, ?, 'profile', 'hiding', ?, DATE_ADD(?, INTERVAL ${LEARNING_RESET_GRACE_DAYS} DAY))`,
-        [user.id, user.id, account.requested_at, account.requested_at]);
+        const inserted = await stageProfileRestart(connection, user);
         [job] = await connection.query(`SELECT * FROM ${resetTable} WHERE id = ?`, [inserted.insertId]);
         await connection.commitTransaction();
       } catch (error) {
@@ -204,16 +214,33 @@ export async function requestProfileDeletion(user) {
         throw error;
       }
     }
-    if (job.status === 'hiding') {
-      await hideReset(connection, job).catch(error => console.error('[Profile deletion archive]', job.id, error.code || error.message));
-    }
     return { id: String(job.id), purgeAt: iso(job.purge_at) };
   });
   if (result === skip) throw failure('Profile history is being updated. Please retry.', 409);
+  if (!stopped && !pass) {
+    clearTimeout(nextPass);
+    schedulePass(100);
+  }
   return result;
 }
 
 async function restoreReset(connection, job) {
+  if (job.kind === 'profile' && job.replacement_user_id) {
+    const restored = await withConnectionLock(connection, userLock(job.replacement_user_id), async () => {
+      const [current] = await connection.query("SELECT id FROM users WHERE id = ? AND email = ? AND role = 'student' AND account_deleted_at IS NULL",
+        [job.replacement_user_id, job.recovery_email]);
+      if (!current) throw failure('The current student profile is unavailable for recovery.', 409);
+      await withPaidLearningRetention([job.user_id, job.replacement_user_id], async holds => {
+        const retainUntil = [holds.get(job.user_id), holds.get(job.replacement_user_id)].filter(Boolean).sort((a, b) => b - a)[0] ?? null;
+        await updateHiddenRows(job, true, retainUntil);
+        await purgeResetRows(job, true);
+      });
+      await mergeRestartedProfileData(job);
+      await finishRestartedProfileRecovery(connection, job);
+    });
+    if (restored === skip) throw failure('This profile is being updated. Please try again shortly.', 409);
+    return;
+  }
   if (job.kind === 'learning') {
     const { purgedThrough } = await getExternalRecordingCutoffs(job.user_id);
     await archiveLegacyExternalRecordings(job, purgedThrough);
@@ -262,7 +289,7 @@ export async function restoreLearningReset(userId, actorId, resetId, caseId, {
 } = {}) {
   await Promise.all([ensureResetSchema(), ensureSupportTables()]);
   const result = await withLearningLock(userLock(userId), async connection => {
-    const [job] = await connection.query(`SELECT *, purge_at > UTC_TIMESTAMP(3) AS can_restore FROM ${resetTable}
+    let [job] = await connection.query(`SELECT *, purge_at > UTC_TIMESTAMP(3) AS can_restore FROM ${resetTable}
       WHERE id = ? AND kind = ? AND COALESCE(active_user_id, active_profile_user_id) = ?`, [resetId, kind, userId]);
     const approvedRestore = job?.status === 'restoring' && job.restored_by != null;
     if (!job || (!approvedRestore && (job.status !== 'pending' || !Number(job.can_restore)))) {
@@ -277,10 +304,13 @@ export async function restoreLearningReset(userId, actorId, resetId, caseId, {
         const started = await connection.query(`UPDATE ${resetTable} r
         JOIN users u ON u.id = r.user_id AND
           IF(r.kind = 'profile', u.account_deleted_at = r.requested_at, u.account_deleted_at IS NULL)
-        JOIN support_cases c ON c.id = ? AND c.customer_email = u.email
+        LEFT JOIN users replacement ON replacement.id = r.replacement_user_id
+        JOIN support_cases c ON c.id = ? AND c.customer_email = COALESCE(r.recovery_email, u.email)
         LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id
         SET r.status = 'restoring', r.restored_by = ?, r.recovery_reference = ?
         WHERE r.id = ? AND COALESCE(r.active_user_id, r.active_profile_user_id) = ? AND r.status = 'pending' AND r.purge_at > UTC_TIMESTAMP(3)
+          AND (r.replacement_user_id IS NULL OR (replacement.account_deleted_at IS NULL AND replacement.role = 'student'
+            AND replacement.email = r.recovery_email))
           AND c.retention_state = 'active' AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at
           AND q.declined_at IS NULL AND (q.reset_id IS NULL OR q.case_id = c.id) AND (? = 0 OR q.reset_id IS NOT NULL)`,
         [caseId, actorId, `Support case #${caseId}`, resetId, userId, Number(referred)]);
@@ -293,6 +323,7 @@ export async function restoreLearningReset(userId, actorId, resetId, caseId, {
         await connection.rollbackTransaction();
         throw error;
       }
+      [job] = await connection.query(`SELECT * FROM ${resetTable} WHERE id = ?`, [resetId]);
     }
     await restoreReset(connection, job);
   });
@@ -305,7 +336,7 @@ async function purgeRecordings(source, where, args) {
   const rows = await source.query(`SELECT id FROM media_assets WHERE ${recordingScope} AND (${where}) LIMIT ?`, [...args, batchSize]);
   for (const { id } of rows) {
     await source.transaction(async manager => {
-      const [asset] = await manager.query(`SELECT owner_user_id AS ownerId, asset_key AS assetKey, file_url AS fileUrl,
+      const [asset] = await manager.query(`SELECT COALESCE(recording_origin_owner_id, owner_user_id) AS ownerId, asset_key AS assetKey, file_url AS fileUrl,
         storage_provider AS storageProvider, storage_path AS storagePath FROM media_assets
         WHERE id = ? AND ${recordingScope} AND (${where}) FOR UPDATE`, [id, ...args]);
       if (!asset) return;
@@ -349,20 +380,27 @@ async function purgeLearningRows(table, definition, job, wholeProfile = false) {
   const candidates = [...revisits, ...fresh];
   if (!candidates.length) return 0;
   const byOwner = [...new Set(candidates.map(candidate => Number(candidate.userId)))];
+  const auth = await getDataSource('auth');
+  const profiles = await auth.query(`SELECT active_profile_user_id AS archived, replacement_user_id AS replacement FROM ${resetTable}
+    WHERE active_profile_user_id IN (${byOwner.map(() => '?').join(', ')}) AND replacement_user_id IS NOT NULL
+      AND (status = 'restoring' OR (status IN ('hiding','pending') AND purge_at > UTC_TIMESTAMP(3)))`, byOwner);
+  const replacements = new Map(profiles.map(row => [row.archived, row.replacement]));
 
   function matchingKeys(rows) {
-    const placeholders = rows.map(() => composite ? `(${keys.map(() => '?').join(', ')})` : '?');
+    const fields = composite ?? [owner, 'id'];
+    const placeholders = rows.map(() => `(${fields.map(() => '?').join(', ')})`);
     return {
-      sql: `${where} AND ${composite ? `(${keys.join(', ')})` : 'id'} IN (${placeholders.join(', ')})`,
-      args: rows.flatMap(row => keys.map(key => row[key])),
+      sql: `${where} AND (${fields.join(', ')}) IN (${placeholders.join(', ')})`,
+      args: rows.flatMap(row => fields.map(key => key === owner ? row.userId : row[key])),
     };
   }
 
-  await withPaidLearningRetention(byOwner, async holds => {
+  await withPaidLearningRetention([...new Set([...byOwner, ...replacements.values()])], async holds => {
     const expired = [];
     const deferred = new Map();
     for (const row of candidates) {
-      const until = holds.get(Number(row.userId));
+      const ownerId = Number(row.userId);
+      const until = [holds.get(ownerId), holds.get(replacements.get(ownerId))].filter(Boolean).sort((a, b) => b - a)[0];
       if (!until) { expired.push(row); continue; }
       const key = iso(until);
       if (!deferred.has(key)) deferred.set(key, []);

@@ -11,7 +11,7 @@ import {
   authenticateUser,
   fetchAuthConfig,
   loadGoogleIdentityScript,
-  PROFILE_CLOSED_NOTICE_KEY,
+  PROFILE_RESTART_NOTICE_KEY,
   requestPasswordResetEmail,
   resolvePostAuthDestination,
   startGoogleDirectLogin,
@@ -21,9 +21,9 @@ export default function AuthPage({ initialMode = 'signin' }) {
   const navigate = useNavigate();
   const location = useLocation();
   const activeUser = useStoredAuthUser();
-  const [profileClosed] = useState(() => {
+  const [profileRestarted] = useState(() => {
     try {
-      return sessionStorage.getItem(PROFILE_CLOSED_NOTICE_KEY) === '1';
+      return sessionStorage.getItem(PROFILE_RESTART_NOTICE_KEY) === '1';
     } catch {
       return false;
     }
@@ -56,13 +56,13 @@ export default function AuthPage({ initialMode = 'signin' }) {
   });
 
   useEffect(() => {
-    if (!profileClosed) return;
+    if (!profileRestarted) return;
     try {
-      sessionStorage.removeItem(PROFILE_CLOSED_NOTICE_KEY);
+      sessionStorage.removeItem(PROFILE_RESTART_NOTICE_KEY);
     } catch {
       // The notice can still render if the browser blocks storage changes.
     }
-  }, [profileClosed]);
+  }, [profileRestarted]);
 
   useEffect(() => {
     let active = true;
@@ -198,8 +198,8 @@ export default function AuthPage({ initialMode = 'signin' }) {
             </p>
           </div>
 
-          {profileClosed && <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold">
-            Your profile is closed.
+          {profileRestarted && <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold">
+            Your profile data was removed. Sign in with your existing credentials to start fresh.
           </p>}
 
           {/* Segmented Switch: Sign In vs Sign Up Pill */}

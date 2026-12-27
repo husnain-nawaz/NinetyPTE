@@ -9,6 +9,8 @@ export const LearningDataResets = new EntitySchema({
     active_user_id: { type: 'int', unsigned: true, nullable: true },
     kind: { type: 'enum', enum: ['learning', 'profile'], default: 'learning' },
     active_profile_user_id: { type: 'int', unsigned: true, nullable: true },
+    replacement_user_id: { type: 'int', unsigned: true, nullable: true },
+    recovery_email: { type: 'varchar', length: 190, nullable: true },
     status: { type: 'enum', enum: ['hiding', 'pending', 'restoring', 'purging', 'restored', 'purged'] },
     requested_at: { type: 'datetime', precision: 3 },
     purge_at: { type: 'datetime', precision: 3 },
@@ -20,6 +22,7 @@ export const LearningDataResets = new EntitySchema({
   indices: [
     { name: 'uq_active_learning_reset', columns: ['active_user_id'], unique: true },
     { name: 'uq_active_profile_deletion', columns: ['active_profile_user_id'], unique: true },
+    { name: 'idx_profile_replacement', columns: ['replacement_user_id', 'status'] },
     { name: 'idx_learning_reset_user', columns: ['user_id', 'status', 'requested_at'] },
     { name: 'idx_due_learning_reset', columns: ['status', 'purge_at', 'id'] },
     { name: 'idx_learning_reset_requested', columns: ['requested_at', 'id'] },
