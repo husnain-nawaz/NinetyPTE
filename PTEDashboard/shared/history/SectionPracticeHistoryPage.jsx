@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BarChart2,
@@ -18,6 +18,7 @@ import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import { getLearningHistoryViewKey } from '../../../frontend/src/utils/auth';
+import { formatCalendarDate, parseCalendarDay } from '../../../ApexPanel/components/adminCalendarDates';
 import ScoreAnalysisModal from './ScoreAnalysisModal';
 import { buildModalPayload } from '../../practice-arena/BottomCommunityTabs';
 import { fetchTaskEvaluationsGrouped, mapStoredEvaluations } from '../../practice-arena/services/aiScoringApi';
@@ -28,6 +29,7 @@ import {
   getPracticeHistoryTask,
   TASK_BADGE_THEMES,
 } from './practiceHistoryData';
+import { practiceHistoryBounds } from './practiceHistoryDates';
 
 const ROWS_PER_PAGE = 10;
 
@@ -45,6 +47,7 @@ const TASK_HEADER_ICONS = {
  */
 export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
   const [searchParams] = useSearchParams();
+  const { state } = useLocation();
   const { portalMode, setPortalMode } = usePortal();
   const isCoreMode = portalMode === 'core' || syncCoreMode;
   const activeTrack = isCoreMode ? 'core' : 'academic';
@@ -57,9 +60,11 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
 
   const rawCode = (searchParams.get('task') || 'RS').toUpperCase();
   const skill = searchParams.get('skill');
+  const day = searchParams.get('date');
+  const selectedDay = parseCalendarDay(day) ? day : '';
   const catalogTask = getPracticeHistoryTask(rawCode, skill);
   const user = useStoredAuthUser();
-  const scope = `${activeTrack}:${catalogTask.skill}:${catalogTask.slug}:${getLearningHistoryViewKey(user)}`;
+  const scope = `${activeTrack}:${catalogTask.skill}:${catalogTask.slug}:${selectedDay}:${getLearningHistoryViewKey(user)}`;
   const [savedSection, setSavedSection] = useState(null);
   useEffect(() => {
     if (!user?.id) return;
@@ -67,7 +72,8 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
     const { skill: taskSkill, slug: taskSlug } = catalogTask;
     const options = { track: activeTrack, skill: taskSkill, taskSlug };
     const meta = resolvePracticeTask(taskSkill, taskSlug, isCoreMode);
-    fetchTaskEvaluationsGrouped({ ...options, signal: controller.signal })
+    const bounds = selectedDay ? practiceHistoryBounds(selectedDay, selectedDay) : undefined;
+    fetchTaskEvaluationsGrouped({ ...options, bounds, signal: controller.signal })
       .then((grouped) => {
         if (controller.signal.aborted) return;
         const rows = Object.entries(grouped).flatMap(([qid, entries]) => {
@@ -83,12 +89,12 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
         if (!controller.signal.aborted) setSavedSection({ scope, rows: [], error: error.message });
       });
     return () => controller.abort();
-  }, [catalogTask, activeTrack, isCoreMode, scope, user?.id]);
+  }, [catalogTask, activeTrack, isCoreMode, scope, selectedDay, user?.id]);
   const currentSection = savedSection?.scope === scope ? savedSection : null;
   const savedRows = currentSection?.rows ?? [];
   const taskMeta = { ...catalogTask, rows: savedRows, ansCount: savedRows.length,
     pracQs: new Set(savedRows.map(row => row.questionId)).size,
-    dateLabel: savedRows.length ? new Date(savedRows[0].sortTime).toLocaleDateString() : '' };
+    dateLabel: selectedDay ? formatCalendarDate(selectedDay) : savedRows.length ? new Date(savedRows[0].sortTime).toLocaleDateString() : '' };
   const overview = useMemo(() => getPracticeHistoryOverview(activeTrack), [activeTrack]);
 
   const [pageByTask, setPageByTask] = useState({});
@@ -107,7 +113,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
     return () => controller.abort();
   }, [selectedAttempt]);
 
-  const scopeKey = `${activeTrack}:${taskMeta.skill}:${taskMeta.code}`;
+  const scopeKey = `${activeTrack}:${taskMeta.skill}:${taskMeta.code}:${selectedDay}`;
   const currentPage = pageByTask[scopeKey] || 1;
   const setCurrentPage = (updater) => {
     setPageByTask((prev) => {
@@ -153,7 +159,7 @@ export default function SectionPracticeHistoryPage({ syncCoreMode = false }) {
         {/* Top Task Header Card */}
         <section className="rounded-2xl bg-white border border-slate-200/80 border-t-[3px] border-t-[#2cc9ba] px-5 py-4 sm:px-6 sm:py-5 shadow-md space-y-2.5">
           <Link
-            to={overview.historyBasePath}
+            to={{ pathname: overview.historyBasePath, search: state?.practiceHistorySearch ? `?${state.practiceHistorySearch}` : '' }}
             aria-label="Back to Practice History"
             className="inline-flex items-center text-[#2cc9ba] hover:text-[#1fb3a5] transition"
           >

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BookOpen,
@@ -16,11 +16,12 @@ import { usePortal } from '../portalContext';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import { getLearningHistoryViewKey } from '../../../frontend/src/utils/auth';
 import { fetchRecentPracticeHistory } from '../../practice-arena/services/aiScoringApi';
+import AdminDateRangePicker from '../../../ApexPanel/components/AdminDateRangePicker';
 import {
   getPracticeHistoryOverview,
-  PRACTICE_HISTORY_PERIODS,
   TASK_BADGE_THEMES,
 } from './practiceHistoryData';
+import { getPracticeHistoryBounds, localPracticeDay, PRACTICE_HISTORY_PERIODS, readPracticeHistorySelection } from './practiceHistoryDates';
 
 const SKILL_ICON_META = {
   Speaking: { Icon: Mic, colorClass: 'text-[#eb8c44]', barClass: 'bg-[#eb8c44]' },
@@ -31,7 +32,7 @@ const SKILL_ICON_META = {
 
 /**
  * Shared Practice History overview page (/v1/practice-history & /v1/core/practice-history),
- * displaying lifetime stats, date filter, categorized practiced tasks, and skill breakdown.
+ * displaying saved practice by day and task for the active exam track.
  */
 export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
   const { portalMode, setPortalMode } = usePortal();
@@ -45,34 +46,59 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
   }, [syncCoreMode, setPortalMode]);
 
   const user = useStoredAuthUser();
-  const scope = `${activeTrack}:${getLearningHistoryViewKey(user)}`;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const today = localPracticeDay();
+  const selection = readPracticeHistorySelection(searchParams, today);
+  const { createdFrom, createdBefore } = getPracticeHistoryBounds(selection, today);
+  const scope = `${activeTrack}:${getLearningHistoryViewKey(user)}:${createdFrom ?? ''}:${createdBefore ?? ''}`;
   const [history, setHistory] = useState(null);
   useEffect(() => {
     if (!user?.id) return;
     const controller = new AbortController();
-    fetchRecentPracticeHistory(activeTrack, controller.signal)
+    const bounds = createdFrom ? { createdFrom, createdBefore } : undefined;
+    fetchRecentPracticeHistory(activeTrack, controller.signal, bounds)
       .then(attempts => {
         if (!controller.signal.aborted) setHistory({ scope, attempts });
       }).catch(error => {
         if (!controller.signal.aborted) setHistory({ scope, error: error.message });
       });
     return () => controller.abort();
-  }, [activeTrack, scope, user?.id]);
+  }, [activeTrack, createdBefore, createdFrom, scope, user?.id]);
   const currentHistory = history?.scope === scope ? history : null;
   const overview = useMemo(() => getPracticeHistoryOverview(activeTrack, currentHistory?.attempts), [activeTrack, currentHistory]);
-  const [periodId, setPeriodId] = useState('custom');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [showAllCategories, setShowAllCategories] = useState(false);
+  const periodTrigger = useRef(null);
+  const periodPicker = useRef(null);
 
-  const selectedPeriod =
-    PRACTICE_HISTORY_PERIODS.find((opt) => opt.id === periodId) || PRACTICE_HISTORY_PERIODS[0];
-
-  const filteredDays = useMemo(() => {
-    if (selectedPeriod.id === 'today') {
-      return overview.dateDays.filter((day) => day.daysAgo === 0);
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    function dismissOutside(event) {
+      if (!periodPicker.current?.contains(event.target)) setDropdownOpen(false);
     }
-    return overview.dateDays.filter((day) => day.daysAgo <= selectedPeriod.days);
-  }, [overview.dateDays, selectedPeriod.id, selectedPeriod.days]);
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
+  }, [dropdownOpen]);
+
+  function setPeriod(period, from, through) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('from');
+      next.delete('through');
+      if (period === 'latest') next.delete('period');
+      else next.set('period', period);
+      if (period === 'custom') {
+        next.set('from', from);
+        next.set('through', through);
+      }
+      return next;
+    });
+    setShowAllCategories(false);
+  }
+
+  const filteredDays = selection.period.id === 'latest' ? overview.dateDays.slice(0, 1) : overview.dateDays;
+  const attemptCount = filteredDays.reduce((total, day) => total + day.total, 0);
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 flex flex-col font-sans">
@@ -100,15 +126,21 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
             <div className="flex flex-wrap items-center gap-5 self-start sm:self-auto">
               <div className="text-left sm:text-right">
                 <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                  RECENT PRACTICE
+                  PRACTICE ATTEMPTS
                 </p>
                 <p className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5">
-                  {overview.recentAttempts} Attempts
+                  {currentHistory?.attempts ? attemptCount : '—'}
                 </p>
               </div>
 
-              <div className="relative">
+              <div ref={periodPicker} className="relative" onKeyDown={(event) => {
+                if (event.key === 'Escape' && dropdownOpen) {
+                  setDropdownOpen(false);
+                  periodTrigger.current?.focus();
+                }
+              }}>
                 <button
+                  ref={periodTrigger}
                   type="button"
                   onClick={() => setDropdownOpen((prev) => !prev)}
                   aria-expanded={dropdownOpen}
@@ -116,13 +148,12 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
                   className="inline-flex items-center gap-2.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs sm:text-[13px] font-medium text-slate-700 hover:border-[#2cc9ba] transition shadow-2xs cursor-pointer"
                 >
                   <Calendar className="w-4 h-4 text-slate-400" />
-                  <span>{selectedPeriod.label}</span>
+                  <span>{selection.label}</span>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                 </button>
 
                 {dropdownOpen && (
                   <div
-                    onMouseLeave={() => setDropdownOpen(false)}
                     className="absolute right-0 top-full mt-2 w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-lg z-30"
                   >
                     {PRACTICE_HISTORY_PERIODS.map((option) => (
@@ -130,11 +161,12 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
                         key={option.id}
                         type="button"
                         onClick={() => {
-                          setPeriodId(option.id);
                           setDropdownOpen(false);
+                          if (option.id === 'custom') setCalendarOpen(true);
+                          else { setPeriod(option.id); periodTrigger.current?.focus(); }
                         }}
                         className={`block w-full px-4 py-2 text-left text-xs sm:text-[13px] hover:bg-slate-50 cursor-pointer ${
-                          option.id === periodId
+                          option.id === selection.period.id
                             ? 'font-bold text-[#0c4a7e] bg-cyan-50/40'
                             : 'text-slate-600'
                         }`}
@@ -144,6 +176,16 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
                     ))}
                   </div>
                 )}
+                {calendarOpen && <AdminDateRangePicker
+                  triggerRef={periodTrigger}
+                  title="Practice history dates"
+                  dateFrom={selection.from ?? ''}
+                  dateThrough={selection.through ?? ''}
+                  maxDate={today}
+                  allowReapply
+                  onRangeChange={(from, through) => setPeriod(from ? 'custom' : 'latest', from, through)}
+                  onDismiss={() => setCalendarOpen(false)}
+                />}
               </div>
             </div>
           </div>
@@ -182,7 +224,9 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
                         return (
                           <Link
                             key={`${card.skill}:${card.code}`}
-                            to={`${overview.sectionHistoryBasePath}?task=${card.code}&skill=${card.skill}`}
+                            to={{ pathname: overview.sectionHistoryBasePath,
+                              search: `?${new URLSearchParams({ task: card.code, skill: card.skill, date: day.id })}` }}
+                            state={{ practiceHistorySearch: searchParams.toString() }}
                             className={`rounded-xl border ${theme.cardBorder} ${theme.cardBg} px-4 py-3.5 flex items-center gap-3.5 hover:shadow-xs transition group`}
                           >
                             <span
@@ -273,10 +317,10 @@ export default function PortalPracticeHistoryPage({ syncCoreMode = false }) {
           })
         )}
 
-        {/* Bottom 60-Day Activity Note */}
+        {/* Practice History Note */}
         <section className="max-w-[660px] mx-auto rounded-xl border border-[#cde9e6] bg-[#ebf7f6] px-6 py-4 shadow-2xs">
           <ul className="list-disc pl-4 space-y-1.5 text-xs sm:text-[13px] leading-relaxed text-slate-600">
-            <li>This summary shows up to 100 recent practice attempts from the last 60 days.</li>
+            <li>This summary shows up to 100 saved practice attempts for the selected period.</li>
             <li>
               Scores and attempt counts for deleted questions may still appear in this history;
               however, the original questions will no longer be accessible.

@@ -1,14 +1,6 @@
 import { PRACTICE_SKILL_GROUPS } from '../../../backend/shared/practiceTasksMeta.js';
-import { formatMMSS } from '../formatMMSS';
-
-export const PRACTICE_HISTORY_PERIODS = [
-  { id: 'custom', label: 'Custom', days: 60 },
-  { id: 'today', label: 'Today', days: 0 },
-  { id: '7d', label: 'Last 7 Days', days: 7 },
-  { id: '15d', label: 'Last 15 Days', days: 15 },
-  { id: '30d', label: 'Last 30 Days', days: 30 },
-  { id: '60d', label: 'Last 60 Days', days: 60 },
-];
+import { formatMMSS } from '../formatMMSS.js';
+import { localPracticeDay } from './practiceHistoryDates.js';
 
 export const TASK_BADGE_THEMES = {
   speaking: {
@@ -38,7 +30,6 @@ export const TASK_BADGE_THEMES = {
 };
 
 const modules = PRACTICE_SKILL_GROUPS.flatMap(({ skill, tasks }) => tasks.map(task => ({ ...task, skill })));
-const dayNumber = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
 
 export function getPracticeHistoryTask(code, skill) {
   return modules.find(task => task.code === code && (!skill || task.skill === skill)) ?? modules[1];
@@ -46,17 +37,17 @@ export function getPracticeHistoryTask(code, skill) {
 
 export function getPracticeHistoryOverview(track, attempts = []) {
   const isCore = track === 'core';
-  const today = dayNumber(new Date());
   const days = new Map();
   for (const attempt of attempts) {
     const date = new Date(attempt.createdAt);
-    const age = today - dayNumber(date);
-    if (attempt.track !== track || !Number.isFinite(age) || age < 0 || age > 60) continue;
-    const rows = days.get(age) ?? [];
+    if (attempt.track !== track || !Number.isFinite(date.getTime())) continue;
+    const day = localPracticeDay(date);
+    const rows = days.get(day) ?? [];
     rows.push(attempt);
-    days.set(age, rows);
+    days.set(day, rows);
   }
-  const dateDays = [...days.entries()].sort(([left], [right]) => left - right).map(([daysAgo, rows]) => {
+  const dateDays = [...days.keys()].sort().reverse().map((day) => {
+    const rows = days.get(day);
     const cards = modules.flatMap(task => {
       const count = rows.filter(row => row.skill === task.skill && row.taskSlug === task.slug).length;
       return count ? [{ ...task, practicedLabel: `Practiced ${count} Qs` }] : [];
@@ -69,8 +60,7 @@ export function getPracticeHistoryOverview(track, attempts = []) {
       return { skill: label, practiced: entries.length, timeSpent: formatMMSS(duration), avgScore, pct: Math.min(100, avgScore / 90 * 100) };
     });
     return {
-      id: daysAgo,
-      daysAgo,
+      id: day,
       dateLabel: new Date(rows[0].createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
       totalPracticedLabel: `Total Practiced: ${rows.length} Qs`,
       cards,
@@ -81,7 +71,6 @@ export function getPracticeHistoryOverview(track, attempts = []) {
 
   const historyBasePath = isCore ? '/v1/core/practice-history' : '/v1/practice-history';
   return {
-    recentAttempts: dateDays.reduce((sum, day) => sum + day.total, 0),
     backToDashboardPath: isCore ? '/v1/core/dashboard' : '/dashboard',
     sectionHistoryBasePath: isCore ? '/v1/core/section-practice-history' : '/v1/section-practice-history',
     historyBasePath,

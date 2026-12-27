@@ -95,7 +95,7 @@ export async function listUserPracticeCounts(userId, scope, questionIds) {
   return rows.map(({ questionId, count }) => ({ questionId, count: Number(count) }));
 }
 
-export async function listUserAiEvaluations(userId, { track, skill, taskSlug, questionId, sourceType } = {}) {
+export async function listUserAiEvaluations(userId, { track, skill, taskSlug, questionId, sourceType, createdFrom, createdBefore } = {}) {
   const source = await getDataSource('aiEval');
   const scoped = [track, skill, taskSlug].every(value => typeof value === 'string' && value.length > 0);
   const query = source.createQueryBuilder()
@@ -113,12 +113,17 @@ export async function listUserAiEvaluations(userId, { track, skill, taskSlug, qu
     .where('user_id = :userId', scalarFields({ userId }))
     .andWhere(visibleLearningData('ai_evaluations', 'e'))
     .orderBy('e.id', 'DESC');
+  if (createdFrom && createdBefore) {
+    query.andWhere('e.created_at >= :createdFrom AND e.created_at < :createdBefore', { createdFrom, createdBefore });
+  }
   if (scoped) {
     limitToPracticeTask(query, { track, skill, taskSlug });
     if (questionId) query.andWhere('e.source_ref_id = :questionId', scalarFields({ questionId }));
   } else {
     if (track === 'academic' || track === 'core') query.andWhere('e.track = :track', { track });
-    if (sourceType === 'practice') query.andWhere("e.source_type = 'practice'");
+    if (sourceType === 'practice') {
+      query.andWhere("e.source_type = 'practice'").orderBy('e.created_at', 'DESC').addOrderBy('e.id', 'DESC');
+    }
     query.limit(100);
   }
   const rows = await query.getRawMany();

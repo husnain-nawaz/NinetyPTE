@@ -19,8 +19,14 @@ import {
   updateAdminAiSettings,
 } from './aiScoring.service.js';
 
+function readHistoryInstant(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString() === value ? date : null;
+}
+
 export const getUserEvaluations = asyncHandler(async (req, res) => {
-  const { track, skill, taskSlug, questionId, summary } = req.query;
+  const { track, skill, taskSlug, questionId, summary, createdFrom, createdBefore } = req.query;
   if ((summary !== undefined || questionId !== undefined) && (
     !['academic', 'core'].includes(track) || !['speaking', 'writing', 'reading', 'listening'].includes(skill) ||
     typeof taskSlug !== 'string' || !/^[a-z0-9-]{1,80}$/.test(taskSlug) ||
@@ -29,12 +35,19 @@ export const getUserEvaluations = asyncHandler(async (req, res) => {
   )) {
     return sendError(res, 'Choose a practice task and a valid attempt filter.', 400);
   }
+  const from = readHistoryInstant(createdFrom);
+  const before = readHistoryInstant(createdBefore);
+  if ((createdFrom !== undefined || createdBefore !== undefined) && (
+    !from || !before || before <= from || !['academic', 'core'].includes(track) || summary !== undefined
+  )) {
+    return sendError(res, 'Choose a valid practice history date range.', 400);
+  }
   res.setHeader('Cache-Control', 'private, no-store');
   await ensureAiEvaluationTables();
   if (summary === 'counts') {
     return sendSuccess(res, await listUserPracticeCounts(req.user.id, { track, skill, taskSlug }));
   }
-  const rows = await listUserAiEvaluations(req.user.id, req.query);
+  const rows = await listUserAiEvaluations(req.user.id, { ...req.query, createdFrom: from, createdBefore: before });
   return sendSuccess(res, rows, 'Loaded AI scoring evaluations');
 });
 

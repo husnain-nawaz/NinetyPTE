@@ -89,16 +89,13 @@ export function runQuickAudioCheck(payload) {
   });
 }
 
-/**
- * Loads past AI-scored attempts for a given task grouped by questionId from `u340392193_npte_ai_eval`.
- */
-export async function fetchRecentPracticeHistory(track, signal) {
-  const params = new URLSearchParams({ track, sourceType: 'practice' });
+export async function fetchRecentPracticeHistory(track, signal, bounds = {}) {
+  const params = new URLSearchParams({ track, sourceType: 'practice', ...bounds });
   return authFetchJson(`/api/ai-eval?${params}`, { signal, cache: 'no-store' });
 }
 
-export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug, signal }) {
-  const params = new URLSearchParams({ track, skill, taskSlug });
+export async function fetchTaskEvaluationsGrouped({ track, skill, taskSlug, signal, bounds = {} }) {
+  const params = new URLSearchParams({ track, skill, taskSlug, ...bounds });
   const rows = await authFetchJson(`/api/ai-eval?${params}`, { signal, cache: 'no-store' });
   if (!Array.isArray(rows)) return {};
   const grouped = {};
