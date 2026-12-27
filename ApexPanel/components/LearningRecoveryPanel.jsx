@@ -123,7 +123,7 @@ function RecoveryQueue({ params, setParams }) {
         </label>
         <button type="submit" className={`${BUTTON} shrink-0 max-sm:size-11 max-sm:p-0`} aria-label={searchLabel}><Search className="size-4 sm:hidden" aria-hidden="true" />
           <span className="hidden sm:inline">Search</span></button>
-        {showingUsers && <select aria-label="Filter recovery actions" className={`${FIELD} order-last mt-0! shrink-0 sm:order-none sm:w-44`}
+        {showingUsers && <select aria-label="Filter latest recovery action" className={`${FIELD} order-last mt-0! shrink-0 sm:order-none sm:w-44`}
           value={action} onChange={event => update({ recoveryAction: event.target.value === 'all' ? null : event.target.value, queuePage: null })}>
           <option value="all">All actions</option>
           <option value="profile">Profile deletion</option>
@@ -190,7 +190,7 @@ function RecoveryQueue({ params, setParams }) {
           {!search && !hasDateRange && view === 'active' && <p className={MUTED}>Eligible referrals from Support appear here.</p>}
         </div>}
       </TableViewport>}
-      <TablePagination label={showingUsers ? 'Recovery user activity pages' : 'Recovery pages'} itemName={showingUsers ? 'action' : 'referral'}
+      <TablePagination label={showingUsers ? 'Recovery user pages' : 'Recovery pages'} itemName={showingUsers ? 'user' : 'referral'}
         data={data} page={data?.page ?? page} pageSize={pageSize}
         loading={pending} error={error} onPageChange={value => update({ queuePage: value })}
         onPageSizeChange={size => update({ queueSize: size, queuePage: null })} />

@@ -22,7 +22,35 @@ async function sourceFor(domain, tables) {
   return getDataSource(domain);
 }
 
-export async function purgeProfileAccount(connection, job) {
+async function retireRecoveryHistory(connection, job, restoredOwners) {
+  const [archive] = await connection.query('SELECT replacement_user_id FROM learning_data_resets WHERE id = ? FOR UPDATE', [job.id]);
+  const replacement = archive.replacement_user_id;
+  const owners = [job.user_id, ...restoredOwners];
+  const history = `(r.user_id IN (${owners.map(() => '?').join(', ')}) OR (r.replacement_user_id = ? AND r.status = 'restored'))`;
+  const historyArgs = [...owners, job.user_id];
+
+  if (replacement) {
+    // Keep the action dates for the surviving login and clear details from the deleted profile.
+    await connection.query(`UPDATE learning_recovery_decisions d JOIN learning_data_resets r ON r.id = d.reset_id
+      SET d.reason = '', d.actor_id = 0 WHERE ${history}`, historyArgs);
+    await connection.query(`UPDATE learning_recovery_referrals q JOIN learning_data_resets r ON r.id = q.reset_id
+      SET q.case_id = 0, q.reason = '', q.referred_by = 0, q.decline_reason = NULL, q.declined_by = NULL WHERE ${history}`, historyArgs);
+    await connection.query(`UPDATE learning_data_resets r SET r.user_id = 0, r.active_user_id = NULL, r.active_profile_user_id = NULL,
+      r.status = IF(r.status = 'restored', 'restored', 'purged'), r.purged_at = COALESCE(r.purged_at, UTC_TIMESTAMP(3)),
+      r.recovery_reference = NULL, r.recovery_email = NULL, r.restored_by = NULL, r.replacement_user_id = ?
+      WHERE ${history}`, [replacement, ...historyArgs]);
+  } else {
+    await connection.query(`DELETE r FROM learning_data_resets r WHERE ${history} AND r.id <> ?`, [...historyArgs, job.id]);
+    await connection.query('DELETE FROM learning_recovery_decisions WHERE reset_id = ?', [job.id]);
+    await connection.query(`UPDATE learning_recovery_referrals
+      SET case_id = 0, reason = '', decline_reason = NULL WHERE reset_id = ?`, [job.id]);
+    await connection.query(`UPDATE learning_data_resets SET user_id = 0, active_profile_user_id = NULL,
+      status = 'purged', purged_at = UTC_TIMESTAMP(3), recovery_reference = NULL,
+      recovery_email = NULL, replacement_user_id = NULL WHERE id = ? AND kind = 'profile'`, [job.id]);
+  }
+}
+
+export async function purgeProfileAccount(connection, job, restoredOwners) {
   const [account] = await connection.query(`SELECT email FROM users
     WHERE id = ? AND role = 'student' AND account_deleted_at = ?`, [job.user_id, job.requested_at]);
   if (!account) throw new Error('The profile is no longer marked for this deletion.');
@@ -66,14 +94,7 @@ export async function purgeProfileAccount(connection, job) {
       WHERE ${caseScope}`, caseArgs);
     await connection.query(`DELETE c FROM support_cases c WHERE ${caseScope}`, caseArgs);
     await connection.query('DELETE FROM user_moderation_events WHERE user_id = ?', [job.user_id]);
-    await connection.query("DELETE FROM learning_data_resets WHERE (user_id = ? OR (replacement_user_id = ? AND status = 'restored')) AND id <> ?",
-      [job.user_id, job.user_id, job.id]);
-    await connection.query('DELETE FROM learning_recovery_decisions WHERE reset_id = ?', [job.id]);
-    await connection.query(`UPDATE learning_recovery_referrals
-      SET case_id = 0, reason = '', decline_reason = NULL WHERE reset_id = ?`, [job.id]);
-    await connection.query(`UPDATE learning_data_resets SET user_id = 0, active_profile_user_id = NULL,
-      status = 'purged', purged_at = UTC_TIMESTAMP(3), recovery_reference = NULL,
-      recovery_email = NULL, replacement_user_id = NULL WHERE id = ? AND kind = 'profile'`, [job.id]);
+    await retireRecoveryHistory(connection, job, restoredOwners);
     const deleted = await connection.query("DELETE FROM users WHERE id = ? AND role = 'student' AND account_deleted_at = ?",
       [job.user_id, job.requested_at]);
     if (!deleted.affectedRows) throw new Error('The profile deletion state changed.');

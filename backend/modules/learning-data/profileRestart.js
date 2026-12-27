@@ -31,7 +31,8 @@ export async function stageProfileRestart(connection, user) {
       student_restricted, student_restricted_until, dashboard_restricted, dashboard_restricted_until
     FROM users WHERE id = ?`, [FRESH_PROFILE_NAME, account.email, credentials.password_hash, credentials.google_id, user.id]);
   await connection.query(`UPDATE learning_data_resets SET replacement_user_id = ?
-    WHERE replacement_user_id = ? AND active_profile_user_id IS NOT NULL AND status IN ('hiding', 'pending')`,
+    WHERE replacement_user_id = ? AND (user_id = 0
+      OR (active_profile_user_id IS NOT NULL AND status IN ('hiding', 'pending', 'purging')))`,
   [replacement.insertId, user.id]);
   return connection.query(`INSERT INTO learning_data_resets
     (user_id, active_profile_user_id, replacement_user_id, recovery_email, kind, status, requested_at, purge_at)

@@ -92,7 +92,7 @@ function readRecoveryDate(value) {
   throw failure('Choose a valid recovery date.', 400);
 }
 
-function recoveryDateRange(dateFrom, dateThrough) {
+export function recoveryDateRange(dateFrom, dateThrough) {
   const from = readRecoveryDate(dateFrom);
   const through = readRecoveryDate(dateThrough);
   if (from && through && from > through) throw failure('Choose an end date on or after the start date.', 400);
@@ -122,7 +122,7 @@ export async function listLearningRecoveryQueue(view, requestedPage, pageSize, {
 
   await ensureResetSchema();
   const source = await getDataSource('auth');
-  const conditions = ['r.kind = ?'];
+  const conditions = ['r.kind = ?', "(r.user_id > 0 OR (r.kind = 'profile' AND r.status = 'purged'))"];
   const args = [kind];
   addRecoverySearch(conditions, args, search);
   const filters = conditions.join(' AND ');
@@ -140,44 +140,6 @@ export async function listLearningRecoveryQueue(view, requestedPage, pageSize, {
     WHERE ${filters} AND ${dated(countViews[scope])}
     ORDER BY ${date} ${direction}, r.id ${direction} LIMIT ? OFFSET ?`, [...args, ...bounds, pageSize, (page - 1) * pageSize]) : [];
   return { items: rows.map(format), totals, total, totalPages, page, pageSize };
-}
-
-export async function listRecoveryUsers(requestedPage, pageSize, {
-  search, kind = 'all', sort = 'newest', dateFrom, dateThrough,
-} = {}) {
-  if (!['all', 'profile', 'learning'].includes(kind)) throw failure('Choose a recovery action.', 400);
-  if (!['newest', 'oldest'].includes(sort)) throw failure('Choose a valid sort order.', 400);
-  const { from, through } = recoveryDateRange(dateFrom, dateThrough);
-  const conditions = ['r.user_id > 0'];
-  const args = [];
-  if (kind !== 'all') {
-    conditions.push('r.kind = ?');
-    args.push(kind);
-  }
-  if (from) {
-    conditions.push('r.requested_at >= ?');
-    args.push(from);
-  }
-  if (through) {
-    conditions.push('r.requested_at <= ?');
-    args.push(through);
-  }
-  addRecoverySearch(conditions, args, search);
-  const scope = `FROM learning_data_resets r JOIN users u ON u.id = ${displayOwner}
-    LEFT JOIN learning_recovery_referrals q ON q.reset_id = r.id WHERE ${conditions.join(' AND ')}`;
-
-  await ensureResetSchema();
-  const source = await getDataSource('auth');
-  const [count] = await source.query(`SELECT COUNT(*) AS total ${scope}`, args);
-  const total = Number(count.total);
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const direction = sort === 'oldest' ? 'ASC' : 'DESC';
-  const rows = total ? await source.query(`SELECT r.id AS resetId, ${displayOwner} AS userId, u.name, COALESCE(r.recovery_email, u.email) AS email, r.kind,
-    r.status AS resetStatus, r.requested_at AS resetAt, r.purge_at AS deadline,
-    q.case_id AS caseId, q.declined_at AS declinedAt ${scope}
-    ORDER BY r.requested_at ${direction}, r.id ${direction} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize]) : [];
-  return { items: rows.map(format), total, totalPages, page, pageSize };
 }
 
 export async function readLearningRecoveryReferral(resetId) {

@@ -119,7 +119,7 @@ export async function ensureTables(dbKey, names) {
         }
       }
       if (name === 'learning_data_resets') {
-        for (const index of ['uq_active_profile_deletion', 'idx_learning_reset_requested', 'idx_profile_replacement']) {
+        for (const index of ['uq_active_profile_deletion', 'idx_learning_reset_requested', 'idx_profile_replacement', 'idx_recovery_email']) {
           if (existing.indices.some(({ name }) => name === index)) continue;
           try {
             await runner.createIndex(name, table.indices.find(({ name }) => name === index));

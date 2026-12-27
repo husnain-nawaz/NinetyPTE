@@ -1,9 +1,10 @@
-import { ArrowUpRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Eye } from 'lucide-react';
 import { TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { formatUtcTimestamp } from './adminCalendarDates';
 import { RecoveryStatus } from './LearningRecoveryReview';
 import { TableViewport } from './PaginatedTable';
+import RecoveryUserTimeline from './RecoveryUserTimeline';
 import { UserAvatar } from './UserIdentity';
 import { BUTTON, MUTED } from './support/supportUi';
 
@@ -27,25 +28,25 @@ function RequestStatus({ row }) {
 }
 
 export default function RecoveryUsersTable({ data, pending, sort, params }) {
+  const [selected, setSelected] = useState(null);
   const loading = pending && !data;
-  return <TableViewport label="Recovery users" fitContent loading={loading}
+  return <>
+    <TableViewport label="Recovery users" fitContent loading={loading}
     className="flex h-[clamp(17rem,40svh,27rem)] flex-col">
     <table className="w-full shrink-0 table-fixed text-left text-sm" aria-busy={pending}>
       <thead className="sticky top-0 z-10 bg-slate-50 text-xs dark:bg-zinc-800">
         <tr>
           <th scope="col" className={cell}>Student</th>
-          <th scope="col" className={`${cell} hidden w-36 @lg:table-cell`}>Action</th>
+          <th scope="col" className={`${cell} hidden w-36 @lg:table-cell`}>Latest action</th>
           <th scope="col" className={`${cell} hidden w-48 @xl:table-cell`} aria-sort={sort === 'oldest' ? 'ascending' : 'descending'}>Requested</th>
           <th scope="col" className={`${cell} hidden w-36 @md:table-cell`}>Status</th>
-          <th scope="col" className="w-16 @3xl:w-28"><span className="sr-only">Review</span></th>
+          <th scope="col" className="w-16"><span className="sr-only">Timeline</span></th>
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
         {loading ? <TableRowsSkeleton cells={['h-8 w-4/5', 'h-4 w-4/5', 'h-4 w-4/5', 'h-5 w-4/5', 'h-8 w-12']}
           columnClassNames={['', 'hidden @lg:table-cell', 'hidden @xl:table-cell', 'hidden @md:table-cell']} /> : data?.items.map(row => {
-          const next = new URLSearchParams(params);
-          next.set('review', row.resetId);
-          return <tr key={row.resetId} className="transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/60">
+          return <tr key={row.email} className="transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800/60">
             <th scope="row" className={`${cell} font-normal`}>
               <div className="flex min-w-0 items-start gap-2.5">
                 <UserAvatar account={row} className="size-8 text-xs" />
@@ -63,9 +64,10 @@ export default function RecoveryUsersTable({ data, pending, sort, params }) {
             <td className={`${cell} hidden @xl:table-cell`}><RequestDates row={row} /></td>
             <td className={`${cell} hidden @md:table-cell`}><RequestStatus row={row} /></td>
             <td className="px-2">
-              {row.caseId > 0 && <Link to={`?${next}`} className={BUTTON} aria-label={`Review ${row.name}`}>
-                <span className="hidden @3xl:inline">Review</span><ArrowUpRight aria-hidden="true" className="size-4" />
-              </Link>}
+              <button type="button" className={`${BUTTON} size-11 p-0`} aria-label={`View recovery timeline for ${row.email}`}
+                aria-haspopup="dialog" title="View recovery timeline" onClick={() => setSelected(row)}>
+                <Eye aria-hidden="true" className="size-4" />
+              </button>
             </td>
           </tr>;
         })}
@@ -75,5 +77,7 @@ export default function RecoveryUsersTable({ data, pending, sort, params }) {
       <p className="font-semibold">No matching recovery activity</p>
       <p className={MUTED}>Profile deletions and learning resets appear here.</p>
     </div>}
-  </TableViewport>;
+    </TableViewport>
+    {selected && <RecoveryUserTimeline key={selected.resetId} row={selected} params={params} onClose={() => setSelected(null)} />}
+  </>;
 }

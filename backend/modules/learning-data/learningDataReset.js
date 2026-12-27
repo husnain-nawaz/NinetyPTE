@@ -83,7 +83,7 @@ export async function getStudentLearningHistory(userId) {
   const source = await getDataSource('auth');
   const [status, retainUntil, profiles] = await Promise.all([
     getLearningResetStatus(userId), getPaidLearningRetention(userId).catch(() => undefined),
-    source.query(`SELECT user_id FROM ${resetTable} WHERE replacement_user_id = ? AND status = 'restored'
+    source.query(`SELECT user_id FROM ${resetTable} WHERE replacement_user_id = ? AND status = 'restored' AND user_id > 0
       ORDER BY requested_at DESC`, [userId]),
   ]);
   return { ...status, recoveredProfileIds: profiles.map(row => row.user_id),
@@ -429,6 +429,24 @@ async function purgeResetRows(job, finish = false, wholeProfile = false) {
   return more;
 }
 
+async function purgeRestartedProfile(connection, job) {
+  const ancestors = await connection.query(`SELECT user_id FROM ${resetTable}
+    WHERE replacement_user_id = ? AND kind = 'profile' AND status = 'restored' AND user_id > 0`, [job.user_id]);
+  const owners = [...new Set(ancestors.map(row => row.user_id))];
+  if (owners.length) {
+    const pending = await connection.query(`SELECT * FROM ${resetTable}
+      WHERE active_user_id IN (${owners.map(() => '?').join(', ')})`, owners);
+    for (const reset of pending) {
+      const more = await withConnectionLock(connection, userLock(reset.user_id), async () => {
+        await archiveLegacyExternalRecordings(reset);
+        return purgeResetRows(reset);
+      }, 0);
+      if (more === true || more === skip) return true;
+    }
+  }
+  return purgeProfileAccount(connection, job, owners);
+}
+
 async function advanceReset(id, userId) {
   const result = await withLearningLock(userLock(userId), async connection => {
     const [job] = await connection.query(`SELECT *, purge_at <= UTC_TIMESTAMP(3) AS due FROM ${resetTable}
@@ -453,7 +471,7 @@ async function advanceReset(id, userId) {
     if (job.kind === 'learning') await archiveLegacyExternalRecordings(job);
     const more = await purgeResetRows(job, false, job.kind === 'profile');
     if (!more) {
-      if (job.kind === 'profile') return purgeProfileAccount(connection, job);
+      if (job.kind === 'profile') return purgeRestartedProfile(connection, job);
       await connection.query(`UPDATE ${resetTable} SET status = 'purged', purged_at = UTC_TIMESTAMP(3), active_user_id = NULL WHERE id = ?`, [id]);
     }
     return more;
