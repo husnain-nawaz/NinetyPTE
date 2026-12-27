@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
-import { clearUserSession, getAuthToken, PROFILE_DELETION_NOTICE_KEY } from '../../../frontend/src/utils/auth';
-import TawkSupportLink from '../contact/TawkSupportLink';
+import { clearUserSession, getAuthToken, PROFILE_CLOSED_NOTICE_KEY } from '../../../frontend/src/utils/auth';
 
 export default function ProfileDeleteSection() {
   const [open, setOpen] = useState(false);
@@ -29,7 +28,7 @@ export default function ProfileDeleteSection() {
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.success) throw new Error(result?.message || 'Unable to close your profile. Please try again.');
       try {
-        sessionStorage.setItem(PROFILE_DELETION_NOTICE_KEY, result.data.purgeAt);
+        sessionStorage.setItem(PROFILE_CLOSED_NOTICE_KEY, '1');
       } catch {
         // Sign-out still works if this browser blocks session storage.
       }
@@ -44,16 +43,14 @@ export default function ProfileDeleteSection() {
 
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
     <h2 className="text-base font-extrabold">Delete Profile</h2>
-    <p className="max-w-prose text-sm text-slate-600">You can close your profile at any time, including while a subscription is active. Closing it signs you out on all devices and hides your learning history.</p>
-    <p className="max-w-prose text-sm text-slate-600">Message support in Tawk within 15 days to ask for reinstatement. After that, the profile and its associated data are scheduled for permanent deletion.</p>
-    <TawkSupportLink className="inline-flex min-h-10 items-center text-sm font-semibold underline" />
+    <p className="max-w-prose text-sm text-slate-600">Close your account and lose access to your profile, purchases and learning history.</p>
     <div>
       <button type="button" onClick={() => setOpen(true)} className="min-h-11 rounded-xl bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800">
         Delete my profile
       </button>
     </div>
-    <ConfirmDeleteModal native open={open} title="Delete your profile?" confirmLabel="Close profile and sign out"
-      message="You will lose access immediately. Profile, purchases and learning data are scheduled for permanent deletion after 15 days. During that window, contact support in Tawk to request reinstatement."
+    <ConfirmDeleteModal native open={open} title="Delete your profile?" confirmLabel="Delete profile and sign out"
+      message="Your account will close immediately and you will be signed out on every device. Your profile, purchases and learning history will be removed from your account."
       busyLabel="Closing profile…" busy={busy} error={error} confirmDisabled={confirmation !== 'DELETE'} onConfirm={deleteProfile} onCancel={close}>
       <label htmlFor="profile-delete-confirmation" className="block text-sm font-semibold">Type DELETE to confirm</label>
       <input id="profile-delete-confirmation" autoComplete="off" value={confirmation} disabled={busy}

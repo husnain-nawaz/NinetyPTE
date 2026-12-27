@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { getAuthToken, getStoredUser, persistUserSession } from '../../../frontend/src/utils/auth';
-import TawkSupportLink from '../contact/TawkSupportLink';
 
 async function learningRequest(options = {}) {
   const token = getAuthToken();
@@ -28,8 +28,8 @@ export default function ProfileResetSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
-  const reset = history?.reset;
-  const watchingReset = ['hiding', 'pending', 'restoring'].includes(reset?.status);
+  const reset = Boolean(history?.reset);
+  const loading = !history && !error;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,7 +47,7 @@ export default function ProfileResetSection() {
   }, [revision]);
 
   useEffect(() => {
-    if (!watchingReset) return;
+    if (!reset) return;
     const refresh = () => {
       if (document.visibilityState === 'visible') setRevision(value => value + 1);
     };
@@ -57,7 +57,7 @@ export default function ProfileResetSection() {
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [watchingReset]);
+  }, [reset]);
 
   function close() {
     setOpen(false);
@@ -85,23 +85,18 @@ export default function ProfileResetSection() {
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[var(--theme-dark-border)] dark:bg-[var(--theme-dark-surface)] sm:p-7">
     <h2 className="text-base font-extrabold">Reset learning history</h2>
     <p className="max-w-prose text-sm">Remove your practice and mock test attempts, answers, recordings, scores, progress and forum posts from Academic and Core. Account details, plans, purchase history and mock pack access are kept.</p>
-    <p className="max-w-prose text-sm">Free accounts keep each learning record for six months. A paid plan extends automatic retention through the plan and six months from the next day after it ends. Renewing extends that date for history still on file.</p>
-    {reset && <div role="status" className="space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-      <p className="font-semibold">{reset.status === 'hiding' ? 'Reset is in progress' : reset.status === 'restoring' ? 'Your history is being restored' : 'Learning history removed'}</p>
-      {reset.canRestore && <>
-        <p>Message support in Tawk before {new Date(reset.purgeAt).toLocaleString()} to ask about recovering records still within retention.</p>
-        <p>Your reset archive stays hidden after a subscription purchase. Recovery requires your request through Tawk and staff approval.</p>
-        <TawkSupportLink className="inline-flex min-h-10 items-center font-semibold underline" />
-      </>}
-    </div>}
-    {!history && !error && <p role="status" className="text-sm">Checking learning history…</p>}
-    {!open && error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error} <button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
-    <button type="button" disabled={!history || Boolean(reset)} onClick={() => setOpen(true)}
-      className="min-h-11 rounded-xl bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50">
+    {reset && <p role="status" className="rounded-xl border border-emerald-600/20 bg-emerald-600/5 p-3 text-sm font-semibold">Learning history removed.</p>}
+    {!open && error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error} <button type="button" className="underline" onClick={() => {
+      setError('');
+      setRevision(value => value + 1);
+    }}>Retry</button></p>}
+    <button type="button" aria-busy={loading} disabled={!history || reset} onClick={() => setOpen(true)}
+      className="relative min-h-11 rounded-xl bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50">
       Reset learning history
+      {loading && <LoaderCircle aria-hidden="true" className="absolute left-full top-1/2 ml-2 size-4 -translate-y-1/2 text-rose-700 motion-safe:animate-spin dark:text-rose-300" />}
     </button>
     <ConfirmDeleteModal native open={open} title="Reset learning history?"
-      message="Your learning history and public shares disappear when you confirm. Each record is permanently deleted when its regular retention ends or the 15-day window closes, whichever comes first. Your archive stays hidden after a subscription purchase. For recovery, message support in Tawk before the deadline."
+      message="Your past practice, mock tests, scores, recordings and community posts will be removed from your account and public views when you confirm."
       confirmLabel="Reset and remove history" busyLabel="Resetting…" busy={busy} confirmDisabled={confirmation !== 'RESET'} error={error}
       onCancel={close} onConfirm={resetHistory}>
       <label htmlFor="learning-reset-confirmation" className="block text-sm font-semibold">Type RESET to confirm</label>

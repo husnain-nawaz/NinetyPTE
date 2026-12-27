@@ -61,10 +61,13 @@ export async function getLearningResetStatus(userId, { staff = false } = {}) {
     WHERE user_id = ? AND status = 'purged' ORDER BY requested_at DESC LIMIT 1`, [userId]);
   return {
     reset: active ? {
-      id: String(active.id), status: active.status, requestedAt: iso(active.requested_at), purgeAt: iso(active.purge_at),
-      canRestore: active.status === 'pending' && Boolean(Number(active.can_restore)) && (!staff || !active.declined_at),
-      ...(staff && active.declined_at && { declinedAt: iso(active.declined_at) }),
-      ...(staff && active.status === 'pending' && { referralReady: Boolean(await getRecoverableLearningResetId(userId)) }),
+      id: String(active.id), status: staff ? active.status : 'removed', requestedAt: iso(active.requested_at),
+      ...(staff && {
+        purgeAt: iso(active.purge_at),
+        canRestore: active.status === 'pending' && Boolean(Number(active.can_restore)) && !active.declined_at,
+        ...(active.declined_at && { declinedAt: iso(active.declined_at) }),
+        ...(active.status === 'pending' && { referralReady: Boolean(await getRecoverableLearningResetId(userId)) }),
+      }),
     } : null,
     purgedThrough: iso(previous?.requested_at),
   };
@@ -159,7 +162,7 @@ export async function requestLearningReset(userId) {
   await ensureResetSchema();
   const result = await withLearningLock(userLock(userId), async connection => {
     const [closed] = await connection.query(`SELECT id FROM ${resetTable} WHERE active_profile_user_id = ?`, [userId]);
-    if (closed) throw failure('This profile is scheduled for deletion.', 409);
+    if (closed) throw failure('This profile is closed.', 409);
     let [job] = await connection.query(`SELECT * FROM ${resetTable} WHERE active_user_id = ?`, [userId]);
     if (!job) {
       const inserted = await connection.query(`INSERT INTO ${resetTable} (user_id, active_user_id, status, requested_at, purge_at)

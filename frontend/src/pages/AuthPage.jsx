@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import TawkSupportLink from '../../../PTEDashboard/shared/contact/TawkSupportLink';
 import { 
   FileCheck2, 
   Sparkles, 
@@ -12,7 +11,7 @@ import {
   authenticateUser,
   fetchAuthConfig,
   loadGoogleIdentityScript,
-  PROFILE_DELETION_NOTICE_KEY,
+  PROFILE_CLOSED_NOTICE_KEY,
   requestPasswordResetEmail,
   resolvePostAuthDestination,
   startGoogleDirectLogin,
@@ -22,11 +21,11 @@ export default function AuthPage({ initialMode = 'signin' }) {
   const navigate = useNavigate();
   const location = useLocation();
   const activeUser = useStoredAuthUser();
-  const [deletionDeadline] = useState(() => {
+  const [profileClosed] = useState(() => {
     try {
-      return Date.parse(sessionStorage.getItem(PROFILE_DELETION_NOTICE_KEY));
+      return sessionStorage.getItem(PROFILE_CLOSED_NOTICE_KEY) === '1';
     } catch {
-      return NaN;
+      return false;
     }
   });
   const [mode, setMode] = useState(initialMode); // 'signin' | 'signup'
@@ -57,13 +56,13 @@ export default function AuthPage({ initialMode = 'signin' }) {
   });
 
   useEffect(() => {
-    if (!Number.isFinite(deletionDeadline)) return;
+    if (!profileClosed) return;
     try {
-      sessionStorage.removeItem(PROFILE_DELETION_NOTICE_KEY);
+      sessionStorage.removeItem(PROFILE_CLOSED_NOTICE_KEY);
     } catch {
       // The notice can still render if the browser blocks storage changes.
     }
-  }, [deletionDeadline]);
+  }, [profileClosed]);
 
   useEffect(() => {
     let active = true;
@@ -199,11 +198,9 @@ export default function AuthPage({ initialMode = 'signin' }) {
             </p>
           </div>
 
-          {Number.isFinite(deletionDeadline) && <div role="status" className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
-            <p className="font-semibold">Your profile is closed.</p>
-            <p>For reinstatement, message support in Tawk before {new Date(deletionDeadline).toLocaleString()}.</p>
-            <TawkSupportLink />
-          </div>}
+          {profileClosed && <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold">
+            Your profile is closed.
+          </p>}
 
           {/* Segmented Switch: Sign In vs Sign Up Pill */}
           <div className="p-1 bg-slate-100/90 rounded-full border border-slate-200 flex text-xs font-bold">
@@ -237,7 +234,6 @@ export default function AuthPage({ initialMode = 'signin' }) {
               className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700"
             >
               {authError}
-              {!isSignUp && <p className="mt-1">For profile recovery, <TawkSupportLink>message support in Tawk</TawkSupportLink>.</p>}
             </div>
           )}
 

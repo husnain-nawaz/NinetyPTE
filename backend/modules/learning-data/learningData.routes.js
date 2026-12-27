@@ -168,9 +168,9 @@ router.post('/profile-delete', requireAuth, asyncHandler(async (req, res) => {
   if (user.role !== 'student' || user.dashboardPermissions?.length) {
     return sendError(res, 'Student profile deletion is available to student accounts.', 403);
   }
-  const deletion = await requestProfileDeletion(user);
+  await requestProfileDeletion(user);
   res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
-  return sendSuccess(res, deletion, 'Profile closed and scheduled for deletion.');
+  return sendSuccess(res, { closed: true }, 'Your profile is closed.');
 }));
 
 router.param('userId', (req, res, next, value) => {
