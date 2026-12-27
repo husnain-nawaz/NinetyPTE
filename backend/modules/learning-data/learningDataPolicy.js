@@ -5,10 +5,13 @@ export const retiredLearningDate = age => `DATE_SUB(${storedLearningDay(age) ? '
 export const learningRecordingScope = "purpose = 'user_recording' AND owner_user_id IS NOT NULL AND (storage_provider = 'external' OR file_url LIKE '/api/media/voice/%')";
 
 export const learningTables = {
-  ai_evaluations: { database: 'aiEval', indexes: { idx_eval_community: ['track', 'skill', 'task_slug', 'source_ref_id', 'source_type', 'learning_reset_id', 'created_at', 'id'] } },
+  ai_evaluations: { database: 'aiEval', indexes: {
+    idx_eval_community: ['track', 'skill', 'task_slug', 'source_ref_id', 'source_type', 'learning_reset_id', 'created_at', 'id'],
+    idx_eval_site_activity: ['source_type', 'learning_reset_id', 'created_at', 'skill', 'task_slug'],
+  } },
   mock_sessions: { database: 'mocks', age: 'started_at' },
   mock_issue_reports: { database: 'mocks' },
-  practice_attempts: { database: 'practice' },
+  practice_attempts: { database: 'practice', indexes: { idx_practice_site_activity: ['learning_reset_id', 'created_at', 'skill', 'task_slug'] } },
   voice_pitch_results: { database: 'practice' },
   community_answers: { database: 'practice', indexes: { idx_forum_recent: ['question_code', 'learning_reset_id', 'created_at', 'id'] } },
   question_issue_reports: { database: 'practice' },

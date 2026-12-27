@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, Clock, Lightbulb } from 'lucide-react';
+import { ChevronDown, Clock } from 'lucide-react';
 import PTEDashboardHeader from '../../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../../shared/PTEDashboardTealFooter';
 import { usePortal } from '../../shared/portalContext';
-import { mockExamRequest } from '../managedMockApi';
+import { useMockScores } from './useMockScores';
 import {
   getMockTestsDataset,
-  readMockAttempts,
   SCORE_HISTORY_FILTER_OPTIONS,
   SCORE_HISTORY_MODES,
 } from '../mockTestsData';
@@ -43,17 +42,9 @@ export default function PortalScoreHistoryPage({ syncCoreMode = false }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [referenceNow, setReferenceNow] = useState(() => Date.now());
 
-  const [managedHistory, setManagedHistory] = useState({});
-  useEffect(() => {
-    const request = new AbortController();
-    mockExamRequest(`/runs/history?track=${activeTrack}`, { signal: request.signal }).then((reports) => {
-      if (!request.signal.aborted) setManagedHistory((current) => ({ ...current, [activeTrack]: reports }));
-    }).catch(() => {});
-    return () => request.abort();
-  }, [activeTrack]);
-  const allAttempts = useMemo(() => [...readMockAttempts(activeTrack), ...(managedHistory[activeTrack] ?? [])]
-    .filter(({ overall, pending }) => overall != null && !pending?.length)
-    .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt)), [activeTrack, managedHistory]);
+  const history = useMockScores(activeTrack);
+  const allAttempts = useMemo(() => (history.data ?? [])
+    .filter(({ overall, gradingPending }) => overall != null && !gradingPending), [history.data]);
 
   const activeFilterLabel =
     SCORE_HISTORY_FILTER_OPTIONS.find((opt) => opt.id === filterOption)?.label || 'All';
@@ -210,7 +201,9 @@ export default function PortalScoreHistoryPage({ syncCoreMode = false }) {
           </div>
         </div>
 
-        {historyTab === 'full' ? (
+        {history.pending && <p role="status" className={`${cardSurface} rounded-xl border p-8 text-center text-sm`}>Loading score history…</p>}
+        {history.error && <p role="alert" className="text-sm">Could not refresh score history. <button type="button" onClick={history.refresh} className="font-semibold underline">Retry</button></p>}
+        {history.data && (historyTab === 'full' ? (
           <FullMockHistorySection
             fullAttempts={fullAttempts}
             summary={summary}
@@ -228,32 +221,7 @@ export default function PortalScoreHistoryPage({ syncCoreMode = false }) {
             cardSurface={cardSurface}
             darkMode={darkMode}
           />
-        )}
-
-        <section
-          className={`rounded-xl border px-5 py-3.5 flex items-start gap-3 ${
-            darkMode
-              ? 'border-[#1f565a] bg-[#0e2629] text-zinc-300'
-              : 'border-[#8ce2dc] bg-[#ebfaf9] text-slate-600'
-          }`}
-        >
-          <span
-            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-              darkMode ? 'bg-[#17393e] text-[#3dc8c1]' : 'bg-white text-[#0b4a7b]'
-            }`}
-          >
-            <Lightbulb className="w-4 h-4" />
-          </span>
-          <div>
-            <p className={`text-xs sm:text-sm font-bold ${darkMode ? 'text-[#3dc8c1]' : 'text-[#0b4a7b]'}`}>
-              AI Study Recommendation
-            </p>
-            <p className="text-xs mt-0.5 leading-relaxed">
-              Based on your mock test history and performance trends, we recommend following a
-              structured study plan with regular practice to improve your overall exam score.
-            </p>
-          </div>
-        </section>
+        ))}
       </main>
 
       <PTEDashboardTealFooter />

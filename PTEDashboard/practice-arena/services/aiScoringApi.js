@@ -7,6 +7,7 @@ import { getTypedBlanksReview, isListeningTypedBlanks } from '../../../backend/m
 import { getHiwReview, isHighlightIncorrectTask } from '../../../backend/modules/question-bank/highlightIncorrect.js';
 import { getDictationReview, isWriteFromDictationTask } from '../../../backend/modules/question-bank/writeFromDictation.js';
 import { formatMMSS } from '../../shared/formatMMSS';
+import { notifyLearningActivity } from '../../shared/analytics/learningActivity';
 import { toFriendlyUserError } from './userFacingError';
 
 async function authFetchJson(url, options = {}) {
@@ -47,11 +48,13 @@ async function authFetchJson(url, options = {}) {
 /**
  * Submits a student's Practice or Mock attempt to `POST /api/ai-eval/score`.
  */
-export function submitAttemptForScoring(payload) {
-  return authFetchJson('/api/ai-eval/score', {
+export async function submitAttemptForScoring(payload) {
+  const result = await authFetchJson('/api/ai-eval/score', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  if (result && payload.sourceType !== 'mock') notifyLearningActivity();
+  return result;
 }
 
 export async function fetchPracticeSampleResponse({ track, skill, taskSlug, questionId, evaluationId, signal }) {

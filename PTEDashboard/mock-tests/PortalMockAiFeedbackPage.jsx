@@ -15,6 +15,7 @@ import PTEDashboardHeader from '../shared/PTEDashboardHeader';
 import PTEDashboardTealFooter from '../shared/PTEDashboardTealFooter';
 import { usePortal } from '../shared/portalContext';
 import { getMockTestsDataset, readMockAttemptById } from './mockTestsData';
+import { useMockScoreReport } from './score-history/useMockScores';
 
 const FEEDBACK_SECTIONS = [
   {
@@ -117,15 +118,15 @@ export default function PortalMockAiFeedbackPage({ syncCoreMode = false }) {
   }, [syncCoreMode, setPortalMode]);
 
   const dataset = useMemo(() => getMockTestsDataset(activeTrack), [activeTrack]);
-  const attempt = useMemo(
-    () => readMockAttemptById(activeTrack, attemptId),
-    [activeTrack, attemptId]
-  );
+  const savedReport = useMockScoreReport(activeTrack, attemptId);
+  const isSavedAttempt = /^(managed|saved)-\d+$/.test(attemptId ?? '');
+  const attempt = isSavedAttempt ? savedReport.data : readMockAttemptById(activeTrack, attemptId);
 
   const [stepIdx, setStepIdx] = useState(0);
   const current = FEEDBACK_SECTIONS[stepIdx] || FEEDBACK_SECTIONS[0];
-  const scoreVal = typeof attempt?.[current.field] === 'number' ? attempt[current.field] : 10;
-  const targetAchieved = scoreVal >= 71;
+  const scoreVal = attempt?.pending?.length ? null : attempt?.[current.field] ?? null;
+  const targetAchieved = scoreVal != null && scoreVal >= 71;
+  const savedFeedback = (attempt?.questionResults ?? []).filter((item) => item.feedbackSummary && item.skillGroup === current.key);
 
   return (
     <div
@@ -230,10 +231,16 @@ export default function PortalMockAiFeedbackPage({ syncCoreMode = false }) {
               <span className="text-sm font-extrabold" style={{ color: current.accentColor }}>
                 {current.key}
               </span>
-              <SkillMiniRing value={scoreVal} color={current.accentColor} />
+              {scoreVal != null && <SkillMiniRing value={scoreVal} color={current.accentColor} />}
             </div>
 
-            {targetAchieved ? (
+            {scoreVal === null ? (
+              <p className="text-sm" role="status">{savedReport.error?.message ?? (savedReport.pending ? 'Loading feedback…' : 'No scored feedback is available for this skill yet.')}</p>
+            ) : savedFeedback.length > 0 ? (
+              <ul className="space-y-3 text-sm">
+                {savedFeedback.map((item, index) => <li key={`${item.id}-${index}`}><strong>{item.title}</strong><p className="mt-1">{item.feedbackSummary}</p></li>)}
+              </ul>
+            ) : targetAchieved ? (
               <div
                 className={`space-y-3 text-xs sm:text-[13px] leading-relaxed pt-1 ${
                   darkMode ? 'text-zinc-300' : 'text-slate-600'

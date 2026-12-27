@@ -401,7 +401,7 @@ export function AnalyticsTimeTakenSection({
       }`}
     >
       <h2 className={`text-sm sm:text-base font-extrabold ${darkMode ? 'text-white' : 'text-[#0b4a7b]'}`}>
-        Time Taken: {formatMMSS(takenSec)} / {formatMMSS(totalSec)}
+        Time Taken: {formatMMSS(takenSec)}{totalSec != null && ` / ${formatMMSS(totalSec)}`}
       </h2>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -446,7 +446,7 @@ export function AnalyticsTimeTakenSection({
 
               <div className="relative z-10 flex items-end gap-2 sm:gap-3 overflow-x-auto">
                 {timeBars.map((bar) => {
-                  const hPct = Math.max(8, Math.round((bar.secs / maxBarSec) * 100));
+                  const hPct = Math.round((bar.secs / maxBarSec) * 100);
                   return (
                     <div key={bar.code} className="min-w-[36px] flex-1 flex flex-col items-center gap-1.5">
                       <div className="h-40 w-full flex flex-col items-center justify-end">
@@ -487,7 +487,7 @@ export function AnalyticsTimeTakenSection({
                     </span>
                     {sstSec > 0 && (
                       <span className="text-[10px] font-medium text-slate-400 block">
-                        SST - {formatMMSS(sstSec)}/10:00
+                        SST - {formatMMSS(sstSec)}
                       </span>
                     )}
                   </div>

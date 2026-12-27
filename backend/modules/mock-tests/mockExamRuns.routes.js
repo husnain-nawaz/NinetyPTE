@@ -5,7 +5,7 @@ import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { isMockDraftCode } from './mockTestDrafts.model.js';
 import {
-  checkpointManagedMock, gradeManagedQuestion, listManagedReports, readManagedMock, readManagedReport, startManagedMock,
+  checkpointManagedMock, gradeManagedQuestion, listManagedReports, readLegacyMockReport, readManagedMock, readManagedReport, startManagedMock,
 } from './mockExamRuns.model.js';
 
 const router = Router();
@@ -57,6 +57,7 @@ router.param('id', (req, res, next, rawId) => {
 router.get('/history', asyncHandler(async (req, res) => {
   const { track } = req.query;
   if (!['core', 'academic'].includes(track)) return sendError(res, 'Choose an exam track.');
+  res.set('Cache-Control', 'private, no-store');
   return sendSuccess(res, await listManagedReports(req.user.id, track));
 }));
 
@@ -86,5 +87,9 @@ router.post('/:id/grade', asyncHandler(async (req, res) => {
 }));
 
 router.get('/:id/report', asyncHandler(async (req, res) => sendSuccess(res, await readManagedReport(req.user.id, req.mockRunId))));
+router.get('/:id/saved-report', asyncHandler(async (req, res) => {
+  const report = await readLegacyMockReport(req.user.id, req.mockRunId);
+  return report ? sendSuccess(res, report) : sendError(res, 'Mock score report not found.', 404);
+}));
 
 export default router;

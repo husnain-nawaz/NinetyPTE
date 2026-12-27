@@ -8,6 +8,7 @@ import { getPublishedMock } from './mockTestDrafts.model.js';
 import { withMockMedia } from './mockExamMedia.js';
 import { buildManagedMockReport, hasMockResponse, publicMockQuestion } from './mockExamContent.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { listSavedMockScores, readSavedMockScore } from './scores/mockScoreHistory.model.js';
 
 let ready;
 const sessionRepository = (manager) => manager.getRepository('mock_sessions');
@@ -238,12 +239,9 @@ export async function readManagedReport(userId, id) {
 }
 
 export async function listManagedReports(userId, track) {
-  const source = await examSource();
-  const rows = await reportRepository(source).createQueryBuilder('r')
-    .select('r.ai_feedback_json', 'report')
-    .innerJoin('mock_sessions', 's', 's.id = r.session_id')
-    .where('r.user_id = :userId AND s.track = :track AND s.exam_json IS NOT NULL', { userId, track })
-    .andWhere(visibleLearningData('mock_sessions', 's'))
-    .orderBy('s.completed_at', 'DESC').limit(100).getRawMany();
-  return rows.map(({ report }) => parseJsonColumn(report)).filter(Boolean);
+  return listSavedMockScores(await examSource(), userId, track);
+}
+
+export async function readLegacyMockReport(userId, id) {
+  return readSavedMockScore(await examSource(), userId, id);
 }

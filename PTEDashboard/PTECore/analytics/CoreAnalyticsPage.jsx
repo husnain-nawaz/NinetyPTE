@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
-import PortalAnalyticsView from '../../shared/analytics/PortalAnalyticsView';
+import PortalAnalyticsView from '../../shared/analytics/performance/PortalAnalyticsView';
 import { usePortal } from '../../shared/portalContext';
-import { CORE_ANALYTICS_DATA } from './coreAnalyticsData';
 
 /**
  * PTE Core Performance Progress analytics page (/v1/analytics when PTE Core track
@@ -14,5 +13,5 @@ export default function CoreAnalyticsPage() {
     setPortalMode('core');
   }, [setPortalMode]);
 
-  return <PortalAnalyticsView key="core-analytics" data={CORE_ANALYTICS_DATA} />;
+  return <PortalAnalyticsView track="core" />;
 }

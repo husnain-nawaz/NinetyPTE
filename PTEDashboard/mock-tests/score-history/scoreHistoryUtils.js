@@ -35,7 +35,7 @@ export function summarizeFullAttempts(fullAttempts) {
   const avg = Math.round(overallScores.reduce((acc, s) => acc + s, 0) / overallScores.length);
   const avgSkill = (key) => {
     const vals = fullAttempts.map((a) => a[key]).filter((v) => typeof v === 'number');
-    return vals.length ? Math.round(vals.reduce((acc, v) => acc + v, 0) / vals.length) : avg;
+    return vals.length ? Math.round(vals.reduce((acc, v) => acc + v, 0) / vals.length) : null;
   };
   const improved =
     overallScores.length > 1

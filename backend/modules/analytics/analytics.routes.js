@@ -5,10 +5,10 @@ import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import {
   ensureStatsTables,
-  getRealtimePortalAnalytics,
   getUserDashboardStats,
   recordDailyProgress,
 } from './analytics.model.js';
+import { getRealtimePortalAnalytics, getSitePracticeActivity } from './performance/realtime.model.js';
 
 const analyticsRouter = Router();
 
@@ -23,12 +23,16 @@ analyticsRouter.get(
       timeframe: req.query.timeframe,
       questionFilter: req.query.questionFilter,
       homeTimeframe: req.query.homeTimeframe,
-      todayDate: req.query.today,
       tzOffsetMin: req.query.tzOffsetMin,
     });
     return sendSuccess(res, summary, 'Loaded real-time portal analytics');
   })
 );
+
+analyticsRouter.get('/practice-activity', requireStudentPortal, asyncHandler(async (_req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await getSitePracticeActivity());
+}));
 
 analyticsRouter.get(
   '/dashboard',

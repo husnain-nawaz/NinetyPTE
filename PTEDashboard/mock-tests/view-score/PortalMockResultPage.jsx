@@ -7,9 +7,8 @@ import PTEDashboardTealFooter from '../../shared/PTEDashboardTealFooter';
 import { usePortal } from '../../shared/portalContext';
 import MockReportIssueModal, { MockActionToast } from '../MockReportIssueModal';
 import { ScoreEmptyState } from '../MockTestSharedUI';
-import { buildMockAttemptScore } from '../exam-runner';
 import { getMockTestsDataset, readMockAttemptById } from '../mockTestsData';
-import { mockExamRequest } from '../managedMockApi';
+import { useMockScoreReport } from '../score-history/useMockScores';
 import MockQuestionAiScoreModal from './MockQuestionAiScoreModal';
 import { QuestionAnalysisSection } from './QuestionAnalysisList';
 import {
@@ -37,49 +36,9 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
   const dataset = useMemo(() => getMockTestsDataset(activeTrack), [activeTrack]);
   const storedUser = getStoredUser() || {};
   const candidateName = storedUser.name || 'NinetyPTE Student';
-  const managedId = /^managed-(\d+)$/.exec(attemptId || '')?.[1];
-  const [managedReport, setManagedReport] = useState(null);
-
-  useEffect(() => {
-    if (!managedId) return;
-    const request = new AbortController();
-    mockExamRequest(`/runs/${managedId}/report`, { signal: request.signal }).then(
-      (report) => {
-        if (!request.signal.aborted) setManagedReport(report.isCore === (activeTrack === 'core') ? { id: managedId, report }
-          : { id: managedId, error: 'Open this result from the mock list for its exam track.' });
-      },
-      (error) => { if (!request.signal.aborted) setManagedReport({ id: managedId, error: error.message }); },
-    );
-    return () => request.abort();
-  }, [managedId, activeTrack]);
-
-  const rawAttempt = useMemo(
-    () => managedId ? (managedReport?.id === managedId ? managedReport.report : null) : readMockAttemptById(activeTrack, attemptId),
-    [activeTrack, attemptId, managedId, managedReport]
-  );
-
-  const attempt = useMemo(() => {
-    if (!rawAttempt) return null;
-    if (Array.isArray(rawAttempt.questionResults) && rawAttempt.questionResults.length > 0) {
-      return rawAttempt;
-    }
-    const synthesized = buildMockAttemptScore(
-      {
-        id: rawAttempt.testId || 'mock-fallback',
-        title: rawAttempt.title || 'Mock Test',
-        mode: rawAttempt.mode || 'full',
-        skill: rawAttempt.skill || 'All',
-        questions: rawAttempt.mode === 'full' ? 68 : 16,
-      },
-      { answersByIndex: {} },
-      rawAttempt.trackLabel || dataset.trackLabel,
-      isCoreMode
-    );
-    return {
-      ...rawAttempt,
-      questionResults: synthesized.questionResults,
-    };
-  }, [rawAttempt, dataset.trackLabel, isCoreMode]);
+  const savedReport = useMockScoreReport(activeTrack, attemptId);
+  const isSavedAttempt = /^(managed|saved)-\d+$/.test(attemptId ?? '');
+  const attempt = isSavedAttempt ? savedReport.data : readMockAttemptById(activeTrack, attemptId);
 
   const availableTabs = useMemo(() => {
     if (!attempt?.questionResults) return REPORT_SKILLS;
@@ -157,10 +116,10 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
             }`}
           >
             <ScoreEmptyState
-              message={managedId ? (managedReport?.id === managedId ? managedReport.error : 'Loading your score report…')
-                : 'Complete a mock test first to inspect its full AI Score Report and question breakdown.'}
+              message={savedReport.error?.message ?? (savedReport.pending ? 'Loading your score report…' : 'No score report is available for this attempt.')}
               darkMode={darkMode}
             />
+            {savedReport.error && <button type="button" className="text-sm font-semibold underline" onClick={savedReport.refresh}>Retry</button>}
           </div>
         </main>
         <PTEDashboardTealFooter />
@@ -229,7 +188,7 @@ export default function PortalMockResultPage({ syncCoreMode = false }) {
           candidateName={candidateName}
           formattedDate={formattedDate}
           displayedSkills={displayedSkills}
-          analyticsRoute={attempt.isManaged ? undefined : dataset.routes.analytics}
+          analyticsRoute={!attempt.pending?.length && attempt.questionResults?.length ? dataset.routes.analytics : undefined}
           onOpenReport={() => setReportOpen(true)}
           onOpenShare={() => setShareOpen(true)}
           darkMode={darkMode}

@@ -117,7 +117,7 @@ export function buildAnalyticsTimeData(results, visibleSkillSections) {
     const byCode = {};
     secItems.forEach((it) => {
       if (!byCode[it.code]) byCode[it.code] = 0;
-      byCode[it.code] += Number(it.timeSpentSeconds) || (it.isAttempted ? 48 : 32);
+      byCode[it.code] += Number(it.timeSpentSeconds) || 0;
     });
     return Object.entries(byCode).map(([code, secs]) => ({
       code: formatChartTaskCode(code),
@@ -138,11 +138,11 @@ export function buildAnalyticsTimeData(results, visibleSkillSections) {
     const sstSec = isListeningSec
       ? secItems
           .filter((r) => r.code === 'SST')
-          .reduce((acc, r) => acc + (Number(r.timeSpentSeconds) || 465), 0)
+          .reduce((acc, r) => acc + (Number(r.timeSpentSeconds) || 0), 0)
       : 0;
     const mainSec = secItems
       .filter((r) => !(isListeningSec && r.code === 'SST'))
-      .reduce((acc, r) => acc + (Number(r.timeSpentSeconds) || 48), 0);
+      .reduce((acc, r) => acc + (Number(r.timeSpentSeconds) || 0), 0);
 
     return { sec, sstSec, mainSec };
   });

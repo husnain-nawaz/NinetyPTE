@@ -25,6 +25,8 @@ import { isFullMockQuestionCount } from '../../backend/shared/mockTestTiming.js'
 import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import PublishedMockExam from './exam-runner/PublishedMockExam';
 import { mockExamRequest, readManagedResume } from './managedMockApi';
+import { useMockScores } from './score-history/useMockScores';
+import { notifyLearningActivity } from '../shared/analytics/learningActivity';
 import { MockActionToast } from './MockReportIssueModal';
 import {
   mockCatalogAction, mockCatalogControlTone, mockCatalogInk, mockCatalogPanel,
@@ -48,9 +50,7 @@ import {
 import {
   appendCustomMock,
   appendMockAttempt,
-  clearMockAttempts,
   deleteCustomMock,
-  deleteMockAttempt,
   getMockTestsDataset,
   getFullMockTiming,
   MOCK_DIFFICULTY_FILTERS,
@@ -268,16 +268,7 @@ export default function PortalMockTestsPage({
     return () => request.abort();
   }, [catalogRevision]);
 
-  useEffect(() => {
-    const request = new AbortController();
-    mockExamRequest(`/runs/history?track=${activeTrack}`, { signal: request.signal }).then((reports) => {
-      if (!request.signal.aborted) setAttemptsStore((current) => ({
-        ...current, [activeTrack]: [...reports, ...(current[activeTrack] ?? []).filter(({ isManaged }) => !isManaged)]
-          .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt)),
-      }));
-    }).catch(() => {});
-    return () => request.abort();
-  }, [activeTrack, topTab]);
+  const scoreHistory = useMockScores(activeTrack);
 
   const inProgressSession = inProgressStore[activeTrack] || null;
 
@@ -292,8 +283,8 @@ export default function PortalMockTestsPage({
   };
 
   const attemptsByTrack = useMemo(
-    () => attemptsStore[activeTrack] || [],
-    [attemptsStore, activeTrack]
+    () => [...(scoreHistory.data ?? []), ...(attemptsStore[activeTrack] ?? [])],
+    [attemptsStore, activeTrack, scoreHistory.data]
   );
   const customMocks = useMemo(
     () => (customMocksStore[activeTrack] || []).map((mock) => {
@@ -344,12 +335,12 @@ export default function PortalMockTestsPage({
 
   const scoreFilteredAttempts = useMemo(
     () =>
-      attemptsByTrack.filter((item) => {
-        if (item.mode !== scoreMode && !(scoreMode === 'sectional' && item.mode === 'timed')) return false;
+      (scoreHistory.data ?? []).filter((item) => {
+        if (item.mode !== scoreMode) return false;
         if (scoreMode !== 'full') return item.skill === activeScoreSkill;
         return true;
       }),
-    [attemptsByTrack, scoreMode, activeScoreSkill]
+    [scoreHistory.data, scoreMode, activeScoreSkill]
   );
 
   const handleSelectTopTab = (nextTopTab) => {
@@ -453,23 +444,14 @@ export default function PortalMockTestsPage({
     launchFreshMockSession(testItem);
   };
 
-  const handleManagedReport = useCallback((report) => {
-    setAttemptsStore((previous) => ({ ...previous, [activeTrack]: [
-      report, ...(previous[activeTrack] || []).filter((entry) => entry.id !== report.id),
-    ] }));
-  }, [activeTrack]);
+  const handleManagedReport = useCallback(() => notifyLearningActivity(), []);
 
   async function handleDeleteAttempt() {
     if (!pendingDeleteAttempt) return;
     setDeletingAttempt(true);
     try {
-      if (pendingDeleteAttempt.isManaged) {
-        await mockExamRequest(`/attempts/${pendingDeleteAttempt.id.replace(/^managed-/, '')}`, { method: 'DELETE' });
-      }
-      deleteMockAttempt(activeTrack, pendingDeleteAttempt.id);
-      setAttemptsStore((previous) => ({
-        ...previous, [activeTrack]: (previous[activeTrack] ?? []).filter(({ id }) => id !== pendingDeleteAttempt.id),
-      }));
+      await mockExamRequest(`/attempts/${pendingDeleteAttempt.id.replace(/^(managed|saved)-/, '')}`, { method: 'DELETE' });
+      notifyLearningActivity();
       setPendingDeleteAttempt(null);
       notify.deleted('Deleted mock test score record.');
       triggerToast('Record removed successfully!');
@@ -654,18 +636,6 @@ export default function PortalMockTestsPage({
                 })}
               </div>
 
-              {scoreFilteredAttempts.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearMockAttempts(activeTrack);
-                    setAttemptsStore((prev) => ({ ...prev, [activeTrack]: (prev[activeTrack] || []).filter(({ isManaged }) => isManaged) }));
-                  }}
-                  className="text-xs font-semibold text-rose-500 hover:underline cursor-pointer"
-                >
-                  Clear Sample Records
-                </button>
-              )}
             </div>
 
             <div className={`rounded-xl border min-h-[340px] p-4 space-y-4 ${mockCatalogPanel}`}>
@@ -679,7 +649,9 @@ export default function PortalMockTestsPage({
                 />
               )}
 
-              {scoreFilteredAttempts.length === 0 ? (
+              {scoreHistory.pending && <p role="status" className="py-12 text-center text-sm">Loading saved scores…</p>}
+              {scoreHistory.error && <p role="alert" className="text-sm">Could not refresh scores. <button type="button" className="font-semibold underline" onClick={scoreHistory.refresh}>Retry</button></p>}
+              {scoreHistory.data && (scoreFilteredAttempts.length === 0 ? (
                 <ScoreEmptyState darkMode={darkMode} />
               ) : (
                 <div className="space-y-3">
@@ -711,7 +683,7 @@ export default function PortalMockTestsPage({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 ml-auto">
-                        {!entry.isManaged && <Link
+                        {!entry.gradingPending && <Link
                           to={`${dataset.routes.analytics}/${entry.id}`}
                           className={rowAction}
                         >
@@ -725,13 +697,13 @@ export default function PortalMockTestsPage({
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>View Score</span>
                         </Link>
-                        {entry.isManaged && entry.pending?.length > 0 && (
+                        {entry.gradingPending && (
                           <button type="button" onClick={() => {
                             const item = { id: entry.testId, title: entry.title, mode: entry.mode };
                             setManagedExam({ item, resume: { id: Number(entry.id.slice('managed-'.length)) } });
                           }} className={`min-h-9 ${rowAction}`}>Resume scoring</button>
                         )}
-                        {scoreMode === 'full' && !entry.isManaged && (
+                        {scoreMode === 'full' && !entry.gradingPending && (
                           <Link
                             to={`${dataset.routes.aiFeedback}/${entry.id}`}
                             className={rowAction}
@@ -752,7 +724,7 @@ export default function PortalMockTestsPage({
                     </div>
                   ))}
                 </div>
-              )}
+              ))}
             </div>
           </section>
         )}

@@ -1,5 +1,18 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
-import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
+async function requestStats(path, signal) {
+  const token = getAuthToken();
+  const response = await fetch(`/api/stats${path}`, {
+    credentials: 'include', cache: 'no-store', signal,
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload?.success !== true || !payload.data) {
+    throw Object.assign(new Error('Unable to load practice analytics.'), { status: response.status });
+  }
+  return payload.data;
+}
+
+export const fetchSitePracticeActivity = (signal) => requestStats('/practice-activity', signal);
 
 /**
  * Fetches live database-computed Home & Performance Analytics for the active user & track.
@@ -12,31 +25,12 @@ export async function fetchRealtimeAnalytics({
   signal,
 } = {}) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
-  const now = new Date();
-  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate()
-  ).padStart(2, '0')}`;
-
   const params = new URLSearchParams({
     track: safeTrack,
     timeframe,
     questionFilter,
     homeTimeframe,
-    today: localToday,
-    tzOffsetMin: String(now.getTimezoneOffset()),
+    tzOffsetMin: String(new Date().getTimezoneOffset()),
   });
-
-  const token = getAuthToken();
-  const res = await fetchWithServiceRetry(`/api/analytics/realtime?${params.toString()}`, {
-    credentials: 'include',
-    cache: 'no-store',
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    signal,
-  });
-
-  const payload = await res.json().catch(() => null);
-  if (!res.ok || payload?.success === false) {
-    throw new Error(payload?.message || 'Unable to load real-time analytics.');
-  }
-  return payload?.data || null;
+  return requestStats(`/realtime?${params}`, signal);
 }

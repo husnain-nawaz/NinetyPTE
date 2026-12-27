@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { usePortal } from '../portalContext';
+import { usePortal } from '../../portalContext';
 import {
   ANALYTICS_SKILL_COLORS,
   formatMinutesSeconds,
-} from './analyticsConstants';
+} from '../analyticsConstants';
 
 export function SkillLegend() {
   const { portalDarkMode: darkMode } = usePortal();
@@ -92,12 +92,12 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
 
           {skillKeys.map((skill) => {
             const values = seriesBySkill[skill] || [];
-            const coords = dates.map((d, idx) => ({
+            const coords = dates.flatMap((d, idx) => values[idx] == null ? [] : [{
               date: d,
-              val: values[idx] || 0,
+              idx,
               x: getX(idx),
-              y: getY(values[idx] || 0),
-            }));
+              y: getY(values[idx]),
+            }]);
 
             let linePath = '';
             coords.forEach((pt, idx) => {
@@ -127,12 +127,12 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
                     strokeLinecap="round"
                   />
                 )}
-                {coords.map((pt, idx) => (
+                {coords.map((pt) => (
                   <circle
                     key={`${skill}-${pt.date}`}
                     cx={pt.x}
                     cy={pt.y}
-                    r={pt.val > 0 || hoveredIdx === idx ? 4 : 2.2}
+                    r={hoveredIdx === pt.idx ? 5 : 3.5}
                     fill={ANALYTICS_SKILL_COLORS[skill]}
                     stroke={dotStroke}
                     strokeWidth={1.2}
@@ -148,9 +148,9 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
             const isHovered = hoveredIdx === idx;
             const entries = skillKeys.map((s) => ({
               skill: s,
-              val: seriesBySkill[s]?.[idx] ?? 0,
-            }));
-            const maxVal = Math.max(...entries.map((e) => e.val));
+              val: seriesBySkill[s]?.[idx],
+            })).filter(({ val }) => val != null);
+            const maxVal = Math.max(0, ...entries.map((e) => e.val));
 
             return (
               <g
@@ -170,7 +170,7 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
                   {dateLabel}
                 </text>
 
-                {isHovered && (
+                {isHovered && entries.length > 0 && (
                   <g
                     transform={`translate(${Math.min(x - 65, width - 175)}, ${Math.max(getY(maxVal) - 46, 4)})`}
                   >
@@ -250,12 +250,13 @@ export function TaskVerticalBarChart({
           })}
 
           {tasks.map((task, idx) => {
-            const value = Math.round(mode === 'time' ? timesByCode[task.code] || 0 : scoresByCode[task.code] || 0);
+            const recorded = mode === 'time' ? timesByCode[task.code] : scoresByCode[task.code];
+            const value = Math.round(recorded ?? 0);
             const barH = value > 0 ? Math.max(8, (value / maxVal) * innerH) : 0;
             const cx = padL + idx * colW + colW / 2;
             const barW = 14;
             const barY = padT + innerH - barH;
-            const displayValue = mode === 'time' ? formatMinutesSeconds(value) : String(value);
+            const displayValue = recorded == null ? '—' : mode === 'time' ? formatMinutesSeconds(value) : String(value);
 
             return (
               <g
@@ -445,7 +446,7 @@ export function Last24HoursCommunityChart({ tasks }) {
                   <g transform={`translate(${Math.min(cx - 70, width - 180)}, ${Math.max(barY - 30, 4)})`}>
                     <rect width="170" height="24" rx="6" fill="#0f172a" />
                     <text x="85" y="15.5" textAnchor="middle" className="fill-white text-[10.5px] font-semibold">
-                      {task.code}: {count} practiced
+                      {task.code}: {count.toLocaleString()} attempts
                     </text>
                   </g>
                 )}

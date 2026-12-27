@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -12,11 +12,13 @@ import {
   PenLine,
   Sparkles,
 } from 'lucide-react';
-import PTEDashboardHeader from '../PTEDashboardHeader';
-import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
-import { usePortal } from '../portalContext';
-import { ANALYTICS_SKILL_COLORS } from './analyticsConstants';
-import { fetchRealtimeAnalytics } from './realtimeAnalyticsApi';
+import PTEDashboardHeader from '../../PTEDashboardHeader';
+import PTEDashboardTealFooter from '../../PTEDashboardTealFooter';
+import { ANALYTICS_SKILL_COLORS } from '../analyticsConstants';
+import { fetchRealtimeAnalytics, fetchSitePracticeActivity } from '../realtimeAnalyticsApi';
+import useStudentLiveData from '../useStudentLiveData';
+import { getMockTestsDataset } from '../../../mock-tests/mockTestsData';
+import { communityPracticeTasks, performanceChartTasks } from '../../../../backend/shared/performanceTasks.js';
 import {
   HalfCircleGauge,
   Last24HoursCommunityChart,
@@ -97,50 +99,27 @@ function DropdownPill({ options, value, onChange, ariaLabel }) {
   );
 }
 
-/**
- * Shared Analytics layout rendered by both AcademicAnalyticsPage and CoreAnalyticsPage,
- * parameterized by each track's dataset.
- */
-export default function PortalAnalyticsView({ data }) {
-  const { portalMode } = usePortal();
-  const isCoreMode = portalMode === 'core';
+const MOCK_CARDS = [
+  { mode: 'full', name: 'Full Mock Test', route: 'full' },
+  { mode: 'sectional', name: 'Sectional Mock Test', route: 'sectional' },
+  { mode: 'timed_sectional', name: 'Timed Sectional Mock Test', route: 'timed' },
+];
+
+export default function PortalAnalyticsView({ track }) {
+  const isCoreMode = track === 'core';
   const [activeTab, setActiveTab] = useState('progress');
   const [questionFilter, setQuestionFilter] = useState('All Questions');
-  const [timeframe, setTimeframe] = useState(data.defaultTimeframe || 'Last 30 days');
+  const [timeframe, setTimeframe] = useState('Last 30 days');
   const [activeSkill, setActiveSkill] = useState('Speaking');
-  const [realtime, setRealtime] = useState(null);
-
-  useEffect(() => {
-    const request = new AbortController();
-    let pending = false;
-    const track = isCoreMode ? 'core' : 'academic';
-    const syncAnalytics = () => {
-      if (pending || (document.visibilityState && document.visibilityState !== 'visible')) return;
-      pending = true;
-      fetchRealtimeAnalytics({ track, timeframe, questionFilter, signal: request.signal })
-        .then((res) => {
-          if (!request.signal.aborted && res) setRealtime(res);
-        })
-        .catch(() => {}).finally(() => { pending = false; });
-    };
-    syncAnalytics();
-    window.addEventListener('focus', syncAnalytics);
-    document.addEventListener('visibilitychange', syncAnalytics);
-    return () => {
-      request.abort();
-      window.removeEventListener('focus', syncAnalytics);
-      document.removeEventListener('visibilitychange', syncAnalytics);
-    };
-  }, [isCoreMode, timeframe, questionFilter]);
-
-  const timeline = realtime?.analytics?.timeline || {
-    rangeLabel: timeframe,
-    dates: [],
-    seriesBySkill: { Speaking: [], Writing: [], Reading: [], Listening: [] },
-  };
+  const filter = activeTab === 'progress' ? 'All Questions' : questionFilter;
+  const load = useCallback((signal) => fetchRealtimeAnalytics({ track, timeframe, questionFilter: filter, signal }), [track, timeframe, filter]);
+  const { data: realtime, pending, error, refresh } = useStudentLiveData(load);
+  const activity = useStudentLiveData(fetchSitePracticeActivity);
+  const chartTasks = useMemo(() => performanceChartTasks(track), [track]);
+  const timeline = realtime?.analytics?.timeline;
   const skillStatsMap = realtime?.analytics?.skillStats || {};
   const currentSkillStat = skillStatsMap[activeSkill] || {
-    score: 0,
+    score: null,
     attempted: 0,
     totalQuestions: 0,
     timeFormatted: '00:00',
@@ -148,26 +127,8 @@ export default function PortalAnalyticsView({ data }) {
 
   const scoresMap = realtime?.analytics?.scoresByCode || {};
   const timesMap = realtime?.analytics?.timesByCode || {};
-  const liveCommunityTasks = useMemo(() => {
-    const counts = realtime?.analytics?.communityCountsByCode || {};
-    return data.communityTasks.map((t) => ({
-      ...t,
-      communityCount: counts[t.code] || 0,
-    }));
-  }, [data.communityTasks, realtime]);
-  const liveMockTests = useMemo(() => {
-    const mockMap = realtime?.mockTests || {};
-    const modeForName = (name = '') => {
-      const lower = name.toLowerCase();
-      if (lower.includes('timed')) return 'timed_sectional';
-      if (lower.includes('sectional')) return 'sectional';
-      return 'full';
-    };
-    return data.mockTests.map((card) => {
-      const stats = mockMap[modeForName(card.name)];
-      return stats ? { ...card, done: stats.done, total: stats.total } : { ...card, done: 0, total: 0 };
-    });
-  }, [data.mockTests, realtime]);
+  const liveCommunityTasks = communityPracticeTasks.map((task) => ({ ...task, communityCount: activity.data?.[task.code] ?? 0 }));
+  const { routes } = getMockTestsDataset(track);
   const activeColor = ANALYTICS_SKILL_COLORS[activeSkill] || '#eb8c44';
 
   return (
@@ -218,14 +179,14 @@ export default function PortalAnalyticsView({ data }) {
 
             {activeTab === 'score' && (
               <div className="rounded-full bg-[#eef8fc] border border-[#d6ecf7] px-4 py-1.5 text-xs font-medium text-[#0c4a7e] self-start xl:self-auto">
-                Overall module scores are calculated using Pearson&apos;s dual scoring effect.
+                Average scores from your saved practice attempts
               </div>
             )}
 
             <div className="flex flex-wrap items-center gap-3 self-start xl:self-auto">
               {activeTab === 'progress' ? (
                 <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs sm:text-[13px] font-semibold text-slate-700 shadow-2xs">
-                  {timeline.rangeLabel}
+                  {timeline?.rangeLabel ?? timeframe}
                 </div>
               ) : (
                 <DropdownPill
@@ -245,19 +206,23 @@ export default function PortalAnalyticsView({ data }) {
             </div>
           </div>
 
-          {activeTab === 'progress' && (
+          {pending && <p role="status" className="min-h-36 py-12 text-center text-sm text-slate-600">Loading practice analytics…</p>}
+          {error && <p role="alert" className="text-sm text-slate-600">Could not refresh practice analytics. <button type="button" className="font-semibold underline" onClick={refresh}>Retry</button></p>}
+          {realtime && !realtime.analytics.attemptCount && <p className="min-h-36 py-12 text-center text-sm text-slate-600">No saved practice attempts for this selection.</p>}
+
+          {realtime?.analytics.attemptCount > 0 && activeTab === 'progress' && (
             <div className="rounded-2xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
               <SkillLegend />
               <ProgressAreaChart dates={timeline.dates} seriesBySkill={timeline.seriesBySkill} />
             </div>
           )}
 
-          {activeTab === 'score' && (
+          {realtime?.analytics.attemptCount > 0 && activeTab === 'score' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               <div className="lg:col-span-9 rounded-2xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
                 <SkillLegend />
                 <TaskVerticalBarChart
-                  tasks={data.chartTasks}
+                  tasks={chartTasks}
                   mode="score"
                   scoresByCode={scoresMap}
                   timesByCode={timesMap}
@@ -297,8 +262,8 @@ export default function PortalAnalyticsView({ data }) {
                   </div>
                   <div className="my-auto pt-2">
                     <HalfCircleGauge
-                      centerText={String(currentSkillStat.score)}
-                      progressRatio={currentSkillStat.score / 90}
+                      centerText={currentSkillStat.score === null ? '—' : String(currentSkillStat.score)}
+                      progressRatio={(currentSkillStat.score ?? 0) / 90}
                       arcColor={activeColor}
                     />
                   </div>
@@ -326,12 +291,12 @@ export default function PortalAnalyticsView({ data }) {
             </div>
           )}
 
-          {activeTab === 'time' && (
+          {realtime?.analytics.attemptCount > 0 && activeTab === 'time' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               <div className="lg:col-span-9 rounded-2xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
                 <SkillLegend />
                 <TaskVerticalBarChart
-                  tasks={data.chartTasks}
+                  tasks={chartTasks}
                   mode="time"
                   scoresByCode={scoresMap}
                   timesByCode={timesMap}
@@ -373,15 +338,13 @@ export default function PortalAnalyticsView({ data }) {
         <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs">
           <h2 className="text-base sm:text-lg font-bold text-slate-800 mb-4">Mock Test</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {liveMockTests.map((card) => {
-              const pct =
-                card.done === 0 || card.total === 0
-                  ? 0
-                  : Math.max(4, Math.min(100, Math.round((card.done / card.total) * 100)));
+            {MOCK_CARDS.map((card) => {
+              const stats = realtime?.mockTests[card.mode];
+              const pct = stats?.total ? Math.round(stats.done / stats.total * 100) : 0;
               return (
                 <Link
                   key={card.name}
-                  to={card.to}
+                  to={routes[card.route]}
                   className="rounded-xl border border-[#ebd7ed] bg-[#fdf7fd] p-4 sm:p-5 hover:border-fuchsia-400 transition block"
                 >
                   <div className="flex items-center gap-3.5">
@@ -391,7 +354,7 @@ export default function PortalAnalyticsView({ data }) {
                     <div>
                       <p className="text-sm font-semibold text-slate-800">{card.name}</p>
                       <p className="text-xs font-medium text-slate-500 mt-0.5">
-                        {card.done}/{card.total}
+                        {stats ? `${stats.done}/${stats.total}` : '—'}
                       </p>
                     </div>
                   </div>
@@ -406,13 +369,16 @@ export default function PortalAnalyticsView({ data }) {
 
         <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="text-base sm:text-lg font-bold text-slate-800">
-              Total questions practiced in the last 24 hours
-            </h2>
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-slate-800">Total questions practiced in the last 24 hours</h2>
+              <p className="mt-1 text-xs text-slate-500">All students · Academic and Core</p>
+            </div>
             <SkillLegend />
           </div>
 
-          <Last24HoursCommunityChart tasks={liveCommunityTasks} />
+          {activity.pending && <p role="status" className="min-h-32 py-10 text-center text-sm text-slate-600">Loading site-wide practice…</p>}
+          {activity.error && <p role="alert" className="text-sm text-slate-600">Could not refresh site-wide practice. <button type="button" className="font-semibold underline" onClick={activity.refresh}>Retry</button></p>}
+          {activity.data && <Last24HoursCommunityChart tasks={liveCommunityTasks} />}
         </section>
       </main>
 

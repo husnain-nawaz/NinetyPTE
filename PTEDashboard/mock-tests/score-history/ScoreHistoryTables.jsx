@@ -26,7 +26,7 @@ export function FullMockHistorySection({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {FULL_SCORE_SKILLS.map((skill) => {
           const token = SKILL_THEME_TOKENS[skill] || SKILL_THEME_TOKENS.Overall;
-          const val = summary.skills[skill] || 0;
+          const val = summary.skills[skill];
           return (
             <div
               key={skill}
@@ -45,12 +45,12 @@ export function FullMockHistorySection({
                 </div>
                 <p className="mt-1.5 text-xs font-semibold text-slate-400">
                   <span className={`text-sm font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                    {val}
+                    {val ?? '—'}
                   </span>{' '}
                   / 90
                 </p>
               </div>
-              <ScoreRing value={val} color={token.ringColor} darkMode={darkMode} />
+              {val != null && <ScoreRing value={val} color={token.ringColor} darkMode={darkMode} />}
             </div>
           );
         })}

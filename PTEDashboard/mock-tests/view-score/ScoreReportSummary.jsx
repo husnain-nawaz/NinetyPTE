@@ -144,10 +144,8 @@ export function ScoreReportSummaryCard({
   const isTimedReport = attempt.mode === 'timed';
   const isSectionalReport = attempt.mode === 'sectional';
   const overallLinePct = Math.max(8, Math.min(96, Math.round((attempt.overall / 90) * 100)));
-  const totalSec = attempt.totalAllowedSeconds || 1800;
-  const takenSec =
-    attempt.isManaged ? attempt.elapsedSeconds : attempt.elapsedSeconds ||
-    (attempt.questionResults || []).reduce((acc, q) => acc + (Number(q.timeSpentSeconds) || 48), 0);
+  const totalSec = attempt.totalAllowedSeconds ?? null;
+  const takenSec = attempt.elapsedSeconds ?? (attempt.questionResults || []).reduce((acc, q) => acc + (Number(q.timeSpentSeconds) || 0), 0);
 
   const initials = candidateName
     .split(/\s+/)
@@ -233,7 +231,7 @@ export function ScoreReportSummaryCard({
               </p>
               <p className="text-base font-extrabold">
                 <span className={darkMode ? 'text-white' : 'text-[#0b4a7b]'}>{formatMMSS(takenSec)}</span>{' '}
-                <span className="text-xs font-semibold text-slate-400">/ {formatMMSS(totalSec)}</span>
+                {totalSec != null && <span className="text-xs font-semibold text-slate-400">/ {formatMMSS(totalSec)}</span>}
               </p>
             </div>
           ) : (

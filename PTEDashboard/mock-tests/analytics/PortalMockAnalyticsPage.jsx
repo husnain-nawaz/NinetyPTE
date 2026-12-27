@@ -6,7 +6,7 @@ import PTEDashboardTealFooter from '../../shared/PTEDashboardTealFooter';
 import { usePortal } from '../../shared/portalContext';
 import { MockActionToast } from '../MockReportIssueModal';
 import { ScoreEmptyState } from '../MockTestSharedUI';
-import { buildMockAttemptScore } from '../exam-runner';
+import { useMockScoreReport } from '../score-history/useMockScores';
 import { getMockTestsDataset, readMockAttemptById } from '../mockTestsData';
 import {
   AnalyticsOverviewSection,
@@ -34,30 +34,9 @@ export default function PortalMockAnalyticsPage({ syncCoreMode = false }) {
   }, [syncCoreMode, setPortalMode]);
 
   const dataset = useMemo(() => getMockTestsDataset(activeTrack), [activeTrack]);
-  const rawAttempt = useMemo(
-    () => readMockAttemptById(activeTrack, attemptId),
-    [activeTrack, attemptId]
-  );
-
-  const attempt = useMemo(() => {
-    if (!rawAttempt) return null;
-    if (Array.isArray(rawAttempt.questionResults) && rawAttempt.questionResults.length > 0) {
-      return rawAttempt;
-    }
-    const synth = buildMockAttemptScore(
-      {
-        id: rawAttempt.testId || 'mock',
-        title: rawAttempt.title || 'Mock Test',
-        mode: rawAttempt.mode || 'full',
-        skill: rawAttempt.skill || 'All',
-        questions: rawAttempt.mode === 'full' ? 68 : 16,
-      },
-      { answersByIndex: {} },
-      rawAttempt.trackLabel || dataset.trackLabel,
-      isCoreMode
-    );
-    return { ...rawAttempt, questionResults: synth.questionResults };
-  }, [rawAttempt, dataset.trackLabel, isCoreMode]);
+  const savedReport = useMockScoreReport(activeTrack, attemptId);
+  const isSavedAttempt = /^(managed|saved)-\d+$/.test(attemptId ?? '');
+  const attempt = isSavedAttempt ? savedReport.data : readMockAttemptById(activeTrack, attemptId);
 
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef(null);
@@ -98,7 +77,8 @@ export default function PortalMockAnalyticsPage({ syncCoreMode = false }) {
             </Link>
           </div>
           <div className={`rounded-2xl border p-6 ${darkMode ? 'border-zinc-800 bg-[#14171c]' : 'border-slate-200 bg-white'}`}>
-            <ScoreEmptyState message="Complete a mock test to view full Analytics." darkMode={darkMode} />
+            <ScoreEmptyState message={savedReport.error?.message ?? (savedReport.pending ? 'Loading mock analytics…' : 'No saved analytics are available for this attempt.')} darkMode={darkMode} />
+            {savedReport.error && <button type="button" className="text-sm font-semibold underline" onClick={savedReport.refresh}>Retry</button>}
           </div>
         </main>
         <PTEDashboardTealFooter />
@@ -119,8 +99,8 @@ export default function PortalMockAnalyticsPage({ syncCoreMode = false }) {
   const contributorTaskSummaries = buildContributorTaskSummaries(results);
   const timeData = buildAnalyticsTimeData(results, visibleSkillSections);
 
-  const totalSec = attempt.totalAllowedSeconds || (isSingleSectionAnalytics ? 1800 : 7800);
-  const takenSec = attempt.elapsedSeconds || Math.max(60, timeData.summedBarSec);
+  const totalSec = attempt.totalAllowedSeconds ?? null;
+  const takenSec = attempt.elapsedSeconds ?? timeData.summedBarSec;
   const attemptedTotal = results.filter((r) => r.isAttempted).length;
   const targetVal = typeof attempt[targetSec.field] === 'number' ? attempt[targetSec.field] : attempt.overall;
 

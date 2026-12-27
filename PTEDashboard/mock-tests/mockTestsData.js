@@ -143,7 +143,7 @@ export function readMockAttempts(track) {
 export function readMockAttemptById(track, attemptId) {
   const list = readMockAttempts(track);
   if (!attemptId) return list[0] || null;
-  return list.find((entry) => String(entry.id) === String(attemptId)) || list[0] || null;
+  return list.find((entry) => String(entry.id) === String(attemptId)) ?? null;
 }
 
 export function appendMockAttempt(track, attempt) {
@@ -156,29 +156,6 @@ export function appendMockAttempt(track, attempt) {
     // Ignore storage errors gracefully
   }
   return readMockAttempts(track);
-}
-
-export function clearMockAttempts(track) {
-  try {
-    const key = localMockKey(`${ATTEMPTS_KEY_PREFIX}${track}`);
-    const { hidden } = readMockLearningLists(key, attemptDate);
-    if (hidden.length) localStorage.setItem(key, JSON.stringify(hidden));
-    else localStorage.removeItem(key);
-  } catch {
-    // Ignore storage errors gracefully
-  }
-}
-
-export function deleteMockAttempt(track, attemptId) {
-  const key = localMockKey(`${ATTEMPTS_KEY_PREFIX}${track}`);
-  const { visible, hidden } = readMockLearningLists(key, attemptDate);
-  const next = visible.filter((item) => String(item.id) !== String(attemptId));
-  try {
-    localStorage.setItem(key, JSON.stringify([...next, ...hidden]));
-  } catch {
-    // Ignore storage errors gracefully
-  }
-  return next;
 }
 
 export function readCustomMocks(track) {
