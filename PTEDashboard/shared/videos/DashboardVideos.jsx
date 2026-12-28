@@ -57,11 +57,10 @@ export function DashboardVideoSkeleton({ compact = false }) {
   </div>;
 }
 
-export function DashboardVideoPlayer({ video, onClose }) {
+export function DashboardVideoPlayback({ video }) {
   const source = dashboardVideoSource(video.url);
   const [status, setStatus] = useState('loading');
-  return <PortalDialog title={video.title} onClose={onClose} wide>
-    <div className="p-4 sm:p-5">
+  return <div>
       {source && <div className="relative" aria-busy={status === 'loading'}>
         {source.type === 'youtube' ? <iframe title={video.title} className="aspect-video w-full rounded-xl bg-slate-950" allowFullScreen onLoad={() => setStatus('ready')}
           src={`https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1`} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />
@@ -73,7 +72,12 @@ export function DashboardVideoPlayer({ video, onClose }) {
       {source ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-theme-primary underline [.student-home_&]:no-underline">
         {source.type === 'youtube' ? 'Open on YouTube' : 'Open video'}
       </a> : <p className="text-sm text-slate-600">This video is unavailable.</p>}
-    </div>
+  </div>;
+}
+
+export function DashboardVideoPlayer({ video, onClose }) {
+  return <PortalDialog title={video.title} onClose={onClose} wide>
+    <div className="p-4 sm:p-5"><DashboardVideoPlayback video={video} /></div>
   </PortalDialog>;
 }
 

@@ -16,7 +16,7 @@ import TopAnnouncementBar from './TopAnnouncementBar';
 /**
  * Renders active promotional banners or right-rail cards from ApexPanel in the Student Dashboard.
  */
-export default function DashboardPromoSlot({ placement = 'dashboard-banner', fallback = null }) {
+export default function DashboardPromoSlot({ placement = 'dashboard-banner', fallback = null, excludedIds }) {
   const { pathname } = useLocation();
   const currentUser = useStoredAuthUser();
   const { promotions, visitorCountry, dismissedIds, dismissPromotion } = usePromotions();
@@ -31,6 +31,7 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner', fal
   const matchingPromos = useMemo(() => {
     const eligible = [...(promotions || [])]
       .filter((promo) => promo.enabled && promo.placement === placement)
+      .filter((promo) => !excludedIds?.includes(promo.id))
       .filter((promo) => matchesPromoAudience(promo, currentUser))
       .filter((promo) => matchesPromoCountry(promo, visitorCountry))
       .filter((promo) => matchesPromoSchedule(promo, clockDate))
@@ -44,7 +45,7 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner', fal
         return promo.frequency === 'always-per-load' || !dismissedIds[key];
       })
       .sort((a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99));
-  }, [promotions, visitorCountry, placement, currentUser, pathname, hiddenMap, dismissedIds, clockDate]);
+  }, [promotions, visitorCountry, placement, excludedIds, currentUser, pathname, hiddenMap, dismissedIds, clockDate]);
 
   if (!matchingPromos.length) return fallback;
 

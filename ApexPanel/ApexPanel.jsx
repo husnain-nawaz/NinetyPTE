@@ -438,7 +438,7 @@ export default function ApexPanel() {
         <main data-event-admin-main={editorActive ? undefined : ''} data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
           activeView === 'power-seo' ? '[scrollbar-gutter:stable]' : questionBankActive || activeView === 'payments' ? 'lg:[scrollbar-gutter:stable]' : ''
         }`}>
-          <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `apexpanel-panel-enter mx-auto ${plugin?.wide || activeView === 'payments' ? 'max-w-[1440px]' : 'max-w-5xl'} ${
+          <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `apexpanel-panel-enter mx-auto ${plugin?.wide || ['payments', 'sidebar-banners'].includes(activeView) ? 'max-w-[1440px]' : 'max-w-5xl'} ${
             questionBankActive ? 'lg:flex lg:h-full lg:flex-col' : ''
           }`}>
             {routeView && !canOpenRequestedView && !retiredView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}
@@ -485,7 +485,7 @@ export default function ApexPanel() {
               canOpenQuestionBank={canUse('questions')} />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
-            {activeView === 'sidebar-banners' && <SidebarBannersPanel />}
+            {activeView === 'sidebar-banners' && <SidebarBannersPanel canManagePromotions={canUse('promotions')} canManageVideos={canUse('dashboard-content')} />}
             {activeView === 'dashboard-content' && <DashboardContentPanel />}
             {activeView === 'referrals' && <ReferralsPanel />}
 

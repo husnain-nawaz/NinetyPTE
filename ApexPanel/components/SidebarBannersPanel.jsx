@@ -1,127 +1,69 @@
-import { useEffect, useState } from 'react';
-import { Eye, Pencil, Plus, Trash2, Upload } from 'lucide-react';
-import { ACTIVE_SIDEBAR_BANNER_LIMIT, SIDEBAR_BANNER_LIBRARY_LIMIT, sidebarBannerDestination, sidebarBannerMediaUrl } from '../../backend/shared/sidebarBanners.js';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ACTIVE_SIDEBAR_BANNER_LIMIT, SIDEBAR_BANNER_LIBRARY_LIMIT, sidebarBannerMediaUrl } from '../../backend/shared/sidebarBanners.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { notify } from '../../frontend/src/notifications';
+import { usePromotions } from '../../frontend/src/promotions';
+import { matchesPromoDiscount, matchesPromoSchedule } from '../../frontend/src/promotions/promoPresets';
 import { SidebarBannerCover } from '../../PTEDashboard/shared/home/DashboardSidebarBanners';
-import PortalDialog from '../../PTEDashboard/shared/PortalDialog';
-import { DashboardVideoPlayer } from '../../PTEDashboard/shared/videos/DashboardVideos';
+import { DashboardVideoPlayback } from '../../PTEDashboard/shared/videos/DashboardVideos';
 import { apiRequest } from '../services/adminApiRequest';
-import { uploadMediaFile } from '../services/apexPanelApi';
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
+import { promotionInput, promotionPanel, promotionPrimary, promotionSecondary } from './promotions/PromotionEditorLayout';
+import SidebarBannerEditor, { newSidebarBanner, sidebarTrackLabels } from './SidebarBannerEditor';
 
 const editorEndpoint = '/api/ui-control/sidebar-banners/editor';
-const newBanner = { title: '', type: 'image', url: '', thumbnailUrl: '', destination: '', active: false };
-const field = 'mt-1 block min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900';
-const button = 'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-theme-primary disabled:cursor-default disabled:opacity-50';
-const primary = `${button} bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover`;
-const secondary = `${button} border border-slate-200 hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800`;
+const tabs = [['lineup', 'Banner lineup'], ['videos', 'YouTube & videos'], ['promotions', 'Promotions'], ['custom', 'Custom banner']];
+const typeLabels = { image: 'Custom banner', video: 'Video', promotion: 'Promotion' };
+const iconButton = `${promotionSecondary} min-h-11 min-w-11 px-2`;
 
-function BannerMediaField({ label, type, value, onChange, busy, uploading, optional = false, onUpload }) {
-  return <div>
-    <label className="block text-sm font-semibold">{label}
-      <input value={value} onChange={(event) => onChange(event.target.value)} className={field} maxLength={1024} disabled={busy} required={!optional}
-        placeholder={type === 'video' ? 'YouTube or HTTPS MP4/WebM link' : 'HTTPS or File Manager image link'} />
-    </label>
-    <label className={`${secondary} mt-2 has-disabled:cursor-default has-disabled:opacity-50 focus-within:outline-2 focus-within:outline-theme-primary`}>
-      <Upload aria-hidden="true" className="size-4" />{uploading ? 'Uploading…' : `Upload ${type === 'video' ? 'video' : optional ? 'thumbnail' : 'image'}`}
-      <input type="file" className="sr-only" disabled={busy} accept={type === 'video' ? 'video/mp4,video/webm,.mp4,.webm' : 'image/*'}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file) onUpload(file);
-        }} />
-    </label>
-  </div>;
+function campaignStatus(promotion) {
+  if (!promotion.enabled) return 'Paused';
+  if (promotion.audience === 'guests') return 'Guests only';
+  if (!matchesPromoSchedule(promotion)) return Date.parse(promotion.startsAt) > Date.now() ? 'Scheduled' : 'Outside schedule';
+  if (!matchesPromoDiscount(promotion)) return 'Discount unavailable';
+  return promotion.countryScope === 'specific' ? 'Regional audience' : 'Available';
 }
 
-function SidebarBannerEditor({ banner, canActivate, saving, error, onClose, onSave, onPreview }) {
-  const [draft, setDraft] = useState(banner);
-  const [uploading, setUploading] = useState('');
-  const [uploadError, setUploadError] = useState('');
-  const busy = saving || Boolean(uploading);
-  const update = (change) => setDraft((previous) => ({ ...previous, ...change }));
-  const isVideo = draft.type === 'video';
-  const url = sidebarBannerMediaUrl(draft.type, draft.url);
-  const thumbnailUrl = sidebarBannerMediaUrl('image', draft.thumbnailUrl);
-  const destination = sidebarBannerDestination(draft.destination);
-  const valid = Boolean(draft.title.trim() && url && (isVideo ? !draft.thumbnailUrl || thumbnailUrl : !draft.destination || destination));
-  const normalized = { ...draft, title: draft.title.trim(), url, thumbnailUrl, destination };
-
-  async function upload(file, type, key) {
-    setUploading(key);
-    setUploadError('');
-    try {
-      const { fileUrl } = await uploadMediaFile(file, { purpose: type });
-      if (!sidebarBannerMediaUrl(type, fileUrl)) throw new Error('The upload did not return a usable media link.');
-      update({ [key]: fileUrl });
-    } catch (failure) {
-      setUploadError(failure.message || 'Could not upload the file.');
-    } finally {
-      setUploading('');
-    }
-  }
-
-  return <PortalDialog title={banner.id ? 'Edit banner' : 'Add banner'} busy={busy} onClose={onClose}>
-    <form className="space-y-4 p-5" onSubmit={(event) => { event.preventDefault(); if (valid && !busy) onSave(normalized); }}>
-      <label className="block text-sm font-semibold">Title
-        <input autoFocus required maxLength={150} value={draft.title} onChange={(event) => update({ title: event.target.value })} disabled={busy} className={field} />
-      </label>
-      <label className="block text-sm font-semibold">Banner type
-        <select value={draft.type} disabled={busy} className={field} onChange={(event) => {
-          setUploadError('');
-          update({ type: event.target.value, url: '', thumbnailUrl: '', destination: '' });
-        }}>
-          <option value="image">Image</option>
-          <option value="video">Video</option>
-        </select>
-      </label>
-      <BannerMediaField label={isVideo ? 'Video link' : 'Image link'} type={draft.type} value={draft.url}
-        onChange={(value) => update({ url: value })} busy={busy} uploading={uploading === 'url'}
-        onUpload={(file) => upload(file, draft.type, 'url')} />
-      {isVideo ? <BannerMediaField label="Video thumbnail (optional)" type="image" value={draft.thumbnailUrl}
-        onChange={(value) => update({ thumbnailUrl: value })} busy={busy} uploading={uploading === 'thumbnailUrl'} optional
-        onUpload={(file) => upload(file, 'image', 'thumbnailUrl')} /> :
-        <label className="block text-sm font-semibold">Destination link (optional)
-          <input value={draft.destination} onChange={(event) => update({ destination: event.target.value })}
-            disabled={busy} maxLength={1024} placeholder="/pricing or HTTPS link" className={field} />
-        </label>}
-      <p className="text-xs text-slate-500 dark:text-zinc-400">For banner images and thumbnails, use a wide image such as 1375 × 500 px. Uploads must be under 20 MB.</p>
-      <label className="flex items-center gap-2 text-sm font-semibold">
-        <input type="checkbox" checked={draft.active} disabled={busy || !canActivate}
-          onChange={(event) => update({ active: event.target.checked })} />Show on student dashboards
-      </label>
-      {!canActivate && <p className="text-xs text-slate-500 dark:text-zinc-400">Deactivate a banner to free up a slot.</p>}
-      {(uploadError || error) && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{uploadError || error}</p>}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={onClose} disabled={busy} className={secondary}>Cancel</button>
-        <button type="button" onClick={() => onPreview(normalized)} disabled={busy || !valid} className={secondary}><Eye aria-hidden="true" className="size-4" />Preview</button>
-        <button type="submit" disabled={busy || !valid} className={primary}>{saving ? 'Saving…' : 'Save banner'}</button>
-      </div>
-    </form>
-  </PortalDialog>;
-}
-
-function SidebarBannerPreview({ banner, onClose }) {
+function BannerPreview({ banner, source }) {
   const [playing, setPlaying] = useState(false);
-  return <>
-    <PortalDialog title={`Preview ${banner.title}`} onClose={onClose} wide>
-      <div className="p-5"><SidebarBannerCover banner={banner} onPlay={() => setPlaying(true)} /></div>
-    </PortalDialog>
-    {playing && <DashboardVideoPlayer video={banner} onClose={() => setPlaying(false)} />}
-  </>;
+  const video = banner?.type === 'video';
+  const campaign = banner?.type === 'promotion';
+  const display = banner && {
+    ...banner,
+    url: video && banner.sourceId ? source?.url ?? '' : sidebarBannerMediaUrl(banner.type, banner.url),
+    thumbnailUrl: sidebarBannerMediaUrl('image', banner.thumbnailUrl) || (video ? source?.thumbnailUrl : '') || '',
+  };
+  const ready = display && (video ? display.url : campaign ? source : display.url || display.destination?.trim());
+  return <aside className={`${promotionPanel} space-y-3 p-4`} aria-label="Student sidebar preview">
+    <h2 className="text-sm font-bold">Student sidebar preview</h2>
+    {banner && <p className="text-sm font-semibold wrap-anywhere">{banner.title || 'Untitled banner'}</p>}
+    {ready ? playing && video ? <>
+      <DashboardVideoPlayback video={display} />
+      <button type="button" onClick={() => setPlaying(false)} className={promotionSecondary}>Show banner cover</button>
+    </> : <SidebarBannerCover banner={display} promotion={campaign ? source : undefined} onPlay={() => setPlaying(true)} /> :
+      <div className="grid aspect-[2.75] place-items-center rounded-xl bg-slate-100 p-3 text-center text-sm text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
+        {banner?.sourceId && !source ? 'Source unavailable' : 'Select a banner or source to preview.'}
+      </div>}
+    {campaign && source && <p className="text-xs text-slate-600 dark:text-zinc-300">{campaignStatus(source)}</p>}
+  </aside>;
 }
 
-export default function SidebarBannersPanel() {
+export default function SidebarBannersPanel({ canManagePromotions, canManageVideos }) {
+  const { promotions, promotionsLoading, promotionsAvailable, refreshWebsitePromotions } = usePromotions();
   const [content, setContent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [edit, setEdit] = useState(null);
+  const [tab, setTab] = useState('lineup');
+  const [query, setQuery] = useState('');
+  const [draft, setDraft] = useState(null);
   const [preview, setPreview] = useState(null);
   const [removal, setRemoval] = useState(null);
+  const previewRef = useRef(null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -136,20 +78,61 @@ export default function SidebarBannersPanel() {
   }, [retry]);
 
   const banners = content?.banners ?? [];
+  const videos = content?.videos ?? [];
   const activeCount = banners.filter(({ active }) => active).length;
   const full = activeCount >= ACTIVE_SIDEBAR_BANNER_LIMIT;
   const busy = saving || loading;
+  const canAdd = !busy && content && banners.length < SIDEBAR_BANNER_LIBRARY_LIMIT;
+  const search = query.trim().toLowerCase();
+  const matches = (...values) => values.some((value) => value?.toLowerCase().includes(search));
+  const byId = new Map(banners.map((entry) => [entry.id, entry]));
+  const activeRanks = new Map(banners.filter(({ active }) => active).map(({ id }, index) => [id, index + 1]));
+  const videoById = new Map(videos.map((video) => [video.id, video]));
+  const promotionById = new Map(promotions.map((promotion) => [promotion.id, promotion]));
+  const sourceOf = (entry) => entry?.type === 'promotion' ? promotionById.get(entry.sourceId) : videoById.get(entry?.sourceId);
+  const chosen = draft ?? (preview?.id ? byId.get(preview.id) : preview) ?? banners.find(({ active }) => active) ?? banners[0];
+  const source = sourceOf(chosen);
 
-  async function save(bannersToSave, message) {
+  function switchTab(next) {
+    setTab(next);
+    setQuery('');
+    setError('');
+    setPreview(null);
+    setDraft(next === 'custom' ? newSidebarBanner('image') : null);
+  }
+
+  function openEditor(banner) {
+    setError('');
+    setDraft({ ...newSidebarBanner(banner.type), ...banner });
+  }
+
+  function backToList() {
+    if (tab === 'custom') switchTab('lineup');
+    else {
+      setError('');
+      setDraft(null);
+    }
+  }
+
+  function showPreview(banner) {
+    setPreview(banner);
+    previewRef.current?.scrollIntoView({ block: 'nearest' });
+    previewRef.current?.focus({ preventScroll: true });
+  }
+
+  async function save(next, message, savedDraft = null) {
     if (!content || busy) return;
     setSaving(true);
     setError('');
     try {
       const data = await apiRequest(editorEndpoint, {
-        method: 'PUT', body: JSON.stringify({ banners: bannersToSave, revision: content.revision }),
+        method: 'PUT', body: JSON.stringify({ banners: next, revision: content.revision }),
       });
-      setContent(data);
-      setEdit(null);
+      setContent({ ...content, ...data });
+      if (savedDraft) {
+        switchTab('lineup');
+        setPreview(savedDraft.id ? savedDraft : data.banners[0]);
+      }
       setRemoval(null);
       notify.success(message);
     } catch (failure) {
@@ -159,65 +142,133 @@ export default function SidebarBannersPanel() {
     }
   }
 
-  function openEditor(banner) {
-    setError('');
-    setEdit(banner);
+  function move(index, step) {
+    const next = [...banners];
+    [next[index], next[index + step]] = [next[index + step], next[index]];
+    save(next, 'Banner order saved.');
   }
+
+  const sourceType = tab === 'videos' ? 'video' : 'promotion';
+  const sources = tab === 'videos' ? videos.filter((entry) => matches(entry.title, sidebarTrackLabels[entry.track])) :
+    promotions.filter((entry) => matches(entry.name, entry.headlineHighlight, campaignStatus(entry)));
+  const sourcesLoading = tab === 'videos' ? loading && !content : promotionsLoading && !promotionsAvailable;
+  const linkedBySource = new Map(banners.filter(({ type, sourceId }) => type === sourceType && sourceId).map((entry) => [entry.sourceId, entry]));
 
   return <section aria-labelledby="sidebar-banners-heading" className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <ApexPanelPageHeading id="sidebar-banners-heading" className="text-2xl font-bold sm:text-3xl">SideBar Banners</ApexPanelPageHeading>
         <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
-          <span className="inline-block min-w-6 tabular-nums"><LoadingNumber loading={loading && !content} value={content ? activeCount : null} /></span>
-          {' / '}{ACTIVE_SIDEBAR_BANNER_LIMIT} active on student dashboards
+          <span className="inline-block min-w-5 tabular-nums"><LoadingNumber loading={loading && !content} value={content ? activeCount : null} /></span>
+          {' / '}{ACTIVE_SIDEBAR_BANNER_LIMIT} active banners
         </p>
       </div>
-      <button type="button" disabled={busy || !content || banners.length >= SIDEBAR_BANNER_LIBRARY_LIMIT}
-        onClick={() => openEditor(newBanner)} className={primary}><Plus aria-hidden="true" className="size-4" />Add banner</button>
+      <button type="button" disabled={!canAdd} onClick={() => switchTab('videos')} className={promotionPrimary}>
+        <Plus aria-hidden="true" className="size-4" />Add banner
+      </button>
     </div>
-    {error && !edit && !removal && <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
+    <nav aria-label="Sidebar banner workspace" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-zinc-800">
+      {tabs.map(([key, label]) => <button key={key} type="button" aria-current={key === tab ? 'page' : undefined}
+        className={key === tab ? promotionPrimary : promotionSecondary} disabled={saving || (key === 'custom' && !canAdd)}
+        onClick={() => switchTab(key)}>{label}</button>)}
+    </nav>
+    {error && !draft && !removal && <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
       <p className="text-rose-700 dark:text-rose-300">{error}</p>
-      <button type="button" disabled={busy} className={secondary} onClick={() => {
+      <button type="button" disabled={busy} className={promotionSecondary} onClick={() => {
         setError(''); setLoading(true); setRetry((value) => value + 1);
       }}>Reload</button>
     </div>}
-    {full && <p className="text-sm text-slate-500 dark:text-zinc-400">Deactivate a banner before activating another.</p>}
-    <div className="rounded-xl border border-slate-200 bg-white px-4 dark:border-zinc-700 dark:bg-zinc-900" aria-busy={loading}>
-      {loading && !content && <ListRowsSkeleton label="Loading sidebar banners" count={3} className="py-3" />}
-      {!busy && content && !banners.length && <p className="py-6 text-sm text-slate-500 dark:text-zinc-400">No sidebar banners yet.</p>}
-      <ul className="divide-y divide-slate-100 dark:divide-zinc-800">
-        {banners.map((banner) => <li key={banner.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold wrap-break-word">{banner.title}</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">{banner.type === 'image' ? 'Image' : 'Video'} · {banner.active ? 'Active' : 'Inactive'}</p>
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
+      {draft ? <SidebarBannerEditor key={draft.id || `${draft.type}:${draft.sourceId}`} draft={draft} source={source} saving={saving} error={error}
+        canActivate={!full || Boolean(byId.get(draft.id)?.active)} onChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
+        onBack={backToList}
+        onSave={(banner) => save(banner.id ? banners.map((entry) => entry.id === banner.id ? banner : entry) : [...banners, banner], 'Banner saved.', banner)} /> :
+        tab === 'lineup' ? <div className={`${promotionPanel} p-4`} aria-busy={loading}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-bold">Display order</h2>
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search lineup"
+              aria-label="Search banner lineup" className={`${promotionInput} sm:w-56`} />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" aria-label={`Preview ${banner.title}`} className={secondary} onClick={() => setPreview(banner)}>
-              <Eye aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Preview</span>
-            </button>
-            <button type="button" aria-label={`Edit ${banner.title}`} disabled={busy} className={secondary} onClick={() => openEditor(banner)}>
-              <Pencil aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Edit</span>
-            </button>
-            <button type="button" className={secondary} disabled={busy || (!banner.active && full)}
-              aria-label={`${banner.active ? 'Deactivate' : 'Activate'} ${banner.title}`}
-              onClick={() => save(banners.map((item) => item.id === banner.id ? { ...item, active: !item.active } : item),
-                banner.active ? 'Banner deactivated.' : 'Banner activated.')}>{banner.active ? 'Deactivate' : 'Activate'}</button>
-            <button type="button" onClick={() => { setError(''); setRemoval(banner); }} disabled={busy}
-              className={`${secondary} text-rose-700 dark:text-rose-300`} aria-label={`Remove ${banner.title}`}>
-              <Trash2 aria-hidden="true" className="size-4" />Remove
-            </button>
+          {loading && !content && <ListRowsSkeleton label="Loading sidebar banners" count={3} className="mt-3" />}
+          <ol className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
+            {banners.map((entry, index) => {
+              if (!matches(entry.title, typeLabels[entry.type], sidebarTrackLabels[entry.track ?? 'both'])) return null;
+              const unavailable = entry.sourceId && !sourceOf(entry);
+              return <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-bold tabular-nums dark:bg-zinc-800"
+                    aria-label={entry.active ? `Active position ${activeRanks.get(entry.id)}` : 'Inactive'}>{activeRanks.get(entry.id) ?? '—'}</span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold wrap-anywhere">{entry.title}</p>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">
+                      {typeLabels[entry.type]} · {sidebarTrackLabels[entry.track ?? 'both']} · {entry.active ? 'Active' : 'Inactive'}
+                      {unavailable ? ' · Source unavailable' : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" aria-label={`Move ${entry.title} up`} title="Move up" className={iconButton} disabled={busy || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" className="size-4" /></button>
+                  <button type="button" aria-label={`Move ${entry.title} down`} title="Move down" className={iconButton} disabled={busy || index === banners.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" className="size-4" /></button>
+                  <button type="button" aria-label={`Preview ${entry.title}`} title="Preview" className={iconButton} onClick={() => showPreview(entry)}><Eye aria-hidden="true" className="size-4" /></button>
+                  <button type="button" aria-label={`Edit ${entry.title}`} title="Edit" className={iconButton} disabled={busy} onClick={() => openEditor(entry)}><Pencil aria-hidden="true" className="size-4" /></button>
+                  <button type="button" aria-label={`${entry.active ? 'Deactivate' : 'Activate'} ${entry.title}`} className={promotionSecondary}
+                    disabled={busy || (!entry.active && (full || unavailable))} onClick={() => save(banners.map((item) =>
+                      item.id === entry.id ? { ...item, active: !item.active } : item), entry.active ? 'Banner deactivated.' : 'Banner activated.')}>
+                    {entry.active ? 'Deactivate' : 'Activate'}
+                  </button>
+                  <button type="button" aria-label={`Remove ${entry.title}`} className={`${promotionSecondary} text-rose-700 dark:text-rose-300`}
+                    disabled={busy} onClick={() => { setError(''); setRemoval(entry); }}><Trash2 aria-hidden="true" className="size-4" />Remove</button>
+                </div>
+              </li>;
+            })}
+          </ol>
+          {!loading && content && !banners.some((entry) => matches(entry.title, typeLabels[entry.type], sidebarTrackLabels[entry.track ?? 'both'])) &&
+            <p className="py-5 text-sm text-slate-500 dark:text-zinc-400">{search ? 'No banners match your search.' : 'Add a video, promotion, or custom banner to the lineup.'}</p>}
+        </div> : <div className={`${promotionPanel} space-y-3 p-4`} aria-busy={sourcesLoading}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-bold">{tab === 'videos' ? 'Published YouTube videos' : 'Promotion campaigns'}</h2>
+            {tab === 'videos' && <button type="button" className={promotionPrimary} disabled={!canAdd}
+              onClick={() => openEditor(newSidebarBanner('video'))}><Plus aria-hidden="true" className="size-4" />Add video URL</button>}
+            {tab === 'promotions' && canManagePromotions && <Link to="?view=promotions" className={promotionSecondary}>Manage promotions</Link>}
           </div>
-        </li>)}
-      </ul>
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={promotionInput}
+            placeholder={tab === 'videos' ? 'Search YouTube videos' : 'Search campaigns'} aria-label={tab === 'videos' ? 'Search YouTube videos' : 'Search campaigns'} />
+          {sourcesLoading && <ListRowsSkeleton label="Loading banner sources" count={3} />}
+          {tab === 'promotions' && !promotionsLoading && !promotionsAvailable &&
+            <button type="button" className={promotionSecondary} onClick={() => refreshWebsitePromotions({ force: true })}>Retry loading promotions</button>}
+          <ul className="divide-y divide-slate-100 dark:divide-zinc-800">
+            {sources.map((entry) => {
+              const existing = linkedBySource.get(entry.id);
+              const candidate = existing ?? newSidebarBanner(sourceType, entry);
+              return <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold wrap-anywhere">{candidate.title}</p>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{tab === 'videos' ? sidebarTrackLabels[entry.track] : campaignStatus(entry)}
+                    {existing ? ` · ${existing.active ? 'Active' : 'Inactive'} in lineup` : ''}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" aria-label={`Preview ${candidate.title}`} title="Preview" className={iconButton} onClick={() => showPreview(candidate)}><Eye aria-hidden="true" className="size-4" /></button>
+                  <button type="button" className={promotionSecondary} disabled={busy || (!existing && !canAdd)}
+                    aria-label={`${existing ? 'Edit placement for' : 'Add to lineup'} ${candidate.title}`} onClick={() => openEditor(candidate)}>
+                    {existing ? 'Edit placement' : 'Add to lineup'}
+                  </button>
+                </div>
+              </li>;
+            })}
+          </ul>
+          {!sourcesLoading && !sources.length && (tab === 'videos' ? Boolean(content) : promotionsAvailable) &&
+            <p className="py-3 text-sm text-slate-500 dark:text-zinc-400">{search ? 'No sources match your search.' :
+              tab === 'videos' ? 'Publish a YouTube guide in Videos or add a video URL here.' : 'No promotion campaigns yet.'}</p>}
+          {tab === 'videos' && canManageVideos && <Link to="?view=dashboard-content" className={promotionSecondary}>Manage video guides</Link>}
+        </div>}
+      <div ref={previewRef} tabIndex={-1} className="min-w-0 xl:sticky xl:top-0 xl:self-start">
+        <BannerPreview key={`${chosen?.id || chosen?.sourceId}:${chosen?.type}:${chosen?.url}`} banner={chosen} source={source} />
+      </div>
     </div>
-    {edit && <SidebarBannerEditor banner={edit} saving={saving} error={error} canActivate={edit.active || !full}
-      onClose={() => setEdit(null)} onPreview={setPreview}
-      onSave={(banner) => save(banner.id ? banners.map((item) => item.id === banner.id ? banner : item) : [banner, ...banners], 'Banner saved.')} />}
-    {preview && <SidebarBannerPreview banner={preview} onClose={() => setPreview(null)} />}
     {removal && <ConfirmDeleteModal native open title="Remove sidebar banner" itemLabel={removal.title}
-      message="Remove this banner from the sidebar banner list?" confirmLabel="Remove banner" busyLabel="Removing…" busy={saving} error={error}
+      message="Remove this banner from the sidebar lineup?" confirmLabel="Remove banner" busyLabel="Removing…" busy={saving} error={error}
       onCancel={() => setRemoval(null)}
-      onConfirm={() => save(banners.filter((item) => item.id !== removal.id), 'Banner removed.')} />}
+      onConfirm={() => save(banners.filter((entry) => entry.id !== removal.id), 'Banner removed.')} />}
   </section>;
 }

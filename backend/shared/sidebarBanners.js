@@ -3,12 +3,13 @@ import { dashboardImageUrl, dashboardVideoSource } from './dashboardContent.js';
 export const SIDEBAR_BANNERS_KEY = 'student_sidebar_banners';
 export const ACTIVE_SIDEBAR_BANNER_LIMIT = 10;
 export const SIDEBAR_BANNER_LIBRARY_LIMIT = 100;
+export const SIDEBAR_BANNER_TRACKS = ['both', 'academic', 'core'];
 
 export function sidebarBannerMediaUrl(type, value) {
   if (typeof value !== 'string') return '';
   const url = value.trim();
   if (type === 'video') return dashboardVideoSource(url)?.url ?? '';
-  return type === 'image' ? dashboardImageUrl(url) : '';
+  return type === 'image' || type === 'promotion' ? dashboardImageUrl(url) : '';
 }
 
 export function sidebarBannerDestination(value) {

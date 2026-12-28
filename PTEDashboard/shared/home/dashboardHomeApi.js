@@ -18,7 +18,7 @@ async function dashboardRequest(path, { signal, method = 'GET', body } = {}) {
 }
 
 export const readDashboardContent = (track, signal) => dashboardRequest(`ui-control/dashboard-content?${new URLSearchParams({ track })}`, { signal });
-export const readActiveSidebarBanners = (signal) => dashboardRequest('ui-control/sidebar-banners', { signal });
+export const readActiveSidebarBanners = (track, signal) => dashboardRequest(`ui-control/sidebar-banners?${new URLSearchParams({ track })}`, { signal });
 export const readDashboardPreferences = (track, signal) => dashboardRequest(`stats/home-preferences?${new URLSearchParams({ track })}`, { signal });
 export const saveDashboardPreferences = (track, changes) => dashboardRequest('stats/home-preferences', { method: 'PATCH', body: { track, ...changes } });
 export const readDashboardContentEditor = (signal) => dashboardRequest('ui-control/dashboard-content/editor', { signal });

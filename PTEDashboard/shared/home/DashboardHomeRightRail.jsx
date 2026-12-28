@@ -1,7 +1,6 @@
 import { AtSign, Briefcase, Camera, ChevronRight, Clapperboard, Gift, Link2, MessageCircle, Send, UserPlus, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DASHBOARD_SOCIALS } from '../../../backend/shared/dashboardContent.js';
-import { DashboardPromoSlot } from '../../../frontend/src/promotions';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { PitchAnalyzerCard } from './PitchAnalyzerCard';
 import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
@@ -21,8 +20,7 @@ export default function DashboardHomeRightRail({ track, data, realtime, pending,
   const social = Object.entries(DASHBOARD_SOCIALS).filter(([key]) => content?.social?.[key]);
 
   return <aside className="min-w-0 space-y-5">
-    <DashboardPromoSlot placement="right-rail-card" />
-    <DashboardSidebarBanners />
+    <DashboardSidebarBanners track={track} />
 
     <DashboardHomeSettings track={track} preferences={preferences} pending={preferencesPending} onSave={onSavePreferences} />
 
