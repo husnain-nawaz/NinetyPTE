@@ -11,7 +11,7 @@ import { practiceDayStatus } from './dashboardStudyPlan';
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_LABEL = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const DAY_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
-const DAY_STATUSES = [['pending', 'Pending'], ['completed', 'Completed'], ['practiced', 'Practiced'], ['unopened', 'Not opened']];
+const DAY_COLORS = [['today', 'Today'], ['practiced', 'Practiced'], ['unopened', 'Not opened']];
 
 export default function DashboardPracticeCalendar({ track, data, realtime, pending, preferences, preferencesPending, studyPlanAccess, subscriptionPending, buyPath }) {
   const [expanded, setExpanded] = useState(false);
@@ -60,11 +60,12 @@ export default function DashboardPracticeCalendar({ track, data, realtime, pendi
       {cells.map((date) => {
         const key = dayKey(date);
         const status = practiceDayStatus(realtime, key, today, practiceDates);
+        const color = key === today ? 'today' : key < today && practiceDates.has(key) ? 'practiced' : undefined;
         const isOutsideMonth = date.getUTCMonth() !== monthNumber;
         const isExamDate = key === examDate;
         return <button key={key} type="button" data-calendar-day={key} onClick={() => selectDate(key, date)} aria-pressed={selected === key}
           aria-current={key === today ? 'date' : undefined} aria-label={`${DAY_LABEL.format(date)}${isExamDate ? ', exam date' : ''}${pending ? '' : `, ${key > today ? 'upcoming' : status === 'unopened' ? 'no practice recorded' : status}`}`}
-          data-day-status={pending ? undefined : status} data-adjacent={isOutsideMonth || undefined}
+          data-day-color={color} data-day-status={pending ? undefined : status} data-adjacent={isOutsideMonth || undefined}
           className="home-calendar-day home-tile relative grid aspect-square min-h-9 cursor-pointer place-items-center rounded-lg font-semibold focus-visible:outline-2 focus-visible:outline-theme-primary sm:min-h-10">
           {pending ? <Shimmer className="size-3.5" /> : date.getUTCDate()}
           {isExamDate && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-theme-primary" />}
@@ -75,8 +76,8 @@ export default function DashboardPracticeCalendar({ track, data, realtime, pendi
       <ChevronDown aria-hidden="true" className={`size-4 ${expanded ? 'rotate-180' : ''}`} />{expanded ? 'View less' : 'View more'}
     </button>
     <div className="home-muted flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-xs">
-      {DAY_STATUSES.map(([status, label]) => <span key={status} className="flex items-center gap-1.5">
-        <span data-day-status={status} className="home-calendar-day home-tile size-3 rounded-sm" />{label}
+      {DAY_COLORS.map(([color, label]) => <span key={color} className="flex items-center gap-1.5">
+        <span data-day-color={color} className="home-calendar-day home-tile size-3 rounded-sm" />{label}
       </span>)}
       {examDate && <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-theme-primary" />Exam date</span>}
     </div>

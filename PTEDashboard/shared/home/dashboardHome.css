@@ -158,13 +158,12 @@
   .home-upgrade:hover { background: linear-gradient(110deg, #9e2e84, #593ab6); }
   .home-diagnostic-selected { background: #684acc; color: #fff; }
 
-  .home-calendar-day[data-day-status="completed"] { background: color-mix(in srgb, var(--home-accent) 20%, var(--home-surface)); color: var(--home-accent-ink); }
-  .home-calendar-day[data-day-status="practiced"] { background: color-mix(in srgb, var(--home-accent) 8%, var(--home-surface)); color: var(--home-accent-ink); }
-  .home-calendar-day[data-day-status="pending"] { background: color-mix(in srgb, var(--home-gold) 37%, var(--home-surface)); color: var(--home-gold-ink); }
-  .dark .home-calendar-day[data-day-status="pending"] { background: color-mix(in srgb, var(--home-gold) 23%, var(--home-surface)); }
+  .home-calendar-day[data-day-color="practiced"] { background: color-mix(in srgb, var(--home-accent) 20%, var(--home-surface)); color: var(--home-accent-ink); }
+  .home-calendar-day[data-day-color="today"] { background: color-mix(in srgb, var(--home-gold) 37%, var(--home-surface)); color: var(--home-gold-ink); }
+  .dark .home-calendar-day[data-day-color="today"] { background: color-mix(in srgb, var(--home-gold) 23%, var(--home-surface)); }
   .home-calendar-day[data-adjacent] { opacity: .67; }
   .home-calendar-day[aria-pressed="true"] { border-color: var(--home-accent); box-shadow: inset 0 -2px var(--home-accent); }
-  .home-calendar-day[data-day-status="pending"][aria-pressed="true"] { border-color: var(--home-gold); box-shadow: inset 0 -2px var(--home-gold); }
+  .home-calendar-day[data-day-color="today"][aria-pressed="true"] { border-color: var(--home-gold); box-shadow: inset 0 -2px var(--home-gold); }
 
   .student-home .vp-card {
     --vp-ink: inherit;
