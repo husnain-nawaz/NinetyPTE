@@ -132,7 +132,7 @@ function startLiveSpeechRecognition(SpeechRecognition, { onListening, onTranscri
 
 
 
-const RESPONSE_FIELD = 'w-full rounded-full border border-slate-200 px-3.5 py-2 text-xs text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none sm:text-sm';
+const RESPONSE_FIELD = 'home-tile w-full rounded-xl px-3.5 py-2 text-xs placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-theme-primary sm:text-sm';
 
 function AudioTestButton({ label, icon: Icon = Mic, busy = false, active = false, onClick, disabled = false }) {
   return (
@@ -141,11 +141,11 @@ function AudioTestButton({ label, icon: Icon = Mic, busy = false, active = false
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className={`grid size-20 shrink-0 cursor-pointer place-items-center rounded-full border text-[#634ce6] transition hover:border-indigo-300 disabled:cursor-default disabled:opacity-60 sm:size-24 ${
-        active ? 'border-[#634ce6] bg-[#efeafd]' : 'border-indigo-100 bg-[#faf9ff]'
+      className={`home-accent-ink grid size-20 shrink-0 cursor-pointer place-items-center rounded-full border transition hover:border-theme-primary disabled:cursor-default disabled:opacity-60 sm:size-24 ${
+        active ? 'home-icon-well border-theme-primary' : 'home-tile'
       }`}
     >
-      <span className="grid size-12 place-items-center rounded-full border border-indigo-200 sm:size-14">
+      <span className="home-icon-well grid size-12 place-items-center rounded-full sm:size-14">
         {busy ? <Loader2 className="size-6 animate-spin" aria-hidden="true" />
           : active ? <Square className="size-5 fill-current" aria-hidden="true" />
             : <Icon className="size-6" aria-hidden="true" />}
@@ -159,7 +159,7 @@ function ResetButton({ onClick, children = 'Refresh' }) {
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-indigo-300 px-4 py-1.5 text-xs font-semibold text-[#634ce6] transition hover:bg-indigo-50"
+      className="home-button home-secondary min-h-9"
     >
       <RotateCcw className="size-3.5" aria-hidden="true" />
       {children}
@@ -277,7 +277,7 @@ function MicPlaybackTest({ onRetryLive }) {
       <div className="flex flex-wrap items-center gap-2">
         <ResetButton onClick={handleReset} />
         {onRetryLive && (
-          <button type="button" onClick={onRetryLive} className="text-xs font-semibold text-indigo-700 underline">
+          <button type="button" onClick={onRetryLive} className="home-accent-ink text-xs font-semibold underline">
             Try live captions again
           </button>
         )}
@@ -429,7 +429,7 @@ function LiveSpeechTest() {
               setError('');
             }} />
             {status === 'idle' && error && (
-              <button type="button" onClick={showPlayback} className="text-xs font-semibold text-indigo-700 underline">
+              <button type="button" onClick={showPlayback} className="home-accent-ink text-xs font-semibold underline">
                 Record and play back
               </button>
             )}
@@ -536,7 +536,7 @@ function ListeningTest() {
             <button
               type="submit"
               disabled={!played || playing || !response.trim()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#634ce6] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#523bc9] disabled:opacity-50"
+              className="home-button home-primary min-h-9"
             >
               <Check className="size-3.5" aria-hidden="true" /> Check
             </button>
@@ -546,7 +546,7 @@ function ListeningTest() {
       </div>
       {result && (
         <div className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs text-slate-600" role="status">
-          <p className="font-bold text-indigo-800">{result.matchedCount} of {result.totalWords} words matched in order</p>
+          <p className="home-accent-ink font-bold">{result.matchedCount} of {result.totalWords} words matched in order</p>
           <p>{sentence}</p>
         </div>
       )}
@@ -558,16 +558,15 @@ function ListeningTest() {
 export function SpeechListeningTestCard() {
   const [mode, setMode] = useState('speech');
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
-      <div className="mb-4 grid grid-cols-2 rounded-full border border-slate-200 p-1">
+    <div className="home-panel p-4 sm:p-5">
+      <div className="home-tile mb-4 grid grid-cols-2 gap-1 rounded-xl p-1">
         {[['speech', 'Speech Test'], ['listening', 'Listening Test']].map(([value, name]) => (
           <button
             type="button"
             key={value}
             aria-pressed={mode === value}
             onClick={() => setMode(value)}
-            className={'cursor-pointer rounded-full py-2 text-xs font-bold transition sm:text-sm ' + (mode === value
-              ? 'bg-[#634ce6] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50')}
+            className={`home-button px-2 text-xs sm:text-sm ${mode === value ? 'home-selected' : 'home-secondary'}`}
           >
             {name}
           </button>

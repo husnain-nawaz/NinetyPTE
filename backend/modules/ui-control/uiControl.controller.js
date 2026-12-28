@@ -3,6 +3,7 @@ import { normalizeAnnouncementBarStyle } from '../../shared/announcementBarStyle
 import { announcementMessageFields, ANNOUNCEMENT_MESSAGE_LIMIT } from '../../shared/announcementMessage.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { SITE_FAVICON_CONTROL } from '../../shared/siteFavicon.js';
+import { DASHBOARD_CONTENT_KEY } from '../../shared/dashboardContent.js';
 import { SITE_SEARCH_VISIBILITY_CONTROL } from '../../shared/siteSearchVisibility.js';
 import { DEFAULT_THEME } from '../../shared/siteThemeDefaults.js';
 import { getTawkChatUrl, SITE_SUPPORT_CONTROL } from '../../shared/siteSupport.js';
@@ -38,7 +39,7 @@ export const getVisitorGeoInfo = asyncHandler(async (req, res) => {
  */
 export const getAllUiControls = asyncHandler(async (_req, res) => {
   const controls = await listUiControls();
-  const decorated = await Promise.all(controls.filter(({ controlKey }) => controlKey !== SITE_SUPPORT_CONTROL).map((control) =>
+  const decorated = await Promise.all(controls.filter(({ controlKey }) => controlKey !== SITE_SUPPORT_CONTROL && controlKey !== DASHBOARD_CONTENT_KEY).map((control) =>
     control.controlKey === 'site_promotions' ? promotionResponse(control) : control
   ));
   return sendSuccess(res, decorated, 'Loaded UI controls from database');

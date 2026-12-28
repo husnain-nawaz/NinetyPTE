@@ -1,0 +1,85 @@
+import { useCallback, useState } from 'react';
+import { Clapperboard, Play } from 'lucide-react';
+import { dashboardImageUrl, dashboardVideoSource } from '../../../backend/shared/dashboardContent.js';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import useStudentLiveData from '../analytics/useStudentLiveData';
+import { readDashboardContent } from '../home/dashboardHomeApi';
+import PortalDialog from '../PortalDialog';
+
+export function useDashboardContent(track) {
+  const load = useCallback(async (signal) => {
+    const data = await readDashboardContent(track, signal);
+    if (data.track !== track) throw new Error('The guides could not be loaded for this track.');
+    return data;
+  }, [track]);
+  return useStudentLiveData(load, { refreshMs: 60_000 });
+}
+
+export function VideoCover({ video, featured = false }) {
+  const source = dashboardVideoSource(video.url);
+  const [imageState, setImageState] = useState('loading');
+  const imageUrl = dashboardImageUrl(video.thumbnailUrl) || (source?.type === 'youtube' ? `https://i.ytimg.com/vi/${source.id}/hqdefault.jpg` : '');
+  const showImage = imageUrl && imageState !== 'error';
+
+  return <div className={`relative isolate grid w-full place-items-center overflow-hidden rounded-xl bg-theme-secondary text-white ${featured ? 'aspect-[2.35] min-h-40' : 'aspect-video'}`}>
+    {showImage && <>
+      <img src={imageUrl} alt="" decoding="async" onLoad={() => setImageState('ready')} onError={() => setImageState('error')}
+        className={`absolute inset-0 size-full object-cover ${imageState === 'ready' ? 'opacity-100' : 'opacity-0'}`} />
+      {imageState === 'loading' && <Shimmer variant="media" className="absolute inset-0 size-full rounded-none" />}
+    </>}
+    {(!showImage || imageState === 'ready') && <span className="relative grid size-10 place-items-center rounded-full bg-black/55 ring-1 ring-white/55 group-hover:bg-black/75">
+      <Play aria-hidden="true" className="ml-0.5 size-4 fill-current" />
+    </span>}
+    {featured && <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/90 to-transparent px-4 pt-6 pb-3 text-sm font-semibold leading-snug">
+      <span className="line-clamp-2">{video.title}</span>
+    </div>}
+  </div>;
+}
+
+export function DashboardVideoTile({ video, onSelect, compact = false }) {
+  const published = video.publishedAt && new Date(video.publishedAt);
+  return <button type="button" onClick={() => onSelect(video)}
+    className={`group min-w-0 cursor-pointer text-left ${compact ? 'grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3 sm:gap-4' : 'flex flex-col gap-2.5'}`}>
+    <VideoCover key={`${video.url}:${video.thumbnailUrl ?? ''}`} video={video} />
+    <span className="min-w-0">
+      <span className="line-clamp-2 text-sm leading-snug font-semibold group-hover:text-theme-primary">{video.title}</span>
+      {published && Number.isFinite(published.getTime()) && <time dateTime={video.publishedAt} className="mt-1.5 block text-xs text-slate-500 dark:text-zinc-400">
+        {published.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+      </time>}
+    </span>
+  </button>;
+}
+
+export function DashboardVideoSkeleton({ compact = false, featured = false }) {
+  if (featured) return <Shimmer variant="media" className="aspect-[2.35] min-h-40 w-full rounded-xl" />;
+  return <div className={compact ? 'grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3 sm:gap-4' : 'space-y-2.5'}>
+    <Shimmer variant="media" className="aspect-video w-full rounded-xl" />
+    <div className="w-full space-y-1.5"><Shimmer className="h-3.5 w-11/12" /><Shimmer className="h-3.5 w-4/5" /><Shimmer className="mt-2 h-2.5 w-16" /></div>
+  </div>;
+}
+
+export function DashboardVideoPlayer({ video, onClose }) {
+  const source = dashboardVideoSource(video.url);
+  const [status, setStatus] = useState('loading');
+  return <PortalDialog title={video.title} onClose={onClose} wide>
+    <div className="p-4 sm:p-5">
+      {source && <div className="relative" aria-busy={status === 'loading'}>
+        {source.type === 'youtube' ? <iframe title={video.title} className="aspect-video w-full rounded-xl bg-slate-950" allowFullScreen onLoad={() => setStatus('ready')}
+          src={`https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1`} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />
+          : <video controls playsInline preload="metadata" aria-label={video.title} className="aspect-video w-full rounded-xl bg-slate-950" src={source.url}
+            poster={dashboardImageUrl(video.thumbnailUrl) || undefined} onLoadedMetadata={() => setStatus('ready')} onError={() => setStatus('error')} />}
+        {status === 'loading' && <Shimmer variant="media" className="pointer-events-none absolute inset-0 rounded-xl" />}
+      </div>}
+      {status === 'error' && <p role="status" className="mt-3 text-sm">The video could not be played here.</p>}
+      {source ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-theme-primary underline">
+        {source.type === 'youtube' ? 'Open on YouTube' : 'Open video'}
+      </a> : <p className="text-sm text-slate-600">This video is unavailable.</p>}
+    </div>
+  </PortalDialog>;
+}
+
+export function DashboardVideoEmpty({ children = 'Video guides will appear here when published.', className = 'min-h-24' }) {
+  return <div className={`grid place-items-center rounded-xl border border-dashed border-slate-200 px-4 py-5 text-center text-sm text-slate-500 dark:border-zinc-700 dark:text-zinc-400 ${className}`}>
+    <div><Clapperboard aria-hidden="true" className="mx-auto mb-2 size-5" /><p>{children}</p></div>
+  </div>;
+}

@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { asyncHandler, sendSuccess } from '../../shared/apiResponse.js';
+import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { DASHBOARD_TARGETS } from '../../shared/dashboardPreferences.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
 import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
@@ -9,6 +10,7 @@ import {
   recordDailyProgress,
 } from './analytics.model.js';
 import { getRealtimePortalAnalytics, getSitePracticeActivity } from './performance/realtime.model.js';
+import { readDashboardPreferences, updateDashboardPreferences } from './dashboardPreferences.model.js';
 
 const analyticsRouter = Router();
 
@@ -23,11 +25,38 @@ analyticsRouter.get(
       timeframe: req.query.timeframe,
       questionFilter: req.query.questionFilter,
       homeTimeframe: req.query.homeTimeframe,
+      includeDailyPractice: req.query.dailyPractice === '1',
       tzOffsetMin: req.query.tzOffsetMin,
     });
     return sendSuccess(res, summary, 'Loaded real-time portal analytics');
   })
 );
+
+analyticsRouter.get('/home-preferences', requireStudentPortal, asyncHandler(async (req, res) => {
+  const track = req.query.track;
+  if (!['academic', 'core'].includes(track)) return sendError(res, 'Choose a valid exam track.', 400);
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await readDashboardPreferences(req.user.id, track));
+}));
+
+analyticsRouter.patch('/home-preferences', requireStudentPortal, asyncHandler(async (req, res) => {
+  const { track, targetId, examDate } = req.body || {};
+  if (!['academic', 'core'].includes(track)) return sendError(res, 'Choose a valid exam track.', 400);
+  const changes = {};
+  if (targetId !== undefined) {
+    if (!DASHBOARD_TARGETS[track].some(({ id }) => id === targetId)) return sendError(res, 'Choose a valid score target.', 400);
+    changes.targetId = targetId;
+  }
+  if (examDate !== undefined) {
+    const parsed = typeof examDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(examDate) && new Date(`${examDate}T00:00:00Z`);
+    if (examDate !== '' && (!parsed || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== examDate)) {
+      return sendError(res, 'Choose a valid exam date.', 400);
+    }
+    changes.examDate = examDate;
+  }
+  if (!Object.keys(changes).length) return sendError(res, 'Choose a preference to save.', 400);
+  return sendSuccess(res, await updateDashboardPreferences(req.user.id, track, changes));
+}));
 
 analyticsRouter.get('/practice-activity', requireStudentPortal, asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');

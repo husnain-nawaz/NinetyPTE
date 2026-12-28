@@ -5,6 +5,7 @@ import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { createDefaultSiteThemeConfig, resolveLegacySiteThemeDefault, upgradeRoyalSapphirePalette } from '../../shared/siteThemeDefaults.js';
 import { validateThemeSchedules } from '../../shared/themeSchedules.js';
 import { getTawkChatUrl, SITE_SUPPORT_CONTROL } from '../../shared/siteSupport.js';
+import { DASHBOARD_CONTENT_KEY } from '../../shared/dashboardContent.js';
 import { archiveRemovedItems, readUiRecycleBin, removeUiRecycleItem, restoreUiItem, themeIds } from './uiControlRecycleBin.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
@@ -138,6 +139,11 @@ export async function findUiControlByKey(controlKey) {
     .where('control_key = :controlKey', scalarFields({ controlKey }))
     .limit(1)
     .getRawMany();
+  if (!rows[0] && controlKey === DASHBOARD_CONTENT_KEY) {
+    await writeUiControl(source, { controlKey, featureGroup: 'dashboard', label: 'Dashboard Content', config: { videos: [], community: {}, social: {}, revision: 0 } })
+      .orIgnore().updateEntity(false).execute();
+    return findUiControlByKey(controlKey);
+  }
   if (!rows[0] && (controlKey === 'site_theme' || controlKey === 'site_promotions')) {
     const isTheme = controlKey === 'site_theme';
     await writeUiControl(source, {
@@ -249,6 +255,19 @@ export async function saveRecyclableUiControl({ controlKey, config, eventSchedul
     archiveRemovedItems(controlKey, bin, previous, next);
     return { next, fields: { feature_group: featureGroup, label, is_enabled: isEnabled ? 1 : 0 } };
   });
+}
+
+export async function saveDashboardContent({ videos, community, social, revision }) {
+  const updated = await updateRecyclableControl(DASHBOARD_CONTENT_KEY, (previous) => {
+    if (revision !== (previous.revision ?? 0)) {
+      throw Object.assign(new Error('Dashboard content changed. Reload it and review the latest changes.'), { statusCode: 409 });
+    }
+    const publishedDates = new Map(previous.videos?.map(({ id, publishedAt }) => [id, publishedAt]));
+    return { next: { videos: videos.map((video) => ({ ...video,
+      publishedAt: publishedDates.get(video.id) || (video.published ? new Date().toISOString() : null),
+    })), community, social, revision: revision + 1 } };
+  });
+  return updated.config;
 }
 
 export async function listUiRecycleItems(controlKey, collection) {

@@ -1,0 +1,44 @@
+import { getDataSource } from '../../config/database.js';
+import { ensureTables } from '../../database/schema.js';
+import { DASHBOARD_TARGETS, DEFAULT_DASHBOARD_TARGETS } from '../../shared/dashboardPreferences.js';
+import { parseJsonColumn } from '../../shared/jsonUtils.js';
+
+let schemaReady;
+async function preferencesSource() {
+  schemaReady ??= ensureTables('auth', ['user_profiles']).catch((error) => {
+    schemaReady = undefined;
+    throw error;
+  });
+  await schemaReady;
+  return getDataSource('auth');
+}
+
+function trackPreferences(profile, track, stored) {
+  const legacyTrack = profile?.active_track === track;
+  const previousTarget = legacyTrack && DASHBOARD_TARGETS[track].find(({ legacyRange }) => legacyRange === profile.target_score);
+  const legacyDate = legacyTrack && profile.exam_countdown_at ? new Date(profile.exam_countdown_at) : null;
+  return {
+    targetId: stored[track]?.targetId || previousTarget?.id || DEFAULT_DASHBOARD_TARGETS[track],
+    examDate: stored[track]?.examDate ?? (legacyDate && Number.isFinite(legacyDate.getTime()) ? legacyDate.toISOString().slice(0, 10) : ''),
+    track,
+  };
+}
+
+export async function readDashboardPreferences(userId, track) {
+  const source = await preferencesSource();
+  const profile = await source.getRepository('user_profiles').findOneBy({ user_id: userId });
+  return trackPreferences(profile, track, parseJsonColumn(profile?.dashboard_preferences_json, {}) || {});
+}
+
+export async function updateDashboardPreferences(userId, track, changes) {
+  const source = await preferencesSource();
+  return source.transaction(async (manager) => {
+    const repository = manager.getRepository('user_profiles');
+    await repository.createQueryBuilder().insert().values({ user_id: userId }).orIgnore().updateEntity(false).execute();
+    const profile = await repository.findOne({ where: { user_id: userId }, lock: { mode: 'pessimistic_write' } });
+    const stored = parseJsonColumn(profile.dashboard_preferences_json, {}) || {};
+    const { targetId, examDate } = { ...trackPreferences(profile, track, stored), ...changes };
+    await repository.update(userId, { dashboard_preferences_json: { ...stored, [track]: { targetId, examDate } } });
+    return { track, targetId, examDate };
+  });
+}

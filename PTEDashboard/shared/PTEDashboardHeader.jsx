@@ -41,12 +41,13 @@ const EXAM_TRACK_OPTIONS = [
  * Shared announcement bar + white portal navbar across PTEAcademic and PTECore,
  * managing the exam track switcher (PTE A / UKVI vs PTE Core), notifications drawer, and profile menu.
  */
-export default function PTEDashboardHeader({ onOpenReferModal }) {
+export default function PTEDashboardHeader({ onOpenReferModal, homeAccount }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { portalMode, setPortalMode, portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const currentUser = useStoredAuthUser();
   const user = currentUser || {};
+  const studentId = user.id ? `#${String(user.id).padStart(9, '0')}` : '';
   const [verifiedAdminUser, setVerifiedAdminUser] = useState(null);
   const dashboardAccess = Boolean(currentUser && currentUser === verifiedAdminUser);
   const practiceButtonRef = useRef(null);
@@ -121,7 +122,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
 
   const handleCopyUserId = () => {
     try {
-      navigator.clipboard?.writeText('#002087161');
+      navigator.clipboard?.writeText(studentId);
     } catch {
       // Ignore clipboard failures
     }
@@ -196,7 +197,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
         {/* Main Portal Header */}
         <header
           data-event-nav="student"
-          className={`relative border-b px-4 sm:px-6 lg:px-8 transition-colors ${
+          className={`relative border-b px-2.5 transition-colors min-[370px]:px-4 sm:px-6 lg:px-8 ${
             darkMode
               ? 'bg-[#0d0f12] border-zinc-800 text-zinc-200'
               : 'bg-white border-slate-200/90 text-slate-800'
@@ -206,11 +207,11 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
             <div className="flex items-center gap-7">
               <Link to="/" className="inline-flex items-center gap-0.5 shrink-0">
                 <span
-                  className={`text-[26px] font-black tracking-tighter ${
+                  className={`text-[22px] font-black tracking-tighter min-[370px]:text-[26px] ${
                     darkMode ? 'text-white' : 'text-[#0f3554]'
                   }`}
                 >
-                  ninety<span className="text-[#00b4c6]">pte</span>
+                  ninety<span className="text-theme-primary dark:text-theme-dark-accent">pte</span>
                 </span>
               </Link>
 
@@ -272,15 +273,15 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                   >
                     Book Exam
                   </span>
-                  <span className="rounded-full bg-[#e53935] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  {!homeAccount && <span className="rounded-full bg-[#e53935] px-2.5 py-0.5 text-[11px] font-bold text-white">
                     Save Rs 7,100
-                  </span>
+                  </span>}
                 </Link>
               </nav>
             </div>
 
             {/* Right Controls */}
-            <div className="flex items-center gap-3 sm:gap-3.5">
+            <div className="flex items-center gap-1 min-[370px]:gap-3 sm:gap-3.5">
               <button
                 type="button"
                 title="Portal Language: English"
@@ -320,15 +321,16 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                   onClick={() => setVariantOpen((prev) => !prev)}
                   aria-expanded={variantOpen}
                   aria-label="Switch exam dashboard"
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-[13px] font-semibold transition cursor-pointer ${
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-2 text-xs font-semibold whitespace-nowrap transition sm:gap-2 sm:px-4 sm:text-[13px] ${
                     darkMode
                       ? 'bg-[#1a1f28] dark:hover:bg-zinc-800 text-zinc-100 border border-zinc-700/80'
                       : 'bg-theme-accent-soft hover:bg-theme-primary/15 text-theme-secondary'
                   }`}
                 >
-                  <span>{activeTrackLabel}</span>
+                  <span className="hidden min-[370px]:inline">{activeTrackLabel}</span>
+                  <span className="min-[370px]:hidden">{isCoreMode ? 'PTE Core' : 'PTE A'}</span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform ${variantOpen ? 'rotate-180' : ''}`}
+                    className={`size-3.5 shrink-0 transition-transform ${variantOpen ? 'rotate-180' : ''}`}
                   />
                 </button>
 
@@ -374,7 +376,8 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
               >
                 <span>Refer &amp; Earn</span>
                 <Gift className={`w-4 h-4 ${darkMode ? 'text-zinc-300' : 'text-slate-500'}`} />
-                <span className={`font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>0</span>
+                {homeAccount?.referralPending ? <Shimmer className="h-3 w-4" />
+                  : <span className={`font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>{homeAccount ? homeAccount.referralPoints : 0}</span>}
               </button>
 
               {/* Student ID + Premium + Avatar Menu */}
@@ -389,13 +392,14 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                   }`}
                 >
                   <div className="hidden sm:block text-right leading-tight">
-                    <div className={`text-xs font-bold ${darkMode ? 'text-cyan-400' : 'text-slate-800'}`}>#002087161</div>
-                    <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-500 tracking-wide">
-                      <Crown className="w-3 h-3 fill-amber-400" />
-                      PREMIUM
-                    </div>
+                    <div className={`text-xs font-bold ${darkMode ? 'text-theme-dark-accent' : 'text-theme-secondary'}`}>{studentId}</div>
+                    {homeAccount?.subscriptionPending ? <Shimmer className="mt-1 ml-auto h-2.5 w-12" />
+                      : (homeAccount ? homeAccount.plan : 'Premium') && <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-theme-secondary dark:text-theme-dark-accent">
+                        {(!homeAccount || homeAccount.plan === 'Premium') && <Crown aria-hidden="true" className="size-3" />}
+                        {homeAccount?.plan ?? 'Premium'}
+                      </div>}
                   </div>
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 text-white border-2 border-purple-500/70 flex items-center justify-center font-bold text-sm shadow-xs">
+                  <div className="grid size-10 place-items-center rounded-full border-2 border-theme-primary bg-theme-secondary text-sm font-bold text-theme-on-secondary shadow-xs">
                     {(user.name || user.email || 'U').charAt(0).toUpperCase()}
                   </div>
                 </button>
@@ -416,7 +420,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center font-bold text-base shrink-0 shadow-2xs">
+                        <div className="grid size-11 shrink-0 place-items-center rounded-full bg-theme-secondary text-base font-bold text-theme-on-secondary shadow-2xs">
                           {(user.name || user.email || 'U').charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
@@ -432,7 +436,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                               darkMode ? 'text-zinc-400' : 'text-slate-500'
                             }`}
                           >
-                            <span>User #002087161</span>
+                            <span>User {studentId}</span>
                             <button
                               type="button"
                               onClick={handleCopyUserId}
@@ -627,7 +631,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
               Buy Subscription
             </Link>
             <Link to="/book-exam" onClick={() => setMobileMenuOpen(false)} className="block text-[#0d5488]">
-              Book Exam (Save Rs 7,100)
+              Book Exam{!homeAccount && ' (Save Rs 7,100)'}
             </Link>
             {dashboardAccess && (
               <Link to={APEX_PANEL_PATH} onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 font-semibold text-[#087c8c] dark:text-cyan-300">

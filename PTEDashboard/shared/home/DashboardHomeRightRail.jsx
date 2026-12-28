@@ -1,467 +1,91 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Flame,
-  Gift,
-  Info,
-  Link2,
-  Play,
-  Settings,
-  Target,
-  Trophy,
-  UserPlus,
-} from 'lucide-react';
-import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { AtSign, Briefcase, Camera, Check, ChevronRight, Clapperboard, Gift, Link2, MessageCircle, Send, UserPlus, Users } from 'lucide-react';
+import { DASHBOARD_SOCIALS } from '../../../backend/shared/dashboardContent.js';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
-import { DashboardMetric, DashboardProgressBar } from './DashboardMetric';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { PitchAnalyzerCard } from './PitchAnalyzerCard';
 import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
+import DashboardHomeSettings from './DashboardHomeSettings';
+import DashboardPracticeCalendar from './DashboardPracticeCalendar';
+import { DashboardVideoSkeleton, VideoCover } from '../videos/DashboardVideos';
 
-const pad2 = (num) => String(num).padStart(2, '0');
+const REFERRAL_STEPS = [
+  { Icon: Link2, title: 'Share your link', detail: 'Send your personal referral link.' },
+  { Icon: UserPlus, title: 'Invite a friend', detail: 'Your friend can use the link to sign up.' },
+  { Icon: Gift, title: 'Track your points', detail: 'View your referral balance.' },
+];
+const SOCIAL_ICONS = { youtube: Clapperboard, instagram: Camera, whatsapp: MessageCircle, linkedin: Briefcase, x: AtSign, facebook: Users };
 
-/**
- * Parameterized right-hand utility rail shared by PTEAcademic and PTECore home dashboards.
- */
-export default function DashboardHomeRightRail({ data, realtime = null, pending, onSelectVideo }) {
-  const [target, setTarget] = useState(data.defaultTarget);
-  const [editingTarget, setEditingTarget] = useState(false);
-
-  const [examDateStr, setExamDateStr] = useState('');
-  const [editingCountdown, setEditingCountdown] = useState(false);
-  const [countdown, setCountdown] = useState({ d: 0, h: 0, m: 0, s: 0 });
-
-  const [copiedReferral, setCopiedReferral] = useState(false);
-  const [calendarExpanded, setCalendarExpanded] = useState(false);
-  const [calendarMonthOffset, setCalendarMonthOffset] = useState(0);
-  const [taskSkill, setTaskSkill] = useState('Speaking');
-
-  useEffect(() => {
-    if (!examDateStr) return undefined;
-    const tick = () => {
-      const diffMs = Math.max(0, new Date(examDateStr).getTime() - Date.now());
-      const totalSec = Math.floor(diffMs / 1000);
-      setCountdown({
-        d: Math.floor(totalSec / 86400),
-        h: Math.floor((totalSec % 86400) / 3600),
-        m: Math.floor((totalSec % 3600) / 60),
-        s: totalSec % 60,
-      });
-    };
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, [examDateStr]);
-
-  const handleCopyReferral = () => {
-    const shareUrl = `${window.location.origin}/signup?ref=002087161`;
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(shareUrl).catch(() => {});
-    }
-    setCopiedReferral(true);
-    setTimeout(() => setCopiedReferral(false), 2000);
-  };
-
-  const heroVideo = data.videoGuides[0];
-
-  const todayTaskSlugMap = useMemo(
-    () => ({
-      'Repeat Sentence': 'repeat-sentence',
-      'Describe Image': 'describe-image',
-      'Summarize Written Text': 'summarize-written-text',
-      'Write Essay': 'write-essay',
-      'Write Email': 'write-email',
-      'R&W Fill in the Blanks': 'reading-writing-fill-in-the-blanks',
-      'Re-order Paragraphs': 'reorder-paragraphs',
-      'Write From Dictation': 'write-from-dictation',
-      'Fill in the Blanks': 'fill-in-the-blanks',
-    }),
-    []
+export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, preferences, preferencesPending,
+  onSavePreferences, subscription, subscriptionPending, referralPending, referralUrl, copied, onShare, onSelectVideo, buyPath }) {
+  const videos = content?.videos || [];
+  const featured = videos.find((video) => video.featured) ?? videos[0];
+  const social = Object.entries(DASHBOARD_SOCIALS).filter(([key]) => content?.social?.[key]);
+  const spotlight = featured ? <button type="button" className="group block w-full cursor-pointer text-left" aria-label={`Play ${featured.title}`} onClick={() => onSelectVideo(featured)}>
+    <VideoCover key={`${featured.url}:${featured.thumbnailUrl ?? ''}`} video={featured} featured />
+  </button> : contentPending ? <DashboardVideoSkeleton featured /> : (
+    <section aria-label="Featured video" className="home-panel grid aspect-[2.35] min-h-40 place-items-center rounded-xl p-4 text-center">
+      <div className="space-y-2">
+        <span className="home-icon-well mx-auto grid size-10 place-items-center rounded-xl"><Clapperboard aria-hidden="true" className="size-5" /></span>
+        <h2 className="text-sm font-bold">Featured Video</h2>
+        <p className="home-muted text-xs">No featured video yet.</p>
+      </div>
+    </section>
   );
 
-  const activeTasks = useMemo(() => {
-    const rawTasks = data.todaysTasksBySkill[taskSkill] || [];
-    return rawTasks.map((t) => {
-      const slug = todayTaskSlugMap[t.label];
-      const liveDone = realtime?.practiceByTask?.[`${taskSkill.toLowerCase()}:${slug}`]?.today ?? 0;
-      return { ...t, done: liveDone };
-    });
-  }, [data.todaysTasksBySkill, taskSkill, realtime, todayTaskSlugMap]);
+  return <aside className="min-w-0 space-y-5">
+    <DashboardPromoSlot placement="right-rail-card" />
+    {spotlight}
 
-  const calendarMeta = useMemo(() => {
-    const now = new Date();
-    const viewDate = new Date(now.getFullYear(), now.getMonth() + calendarMonthOffset, 1);
-    const year = viewDate.getFullYear();
-    const month = viewDate.getMonth();
-    const label = viewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const practicedSet = new Set(realtime?.practicedDateKeys || []);
-    const todayKey =
-      realtime?.todayKey ||
-      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    <DashboardHomeSettings track={track} preferences={preferences} pending={preferencesPending} onSave={onSavePreferences} />
 
-    const days = Array.from({ length: daysInMonth }, (_, i) => {
-      const dayNum = i + 1;
-      const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
-      const status = practicedSet.has(key) ? 'completed' : key === todayKey ? 'pending' : 'none';
-      return { num: dayNum, status };
-    });
-    return { label, days };
-  }, [calendarMonthOffset, realtime]);
-
-  const shownCalendarDays = calendarExpanded ? calendarMeta.days : calendarMeta.days.slice(0, 14);
-  const dailyGoalTotal = useMemo(
-    () =>
-      Object.values(data.todaysTasksBySkill)
-        .flat()
-        .reduce((acc, item) => acc + (Number(item.total) || 0), 0) || 1,
-    [data.todaysTasksBySkill]
-  );
-  const todayTotalDone = realtime?.todayTotalCount || 0;
-  const bestStreakDays = realtime?.bestStreakDays;
-  const targetPct = Math.min(100, Math.round((todayTotalDone / dailyGoalTotal) * 100));
-
-  return (
-    <aside className="space-y-5">
-      {/* Admin-managed Right Rail Promo Cards */}
-      <DashboardPromoSlot placement="right-rail-card" />
-
-      {/* 1. Featured Strategy Video Card */}
-      <button
-        type="button"
-        onClick={() => onSelectVideo(heroVideo)}
-        className="group relative w-full h-48 rounded-2xl overflow-hidden bg-gradient-to-br from-[#06182c] via-[#0c3556] to-[#2c122e] p-5 text-left text-white shadow-sm cursor-pointer block"
-      >
-        <div className="flex items-center justify-between text-xs font-bold">
-          <span className="text-cyan-300 tracking-tight">ninetypte</span>
-          <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-amber-300 border border-amber-300/30">
-            New Guide
-          </span>
-        </div>
-
-        <div className="mt-4 space-y-1.5">
-          <span className="inline-block bg-white text-slate-900 px-2.5 py-1 rounded font-black text-sm uppercase tracking-tight">
-            {heroVideo.tagTop}
-          </span>
-          <div>
-            <span className="inline-block bg-amber-400 text-slate-950 px-2.5 py-1 rounded font-black text-sm uppercase tracking-tight">
-              {heroVideo.tagHighlight}
-            </span>
-          </div>
-          <p className="text-xs text-slate-300 pt-1 line-clamp-1">{heroVideo.title}</p>
-        </div>
-
-        <span className="absolute right-5 bottom-5 w-11 h-11 rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center group-hover:scale-110 group-hover:bg-red-600 transition">
-          <Play className="w-5 h-5 fill-white text-white ml-0.5" />
-        </span>
-      </button>
-
-      {/* 2. Your Target & Exam Countdown */}
-      <div className="grid grid-cols-12 gap-3.5">
-        <div className="col-span-4 bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs relative">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-700">Your Target</span>
-            <button
-              type="button"
-              onClick={() => setEditingTarget((prev) => !prev)}
-              aria-label="Edit target score"
-              className="text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="mt-3 flex flex-col items-center text-center">
-            <span className="w-8 h-8 rounded-full bg-orange-500 text-white flex items-center justify-center shadow-2xs">
-              <Trophy className="w-4 h-4" />
-            </span>
-            <p className="mt-2.5 text-base font-extrabold text-orange-600">{target.range}</p>
-            <p className="text-[11px] font-medium text-slate-400">{target.tier}</p>
-          </div>
-
-          {editingTarget && (
-            <div className="absolute left-0 top-full mt-1.5 w-44 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg z-30 text-xs sm:text-[13px]">
-              {data.targetPresets.map((preset) => (
-                <button
-                  key={preset.range}
-                  type="button"
-                  onClick={() => {
-                    setTarget(preset);
-                    setEditingTarget(false);
-                  }}
-                  className="block w-full px-3.5 py-2 text-left hover:bg-cyan-50 text-slate-700"
-                >
-                  <strong className="text-orange-600">{preset.range}</strong> · {preset.tier}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="col-span-8 bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold text-slate-800">Exam Countdown</span>
-            <div className="flex items-center gap-2 text-slate-400">
-              <button
-                type="button"
-                onClick={() => setEditingCountdown((prev) => !prev)}
-                aria-label="Set exam date"
-                className="hover:text-slate-700 cursor-pointer"
-              >
-                <Settings className="w-4 h-4" />
-              </button>
-              <Info className="w-4 h-4" />
-            </div>
-          </div>
-
-          {editingCountdown ? (
-            <div className="mt-3 flex items-center gap-2">
-              <input
-                type="date"
-                value={examDateStr}
-                onChange={(e) => {
-                  setExamDateStr(e.target.value);
-                  setEditingCountdown(false);
-                }}
-                className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700"
-              />
-            </div>
-          ) : (
-            <div className="grid grid-cols-4 gap-1.5 text-center pt-3">
-              {[
-                { val: pad2(countdown.d), label: 'Day' },
-                { val: pad2(countdown.h), label: 'Hr' },
-                { val: pad2(countdown.m), label: 'Min' },
-                { val: pad2(countdown.s), label: 'Sec' },
-              ].map((unit, idx) => (
-                <div key={unit.label} className="relative">
-                  <div className="text-2xl sm:text-[26px] font-black text-[#0f3554] leading-none">
-                    {unit.val}
-                    {idx < 3 && <span className="text-slate-300 font-normal ml-1.5">:</span>}
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-1.5">{unit.label}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+    <section className="home-panel @container overflow-hidden p-4 sm:p-5">
+      <div className="mb-4 flex items-center gap-2.5">
+        <Gift aria-hidden="true" className="home-accent-ink size-5" /><h2 className="text-base font-bold sm:text-lg">Refer &amp; Earn</h2>
       </div>
-
-      {/* 3. Refer & Earn Card */}
-      <div className="rounded-2xl border border-slate-200/80 bg-gradient-to-br from-[#fdf5ed] via-[#faf4f7] to-[#f4f1fc] p-5 shadow-2xs relative overflow-hidden">
-        <div className="relative z-10">
-          <h3 className="text-base font-bold text-[#d97736] mb-3.5">Refer &amp; Earn</h3>
-
-          <div className="space-y-3.5">
-            {[
-              { icon: Link2, bg: 'bg-[#4f8df9]', title: 'Share Link', desc: 'Share your referral link' },
-              { icon: UserPlus, bg: 'bg-[#22c55e]', title: 'Friend Joins', desc: 'Friend signs up & subscribes' },
-              { icon: Gift, bg: 'bg-[#0d5488]', title: 'You Earn', desc: 'Get FREE credit points' },
-            ].map(({ icon: StepIcon, bg, title, desc }) => (
-              <div key={title} className="flex items-center gap-3.5">
-                <span className={`w-9 h-9 rounded-full ${bg} text-white flex items-center justify-center shrink-0 shadow-2xs`}>
-                  <StepIcon className="w-4 h-4" />
-                </span>
-                <div>
-                  <p className="text-xs sm:text-sm font-bold text-[#0f3554]">{title}</p>
-                  <p className="text-xs text-slate-500">{desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={handleCopyReferral}
-              className="rounded-full bg-[#0d5488] hover:bg-[#093e66] text-white px-5 py-2 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
-            >
-              {copiedReferral ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
-              <span>{copiedReferral ? 'Referral Link Copied!' : 'Share Referral Link Now'}</span>
-            </button>
-          </div>
-        </div>
+      <div className="grid items-center gap-3 @min-[22rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <ol className="home-referral-steps relative min-w-0 space-y-3.5">
+          {REFERRAL_STEPS.map(({ Icon, title, detail }) => <li key={title} className="relative flex items-center gap-3">
+            <span className="home-icon-well grid size-9 shrink-0 place-items-center rounded-xl"><Icon aria-hidden="true" className="size-4" /></span>
+            <span><span className="block text-sm font-semibold">{title}</span><span className="home-muted block text-xs">{detail}</span></span>
+          </li>)}
+        </ol>
+        <img src="/images/dashboard-referral-invitation.webp" alt="" width="440" height="440" loading="lazy" decoding="async"
+          className="-my-5 hidden aspect-square w-full max-w-44 justify-self-center object-contain @min-[22rem]:block" />
       </div>
-
-      {/* 4. Build Your First Streak + Calendar + Today's Task */}
-      <div aria-busy={pending} className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-5">
-        <div className="rounded-xl border border-[#d5eef5] bg-[#f4fbfd] p-4 space-y-3.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5 text-[#00a896] font-bold text-base">
-              <span className="w-7 h-7 rounded-full bg-white flex items-center justify-center shadow-2xs">
-                <Flame className="w-4 h-4" />
-              </span>
-              <span>Build Your First Streak</span>
-            </div>
-            <Info className="w-4 h-4 text-slate-400" />
-          </div>
-
-          <p className="text-xs sm:text-sm font-medium text-slate-600">
-            Best Streak:{' '}
-            <strong className="text-slate-900">
-              <DashboardMetric pending={pending} value={realtime ? `${bestStreakDays} ${bestStreakDays === 1 ? 'day' : 'days'}` : null} className="w-[6ch]" />
-            </strong>{' '}
-            🔥
-          </p>
-
-          <div className="rounded-xl bg-white border border-slate-100 p-3.5 flex items-center justify-between">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-slate-600">
-              <Target className="w-4 h-4 text-slate-500" />
-              <span>Today&apos;s Target</span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <span className="text-base font-extrabold text-slate-800 tabular-nums">
-                <DashboardMetric pending={pending} value={realtime ? `${todayTotalDone}/${dailyGoalTotal}` : null} className="w-[6ch]" />
-              </span>
-              {pending ? (
-                <Shimmer className="size-7 rounded-full [mask-image:radial-gradient(circle_closest-side,transparent_62%,black_65%_98%,transparent_100%)]" />
-              ) : (
-                <span className="size-7 rounded-full border-[5px] border-slate-200 inline-block" style={targetPct > 0 ? { borderColor: '#00a896' } : undefined} />
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div className="flex items-center justify-between text-xs sm:text-sm font-semibold text-slate-700 mb-3.5">
-            <button
-              type="button"
-              aria-label="Previous month"
-              onClick={() => setCalendarMonthOffset((m) => m - 1)}
-              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span>{calendarMeta.label}</span>
-            <button
-              type="button"
-              aria-label="Next month"
-              onClick={() => setCalendarMonthOffset((m) => m + 1)}
-              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-semibold text-slate-500 mb-2">
-            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
-              <span key={`${day}-${index}`}>{day}</span>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-2 text-center text-xs sm:text-[13px]">
-            {shownCalendarDays.map((day, idx) => (
-              <div
-                key={`${day.num}-${idx}`}
-                className={`relative h-9 rounded-lg flex items-center justify-center font-semibold ${
-                  !pending && day.status === 'completed'
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : !pending && day.status === 'pending'
-                      ? 'bg-[#fef3c7] text-[#b45309]'
-                      : 'bg-slate-50 text-slate-600'
-                }`}
-              >
-                {pending && <Shimmer className="absolute inset-0 rounded-lg" />}
-                <span className="relative">{day.num}</span>
-              </div>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setCalendarExpanded((prev) => !prev)}
-            className="mt-3.5 w-full rounded-lg bg-[#f8fafc] border border-slate-100 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-          >
-            {calendarExpanded ? 'Show less' : 'View more'}
-          </button>
-
-          <div className="mt-3.5 flex items-center justify-around text-xs text-slate-500 border-b border-slate-100 pb-3.5">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full bg-amber-300" />
-              Pending
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full bg-emerald-300" />
-              Completed
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-full bg-slate-200" />
-              Not Opened
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-100 bg-[#fbfdfe] p-4">
-          <h3 className="text-sm font-bold text-slate-800 mb-3">Today&apos;s Task</h3>
-          <div className="grid grid-cols-4 gap-2 mb-3.5">
-            {Object.keys(data.todaysTasksBySkill).map((skill) => {
-              const active = taskSkill === skill;
-              return (
-                <button
-                  key={skill}
-                  type="button"
-                  onClick={() => setTaskSkill(skill)}
-                  className={`rounded-full py-1.5 text-[11px] font-semibold border transition cursor-pointer ${
-                    active
-                      ? 'bg-[#d97736] text-white border-[#d97736]'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  {skill}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3.5">
-            {activeTasks.map((t) => {
-              const taskPct = t.total > 0 ? Math.min(100, Math.round((t.done / t.total) * 100)) : 0;
-              return (
-                <div key={t.label}>
-                  <div className="flex items-center justify-between text-xs text-slate-600 mb-1.5">
-                    <span className="truncate pr-1">{t.label}</span>
-                    <span className="font-semibold text-slate-500 tabular-nums">
-                      <DashboardMetric pending={pending} value={realtime ? `${t.done}/${t.total}` : null} className="w-[5ch]" />
-                    </span>
-                  </div>
-                  <DashboardProgressBar pending={pending} pct={taskPct} className="bg-slate-200" fillClassName="bg-[#d97736] transition-all" />
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      <div className="mt-4 flex justify-end" aria-busy={referralPending}>
+        {referralPending ? <Shimmer className="h-11 w-40 rounded-xl" />
+          : <button type="button" onClick={onShare} className="home-button home-secondary">
+            {copied ? <Check aria-hidden="true" className="size-4" /> : <Link2 aria-hidden="true" className="size-4" />}
+            {copied ? 'Referral link copied' : referralUrl ? 'Copy referral link' : 'View referral details'}
+          </button>}
       </div>
+    </section>
 
-      {/* 5. Real-Time Pitch Analyzer */}
-      <PitchAnalyzerCard />
+    <DashboardPracticeCalendar data={data} realtime={realtime} pending={pending} subscription={subscription} subscriptionPending={subscriptionPending} buyPath={buyPath} />
+    <PitchAnalyzerCard />
+    <SpeechListeningTestCard />
 
-      {/* 6. Real-Time Speech Test / Listening Test Widget */}
-      <SpeechListeningTestCard />
-
-      {/* 7. Stay Connected */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
-        <h3 className="text-sm font-bold text-slate-800 mb-3.5">Stay Connected</h3>
-        <div className="flex items-center justify-between text-slate-600 px-1">
-          {[
-            { label: 'YouTube', short: 'YT', color: 'text-red-500' },
-            { label: 'Telegram', short: 'TG', color: 'text-sky-500' },
-            { label: 'Instagram', short: 'IG', color: 'text-pink-500' },
-            { label: 'WhatsApp', short: 'WA', color: 'text-emerald-500' },
-            { label: 'LinkedIn', short: 'in', color: 'text-blue-600' },
-            { label: 'X', short: 'X', color: 'text-slate-900 dark:text-white' },
-            { label: 'Facebook', short: 'f', color: 'text-blue-700' },
-          ].map((social) => (
-            <a
-              key={social.label}
-              href={`#${social.label.toLowerCase()}`}
-              aria-label={social.label}
-              className={`w-9 h-9 rounded-full border border-slate-200 dark:border-zinc-700 bg-transparent dark:bg-[#1a1f28] flex items-center justify-center text-xs font-extrabold hover:scale-110 transition ${social.color}`}
-            >
-              {social.short}
-            </a>
-          ))}
-        </div>
+    {(contentPending || content?.communityUrl) && <section className="home-panel p-4 sm:p-5" aria-busy={contentPending}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-bold sm:text-lg">Telegram Community</h2>
+        {contentPending ? <Shimmer className="h-11 w-36 rounded-xl" />
+          : <a href={content.communityUrl} target="_blank" rel="noopener noreferrer" className="home-button home-secondary">
+            <Send aria-hidden="true" className="size-4" />Join Community<ChevronRight aria-hidden="true" className="size-4" />
+          </a>}
       </div>
-    </aside>
-  );
+      <p className="home-muted mt-3 text-sm">{track === 'core' ? 'PTE Core' : 'PTE Academic'}</p>
+    </section>}
+    {(contentPending || social.length > 0) && <section className="home-panel p-4 sm:p-5" aria-busy={contentPending}>
+      <h2 className="mb-3 text-base font-bold sm:text-lg">Stay Connected</h2>
+      <div className="flex flex-wrap gap-2">
+        {contentPending ? Array.from({ length: 4 }, (_, index) => <Shimmer key={index} className="size-11 rounded-xl" />)
+          : social.map(([key, { label }]) => {
+            const Icon = SOCIAL_ICONS[key];
+            return <a key={key} href={content.social[key]} target="_blank" rel="noopener noreferrer" aria-label={label} title={label} className="home-icon-button home-secondary">
+              <Icon aria-hidden="true" className="size-5" />
+            </a>;
+          })}
+      </div>
+    </section>}
+  </aside>;
 }

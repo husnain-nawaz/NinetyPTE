@@ -1,0 +1,96 @@
+@layer components {
+  .student-home {
+    --home-canvas: var(--theme-light-bg, #f5f7fb);
+    --home-surface: var(--theme-light-surface, #fff);
+    --home-accent: var(--theme-primary, #00a8b5);
+    --home-accent-ink: var(--theme-secondary, #0b4a7b);
+    --home-edge: color-mix(in srgb, var(--home-surface) 82%, #94a3b8);
+    --home-subtle: color-mix(in srgb, var(--home-surface) 94%, #94a3b8);
+    --home-track: color-mix(in srgb, var(--home-surface) 74%, #94a3b8);
+    --home-muted: #526174;
+    --home-shadow: 0 3px 12px rgb(15 23 42 / .05);
+    background-color: var(--home-canvas);
+  }
+
+  .dark .student-home {
+    --home-canvas: var(--theme-dark-canvas, #090b0f);
+    --home-surface: var(--theme-dark-surface, #14171c);
+    --home-edge: var(--theme-dark-border, #252b37);
+    --home-subtle: var(--theme-dark-elevated, #1c222d);
+    --home-accent: var(--theme-dark-accent, #38bdf8);
+    --home-accent-ink: var(--home-accent);
+    --home-muted: var(--theme-dark-muted-text, #9caabd);
+    --home-track: var(--home-edge);
+    --home-shadow: none;
+    color: var(--theme-dark-text, #e2e8f0);
+  }
+
+  .home-panel {
+    border: 1px solid var(--home-edge);
+    border-radius: 1rem;
+    background-color: var(--home-surface);
+    box-shadow: var(--home-shadow);
+  }
+
+  .home-tile {
+    border: 1px solid var(--home-edge);
+    background-color: var(--home-subtle);
+  }
+
+  .home-muted { color: var(--home-muted); }
+  .home-accent-ink { color: var(--home-accent-ink); }
+  .home-progress-track { background: var(--home-track); }
+  .home-progress-fill { background: var(--home-accent); }
+  .home-icon-well { background-color: var(--home-subtle); color: var(--home-muted); }
+  .home-referral-steps::before {
+    content: '';
+    position: absolute;
+    inset-block: 1.125rem;
+    inset-inline-start: 1.125rem;
+    border-inline-start: 1px dashed var(--home-track);
+  }
+
+  .home-button, .home-icon-button {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    border-radius: .65rem;
+    cursor: pointer;
+    font-size: .8125rem;
+    font-weight: 650;
+    transition: background-color .15s, border-color .15s;
+  }
+
+  .home-button { padding-inline: .875rem; }
+  .home-icon-button { min-width: 2.75rem; color: var(--home-muted); }
+  .home-button:disabled, .home-icon-button:disabled { cursor: default; opacity: .5; }
+  .home-primary { background-color: var(--theme-primary); color: var(--theme-on-primary); }
+  .home-primary:hover:not(:disabled) { background-color: var(--theme-primary-hover); color: var(--theme-on-primary-hover); }
+  .home-secondary { border: 1px solid var(--home-edge); color: inherit; background: var(--home-surface); }
+  .home-secondary:hover:not(:disabled), .home-icon-button:hover:not(:disabled) { background: var(--home-subtle); }
+  .home-selected {
+    border: 1px solid color-mix(in srgb, var(--home-accent) 38%, var(--home-edge));
+    color: var(--home-accent-ink);
+    background: color-mix(in srgb, var(--home-surface) 92%, var(--home-accent));
+  }
+  .home-button:focus-visible, .home-icon-button:focus-visible { outline: 2px solid var(--home-accent); outline-offset: 2px; }
+
+  .home-calendar-day[data-day-status="completed"] { background: color-mix(in srgb, var(--home-accent) 10%, var(--home-surface)); color: var(--home-accent-ink); }
+  .home-calendar-day[data-day-status="pending"] { background: color-mix(in srgb, var(--home-muted) 13%, var(--home-surface)); }
+  .home-calendar-day[data-adjacent] { opacity: .67; }
+  .home-calendar-day[aria-pressed="true"] { border-color: var(--home-accent); box-shadow: inset 0 -2px var(--home-accent); }
+
+  .student-home .vp-card {
+    --vp-ink: inherit;
+    --vp-blue: var(--home-muted);
+    --vp-muted: var(--home-muted);
+    --vp-line: var(--home-edge);
+    --vp-surface: var(--home-subtle);
+    border-radius: 1rem;
+    background: var(--home-surface);
+    box-shadow: var(--home-shadow);
+    color: inherit;
+  }
+}

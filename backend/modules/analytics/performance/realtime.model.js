@@ -60,7 +60,7 @@ async function readPractice(userId, track) {
   return rows.flat();
 }
 
-export async function getRealtimePortalAnalytics(userId, { track, timeframe, questionFilter, homeTimeframe, tzOffsetMin } = {}) {
+export async function getRealtimePortalAnalytics(userId, { track, timeframe, questionFilter, homeTimeframe, tzOffsetMin, includeDailyPractice } = {}) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
   const zoneMinutes = Number(tzOffsetMin) || 0;
   const offsetMs = Math.abs(zoneMinutes) <= 14 * 60 ? -zoneMinutes * 60_000 : 0;
@@ -75,7 +75,7 @@ export async function getRealtimePortalAnalytics(userId, { track, timeframe, que
       .where("s.user_id = :userId AND s.track = :track AND s.status = 'completed'", { userId, track: safeTrack })
       .andWhere(visibleLearningData('mock_sessions', 's')).getRawMany(),
   ]);
-  const summary = summarizePractice({ track: safeTrack, questions, attempts, timeframe, questionFilter, homeTimeframe,
+  const summary = summarizePractice({ track: safeTrack, questions, attempts, timeframe, questionFilter, homeTimeframe, includeDailyPractice,
     nowMs: Date.now(), offsetMs });
   return { ...summary, mockTests: summarizeMockCatalog(catalog, completed) };
 }

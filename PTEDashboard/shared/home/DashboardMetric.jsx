@@ -6,6 +6,14 @@ export function DashboardMetric({ pending, value, className = 'w-[3ch]' }) {
     : value ?? 'N/A';
 }
 
+export function DashboardLoadingLabel({ pending, children, rounded = 'rounded-sm' }) {
+  if (!pending) return children;
+  return <span className="relative inline-block max-w-full">
+    <span className="opacity-0">{children}</span>
+    <Shimmer className={`pointer-events-none absolute inset-0 ${rounded}`} />
+  </span>;
+}
+
 export function DashboardProgressBar({ pending, pct, className, fillClassName }) {
   return (
     <div className={`h-2 overflow-hidden rounded-full ${className}`}>

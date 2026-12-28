@@ -268,8 +268,10 @@ export const createMediaMetadata = asyncHandler(async (req, res) => {
 export const uploadMediaBlob = asyncHandler(async (req, res) => {
   const canUploadAnyMedia = ['file-manager', 'questions'].some((permission) => hasDashboardPermission(req.user, permission));
   const canUploadWebsiteMedia = ['pages', 'blog', 'puck-editor', 'power-seo.edit'].some((permission) => hasDashboardPermission(req.user, permission));
-  const allowedWebsiteTypes = canUploadWebsiteMedia ? ['image', 'video'] : ['image'];
-  if (!canUploadAnyMedia && (req.body?.scope !== undefined || !allowedWebsiteTypes.includes(req.body?.purpose))) {
+  const canUploadPromotionImage = hasDashboardPermission(req.user, 'promotions') && req.body?.purpose === 'image';
+  const canUploadSiteFile = canUploadWebsiteMedia && ['image', 'video'].includes(req.body?.purpose);
+  const canUploadGuide = req.body?.purpose === 'video' && hasDashboardPermission(req.user, 'dashboard-content');
+  if (!canUploadAnyMedia && (req.body?.scope !== undefined || (!canUploadSiteFile && !canUploadPromotionImage && !canUploadGuide))) {
     return sendError(res, 'Your dashboard access allows website media uploads to General only.', 403);
   }
   if (req.body?.gradingOnly === true && req.user.role !== 'superadmin') {

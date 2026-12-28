@@ -1,22 +1,4 @@
-import {
-  SHARED_CALENDAR_WEEKS,
-  SHARED_SKILL_TAB_META,
-  SHARED_TODAYS_SKILLS,
-  SHARED_VIDEO_GUIDES,
-} from '../../shared/home/sharedHomeDefaults';
-
 export const ACADEMIC_HOME_DATA = {
-  defaultTarget: { range: '69 - 88', tier: 'Superior' },
-  targetPresets: [
-    { range: '50 - 58', tier: 'Competent' },
-    { range: '65 - 78', tier: 'Proficient' },
-    { range: '69 - 88', tier: 'Superior' },
-    { range: '79 - 90', tier: 'Expert' },
-  ],
-  todaysSkills: SHARED_TODAYS_SKILLS,
-  skillTabMeta: SHARED_SKILL_TAB_META,
-  videoGuides: SHARED_VIDEO_GUIDES,
-  calendarWeeks: SHARED_CALENDAR_WEEKS,
   topSummaryStats: [
     { key: 'predictions', label: 'Prediction Questions', targetTab: 'Speaking' },
     { key: 'speaking', label: 'Speaking Questions', targetTab: 'Speaking' },

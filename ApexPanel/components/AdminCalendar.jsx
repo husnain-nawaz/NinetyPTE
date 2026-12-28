@@ -23,18 +23,20 @@ function dayInMonth(day, offset) {
   return afterDays(next, Math.min(day.getUTCDate(), last) - 1);
 }
 
-export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDate = startDate, onSelectDay, maxDate }) {
+export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDate = startDate, onSelectDay, maxDate, minDate }) {
   const monthId = useId();
   const dayRef = useRef(null);
   const moveFocus = useRef(false);
-  const today = maxDate || toDatetimeLocalValue(new Date()).slice(0, 10);
+  const today = minDate || maxDate || toDatetimeLocalValue(new Date()).slice(0, 10);
   const lastSelectableDay = parseCalendarDay(maxDate);
+  const firstSelectableDay = parseCalendarDay(minDate);
   const first = monthStart(focusedDay);
   const nextMonth = monthStart(focusedDay, 1);
   const lastDay = afterDays(nextMonth, -1).getUTCDate();
   const startColumn = first.getUTCDay();
   const weekCount = Math.ceil((startColumn + lastDay) / 7);
-  const withinMax = (day) => lastSelectableDay && day > lastSelectableDay ? lastSelectableDay : day;
+  const withinBounds = (day) => lastSelectableDay && day > lastSelectableDay ? lastSelectableDay
+    : firstSelectableDay && day < firstSelectableDay ? firstSelectableDay : day;
 
   useLayoutEffect(() => {
     if (moveFocus.current) {
@@ -53,7 +55,7 @@ export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDa
     else return;
     event.preventDefault();
     if (target.getUTCFullYear() < 1 || target.getUTCFullYear() > 9999) return;
-    target = withinMax(target);
+    target = withinBounds(target);
     if (target.getTime() === focusedDay.getTime()) return;
     moveFocus.current = true;
     onFocusDay(target);
@@ -62,12 +64,12 @@ export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDa
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <button type="button" aria-label="Previous month" disabled={first.getUTCFullYear() === 1 && first.getUTCMonth() === 0} onClick={() => onFocusDay(dayInMonth(focusedDay, -1))} className={ICON_BUTTON}>
+        <button type="button" aria-label="Previous month" disabled={(first.getUTCFullYear() === 1 && first.getUTCMonth() === 0) || Boolean(firstSelectableDay && first <= monthStart(firstSelectableDay))} onClick={() => onFocusDay(withinBounds(dayInMonth(focusedDay, -1)))} className={ICON_BUTTON}>
           <ChevronLeft aria-hidden="true" className="size-4" />
         </button>
         <p id={monthId} aria-live="polite" className="text-center text-sm font-bold">{MONTH_LABEL.format(focusedDay)}</p>
         <button type="button" aria-label="Next month" disabled={nextMonth.getUTCFullYear() > 9999 || Boolean(maxDate && dayKey(nextMonth) > maxDate)}
-          onClick={() => onFocusDay(withinMax(dayInMonth(focusedDay, 1)))} className={ICON_BUTTON}>
+          onClick={() => onFocusDay(withinBounds(dayInMonth(focusedDay, 1)))} className={ICON_BUTTON}>
           <ChevronRight aria-hidden="true" className="size-4" />
         </button>
       </div>
@@ -92,15 +94,15 @@ export default function AdminCalendar({ focusedDay, onFocusDay, startDate, endDa
                     data-calendar-day={key}
                     type="button"
                     tabIndex={focused ? 0 : -1}
-                    disabled={Boolean(maxDate && key > maxDate)}
+                    disabled={Boolean((maxDate && key > maxDate) || (minDate && key < minDate))}
                     aria-label={DAY_LABEL.format(day)}
                     aria-current={key === today ? 'date' : undefined}
                     onClick={() => { onFocusDay(day); onSelectDay(key); }}
                     onKeyDown={handleDayKey}
-                    className={`grid min-h-8 w-full cursor-pointer place-items-center rounded-lg text-xs font-semibold focus-visible:outline-2 focus-visible:outline-cyan-600 disabled:cursor-default disabled:opacity-40 ${edge
-                      ? 'bg-cyan-700 text-white dark:bg-cyan-400 dark:text-zinc-950'
-                      : inRange ? 'bg-cyan-50 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200'
-                        : 'hover:bg-cyan-100 aria-[current=date]:text-cyan-800 dark:hover:bg-zinc-800 dark:aria-[current=date]:text-cyan-300'}`}
+                    className={`grid ${minDate ? 'min-h-10' : 'min-h-8'} w-full cursor-pointer place-items-center rounded-lg text-xs font-semibold focus-visible:outline-2 focus-visible:outline-theme-primary disabled:cursor-default disabled:opacity-40 ${edge
+                      ? 'bg-theme-primary text-theme-on-primary'
+                      : inRange ? 'bg-theme-accent-soft text-theme-secondary dark:bg-theme-primary/15 dark:text-theme-dark-accent'
+                        : 'hover:bg-theme-accent-soft aria-[current=date]:text-theme-secondary dark:hover:bg-zinc-800 dark:aria-[current=date]:text-theme-dark-accent'}`}
                   >
                     {number}
                   </button>

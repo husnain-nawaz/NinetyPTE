@@ -7,6 +7,7 @@ export const UserProfiles = new EntitySchema({
     active_track: { type: 'enum', enum: ['academic', 'core'], default: 'academic' },
     target_score: { type: 'varchar', length: 32, default: '69 - 88' },
     exam_countdown_at: { type: 'datetime', nullable: true },
+    dashboard_preferences_json: { type: 'json', nullable: true },
     preferred_language: { type: 'varchar', length: 24, default: 'en' },
     updated_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' },
   },

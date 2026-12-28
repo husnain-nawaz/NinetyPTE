@@ -32,6 +32,7 @@ import BlogPanel from './components/pages/BlogPanel';
 import PagesPanel from './components/pages/PagesPanel';
 import PaymentsPanel from './components/payments/PaymentsPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
+import DashboardContentPanel from './components/DashboardContentPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import VouchersPanel from './components/vouchers/VouchersPanel';
@@ -482,6 +483,7 @@ export default function ApexPanel() {
               canOpenQuestionBank={canUse('questions')} />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
+            {activeView === 'dashboard-content' && <DashboardContentPanel />}
 
             {activeView === 'payments' && (
               <PaymentsPanel darkMode={darkMode} canRecycle={superAdmin} />

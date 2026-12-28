@@ -24,6 +24,7 @@ export async function fetchRealtimeAnalytics({
   timeframe = 'Last 30 days',
   questionFilter = 'All Questions',
   homeTimeframe = 'All',
+  includeDailyPractice = false,
   signal,
 } = {}) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
@@ -34,6 +35,7 @@ export async function fetchRealtimeAnalytics({
     homeTimeframe,
     tzOffsetMin: String(new Date().getTimezoneOffset()),
   });
+  if (includeDailyPractice) params.set('dailyPractice', '1');
   const data = await requestStats(`/realtime?${params}`, signal);
   if (data.track !== safeTrack) throw new Error('Practice analytics returned a different exam track.');
   return data;

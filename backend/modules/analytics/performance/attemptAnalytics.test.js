@@ -35,6 +35,19 @@ test('prediction filters apply to scores, time and the timeline without turning 
   assert(result.analytics.timeline.seriesBySkill.Listening.every((score) => score === null));
 });
 
+test('Home practice filters count completion in the selected period and keep calendar dates independent', () => {
+  const oldQuestion = question('reading', 'multiple-choice-single', 'older');
+  const oldAttempt = { ...oldQuestion, createdAt: '2026-12-10T09:00:00Z', score: 50 };
+  const baseline = { track: 'academic', questions: [read, listen, oldQuestion], attempts: [...attempts, oldAttempt], nowMs, offsetMs, includeDailyPractice: true };
+  const short = summarizePractice({ ...baseline, homeTimeframe: 'Last 15 days' });
+  const long = summarizePractice({ ...baseline, homeTimeframe: 'Last 30 days' });
+  assert.equal(short.practiceByTask['reading:multiple-choice-single'].done, 1);
+  assert.equal(long.practiceByTask['reading:multiple-choice-single'].done, 2);
+  assert.equal(short.topSummaryCounts.reading.count, long.topSummaryCounts.reading.count);
+  assert.deepEqual(short.practiceByDate['2026-12-10'], { 'reading:multiple-choice-single': 1 });
+  assert.deepEqual(short.practiceByDate, long.practiceByDate);
+});
+
 test('practice totals and attempts stay separate when Reading and Listening share a task slug', () => {
   const readingFill = question('reading', 'fill-in-the-blanks', 'R2', true);
   const listeningFill = question('listening', 'fill-in-the-blanks', 'L2');
