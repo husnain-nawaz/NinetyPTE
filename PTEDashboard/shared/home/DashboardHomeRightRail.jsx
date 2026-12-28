@@ -61,7 +61,8 @@ export default function DashboardHomeRightRail({ track, data, realtime, pending,
       </div>
     </section>
 
-    <DashboardPracticeCalendar data={data} realtime={realtime} pending={pending} studyPlanAccess={studyPlanAccess} subscriptionPending={subscriptionPending} buyPath={buyPath} />
+    <DashboardPracticeCalendar track={track} data={data} realtime={realtime} pending={pending} preferences={preferences}
+      preferencesPending={preferencesPending} studyPlanAccess={studyPlanAccess} subscriptionPending={subscriptionPending} buyPath={buyPath} />
     <PitchAnalyzerCard />
     <SpeechListeningTestCard />
 

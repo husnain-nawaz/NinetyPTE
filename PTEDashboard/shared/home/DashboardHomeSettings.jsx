@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, Settings2, Target } from 'lucide-react';
 import AdminCalendar from '../../../ApexPanel/components/AdminCalendar';
 import { formatCalendarDate, parseCalendarDay } from '../../../ApexPanel/components/adminCalendarDates';
-import { DASHBOARD_TARGETS, DASHBOARD_TARGET_SKILLS, DEFAULT_DASHBOARD_TARGETS } from '../../../backend/shared/dashboardPreferences.js';
+import { DASHBOARD_TARGETS, DASHBOARD_TARGET_SKILLS, getDashboardTarget } from '../../../backend/shared/dashboardPreferences.js';
 import PortalDialog from '../PortalDialog';
 import { DashboardCountUp, DashboardMetric } from './DashboardMetric';
 import { saveDashboardPreferences } from './dashboardHomeApi';
@@ -57,13 +57,14 @@ function TargetSettings({ presets, targetId, onChange }) {
   </>;
 }
 
-function DashboardSettingsDialog({ mode, track, targetId, examDate, onClose, onSaved }) {
+function DashboardSettingsDialog({ mode, track, targetId, targetSaved, examDate, onClose, onSaved }) {
   const today = localDashboardDay();
   const [selection, setSelection] = useState(mode === 'target' ? targetId : examDate);
   const [focusDay, setFocusDay] = useState(() => parseCalendarDay(examDate && examDate >= today ? examDate : today));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const isTarget = mode === 'target';
+  const unchanged = isTarget ? targetSaved && selection === targetId : selection === examDate;
 
   async function save(event) {
     event.preventDefault();
@@ -94,7 +95,7 @@ function DashboardSettingsDialog({ mode, track, targetId, examDate, onClose, onS
       {error && <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">{error}</p>}
       <div className="mt-5 flex justify-end gap-2">
         <button type="button" disabled={saving} onClick={onClose} className="home-button home-secondary">Cancel</button>
-        <button type="submit" className="home-button home-primary" disabled={saving || selection === (isTarget ? targetId : examDate)}>{saving ? 'Saving…' : 'Save'}</button>
+        <button type="submit" className="home-button home-primary" disabled={saving || unchanged}>{saving ? 'Saving…' : 'Save'}</button>
       </div>
     </form>
   </PortalDialog>;
@@ -102,8 +103,7 @@ function DashboardSettingsDialog({ mode, track, targetId, examDate, onClose, onS
 
 export default function DashboardHomeSettings({ track, preferences, pending, onSave }) {
   const [dialog, setDialog] = useState(null);
-  const presets = DASHBOARD_TARGETS[track];
-  const target = presets.find(({ id }) => id === preferences?.targetId) ?? presets.find(({ id }) => id === DEFAULT_DASHBOARD_TARGETS[track]);
+  const target = getDashboardTarget(track, preferences?.targetId);
   const examDate = preferences?.examDate ?? '';
   const [min, max] = [Math.min(...target.scores), Math.max(...target.scores)];
 
@@ -127,7 +127,7 @@ export default function DashboardHomeSettings({ track, preferences, pending, onS
       <div className="my-auto" aria-busy={pending}><CountdownNumbers key={examDate} examDate={examDate} pending={pending} /></div>
       <p className="home-muted text-center text-xs"><DashboardMetric pending={pending} value={examDate ? formatCalendarDate(examDate) : 'No date selected'} className="w-[12ch]" /></p>
     </div>
-    {dialog && <DashboardSettingsDialog mode={dialog} track={track} targetId={target.id} examDate={examDate} onClose={() => setDialog(null)}
+    {dialog && <DashboardSettingsDialog mode={dialog} track={track} targetId={target.id} targetSaved={preferences?.targetSaved} examDate={examDate} onClose={() => setDialog(null)}
       onSaved={(value) => { onSave(value); setDialog(null); }} />}
   </section>;
 }

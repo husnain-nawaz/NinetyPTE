@@ -16,9 +16,12 @@ async function preferencesSource() {
 function trackPreferences(profile, track, stored) {
   const legacyTrack = profile?.active_track === track;
   const previousTarget = legacyTrack && DASHBOARD_TARGETS[track].find(({ legacyRange }) => legacyRange === profile.target_score);
+  const storedTarget = DASHBOARD_TARGETS[track].find(({ id }) => id === stored[track]?.targetId);
+  const target = storedTarget || previousTarget;
   const legacyDate = legacyTrack && profile.exam_countdown_at ? new Date(profile.exam_countdown_at) : null;
   return {
-    targetId: stored[track]?.targetId || previousTarget?.id || DEFAULT_DASHBOARD_TARGETS[track],
+    targetId: target?.id ?? DEFAULT_DASHBOARD_TARGETS[track],
+    targetSaved: Boolean(target),
     examDate: stored[track]?.examDate ?? (legacyDate && Number.isFinite(legacyDate.getTime()) ? legacyDate.toISOString().slice(0, 10) : ''),
     track,
   };
@@ -37,8 +40,10 @@ export async function updateDashboardPreferences(userId, track, changes) {
     await repository.createQueryBuilder().insert().values({ user_id: userId }).orIgnore().updateEntity(false).execute();
     const profile = await repository.findOne({ where: { user_id: userId }, lock: { mode: 'pessimistic_write' } });
     const stored = parseJsonColumn(profile.dashboard_preferences_json, {}) || {};
-    const { targetId, examDate } = { ...trackPreferences(profile, track, stored), ...changes };
-    await repository.update(userId, { dashboard_preferences_json: { ...stored, [track]: { targetId, examDate } } });
-    return { track, targetId, examDate };
+    const preferences = { ...trackPreferences(profile, track, stored), ...changes };
+    const { targetId, examDate } = preferences;
+    const targetSaved = preferences.targetSaved || changes.targetId !== undefined;
+    await repository.update(userId, { dashboard_preferences_json: { ...stored, [track]: { examDate, ...(targetSaved && { targetId }) } } });
+    return { ...preferences, targetSaved };
   });
 }

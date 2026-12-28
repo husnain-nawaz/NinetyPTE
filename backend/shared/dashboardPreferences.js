@@ -18,3 +18,8 @@ export const DASHBOARD_TARGETS = {
 
 export const DEFAULT_DASHBOARD_TARGETS = { academic: 'superior', core: 'clb8' };
 export const HOME_PRACTICE_DAYS = { 'Last 1 day': 1, 'Last 7 days': 7, 'Last 15 days': 15, 'Last 30 days': 30, 'Last 60 days': 60 };
+
+export function getDashboardTarget(track, targetId = DEFAULT_DASHBOARD_TARGETS[track]) {
+  const presets = DASHBOARD_TARGETS[track];
+  return presets.find(({ id }) => id === targetId) ?? presets.find(({ id }) => id === DEFAULT_DASHBOARD_TARGETS[track]);
+}

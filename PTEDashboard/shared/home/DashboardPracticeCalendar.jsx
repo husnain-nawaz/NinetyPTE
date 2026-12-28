@@ -3,24 +3,20 @@ import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Flame } from 'lucide-react';
 import { dayKey, formatCalendarDate, parseCalendarDay } from '../../../ApexPanel/components/adminCalendarDates';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
-import { DashboardMetric, DashboardProgressBar } from './DashboardMetric';
+import { DashboardMetric } from './DashboardMetric';
+import DashboardDailyStudyPlan from './DashboardDailyStudyPlan';
 import { localDashboardDay } from './DashboardHomeSettings';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_LABEL = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const DAY_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
-const TASK_SLUGS = {
-  'Repeat Sentence': 'repeat-sentence', 'Describe Image': 'describe-image', 'Summarize Written Text': 'summarize-written-text',
-  'Write Essay': 'write-essay', 'Write Email': 'write-email', 'R&W Fill in the Blanks': 'reading-writing-fill-in-the-blanks',
-  'Re-order Paragraphs': 'reorder-paragraphs', 'Write From Dictation': 'write-from-dictation', 'Fill in the Blanks': 'fill-in-the-blanks',
-};
-
-export default function DashboardPracticeCalendar({ data, realtime, pending, studyPlanAccess, subscriptionPending, buyPath }) {
+export default function DashboardPracticeCalendar({ track, data, realtime, pending, preferences, preferencesPending, studyPlanAccess, subscriptionPending, buyPath }) {
   const [expanded, setExpanded] = useState(false);
   const [viewMonth, setViewMonth] = useState(null);
   const [selectedDay, setSelectedDay] = useState(null);
   const [skill, setSkill] = useState('Speaking');
   const today = realtime?.todayKey || localDashboardDay();
+  const examDate = preferences?.examDate;
   const todayDate = parseCalendarDay(today);
   const selected = selectedDay || today;
   const month = viewMonth || new Date(Date.UTC(todayDate.getUTCFullYear(), todayDate.getUTCMonth(), 1));
@@ -36,9 +32,9 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, stu
   const fromCell = expanded ? 0 : isCurrentMonth || hasSelectedWeek ? weekStart : 0;
   const cells = Array.from({ length: expanded ? totalCells : 14 }, (_, index) => new Date(Date.UTC(year, monthNumber, fromCell + index + 1 - firstWeekday)));
   const practiceDates = new Set(realtime?.practicedDateKeys);
-  const datedTotals = realtime?.practiceByDate?.[selected];
-  const todayTasks = data.todaysTasksBySkill[skill] || [];
-  const taskPending = pending || subscriptionPending;
+  const tasks = data.practiceTasks[skill];
+  const planPending = pending || preferencesPending;
+  const taskPending = subscriptionPending || (studyPlanAccess === true && planPending);
 
   function moveMonth(offset) {
     setViewMonth(new Date(Date.UTC(year, monthNumber + offset, 1)));
@@ -61,11 +57,13 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, stu
         const key = dayKey(date);
         const status = practiceDates.has(key) ? 'completed' : key === today ? 'pending' : 'unopened';
         const isOutsideMonth = date.getUTCMonth() !== monthNumber;
-        return <button key={key} type="button" onClick={() => selectDate(key, date)} aria-pressed={selected === key}
-          aria-current={key === today ? 'date' : undefined} aria-label={`${DAY_LABEL.format(date)}${pending ? '' : `, ${status === 'unopened' ? 'no practice recorded' : status}`}`}
+        const isExamDate = key === examDate;
+        return <button key={key} type="button" data-calendar-day={key} onClick={() => selectDate(key, date)} aria-pressed={selected === key}
+          aria-current={key === today ? 'date' : undefined} aria-label={`${DAY_LABEL.format(date)}${isExamDate ? ', exam date' : ''}${pending ? '' : `, ${status === 'unopened' ? 'no practice recorded' : status}`}`}
           data-day-status={pending ? undefined : status} data-adjacent={isOutsideMonth || undefined}
           className="home-calendar-day home-tile relative grid aspect-square min-h-9 cursor-pointer place-items-center rounded-lg font-semibold focus-visible:outline-2 focus-visible:outline-theme-primary sm:min-h-10">
           {pending ? <Shimmer className="size-3.5" /> : date.getUTCDate()}
+          {isExamDate && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-theme-primary" />}
         </button>;
       })}
     </div>
@@ -76,6 +74,7 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, stu
       {[['pending', 'Pending'], ['completed', 'Completed'], ['unopened', 'Not opened']].map(([status, label]) => <span key={status} className="flex items-center gap-1.5">
         <span data-day-status={status} className="home-calendar-day home-tile size-3 rounded-sm" />{label}
       </span>)}
+      {examDate && <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-theme-primary" />Exam date</span>}
     </div>
     <div data-home-skill={skill} className="home-tile space-y-3 rounded-xl p-3 sm:p-4" aria-busy={taskPending}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -86,26 +85,13 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, stu
         </span>
       </div>
       <div role="group" aria-label="Daily practice skill" className="grid grid-cols-2 gap-1.5 min-[370px]:grid-cols-4">
-        {Object.keys(data.todaysTasksBySkill).map((label) => <button key={label} type="button" data-home-skill={label} aria-pressed={skill === label} onClick={() => setSkill(label)}
+        {Object.keys(data.practiceTasks).map((label) => <button key={label} type="button" data-home-skill={label} aria-pressed={skill === label} onClick={() => setSkill(label)}
           className={`home-button min-h-9 px-1.5 text-[11px] ${skill === label ? 'home-selected' : 'home-secondary'}`}>{label}</button>)}
       </div>
-      {taskPending ? <div className="space-y-3 py-2"><Shimmer className="h-4 w-3/5" /><Shimmer className="h-2 w-full" /><Shimmer className="h-4 w-1/2" /><Shimmer className="h-2 w-full" /></div>
+      {subscriptionPending ? <div className="space-y-3 py-2"><Shimmer className="h-4 w-3/5" /><Shimmer className="h-2 w-full" /><Shimmer className="h-4 w-1/2" /><Shimmer className="h-2 w-full" /></div>
         : studyPlanAccess === undefined ? <p className="home-muted py-2 text-sm">Study plan access could not be loaded.</p>
-        : studyPlanAccess ? <div className="space-y-3">
-          {todayTasks.map(({ label, total }) => {
-            const slug = TASK_SLUGS[label];
-            const key = `${skill.toLowerCase()}:${slug}`;
-            const count = datedTotals?.[key] ?? (selected === today ? realtime?.practiceByTask?.[key]?.today : 0) ?? 0;
-            const task = data.practiceTasks[skill]?.find(({ to }) => to.endsWith(`/${slug}`));
-            return <div key={label} className="space-y-1.5">
-              <div className="flex justify-between gap-2 text-xs">
-                {task ? <Link to={task.to} className="min-w-0 font-semibold hover:text-(--home-accent-ink)">{label}</Link> : <span>{label}</span>}
-                <span className="home-muted shrink-0 tabular-nums"><DashboardMetric value={realtime ? count : null} total={total} format="progress" /></span>
-              </div>
-              <DashboardProgressBar pct={Math.min(100, count / total * 100)} className="home-progress-track" fillClassName="home-progress-fill" />
-            </div>;
-          })}
-        </div> : <div className="flex items-start gap-3 py-2">
+        : studyPlanAccess ? <DashboardDailyStudyPlan track={track} skill={skill} tasks={tasks} selectedDay={selected} today={today}
+          preferences={preferences} realtime={realtime} pending={planPending} /> : <div className="flex items-start gap-3 py-2">
           <ClipboardList aria-hidden="true" className="home-tone-ink size-5 shrink-0" />
           <div className="space-y-2">
             <h4 className="text-sm font-semibold">{skill} Task</h4>

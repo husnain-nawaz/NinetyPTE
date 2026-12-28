@@ -53,24 +53,6 @@ export const ACADEMIC_HOME_DATA = {
     { key: 'sectional-mock', label: 'Sectional Mock Test', to: '/v1/mock-test/mock-test-list/sectional-mock-test' },
     { key: 'timed-mock', label: 'Timed Mock Test', to: '/v1/mock-test/mock-test-list/timed-section-mock-test/timed-section-mock-test-list' },
   ],
-  todaysTasksBySkill: {
-    Speaking: [
-      { label: 'Repeat Sentence', done: 0, total: 50 },
-      { label: 'Describe Image', done: 0, total: 5 },
-    ],
-    Writing: [
-      { label: 'Summarize Written Text', done: 0, total: 3 },
-      { label: 'Write Essay', done: 0, total: 2 },
-    ],
-    Reading: [
-      { label: 'R&W Fill in the Blanks', done: 0, total: 10 },
-      { label: 'Re-order Paragraphs', done: 0, total: 5 },
-    ],
-    Listening: [
-      { label: 'Write From Dictation', done: 0, total: 25 },
-      { label: 'Fill in the Blanks', done: 0, total: 8 },
-    ],
-  },
   guideTabs: [
     'About PTE',
     'Speaking Guide',
