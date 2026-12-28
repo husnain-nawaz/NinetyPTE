@@ -93,7 +93,7 @@ function renderBannerArtwork(promo) {
 /**
  * Wide hero dashboard offer card matching the Limited Time 20% Off banner screenshot.
  */
-export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
+export function DashboardPromoBanner({ promo, isPreview = false }) {
   const openTarget = usePromoNavigation();
   const gradientStyle = {
     background: `linear-gradient(100deg, ${promo.bgFrom || '#04234d'} 0%, ${promo.bgVia || '#063d6e'} 55%, ${promo.bgTo || '#0b6880'} 100%)`,
@@ -102,7 +102,7 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
   if (promo.imageMode === 'full-banner-image' && promo.imageUrl) {
     return (
       <div
-        className="relative overflow-hidden rounded-2xl shadow-sm border border-white/15 cursor-pointer group"
+        className="relative isolate overflow-hidden rounded-2xl shadow-sm cursor-pointer group"
         style={gradientStyle}
         onClick={() => !isPreview && openTarget(promo.ctaUrl)}
       >
@@ -112,7 +112,7 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
           className="w-full max-h-56 object-cover block"
         />
         {(promo.showCountdown || promo.ctaLabel || promo.discount?.code) && (
-          <div className="bg-black/55 backdrop-blur-xs px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-white">
+          <div className="bg-black/55 backdrop-blur-xs px-3.5 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3 text-white">
             <div>
               {promo.eyebrow && (
                 <p className="text-[11px] font-extrabold uppercase" style={{ color: promo.eyebrowColor }}>
@@ -130,6 +130,7 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
               {promo.showCountdown && (
                 <PromoCountdownClock
                   compact
+                  showLabelDividers={false}
                   label={promo.countdownLabel}
                   countdownEndsAt={promo.countdownEndsAt}
                   rollingHours={promo.rollingHours}
@@ -151,19 +152,6 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
             </div>
           </div>
         )}
-        {promo.dismissible && onDismiss && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDismiss();
-            }}
-            aria-label="Close promotion banner"
-            className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/45 hover:bg-black/70 text-white flex items-center justify-center transition cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
       </div>
     );
   }
@@ -172,7 +160,7 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
     <div
       style={gradientStyle}
       onClick={() => !isPreview && promo.ctaUrl && openTarget(promo.ctaUrl)}
-      className={`relative overflow-hidden rounded-2xl px-4 py-4 sm:px-6 sm:py-5 text-white shadow-sm border border-white/10 ${
+      className={`@container relative isolate overflow-hidden rounded-2xl px-4 py-4 sm:px-6 sm:py-5 text-white shadow-sm ${
         promo.ctaUrl && !isPreview ? 'cursor-pointer' : ''
       }`}
     >
@@ -180,21 +168,7 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
       <div className="pointer-events-none absolute -top-16 -left-10 w-52 h-52 rounded-full border-[18px] border-white/[0.06]" />
       <div className="pointer-events-none absolute -top-24 -left-16 w-72 h-72 rounded-full border-[18px] border-white/[0.04]" />
 
-      {promo.dismissible && onDismiss && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDismiss();
-          }}
-          aria-label="Close promotion banner"
-          className="absolute top-2.5 right-2.5 z-10 w-6 h-6 rounded-full bg-white/10 hover:bg-white/25 text-white/85 flex items-center justify-center transition cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      )}
-
-      <div className="relative z-1 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-6">
+      <div className="relative z-1 flex flex-col gap-4 sm:gap-6 @min-[44rem]:flex-row @min-[44rem]:items-center @min-[44rem]:justify-between">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
           {renderBannerArtwork(promo)}
           <div className="space-y-3 min-w-0">
@@ -204,8 +178,9 @@ export function DashboardPromoBanner({ promo, onDismiss, isPreview = false }) {
         </div>
 
         {promo.showCountdown && (
-          <div className="flex items-center lg:pr-4 shrink-0">
+          <div className="self-center @min-[44rem]:shrink-0">
             <PromoCountdownClock
+              showLabelDividers={false}
               label={promo.countdownLabel}
               countdownEndsAt={promo.countdownEndsAt}
               rollingHours={promo.rollingHours}

@@ -13,7 +13,7 @@ function DigitPair({ value, label, compact = false }) {
           <span
             key={index}
             className={`relative inline-flex items-center justify-center rounded-md border border-white/15 bg-white/15 font-black text-white shadow-inner backdrop-blur-xs tabular-nums ${
-              compact ? 'h-8 w-6 text-base' : 'h-9 w-7 sm:h-11 sm:w-8 text-lg sm:text-xl'
+              compact ? 'h-8 w-6 text-base' : 'h-9 w-6 text-lg min-[380px]:w-7 sm:h-11 sm:w-8 sm:text-xl'
             }`}
           >
             <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-black/15" />
@@ -34,6 +34,7 @@ export default function PromoCountdownClock({
   countdownEndsAt = '',
   rollingHours = 6,
   compact = false,
+  showLabelDividers = true,
 }) {
   const [mountedAt] = useState(() => Date.now());
   const [parts, setParts] = useState(() =>
@@ -51,15 +52,15 @@ export default function PromoCountdownClock({
 
   return (
     <div className="flex flex-col items-center shrink-0">
-      <div className="flex items-center gap-2 w-full mb-2">
-        <span className="h-px flex-1 bg-white/35 min-w-6" />
-        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-white/95 whitespace-nowrap">
+      <div className="mb-2 flex w-full items-center justify-center gap-2">
+        {showLabelDividers && <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-white/35" />}
+        <span className="text-center text-[10px] font-bold tracking-wider text-white/95 uppercase sm:text-[11px]">
           {label || 'OFFER ENDS IN'}
         </span>
-        <span className="h-px flex-1 bg-white/35 min-w-6" />
+        {showLabelDividers && <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-white/35" />}
       </div>
 
-      <div className="flex items-start gap-1.5 font-counter sm:gap-2">
+      <div className="flex items-start gap-1 font-counter min-[380px]:gap-1.5 sm:gap-2">
         <DigitPair value={parts.d} label="Day" compact={compact} />
         <span className={`font-black text-white/75 ${compact ? 'pt-1 text-base' : 'pt-1.5 text-xl'}`}>:</span>
         <DigitPair value={parts.h} label="Hours" compact={compact} />

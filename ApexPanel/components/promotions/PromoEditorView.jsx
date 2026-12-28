@@ -454,7 +454,7 @@ export default function PromoEditorView({ initialPromo, discountOptions, darkMod
                 </div>
               </div>
             )}
-            <ExtraOptions title="Display behavior">
+            {draft.placement !== 'dashboard-banner' && <ExtraOptions title="Display behavior">
               <div className="grid gap-3 sm:grid-cols-2">
                 {overlay && (
                   <label className={labelClass}>
@@ -475,7 +475,7 @@ export default function PromoEditorView({ initialPromo, discountOptions, darkMod
                 <input type="checkbox" checked={Boolean(draft.dismissible)} onChange={(event) => updateDraft({ dismissible: event.target.checked })} className="size-4 accent-cyan-700" />
                 Allow visitors to close the promotion
               </label>
-            </ExtraOptions>
+            </ExtraOptions>}
           </>
         )}
 

@@ -38,6 +38,7 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner', fal
       .filter((promo) => matchesPromoRoute(promo, pathname));
     return preferRegionalPromotions(eligible)
       .filter((promo) => {
+        if (placement === 'dashboard-banner') return true;
         if (hiddenMap[promo.id]) return false;
         const key = `${promo.id}:${promo.updatedAt || 'v1'}`;
         return promo.frequency === 'always-per-load' || !dismissedIds[key];
@@ -68,11 +69,7 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner', fal
             onDismiss={() => handleDismiss(promo)}
           />
         ) : (
-          <DashboardPromoBanner
-            key={promo.id}
-            promo={promo}
-            onDismiss={() => handleDismiss(promo)}
-          />
+          <DashboardPromoBanner key={promo.id} promo={promo} />
         )
       )}
     </div>
