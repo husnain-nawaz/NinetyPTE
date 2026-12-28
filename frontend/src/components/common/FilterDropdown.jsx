@@ -92,7 +92,8 @@ function FilterOptions({ id, title, triggerRef, options, value, onSelect, onDism
 }
 
 export default function FilterDropdown({
-  label, title, options, value, valueLabel, onChange, fieldClassName, hideLabel = false, disabled = false, searchLabel, emptyMessage = 'No matches.', loadOptions,
+  label, title, options, value, valueLabel, onChange, fieldClassName, hideLabel = false, triggerIcon: TriggerIcon, disabled = false,
+  searchLabel, emptyMessage = 'No matches.', loadOptions,
 }) {
   const labelId = useId();
   const valueId = useId();
@@ -106,10 +107,11 @@ export default function FilterDropdown({
       <span id={labelId} className={hideLabel ? 'sr-only' : 'mb-1 block text-xs font-semibold'}>{label}</span>
       <button ref={triggerRef} type="button" aria-labelledby={labelId} aria-describedby={valueId}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? dialogId : undefined}
-        disabled={disabled} onClick={() => setOpen(true)}
+        title={TriggerIcon ? label : undefined} disabled={disabled} onClick={() => setOpen(true)}
         className={`${fieldClassName} flex cursor-pointer items-center gap-2 text-left disabled:cursor-default`}>
-        <span id={valueId} className="min-w-0 flex-1 truncate">{selectedLabel}</span>
-        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-slate-500 dark:text-zinc-400" />
+        <span id={valueId} className={TriggerIcon ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{selectedLabel}</span>
+        {TriggerIcon ? <TriggerIcon aria-hidden="true" className="size-4 shrink-0" />
+          : <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-slate-500 dark:text-zinc-400" />}
       </button>
       {open && <FilterOptions id={dialogId} title={title || label} triggerRef={triggerRef} options={options} value={value}
         searchLabel={searchLabel} emptyMessage={emptyMessage} loadOptions={loadOptions}

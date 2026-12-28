@@ -58,26 +58,33 @@ export function DashboardVideoSkeleton({ compact = false }) {
   </div>;
 }
 
+function VideoPlaybackFrame({ source, video }) {
+  const [status, setStatus] = useState('loading');
+  const loading = status === 'loading';
+  const mediaClass = 'absolute inset-0 size-full';
+  return <div>
+    <div className="relative isolate aspect-video w-full overflow-hidden rounded-xl bg-black" aria-busy={loading}>
+      {source.type === 'youtube' ? <iframe title={video.title} className={`${mediaClass}${loading ? ' invisible' : ''}`} allowFullScreen onLoad={() => setStatus('ready')}
+        src={`https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1`} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />
+        : <video controls playsInline preload="metadata" aria-label={video.title} className={mediaClass} src={source.url}
+          poster={loading ? undefined : dashboardImageUrl(video.thumbnailUrl) || undefined} onLoadedMetadata={() => setStatus('ready')} onError={() => setStatus('error')} />}
+      {loading && <div role="status" aria-label="Loading video" className="pointer-events-none absolute inset-0 grid place-items-center">
+        <span className="grid size-12 place-items-center rounded-full bg-black text-white ring-1 ring-white/20">
+          <LoaderCircle aria-hidden="true" className="size-6 motion-safe:animate-spin" />
+        </span>
+      </div>}
+    </div>
+    {status === 'error' && <p role="status" className="mt-3 text-sm">The video could not be played here.</p>}
+    {source.type === 'file' && <a href={source.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-theme-primary underline [.student-home_&]:no-underline">
+      Open video
+    </a>}
+  </div>;
+}
+
 export function DashboardVideoPlayback({ video }) {
   const source = dashboardVideoSource(video.url);
-  const [status, setStatus] = useState('loading');
-  return <div>
-      {source && <div className="relative" aria-busy={status === 'loading'}>
-        {source.type === 'youtube' ? <iframe title={video.title} className="aspect-video w-full rounded-xl bg-slate-950" allowFullScreen onLoad={() => setStatus('ready')}
-          src={`https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1`} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />
-          : <video controls playsInline preload="metadata" aria-label={video.title} className="aspect-video w-full rounded-xl bg-slate-950" src={source.url}
-            poster={dashboardImageUrl(video.thumbnailUrl) || undefined} onLoadedMetadata={() => setStatus('ready')} onError={() => setStatus('error')} />}
-        {status === 'loading' && <div role="status" aria-label="Loading video" className="pointer-events-none absolute inset-0 grid place-items-center">
-          <span className="grid size-12 place-items-center rounded-full bg-slate-950/80 text-white ring-1 ring-white/20">
-            <LoaderCircle aria-hidden="true" className="size-6 motion-safe:animate-spin" />
-          </span>
-        </div>}
-      </div>}
-      {status === 'error' && <p role="status" className="mt-3 text-sm">The video could not be played here.</p>}
-      {source ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-theme-primary underline [.student-home_&]:no-underline">
-        {source.type === 'youtube' ? 'Open on YouTube' : 'Open video'}
-      </a> : <p className="text-sm text-slate-600">This video is unavailable.</p>}
-  </div>;
+  return source ? <VideoPlaybackFrame key={source.url} source={source} video={video} />
+    : <p className="text-sm text-slate-600">This video is unavailable.</p>;
 }
 
 export function DashboardVideoPlayer({ video, onClose }) {
