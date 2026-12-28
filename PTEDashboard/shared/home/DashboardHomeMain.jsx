@@ -367,9 +367,9 @@ export default function DashboardHomeMain({
                 <Link
                   key={task.name}
                   to={task.to}
-                  className="home-tile group block rounded-xl p-4 transition hover:border-(--home-tone)"
+                  className="home-tile block rounded-xl p-4 transition hover:border-(--home-tone)"
                 >
-                  <p className="text-sm font-semibold group-hover:underline">
+                  <p className="text-sm font-semibold">
                     <DashboardLoadingLabel pending={pending}>{task.name}</DashboardLoadingLabel>
                   </p>
                   <div className="mt-3 flex items-center gap-3">

@@ -289,7 +289,8 @@
 .vp-saved { display: inline-flex; order: -1; align-items: center; gap: 6px; margin-right: auto; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--vp-teal) 9%, var(--vp-sheet)); color: var(--vp-teal); font-size: 13px; font-weight: 750; }
 .vp-error { margin: 0; padding: 9px 11px; border-radius: 7px; background: #fff0ef; color: #9a2840; font-size: 13px; }
 .vp-card .vp-error { margin-top: 12px; }
-.vp-error button { border-radius: 3px; cursor: pointer; text-decoration: underline; }
+.vp-error button { border-radius: 3px; cursor: pointer; font-weight: 700; }
+.vp-error button:hover { background-color: #ffe0e0; }
 
 @container (max-width: 265px) {
   .vp-card-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 9px; }

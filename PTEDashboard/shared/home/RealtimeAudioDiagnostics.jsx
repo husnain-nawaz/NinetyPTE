@@ -277,7 +277,7 @@ function MicPlaybackTest({ onRetryLive }) {
       <div className="flex flex-wrap items-center gap-2">
         <ResetButton onClick={handleReset} />
         {onRetryLive && (
-          <button type="button" onClick={onRetryLive} className="home-accent-ink text-xs font-semibold underline">
+          <button type="button" onClick={onRetryLive} className="home-button home-secondary min-h-9 text-xs">
             Try live captions again
           </button>
         )}
@@ -429,7 +429,7 @@ function LiveSpeechTest() {
               setError('');
             }} />
             {status === 'idle' && error && (
-              <button type="button" onClick={showPlayback} className="home-accent-ink text-xs font-semibold underline">
+              <button type="button" onClick={showPlayback} className="home-button home-secondary min-h-9 text-xs">
                 Record and play back
               </button>
             )}

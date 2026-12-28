@@ -71,7 +71,7 @@ export function DashboardVideoPlayer({ video, onClose }) {
         {status === 'loading' && <Shimmer variant="media" className="pointer-events-none absolute inset-0 rounded-xl" />}
       </div>}
       {status === 'error' && <p role="status" className="mt-3 text-sm">The video could not be played here.</p>}
-      {source ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-theme-primary underline">
+      {source ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-theme-primary underline [.student-home_&]:no-underline">
         {source.type === 'youtube' ? 'Open on YouTube' : 'Open video'}
       </a> : <p className="text-sm text-slate-600">This video is unavailable.</p>}
     </div>

@@ -78,12 +78,12 @@ export default function DashboardHomeShell({ track, data }) {
           <Link to="/" className="text-xl font-black tracking-tighter">ninety<span className="text-theme-primary">pte</span></Link>
           <span>© {new Date().getFullYear()} NinetyPTE Education</span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-medium">
-          <Link to={isCoreMode ? '/v1/core/contact' : '/v1/contact'} className="hover:underline">Contact</Link>
-          <Link to="/disclaimer" className="hover:underline">Disclaimer</Link>
-          <Link to="/refund-policy" className="hover:underline">Refund &amp; Cancellation Policy</Link>
-          <Link to="/privacy-policy" className="hover:underline">Privacy Policy</Link>
-          <Link to="/terms-conditions" className="hover:underline">Terms &amp; Conditions</Link>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-medium [&_a:hover]:text-(--home-accent-ink)">
+          <Link to={isCoreMode ? '/v1/core/contact' : '/v1/contact'}>Contact</Link>
+          <Link to="/disclaimer">Disclaimer</Link>
+          <Link to="/refund-policy">Refund &amp; Cancellation Policy</Link>
+          <Link to="/privacy-policy">Privacy Policy</Link>
+          <Link to="/terms-conditions">Terms &amp; Conditions</Link>
         </div>
       </div>
     </footer>

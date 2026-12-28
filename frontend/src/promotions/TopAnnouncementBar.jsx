@@ -26,7 +26,7 @@ const DESIGNS = {
     Icon: TriangleAlert,
     bar: 'border-t-2 border-amber-500 bg-amber-100 text-amber-950',
     icon: 'size-4 text-amber-800',
-    highlight: 'text-amber-950 underline decoration-amber-500 underline-offset-2',
+    highlight: 'text-amber-950 underline decoration-amber-500 underline-offset-2 [.student-home_&]:no-underline',
   },
 };
 

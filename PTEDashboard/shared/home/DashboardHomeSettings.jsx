@@ -88,7 +88,7 @@ function DashboardSettingsDialog({ mode, track, targetId, examDate, onClose, onS
           </div>
           <div className="mt-3 flex min-h-8 items-center justify-between gap-2 text-xs sm:text-sm">
             <span className="home-muted" role="status">{selection ? formatCalendarDate(selection) : 'Choose your exam date.'}</span>
-            {selection && <button type="button" onClick={() => setSelection('')} className="home-accent-ink min-h-9 cursor-pointer font-semibold underline">Clear date</button>}
+            {selection && <button type="button" onClick={() => setSelection('')} className="home-accent-ink min-h-9 cursor-pointer rounded-md font-semibold hover:bg-(--home-subtle)">Clear date</button>}
           </div>
         </>}
       {error && <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">{error}</p>}

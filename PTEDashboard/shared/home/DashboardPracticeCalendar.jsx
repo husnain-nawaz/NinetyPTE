@@ -99,7 +99,7 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, stu
             const task = data.practiceTasks[skill]?.find(({ to }) => to.endsWith(`/${slug}`));
             return <div key={label} className="space-y-1.5">
               <div className="flex justify-between gap-2 text-xs">
-                {task ? <Link to={task.to} className="min-w-0 font-semibold hover:underline">{label}</Link> : <span>{label}</span>}
+                {task ? <Link to={task.to} className="min-w-0 font-semibold hover:text-(--home-accent-ink)">{label}</Link> : <span>{label}</span>}
                 <span className="home-muted shrink-0 tabular-nums"><DashboardMetric value={realtime ? count : null} total={total} format="progress" /></span>
               </div>
               <DashboardProgressBar pct={Math.min(100, count / total * 100)} className="home-progress-track" fillClassName="home-progress-fill" />
