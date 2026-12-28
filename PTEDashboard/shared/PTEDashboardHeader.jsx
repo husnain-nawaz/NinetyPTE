@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -59,6 +59,7 @@ export default function PTEDashboardHeader({ homeAccount }) {
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [variantOpen, setVariantOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const notificationsDrawerId = useId();
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const recruitmentInbox = useRecruitmentNotifications(currentUser?.id);
   const allNotifications = [...recruitmentInbox.notifications, ...notifications];
@@ -88,8 +89,8 @@ export default function PTEDashboardHeader({ homeAccount }) {
   const unreadCount = allNotifications.filter((item) => item.unread).length;
 
   function openNotifications() {
-    recruitmentInbox.refresh();
     setNotifOpen(true);
+    if (!recruitmentInbox.pending) recruitmentInbox.refresh();
   }
 
   async function deleteNotification(id) {
@@ -300,6 +301,9 @@ export default function PTEDashboardHeader({ homeAccount }) {
                 type="button"
                 onClick={openNotifications}
                 aria-label="Open notifications"
+                aria-haspopup="dialog"
+                aria-controls={notificationsDrawerId}
+                aria-expanded={notifOpen}
                 className={`p-2 rounded-lg relative transition cursor-pointer ${
                   darkMode
                     ? 'text-zinc-300 hover:text-white hover:bg-zinc-800'
@@ -656,6 +660,7 @@ export default function PTEDashboardHeader({ homeAccount }) {
       </div>
 
       <NotificationsDrawer
+        id={notificationsDrawerId}
         isOpen={notifOpen}
         onClose={() => setNotifOpen(false)}
         notifications={allNotifications}

@@ -1,14 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { MessageSquare, ThumbsUp, Trash2, X } from 'lucide-react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
-import { notify } from '../../frontend/src/notifications';
+import { notify, SideToastContainer, useNotify } from '../../frontend/src/notifications';
+import './notificationsDrawer.css';
+
+const drawerMotionMs = 280;
 
 /**
  * Right-side slide-over Notifications drawer with All/Unread tabs,
  * single-item delete, Delete All, and Read All controls.
  */
 export default function NotificationsDrawer({
+  id,
   isOpen,
   onClose,
   notifications,
@@ -21,27 +25,44 @@ export default function NotificationsDrawer({
   const [filterTab, setFilterTab] = useState('all');
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const closeButtonRef = useRef(null);
-  const listRef = useRef(null);
+  const drawerRef = useRef(null);
+  const scrollPosition = useRef(null);
+  const { toasts } = useNotify();
+
+  const keepPagePosition = useCallback(() => {
+    const position = scrollPosition.current;
+    if (position && (window.scrollX !== position.left || window.scrollY !== position.top)) {
+      window.scrollTo({ ...position, behavior: 'instant' });
+    }
+  }, []);
+
+  const finishClose = useCallback(() => {
+    const drawer = drawerRef.current;
+    if (!drawer?.open) return;
+    drawer.close();
+    keepPagePosition();
+  }, [keepPagePosition]);
 
   useLayoutEffect(() => {
-    if (!isOpen) return;
-    const opener = document.activeElement;
-    if (listRef.current) listRef.current.scrollTop = 0;
-    closeButtonRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, [isOpen]);
+    const drawer = drawerRef.current;
+    if (isOpen) {
+      if (!drawer.open) {
+        scrollPosition.current = { left: window.scrollX, top: window.scrollY };
+        drawer.showModal();
+      }
+      return;
+    }
+    if (!drawer.open) return;
+    keepPagePosition();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finishClose();
+      return;
+    }
 
-  useEffect(() => {
-    if (!isOpen || confirmTarget) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, confirmTarget, onClose]);
+    // Release the modal and page scroll lock even if the exit transition is skipped.
+    const fallback = window.setTimeout(finishClose, drawerMotionMs + 50);
+    return () => window.clearTimeout(fallback);
+  }, [finishClose, isOpen, keepPagePosition]);
 
   const visibleItems =
     filterTab === 'unread'
@@ -49,33 +70,43 @@ export default function NotificationsDrawer({
       : notifications;
 
   return (
-    <div
-      inert={!isOpen}
-      className={`fixed inset-0 z-50 flex justify-end overflow-clip ${
-        isOpen ? 'visible' : 'invisible motion-safe:transition-[visibility] motion-safe:duration-300'
-      }`}
-      role="dialog"
-      aria-modal={isOpen || undefined}
+    <dialog
+      id={id}
+      ref={drawerRef}
+      data-open={isOpen}
+      style={{ '--notifications-drawer-duration': `${drawerMotionMs}ms` }}
+      className="student-notifications-drawer fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none justify-end overflow-clip bg-transparent p-0 open:flex"
       aria-label="Notifications"
+      onKeyDown={(event) => {
+        if (confirmTarget || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        if (isOpen && !event.repeat) onClose();
+      }}
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        if (isOpen) onClose();
+      }}
+      onClose={(event) => {
+        if (event.target !== event.currentTarget || event.currentTarget.open) return;
+        keepPagePosition();
+        scrollPosition.current = null;
+        if (isOpen) onClose();
+      }}
+      onClick={(event) => { if (isOpen && event.target === event.currentTarget) onClose(); }}
     >
-      <div
-        aria-hidden="true"
-        onClick={onClose}
-        className={`absolute inset-0 bg-slate-900/45 backdrop-blur-[1px] motion-safe:transition-opacity motion-safe:duration-300 ${
-          isOpen ? 'opacity-100' : 'opacity-0'
-        }`}
-      />
       <aside
-        className={`relative flex h-full w-full max-w-[430px] flex-col bg-white shadow-2xl sm:max-w-[460px] dark:border-l dark:border-zinc-800 dark:bg-[#14171c] dark:text-zinc-100 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isOpen ? 'translate-x-0' : 'translate-x-full'
-        }`}
+        inert={!isOpen}
+        className="student-notifications-panel flex h-full w-full max-w-[430px] flex-col bg-white shadow-2xl sm:max-w-[460px] dark:border-l dark:border-zinc-800 dark:bg-[#14171c] dark:text-zinc-100"
+        onTransitionEnd={(event) => {
+          if (!isOpen && event.target === event.currentTarget && event.propertyName === 'transform') finishClose();
+        }}
       >
         <div className="flex shrink-0 items-center justify-between px-6 pt-5 pb-3.5">
           <h2 className="text-lg sm:text-xl font-extrabold text-[#47d1c6]">
             Notifications
           </h2>
           <button
-            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close notifications drawer"
@@ -131,8 +162,8 @@ export default function NotificationsDrawer({
           </div>
         </div>
 
-        <div ref={listRef} aria-busy={pending} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-4">
-          {pending && (
+        <div aria-busy={pending} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-4 [scrollbar-gutter:stable]">
+          {pending && visibleItems.length === 0 && (
             <div className="-mx-2 flex items-start justify-between gap-3 rounded-xl p-2">
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 <Shimmer className="size-10 shrink-0 rounded-full" />
@@ -225,6 +256,7 @@ export default function NotificationsDrawer({
       </aside>
 
       <ConfirmDeleteModal
+        native
         open={isOpen && Boolean(confirmTarget)}
         title={confirmTarget?.mode === 'all' ? 'Delete All Notifications?' : 'Delete Notification?'}
         message={
@@ -235,24 +267,26 @@ export default function NotificationsDrawer({
         itemLabel={confirmTarget?.item?.title || ''}
         confirmLabel={confirmTarget?.mode === 'all' ? 'Yes, Delete All' : 'Yes, Delete'}
         busy={deleting}
+        error={confirmTarget?.failed ? 'Could not delete notifications. Try again.' : ''}
         onCancel={() => setConfirmTarget(null)}
         onConfirm={async () => {
           if (!confirmTarget || deleting) return;
           setDeleting(true);
           try {
-            if (confirmTarget.mode === 'all') {
-              if (await onDeleteAll?.() === false) return;
-              notify.deleted('Deleted all notifications.');
-            } else if (confirmTarget.item?.id) {
-              if (await onDeleteOne?.(confirmTarget.item.id) === false) return;
-              notify.deleted(`Deleted notification "${confirmTarget.item.title}".`);
+            const all = confirmTarget.mode === 'all';
+            const removed = all ? await onDeleteAll?.() : await onDeleteOne?.(confirmTarget.item.id);
+            if (removed === false) {
+              setConfirmTarget({ ...confirmTarget, failed: true });
+              return;
             }
+            notify.deleted(all ? 'Deleted all notifications.' : `Deleted notification "${confirmTarget.item.title}".`);
             setConfirmTarget(null);
           } finally {
             setDeleting(false);
           }
         }}
       />
-    </div>
+      {isOpen && <SideToastContainer toasts={toasts} />}
+    </dialog>
   );
 }

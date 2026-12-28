@@ -1,0 +1,42 @@
+/* The root locks scrolling while the modal is open. Leave the sticky header tied to the viewport. */
+html:has(.student-notifications-drawer:modal) body {
+  overflow: visible;
+}
+
+.student-notifications-drawer::backdrop {
+  background-color: rgb(15 23 42 / 45%);
+  opacity: 0;
+}
+
+.student-notifications-panel {
+  transform: translate3d(100%, 0, 0);
+}
+
+.student-notifications-drawer[data-open='true']::backdrop {
+  opacity: 1;
+}
+
+.student-notifications-drawer[data-open='true'] .student-notifications-panel {
+  transform: translate3d(0, 0, 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .student-notifications-drawer::backdrop {
+    transition: opacity var(--notifications-drawer-duration) ease;
+  }
+
+  .student-notifications-panel {
+    transition: transform var(--notifications-drawer-duration) cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+
+  @starting-style {
+    .student-notifications-drawer[data-open='true']::backdrop {
+      opacity: 0;
+    }
+
+    .student-notifications-drawer[data-open='true'] .student-notifications-panel {
+      transform: translate3d(100%, 0, 0);
+    }
+  }
+}
