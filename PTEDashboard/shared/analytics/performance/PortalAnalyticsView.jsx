@@ -19,7 +19,9 @@ import { fetchRealtimeAnalytics, fetchSitePracticeActivity } from '../realtimeAn
 import useStudentLiveData from '../useStudentLiveData';
 import { getMockTestsDataset } from '../../../mock-tests/mockTestsData';
 import { performanceChartTasks } from '../../../../backend/shared/performanceTasks.js';
+import { Shimmer } from '../../../../frontend/src/components/common/LoadingSkeleton';
 import {
+  AnalyticsChartPlaceholder,
   HalfCircleGauge,
   Last24HoursCommunityChart,
   ProgressAreaChart,
@@ -35,13 +37,14 @@ const GRAPH_TABS = [
 
 const QUESTION_FILTER_OPTIONS = ['All Questions', 'Prediction', 'New'];
 
-const TIMEFRAME_OPTIONS = [
-  'Last 1 day',
-  'Last 7 days',
-  'Last 15 days',
-  'Last 30 days',
-  'Last 60 days',
-];
+const TIMELINE_COLUMNS = {
+  'Last 1 day': 6,
+  'Last 7 days': 7,
+  'Last 15 days': 15,
+  'Last 30 days': 30,
+  'Last 60 days': 10,
+};
+const TIMEFRAME_OPTIONS = Object.keys(TIMELINE_COLUMNS);
 
 const SKILL_PILL_LIST = ['Speaking', 'Writing', 'Reading', 'Listening'];
 
@@ -105,6 +108,13 @@ const MOCK_CARDS = [
   { mode: 'timed_sectional', name: 'Timed Sectional Mock Test', route: 'timed' },
 ];
 
+function AnalyticsRequestError({ message, onRetry }) {
+  return <p role="alert" className="text-sm text-slate-600 dark:text-zinc-300">
+    {message}{' '}
+    <button type="button" className="cursor-pointer font-semibold underline" onClick={onRetry}>Retry</button>
+  </p>;
+}
+
 export default function PortalAnalyticsView({ track }) {
   const isCoreMode = track === 'core';
   const [activeTab, setActiveTab] = useState('progress');
@@ -131,6 +141,10 @@ export default function PortalAnalyticsView({ track }) {
   const liveCommunityTasks = chartTasks.map((task) => ({ ...task, communityCount: activity.data?.[task.code] ?? 0 }));
   const { routes } = getMockTestsDataset(track);
   const activeColor = ANALYTICS_SKILL_COLORS[activeSkill] || '#eb8c44';
+  const progressTab = activeTab === 'progress';
+  const hasAttempts = realtime?.analytics.attemptCount > 0;
+  const practiceError = error && <AnalyticsRequestError message="Could not refresh practice analytics." onRetry={refresh} />;
+  const activityError = activity.error && <AnalyticsRequestError message="Could not refresh site-wide practice." onRetry={activity.refresh} />;
 
   return (
     <div className="min-h-screen bg-[#f5f7fb] text-slate-800 flex flex-col font-sans">
@@ -158,7 +172,7 @@ export default function PortalAnalyticsView({ track }) {
 
         <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-5">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-            <div className="inline-flex rounded-full border border-slate-200 bg-white p-1 self-start shadow-2xs">
+            <div className="inline-flex max-w-full self-start rounded-full border border-slate-200 bg-white p-1 shadow-2xs">
               {GRAPH_TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
                 return (
@@ -166,7 +180,7 @@ export default function PortalAnalyticsView({ track }) {
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`px-5 py-2 rounded-full text-xs sm:text-sm font-bold transition cursor-pointer ${
+                    className={`min-w-0 cursor-pointer rounded-full px-2.5 py-2 text-xs font-bold transition sm:px-5 sm:text-sm ${
                       isActive
                         ? 'bg-[#38c6bd] text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -185,9 +199,9 @@ export default function PortalAnalyticsView({ track }) {
             )}
 
             <div className="flex flex-wrap items-center gap-3 self-start xl:self-auto">
-              {activeTab === 'progress' ? (
-                <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs sm:text-[13px] font-semibold text-slate-700 shadow-2xs">
-                  {timeline?.rangeLabel ?? timeframe}
+              {progressTab ? (
+                <div aria-busy={pending} className="flex h-[34px] w-52 items-center justify-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs sm:w-56 sm:text-[13px]">
+                  {pending ? <Shimmer className="h-2.5 w-40 rounded-full" /> : timeline?.rangeLabel ?? timeframe}
                 </div>
               ) : (
                 <DropdownPill
@@ -207,29 +221,24 @@ export default function PortalAnalyticsView({ track }) {
             </div>
           </div>
 
-          {pending && <p role="status" className="min-h-36 py-12 text-center text-sm text-slate-600">Loading practice analytics…</p>}
-          {error && <p role="alert" className="text-sm text-slate-600">Could not refresh practice analytics. <button type="button" className="font-semibold underline" onClick={refresh}>Retry</button></p>}
-          {realtime && !realtime.analytics.attemptCount && <p className="min-h-36 py-12 text-center text-sm text-slate-600">No saved practice attempts for this selection.</p>}
-
-          {realtime?.analytics.attemptCount > 0 && activeTab === 'progress' && (
-            <div className="rounded-2xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
+          {pending && <span role="status" className="sr-only">Loading practice analytics</span>}
+          {hasAttempts && practiceError}
+          <div aria-busy={pending} className={progressTab ? undefined : 'grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12'}>
+            <div className="min-w-0 space-y-4 rounded-2xl border border-slate-200/90 p-5 sm:p-6 lg:col-span-9">
               <SkillLegend />
-              <ProgressAreaChart dates={timeline.dates} seriesBySkill={timeline.seriesBySkill} />
+              {!hasAttempts ? (
+                <AnalyticsChartPlaceholder type={progressTab ? 'progress' : 'tasks'} loading={pending}
+                  columns={progressTab ? TIMELINE_COLUMNS[timeframe] : chartTasks.length}>
+                  {practiceError || <p>No saved practice attempts for this selection.</p>}
+                </AnalyticsChartPlaceholder>
+              ) : progressTab ? (
+                <ProgressAreaChart dates={timeline.dates} seriesBySkill={timeline.seriesBySkill} />
+              ) : (
+                <TaskVerticalBarChart tasks={chartTasks} mode={activeTab} scoresByCode={scoresMap} timesByCode={timesMap} />
+              )}
             </div>
-          )}
 
-          {realtime?.analytics.attemptCount > 0 && activeTab === 'score' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              <div className="lg:col-span-9 rounded-2xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
-                <SkillLegend />
-                <TaskVerticalBarChart
-                  tasks={chartTasks}
-                  mode="score"
-                  scoresByCode={scoresMap}
-                  timesByCode={timesMap}
-                />
-              </div>
-
+            {activeTab === 'score' && (
               <div className="lg:col-span-3 flex flex-col gap-3.5">
                 <div className="grid grid-cols-4 gap-1.5">
                   {SKILL_PILL_LIST.map((skill) => {
@@ -266,6 +275,7 @@ export default function PortalAnalyticsView({ track }) {
                       centerText={currentSkillStat.score === null ? '—' : String(currentSkillStat.score)}
                       progressRatio={(currentSkillStat.score ?? 0) / 90}
                       arcColor={activeColor}
+                      pending={pending}
                     />
                   </div>
                 </div>
@@ -277,33 +287,22 @@ export default function PortalAnalyticsView({ track }) {
                   </div>
                   <div className="my-auto pt-2">
                     <HalfCircleGauge
-                      centerText={String(currentSkillStat.attempted)}
-                      subText={String(currentSkillStat.totalQuestions)}
+                      centerText={realtime ? String(currentSkillStat.attempted) : '—'}
+                      subText={realtime ? String(currentSkillStat.totalQuestions) : undefined}
                       progressRatio={
                         currentSkillStat.totalQuestions > 0
                           ? currentSkillStat.attempted / currentSkillStat.totalQuestions
                           : 0
                       }
                       arcColor={activeColor}
+                      pending={pending}
                     />
                   </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {realtime?.analytics.attemptCount > 0 && activeTab === 'time' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              <div className="lg:col-span-9 rounded-2xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
-                <SkillLegend />
-                <TaskVerticalBarChart
-                  tasks={chartTasks}
-                  mode="time"
-                  scoresByCode={scoresMap}
-                  timesByCode={timesMap}
-                />
-              </div>
-
+            {activeTab === 'time' && (
               <div className="lg:col-span-3 flex flex-col gap-3">
                 {TIME_SKILL_META.map(({ key, icon: Icon, iconBg, iconColor }) => {
                   const stat = skillStatsMap[key] || { timeFormatted: '00:00' };
@@ -323,8 +322,8 @@ export default function PortalAnalyticsView({ track }) {
                         </span>
                       </div>
                       <div className="text-right leading-tight">
-                        <p className="text-base sm:text-lg font-extrabold text-slate-900">
-                          {stat.timeFormatted}
+                        <p className="flex h-6 items-center justify-end text-base font-extrabold text-slate-900 sm:h-7 sm:text-lg">
+                          {pending ? <Shimmer className="h-3 w-12 rounded-full" /> : realtime ? stat.timeFormatted : '—'}
                         </p>
                         <p className="text-[11px] font-medium text-slate-400">(MM:SS)</p>
                       </div>
@@ -332,13 +331,13 @@ export default function PortalAnalyticsView({ track }) {
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </section>
 
         <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs">
           <h2 className="text-base sm:text-lg font-bold text-slate-800 mb-4">Mock Test</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div aria-busy={pending} className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {MOCK_CARDS.map((card) => {
               const stats = realtime?.mockTests[card.mode];
               const pct = stats?.total ? Math.round(stats.done / stats.total * 100) : 0;
@@ -354,13 +353,14 @@ export default function PortalAnalyticsView({ track }) {
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-slate-800">{card.name}</p>
-                      <p className="text-xs font-medium text-slate-500 mt-0.5">
-                        {stats ? `${stats.done}/${stats.total}` : '—'}
+                      <p className="mt-0.5 flex h-4 items-center text-xs font-medium text-slate-500">
+                        {pending ? <Shimmer className="h-2.5 w-8 rounded-full" /> : stats ? `${stats.done}/${stats.total}` : '—'}
                       </p>
                     </div>
                   </div>
                   <div className="mt-3.5 h-2 rounded-full bg-[#eeddf0] overflow-hidden">
-                    <div className="h-full rounded-full bg-[#d946ef]" style={{ width: `${pct}%` }} />
+                    {pending ? <Shimmer className="size-full rounded-full" /> :
+                      <div className="h-full rounded-full bg-[#d946ef]" style={{ width: `${pct}%` }} />}
                   </div>
                 </Link>
               );
@@ -377,9 +377,17 @@ export default function PortalAnalyticsView({ track }) {
             <SkillLegend />
           </div>
 
-          {activity.pending && <p role="status" className="min-h-32 py-10 text-center text-sm text-slate-600">Loading site-wide practice…</p>}
-          {activity.error && <p role="alert" className="text-sm text-slate-600">Could not refresh site-wide practice. <button type="button" className="font-semibold underline" onClick={activity.refresh}>Retry</button></p>}
-          {activity.data && <Last24HoursCommunityChart tasks={liveCommunityTasks} />}
+          {activity.pending && <span role="status" className="sr-only">Loading site-wide practice</span>}
+          <div aria-busy={activity.pending}>
+            {activity.data ? <>
+              {activityError}
+              <Last24HoursCommunityChart tasks={liveCommunityTasks} />
+            </> : (
+              <AnalyticsChartPlaceholder type="community" columns={chartTasks.length} loading={activity.pending}>
+                {activityError}
+              </AnalyticsChartPlaceholder>
+            )}
+          </div>
         </section>
       </main>
 

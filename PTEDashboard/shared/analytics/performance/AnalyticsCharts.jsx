@@ -1,9 +1,98 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { Shimmer } from '../../../../frontend/src/components/common/LoadingSkeleton';
 import { usePortal } from '../../portalContext';
 import {
   ANALYTICS_SKILL_COLORS,
   formatMinutesSeconds,
 } from '../analyticsConstants';
+import './analyticsCharts.css';
+
+const CHART_LAYOUTS = {
+  progress: { width: 1080, height: 310, minWidth: 780, padL: 42, padR: 24, padT: 20, padB: 64 },
+  tasks: { width: 760, height: 310, minWidth: 600, padL: 48, padR: 16, padT: 24, padB: 56 },
+  community: { width: 1220, height: 270, minWidth: 820, padL: 56, padR: 24, padT: 18, padB: 56 },
+};
+const BAR_HEIGHTS = [0.32, 0.49, 0.28, 0.64, 0.42, 0.3, 0.58, 0.36, 0.72, 0.46];
+const GAUGE_PATH = 'M 16 70 A 54 54 0 0 1 124 70';
+
+function ChartFrame({ layout, decorative, children }) {
+  return (
+    <div className="w-full overflow-x-auto" aria-hidden={decorative}>
+      <div style={{ minWidth: layout.minWidth }}>
+        <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className="w-full h-auto overflow-visible">
+          {children}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function ChartShimmer({ width, height, children }) {
+  const id = useId();
+  return <>
+    <defs>
+      <mask id={`${id}-shape`}>
+        <g fill="white">{children}</g>
+      </mask>
+      <linearGradient id={`${id}-sweep`} className="text-white dark:text-zinc-500">
+        <stop offset="25%" stopColor="currentColor" stopOpacity="0" />
+        <stop offset="50%" stopColor="currentColor" stopOpacity="0.65" />
+        <stop offset="75%" stopColor="currentColor" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+    <g mask={`url(#${id}-shape)`}>
+      <rect width={width} height={height} className="fill-slate-300 dark:fill-zinc-700" />
+      <rect width={width} height={height} fill={`url(#${id}-sweep)`} className="analytics-chart-sweep motion-reduce:hidden" />
+    </g>
+  </>;
+}
+
+export function AnalyticsChartPlaceholder({ type, columns, loading, children }) {
+  const layout = CHART_LAYOUTS[type];
+  if (!loading) {
+    return <div className="relative">
+      <ChartFrame layout={layout} decorative />
+      <div className="absolute inset-0 grid place-items-center px-4 text-center text-sm text-slate-600 dark:text-zinc-300">
+        {children}
+      </div>
+    </div>;
+  }
+
+  const { width, height, padL, padR, padT, padB } = layout;
+  const plotWidth = width - padL - padR;
+  const baseline = height - padB;
+  const plotHeight = baseline - padT;
+  const area = type === 'progress';
+  const areaLine = 'M 0 66 C 14 66 17 36 29 36 S 46 54 57 54 S 73 60 81 49 S 94 27 100 29';
+
+  return <ChartFrame layout={layout} decorative>
+    <ChartShimmer width={width} height={height}>
+      {Array.from({ length: 10 }, (_, index) => {
+        const y = padT + plotHeight * index / 9;
+        return <g key={index}>
+          <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="white" strokeOpacity={index === 9 ? 0.8 : 0.55}
+            strokeDasharray={area && index !== 9 ? '4 4' : undefined} />
+          <rect x={padL - 23} y={y - 3} width={15} height={6} rx={3} opacity={0.75} />
+        </g>;
+      })}
+      {area && <svg x={padL} y={padT} width={plotWidth} height={plotHeight} viewBox="0 0 100 100" preserveAspectRatio="none">
+        <path d={`${areaLine} V 100 H 0 Z`} opacity={0.5} />
+        <path d={areaLine} fill="none" stroke="white" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      </svg>}
+      {Array.from({ length: columns }, (_, index) => {
+        const x = padL + plotWidth * (area ? index / Math.max(1, columns - 1) : (index + 0.5) / columns);
+        const barHeight = BAR_HEIGHTS[index % BAR_HEIGHTS.length] * plotHeight;
+        const labelWidth = area ? 35 : 22;
+        const labelY = baseline + (type === 'community' ? 16 : 14);
+        return <g key={index}>
+          {!area && <rect x={x - 7} y={baseline - barHeight} width={14} height={barHeight} rx={7} />}
+          <rect x={x - labelWidth} y={labelY - 5} width={labelWidth} height={6} rx={3} opacity={0.75}
+            transform={`rotate(-35 ${x} ${labelY})`} />
+        </g>;
+      })}
+    </ChartShimmer>
+  </ChartFrame>;
+}
 
 export function SkillLegend() {
   const { portalDarkMode: darkMode } = usePortal();
@@ -30,12 +119,8 @@ export function SkillLegend() {
 export function ProgressAreaChart({ dates, seriesBySkill }) {
   const { portalDarkMode: darkMode } = usePortal();
   const [hoveredIdx, setHoveredIdx] = useState(null);
-  const width = 1080;
-  const height = 310;
-  const padL = 42;
-  const padR = 24;
-  const padT = 20;
-  const padB = 64;
+  const layout = CHART_LAYOUTS.progress;
+  const { width, height, padL, padR, padT, padB } = layout;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
   const yTicks = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90];
@@ -51,144 +136,140 @@ export function ProgressAreaChart({ dates, seriesBySkill }) {
   const skillKeys = Object.keys(seriesBySkill);
 
   return (
-    <div className="w-full overflow-x-auto">
-      <div className="min-w-[780px]">
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
-          <defs>
-            {skillKeys.map((skill) => (
-              <linearGradient
-                key={skill}
-                id={`progressFill-${skill}`}
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="1"
-              >
-                <stop offset="0%" stopColor={ANALYTICS_SKILL_COLORS[skill]} stopOpacity="0.32" />
-                <stop offset="100%" stopColor={ANALYTICS_SKILL_COLORS[skill]} stopOpacity="0.03" />
-              </linearGradient>
+    <ChartFrame layout={layout}>
+      <defs>
+        {skillKeys.map((skill) => (
+          <linearGradient
+            key={skill}
+            id={`progressFill-${skill}`}
+            x1="0"
+            y1="0"
+            x2="0"
+            y2="1"
+          >
+            <stop offset="0%" stopColor={ANALYTICS_SKILL_COLORS[skill]} stopOpacity="0.32" />
+            <stop offset="100%" stopColor={ANALYTICS_SKILL_COLORS[skill]} stopOpacity="0.03" />
+          </linearGradient>
+        ))}
+      </defs>
+
+      {yTicks.map((tick) => {
+        const y = getY(tick);
+        return (
+          <g key={tick}>
+            <line
+              x1={padL}
+              y1={y}
+              x2={width - padR}
+              y2={y}
+              stroke={tick === 0 ? baseLineColor : gridLineColor}
+              strokeDasharray={tick === 0 ? undefined : '4 4'}
+              strokeWidth={1}
+            />
+            <text x={padL - 8} y={y + 4} textAnchor="end" className="fill-slate-400 text-[11px]">
+              {tick}
+            </text>
+          </g>
+        );
+      })}
+
+      {skillKeys.map((skill) => {
+        const values = seriesBySkill[skill] || [];
+        const coords = dates.flatMap((d, idx) => values[idx] == null ? [] : [{
+          date: d,
+          idx,
+          x: getX(idx),
+          y: getY(values[idx]),
+        }]);
+
+        let linePath = '';
+        coords.forEach((pt, idx) => {
+          if (idx === 0) {
+            linePath += `M ${pt.x} ${pt.y}`;
+            return;
+          }
+          const prev = coords[idx - 1];
+          const cx = (prev.x + pt.x) / 2;
+          linePath += ` C ${cx} ${prev.y}, ${cx} ${pt.y}, ${pt.x} ${pt.y}`;
+        });
+
+        const areaPath =
+          coords.length > 0
+            ? `${linePath} L ${coords[coords.length - 1].x} ${baselineY} L ${coords[0].x} ${baselineY} Z`
+            : '';
+
+        return (
+          <g key={skill}>
+            {areaPath && <path d={areaPath} fill={`url(#progressFill-${skill})`} />}
+            {linePath && (
+              <path
+                d={linePath}
+                fill="none"
+                stroke={ANALYTICS_SKILL_COLORS[skill]}
+                strokeWidth={2}
+                strokeLinecap="round"
+              />
+            )}
+            {coords.map((pt) => (
+              <circle
+                key={`${skill}-${pt.date}`}
+                cx={pt.x}
+                cy={pt.y}
+                r={hoveredIdx === pt.idx ? 5 : 3.5}
+                fill={ANALYTICS_SKILL_COLORS[skill]}
+                stroke={dotStroke}
+                strokeWidth={1.2}
+              />
             ))}
-          </defs>
+          </g>
+        );
+      })}
 
-          {yTicks.map((tick) => {
-            const y = getY(tick);
-            return (
-              <g key={tick}>
-                <line
-                  x1={padL}
-                  y1={y}
-                  x2={width - padR}
-                  y2={y}
-                  stroke={tick === 0 ? baseLineColor : gridLineColor}
-                  strokeDasharray={tick === 0 ? undefined : '4 4'}
-                  strokeWidth={1}
-                />
-                <text x={padL - 8} y={y + 4} textAnchor="end" className="fill-slate-400 text-[11px]">
-                  {tick}
-                </text>
-              </g>
-            );
-          })}
+      {/* Interactive X-axis ticks + shared multi-skill hover tooltip */}
+      {dates.map((dateLabel, idx) => {
+        const x = getX(idx);
+        const isHovered = hoveredIdx === idx;
+        const entries = skillKeys.map((s) => ({
+          skill: s,
+          val: seriesBySkill[s]?.[idx],
+        })).filter(({ val }) => val != null);
+        const maxVal = Math.max(0, ...entries.map((e) => e.val));
 
-          {skillKeys.map((skill) => {
-            const values = seriesBySkill[skill] || [];
-            const coords = dates.flatMap((d, idx) => values[idx] == null ? [] : [{
-              date: d,
-              idx,
-              x: getX(idx),
-              y: getY(values[idx]),
-            }]);
+        return (
+          <g
+            key={dateLabel}
+            onMouseEnter={() => setHoveredIdx(idx)}
+            onMouseLeave={() => setHoveredIdx(null)}
+            className="cursor-pointer"
+          >
+            <rect x={x - 12} y={padT} width={24} height={innerH + 10} fill="transparent" />
+            <text
+              x={x}
+              y={baselineY + 14}
+              transform={`rotate(-35 ${x} ${baselineY + 14})`}
+              textAnchor="end"
+              className="fill-slate-500 text-[10px]"
+            >
+              {dateLabel}
+            </text>
 
-            let linePath = '';
-            coords.forEach((pt, idx) => {
-              if (idx === 0) {
-                linePath += `M ${pt.x} ${pt.y}`;
-                return;
-              }
-              const prev = coords[idx - 1];
-              const cx = (prev.x + pt.x) / 2;
-              linePath += ` C ${cx} ${prev.y}, ${cx} ${pt.y}, ${pt.x} ${pt.y}`;
-            });
-
-            const areaPath =
-              coords.length > 0
-                ? `${linePath} L ${coords[coords.length - 1].x} ${baselineY} L ${coords[0].x} ${baselineY} Z`
-                : '';
-
-            return (
-              <g key={skill}>
-                {areaPath && <path d={areaPath} fill={`url(#progressFill-${skill})`} />}
-                {linePath && (
-                  <path
-                    d={linePath}
-                    fill="none"
-                    stroke={ANALYTICS_SKILL_COLORS[skill]}
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                  />
-                )}
-                {coords.map((pt) => (
-                  <circle
-                    key={`${skill}-${pt.date}`}
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={hoveredIdx === pt.idx ? 5 : 3.5}
-                    fill={ANALYTICS_SKILL_COLORS[skill]}
-                    stroke={dotStroke}
-                    strokeWidth={1.2}
-                  />
-                ))}
-              </g>
-            );
-          })}
-
-          {/* Interactive X-axis ticks + shared multi-skill hover tooltip */}
-          {dates.map((dateLabel, idx) => {
-            const x = getX(idx);
-            const isHovered = hoveredIdx === idx;
-            const entries = skillKeys.map((s) => ({
-              skill: s,
-              val: seriesBySkill[s]?.[idx],
-            })).filter(({ val }) => val != null);
-            const maxVal = Math.max(0, ...entries.map((e) => e.val));
-
-            return (
+            {isHovered && entries.length > 0 && (
               <g
-                key={dateLabel}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                className="cursor-pointer"
+                transform={`translate(${Math.min(x - 65, width - 175)}, ${Math.max(getY(maxVal) - 46, 4)})`}
               >
-                <rect x={x - 12} y={padT} width={24} height={innerH + 10} fill="transparent" />
-                <text
-                  x={x}
-                  y={baselineY + 14}
-                  transform={`rotate(-35 ${x} ${baselineY + 14})`}
-                  textAnchor="end"
-                  className="fill-slate-500 text-[10px]"
-                >
+                <rect width="165" height="36" rx="6" fill="#0f172a" />
+                <text x="82.5" y="14" textAnchor="middle" className="fill-cyan-300 text-[10px] font-bold">
                   {dateLabel}
                 </text>
-
-                {isHovered && entries.length > 0 && (
-                  <g
-                    transform={`translate(${Math.min(x - 65, width - 175)}, ${Math.max(getY(maxVal) - 46, 4)})`}
-                  >
-                    <rect width="165" height="36" rx="6" fill="#0f172a" />
-                    <text x="82.5" y="14" textAnchor="middle" className="fill-cyan-300 text-[10px] font-bold">
-                      {dateLabel}
-                    </text>
-                    <text x="82.5" y="28" textAnchor="middle" className="fill-white text-[9.5px] font-medium">
-                      {entries.map((e) => `${e.skill[0]}:${e.val}`).join(' · ')}
-                    </text>
-                  </g>
-                )}
+                <text x="82.5" y="28" textAnchor="middle" className="fill-white text-[9.5px] font-medium">
+                  {entries.map((e) => `${e.skill[0]}:${e.val}`).join(' · ')}
+                </text>
               </g>
-            );
-          })}
-        </svg>
-      </div>
-    </div>
+            )}
+          </g>
+        );
+      })}
+    </ChartFrame>
   );
 }
 
@@ -204,12 +285,8 @@ export function TaskVerticalBarChart({
 }) {
   const { portalDarkMode: darkMode } = usePortal();
   const [hoveredCode, setHoveredCode] = useState(null);
-  const width = 760;
-  const height = 310;
-  const padL = 48;
-  const padR = 16;
-  const padT = 24;
-  const padB = 56;
+  const layout = CHART_LAYOUTS.tasks;
+  const { width, height, padL, padR, padT, padB } = layout;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
   const gridLineColor = darkMode ? '#262c38' : '#e2e8f0';
@@ -226,85 +303,81 @@ export function TaskVerticalBarChart({
   const colW = innerW / tasks.length;
 
   return (
-    <div className="w-full overflow-x-auto">
-      <div className="min-w-[600px]">
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
-          {yTicks.map((tick) => {
-            const y = padT + innerH - (tick / maxVal) * innerH;
-            return (
-              <g key={tick}>
-                <line
-                  x1={padL}
-                  y1={y}
-                  x2={width - padR}
-                  y2={y}
-                  stroke={tick === 0 ? baseLineColor : gridLineColor}
-                  strokeDasharray={tick === 0 ? undefined : '3 3'}
-                  strokeWidth={1}
+    <ChartFrame layout={layout}>
+      {yTicks.map((tick) => {
+        const y = padT + innerH - (tick / maxVal) * innerH;
+        return (
+          <g key={tick}>
+            <line
+              x1={padL}
+              y1={y}
+              x2={width - padR}
+              y2={y}
+              stroke={tick === 0 ? baseLineColor : gridLineColor}
+              strokeDasharray={tick === 0 ? undefined : '3 3'}
+              strokeWidth={1}
+            />
+            <text x={padL - 8} y={y + 4} textAnchor="end" className="fill-slate-400 text-[10px]">
+              {mode === 'time' ? formatMinutesSeconds(tick) : tick}
+            </text>
+          </g>
+        );
+      })}
+
+      {tasks.map((task, idx) => {
+        const recorded = mode === 'time' ? timesByCode[task.code] : scoresByCode[task.code];
+        const value = Math.round(recorded ?? 0);
+        const barH = value > 0 ? Math.max(8, (value / maxVal) * innerH) : 0;
+        const cx = padL + idx * colW + colW / 2;
+        const barW = 14;
+        const barY = padT + innerH - barH;
+        const displayValue = recorded == null ? '—' : mode === 'time' ? formatMinutesSeconds(value) : String(value);
+
+        return (
+          <g
+            key={task.code}
+            onMouseEnter={() => setHoveredCode(task.code)}
+            onMouseLeave={() => setHoveredCode(null)}
+            className="cursor-pointer"
+          >
+            {barH > 0 && (
+              <>
+                <text x={cx} y={barY - 6} textAnchor="middle" className="fill-slate-500 text-[10.5px] font-semibold">
+                  {displayValue}
+                </text>
+                <rect
+                  x={cx - barW / 2}
+                  y={barY}
+                  width={barW}
+                  height={barH}
+                  rx={barW / 2}
+                  fill={ANALYTICS_SKILL_COLORS[task.skill]}
                 />
-                <text x={padL - 8} y={y + 4} textAnchor="end" className="fill-slate-400 text-[10px]">
-                  {mode === 'time' ? formatMinutesSeconds(tick) : tick}
+              </>
+            )}
+
+            <text
+              x={cx}
+              y={padT + innerH + 14}
+              transform={`rotate(-35 ${cx} ${padT + innerH + 14})`}
+              textAnchor="end"
+              className="fill-slate-500 text-[10px]"
+            >
+              {task.code}
+            </text>
+
+            {hoveredCode === task.code && (
+              <g transform={`translate(${Math.min(cx - 55, width - 175)}, 2)`}>
+                <rect width="165" height="22" rx="5" fill="#0f172a" />
+                <text x="82.5" y="14.5" textAnchor="middle" className="fill-white text-[10px] font-semibold">
+                  {task.label.slice(0, 20)}: {displayValue}
                 </text>
               </g>
-            );
-          })}
-
-          {tasks.map((task, idx) => {
-            const recorded = mode === 'time' ? timesByCode[task.code] : scoresByCode[task.code];
-            const value = Math.round(recorded ?? 0);
-            const barH = value > 0 ? Math.max(8, (value / maxVal) * innerH) : 0;
-            const cx = padL + idx * colW + colW / 2;
-            const barW = 14;
-            const barY = padT + innerH - barH;
-            const displayValue = recorded == null ? '—' : mode === 'time' ? formatMinutesSeconds(value) : String(value);
-
-            return (
-              <g
-                key={task.code}
-                onMouseEnter={() => setHoveredCode(task.code)}
-                onMouseLeave={() => setHoveredCode(null)}
-                className="cursor-pointer"
-              >
-                {barH > 0 && (
-                  <>
-                    <text x={cx} y={barY - 6} textAnchor="middle" className="fill-slate-500 text-[10.5px] font-semibold">
-                      {displayValue}
-                    </text>
-                    <rect
-                      x={cx - barW / 2}
-                      y={barY}
-                      width={barW}
-                      height={barH}
-                      rx={barW / 2}
-                      fill={ANALYTICS_SKILL_COLORS[task.skill]}
-                    />
-                  </>
-                )}
-
-                <text
-                  x={cx}
-                  y={padT + innerH + 14}
-                  transform={`rotate(-35 ${cx} ${padT + innerH + 14})`}
-                  textAnchor="end"
-                  className="fill-slate-500 text-[10px]"
-                >
-                  {task.code}
-                </text>
-
-                {hoveredCode === task.code && (
-                  <g transform={`translate(${Math.min(cx - 55, width - 175)}, 2)`}>
-                    <rect width="165" height="22" rx="5" fill="#0f172a" />
-                    <text x="82.5" y="14.5" textAnchor="middle" className="fill-white text-[10px] font-semibold">
-                      {task.label.slice(0, 20)}: {displayValue}
-                    </text>
-                  </g>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-    </div>
+            )}
+          </g>
+        );
+      })}
+    </ChartFrame>
   );
 }
 
@@ -316,6 +389,7 @@ export function HalfCircleGauge({
   subText,
   progressRatio = 0,
   arcColor = '#eb8c44',
+  pending = false,
 }) {
   const { portalDarkMode: darkMode } = usePortal();
   const clamped = Math.max(0, Math.min(1, progressRatio));
@@ -325,16 +399,18 @@ export function HalfCircleGauge({
   return (
     <div className="flex flex-col items-center">
       <svg className="w-40 h-24" viewBox="0 0 140 80" aria-hidden="true">
-        <path
-          d="M 16 70 A 54 54 0 0 1 124 70"
+        {pending ? <ChartShimmer width={140} height={80}>
+          <path d={GAUGE_PATH} fill="none" stroke="white" strokeWidth={7} strokeLinecap="round" />
+        </ChartShimmer> : <path
+          d={GAUGE_PATH}
           fill="none"
           stroke={darkMode ? '#262c38' : '#eef2f6'}
           strokeWidth="7"
           strokeLinecap="round"
-        />
-        {clamped > 0 && (
+        />}
+        {!pending && clamped > 0 && (
           <path
-            d="M 16 70 A 54 54 0 0 1 124 70"
+            d={GAUGE_PATH}
             fill="none"
             stroke={arcColor}
             strokeWidth="7"
@@ -344,11 +420,11 @@ export function HalfCircleGauge({
           />
         )}
       </svg>
-      <div className="-mt-8 text-center">
-        <span className={`text-xl font-extrabold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
-          {centerText}
-        </span>
-        {subText && <span className="text-xs font-medium text-slate-400 ml-1">/ {subText}</span>}
+      <div className="-mt-8 flex h-7 items-baseline justify-center">
+        {pending ? <Shimmer className="h-3 w-12 self-center rounded-full" /> : <>
+          <span className={`text-xl font-extrabold ${darkMode ? 'text-white' : 'text-slate-800'}`}>{centerText}</span>
+          {subText && <span className="text-xs font-medium text-slate-400 ml-1">/ {subText}</span>}
+        </>}
       </div>
     </div>
   );
@@ -365,12 +441,8 @@ function formatCompactCount(val) {
 export function Last24HoursCommunityChart({ tasks }) {
   const { portalDarkMode: darkMode } = usePortal();
   const [hoveredCode, setHoveredCode] = useState(null);
-  const width = 1220;
-  const height = 270;
-  const padL = 56;
-  const padR = 24;
-  const padT = 18;
-  const padB = 56;
+  const layout = CHART_LAYOUTS.community;
+  const { width, height, padL, padR, padT, padB } = layout;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
   const peak = Math.max(0, ...tasks.map((t) => Number(t.communityCount) || 0));
@@ -385,76 +457,72 @@ export function Last24HoursCommunityChart({ tasks }) {
   const colW = innerW / Math.max(1, tasks.length);
 
   return (
-    <div className="w-full overflow-x-auto">
-      <div className="min-w-[820px]">
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
-          {yTicks.map((t, tIdx) => {
-            const y = padT + innerH - (t.val / maxVal) * innerH;
-            return (
-              <g key={`${tIdx}-${t.val}`}>
-                <line
-                  x1={padL}
-                  y1={y}
-                  x2={width - padR}
-                  y2={y}
-                  stroke={t.val === 0 ? baseLineColor : gridLineColor}
-                  strokeWidth={1}
-                />
-                <text x={padL - 8} y={y + 4} textAnchor="end" className="fill-slate-400 text-[11px]">
-                  {t.label}
+    <ChartFrame layout={layout}>
+      {yTicks.map((t, tIdx) => {
+        const y = padT + innerH - (t.val / maxVal) * innerH;
+        return (
+          <g key={`${tIdx}-${t.val}`}>
+            <line
+              x1={padL}
+              y1={y}
+              x2={width - padR}
+              y2={y}
+              stroke={t.val === 0 ? baseLineColor : gridLineColor}
+              strokeWidth={1}
+            />
+            <text x={padL - 8} y={y + 4} textAnchor="end" className="fill-slate-400 text-[11px]">
+              {t.label}
+            </text>
+          </g>
+        );
+      })}
+
+      {tasks.map((task, idx) => {
+        const count = Number(task.communityCount) || 0;
+        const barH = count > 0 ? Math.max(6, (count / maxVal) * innerH) : 0;
+        const cx = padL + idx * colW + colW / 2;
+        const barW = 14;
+        const barY = padT + innerH - barH;
+
+        return (
+          <g
+            key={task.code}
+            onMouseEnter={() => setHoveredCode(task.code)}
+            onMouseLeave={() => setHoveredCode(null)}
+            className="cursor-pointer"
+          >
+            {barH > 0 && (
+              <rect
+                x={cx - barW / 2}
+                y={barY}
+                width={barW}
+                height={barH}
+                rx={6}
+                fill={ANALYTICS_SKILL_COLORS[task.skill]}
+              />
+            )}
+
+            <text
+              x={cx}
+              y={padT + innerH + 16}
+              transform={`rotate(-35 ${cx} ${padT + innerH + 16})`}
+              textAnchor="end"
+              className="fill-slate-500 text-[10.5px]"
+            >
+              {task.code}
+            </text>
+
+            {hoveredCode === task.code && (
+              <g transform={`translate(${Math.min(cx - 70, width - 180)}, ${Math.max(barY - 30, 4)})`}>
+                <rect width="170" height="24" rx="6" fill="#0f172a" />
+                <text x="85" y="15.5" textAnchor="middle" className="fill-white text-[10.5px] font-semibold">
+                  {task.code}: {count.toLocaleString()} attempts
                 </text>
               </g>
-            );
-          })}
-
-          {tasks.map((task, idx) => {
-            const count = Number(task.communityCount) || 0;
-            const barH = count > 0 ? Math.max(6, (count / maxVal) * innerH) : 0;
-            const cx = padL + idx * colW + colW / 2;
-            const barW = 14;
-            const barY = padT + innerH - barH;
-
-            return (
-              <g
-                key={task.code}
-                onMouseEnter={() => setHoveredCode(task.code)}
-                onMouseLeave={() => setHoveredCode(null)}
-                className="cursor-pointer"
-              >
-                {barH > 0 && (
-                  <rect
-                    x={cx - barW / 2}
-                    y={barY}
-                    width={barW}
-                    height={barH}
-                    rx={6}
-                    fill={ANALYTICS_SKILL_COLORS[task.skill]}
-                  />
-                )}
-
-                <text
-                  x={cx}
-                  y={padT + innerH + 16}
-                  transform={`rotate(-35 ${cx} ${padT + innerH + 16})`}
-                  textAnchor="end"
-                  className="fill-slate-500 text-[10.5px]"
-                >
-                  {task.code}
-                </text>
-
-                {hoveredCode === task.code && (
-                  <g transform={`translate(${Math.min(cx - 70, width - 180)}, ${Math.max(barY - 30, 4)})`}>
-                    <rect width="170" height="24" rx="6" fill="#0f172a" />
-                    <text x="85" y="15.5" textAnchor="middle" className="fill-white text-[10.5px] font-semibold">
-                      {task.code}: {count.toLocaleString()} attempts
-                    </text>
-                  </g>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-    </div>
+            )}
+          </g>
+        );
+      })}
+    </ChartFrame>
   );
 }

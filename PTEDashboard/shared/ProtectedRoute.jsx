@@ -20,7 +20,9 @@ export default function ProtectedRoute({ children }) {
   if (isPortalRestricted(user, 'student')) return <Navigate to={getDashboardHomePath(user)} replace />;
   const { reset, purgedThrough } = user.learningHistory ?? {};
   const learningKey = `${user.id}:${reset?.id ?? ''}:${reset?.status ?? ''}:${purgedThrough ?? ''}`;
-  if (isPortalHomePath(location.pathname) || /^\/v1\/(?:core\/)?practice\//.test(location.pathname)) {
+  const showsOwnLoadingState = isPortalHomePath(location.pathname) || /^\/v1\/(?:core\/)?practice\//.test(location.pathname)
+    || /^\/(?:(?:v1\/(?:core\/)?)?analytics|core-analytics)\/?$/i.test(location.pathname);
+  if (showsOwnLoadingState) {
     return <Fragment key={learningKey}>{children}</Fragment>;
   }
 
