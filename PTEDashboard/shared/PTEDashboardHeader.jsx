@@ -42,7 +42,7 @@ const EXAM_TRACK_OPTIONS = [
  * Shared announcement bar + white portal navbar across PTEAcademic and PTECore,
  * managing the exam track switcher (PTE A / UKVI vs PTE Core), notifications drawer, and profile menu.
  */
-export default function PTEDashboardHeader({ onOpenReferModal, homeAccount }) {
+export default function PTEDashboardHeader({ homeAccount }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { portalMode, setPortalMode, portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
@@ -366,9 +366,8 @@ export default function PTEDashboardHeader({ onOpenReferModal, homeAccount }) {
               </div>
 
               {/* Refer & Earn Pill */}
-              <button
-                type="button"
-                onClick={onOpenReferModal || (() => navigate('/v1/profile/share-and-earn'))}
+              <Link
+                to="/v1/profile/share-and-earn"
                 className={`hidden md:inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs sm:text-[13px] font-semibold transition cursor-pointer ${
                   darkMode
                     ? 'border-zinc-700/80 bg-[#1a1f28] text-zinc-100 hover:border-cyan-400'
@@ -376,11 +375,11 @@ export default function PTEDashboardHeader({ onOpenReferModal, homeAccount }) {
                 }`}
               >
                 <span>Refer &amp; Earn</span>
-                <Gift className={`w-4 h-4 ${darkMode ? 'text-zinc-300' : 'text-slate-500'}`} />
-                <span className={`font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
+                <Gift aria-hidden="true" className={`w-4 h-4 ${darkMode ? 'text-zinc-300' : 'text-slate-500'}`} />
+                <span className={`font-counter font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
                   {homeAccount ? <DashboardMetric pending={homeAccount.referralPending} value={homeAccount.referralPoints == null ? null : Number(homeAccount.referralPoints)} format="count" className="w-4" /> : 0}
                 </span>
-              </button>
+              </Link>
 
               {/* Student ID + Premium + Avatar Menu */}
               <div ref={profileRef} className="relative">

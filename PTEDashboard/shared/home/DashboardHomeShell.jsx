@@ -1,16 +1,14 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, Copy, X } from 'lucide-react';
+import { Clock, X } from 'lucide-react';
 import { isDashboardSubscriptionActive } from '../../../backend/shared/dashboardSubscription';
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import { fetchRealtimeAnalytics } from '../analytics/realtimeAnalyticsApi';
 import useStudentLiveData from '../analytics/useStudentLiveData';
-import PortalDialog from '../PortalDialog';
 import { DashboardVideoPlayer, useDashboardContent } from '../videos/DashboardVideos';
 import DashboardHomeMain from './DashboardHomeMain';
 import DashboardHomeRightRail from './DashboardHomeRightRail';
-import { getReferralSignupUrl, readDashboardPreferences, readDashboardReferrals, readDashboardSubscription } from './dashboardHomeApi';
-import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { readDashboardPreferences, readDashboardReferrals, readDashboardSubscription } from './dashboardHomeApi';
 import { DashboardCountUp } from './DashboardMetric';
 import './dashboardHome.css';
 
@@ -21,8 +19,6 @@ export default function DashboardHomeShell({ track, data }) {
   const buyPath = isCoreMode ? '/v1/core/buy-subscription' : '/v1/buy-subscription';
   const [expiryDismissed, setExpiryDismissed] = useState(false);
   const [activeVideoId, setActiveVideoId] = useState(null);
-  const [showReferModal, setShowReferModal] = useState(false);
-  const [referralCopied, setReferralCopied] = useState(false);
   const [homeTimeframe, setHomeTimeframe] = useState('All');
   const [savedPreferences, setSavedPreferences] = useState(null);
   const load = useCallback((signal) => fetchRealtimeAnalytics({ track, homeTimeframe, includeDailyPractice: true, signal }), [track, homeTimeframe]);
@@ -40,25 +36,10 @@ export default function DashboardHomeShell({ track, data }) {
   const plan = staffAccess ? 'Staff' : membership ? (paid ? 'Premium' : 'Free') : null;
   const expiresInDays = paid && !staffAccess ? Math.ceil((Date.parse(subscription.expiresAt) - now) / 86_400_000) : 0;
   const showExpiryToast = !expiryDismissed && expiresInDays > 0 && expiresInDays <= 3;
-  const referralUrl = getReferralSignupUrl(referral?.referralCode);
   const activeVideo = content?.videos?.find(({ id }) => id === activeVideoId);
 
-  async function copyReferral() {
-    if (!referralUrl) {
-      setShowReferModal(true);
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(referralUrl);
-      setReferralCopied(true);
-    } catch {
-      setShowReferModal(true);
-    }
-  }
-
   return <div data-event-student-home className="student-home flex min-h-screen flex-col font-sans text-slate-800">
-    <PTEDashboardHeader onOpenReferModal={() => setShowReferModal(true)}
-      homeAccount={{ plan, subscriptionPending, referralPoints: referral?.pointsBalance, referralPending }} />
+    <PTEDashboardHeader homeAccount={{ plan, subscriptionPending, referralPoints: referral?.pointsBalance, referralPending }} />
 
     <main className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2.15fr)_minmax(20rem,1fr)] xl:gap-6">
@@ -98,17 +79,5 @@ export default function DashboardHomeShell({ track, data }) {
     </div>}
 
     {activeVideo && <DashboardVideoPlayer key={activeVideo.id} video={activeVideo} onClose={() => setActiveVideoId(null)} />}
-    {showReferModal && <PortalDialog title="Refer & Earn" onClose={() => setShowReferModal(false)}>
-      <div className="space-y-3 p-5">
-        {referralPending ? <div role="status" aria-label="Loading referral details" className="space-y-3"><Shimmer className="h-4 w-32" /><Shimmer className="h-11 w-full" /></div>
-          : referralUrl ? <>
-            <p className="home-muted text-sm">Referral balance <strong className="home-accent-ink ml-1"><DashboardCountUp value={Number(referral.pointsBalance)} /> points</strong></p>
-            <label className="block text-sm font-semibold">Your referral link
-              <input readOnly value={referralUrl} onFocus={(event) => event.currentTarget.select()} className="home-tile mt-1 block min-h-11 w-full rounded-lg px-3 text-sm" />
-            </label>
-            <button type="button" className="home-button home-primary" onClick={copyReferral}><Copy aria-hidden="true" className="size-4" />{referralCopied ? 'Copied' : 'Copy link'}</button>
-          </> : <p className="home-muted text-sm">Your referral details are unavailable right now.</p>}
-      </div>
-    </PortalDialog>}
   </div>;
 }

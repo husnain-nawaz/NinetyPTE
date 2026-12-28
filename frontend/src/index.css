@@ -1,10 +1,13 @@
 @import "tailwindcss";
+@import "./assets/fonts/fonts.css";
 @source "../../PTEDashboard";
 @source "../../ApexPanel";
 @source "../../backend/shared/practiceTasksMeta.js";
 @source "../../backend/shared/publicBlogData.js";
 
 @theme {
+  --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  --font-counter: "Platypi", var(--font-sans);
   --color-practice-accent: #1db3a8;
 }
 @theme inline {

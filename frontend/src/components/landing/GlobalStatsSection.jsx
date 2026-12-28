@@ -41,7 +41,7 @@ export default function GlobalStatsSection() {
                 >
                   <div className="mb-3">{stat.icon}</div>
                   <div>
-                    <div className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                    <div className="font-counter text-2xl sm:text-3xl font-black text-white tracking-tight">
                       {stat.value}
                     </div>
                     <div className="text-xs text-slate-400 font-medium mt-1">

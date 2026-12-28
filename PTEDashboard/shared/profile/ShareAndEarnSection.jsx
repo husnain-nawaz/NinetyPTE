@@ -19,6 +19,7 @@ import {
 import { usePortal } from '../portalContext';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import useStudentLiveData from '../analytics/useStudentLiveData';
+import { DashboardMetric } from '../home/DashboardMetric';
 import { getReferralSignupUrl, readDashboardReferrals } from '../home/dashboardHomeApi';
 import {
   SHARE_EARN_FAQS,
@@ -75,6 +76,7 @@ export default function ShareAndEarnSection() {
   const buyPath = portalMode === 'core' ? '/v1/core/buy-subscription' : '/v1/buy-subscription';
   const { data: referral, pending, refresh } = useStudentLiveData(readDashboardReferrals, { refreshMs: 0 });
   const referralCode = referral?.referralCode;
+  const pointsBalance = referral?.pointsBalance == null ? null : Number(referral.pointsBalance);
   const referralUrl = getReferralSignupUrl(referralCode);
   const referralInput = useRef(null);
   const [copyResult, setCopyResult] = useState(null);
@@ -202,7 +204,9 @@ export default function ShareAndEarnSection() {
             </span>
             <div>
               <p className="text-[11px] font-medium text-slate-500">Available Points</p>
-              <p className="text-sm font-extrabold text-[#0c4a7e]">0 Points</p>
+              <p className="text-sm font-extrabold text-[#0c4a7e]" aria-busy={pending}>
+                <DashboardMetric pending={pending} value={pointsBalance} format="count" fallback="—" /> Points
+              </p>
             </div>
           </div>
 

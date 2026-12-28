@@ -83,19 +83,19 @@ export default function HeroSection() {
               {/* 4 Module Progress Counters */}
               <div className="grid grid-cols-4 gap-2 mb-4 text-center">
                 <div className="bg-amber-50/70 p-2 rounded-xl border border-amber-100">
-                  <div className="text-amber-700 font-extrabold text-xs">4854</div>
+                  <div className="font-counter text-amber-700 font-extrabold text-xs">4854</div>
                   <div className="text-[9px] text-slate-500">Speaking</div>
                 </div>
                 <div className="bg-blue-50/70 p-2 rounded-xl border border-blue-100">
-                  <div className="text-blue-700 font-extrabold text-xs">577</div>
+                  <div className="font-counter text-blue-700 font-extrabold text-xs">577</div>
                   <div className="text-[9px] text-slate-500">Writing</div>
                 </div>
                 <div className="bg-emerald-50/70 p-2 rounded-xl border border-emerald-100">
-                  <div className="text-emerald-700 font-extrabold text-xs">1761</div>
+                  <div className="font-counter text-emerald-700 font-extrabold text-xs">1761</div>
                   <div className="text-[9px] text-slate-500">Reading</div>
                 </div>
                 <div className="bg-purple-50/70 p-2 rounded-xl border border-purple-100">
-                  <div className="text-purple-700 font-extrabold text-xs">2952</div>
+                  <div className="font-counter text-purple-700 font-extrabold text-xs">2952</div>
                   <div className="text-[9px] text-slate-500">Listening</div>
                 </div>
               </div>
@@ -140,7 +140,7 @@ export default function HeroSection() {
                   <div className="text-[9px] font-medium text-cyan-100 mb-0.5 flex items-center justify-center gap-1">
                     <Clock className="w-2.5 h-2.5" /> Exam Countdown
                   </div>
-                  <div className="font-mono font-black text-xs text-white tracking-wider">
+                  <div className="font-counter font-black text-xs text-white tracking-wider">
                     02d 15h 15m 15s
                   </div>
                 </div>

@@ -54,7 +54,7 @@ export function DashboardCountUp({ value, format = 'count', total = 0, animateUp
 
   const render = FORMATS[format];
   const exact = render(value, total);
-  return <span className="relative inline-block whitespace-nowrap tabular-nums">
+  return <span className="relative inline-block font-counter whitespace-nowrap tabular-nums">
     <span className="opacity-0">{exact}</span>
     <span aria-hidden="true" data-dashboard-counter className="absolute inset-y-0 right-0">{render(display.value, display.total)}</span>
   </span>;

@@ -59,7 +59,7 @@ export default function PromoCountdownClock({
         <span className="h-px flex-1 bg-white/35 min-w-6" />
       </div>
 
-      <div className="flex items-start gap-1.5 sm:gap-2">
+      <div className="flex items-start gap-1.5 font-counter sm:gap-2">
         <DigitPair value={parts.d} label="Day" compact={compact} />
         <span className={`font-black text-white/75 ${compact ? 'pt-1 text-base' : 'pt-1.5 text-xl'}`}>:</span>
         <DigitPair value={parts.h} label="Hours" compact={compact} />
