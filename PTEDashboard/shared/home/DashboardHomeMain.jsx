@@ -219,11 +219,11 @@ export default function DashboardHomeMain({
             <p className="home-muted min-h-5 text-xs leading-tight font-semibold sm:text-sm"><DashboardLoadingLabel pending={pending}>{stat.label}</DashboardLoadingLabel></p>
             <div className="flex min-w-0 items-end justify-between gap-1.5">
               <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                <span className="text-lg leading-tight font-bold tabular-nums sm:text-xl min-[1450px]:text-[1.4rem]">
+                <span className="home-accent-ink text-lg leading-tight font-bold tabular-nums sm:text-xl min-[1450px]:text-[1.4rem]">
                   <DashboardMetric pending={pending} value={stat.count} format="count" className="w-[4ch]" />
                 </span>
                 {(pending || stat.pct != null) && (
-                  <span className="home-icon-well rounded-md px-1.5 py-0.5 text-[11px] font-semibold">
+                  <span className="home-colored-well rounded-md px-1.5 py-0.5 text-[11px] font-semibold">
                     <DashboardMetric pending={pending} value={stat.pct} format="percent" />
                   </span>
                 )}
@@ -255,14 +255,15 @@ export default function DashboardHomeMain({
             return (
               <div
                 key={skill.key}
-                className="home-tile space-y-4 rounded-xl p-3.5 sm:p-4 xl:space-y-5 xl:p-5"
+                data-home-skill={skill.key}
+                className="home-tile home-tinted space-y-4 rounded-xl p-3.5 sm:p-4 xl:space-y-5 xl:p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    {pending ? <Shimmer className="size-8 shrink-0 rounded-lg" /> : <span className="home-icon-well grid size-8 shrink-0 place-items-center rounded-lg"><Icon aria-hidden="true" className="size-4" /></span>}
+                    {pending ? <Shimmer className="size-8 shrink-0 rounded-lg" /> : <span className="home-colored-well grid size-8 shrink-0 place-items-center rounded-lg"><Icon aria-hidden="true" className="size-4" /></span>}
                     <span className="text-sm font-bold"><DashboardLoadingLabel pending={pending}>{skill.key}</DashboardLoadingLabel></span>
                   </div>
-                  <div className="home-muted flex items-center gap-2 text-xs font-medium">
+                  <div className={`home-muted flex items-center gap-2 text-xs font-medium${pending ? '' : ' home-skill-meta'}`}>
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
                       {pending ? <Shimmer className="size-3.5 shrink-0 rounded-full" /> : <Clock aria-hidden="true" className="size-3.5 shrink-0" />}
                       <span className="min-w-[5ch] tabular-nums"><DashboardMetric pending={pending} value={skill.time} format="time" className="w-[5ch]" /></span>
@@ -351,9 +352,10 @@ export default function DashboardHomeMain({
                 key={skillName}
                 type="button"
                 onClick={() => setActiveSkillTab(skillName)}
+                data-home-skill={skillName}
                 aria-pressed={isActive} className={`home-button min-w-0 justify-start px-2 ${isActive ? 'home-selected' : 'home-secondary'}`}
               >
-                <span className="grid size-6 shrink-0 place-items-center">
+                <span className={`grid size-6 shrink-0 place-items-center rounded-md ${isActive ? 'home-colored-well' : 'home-muted'}`}>
                   <Icon className="w-4 h-4" />
                 </span>
                 <span className="text-xs sm:text-sm font-bold">{skillName}</span>
@@ -363,7 +365,7 @@ export default function DashboardHomeMain({
         </div>
 
         {visibleSkillTasks.length > 0 ? (
-          <div aria-busy={pending} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div aria-busy={pending} data-home-skill={activeSkillTab} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {visibleSkillTasks.map((task) => {
               const pct = task.done > 0 && task.total > 0
                 ? Math.max(4, Math.min(100, Math.round((task.done / task.total) * 100)))
@@ -372,7 +374,7 @@ export default function DashboardHomeMain({
                 <Link
                   key={task.name}
                   to={task.to}
-                  className="home-tile group block rounded-xl p-4 transition hover:border-theme-primary"
+                  className="home-tile group block rounded-xl p-4 transition hover:border-(--home-tone)"
                 >
                   <p className="text-sm font-semibold group-hover:underline">
                     <DashboardLoadingLabel pending={pending}>{task.name}</DashboardLoadingLabel>
@@ -398,7 +400,7 @@ export default function DashboardHomeMain({
       <section className="home-panel p-4 sm:p-6">
         <h2 className="mb-4 text-lg font-bold sm:text-xl"><DashboardLoadingLabel pending={pending}>Mock Test</DashboardLoadingLabel></h2>
         {realtime && realtime.mockTests == null && <p role="status" className="home-muted mb-3 text-sm">Mock test progress is temporarily unavailable.</p>}
-        <div aria-busy={pending} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div aria-busy={pending} data-home-tone="orchid" className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {liveMockCards.map((card) => {
             const pct =
               card.done > 0 && card.total > 0
@@ -408,10 +410,10 @@ export default function DashboardHomeMain({
               <Link
                 key={card.name}
                 to={card.to}
-                className="home-tile block rounded-xl p-4 transition hover:border-theme-primary sm:p-5"
+                className="home-tile home-tinted block rounded-xl p-4 transition hover:border-(--home-tone) sm:p-5"
               >
                 <div className="flex items-center gap-3.5">
-                  {pending ? <Shimmer className="size-10 shrink-0 rounded-xl" /> : <span className="home-icon-well grid size-10 shrink-0 place-items-center rounded-xl"><FileCheck2 aria-hidden="true" className="size-5" /></span>}
+                  {pending ? <Shimmer className="size-10 shrink-0 rounded-xl" /> : <span className="home-colored-well grid size-10 shrink-0 place-items-center rounded-xl"><FileCheck2 aria-hidden="true" className="size-5" /></span>}
                   <div>
                     <p className="text-sm font-semibold"><DashboardLoadingLabel pending={pending}>{card.name}</DashboardLoadingLabel></p>
                     <p className="home-muted mt-0.5 min-h-4 text-xs font-medium">
@@ -435,9 +437,9 @@ export default function DashboardHomeMain({
               <Link
                 key={tile.key}
                 to={tile.to}
-                className="home-tile flex min-h-24 flex-col gap-3 rounded-xl p-3.5 transition hover:border-theme-primary sm:p-4"
+                className="home-tile home-tinted flex min-h-24 flex-col gap-3 rounded-xl p-3.5 transition hover:border-theme-primary sm:p-4"
               >
-                <span className="home-icon-well grid size-9 place-items-center rounded-lg">
+                <span className="home-colored-well grid size-9 place-items-center rounded-lg">
                   <TileIcon className="w-5 h-5" />
                 </span>
                 <span className="text-sm font-semibold">{tile.label}</span>

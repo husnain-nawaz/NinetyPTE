@@ -141,11 +141,11 @@ function AudioTestButton({ label, icon: Icon = Mic, busy = false, active = false
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className={`home-accent-ink grid size-20 shrink-0 cursor-pointer place-items-center rounded-full border transition hover:border-theme-primary disabled:cursor-default disabled:opacity-60 sm:size-24 ${
-        active ? 'home-icon-well border-theme-primary' : 'home-tile'
+      className={`home-tone-ink home-tile home-tinted grid size-20 shrink-0 cursor-pointer place-items-center rounded-full border transition hover:border-(--home-tone) disabled:cursor-default disabled:opacity-60 sm:size-24 ${
+        active ? 'border-(--home-tone)' : ''
       }`}
     >
-      <span className="home-icon-well grid size-12 place-items-center rounded-full sm:size-14">
+      <span className="home-colored-well grid size-12 place-items-center rounded-full sm:size-14">
         {busy ? <Loader2 className="size-6 animate-spin" aria-hidden="true" />
           : active ? <Square className="size-5 fill-current" aria-hidden="true" />
             : <Icon className="size-6" aria-hidden="true" />}
@@ -161,8 +161,8 @@ function ResetButton({ onClick, children = 'Refresh' }) {
       onClick={onClick}
       className="home-button home-secondary min-h-9"
     >
-      <RotateCcw className="size-3.5" aria-hidden="true" />
-      {children}
+      <RotateCcw className="home-tone-ink size-3.5" aria-hidden="true" />
+      <span className="home-tone-ink">{children}</span>
     </button>
   );
 }
@@ -558,7 +558,7 @@ function ListeningTest() {
 export function SpeechListeningTestCard() {
   const [mode, setMode] = useState('speech');
   return (
-    <div className="home-panel p-4 sm:p-5">
+    <div data-home-tone="violet" className="home-panel p-4 sm:p-5">
       <div className="home-tile mb-4 grid grid-cols-2 gap-1 rounded-xl p-1">
         {[['speech', 'Speech Test'], ['listening', 'Listening Test']].map(([value, name]) => (
           <button
@@ -566,7 +566,7 @@ export function SpeechListeningTestCard() {
             key={value}
             aria-pressed={mode === value}
             onClick={() => setMode(value)}
-            className={`home-button px-2 text-xs sm:text-sm ${mode === value ? 'home-selected' : 'home-secondary'}`}
+            className={`home-button px-2 text-xs sm:text-sm ${mode === value ? 'home-diagnostic-selected' : 'home-secondary'}`}
           >
             {name}
           </button>

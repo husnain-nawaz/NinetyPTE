@@ -47,9 +47,9 @@ function TargetSettings({ presets, targetId, onChange }) {
         className={`home-button min-h-10 ${targetId === id ? 'home-selected' : 'home-secondary'}`}>{label}</button>)}
     </div>
     <div className="mt-5 grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
-      {DASHBOARD_TARGET_SKILLS.map((skill, index) => <div key={skill} className="home-tile rounded-xl px-2 py-3">
-        <p className="mb-2 text-xs font-semibold sm:text-sm">{skill}</p>
-        <div className="relative mx-auto grid size-14 place-items-center rounded-full text-base font-bold tabular-nums" style={{ background: `conic-gradient(var(--home-accent) ${target.scores[index] / 90 * 100}%, var(--home-track) 0)` }}>
+      {DASHBOARD_TARGET_SKILLS.map((skill, index) => <div key={skill} data-home-skill={skill} className="home-tile home-tinted rounded-xl px-2 py-3">
+        <p className="home-tone-ink mb-2 text-xs font-semibold sm:text-sm">{skill}</p>
+        <div className="home-tone-ink relative mx-auto grid size-14 place-items-center rounded-full text-base font-bold tabular-nums" style={{ background: `conic-gradient(var(--home-tone) ${target.scores[index] / 90 * 100}%, var(--home-track) 0)` }}>
           <span className="home-tile grid size-[46px] place-items-center rounded-full"><DashboardCountUp value={target.scores[index]} /></span>
         </div>
       </div>)}
@@ -108,14 +108,14 @@ export default function DashboardHomeSettings({ track, preferences, pending, onS
   const [min, max] = [Math.min(...target.scores), Math.max(...target.scores)];
 
   return <section className="home-panel grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2 p-2.5 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,2fr)] sm:gap-3 sm:p-3" aria-label="Exam preferences">
-    <div className="home-tile flex flex-col rounded-xl p-2.5 sm:p-3.5">
+    <div data-home-tone="peach" className="home-tile home-tinted flex flex-col rounded-xl p-2.5 sm:p-3.5">
       <div className="flex items-center justify-between gap-1">
         <h2 className="text-xs font-bold sm:text-sm">Your Target</h2>
         <button type="button" className="home-icon-button" aria-label="Edit target score" title="Edit target score" disabled={pending} onClick={() => setDialog('target')}><Settings2 className="size-4" /></button>
       </div>
       <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-1.5 text-center" aria-busy={pending}>
-        <Target aria-hidden="true" className="home-accent-ink size-5" />
-        <p className="home-accent-ink text-base leading-none font-bold tabular-nums sm:text-lg"><DashboardMetric pending={pending} value={min} total={max} format={min === max ? 'count' : 'range'} className="w-[6ch]" /></p>
+        <Target aria-hidden="true" className="home-tone-ink size-5" />
+        <p className="home-tone-ink text-base leading-none font-bold tabular-nums sm:text-lg"><DashboardMetric pending={pending} value={min} total={max} format={min === max ? 'count' : 'range'} className="w-[6ch]" /></p>
         <p className="home-muted text-xs"><DashboardMetric pending={pending} value={target.label} className="w-[6ch]" /></p>
       </div>
     </div>

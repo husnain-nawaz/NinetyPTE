@@ -204,7 +204,7 @@ export default function PTEDashboardHeader({ onOpenReferModal, homeAccount }) {
               : 'bg-white border-slate-200/90 text-slate-800'
           }`}
         >
-          <div className="max-w-[1440px] mx-auto h-[72px] flex items-center justify-between gap-4">
+          <div className="max-w-[1440px] mx-auto h-[72px] flex items-center justify-between gap-2 sm:gap-4">
             <div className="flex items-center gap-7">
               <Link to="/" className="inline-flex items-center gap-0.5 shrink-0">
                 <span
@@ -282,7 +282,7 @@ export default function PTEDashboardHeader({ onOpenReferModal, homeAccount }) {
             </div>
 
             {/* Right Controls */}
-            <div className="flex items-center gap-1 min-[370px]:gap-3 sm:gap-3.5">
+            <div className="flex items-center gap-1 min-[440px]:gap-3 sm:gap-3.5">
               <button
                 type="button"
                 title="Portal Language: English"
@@ -328,8 +328,8 @@ export default function PTEDashboardHeader({ onOpenReferModal, homeAccount }) {
                       : 'bg-theme-accent-soft hover:bg-theme-primary/15 text-theme-secondary'
                   }`}
                 >
-                  <span className="hidden min-[370px]:inline">{activeTrackLabel}</span>
-                  <span className="min-[370px]:hidden">{isCoreMode ? 'PTE Core' : 'PTE A'}</span>
+                  <span className="hidden min-[440px]:inline">{activeTrackLabel}</span>
+                  <span className="min-[440px]:hidden">{isCoreMode ? 'PTE Core' : 'PTE A'}</span>
                   <ChevronDown
                     className={`size-3.5 shrink-0 transition-transform ${variantOpen ? 'rotate-180' : ''}`}
                   />

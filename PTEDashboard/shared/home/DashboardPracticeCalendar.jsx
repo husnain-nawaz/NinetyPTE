@@ -79,16 +79,16 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, sub
         <span data-day-status={status} className="home-calendar-day home-tile size-3 rounded-sm" />{label}
       </span>)}
     </div>
-    <div className="home-tile space-y-3 rounded-xl p-3 sm:p-4" aria-busy={taskPending}>
+    <div data-home-skill={skill} className="home-tile space-y-3 rounded-xl p-3 sm:p-4" aria-busy={taskPending}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold sm:text-base">{selected === today ? 'Today’s Task' : `Practice on ${formatCalendarDate(selected)}`}</h3>
         <span className="home-muted flex items-center gap-1 text-xs" title="Best practice streak">
-          <Flame aria-hidden="true" className="home-accent-ink size-4" />
+          <Flame aria-hidden="true" className="home-tone-ink size-4" />
           <DashboardMetric pending={pending} value={realtime?.bestStreakDays} format="streak" className="w-12" />
         </span>
       </div>
       <div role="group" aria-label="Daily practice skill" className="grid grid-cols-2 gap-1.5 min-[370px]:grid-cols-4">
-        {Object.keys(data.todaysTasksBySkill).map((label) => <button key={label} type="button" aria-pressed={skill === label} onClick={() => setSkill(label)}
+        {Object.keys(data.todaysTasksBySkill).map((label) => <button key={label} type="button" data-home-skill={label} aria-pressed={skill === label} onClick={() => setSkill(label)}
           className={`home-button min-h-9 px-1.5 text-[11px] ${skill === label ? 'home-selected' : 'home-secondary'}`}>{label}</button>)}
       </div>
       {taskPending ? <div className="space-y-3 py-2"><Shimmer className="h-4 w-3/5" /><Shimmer className="h-2 w-full" /><Shimmer className="h-4 w-1/2" /><Shimmer className="h-2 w-full" /></div>
@@ -108,11 +108,11 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, sub
             </div>;
           })}
         </div> : <div className="flex items-start gap-3 py-2">
-          <ClipboardList aria-hidden="true" className="home-accent-ink size-5 shrink-0" />
+          <ClipboardList aria-hidden="true" className="home-tone-ink size-5 shrink-0" />
           <div className="space-y-2">
             <h4 className="text-sm font-semibold">{skill} Task</h4>
             <p className="home-muted text-sm">Upgrade to view your study plan.</p>
-            <Link to={buyPath} className="home-button home-primary min-h-9">Upgrade</Link>
+            <Link to={buyPath} className="home-button home-upgrade min-h-9">Upgrade</Link>
           </div>
         </div>}
     </div>
