@@ -13,20 +13,6 @@ const CHART_LAYOUTS = {
   community: { width: 1220, height: 270, minWidth: 820, padL: 56, padR: 24, padT: 18, padB: 56, labelOffset: 16, barRadius: 6 },
 };
 const BAR_WIDTH = 14;
-const BAR_SHIMMER_PROFILES = {
-  score: [
-    0.18, 0.64, 0.43, 0.12, 0.95, 0.33, 0.14, 0.29, 0.68, 0.52, 0.31,
-    0.35, 0.45, 0.56, 0.67, 0.31, 0.26, 0.56, 0.57, 0.12, 0.28, 0.7,
-  ],
-  time: [
-    0.035, 0.04, 0.08, 0.035, 0.035, 0.035, 0.035, 0, 0, 0.085, 0.06,
-    0.79, 0.55, 0.04, 0, 0.17, 0.07, 0.07, 0.035, 0.05, 0.38, 0.94,
-  ],
-  community: [
-    0.05, 0.28, 0.11, 0, 0.05, 0, 0, 0.17, 0, 0.06, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.62,
-  ],
-};
 const GAUGE_PATH = 'M 16 70 A 54 54 0 0 1 124 70';
 
 function ChartFrame({ layout, decorative, children }) {
@@ -88,16 +74,12 @@ export function AnalyticsBarChartSkeleton({ tasks, mode }) {
   const baseline = height - padB;
   const plotHeight = baseline - padT;
   const colWidth = (width - padL - padR) / Math.max(1, tasks.length);
-  const ticks = Array.from({ length: 10 }, (_, index) => baseline - plotHeight * index / 9);
+  const gridStep = plotHeight / 9;
+  const ticks = Array.from({ length: 10 }, (_, index) => baseline - gridStep * index);
+  const slotTop = padT + gridStep / 2;
+  const slotHeight = plotHeight - gridStep;
   const tickLabelWidth = mode === 'time' ? 26 : 12;
-  const valueWidth = mode === 'time' ? 22 : 12;
-  const profile = BAR_SHIMMER_PROFILES[mode];
-  const bars = tasks.map((task, index) => {
-    const profileIndex = Math.round(index * (profile.length - 1) / Math.max(1, tasks.length - 1));
-    const portion = profile[profileIndex];
-    const barHeight = portion ? Math.max(community ? 6 : 8, portion * plotHeight) : 0;
-    return { task, x: padL + (index + 0.5) * colWidth, barHeight, y: baseline - barHeight };
-  });
+  const columns = tasks.map((task, index) => ({ task, x: padL + (index + 0.5) * colWidth }));
   const gridColor = darkMode ? '#262c38' : community ? '#eef2f6' : '#e2e8f0';
   const baselineColor = darkMode ? '#475569' : '#94a3b8';
 
@@ -105,13 +87,11 @@ export function AnalyticsBarChartSkeleton({ tasks, mode }) {
     <g aria-hidden="true">
       {ticks.map((y, index) => <line key={y} x1={padL} x2={width - padR} y1={y} y2={y}
         stroke={index === 0 ? baselineColor : gridColor} strokeDasharray={!community && index > 0 ? '3 3' : undefined} />)}
-      {bars.map(({ task, x }) => <TaskAxisLabel key={task.code} task={task} layout={layout} x={x} />)}
+      {columns.map(({ task, x }) => <TaskAxisLabel key={task.code} task={task} layout={layout} x={x} />)}
       <PlotShimmer width={width} height={height}>
         {ticks.map((y) => <rect key={y} x={padL - 8 - tickLabelWidth} y={y - 2.5} width={tickLabelWidth} height={5} rx={2.5} />)}
-        {bars.filter(({ barHeight }) => barHeight > 0).map(({ task, x, y, barHeight }) => <g key={task.code}>
-          <rect x={x - BAR_WIDTH / 2} y={y} width={BAR_WIDTH} height={barHeight} rx={barRadius} />
-          {!community && <rect x={x - valueWidth / 2} y={y - 13} width={valueWidth} height={5} rx={2.5} />}
-        </g>)}
+        {columns.map(({ task, x }) => <rect key={task.code} x={x - BAR_WIDTH / 2} y={slotTop}
+          width={BAR_WIDTH} height={slotHeight} rx={barRadius} />)}
       </PlotShimmer>
     </g>
   </ChartFrame>;
