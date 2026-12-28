@@ -24,6 +24,7 @@ import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton
 import FilterDropdown from '../../../frontend/src/components/common/FilterDropdown';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
 import { APEX_PANEL_PATH } from '../../../backend/shared/apexPanel.js';
+import { dashboardHomeVideos } from '../../../backend/shared/dashboardContent.js';
 import { hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
 import { HOME_PRACTICE_DAYS } from '../../../backend/shared/dashboardPreferences.js';
 import SubscriptionOfferCard from '../subscription/SubscriptionOfferCard';
@@ -159,7 +160,7 @@ export default function DashboardHomeMain({
 
   const currentFaqs = data.guideFaqs[activeGuideTab] || [];
   const videoPath = isCoreMode ? '/v1/core/youtube-videos' : '/v1/youtube-videos/1?portalTrack=academic';
-  const videos = content?.videos?.slice(0, 6) || [];
+  const videos = dashboardHomeVideos(content).slice(0, 6);
 
   return (
     <div data-event-dashboard-content className="space-y-5">
@@ -446,7 +447,7 @@ export default function DashboardHomeMain({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold sm:text-xl">{isCoreMode ? 'PTE Core Video Guide' : 'PTE Video Guide'}</h2>
           <div className="flex flex-wrap gap-2">
-            {hasDashboardPermission(user, 'dashboard-content') && <Link className="home-button home-secondary" to={APEX_PANEL_PATH + '?view=dashboard-content'}>Manage videos</Link>}
+            {hasDashboardPermission(user, 'dashboard-content') && <Link className="home-button home-secondary" to={`${APEX_PANEL_PATH}?view=dashboard-content&videoTrack=${track}`}>Manage videos</Link>}
             <Link className="home-button home-secondary" to={videoPath}>View all</Link>
           </div>
         </div>

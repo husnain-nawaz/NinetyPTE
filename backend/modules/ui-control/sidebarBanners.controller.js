@@ -13,7 +13,7 @@ const isStudentMedia = (url) => !isGradingMediaKey(libraryAssetKey(url));
 async function readVideoSources() {
   const control = await findUiControlByKey(DASHBOARD_CONTENT_KEY);
   return (control?.config.videos ?? []).filter(({ published, url, thumbnailUrl }) =>
-    published && dashboardVideoSource(url)?.type === 'youtube' && isStudentMedia(thumbnailUrl));
+    published && dashboardVideoSource(url) && isStudentMedia(url) && isStudentMedia(thumbnailUrl));
 }
 
 export const readActiveSidebarBanners = asyncHandler(async (req, res) => {
@@ -96,7 +96,7 @@ export const updateSidebarBanners = asyncHandler(async (req, res) => {
       if ((type === 'promotion' ? promotionIds : videoIds).has(sourceId)) continue;
       const saved = previousById.get(id);
       if (saved?.type === type && saved.sourceId === sourceId && (!active || saved.active)) continue;
-      return sendError(res, 'The linked source is unavailable. Choose another campaign or published YouTube video.', 409);
+      return sendError(res, 'The linked source is unavailable. Choose another campaign or published video.', 409);
     }
   }
 

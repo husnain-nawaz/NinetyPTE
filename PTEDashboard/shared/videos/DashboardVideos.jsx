@@ -43,6 +43,7 @@ export function DashboardVideoTile({ video, onSelect, compact = false }) {
     <VideoCover key={`${video.url}:${video.thumbnailUrl ?? ''}`} video={video} />
     <span className="min-w-0">
       <span className="line-clamp-2 text-sm leading-snug font-semibold group-hover:text-theme-primary">{video.title}</span>
+      {!compact && video.description && <span className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">{video.description}</span>}
       {published && Number.isFinite(published.getTime()) && <time dateTime={video.publishedAt} className="mt-1.5 block text-xs text-slate-500 dark:text-zinc-400">
         {published.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
       </time>}
@@ -77,7 +78,10 @@ export function DashboardVideoPlayback({ video }) {
 
 export function DashboardVideoPlayer({ video, onClose }) {
   return <PortalDialog title={video.title} onClose={onClose} wide>
-    <div className="p-4 sm:p-5"><DashboardVideoPlayback video={video} /></div>
+    <div className="space-y-3 p-4 sm:p-5">
+      <DashboardVideoPlayback video={video} />
+      {video.description && <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-700 dark:text-zinc-300">{video.description}</p>}
+    </div>
   </PortalDialog>;
 }
 

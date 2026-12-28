@@ -270,7 +270,7 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
   const canUploadWebsiteMedia = ['pages', 'blog', 'puck-editor', 'power-seo.edit'].some((permission) => hasDashboardPermission(req.user, permission));
   const canUploadPromotionImage = hasDashboardPermission(req.user, 'promotions') && req.body?.purpose === 'image';
   const canUploadSiteFile = canUploadWebsiteMedia && ['image', 'video'].includes(req.body?.purpose);
-  const canUploadGuide = req.body?.purpose === 'video' && hasDashboardPermission(req.user, 'dashboard-content');
+  const canUploadGuide = ['image', 'video'].includes(req.body?.purpose) && hasDashboardPermission(req.user, 'dashboard-content');
   const canUploadBannerMedia = ['image', 'video'].includes(req.body?.purpose) && hasDashboardPermission(req.user, 'sidebar-banners');
   if (!canUploadAnyMedia && (req.body?.scope !== undefined || (!canUploadSiteFile && !canUploadPromotionImage && !canUploadGuide && !canUploadBannerMedia))) {
     return sendError(res, 'Your dashboard access allows website media uploads to General only.', 403);

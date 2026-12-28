@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
 import { ACTIVE_SIDEBAR_BANNER_LIMIT, SIDEBAR_BANNER_LIBRARY_LIMIT, sidebarBannerMediaUrl } from '../../backend/shared/sidebarBanners.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
@@ -51,31 +52,41 @@ function BannerPreview({ banner, source }) {
   </aside>;
 }
 
-export default function SidebarBannersPanel({ canManagePromotions, canManageVideos }) {
+export default function SidebarBannersPanel({ canManagePromotions, canManageVideos, requestedVideoId }) {
   const { promotions, promotionsLoading, promotionsAvailable, refreshWebsitePromotions } = usePromotions();
   const [content, setContent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('lineup');
+  const [tab, setTab] = useState(requestedVideoId ? 'videos' : 'lineup');
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState(null);
   const [preview, setPreview] = useState(null);
   const [removal, setRemoval] = useState(null);
   const previewRef = useRef(null);
+  const openedRequested = useRef(false);
 
   useEffect(() => {
     const request = new AbortController();
     apiRequest(editorEndpoint, { signal: request.signal }).then((data) => {
-      if (!request.signal.aborted) setContent(data);
+      if (request.signal.aborted) return;
+      setContent(data);
+      if (requestedVideoId && !openedRequested.current) {
+        openedRequested.current = true;
+        const video = data.videos.find(({ id }) => id === requestedVideoId);
+        const placement = data.banners.find(({ type, sourceId }) => type === 'video' && sourceId === requestedVideoId);
+        if (placement) setDraft({ ...newSidebarBanner('video'), ...placement });
+        else if (video && data.banners.length < SIDEBAR_BANNER_LIBRARY_LIMIT) setDraft(newSidebarBanner('video', video));
+        else setError(video ? 'The sidebar library is full.' : 'Publish this video in Videos before adding it to the sidebar.');
+      }
     }, (failure) => {
       if (!request.signal.aborted) setError(failure.message || 'Could not load sidebar banners.');
     }).finally(() => {
       if (!request.signal.aborted) setLoading(false);
     });
     return () => request.abort();
-  }, [retry]);
+  }, [retry, requestedVideoId]);
 
   const banners = content?.banners ?? [];
   const videos = content?.videos ?? [];
@@ -180,6 +191,7 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
     </div>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
       {draft ? <SidebarBannerEditor key={draft.id || `${draft.type}:${draft.sourceId}`} draft={draft} source={source} saving={saving} error={error}
+        sourceHref={canManageVideos && draft.type === 'video' && source ? `${APEX_PANEL_PATH}?view=dashboard-content&video=${encodeURIComponent(source.id)}` : ''}
         canActivate={!full || Boolean(byId.get(draft.id)?.active)} onChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
         onBack={backToList}
         onSave={(banner) => save(banner.id ? banners.map((entry) => entry.id === banner.id ? banner : entry) : [...banners, banner], 'Banner saved.', banner)} /> :
@@ -226,13 +238,13 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
             <p className="py-5 text-sm text-slate-500 dark:text-zinc-400">{search ? 'No banners match your search.' : 'Add a video, promotion, or custom banner to the lineup.'}</p>}
         </div> : <div className={`${promotionPanel} space-y-3 p-4`} aria-busy={sourcesLoading}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-bold">{tab === 'videos' ? 'Published YouTube videos' : 'Promotion campaigns'}</h2>
+            <h2 className="font-bold">{tab === 'videos' ? 'Published videos' : 'Promotion campaigns'}</h2>
             {tab === 'videos' && <button type="button" className={promotionPrimary} disabled={!canAdd}
               onClick={() => openEditor(newSidebarBanner('video'))}><Plus aria-hidden="true" className="size-4" />Add video URL</button>}
             {tab === 'promotions' && canManagePromotions && <Link to="?view=promotions" className={promotionSecondary}>Manage promotions</Link>}
           </div>
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={promotionInput}
-            placeholder={tab === 'videos' ? 'Search YouTube videos' : 'Search campaigns'} aria-label={tab === 'videos' ? 'Search YouTube videos' : 'Search campaigns'} />
+            placeholder={tab === 'videos' ? 'Search published videos' : 'Search campaigns'} aria-label={tab === 'videos' ? 'Search published videos' : 'Search campaigns'} />
           {sourcesLoading && <ListRowsSkeleton label="Loading banner sources" count={3} />}
           {tab === 'promotions' && !promotionsLoading && !promotionsAvailable &&
             <button type="button" className={promotionSecondary} onClick={() => refreshWebsitePromotions({ force: true })}>Retry loading promotions</button>}
@@ -259,7 +271,7 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
           </ul>
           {!sourcesLoading && !sources.length && (tab === 'videos' ? Boolean(content) : promotionsAvailable) &&
             <p className="py-3 text-sm text-slate-500 dark:text-zinc-400">{search ? 'No sources match your search.' :
-              tab === 'videos' ? 'Publish a YouTube guide in Videos or add a video URL here.' : 'No promotion campaigns yet.'}</p>}
+              tab === 'videos' ? 'Publish a guide in Videos or add a video URL here.' : 'No promotion campaigns yet.'}</p>}
           {tab === 'videos' && canManageVideos && <Link to="?view=dashboard-content" className={promotionSecondary}>Manage video guides</Link>}
         </div>}
       <div ref={previewRef} tabIndex={-1} className="min-w-0 xl:sticky xl:top-0 xl:self-start">

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { DASHBOARD_CONTENT_KEY, DASHBOARD_SOCIALS, DASHBOARD_TRACKS, DASHBOARD_VIDEO_LIMIT, dashboardCommunityUrl, dashboardImageUrl, dashboardSocialUrl, dashboardVideoSource } from '../../shared/dashboardContent.js';
+import { DASHBOARD_CONTENT_KEY, DASHBOARD_SOCIALS, DASHBOARD_TRACKS, DASHBOARD_VIDEO_LIMIT, DASHBOARD_VIDEO_PLACEMENTS, dashboardCommunityUrl, dashboardImageUrl, dashboardSocialUrl, dashboardVideoPlacements, dashboardVideoSource } from '../../shared/dashboardContent.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
+import { isGradingMediaKey, libraryAssetKey } from '../media/managedMediaReference.js';
 import { findUiControlByKey, saveDashboardContent } from './uiControl.model.js';
 
 export const readDashboardContent = asyncHandler(async (req, res) => {
@@ -9,9 +10,11 @@ export const readDashboardContent = asyncHandler(async (req, res) => {
   const track = req.query.track;
   if (!DASHBOARD_TRACKS.includes(track)) return sendError(res, 'Choose a valid exam track.', 400);
   const { config } = await findUiControlByKey(DASHBOARD_CONTENT_KEY);
+  const published = config.videos.filter((video) => video.published && (video.track === track || video.track === 'both'));
   return sendSuccess(res, {
     track, communityUrl: config.community?.[track] || '', social: config.social || {},
-    videos: config.videos.filter((video) => video.published && (video.track === track || video.track === 'both')),
+    videos: published.filter((video) => dashboardVideoPlacements(video).showInGuide),
+    dashboardVideos: published.filter((video) => dashboardVideoPlacements(video).showOnDashboard),
   });
 });
 
@@ -30,7 +33,7 @@ export const updateDashboardContent = asyncHandler(async (req, res) => {
   const ids = new Set();
   for (const item of videos) {
     const title = typeof item?.title === 'string' ? item.title.trim().slice(0, 150) : '';
-    const source = dashboardVideoSource(item?.url);
+    const source = dashboardVideoSource(typeof item?.url === 'string' ? item.url.trim() : '');
     if (!title || !source || ![...DASHBOARD_TRACKS, 'both'].includes(item.track) || typeof item.published !== 'boolean') {
       return sendError(res, 'Each guide needs a title, a YouTube or HTTPS MP4/WebM link, and an exam track.', 400);
     }
@@ -38,9 +41,17 @@ export const updateDashboardContent = asyncHandler(async (req, res) => {
     if (ids.has(id)) return sendError(res, 'Each guide must have a unique ID.', 400);
     const thumbnailUrl = dashboardImageUrl(item.thumbnailUrl);
     if (item.thumbnailUrl && !thumbnailUrl) return sendError(res, 'Use an HTTPS or File Manager link for the thumbnail.', 400);
+    if ([source.url, thumbnailUrl].some((url) => isGradingMediaKey(libraryAssetKey(url)))) {
+      return sendError(res, 'Choose video and thumbnail media that students can access.', 400);
+    }
+    if (Object.keys(DASHBOARD_VIDEO_PLACEMENTS).some((key) => Object.hasOwn(item, key) && typeof item[key] !== 'boolean')) {
+      return sendError(res, 'Choose valid video guide placements.', 400);
+    }
     ids.add(id);
     cleanVideos.push({ id, title, url: source.url, thumbnailUrl, track: item.track, published: item.published,
       featured: item.featured === true, category: typeof item.category === 'string' ? item.category.trim().slice(0, 48) : '',
+      description: typeof item.description === 'string' ? item.description.trim().slice(0, 600) : '',
+      ...dashboardVideoPlacements(item),
     });
   }
   const cleanCommunity = {};

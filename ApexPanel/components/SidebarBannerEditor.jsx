@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { SIDEBAR_BANNER_TRACKS, sidebarBannerDestination, sidebarBannerMediaUrl } from '../../backend/shared/sidebarBanners.js';
 import { uploadMediaFile } from '../services/apexPanelApi';
 import { promotionInput, promotionPanel, promotionPrimary, promotionSecondary } from './promotions/PromotionEditorLayout';
@@ -38,7 +39,7 @@ function BannerMediaField({ label, type, value, onChange, busy, uploading, onUpl
   </div>;
 }
 
-export default function SidebarBannerEditor({ draft, source, canActivate, saving, error, onChange, onSave, onBack }) {
+export default function SidebarBannerEditor({ draft, source, sourceHref, canActivate, saving, error, onChange, onSave, onBack }) {
   const [uploading, setUploading] = useState('');
   const [uploadError, setUploadError] = useState('');
   const mounted = useRef(false);
@@ -98,6 +99,7 @@ export default function SidebarBannerEditor({ draft, source, canActivate, saving
       <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{campaign
         ? 'Uses the campaign’s current artwork, link, schedule and audience.'
         : 'Uses the published video and thumbnail from the video library.'}</p>
+      {sourceHref && <Link to={sourceHref} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-theme-secondary underline dark:text-theme-dark-accent">Edit source video</Link>}
     </div>}
     <div className="grid gap-4 sm:grid-cols-2">
       <label className="block space-y-1 text-sm font-semibold">Title

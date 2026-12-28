@@ -1,166 +1,261 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clapperboard, Pencil, Plus, Trash2, Upload } from 'lucide-react';
-import { DASHBOARD_SOCIALS, DASHBOARD_VIDEO_LIMIT, dashboardImageUrl, dashboardVideoSource } from '../../backend/shared/dashboardContent.js';
+import { ArrowDown, ArrowUp, Eye, Image, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
+import {
+  DASHBOARD_SOCIALS, DASHBOARD_TRACKS, DASHBOARD_VIDEO_LIMIT, DASHBOARD_VIDEO_PLACEMENTS,
+  DASHBOARD_VIDEO_TRACK_LABELS, dashboardVideoPlacements, dashboardVideoSource,
+} from '../../backend/shared/dashboardContent.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
-import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
+import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { notify } from '../../frontend/src/notifications';
 import { readDashboardContentEditor, saveDashboardContentEditor } from '../../PTEDashboard/shared/home/dashboardHomeApi';
-import PortalDialog from '../../PTEDashboard/shared/PortalDialog';
-import { uploadMediaFile } from '../services/apexPanelApi';
+import { DashboardVideoPlayback, VideoCover } from '../../PTEDashboard/shared/videos/DashboardVideos';
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
+import { promotionInput, promotionPanel, promotionPrimary, promotionSecondary } from './promotions/PromotionEditorLayout';
+import VideoGuideEditor from './VideoGuideEditor';
 
-const TRACK_LABELS = { academic: 'PTE Academic', core: 'PTE Core', both: 'Both tracks' };
-const FIELD = 'mt-1 block min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900';
-const BUTTON = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-theme-primary disabled:cursor-default disabled:opacity-50';
-const PRIMARY = `${BUTTON} bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover`;
-const SECONDARY = `${BUTTON} border border-slate-200 hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800`;
-const NEW_VIDEO = { title: '', url: '', thumbnailUrl: '', track: 'academic', category: '', featured: false, published: false };
-
-function VideoGuideEditor({ video, saving, error, onClose, onSave }) {
-  const [draft, setDraft] = useState(video);
-  const [uploading, setUploading] = useState(false);
-  const [mediaError, setMediaError] = useState('');
-  const uploadInput = useRef(null);
-  const busy = uploading || saving;
-  const update = (field, value) => setDraft((previous) => ({ ...previous, [field]: value }));
-
-  async function upload(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    setUploading(true);
-    setMediaError('');
-    try {
-      const { fileUrl } = await uploadMediaFile(file, { purpose: 'video' });
-      if (!dashboardVideoSource(fileUrl)) throw new Error('The file was saved without a playable video link.');
-      update('url', fileUrl);
-    } catch (failure) {
-      setMediaError(failure.message || 'The video could not be uploaded.');
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  return <PortalDialog title={video.id ? 'Edit video guide' : 'Add video guide'} busy={busy} onClose={onClose}>
-    <form className="space-y-4 p-5" onSubmit={(event) => { event.preventDefault(); onSave(draft); }}>
-      <label className="block text-sm font-semibold">Title<input autoFocus required maxLength={150} value={draft.title} onChange={(event) => update('title', event.target.value)} className={FIELD} disabled={busy} /></label>
-      <div>
-        <label className="block text-sm font-semibold">Video link<input value={draft.url} onChange={(event) => update('url', event.target.value)} placeholder="YouTube or HTTPS video link" className={FIELD} disabled={busy} /></label>
-        <input ref={uploadInput} type="file" accept="video/mp4,video/webm,.mp4,.webm" hidden onChange={upload} />
-        <button type="button" onClick={() => uploadInput.current?.click()} disabled={busy} className={`${SECONDARY} mt-2`}><Upload aria-hidden="true" className="size-4" />{uploading ? 'Uploading…' : 'Upload MP4 or WebM'}</button>
-        <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Uploads must be under 20 MB. Use a video link for larger files.</p>
-      </div>
-      <label className="block text-sm font-semibold">Thumbnail link <span className="font-normal text-slate-500">(optional)</span>
-        <input value={draft.thumbnailUrl || ''} onChange={(event) => update('thumbnailUrl', event.target.value)} placeholder="HTTPS or File Manager link" className={FIELD} disabled={busy} />
-      </label>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm font-semibold">Exam track<select value={draft.track} onChange={(event) => update('track', event.target.value)} className={FIELD} disabled={busy}>
-          {Object.entries(TRACK_LABELS).map(([track, label]) => <option key={track} value={track}>{label}</option>)}
-        </select></label>
-        <label className="block text-sm font-semibold">Category<input maxLength={48} value={draft.category} onChange={(event) => update('category', event.target.value)} className={FIELD} disabled={busy} /></label>
-      </div>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.published} onChange={(event) => update('published', event.target.checked)} disabled={busy} />Publish to students</label>
-      {(mediaError || error) && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{mediaError || error}</p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className={SECONDARY} disabled={busy}>Cancel</button>
-        <button type="submit" className={PRIMARY} disabled={busy || !draft.title.trim() || !dashboardVideoSource(draft.url) || Boolean(draft.thumbnailUrl && !dashboardImageUrl(draft.thumbnailUrl))}>{saving ? 'Saving…' : 'Save guide'}</button>
-      </div>
-    </form>
-  </PortalDialog>;
+const iconButton = `${promotionSecondary} min-h-11 min-w-11 px-2`;
+function sidebarHref(id) {
+  return `${APEX_PANEL_PATH}?view=sidebar-banners&video=${encodeURIComponent(id)}`;
 }
 
-export default function DashboardContentPanel() {
+function normalizedDraft(video) {
+  return { description: '', category: '', thumbnailUrl: '', ...video, ...dashboardVideoPlacements(video) };
+}
+
+function VideoPreview({ video }) {
+  const [playing, setPlaying] = useState(false);
+  const source = video && dashboardVideoSource(video.url.trim());
+  return <aside className={`${promotionPanel} space-y-3 p-4`} aria-label="Video preview">
+    <h2 className="text-sm font-bold">Video preview</h2>
+    {video && <p className="text-sm font-semibold wrap-anywhere">{video.title || 'Untitled video'}</p>}
+    {source ? playing ? <>
+      <DashboardVideoPlayback video={{ ...video, url: source.url, title: video.title || 'Video preview' }} />
+      <button type="button" onClick={() => setPlaying(false)} className={promotionSecondary}>Show thumbnail</button>
+    </> : <button type="button" onClick={() => setPlaying(true)} aria-label={`Play ${video.title || 'video preview'}`}
+      className="group block w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-theme-primary">
+      <VideoCover key={`${source.url}:${video.thumbnailUrl}`} video={{ ...video, url: source.url }} />
+    </button> : <div className="grid aspect-video place-items-center rounded-xl bg-slate-100 px-3 text-center text-sm text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
+      Select a video or enter a video URL to preview.
+    </div>}
+    {video?.description && <p className="text-xs leading-relaxed whitespace-pre-wrap text-slate-600 dark:text-zinc-300">{video.description}</p>}
+  </aside>;
+}
+
+function DashboardLinksEditor({ community, social, onCommunityChange, onSocialChange, busy, available, onSave }) {
+  return <form className={`${promotionPanel} space-y-5 p-4 sm:p-6`} onSubmit={(event) => { event.preventDefault(); onSave(); }}>
+    <div>
+      <h2 className="text-base font-bold">Telegram community</h2>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        {DASHBOARD_TRACKS.map((track) => <label key={track} className="block space-y-1 text-sm font-semibold">{DASHBOARD_VIDEO_TRACK_LABELS[track]} link
+          <input type="url" placeholder="https://t.me/…" value={community[track] || ''} disabled={!available || busy}
+            onChange={(event) => onCommunityChange(track, event.target.value)} className={promotionInput} />
+        </label>)}
+      </div>
+    </div>
+    <div className="border-t border-slate-200 pt-4 dark:border-zinc-700">
+      <h2 className="text-base font-bold">Social links</h2>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        {Object.entries(DASHBOARD_SOCIALS).map(([key, { label }]) => <label key={key} className="block space-y-1 text-sm font-semibold">{label}
+          <input type="url" placeholder="https://…" value={social[key] || ''} disabled={!available || busy}
+            onChange={(event) => onSocialChange(key, event.target.value)} className={promotionInput} />
+        </label>)}
+      </div>
+    </div>
+    <button type="submit" className={promotionPrimary} disabled={!available || busy}>Save dashboard links</button>
+  </form>;
+}
+
+export default function DashboardContentPanel({ canManageSidebar, requestedVideoId, initialTrack }) {
   const [content, setContent] = useState(null);
   const [community, setCommunity] = useState({});
   const [social, setSocial] = useState({});
-  const [edit, setEdit] = useState(null);
-  const [removal, setRemoval] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
+  const [tab, setTab] = useState('library');
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('all');
+  const [track, setTrack] = useState(initialTrack || 'all');
+  const [draft, setDraft] = useState(null);
+  const [previewId, setPreviewId] = useState(null);
+  const [removal, setRemoval] = useState(null);
+  const previewRef = useRef(null);
+  const openedRequested = useRef(false);
 
   useEffect(() => {
     const request = new AbortController();
     readDashboardContentEditor(request.signal).then((data) => {
-      if (!request.signal.aborted) {
-        setContent(data);
-        setCommunity(data.community ?? {});
-        setSocial(data.social ?? {});
+      if (request.signal.aborted) return;
+      setContent(data);
+      setCommunity(data.community ?? {});
+      setSocial(data.social ?? {});
+      if (requestedVideoId && !openedRequested.current) {
+        openedRequested.current = true;
+        const video = data.videos.find(({ id }) => id === requestedVideoId);
+        if (video) setDraft(normalizedDraft(video));
+        else setError('The requested video could not be found.');
       }
-    }, (failure) => { if (!request.signal.aborted) setError(failure.message || 'Could not load dashboard content.'); });
+    }, (failure) => {
+      if (!request.signal.aborted) setError(failure.message || 'Could not load the video library.');
+    }).finally(() => {
+      if (!request.signal.aborted) setLoading(false);
+    });
     return () => request.abort();
-  }, [retry]);
+  }, [retry, requestedVideoId]);
 
-  async function save(changes, message) {
-    if (saving || !content) return;
+  const videos = content?.videos ?? [];
+  const busy = saving || loading;
+  const term = query.trim().toLowerCase();
+  const visible = videos.filter((video) => (status === 'all' || video.published === (status === 'published')) &&
+    (track === 'all' || video.track === track || video.track === 'both') &&
+    (!term || `${video.title} ${video.category ?? ''} ${video.description ?? ''}`.toLowerCase().includes(term)));
+  const publishedCount = videos.filter(({ published }) => published).length;
+  const chosen = draft ?? videos.find(({ id }) => id === previewId) ?? visible[0];
+  const savedDraft = draft?.id ? videos.find(({ id }) => id === draft.id) : null;
+
+  function openEditor(video) {
+    setError('');
+    setTab('library');
+    setDraft(normalizedDraft(video));
+  }
+
+  function selectTab(next) {
+    setTab(next);
+    setDraft(null);
+    setError('');
+  }
+
+  function showPreview(video) {
+    setPreviewId(video.id);
+    previewRef.current?.scrollIntoView({ block: 'nearest' });
+    previewRef.current?.focus({ preventScroll: true });
+  }
+
+  async function save(changes, message, savedVideo = null) {
+    if (!content || busy) return;
     setSaving(true);
     setError('');
     try {
       const data = await saveDashboardContentEditor({ ...content, ...changes });
       setContent(data);
-      if (changes.community) {
-        setCommunity(data.community);
-        setSocial(data.social);
+      if (savedVideo) {
+        setPreviewId(savedVideo.id ?? data.videos[0]?.id);
+        setQuery('');
+        setStatus('all');
+        setTrack('all');
       }
-      setEdit(null);
+      setDraft(null);
       setRemoval(null);
       notify.success(message);
     } catch (failure) {
-      setError(failure.message || 'Could not save dashboard content.');
+      setError(failure.message || 'Could not save the video library.');
     } finally {
       setSaving(false);
     }
   }
 
+  function move(from, to) {
+    const next = [...videos];
+    const a = next.indexOf(from);
+    const b = next.indexOf(to);
+    [next[a], next[b]] = [next[b], next[a]];
+    save({ videos: next }, 'Video order saved.');
+  }
+
   return <section aria-labelledby="dashboard-content-heading" className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <ApexPanelPageHeading id="dashboard-content-heading" className="text-2xl font-bold sm:text-3xl">Videos</ApexPanelPageHeading>
-      <button type="button" disabled={saving || !content || content.videos.length >= DASHBOARD_VIDEO_LIMIT} onClick={() => { setError(''); setEdit(NEW_VIDEO); }} className={PRIMARY}><Plus aria-hidden="true" className="size-4" />Add video</button>
+      <div>
+        <ApexPanelPageHeading id="dashboard-content-heading" className="text-2xl font-bold sm:text-3xl">Videos</ApexPanelPageHeading>
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
+          <LoadingNumber loading={loading && !content} value={content ? publishedCount : null} /> published
+          {' · '}<LoadingNumber loading={loading && !content} value={content ? videos.length - publishedCount : null} /> drafts
+        </p>
+      </div>
+      <button type="button" disabled={busy || !content || videos.length >= DASHBOARD_VIDEO_LIMIT} onClick={() =>
+        openEditor({ title: '', url: '', track: track === 'all' ? initialTrack || 'academic' : track, published: false })} className={promotionPrimary}>
+        <Plus aria-hidden="true" className="size-4" />Add video
+      </button>
     </div>
-    {error && !edit && !removal && <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
+    <nav aria-label="Videos workspace" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-zinc-800">
+      {[['library', 'Video library'], ['links', 'Community links']].map(([key, label]) => <button key={key} type="button"
+        aria-current={key === tab ? 'page' : undefined} className={key === tab ? promotionPrimary : promotionSecondary}
+        onClick={() => selectTab(key)} disabled={saving}>{label}</button>)}
+    </nav>
+    {error && !draft && !removal && <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
       <p className="text-rose-700 dark:text-rose-300">{error}</p>
-      <button type="button" className={SECONDARY} onClick={() => { setError(''); setRetry((value) => value + 1); }}>Reload</button>
+      <button type="button" disabled={busy} className={promotionSecondary} onClick={() => {
+        setError(''); setLoading(true); setRetry((value) => value + 1);
+      }}>Reload</button>
     </div>}
-    <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-      <h2 className="flex items-center gap-2 text-base font-bold"><Clapperboard aria-hidden="true" className="size-5" />Video guides</h2>
-      {!content && !error && <ListRowsSkeleton label="Loading video guides" count={3} className="mt-3" />}
-      {content?.videos.length === 0 && <p className="py-6 text-sm text-slate-500 dark:text-zinc-400">No video guides yet.</p>}
-      <ul className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
-        {content?.videos.map((video) => <li key={video.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold wrap-break-word">{video.title}</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">{TRACK_LABELS[video.track]} · {video.published ? 'Published' : 'Draft'}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={SECONDARY} disabled={saving} onClick={() => save({ videos: content.videos.map((item) => item.id === video.id ? { ...item, published: !item.published } : item) }, video.published ? 'Guide unpublished.' : 'Guide published.')}>
-              {video.published ? 'Unpublish' : 'Publish'}
-            </button>
-            <button type="button" className={SECONDARY} disabled={saving} aria-label={`Edit ${video.title}`} onClick={() => { setError(''); setEdit(video); }}><Pencil aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Edit</span></button>
-            <button type="button" className={`${SECONDARY} text-rose-700 dark:text-rose-300`} disabled={saving} onClick={() => { setError(''); setRemoval(video); }}><Trash2 aria-hidden="true" className="size-4" />Remove</button>
-          </div>
-        </li>)}
-      </ul>
-    </div>
-    <form className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900" onSubmit={(event) => { event.preventDefault(); save({ community, social }, 'Dashboard links saved.'); }}>
-      <h2 className="text-base font-bold">Telegram community</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {['academic', 'core'].map((track) => <label key={track} className="block text-sm font-semibold">{TRACK_LABELS[track]} link
-          <input type="url" placeholder="https://t.me/…" value={community[track] || ''} disabled={!content || saving}
-            onChange={(event) => setCommunity((current) => ({ ...current, [track]: event.target.value }))} className={FIELD} />
-        </label>)}
-      </div>
-      <h2 className="border-t border-slate-200 pt-4 text-base font-bold dark:border-zinc-700">Social links</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {Object.entries(DASHBOARD_SOCIALS).map(([key, { label }]) => <label key={key} className="block text-sm font-semibold">{label}
-          <input type="url" placeholder="https://…" value={social[key] || ''} disabled={!content || saving}
-            onChange={(event) => setSocial((current) => ({ ...current, [key]: event.target.value }))} className={FIELD} />
-        </label>)}
-      </div>
-      <button type="submit" className={PRIMARY} disabled={!content || saving}>Save dashboard links</button>
-    </form>
-    {edit && <VideoGuideEditor key={edit.id ?? 'new'} video={edit} error={error} saving={saving} onClose={() => { setError(''); setEdit(null); }}
-      onSave={(video) => save({ videos: video.id ? content.videos.map((item) => item.id === video.id ? video : item) : [video, ...content.videos] }, 'Video guide saved.')} />}
-    {removal && <ConfirmDeleteModal native open title="Remove video guide?" itemLabel={removal.title} message="Remove this guide from the student video library." confirmLabel="Remove guide"
-      error={error} busy={saving} onCancel={() => { setError(''); setRemoval(null); }} onConfirm={() => save({ videos: content.videos.filter(({ id }) => id !== removal.id) }, 'Video guide removed.')} />}
+    {tab === 'links' ? <DashboardLinksEditor community={community} social={social} busy={busy} available={Boolean(content)}
+      onCommunityChange={(key, value) => setCommunity((previous) => ({ ...previous, [key]: value }))}
+      onSocialChange={(key, value) => setSocial((previous) => ({ ...previous, [key]: value }))}
+      onSave={() => save({ community, social }, 'Dashboard links saved.')} /> :
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
+        {draft ? <VideoGuideEditor key={draft.id ?? 'new'} draft={draft} saving={saving} error={error}
+          onChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
+          onBack={() => setDraft(null)} onSave={(video) => save({ videos: video.id
+            ? videos.map((item) => item.id === video.id ? video : item) : [video, ...videos] }, 'Video saved.', video)} /> :
+          <div className={`${promotionPanel} space-y-3 p-4`} aria-busy={loading}>
+            <div className="flex flex-wrap gap-2">
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search videos"
+                aria-label="Search video library" className={`${promotionInput} min-w-36 flex-1`} />
+              <select aria-label="Filter by publication status" value={status} onChange={(event) => setStatus(event.target.value)} className={`${promotionInput} w-auto!`}>
+                <option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option>
+              </select>
+              <select aria-label="Filter by exam track" value={track} onChange={(event) => setTrack(event.target.value)} className={`${promotionInput} w-auto!`}>
+                <option value="all">All tracks</option>
+                {Object.entries(DASHBOARD_VIDEO_TRACK_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </div>
+            {loading && !content && <ListRowsSkeleton label="Loading video library" count={3} />}
+            {!loading && content && visible.length === 0 && <p className="py-4 text-sm text-slate-500 dark:text-zinc-400">
+              {videos.length ? 'No videos match these filters.' : 'Add a YouTube video or upload an MP4 or WebM.'}
+            </p>}
+            <ol className="divide-y divide-slate-100 dark:divide-zinc-800">
+              {visible.map((video, index) => {
+                const places = dashboardVideoPlacements(video);
+                const labels = Object.entries(DASHBOARD_VIDEO_PLACEMENTS).filter(([key]) => places[key]).map(([, label]) => label);
+                const publication = video.published ? 'Unpublish' : 'Publish';
+                return <li key={video.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold wrap-anywhere">{video.title}</p>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{DASHBOARD_VIDEO_TRACK_LABELS[video.track]} · {video.published ? 'Published' : 'Draft'}{video.category ? ` · ${video.category}` : ''}</p>
+                    {video.published && <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{labels.join(' · ') || 'Available for sidebar'}</p>}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" aria-label={`Move ${video.title} up`} title="Move up" className={iconButton} disabled={busy || index === 0}
+                      onClick={() => move(video, visible[index - 1])}><ArrowUp aria-hidden="true" className="size-4" /></button>
+                    <button type="button" aria-label={`Move ${video.title} down`} title="Move down" className={iconButton} disabled={busy || index === visible.length - 1}
+                      onClick={() => move(video, visible[index + 1])}><ArrowDown aria-hidden="true" className="size-4" /></button>
+                    <button type="button" aria-label={`Preview ${video.title}`} title="Preview" className={iconButton} onClick={() => showPreview(video)}><Eye aria-hidden="true" className="size-4" /></button>
+                    <button type="button" aria-label={`Edit ${video.title}`} title="Edit" className={iconButton} disabled={busy} onClick={() => openEditor(video)}><Pencil aria-hidden="true" className="size-4" /></button>
+                    <button type="button" aria-label={`${publication} ${video.title}`} disabled={busy} className={promotionSecondary}
+                      onClick={() => save({ videos: videos.map((entry) => entry.id === video.id ? { ...entry, published: !entry.published } : entry) },
+                        video.published ? 'Video unpublished.' : 'Video published.')}>{publication}</button>
+                    {canManageSidebar && video.published && <Link className={iconButton} to={sidebarHref(video.id)} aria-label={`Use ${video.title} in SideBar Banners`} title="Use in SideBar Banners">
+                      <Image aria-hidden="true" className="size-4" /><span className="hidden sm:inline">SideBar</span>
+                    </Link>}
+                    <button type="button" aria-label={`Remove ${video.title}`} className={`${promotionSecondary} text-rose-700 dark:text-rose-300`}
+                      onClick={() => { setError(''); setRemoval(video); }} disabled={busy}><Trash2 aria-hidden="true" className="size-4" />Remove</button>
+                  </div>
+                </li>;
+              })}
+            </ol>
+          </div>}
+        <div ref={previewRef} tabIndex={-1} className="min-w-0 xl:sticky xl:top-0 xl:self-start">
+          <VideoPreview key={`${chosen?.id}:${chosen?.url}`} video={chosen} />
+          {canManageSidebar && savedDraft?.published && !saving && <Link className={`${promotionSecondary} mt-3`} to={sidebarHref(savedDraft.id)}>
+            <Play aria-hidden="true" className="size-4" />Open saved video in SideBar Banners
+          </Link>}
+        </div>
+      </div>}
+    {removal && <ConfirmDeleteModal native open title="Remove video?" itemLabel={removal.title}
+      message="This video will be removed from student guides. Linked sidebar placements will stop showing it."
+      confirmLabel="Remove video" busy={saving} error={error} onCancel={() => { setRemoval(null); setError(''); }}
+      onConfirm={() => save({ videos: videos.filter(({ id }) => id !== removal.id) }, 'Video removed.')} />}
   </section>;
 }

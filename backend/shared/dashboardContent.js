@@ -1,6 +1,16 @@
 export const DASHBOARD_CONTENT_KEY = 'student_dashboard_content';
 export const DASHBOARD_VIDEO_LIMIT = 100;
 export const DASHBOARD_TRACKS = ['academic', 'core'];
+export const DASHBOARD_VIDEO_TRACK_LABELS = { academic: 'PTE Academic', core: 'PTE Core', both: 'Both tracks' };
+export const DASHBOARD_VIDEO_PLACEMENTS = { showOnDashboard: 'Dashboard video guide', showInGuide: 'Full video guide page' };
+
+export function dashboardVideoPlacements(video) {
+  return { showOnDashboard: video?.showOnDashboard !== false, showInGuide: video?.showInGuide !== false };
+}
+
+export function dashboardHomeVideos(content) {
+  return content?.dashboardVideos ?? content?.videos ?? [];
+}
 
 const YOUTUBE_ID = /^[\w-]{11}$/;
 const MEDIA_FILE_URL = /^\/api\/media\/file\/[a-z\d_-]{6,96}$/i;
@@ -46,7 +56,7 @@ export function dashboardCommunityUrl(value) {
   if (typeof value !== 'string' || value.length > 250) return '';
   try {
     const url = new URL(value.trim());
-    if (url.origin === 'https://t.me' && !url.username && !url.password && /^\/(?:[\w+\-]+|joinchat\/[\w-]+)\/?$/.test(url.pathname)) {
+    if (url.origin === 'https://t.me' && !url.username && !url.password && /^\/(?:[\w+-]+|joinchat\/[\w-]+)\/?$/.test(url.pathname)) {
       return `${url.origin}${url.pathname}`;
     }
   } catch {

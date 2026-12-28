@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, X } from 'lucide-react';
 import { isDashboardSubscriptionActive } from '../../../backend/shared/dashboardSubscription';
+import { dashboardHomeVideos } from '../../../backend/shared/dashboardContent.js';
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import { fetchRealtimeAnalytics } from '../analytics/realtimeAnalyticsApi';
 import useStudentLiveData from '../analytics/useStudentLiveData';
@@ -36,7 +37,7 @@ export default function DashboardHomeShell({ track, data }) {
   const plan = staffAccess ? 'Staff' : membership ? (paid ? 'Premium' : 'Free') : null;
   const expiresInDays = paid && !staffAccess ? Math.ceil((Date.parse(subscription.expiresAt) - now) / 86_400_000) : 0;
   const showExpiryToast = !expiryDismissed && expiresInDays > 0 && expiresInDays <= 3;
-  const activeVideo = content?.videos?.find(({ id }) => id === activeVideoId);
+  const activeVideo = dashboardHomeVideos(content).find(({ id }) => id === activeVideoId);
 
   return <div data-event-student-home className="student-home flex min-h-screen flex-col font-sans text-slate-800">
     <PTEDashboardHeader homeAccount={{ plan, subscriptionPending, referralPoints: referral?.pointsBalance, referralPending }} />
