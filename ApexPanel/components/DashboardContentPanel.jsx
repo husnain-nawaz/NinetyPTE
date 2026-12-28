@@ -1,7 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Eye, EyeOff, GripVertical, Image, Pencil, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
+import { Eye, EyeOff, GripVertical, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   DASHBOARD_VIDEO_LIMIT, DASHBOARD_VIDEO_PLACEMENTS,
   DASHBOARD_VIDEO_TRACK_LABELS, dashboardVideoPlacements, dashboardVideoSource,
@@ -23,7 +21,7 @@ import VideoGuideEditor from './VideoGuideEditor';
 
 const iconButton = `${promotionSecondary} min-h-11 min-w-11 px-2`;
 const deleteButton = `${promotionSecondary} min-h-11 text-rose-700 dark:text-rose-300`;
-const sidebarButtonContent = <><Image aria-hidden="true" className="size-4" /><span className="hidden sm:inline">SideBar</span></>;
+const libraryStatuses = [['published', 'Published'], ['draft', 'Drafts']];
 const deletedDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const videoActions = {
   publish: {
@@ -42,10 +40,6 @@ const videoActions = {
     notice: 'Video moved to the Recycle Bin.',
   },
 };
-function sidebarHref(id) {
-  return `${APEX_PANEL_PATH}?view=sidebar-banners&video=${encodeURIComponent(id)}`;
-}
-
 function normalizedDraft(video) {
   return { description: '', category: '', thumbnailUrl: '', ...video, ...dashboardVideoPlacements(video) };
 }
@@ -101,14 +95,14 @@ function VideoRecycleBin({ bin }) {
   </section>;
 }
 
-export default function DashboardContentPanel({ canManageSidebar, requestedVideoId, initialTrack }) {
+export default function DashboardContentPanel({ requestedVideoId, initialTrack }) {
   const [content, setContent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState('published');
   const [track, setTrack] = useState(initialTrack || 'all');
   const [draft, setDraft] = useState(null);
   const [previewId, setPreviewId] = useState(null);
@@ -146,11 +140,11 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
   const videos = content?.videos ?? [];
   const busy = saving || loading;
   const term = query.trim().toLowerCase();
-  const visible = videos.filter((video) => (status === 'all' || video.published === (status === 'published')) &&
-    (track === 'all' || video.track === track || video.track === 'both') &&
+  const listed = videos.filter(({ published }) => Boolean(published) === (status === 'published'));
+  const visible = listed.filter((video) => (track === 'all' || video.track === track || video.track === 'both') &&
     (!term || `${video.title} ${video.category ?? ''} ${video.description ?? ''}`.toLowerCase().includes(term)));
   const publishedCount = videos.filter(({ published }) => published).length;
-  const chosen = draft ?? videos.find(({ id }) => id === previewId) ?? visible[0];
+  const chosen = draft ?? visible.find(({ id }) => id === previewId) ?? visible[0];
   const savedDraft = draft?.id ? videos.find(({ id }) => id === draft.id) : null;
   const canReorder = visible.length > 1;
   const rowsDraggable = canReorder && !busy && !draft && !confirmation && !showDeleted;
@@ -188,7 +182,7 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
       if (video) {
         setPreviewId(video.id ?? data.videos[0]?.id);
         setQuery('');
-        setStatus('all');
+        setStatus(video.published ? 'published' : 'draft');
         setTrack('all');
       }
       setDraft(null);
@@ -266,12 +260,13 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
         onChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
         onBack={() => setDraft(null)} onSave={submitVideo} /> :
         <div className={`${promotionPanel} space-y-3 p-4`} aria-busy={busy}>
+          <div role="group" aria-label="Video status" className="flex flex-wrap gap-2">
+            {libraryStatuses.map(([value, label]) => <button key={value} type="button" aria-pressed={status === value}
+              className={`${status === value ? promotionPrimary : promotionSecondary} min-h-11`} onClick={() => setStatus(value)}>{label}</button>)}
+          </div>
           <div className="flex flex-wrap gap-2">
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search videos"
               aria-label="Search video library" className={`${promotionInput} min-w-36 flex-1`} />
-            <select aria-label="Filter by publication status" value={status} onChange={(event) => setStatus(event.target.value)} className={`${promotionInput} w-auto!`}>
-              <option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option>
-            </select>
             <select aria-label="Filter by exam track" value={track} onChange={(event) => setTrack(event.target.value)} className={`${promotionInput} w-auto!`}>
               <option value="all">All tracks</option>
               {Object.entries(DASHBOARD_VIDEO_TRACK_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -279,7 +274,7 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
           </div>
           {loading && !content && <ListRowsSkeleton label="Loading video library" count={3} />}
           {!loading && content && visible.length === 0 && <p className="py-4 text-sm text-slate-500 dark:text-zinc-400">
-            {videos.length ? 'No videos match these filters.' : 'Add a YouTube video or upload an MP4 or WebM.'}
+            {listed.length ? 'No videos match these filters.' : status === 'published' ? 'No published videos yet.' : 'No draft videos.'}
           </p>}
           {canReorder && <p id={reorderHelp} className="text-xs text-slate-600 dark:text-zinc-400">
             <span className="hidden pointer-fine:inline">Drag a video row to change its order in the Video Guide.</span>
@@ -306,10 +301,6 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
                   <button type="button" aria-label={`Edit ${video.title}`} title="Edit" className={iconButton} disabled={busy} onClick={() => openEditor(video)}><Pencil aria-hidden="true" className="size-4" /></button>
                   <button type="button" aria-haspopup="dialog" aria-label={`${publication} ${video.title}`} disabled={busy} className={`${promotionSecondary} min-h-11 w-26`}
                     onClick={() => requestAction(video.published ? 'unpublish' : 'publish', video)}>{publication}</button>
-                  {canManageSidebar && (video.published
-                    ? <Link className={iconButton} to={sidebarHref(video.id)} aria-label={`Use ${video.title} in SideBar Banners`} title="Use in SideBar Banners">{sidebarButtonContent}</Link>
-                    : <button type="button" className={iconButton} disabled aria-label={`Publish ${video.title} to use it in SideBar Banners`}
-                      title="Publish this video to use it in SideBar Banners">{sidebarButtonContent}</button>)}
                   <button type="button" aria-haspopup="dialog" aria-label={`Delete ${video.title}`} data-apex-action="delete" className={deleteButton}
                     onClick={() => requestAction('delete', video)} disabled={busy}><Trash2 aria-hidden="true" className="size-4" />Delete</button>
                 </div>
@@ -319,9 +310,6 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
         </div>}
       <div ref={previewRef} tabIndex={-1} className="min-w-0 xl:sticky xl:top-0 xl:self-start">
         <VideoPreview key={`${chosen?.id}:${chosen?.url}`} video={chosen} />
-        {canManageSidebar && savedDraft?.published && !saving && <Link className={`${promotionSecondary} mt-3`} to={sidebarHref(savedDraft.id)}>
-          <Play aria-hidden="true" className="size-4" />Open saved video in SideBar Banners
-        </Link>}
       </div>
     </div>}
     {confirmation && <ConfirmDeleteModal native open {...videoActions[confirmation.kind]} itemLabel={confirmation.video.title}

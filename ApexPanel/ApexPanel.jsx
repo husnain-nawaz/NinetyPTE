@@ -488,8 +488,7 @@ export default function ApexPanel() {
             {activeView === 'sidebar-banners' && <SidebarBannersPanel key={searchParams.get('video') || 'lineup'} requestedVideoId={searchParams.get('video')}
               canManagePromotions={canUse('promotions')} canManageVideos={canUse('dashboard-content')} />}
             {activeView === 'dashboard-content' && <DashboardContentPanel key={searchParams.get('video') || searchParams.get('videoTrack') || 'library'}
-              requestedVideoId={searchParams.get('video')} initialTrack={['academic', 'core'].includes(searchParams.get('videoTrack')) ? searchParams.get('videoTrack') : undefined}
-              canManageSidebar={canUse('sidebar-banners')} />}
+              requestedVideoId={searchParams.get('video')} initialTrack={['academic', 'core'].includes(searchParams.get('videoTrack')) ? searchParams.get('videoTrack') : undefined} />}
             {activeView === 'referrals' && <ReferralsPanel />}
 
             {activeView === 'payments' && (
