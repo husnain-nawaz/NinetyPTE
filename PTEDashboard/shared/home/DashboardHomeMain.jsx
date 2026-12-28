@@ -19,19 +19,17 @@ import {
   Timer,
   Video,
 } from 'lucide-react';
-import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import FilterDropdown from '../../../frontend/src/components/common/FilterDropdown';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
-import { APEX_PANEL_PATH } from '../../../backend/shared/apexPanel.js';
 import { dashboardHomeVideos } from '../../../backend/shared/dashboardContent.js';
-import { hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
 import { HOME_PRACTICE_DAYS } from '../../../backend/shared/dashboardPreferences.js';
 import SubscriptionOfferCard from '../subscription/SubscriptionOfferCard';
 import { DashboardLoadingLabel, DashboardMetric, DashboardProgressBar, DASHBOARD_RING_SHIMMER } from './DashboardMetric';
 import { DashboardVideoEmpty, DashboardVideoSkeleton, DashboardVideoTile } from '../videos/DashboardVideos';
 
 const PRACTICE_PERIODS = [...Object.keys(HOME_PRACTICE_DAYS), 'All'].map((value) => [value, value]);
+const HOME_VIDEO_LIMIT = 6;
 
 const SKILL_ICON = {
   Speaking: Mic,
@@ -101,7 +99,6 @@ export default function DashboardHomeMain({
   contentError,
   onRefreshContent,
 }) {
-  const user = useStoredAuthUser();
   const isCoreMode = track === 'core';
   const [activeSkillTab, setActiveSkillTab] = useState('Speaking');
   const [activeGuideTab, setActiveGuideTab] = useState(data.guideTabs[0]);
@@ -160,7 +157,7 @@ export default function DashboardHomeMain({
 
   const currentFaqs = data.guideFaqs[activeGuideTab] || [];
   const videoPath = isCoreMode ? '/v1/core/youtube-videos' : '/v1/youtube-videos/1?portalTrack=academic';
-  const videos = dashboardHomeVideos(content).slice(0, 6);
+  const videos = dashboardHomeVideos(content).slice(0, HOME_VIDEO_LIMIT);
 
   return (
     <div data-event-dashboard-content className="space-y-5">
@@ -446,13 +443,10 @@ export default function DashboardHomeMain({
       <section className="home-panel p-4 sm:p-6" aria-busy={contentPending}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold sm:text-xl">{isCoreMode ? 'PTE Core Video Guide' : 'PTE Video Guide'}</h2>
-          <div className="flex flex-wrap gap-2">
-            {hasDashboardPermission(user, 'dashboard-content') && <Link className="home-button home-secondary" to={`${APEX_PANEL_PATH}?view=dashboard-content&videoTrack=${track}`}>Manage videos</Link>}
-            <Link className="home-button home-secondary" to={videoPath}>View all</Link>
-          </div>
+          <Link className="home-button home-secondary" to={videoPath}>View all</Link>
         </div>
         {contentPending || videos.length ? <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {contentPending ? Array.from({ length: 4 }, (_, index) => <DashboardVideoSkeleton key={index} compact />)
+          {contentPending ? Array.from({ length: HOME_VIDEO_LIMIT }, (_, index) => <DashboardVideoSkeleton key={index} compact />)
             : videos.map((video) => <DashboardVideoTile key={video.id} video={video} onSelect={onSelectVideo} compact />)}
         </div> : contentError ? <div className="home-muted flex flex-wrap items-center gap-3 text-sm" role="status">
           <p>Video guides could not be loaded.</p><button type="button" onClick={onRefreshContent} className="home-button home-secondary">Retry</button>

@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import { APEX_PANEL_PATH } from '../../../backend/shared/apexPanel.js';
-import { hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
-import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { DashboardVideoEmpty, DashboardVideoPlayer, DashboardVideoSkeleton, DashboardVideoTile, useDashboardContent } from './DashboardVideos';
@@ -12,7 +9,6 @@ const PAGE_SIZE = 12;
 
 export default function StrategyVideosShell({ track }) {
   const { page } = useParams();
-  const user = useStoredAuthUser();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [selectedId, setSelectedId] = useState(null);
@@ -37,10 +33,7 @@ export default function StrategyVideosShell({ track }) {
     <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold sm:text-2xl">{isCore ? 'PTE Core Video Guide' : 'PTE Academic Video Guide'}</h1>
-        <div className="flex flex-wrap gap-2">
-          {hasDashboardPermission(user, 'dashboard-content') && <Link to={`${APEX_PANEL_PATH}?view=dashboard-content&videoTrack=${track}`} className={pageButton}>Manage videos</Link>}
-          <Link to={isCore ? '/v1/core/dashboard' : '/dashboard?portalTrack=academic'} className={pageButton}><ArrowLeft aria-hidden="true" className="size-4" />Back to Dashboard</Link>
-        </div>
+        <Link to={isCore ? '/v1/core/dashboard' : '/dashboard?portalTrack=academic'} className={pageButton}><ArrowLeft aria-hidden="true" className="size-4" />Back to Dashboard</Link>
       </div>
       <section className="space-y-5 rounded-2xl border border-slate-200 bg-(--theme-light-surface) p-4 dark:border-(--theme-dark-border) dark:bg-(--theme-dark-surface) sm:p-6">
         <div className="flex flex-wrap gap-3">
