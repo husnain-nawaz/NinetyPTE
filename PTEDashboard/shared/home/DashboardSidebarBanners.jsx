@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { ArrowUpRight, ChevronLeft, ChevronRight, ImageOff, Tag } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowUpRight, ImageOff, Pause, Play, Tag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { sidebarBannerDestination } from '../../../backend/shared/sidebarBanners.js';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -58,7 +58,7 @@ export function SidebarBannerCover({ banner, promotion, onPlay }) {
     </div>;
 }
 
-const carouselControl = 'grid size-11 cursor-pointer place-items-center rounded-lg hover:bg-theme-accent-soft focus-visible:outline-2 focus-visible:outline-theme-primary';
+const bannerRotationMs = 6000;
 
 export default function DashboardSidebarBanners({ track }) {
   const { promotions, visitorCountry, refreshWebsitePromotions } = usePromotions();
@@ -71,6 +71,9 @@ export default function DashboardSidebarBanners({ track }) {
   const user = useStoredAuthUser();
   const [selectedId, setSelectedId] = useState(null);
   const [playing, setPlaying] = useState(null);
+  const [paused, setPaused] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const [coverFocused, setCoverFocused] = useState(false);
   const now = new Date();
   const campaigns = new Map(promotions.map((promo) => [promo.id, promo]));
   const slides = (data?.banners ?? []).flatMap((banner) => {
@@ -82,29 +85,50 @@ export default function DashboardSidebarBanners({ track }) {
   });
   const index = Math.max(0, slides.findIndex(({ banner }) => banner.id === selectedId));
   const current = slides[index];
+  const currentId = current?.banner.id;
+  const nextId = slides.length > 1 ? slides[(index + 1) % slides.length].banner.id : null;
+  const rotating = !pending && !paused && !hovering && !coverFocused && !playing;
+  useEffect(() => {
+    if (!rotating || !nextId) return;
+
+    let timeout;
+    function scheduleRotation() {
+      clearTimeout(timeout);
+      if (!document.hidden) timeout = setTimeout(() => setSelectedId(nextId), bannerRotationMs);
+    }
+
+    scheduleRotation();
+    document.addEventListener('visibilitychange', scheduleRotation);
+    return () => {
+      clearTimeout(timeout);
+      document.removeEventListener('visibilitychange', scheduleRotation);
+    };
+  }, [currentId, nextId, rotating]);
+
   const player = playing && <DashboardVideoPlayer video={playing} onClose={() => setPlaying(null)} />;
 
   if (pending) return <LoadingSkeleton label="Loading sidebar banners"><Shimmer variant="media" className="aspect-[2.75] w-full rounded-xl" /></LoadingSkeleton>;
 
-  const changeSlide = (step) => setSelectedId(slides[(index + step + slides.length) % slides.length].banner.id);
   const cover = current && <SidebarBannerCover banner={current.banner} promotion={current.promotion} onPlay={setPlaying} />;
   const destination = current?.banner.destination || sidebarBannerDestination(current?.promotion?.ctaUrl);
 
   return <div className="space-y-5 empty:hidden">
     <DashboardPromoSlot placement="right-rail-card" excludedIds={data?.managedPromotionIds} />
-    {current && <section aria-label="Sidebar banners" aria-roledescription={slides.length > 1 ? 'carousel' : undefined}>
-      {destination?.startsWith('/') ? (
-        <Link to={destination} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-theme-primary">{cover}</Link>
-      ) : destination ? (
-        <a href={destination} target="_blank" rel="noopener noreferrer" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-theme-primary">{cover}</a>
-      ) : cover}
-      {slides.length > 1 && <div className="mt-1 flex items-center justify-center gap-2">
-        <button type="button" onClick={() => changeSlide(-1)} aria-label="Previous banner" className={carouselControl}><ChevronLeft aria-hidden="true" className="size-5" /></button>
-        <span aria-live="polite" className="home-muted min-w-12 text-center text-xs font-semibold tabular-nums">
-          {index + 1} / {slides.length}<span className="sr-only"> {current.banner.title}</span>
-        </span>
-        <button type="button" onClick={() => changeSlide(1)} aria-label="Next banner" className={carouselControl}><ChevronRight aria-hidden="true" className="size-5" /></button>
-      </div>}
+    {current && <section aria-label="Sidebar banners" aria-roledescription={nextId ? 'carousel' : undefined} className="relative isolate">
+      {nextId && <button type="button" onClick={() => setPaused((value) => !value)}
+        aria-label={paused ? 'Resume banner rotation' : 'Pause banner rotation'} title={paused ? 'Resume rotation' : 'Pause rotation'}
+        className="absolute top-1.5 right-1.5 z-10 grid size-11 cursor-pointer place-items-center rounded-lg bg-slate-950/70 text-white hover:bg-slate-950/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary">
+        {paused ? <Play aria-hidden="true" className="size-4" /> : <Pause aria-hidden="true" className="size-4" />}
+      </button>}
+      <div onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovering(true); }}
+        onPointerLeave={() => setHovering(false)} onFocus={() => setCoverFocused(true)}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setCoverFocused(false); }}>
+        {destination?.startsWith('/') ? (
+          <Link to={destination} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-theme-primary">{cover}</Link>
+        ) : destination ? (
+          <a href={destination} target="_blank" rel="noopener noreferrer" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-theme-primary">{cover}</a>
+        ) : cover}
+      </div>
     </section>}
     {player}
   </div>;

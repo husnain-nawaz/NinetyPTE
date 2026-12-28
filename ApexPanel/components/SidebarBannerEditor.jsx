@@ -128,6 +128,6 @@ export default function SidebarBannerEditor({ draft, source, sourceHref, canActi
     </label>
     {!draft.active && !canActivate && <p className="text-xs text-slate-500 dark:text-zinc-400">Deactivate a banner to free up a slot.</p>}
     {(uploadError || error) && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{uploadError || error}</p>}
-    <button type="submit" disabled={busy || !valid} className={promotionPrimary}>{saving ? 'Saving…' : 'Save banner'}</button>
+    <button type="submit" aria-haspopup="dialog" disabled={busy || !valid} className={promotionPrimary}>{saving ? 'Saving…' : 'Save banner'}</button>
   </form>;
 }

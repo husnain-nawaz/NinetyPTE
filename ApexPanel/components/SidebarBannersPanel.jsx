@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Eye, EyeOff, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
+import { mergeOrderedSubset } from '../../backend/shared/mergeOrderedSubset.js';
 import { ACTIVE_SIDEBAR_BANNER_LIMIT, SIDEBAR_BANNER_LIBRARY_LIMIT, sidebarBannerMediaUrl } from '../../backend/shared/sidebarBanners.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
@@ -14,11 +15,30 @@ import { apiRequest } from '../services/adminApiRequest';
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { promotionInput, promotionPanel, promotionPrimary, promotionSecondary } from './promotions/PromotionEditorLayout';
 import SidebarBannerEditor, { newSidebarBanner, sidebarTrackLabels } from './SidebarBannerEditor';
+import { useRowReorder } from './useRowReorder';
 
 const editorEndpoint = '/api/ui-control/sidebar-banners/editor';
 const tabs = [['lineup', 'Banner lineup'], ['videos', 'YouTube & videos'], ['promotions', 'Promotions'], ['custom', 'Custom banner']];
 const typeLabels = { image: 'Custom banner', video: 'Video', promotion: 'Promotion' };
 const iconButton = `${promotionSecondary} min-h-11 min-w-11 px-2`;
+const bannerActions = {
+  save: {
+    title: 'Save banner?', confirmLabel: 'Save banner', busyLabel: 'Saving…', confirmIcon: Save, primary: true,
+    notice: 'Banner saved.',
+  },
+  activate: {
+    title: 'Activate banner?', confirmLabel: 'Activate banner', busyLabel: 'Activating…', confirmIcon: Eye, primary: true,
+    message: 'This banner will appear on eligible student dashboards.', notice: 'Banner activated.',
+  },
+  deactivate: {
+    title: 'Deactivate banner?', confirmLabel: 'Deactivate banner', busyLabel: 'Deactivating…', confirmIcon: EyeOff, primary: true,
+    message: 'This banner will be hidden from student dashboards.', notice: 'Banner deactivated.',
+  },
+  delete: {
+    title: 'Delete banner?', confirmLabel: 'Delete banner', busyLabel: 'Deleting…',
+    message: 'This permanently deletes the banner from the lineup.', notice: 'Banner deleted.',
+  },
+};
 
 function campaignStatus(promotion) {
   if (!promotion.enabled) return 'Paused';
@@ -63,9 +83,12 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState(null);
   const [preview, setPreview] = useState(null);
-  const [removal, setRemoval] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
   const previewRef = useRef(null);
+  const lineupRef = useRef(null);
   const openedRequested = useRef(false);
+  const saveInFlight = useRef(false);
+  const reorderHelp = useId();
 
   useEffect(() => {
     const request = new AbortController();
@@ -96,7 +119,12 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
   const canAdd = !busy && content && banners.length < SIDEBAR_BANNER_LIBRARY_LIMIT;
   const search = query.trim().toLowerCase();
   const matches = (...values) => values.some((value) => value?.toLowerCase().includes(search));
+  const visible = banners.filter((entry) => matches(entry.title, typeLabels[entry.type], sidebarTrackLabels[entry.track ?? 'both']));
   const byId = new Map(banners.map((entry) => [entry.id, entry]));
+  const rowsDraggable = tab === 'lineup' && visible.length > 1 && !busy && !draft && !confirmation;
+  const reorderRow = useRowReorder(visible, reorderBanners, {
+    listRef: lineupRef, enabled: rowsDraggable, scope: visible.map(({ id }) => id).join(','),
+  });
   const activeRanks = new Map(banners.filter(({ active }) => active).map(({ id }, index) => [id, index + 1]));
   const videoById = new Map(videos.map((video) => [video.id, video]));
   const promotionById = new Map(promotions.map((promotion) => [promotion.id, promotion]));
@@ -131,32 +159,53 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
     previewRef.current?.focus({ preventScroll: true });
   }
 
-  async function save(next, message, savedDraft = null) {
-    if (!content || busy) return;
+  async function save(next, message, { banner, optimistic = false } = {}) {
+    if (!content || loading || saveInFlight.current) return;
+    saveInFlight.current = true;
     setSaving(true);
     setError('');
+    if (optimistic) setContent({ ...content, banners: next });
     try {
       const data = await apiRequest(editorEndpoint, {
         method: 'PUT', body: JSON.stringify({ banners: next, revision: content.revision }),
       });
       setContent({ ...content, ...data });
-      if (savedDraft) {
+      if (banner) {
         switchTab('lineup');
-        setPreview(savedDraft.id ? savedDraft : data.banners[0]);
+        setPreview(banner.id ? banner : data.banners.at(-1));
       }
-      setRemoval(null);
+      setConfirmation(null);
       notify.success(message);
     } catch (failure) {
+      if (optimistic) setContent(content);
       setError(failure.message || 'Could not save sidebar banners.');
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   }
 
-  function move(index, step) {
-    const next = [...banners];
-    [next[index], next[index + step]] = [next[index + step], next[index]];
-    save(next, 'Banner order saved.');
+  function reorderBanners(ordered) {
+    const nextOrder = mergeOrderedSubset([...byId.keys()], ordered.map(({ id }) => id));
+    if (nextOrder) save(nextOrder.map((id) => byId.get(id)), 'Banner order saved.', { optimistic: true });
+  }
+
+  function requestAction(kind, banner) {
+    setError('');
+    setConfirmation({ kind, banner });
+  }
+
+  function confirmAction() {
+    const { kind, banner } = confirmation;
+    const { notice } = bannerActions[kind];
+    if (kind === 'save') {
+      const next = banner.id ? banners.map((entry) => entry.id === banner.id ? banner : entry) : [...banners, banner];
+      save(next, notice, { banner });
+    } else if (kind === 'delete') {
+      save(banners.filter(({ id }) => id !== banner.id), notice);
+    } else {
+      save(banners.map((entry) => entry.id === banner.id ? { ...entry, active: kind === 'activate' } : entry), notice);
+    }
   }
 
   const sourceType = tab === 'videos' ? 'video' : 'promotion';
@@ -183,30 +232,36 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
         className={key === tab ? promotionPrimary : promotionSecondary} disabled={saving || (key === 'custom' && !canAdd)}
         onClick={() => switchTab(key)}>{label}</button>)}
     </nav>
-    {error && !draft && !removal && <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
+    {error && !draft && !confirmation && <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
       <p className="text-rose-700 dark:text-rose-300">{error}</p>
       <button type="button" disabled={busy} className={promotionSecondary} onClick={() => {
         setError(''); setLoading(true); setRetry((value) => value + 1);
       }}>Reload</button>
     </div>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
-      {draft ? <SidebarBannerEditor key={draft.id || `${draft.type}:${draft.sourceId}`} draft={draft} source={source} saving={saving} error={error}
+      {draft ? <SidebarBannerEditor key={draft.id || `${draft.type}:${draft.sourceId}`} draft={draft} source={source} saving={saving} error={confirmation ? '' : error}
         sourceHref={canManageVideos && draft.type === 'video' && source ? `${APEX_PANEL_PATH}?view=dashboard-content&video=${encodeURIComponent(source.id)}` : ''}
         canActivate={!full || Boolean(byId.get(draft.id)?.active)} onChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
         onBack={backToList}
-        onSave={(banner) => save(banner.id ? banners.map((entry) => entry.id === banner.id ? banner : entry) : [...banners, banner], 'Banner saved.', banner)} /> :
-        tab === 'lineup' ? <div className={`${promotionPanel} p-4`} aria-busy={loading}>
+        onSave={(banner) => requestAction('save', banner)} /> :
+        tab === 'lineup' ? <div className={`${promotionPanel} @container p-4`} aria-busy={busy}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-bold">Display order</h2>
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search lineup"
               aria-label="Search banner lineup" className={`${promotionInput} sm:w-56`} />
           </div>
           {loading && !content && <ListRowsSkeleton label="Loading sidebar banners" count={3} className="mt-3" />}
-          <ol className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
-            {banners.map((entry, index) => {
-              if (!matches(entry.title, typeLabels[entry.type], sidebarTrackLabels[entry.track ?? 'both'])) return null;
+          {visible.length > 1 && <p id={reorderHelp} className="mt-3 text-xs text-slate-600 dark:text-zinc-300">
+            <span className="pointer-coarse:hidden">Drag a banner row to change its display order.</span>
+            <span className="hidden pointer-coarse:inline">Touch and hold a banner row, then drag to reorder.</span>
+            <span className="sr-only"> Use Alt and the up or down arrow keys to move a focused row.</span>
+          </p>}
+          <ol ref={lineupRef} className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
+            {visible.map((entry, index) => {
               const unavailable = entry.sourceId && !sourceOf(entry);
-              return <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              const action = entry.active ? 'Deactivate' : 'Activate';
+              return <li key={entry.id} tabIndex={visible.length > 1 ? -1 : undefined} {...reorderRow(index)} aria-describedby={rowsDraggable ? reorderHelp : undefined}
+                className="grid grid-cols-[minmax(0,1fr)] items-center gap-3 px-1 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary data-[row-draggable=true]:cursor-grab data-[row-draggable=true]:select-none data-[row-dragging=true]:cursor-grabbing data-[row-dragging=true]:opacity-60 data-[drop-target=true]:bg-theme-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-theme-primary @min-[35rem]:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-bold tabular-nums dark:bg-zinc-800"
                     aria-label={entry.active ? `Active position ${activeRanks.get(entry.id)}` : 'Inactive'}>{activeRanks.get(entry.id) ?? '—'}</span>
@@ -218,23 +273,21 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <button type="button" aria-label={`Move ${entry.title} up`} title="Move up" className={iconButton} disabled={busy || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" className="size-4" /></button>
-                  <button type="button" aria-label={`Move ${entry.title} down`} title="Move down" className={iconButton} disabled={busy || index === banners.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" className="size-4" /></button>
+                <div className="flex flex-wrap gap-1.5 pl-12 @min-[35rem]:pl-0">
                   <button type="button" aria-label={`Preview ${entry.title}`} title="Preview" className={iconButton} onClick={() => showPreview(entry)}><Eye aria-hidden="true" className="size-4" /></button>
                   <button type="button" aria-label={`Edit ${entry.title}`} title="Edit" className={iconButton} disabled={busy} onClick={() => openEditor(entry)}><Pencil aria-hidden="true" className="size-4" /></button>
-                  <button type="button" aria-label={`${entry.active ? 'Deactivate' : 'Activate'} ${entry.title}`} className={promotionSecondary}
-                    disabled={busy || (!entry.active && (full || unavailable))} onClick={() => save(banners.map((item) =>
-                      item.id === entry.id ? { ...item, active: !item.active } : item), entry.active ? 'Banner deactivated.' : 'Banner activated.')}>
-                    {entry.active ? 'Deactivate' : 'Activate'}
+                  <button type="button" aria-haspopup="dialog" aria-label={`${action} ${entry.title}`} className={`${promotionSecondary} min-h-11`}
+                    disabled={busy || (!entry.active && (full || unavailable))} onClick={() => requestAction(entry.active ? 'deactivate' : 'activate', entry)}>
+                    {action}
                   </button>
-                  <button type="button" aria-label={`Remove ${entry.title}`} className={`${promotionSecondary} text-rose-700 dark:text-rose-300`}
-                    disabled={busy} onClick={() => { setError(''); setRemoval(entry); }}><Trash2 aria-hidden="true" className="size-4" />Remove</button>
+                  <button type="button" aria-haspopup="dialog" aria-label={`Delete ${entry.title}`} data-apex-action="delete"
+                    className={`${promotionSecondary} min-h-11 text-rose-700 dark:text-rose-300`} disabled={busy}
+                    onClick={() => requestAction('delete', entry)}><Trash2 aria-hidden="true" className="size-4" />Delete</button>
                 </div>
               </li>;
             })}
           </ol>
-          {!loading && content && !banners.some((entry) => matches(entry.title, typeLabels[entry.type], sidebarTrackLabels[entry.track ?? 'both'])) &&
+          {!loading && content && !visible.length &&
             <p className="py-5 text-sm text-slate-500 dark:text-zinc-400">{search ? 'No banners match your search.' : 'Add a video, promotion, or custom banner to the lineup.'}</p>}
         </div> : <div className={`${promotionPanel} space-y-3 p-4`} aria-busy={sourcesLoading}>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -278,9 +331,10 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
         <BannerPreview key={`${chosen?.id || chosen?.sourceId}:${chosen?.type}:${chosen?.url}`} banner={chosen} source={source} />
       </div>
     </div>
-    {removal && <ConfirmDeleteModal native open title="Remove sidebar banner" itemLabel={removal.title}
-      message="Remove this banner from the sidebar lineup?" confirmLabel="Remove banner" busyLabel="Removing…" busy={saving} error={error}
-      onCancel={() => setRemoval(null)}
-      onConfirm={() => save(banners.filter((entry) => entry.id !== removal.id), 'Banner removed.')} />}
+    {confirmation && <ConfirmDeleteModal native open {...bannerActions[confirmation.kind]} itemLabel={confirmation.banner.title}
+      message={confirmation.kind === 'save' ? (confirmation.banner.active
+        ? 'Save this banner and show it on eligible student dashboards.'
+        : 'Save this banner as inactive in the lineup.') : bannerActions[confirmation.kind].message}
+      busy={saving} error={error} onCancel={() => setConfirmation(null)} onConfirm={confirmAction} />}
   </section>;
 }

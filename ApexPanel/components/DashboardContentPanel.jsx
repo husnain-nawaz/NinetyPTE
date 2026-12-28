@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Eye, EyeOff, GripVertical, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, GripVertical, Pencil, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import {
   DASHBOARD_VIDEO_LIMIT, DASHBOARD_VIDEO_PLACEMENTS,
   DASHBOARD_VIDEO_TRACK_LABELS, dashboardVideoPlacements, dashboardVideoSource,
@@ -24,6 +24,11 @@ const deleteButton = `${promotionSecondary} min-h-11 text-rose-700 dark:text-ros
 const libraryStatuses = [['published', 'Published'], ['draft', 'Drafts']];
 const deletedDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const videoActions = {
+  save: {
+    title: 'Save video?', confirmLabel: 'Save video', busyLabel: 'Saving…', confirmIcon: Save, primary: true,
+    message: 'Save this video and its guide settings?',
+    notice: 'Video saved.',
+  },
   publish: {
     title: 'Publish video?', confirmLabel: 'Publish video', busyLabel: 'Publishing…', confirmIcon: Eye, primary: true,
     message: 'This video will appear in its selected student placements and become available for SideBar Banners.',
@@ -211,7 +216,7 @@ export default function DashboardContentPanel({ requestedVideoId, initialTrack }
     if (video.published !== Boolean(savedDraft?.published)) {
       requestAction(video.published ? 'publish' : 'unpublish', video, true);
     } else {
-      saveEditedVideo(video, 'Video saved.');
+      requestAction('save', video, true);
     }
   }
 
