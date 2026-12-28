@@ -1,5 +1,5 @@
 import { getDataSource } from '../../config/database.js';
-import { ensureTables } from '../../database/schema.js';
+import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { asyncHandler, sendError } from '../../shared/apiResponse.js';
 
 const transitions = "status IN ('hiding', 'restoring')";
@@ -14,13 +14,12 @@ export function ensureResetSchema() {
 }
 
 export async function getLearningAccessBlock(userId) {
-  await ensureResetSchema();
   const source = await getDataSource('auth');
-  const [row] = await source.query(`SELECT CASE WHEN active_profile_user_id IS NOT NULL THEN 'profile' ELSE 'learning' END AS kind
+  const [row] = await readWithSchemaRecovery(() => source.query(`SELECT CASE WHEN active_profile_user_id IS NOT NULL THEN 'profile' ELSE 'learning' END AS kind
     FROM learning_data_resets
     WHERE active_profile_user_id = ? OR (active_user_id = ? AND ${transitions})
       OR (replacement_user_id = ? AND status = 'restoring')
-    ORDER BY active_profile_user_id DESC LIMIT 1`, [userId, userId, userId]);
+    ORDER BY active_profile_user_id DESC LIMIT 1`, [userId, userId, userId]), ensureResetSchema);
   return row?.kind ?? null;
 }
 

@@ -1,5 +1,5 @@
 import { getDataSource } from '../../config/database.js';
-import { ensureTables } from '../../database/schema.js';
+import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { DASHBOARD_TARGETS, DEFAULT_DASHBOARD_TARGETS } from '../../shared/dashboardPreferences.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 
@@ -25,8 +25,8 @@ function trackPreferences(profile, track, stored) {
 }
 
 export async function readDashboardPreferences(userId, track) {
-  const source = await preferencesSource();
-  const profile = await source.getRepository('user_profiles').findOneBy({ user_id: userId });
+  const source = await getDataSource('auth');
+  const profile = await readWithSchemaRecovery(() => source.getRepository('user_profiles').findOneBy({ user_id: userId }), preferencesSource);
   return trackPreferences(profile, track, parseJsonColumn(profile?.dashboard_preferences_json, {}) || {});
 }
 

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Brackets } from 'typeorm';
 import { libraryAssetKey } from '../media/managedMediaReference.js';
 import { scalarFields } from '../../database/parameters.js';
-import { ensureTables } from '../../database/schema.js';
+import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { getPredictionMonthTags } from '../../shared/predictionCalendar.js';
@@ -910,10 +910,11 @@ export async function getQuestionBankSummaryCounts() {
 }
 
 export async function listActiveQuestionMetadata(track) {
-  await ensureQuestionBankTables();
-  const queries = await trackQueries(track, (manager) => manager.createQueryBuilder().select([
-    'question_code AS questionCode', 'skill', 'task_slug AS taskSlug',
-    'is_prediction AS isPrediction', 'created_at AS createdAt',
-  ]).from('questions', 'q').where('q.is_active = 1'));
-  return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
+  return readWithSchemaRecovery(async () => {
+    const queries = await trackQueries(track, (manager) => manager.createQueryBuilder().select([
+      'question_code AS questionCode', 'skill', 'task_slug AS taskSlug',
+      'is_prediction AS isPrediction', 'created_at AS createdAt',
+    ]).from('questions', 'q').where('q.is_active = 1'));
+    return (await Promise.all(queries.map((query) => query.getRawMany()))).flat();
+  }, ensureQuestionBankTables);
 }

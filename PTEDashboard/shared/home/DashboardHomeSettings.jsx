@@ -4,7 +4,7 @@ import AdminCalendar from '../../../ApexPanel/components/AdminCalendar';
 import { formatCalendarDate, parseCalendarDay } from '../../../ApexPanel/components/adminCalendarDates';
 import { DASHBOARD_TARGETS, DASHBOARD_TARGET_SKILLS, DEFAULT_DASHBOARD_TARGETS } from '../../../backend/shared/dashboardPreferences.js';
 import PortalDialog from '../PortalDialog';
-import { DashboardMetric } from './DashboardMetric';
+import { DashboardCountUp, DashboardMetric } from './DashboardMetric';
 import { saveDashboardPreferences } from './dashboardHomeApi';
 
 const EMPTY_COUNTDOWN = [0, 0, 0, 0];
@@ -32,7 +32,7 @@ function CountdownNumbers({ examDate, pending }) {
   return <div className="grid grid-cols-4 gap-2 text-center">
     {UNITS.map((unit, index) => <div key={unit} className="min-w-0">
       <div className="home-accent-ink text-lg font-bold tabular-nums sm:text-xl xl:text-2xl">
-        <DashboardMetric pending={pending} value={String(values[index]).padStart(2, '0')} className="w-[2ch]" />
+        <DashboardMetric pending={pending} value={values[index]} format="clock" animateUpdates={false} className="w-[2ch]" />
       </div>
       <span className="home-muted block text-[9px] min-[370px]:text-[10px] sm:text-xs">{unit}</span>
     </div>)}
@@ -50,7 +50,7 @@ function TargetSettings({ presets, targetId, onChange }) {
       {DASHBOARD_TARGET_SKILLS.map((skill, index) => <div key={skill} className="home-tile rounded-xl px-2 py-3">
         <p className="mb-2 text-xs font-semibold sm:text-sm">{skill}</p>
         <div className="relative mx-auto grid size-14 place-items-center rounded-full text-base font-bold tabular-nums" style={{ background: `conic-gradient(var(--home-accent) ${target.scores[index] / 90 * 100}%, var(--home-track) 0)` }}>
-          <span className="home-tile grid size-[46px] place-items-center rounded-full">{target.scores[index]}</span>
+          <span className="home-tile grid size-[46px] place-items-center rounded-full"><DashboardCountUp value={target.scores[index]} /></span>
         </div>
       </div>)}
     </div>
@@ -115,7 +115,7 @@ export default function DashboardHomeSettings({ track, preferences, pending, onS
       </div>
       <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-1.5 text-center" aria-busy={pending}>
         <Target aria-hidden="true" className="home-accent-ink size-5" />
-        <p className="home-accent-ink text-base leading-none font-bold tabular-nums sm:text-lg"><DashboardMetric pending={pending} value={min === max ? min : `${min} – ${max}`} className="w-[6ch]" /></p>
+        <p className="home-accent-ink text-base leading-none font-bold tabular-nums sm:text-lg"><DashboardMetric pending={pending} value={min} total={max} format={min === max ? 'count' : 'range'} className="w-[6ch]" /></p>
         <p className="home-muted text-xs"><DashboardMetric pending={pending} value={target.label} className="w-[6ch]" /></p>
       </div>
     </div>

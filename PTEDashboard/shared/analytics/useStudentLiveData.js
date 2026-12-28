@@ -3,7 +3,7 @@ import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser
 import { getLearningHistoryViewKey } from '../../../frontend/src/utils/auth';
 import { LEARNING_ACTIVITY_EVENT } from './learningActivity';
 
-export default function useStudentLiveData(load, { enabled = true, refreshMs = 30_000 } = {}) {
+export default function useStudentLiveData(load, { enabled = true, refreshMs = 30_000, timeoutMs = 15_000 } = {}) {
   const user = useStoredAuthUser();
   const scope = user?.id == null ? '' : getLearningHistoryViewKey(user);
   const [result, setResult] = useState(null);
@@ -22,7 +22,8 @@ export default function useStudentLiveData(load, { enabled = true, refreshMs = 3
         return;
       }
       inFlight = true;
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+      setResult((previous) => previous?.load === load && previous.scope === scope && previous.error && !previous.data ? null : previous);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
       try {
         const data = await load(signal);
         if (!controller.signal.aborted) setResult({ load, scope, data });
@@ -57,7 +58,7 @@ export default function useStudentLiveData(load, { enabled = true, refreshMs = 3
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', refreshVisible);
     };
-  }, [load, scope, enabled, refreshMs]);
+  }, [load, scope, enabled, refreshMs, timeoutMs]);
 
   const refresh = useCallback(() => reload.current?.(), []);
   const current = enabled && result?.load === load && result?.scope === scope ? result : null;

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
 import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
+import { DashboardMetric } from './home/DashboardMetric';
 import { APEX_PANEL_NAME, APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
 import DashboardPromoSlot from '../../frontend/src/promotions/DashboardPromoSlot';
 import { canAccessApexPanel, clearUserSession, verifyDashboardSession } from '../../frontend/src/utils/auth';
@@ -376,8 +377,9 @@ export default function PTEDashboardHeader({ onOpenReferModal, homeAccount }) {
               >
                 <span>Refer &amp; Earn</span>
                 <Gift className={`w-4 h-4 ${darkMode ? 'text-zinc-300' : 'text-slate-500'}`} />
-                {homeAccount?.referralPending ? <Shimmer className="h-3 w-4" />
-                  : <span className={`font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>{homeAccount ? homeAccount.referralPoints : 0}</span>}
+                <span className={`font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
+                  {homeAccount ? <DashboardMetric pending={homeAccount.referralPending} value={homeAccount.referralPoints == null ? null : Number(homeAccount.referralPoints)} format="count" className="w-4" /> : 0}
+                </span>
               </button>
 
               {/* Student ID + Premium + Avatar Menu */}

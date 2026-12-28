@@ -1,8 +1,11 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
+
 async function requestStats(path, signal) {
   const token = getAuthToken();
-  const response = await fetch(`/api/stats${path}`, {
-    credentials: 'include', cache: 'no-store', signal,
+  const requestSignal = signal ?? AbortSignal.timeout(25_000);
+  const response = await fetchWithServiceRetry(`/api/stats${path}`, {
+    credentials: 'include', cache: 'no-store', signal: requestSignal,
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   });
   const payload = await response.json().catch(() => null);

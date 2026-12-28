@@ -83,6 +83,16 @@ const addedColumns = {
   job_application_updates: ['recycled_application_id', 'notice_title'],
 };
 
+export async function readWithSchemaRecovery(read, ensureSchema) {
+  try {
+    return await read();
+  } catch (error) {
+    if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(error.driverError?.code ?? error.code)) throw error;
+    await ensureSchema();
+    return read();
+  }
+}
+
 export async function ensureTables(dbKey, names) {
   const source = await getDataSource(dbKey);
   const runner = source.createQueryRunner();

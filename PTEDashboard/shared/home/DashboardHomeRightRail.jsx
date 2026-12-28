@@ -15,7 +15,7 @@ const REFERRAL_STEPS = [
 ];
 const SOCIAL_ICONS = { youtube: Clapperboard, instagram: Camera, whatsapp: MessageCircle, linkedin: Briefcase, x: AtSign, facebook: Users };
 
-export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, preferences, preferencesPending,
+export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, contentError, preferences, preferencesPending,
   onSavePreferences, subscription, subscriptionPending, referralPending, referralUrl, copied, onShare, onSelectVideo, buyPath }) {
   const videos = content?.videos || [];
   const featured = videos.find((video) => video.featured) ?? videos[0];
@@ -27,7 +27,7 @@ export default function DashboardHomeRightRail({ track, data, realtime, pending,
       <div className="space-y-2">
         <span className="home-icon-well mx-auto grid size-10 place-items-center rounded-xl"><Clapperboard aria-hidden="true" className="size-5" /></span>
         <h2 className="text-sm font-bold">Featured Video</h2>
-        <p className="home-muted text-xs">No featured video yet.</p>
+        <p className="home-muted text-xs">{contentError ? 'Video guides could not be loaded.' : 'No featured video yet.'}</p>
       </div>
     </section>
   );

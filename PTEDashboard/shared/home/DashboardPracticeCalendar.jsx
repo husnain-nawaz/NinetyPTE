@@ -84,7 +84,7 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, sub
         <h3 className="text-sm font-bold sm:text-base">{selected === today ? 'Today’s Task' : `Practice on ${formatCalendarDate(selected)}`}</h3>
         <span className="home-muted flex items-center gap-1 text-xs" title="Best practice streak">
           <Flame aria-hidden="true" className="home-accent-ink size-4" />
-          <DashboardMetric pending={pending} value={realtime ? `${realtime.bestStreakDays}d streak` : null} className="w-12" />
+          <DashboardMetric pending={pending} value={realtime?.bestStreakDays} format="streak" className="w-12" />
         </span>
       </div>
       <div role="group" aria-label="Daily practice skill" className="grid grid-cols-2 gap-1.5 min-[370px]:grid-cols-4">
@@ -102,7 +102,7 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, sub
             return <div key={label} className="space-y-1.5">
               <div className="flex justify-between gap-2 text-xs">
                 {task ? <Link to={task.to} className="min-w-0 font-semibold hover:underline">{label}</Link> : <span>{label}</span>}
-                <span className="home-muted shrink-0 tabular-nums">{realtime ? `${count}/${total}` : 'N/A'}</span>
+                <span className="home-muted shrink-0 tabular-nums"><DashboardMetric value={realtime ? count : null} total={total} format="progress" /></span>
               </div>
               <DashboardProgressBar pct={Math.min(100, count / total * 100)} className="home-progress-track" fillClassName="home-progress-fill" />
             </div>;

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { getDataSource } from '../../config/database.js';
 import { scalarFields } from '../../database/parameters.js';
-import { ensureTables } from '../../database/schema.js';
+import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { compareMockCatalogPosition, mergeMockCatalogOrder, sameMockCatalogOrder } from '../../shared/mockCatalogOrder.js';
 import { MOCK_CATALOG_KINDS } from '../../shared/mockCatalogKinds.js';
@@ -94,14 +94,23 @@ export async function listMockDrafts(track) {
   return rows.map((row) => ({ ...row, catalogKind: normalizeCatalogKind(row.catalogKind), isManaged: true, isPublished: Boolean(row.isPublished) }));
 }
 
+function publishedMockQuery(source, track) {
+  return managed(source.getRepository('mock_blueprints'))
+    .andWhere('m.is_active = 1 AND m.published_json IS NOT NULL AND m.track = :track', { track });
+}
+
+export async function listPublishedMockProgress(track) {
+  return readWithSchemaRecovery(async () => publishedMockQuery(await getDataSource('mockCatalog'), track)
+    .select(['m.blueprint_code AS blueprintCode', 'm.mode AS mode']).getRawMany(), catalogSource);
+}
+
 export async function listPublishedMocks(track) {
-  const source = await catalogSource();
-  const query = managed(source.getRepository('mock_blueprints')).select([
+  const query = publishedMockQuery(await catalogSource(), track).select([
     ...metadataFields,
     ...['title', 'questionCount', 'durationMinutes', 'difficulty', 'version', 'catalogKind'].map((key) =>
       `JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.${key}')) AS ${key}`),
     "JSON_EXTRACT(m.published_json, '$.timing.parts') AS timingParts",
-  ]).andWhere('m.is_active = 1 AND m.published_json IS NOT NULL AND m.track = :track', { track })
+  ])
     .orderBy('CASE WHEN m.display_order = 0 THEN 1 ELSE 0 END', 'ASC').addOrderBy('m.display_order', 'ASC').addOrderBy('m.id', 'ASC');
   const rows = await query.getRawMany();
   return rows.map(({ timingParts, ...row }) => ({ ...row, catalogKind: normalizeCatalogKind(row.catalogKind),

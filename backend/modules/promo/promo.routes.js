@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
+import { readWithSchemaRecovery } from '../../database/schema.js';
 import discountsRouter from '../discounts/discounts.routes.js';
 import { ensurePromoTables, getOrCreateReferralProfile, submitInstituteLead } from './promo.model.js';
 
@@ -12,8 +13,7 @@ promoRouter.get(
   '/referrals/me',
   requireStudentPortal,
   asyncHandler(async (req, res) => {
-    await ensurePromoTables();
-    const profile = await getOrCreateReferralProfile(req.user.id);
+    const profile = await readWithSchemaRecovery(() => getOrCreateReferralProfile(req.user.id), ensurePromoTables);
     return sendSuccess(res, profile, 'Loaded referral profile');
   })
 );

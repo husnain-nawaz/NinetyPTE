@@ -41,6 +41,8 @@
   .home-accent-ink { color: var(--home-accent-ink); }
   .home-progress-track { background: var(--home-track); }
   .home-progress-fill { background: var(--home-accent); }
+  .home-meter-fill { transform-origin: left center; }
+  .home-ring-fill { stroke-dashoffset: var(--home-ring-offset); }
   .home-icon-well { background-color: var(--home-subtle); color: var(--home-muted); }
   .home-referral-steps::before {
     content: '';
@@ -94,3 +96,11 @@
     color: inherit;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-meter-fill { animation: home-meter-in .42s cubic-bezier(.22, .61, .36, 1); transition: width .42s cubic-bezier(.22, .61, .36, 1); }
+  .home-ring-fill { animation: home-ring-in .42s cubic-bezier(.22, .61, .36, 1); transition: stroke-dashoffset .42s cubic-bezier(.22, .61, .36, 1); }
+}
+
+@keyframes home-meter-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes home-ring-in { from { stroke-dashoffset: 100; } }

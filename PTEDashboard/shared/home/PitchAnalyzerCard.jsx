@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { AudioLines, BookOpen, Check, Gauge, Loader2, Mic, RotateCcw, Square, X } from 'lucide-react';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { DashboardCountUp } from './DashboardMetric';
 import {
   MAX_VOICE_PITCH_HZ,
   MIN_VOICE_PITCH_HZ,
@@ -488,7 +489,8 @@ export function PitchAnalyzerCard() {
         </div>
         <div className="vp-card-summary">
           <p className="vp-reading">
-            {pending ? <Shimmer className="inline-block h-[22px] w-12" /> : hz || 'N/A'} <span>Hz</span>
+            {pending ? <Shimmer className="inline-block h-[22px] w-12" />
+              : hz ? <><DashboardCountUp value={hz} format="decimal" /> <span>Hz</span></> : 'Ready'}
           </p>
           <p>{pending ? <Shimmer className="inline-block h-2.5 w-28 max-w-full" /> : latest ? 'Latest saved average' : 'Measure your pitch live.'}</p>
           <div className="vp-card-actions">

@@ -10,7 +10,10 @@ import DashboardHomeMain from './DashboardHomeMain';
 import DashboardHomeRightRail from './DashboardHomeRightRail';
 import { isDashboardSubscriptionActive, readDashboardPreferences, readDashboardReferrals, readDashboardSubscription } from './dashboardHomeApi';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { DashboardCountUp } from './DashboardMetric';
 import './dashboardHome.css';
+
+const HOME_TIMEOUT_MS = 25_000;
 
 export default function DashboardHomeShell({ track, data }) {
   const isCoreMode = track === 'core';
@@ -23,11 +26,11 @@ export default function DashboardHomeShell({ track, data }) {
   const [savedPreferences, setSavedPreferences] = useState(null);
   const load = useCallback((signal) => fetchRealtimeAnalytics({ track, homeTimeframe, includeDailyPractice: true, signal }), [track, homeTimeframe]);
   const loadPreferences = useCallback((signal) => readDashboardPreferences(track, signal), [track]);
-  const { data: realtime, pending, error, refresh } = useStudentLiveData(load);
-  const { data: preferences, pending: preferencesPending } = useStudentLiveData(loadPreferences, { refreshMs: 0 });
+  const { data: realtime, pending, error, refresh } = useStudentLiveData(load, { timeoutMs: HOME_TIMEOUT_MS });
+  const { data: preferences, pending: preferencesPending } = useStudentLiveData(loadPreferences, { refreshMs: 0, timeoutMs: HOME_TIMEOUT_MS });
   const { data: content, pending: contentPending, error: contentError, refresh: refreshContent } = useDashboardContent(track);
-  const { data: membership, pending: subscriptionPending } = useStudentLiveData(readDashboardSubscription, { refreshMs: 0 });
-  const { data: referral, pending: referralPending } = useStudentLiveData(readDashboardReferrals, { refreshMs: 0 });
+  const { data: membership, pending: subscriptionPending } = useStudentLiveData(readDashboardSubscription, { refreshMs: 0, timeoutMs: HOME_TIMEOUT_MS });
+  const { data: referral, pending: referralPending } = useStudentLiveData(readDashboardReferrals, { refreshMs: 0, timeoutMs: HOME_TIMEOUT_MS });
   const subscription = membership?.subscription;
   const now = Date.now();
   const paid = isDashboardSubscriptionActive(subscription, now);
@@ -60,7 +63,7 @@ export default function DashboardHomeShell({ track, data }) {
           timeframe={homeTimeframe} onTimeframeChange={setHomeTimeframe} onRefreshRealtime={refresh}
           content={content} contentPending={contentPending} contentError={contentError} onRefreshContent={refreshContent}
           onSelectVideo={(video) => setActiveVideoId(video.id)} />
-        <DashboardHomeRightRail track={track} data={data} realtime={realtime} pending={pending} content={content} contentPending={contentPending}
+        <DashboardHomeRightRail track={track} data={data} realtime={realtime} pending={pending} content={content} contentPending={contentPending} contentError={contentError}
           preferences={savedPreferences ?? preferences} preferencesPending={preferencesPending && !savedPreferences} onSavePreferences={setSavedPreferences}
           subscription={subscription} subscriptionPending={subscriptionPending} referralPending={referralPending} referralUrl={referralUrl}
           copied={referralCopied} onShare={copyReferral} onSelectVideo={(video) => setActiveVideoId(video.id)} buyPath={buyPath} />
@@ -85,7 +88,7 @@ export default function DashboardHomeShell({ track, data }) {
 
     {showExpiryToast && <div role="status" className="home-panel fixed right-4 bottom-4 left-4 z-40 flex items-center gap-3 p-3 shadow-xl sm:left-auto sm:max-w-md">
       <Clock aria-hidden="true" className="home-accent-ink size-5 shrink-0" />
-      <p className="text-sm font-semibold">Premium expires in {expiresInDays} {expiresInDays === 1 ? 'day' : 'days'}.</p>
+      <p className="text-sm font-semibold">Premium expires in <DashboardCountUp value={expiresInDays} /> {expiresInDays === 1 ? 'day' : 'days'}.</p>
       <Link to={buyPath} className="home-button home-primary">Renew</Link>
       <button type="button" aria-label="Dismiss expiry reminder" onClick={() => setExpiryDismissed(true)} className="home-icon-button"><X className="size-4" /></button>
     </div>}
@@ -95,7 +98,7 @@ export default function DashboardHomeShell({ track, data }) {
       <div className="space-y-3 p-5">
         {referralPending ? <div role="status" aria-label="Loading referral details" className="space-y-3"><Shimmer className="h-4 w-32" /><Shimmer className="h-11 w-full" /></div>
           : referralUrl ? <>
-            <p className="home-muted text-sm">Referral balance <strong className="home-accent-ink ml-1">{referral.pointsBalance} points</strong></p>
+            <p className="home-muted text-sm">Referral balance <strong className="home-accent-ink ml-1"><DashboardCountUp value={Number(referral.pointsBalance)} /> points</strong></p>
             <label className="block text-sm font-semibold">Your referral link
               <input readOnly value={referralUrl} onFocus={(event) => event.currentTarget.select()} className="home-tile mt-1 block min-h-11 w-full rounded-lg px-3 text-sm" />
             </label>

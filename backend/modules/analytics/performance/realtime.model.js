@@ -1,8 +1,8 @@
 import { getDataSource } from '../../../config/database.js';
-import { ensureTables } from '../../../database/schema.js';
+import { ensureTables, readWithSchemaRecovery } from '../../../database/schema.js';
 import { performanceTaskCode } from '../../../shared/performanceTasks.js';
 import { visibleLearningData } from '../../learning-data/learningDataPolicy.js';
-import { listPublishedMocks } from '../../mock-tests/mockTestDrafts.model.js';
+import { listPublishedMockProgress } from '../../mock-tests/mockTestDrafts.model.js';
 import { listActiveQuestionMetadata } from '../../question-bank/questionBank.model.js';
 import { summarizeMockCatalog, summarizePractice } from './attemptAnalytics.js';
 
@@ -64,24 +64,33 @@ export async function getRealtimePortalAnalytics(userId, { track, timeframe, que
   const safeTrack = track === 'core' ? 'core' : 'academic';
   const zoneMinutes = Number(tzOffsetMin) || 0;
   const offsetMs = Math.abs(zoneMinutes) <= 14 * 60 ? -zoneMinutes * 60_000 : 0;
-  await ensureAnalyticsSources();
-  const mocks = await getDataSource('mocks');
-  const [questions, attempts, catalog, completed] = await Promise.all([
+  const [questions, attempts, mockTests] = await Promise.all([
     cachedRead(`questions:${safeTrack}`, () => listActiveQuestionMetadata(safeTrack)),
-    readPractice(userId, safeTrack),
-    cachedRead(`mocks:${safeTrack}`, () => listPublishedMocks(safeTrack)),
-    mocks.getRepository('mock_sessions').createQueryBuilder('s')
-      .select('s.blueprint_code', 'blueprintCode').distinct()
-      .where("s.user_id = :userId AND s.track = :track AND s.status = 'completed'", { userId, track: safeTrack })
-      .andWhere(visibleLearningData('mock_sessions', 's')).getRawMany(),
+    readWithSchemaRecovery(() => readPractice(userId, safeTrack), ensureAnalyticsSources),
+    readMockProgress(userId, safeTrack),
   ]);
   const summary = summarizePractice({ track: safeTrack, questions, attempts, timeframe, questionFilter, homeTimeframe, includeDailyPractice,
     nowMs: Date.now(), offsetMs });
-  return { ...summary, mockTests: summarizeMockCatalog(catalog, completed) };
+  return { ...summary, mockTests };
+}
+
+async function readMockProgress(userId, track) {
+  try {
+    const [catalog, completed] = await Promise.all([
+      cachedRead(`mocks:${track}`, () => listPublishedMockProgress(track)),
+      readWithSchemaRecovery(async () => (await getDataSource('mocks')).getRepository('mock_sessions').createQueryBuilder('s')
+        .select('s.blueprint_code', 'blueprintCode').distinct()
+        .where("s.user_id = :userId AND s.track = :track AND s.status = 'completed'", { userId, track })
+        .andWhere(visibleLearningData('mock_sessions', 's')).getRawMany(), ensureAnalyticsSources),
+    ]);
+    return summarizeMockCatalog(catalog, completed);
+  } catch (error) {
+    console.warn('[NinetyPTE analytics] Mock progress unavailable.', error.code ?? error.name);
+    return null;
+  }
 }
 
 async function readSitePracticeActivity(track) {
-  await ensureAnalyticsSources();
   const sources = await practiceSources();
   const rows = await Promise.all(sources.map(({ query }) => query
     .select(['a.skill AS skill', 'a.task_slug AS taskSlug', 'COUNT(*) AS count'])
@@ -98,5 +107,5 @@ async function readSitePracticeActivity(track) {
 
 export function getSitePracticeActivity(track) {
   const safeTrack = track === 'core' ? 'core' : 'academic';
-  return cachedRead(`site-practice:${safeTrack}`, () => readSitePracticeActivity(safeTrack));
+  return cachedRead(`site-practice:${safeTrack}`, () => readWithSchemaRecovery(() => readSitePracticeActivity(safeTrack), ensureAnalyticsSources));
 }

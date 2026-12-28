@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { scalarFields } from '../../database/parameters.js';
-import { ensureTables } from '../../database/schema.js';
+import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
@@ -116,8 +116,8 @@ export async function findUserByEmailWithSecret(email) {
 export async function findUserById(userId) {
   const id = Number(userId);
   if (!Number.isSafeInteger(id) || id < 1) return null;
-  await ensureUsersTable();
-  return sanitizePublicUser(await (await getUsers()).findOneBy({ id }));
+  const row = await readWithSchemaRecovery(async () => (await getUsers()).findOneBy({ id }), ensureUsersTable);
+  return sanitizePublicUser(row);
 }
 
 const currentSuperAdmin = "id = :id AND role = 'superadmin' AND account_deleted_at IS NULL AND session_version = :sessionVersion";

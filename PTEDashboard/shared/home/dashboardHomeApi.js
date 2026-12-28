@@ -1,9 +1,10 @@
 import { getAuthToken } from '../../../frontend/src/utils/auth';
+import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServiceRetry';
 
 async function dashboardRequest(path, { signal, method = 'GET', body } = {}) {
   const token = getAuthToken();
-  const timeout = AbortSignal.timeout(12_000);
-  const response = await fetch(`/api/${path}`, {
+  const timeout = AbortSignal.timeout(method === 'GET' ? 25_000 : 12_000);
+  const response = await fetchWithServiceRetry(`/api/${path}`, {
     credentials: 'include', cache: 'no-store', method,
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(body && { 'Content-Type': 'application/json' }) },
