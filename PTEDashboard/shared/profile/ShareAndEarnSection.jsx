@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -17,9 +17,10 @@ import {
   Users,
 } from 'lucide-react';
 import { usePortal } from '../portalContext';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import useStudentLiveData from '../analytics/useStudentLiveData';
+import { getReferralSignupUrl, readDashboardReferrals } from '../home/dashboardHomeApi';
 import {
-  REFERRAL_CODE,
-  REFERRAL_LINK,
   SHARE_EARN_FAQS,
   SHARE_EARN_TIERS,
 } from './profileData';
@@ -72,18 +73,35 @@ function RewardTierGrid({ tiers, Icon, iconClassName }) {
 export default function ShareAndEarnSection() {
   const { portalMode } = usePortal();
   const buyPath = portalMode === 'core' ? '/v1/core/buy-subscription' : '/v1/buy-subscription';
-  const [copied, setCopied] = useState(false);
+  const { data: referral, pending, refresh } = useStudentLiveData(readDashboardReferrals, { refreshMs: 0 });
+  const referralCode = referral?.referralCode;
+  const referralUrl = getReferralSignupUrl(referralCode);
+  const referralInput = useRef(null);
+  const [copyResult, setCopyResult] = useState(null);
+  const copyStatus = copyResult?.url === referralUrl ? copyResult.status : null;
+  const copied = copyStatus === 'copied';
   const [openFaqIdx, setOpenFaqIdx] = useState(null);
   const [redeemNotice, setRedeemNotice] = useState('');
 
-  const handleCopyReferral = () => {
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopyResult(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copyResult, copied]);
+
+  const handleCopyReferral = async () => {
+    if (!referralUrl) return;
     try {
-      navigator.clipboard?.writeText(REFERRAL_LINK);
+      await navigator.clipboard.writeText(referralUrl);
+      setCopyResult({ url: referralUrl, status: 'copied' });
     } catch {
-      // Ignore clipboard permission denial silently
+      const input = referralInput.current;
+      if (input?.value === referralUrl) {
+        input.focus();
+        input.select();
+      }
+      setCopyResult({ url: referralUrl, status: 'manual' });
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   return (
@@ -103,22 +121,26 @@ export default function ShareAndEarnSection() {
               </p>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" aria-busy={pending}>
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
                 <Globe className="w-3.5 h-3.5 text-slate-400" />
                 <span>Referral URL</span>
               </div>
               <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-[#eff6fc] px-3.5 py-2.5">
-                <span className="text-xs font-semibold text-[#0c4a7e] truncate">{REFERRAL_LINK}</span>
-                <button
-                  type="button"
-                  onClick={handleCopyReferral}
-                  aria-label="Copy referral URL"
-                  className="text-[#0c4a7e] hover:text-[#0097a7] shrink-0 cursor-pointer"
-                >
-                  {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                </button>
+                {pending ? <Shimmer className="h-4 w-48 max-w-full" /> : referralUrl ? <>
+                  <input ref={referralInput} value={referralUrl} readOnly aria-label="Referral URL"
+                    onFocus={(event) => event.currentTarget.select()} className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-[#0c4a7e]" />
+                  <button type="button" onClick={handleCopyReferral} aria-label="Copy referral URL"
+                    className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-[#0c4a7e] hover:bg-white hover:text-[#0097a7]">
+                    {copied ? <Check aria-hidden="true" className="w-4 h-4 text-emerald-600" /> : <Copy aria-hidden="true" className="w-4 h-4" />}
+                  </button>
+                </> : <>
+                  <p className="text-xs font-semibold text-slate-600">Referral link could not be loaded.</p>
+                  <button type="button" onClick={refresh} className="cursor-pointer rounded-md px-2 py-1 text-xs font-bold text-[#0c4a7e] hover:bg-white">Retry</button>
+                </>}
               </div>
+              <p className="sr-only" role="status">{copied ? 'Referral link copied.' : ''}</p>
+              {copyStatus === 'manual' && <p role="status" className="text-xs text-slate-600">Select the referral URL and use your device’s Copy command.</p>}
             </div>
 
             <div className="space-y-2.5">
@@ -141,9 +163,10 @@ export default function ShareAndEarnSection() {
             <button
               type="button"
               onClick={handleCopyReferral}
-              className="w-full rounded-full bg-gradient-to-r from-[#7c3aed] to-[#a855f7] hover:from-[#6d28d9] hover:to-[#9333ea] py-2.5 px-6 text-xs sm:text-sm font-bold text-white shadow-sm transition cursor-pointer"
+              disabled={!referralUrl}
+              className="w-full rounded-full bg-gradient-to-r from-[#7c3aed] to-[#a855f7] hover:from-[#6d28d9] hover:to-[#9333ea] py-2.5 px-6 text-xs sm:text-sm font-bold text-white shadow-sm transition cursor-pointer disabled:cursor-default disabled:opacity-50"
             >
-              {copied ? 'Referral Link Copied!' : 'Share Referral Link'}
+              {copied ? 'Referral Link Copied!' : 'Copy Referral Link'}
             </button>
           </div>
 
@@ -232,9 +255,9 @@ export default function ShareAndEarnSection() {
                 Earn credit points when your friend purchases a plan.
               </p>
             </div>
-            <span className="rounded-lg bg-[#eef6fd] px-3 py-1 text-[11px] font-bold text-[#0c4a7e]">
-              Referral Code: {REFERRAL_CODE}
-            </span>
+            {pending ? <Shimmer className="h-6 w-32 rounded-lg" /> : referralCode && <span className="rounded-lg bg-[#eef6fd] px-3 py-1 text-[11px] font-bold text-[#0c4a7e]">
+              Referral Code: {referralCode}
+            </span>}
           </div>
           <RewardTierGrid tiers={SHARE_EARN_TIERS} Icon={Gift} iconClassName="bg-sky-100 text-[#0c4a7e]" />
         </section>

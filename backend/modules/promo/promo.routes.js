@@ -13,6 +13,7 @@ promoRouter.get(
   '/referrals/me',
   requireStudentPortal,
   asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     const profile = await readWithSchemaRecovery(() => getOrCreateReferralProfile(req.user.id), ensurePromoTables);
     return sendSuccess(res, profile, 'Loaded referral profile');
   })

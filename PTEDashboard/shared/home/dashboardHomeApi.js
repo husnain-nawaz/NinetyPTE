@@ -24,3 +24,7 @@ export const readDashboardContentEditor = (signal) => dashboardRequest('ui-contr
 export const saveDashboardContentEditor = (content) => dashboardRequest('ui-control/dashboard-content/editor', { method: 'PUT', body: content });
 export const readDashboardSubscription = (signal) => dashboardRequest('billing/subscription', { signal });
 export const readDashboardReferrals = (signal) => dashboardRequest('promo/referrals/me', { signal });
+
+export function getReferralSignupUrl(code) {
+  return code ? `${window.location.origin}/signup?${new URLSearchParams({ ref: code })}` : '';
+}

@@ -55,9 +55,6 @@ export const PAYMENT_HISTORY_RECORDS = [
   },
 ];
 
-export const REFERRAL_CODE = '33FIF8X5';
-export const REFERRAL_LINK = `https://ninetypte.com/r/${REFERRAL_CODE}`;
-
 export const SHARE_EARN_TIERS = [
   { label: 'Subscription in 10 days', points: '4 Points' },
   { label: 'Subscription in 30 days', points: '6 Points' },

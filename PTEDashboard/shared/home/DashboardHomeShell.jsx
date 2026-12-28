@@ -9,7 +9,7 @@ import PortalDialog from '../PortalDialog';
 import { DashboardVideoPlayer, useDashboardContent } from '../videos/DashboardVideos';
 import DashboardHomeMain from './DashboardHomeMain';
 import DashboardHomeRightRail from './DashboardHomeRightRail';
-import { readDashboardPreferences, readDashboardReferrals, readDashboardSubscription } from './dashboardHomeApi';
+import { getReferralSignupUrl, readDashboardPreferences, readDashboardReferrals, readDashboardSubscription } from './dashboardHomeApi';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardCountUp } from './DashboardMetric';
 import './dashboardHome.css';
@@ -40,7 +40,7 @@ export default function DashboardHomeShell({ track, data }) {
   const plan = staffAccess ? 'Staff' : membership ? (paid ? 'Premium' : 'Free') : null;
   const expiresInDays = paid && !staffAccess ? Math.ceil((Date.parse(subscription.expiresAt) - now) / 86_400_000) : 0;
   const showExpiryToast = !expiryDismissed && expiresInDays > 0 && expiresInDays <= 3;
-  const referralUrl = referral?.referralCode ? `${window.location.origin}/signup?${new URLSearchParams({ ref: referral.referralCode })}` : '';
+  const referralUrl = getReferralSignupUrl(referral?.referralCode);
   const activeVideo = content?.videos?.find(({ id }) => id === activeVideoId);
 
   async function copyReferral() {
@@ -69,8 +69,8 @@ export default function DashboardHomeShell({ track, data }) {
         <DashboardHomeRightRail track={track} data={data} realtime={realtime} pending={pending} content={content} contentPending={contentPending} contentError={contentError}
           preferences={savedPreferences ?? preferences} preferencesPending={preferencesPending && !savedPreferences}
           onSavePreferences={(value) => { setSavedPreferences(value); refresh(); }}
-          studyPlanAccess={studyPlanAccess} subscriptionPending={subscriptionPending} referralPending={referralPending} referralUrl={referralUrl}
-          copied={referralCopied} onShare={copyReferral} onSelectVideo={(video) => setActiveVideoId(video.id)} buyPath={buyPath} />
+          studyPlanAccess={studyPlanAccess} subscriptionPending={subscriptionPending}
+          onSelectVideo={(video) => setActiveVideoId(video.id)} buyPath={buyPath} />
       </div>
     </main>
 

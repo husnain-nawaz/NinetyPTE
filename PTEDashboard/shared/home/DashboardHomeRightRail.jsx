@@ -1,4 +1,5 @@
-import { AtSign, Briefcase, Camera, Check, ChevronRight, Clapperboard, Gift, Link2, MessageCircle, Send, UserPlus, Users } from 'lucide-react';
+import { AtSign, Briefcase, Camera, ChevronRight, Clapperboard, Gift, Link2, MessageCircle, Send, UserPlus, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { DASHBOARD_SOCIALS } from '../../../backend/shared/dashboardContent.js';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -16,7 +17,7 @@ const REFERRAL_STEPS = [
 const SOCIAL_ICONS = { youtube: Clapperboard, instagram: Camera, whatsapp: MessageCircle, linkedin: Briefcase, x: AtSign, facebook: Users };
 
 export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, contentError, preferences, preferencesPending,
-  onSavePreferences, studyPlanAccess, subscriptionPending, referralPending, referralUrl, copied, onShare, onSelectVideo, buyPath }) {
+  onSavePreferences, studyPlanAccess, subscriptionPending, onSelectVideo, buyPath }) {
   const videos = content?.videos || [];
   const featured = videos.find((video) => video.featured) ?? videos[0];
   const social = Object.entries(DASHBOARD_SOCIALS).filter(([key]) => content?.social?.[key]);
@@ -52,12 +53,10 @@ export default function DashboardHomeRightRail({ track, data, realtime, pending,
         <img src="/images/dashboard-referral-invitation.webp" alt="" width="440" height="440" loading="lazy" decoding="async"
           className="-my-5 hidden aspect-square w-full max-w-44 justify-self-center object-contain @min-[22rem]:block" />
       </div>
-      <div className="mt-4 flex justify-end" aria-busy={referralPending}>
-        {referralPending ? <Shimmer className="h-11 w-40 rounded-xl" />
-          : <button type="button" onClick={onShare} className="home-button home-primary">
-            {copied ? <Check aria-hidden="true" className="size-4" /> : <Link2 aria-hidden="true" className="size-4" />}
-            {copied ? 'Referral link copied' : referralUrl ? 'Copy referral link' : 'View referral details'}
-          </button>}
+      <div className="mt-4 flex justify-end">
+        <Link to="/v1/profile/share-and-earn" className="home-button home-primary">
+          <Link2 aria-hidden="true" className="size-4" />Share &amp; Earn
+        </Link>
       </div>
     </section>
 
