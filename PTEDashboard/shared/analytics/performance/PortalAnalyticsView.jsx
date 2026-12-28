@@ -21,6 +21,7 @@ import { getMockTestsDataset } from '../../../mock-tests/mockTestsData';
 import { performanceChartTasks } from '../../../../backend/shared/performanceTasks.js';
 import { Shimmer } from '../../../../frontend/src/components/common/LoadingSkeleton';
 import {
+  AnalyticsBarChartSkeleton,
   AnalyticsChartPlaceholder,
   HalfCircleGauge,
   Last24HoursCommunityChart,
@@ -219,7 +220,9 @@ export default function PortalAnalyticsView({ track }) {
           <div aria-busy={pending} className={progressTab ? undefined : 'grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12'}>
             <div className="min-w-0 space-y-4 rounded-2xl border border-slate-200/90 p-5 sm:p-6 lg:col-span-9">
               <SkillLegend pending={pending} />
-              {!hasAttempts ? (
+              {pending && !progressTab ? (
+                <AnalyticsBarChartSkeleton tasks={chartTasks} mode={activeTab} />
+              ) : !hasAttempts ? (
                 <AnalyticsChartPlaceholder type={progressTab ? 'progress' : 'tasks'} loading={pending}>
                   {practiceError || <p>No saved practice attempts for this selection.</p>}
                 </AnalyticsChartPlaceholder>
@@ -280,7 +283,7 @@ export default function PortalAnalyticsView({ track }) {
                   <div className="my-auto pt-2">
                     <HalfCircleGauge
                       centerText={realtime ? String(currentSkillStat.attempted) : '—'}
-                      subText={realtime ? String(currentSkillStat.totalQuestions) : undefined}
+                      subText={realtime ? String(currentSkillStat.totalQuestions) : pending ? '—' : undefined}
                       progressRatio={
                         currentSkillStat.totalQuestions > 0
                           ? currentSkillStat.attempted / currentSkillStat.totalQuestions
@@ -315,7 +318,7 @@ export default function PortalAnalyticsView({ track }) {
                       </div>
                       <div className="text-right leading-tight">
                         <p className="flex h-6 items-center justify-end text-base font-extrabold text-slate-900 sm:h-7 sm:text-lg">
-                          {pending ? <Shimmer className="h-3 w-12 rounded-full" /> : realtime ? stat.timeFormatted : '—'}
+                          {pending ? <Shimmer className="analytics-shimmer h-3.5 w-12 rounded-full" /> : realtime ? stat.timeFormatted : '—'}
                         </p>
                         <p className="text-[11px] font-medium text-slate-400">(MM:SS)</p>
                       </div>
@@ -346,12 +349,12 @@ export default function PortalAnalyticsView({ track }) {
                     <div>
                       <p className="text-sm font-semibold text-slate-800">{card.name}</p>
                       <p className="mt-0.5 flex h-4 items-center text-xs font-medium text-slate-500">
-                        {pending ? <Shimmer className="h-2.5 w-8 rounded-full" /> : stats ? `${stats.done}/${stats.total}` : '—'}
+                        {pending ? <Shimmer className="analytics-mock-shimmer h-2.5 w-8 rounded-full" /> : stats ? `${stats.done}/${stats.total}` : '—'}
                       </p>
                     </div>
                   </div>
                   <div className="mt-3.5 h-2 rounded-full bg-[#eeddf0] overflow-hidden">
-                    {pending ? <Shimmer className="size-full rounded-full" /> :
+                    {pending ? <Shimmer className="analytics-mock-shimmer size-full rounded-full" /> :
                       <div className="h-full rounded-full bg-[#d946ef]" style={{ width: `${pct}%` }} />}
                   </div>
                 </Link>
@@ -371,11 +374,13 @@ export default function PortalAnalyticsView({ track }) {
 
           {activity.pending && <span role="status" className="sr-only">Loading site-wide practice</span>}
           <div aria-busy={activity.pending}>
-            {activity.data ? <>
+            {activity.pending ? (
+              <AnalyticsBarChartSkeleton tasks={chartTasks} mode="community" />
+            ) : activity.data ? <>
               {activityError}
               <Last24HoursCommunityChart tasks={liveCommunityTasks} />
             </> : (
-              <AnalyticsChartPlaceholder type="community" loading={activity.pending}>
+              <AnalyticsChartPlaceholder type="community">
                 {activityError}
               </AnalyticsChartPlaceholder>
             )}
