@@ -102,7 +102,6 @@ export default function DashboardHomeMain({
 }) {
   const user = useStoredAuthUser();
   const isCoreMode = track === 'core';
-  const [searchQuery, setSearchQuery] = useState('');
   const [activeSkillTab, setActiveSkillTab] = useState('Speaking');
   const [activeGuideTab, setActiveGuideTab] = useState(data.guideTabs[0]);
   const [openFaqIdx, setOpenFaqIdx] = useState(null);
@@ -128,10 +127,10 @@ export default function DashboardHomeMain({
     });
   }, [data.practiceTasks, realtime]);
 
-  const visibleSkillTasks = useMemo(() => {
+  const liveSkillTasks = useMemo(() => {
     const tasks = data.practiceTasks[activeSkillTab] || [];
     const skill = activeSkillTab.toLowerCase();
-    const liveTasks = tasks.map((item) => {
+    return tasks.map((item) => {
       const slug = String(item.to || '').split('/').filter(Boolean).pop() || '';
       const progress = realtime?.practiceByTask?.[`${skill}:${slug}`];
       return {
@@ -140,10 +139,7 @@ export default function DashboardHomeMain({
         total: progress?.total,
       };
     });
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return liveTasks;
-    return liveTasks.filter((item) => item.name.toLowerCase().includes(q));
-  }, [activeSkillTab, data.practiceTasks, realtime, searchQuery]);
+  }, [activeSkillTab, data.practiceTasks, realtime]);
 
   const liveMockCards = useMemo(() => {
     const mockMap = realtime?.mockTests || {};
@@ -189,17 +185,14 @@ export default function DashboardHomeMain({
           </Link>
         </div>
 
-        <div className="relative w-full sm:max-w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search..."
-            aria-label="Filter practice tasks"
-            className="home-panel min-h-12 w-full pr-4 pl-10 text-sm focus-visible:outline-2 focus-visible:outline-theme-primary"
-          />
-        </div>
+        <Link
+          to={isCoreMode ? '/v1/core/search' : '/v1/search'}
+          aria-label="Open Question Search"
+          className="home-panel home-muted flex min-h-12 w-full items-center gap-2.5 px-3.5 text-sm hover:border-theme-primary focus-visible:outline-2 focus-visible:outline-theme-primary sm:max-w-72"
+        >
+          <Search aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+          <span>Search...</span>
+        </Link>
       </div>
 
       {error && !realtime && <div role="status" className="home-panel home-muted flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
@@ -364,9 +357,9 @@ export default function DashboardHomeMain({
           })}
         </div>
 
-        {visibleSkillTasks.length > 0 ? (
+        {liveSkillTasks.length > 0 ? (
           <div aria-busy={pending} data-home-skill={activeSkillTab} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {visibleSkillTasks.map((task) => {
+            {liveSkillTasks.map((task) => {
               const pct = task.done > 0 && task.total > 0
                 ? Math.max(4, Math.min(100, Math.round((task.done / task.total) * 100)))
                 : 0;
@@ -391,7 +384,7 @@ export default function DashboardHomeMain({
           </div>
         ) : (
           <p className="py-8 text-center text-sm text-slate-500">
-            No {activeSkillTab} tasks matching &ldquo;{searchQuery}&rdquo;.
+            No {activeSkillTab} tasks available.
           </p>
         )}
       </section>
