@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Eye, GripVertical, Image, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, GripVertical, Image, Pencil, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
 import {
@@ -14,11 +14,34 @@ import { readDashboardContentEditor, saveDashboardContentEditor } from '../../PT
 import { DashboardVideoPlayback, VideoCover } from '../../PTEDashboard/shared/videos/DashboardVideos';
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { promotionInput, promotionPanel, promotionPrimary, promotionSecondary } from './promotions/PromotionEditorLayout';
+import RecycleBinToggle from './recycle-bin/RecycleBinToggle';
+import RecycleRecordConfirmation from './recycle-bin/RecycleRecordConfirmation';
+import { videosRecycleBin } from './recycle-bin/uiRecycleBinApi';
+import useRecycleBin from './recycle-bin/useRecycleBin';
 import { useRowReorder } from './useRowReorder';
 import VideoGuideEditor from './VideoGuideEditor';
 
 const iconButton = `${promotionSecondary} min-h-11 min-w-11 px-2`;
+const deleteButton = `${promotionSecondary} min-h-11 text-rose-700 dark:text-rose-300`;
 const sidebarButtonContent = <><Image aria-hidden="true" className="size-4" /><span className="hidden sm:inline">SideBar</span></>;
+const deletedDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const videoActions = {
+  publish: {
+    title: 'Publish video?', confirmLabel: 'Publish video', busyLabel: 'Publishing…', confirmIcon: Eye, primary: true,
+    message: 'This video will appear in its selected student placements and become available for SideBar Banners.',
+    notice: 'Video published.',
+  },
+  unpublish: {
+    title: 'Unpublish video?', confirmLabel: 'Unpublish video', busyLabel: 'Unpublishing…', confirmIcon: EyeOff, primary: true,
+    message: 'This video will become a draft and disappear from student guides and linked sidebar placements.',
+    notice: 'Video unpublished.',
+  },
+  delete: {
+    title: 'Delete video?', confirmLabel: 'Delete video', busyLabel: 'Deleting…',
+    message: 'This moves the video to the Recycle Bin. It will disappear from student guides and linked sidebar placements.',
+    notice: 'Video moved to the Recycle Bin.',
+  },
+};
 function sidebarHref(id) {
   return `${APEX_PANEL_PATH}?view=sidebar-banners&video=${encodeURIComponent(id)}`;
 }
@@ -46,6 +69,38 @@ function VideoPreview({ video }) {
   </aside>;
 }
 
+function VideoRecycleBin({ bin }) {
+  return <section className={`${promotionPanel} space-y-3 p-4`} aria-labelledby="video-recycle-bin-heading" aria-busy={bin.loading}>
+    <h2 id="video-recycle-bin-heading" className="text-base font-bold">Recycle Bin</h2>
+    {bin.loading ? <ListRowsSkeleton label="Loading deleted videos" count={3} /> : bin.error ? (
+      <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
+        <p className="text-rose-700 dark:text-rose-300">{bin.error}</p>
+        <button type="button" className={promotionSecondary} onClick={bin.reload}>Retry</button>
+      </div>
+    ) : bin.items.length === 0 ? <p className="py-4 text-sm text-slate-500 dark:text-zinc-400">No deleted videos.</p> : (
+      <ul className="divide-y divide-slate-100 dark:divide-zinc-800">
+        {bin.items.map((video) => <li key={video.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold wrap-anywhere">{video.title}</p>
+            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{DASHBOARD_VIDEO_TRACK_LABELS[video.track]} · Deleted{' '}
+              <time dateTime={video.deletedAt}>{deletedDate.format(new Date(video.deletedAt))}</time>
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" aria-haspopup="dialog" aria-label={`Restore ${video.title}`} className={`${promotionSecondary} min-h-11`}
+              onClick={() => bin.requestRestore(video)}><RotateCcw aria-hidden="true" className="size-4" />Restore</button>
+            <button type="button" aria-haspopup="dialog" aria-label={`Delete ${video.title} permanently`} data-apex-action="delete" className={deleteButton}
+              onClick={() => bin.requestPurge(video)}><Trash2 aria-hidden="true" className="size-4" />Delete permanently</button>
+          </div>
+        </li>)}
+      </ul>
+    )}
+    {bin.target && <RecycleRecordConfirmation action={bin.target.action} label={bin.target.item.title}
+      message={bin.target.action === 'restore' ? 'The video will return to the library as a draft.' : 'This deletes the video guide from the library and its Recycle Bin.'}
+      onClose={bin.closeConfirmation} onConfirm={bin.confirmAction} />}
+  </section>;
+}
+
 export default function DashboardContentPanel({ canManageSidebar, requestedVideoId, initialTrack }) {
   const [content, setContent] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -57,12 +112,17 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
   const [track, setTrack] = useState(initialTrack || 'all');
   const [draft, setDraft] = useState(null);
   const [previewId, setPreviewId] = useState(null);
-  const [removal, setRemoval] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
+  const [showDeleted, setShowDeleted] = useState(false);
   const listRef = useRef(null);
   const previewRef = useRef(null);
   const openedRequested = useRef(false);
   const saveInFlight = useRef(false);
   const reorderHelp = useId();
+  const bin = useRecycleBin(showDeleted, videosRecycleBin, (_video, action) => {
+    if (action === 'restore') reloadLibrary();
+    notify.success(action === 'restore' ? 'Video restored as a draft.' : 'Video permanently deleted.');
+  });
 
   useEffect(() => {
     const request = new AbortController();
@@ -93,7 +153,7 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
   const chosen = draft ?? videos.find(({ id }) => id === previewId) ?? visible[0];
   const savedDraft = draft?.id ? videos.find(({ id }) => id === draft.id) : null;
   const canReorder = visible.length > 1;
-  const rowsDraggable = canReorder && !busy && !draft && !removal;
+  const rowsDraggable = canReorder && !busy && !draft && !confirmation && !showDeleted;
   const reorderRow = useRowReorder(visible, reorderVideos, {
     listRef, enabled: rowsDraggable, scope: visible.map(({ id }) => id).join(','),
   });
@@ -107,6 +167,12 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
     setPreviewId(video.id);
     previewRef.current?.scrollIntoView({ block: 'nearest' });
     previewRef.current?.focus({ preventScroll: true });
+  }
+
+  function reloadLibrary() {
+    setError('');
+    setLoading(true);
+    setRetry((value) => value + 1);
   }
 
   async function save(changes, message, { video, optimistic = false } = {}) {
@@ -126,7 +192,7 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
         setTrack('all');
       }
       setDraft(null);
-      setRemoval(null);
+      setConfirmation(null);
       notify.success(message);
     } catch (failure) {
       if (optimistic) setContent(content);
@@ -135,6 +201,36 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
       saveInFlight.current = false;
       setSaving(false);
     }
+  }
+
+  function requestAction(kind, video, fromEditor = false) {
+    setError('');
+    setConfirmation({ kind, video, fromEditor });
+  }
+
+  function saveEditedVideo(video, notice) {
+    const next = video.id ? videos.map((item) => item.id === video.id ? video : item) : [video, ...videos];
+    save({ videos: next }, notice, { video });
+  }
+
+  function submitVideo(video) {
+    if (video.published !== Boolean(savedDraft?.published)) {
+      requestAction(video.published ? 'publish' : 'unpublish', video, true);
+    } else {
+      saveEditedVideo(video, 'Video saved.');
+    }
+  }
+
+  function confirmAction() {
+    const { kind, video, fromEditor } = confirmation;
+    const { notice } = videoActions[kind];
+    if (fromEditor) {
+      saveEditedVideo(video, notice);
+      return;
+    }
+    const next = kind === 'delete' ? videos.filter(({ id }) => id !== video.id)
+      : videos.map((item) => item.id === video.id ? { ...item, published: kind === 'publish' } : item);
+    save({ videos: next }, notice);
   }
 
   function reorderVideos(ordered) {
@@ -152,22 +248,23 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
           {' · '}<LoadingNumber loading={loading && !content} value={content ? videos.length - publishedCount : null} /> drafts
         </p>
       </div>
-      <button type="button" disabled={busy || !content || videos.length >= DASHBOARD_VIDEO_LIMIT} onClick={() =>
-        openEditor({ title: '', url: '', track: track === 'all' ? initialTrack || 'academic' : track, published: false })} className={promotionPrimary}>
-        <Plus aria-hidden="true" className="size-4" />Add video
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <RecycleBinToggle active={showDeleted} backLabel="Back to videos" className={promotionSecondary} disabled={busy || Boolean(draft)}
+          onClick={() => { if (!showDeleted) bin.reload(); setShowDeleted(!showDeleted); }} />
+        {!showDeleted && <button type="button" disabled={busy || !content || videos.length >= DASHBOARD_VIDEO_LIMIT} onClick={() =>
+          openEditor({ title: '', url: '', track: track === 'all' ? initialTrack || 'academic' : track, published: false })} className={promotionPrimary}>
+          <Plus aria-hidden="true" className="size-4" />Add video
+        </button>}
+      </div>
     </div>
-    {error && !draft && !removal && <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
+    {error && !draft && !confirmation && !showDeleted && <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
       <p className="text-rose-700 dark:text-rose-300">{error}</p>
-      <button type="button" disabled={busy} className={promotionSecondary} onClick={() => {
-        setError(''); setLoading(true); setRetry((value) => value + 1);
-      }}>Reload</button>
+      <button type="button" disabled={busy} className={promotionSecondary} onClick={reloadLibrary}>Reload</button>
     </div>}
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
-      {draft ? <VideoGuideEditor key={draft.id ?? 'new'} draft={draft} saving={saving} error={error}
+    {showDeleted ? <VideoRecycleBin bin={bin} /> : <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
+      {draft ? <VideoGuideEditor key={draft.id ?? 'new'} draft={draft} saving={saving} error={confirmation ? '' : error}
         onChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
-        onBack={() => setDraft(null)} onSave={(video) => save({ videos: video.id
-          ? videos.map((item) => item.id === video.id ? video : item) : [video, ...videos] }, 'Video saved.', { video })} /> :
+        onBack={() => setDraft(null)} onSave={submitVideo} /> :
         <div className={`${promotionPanel} space-y-3 p-4`} aria-busy={busy}>
           <div className="flex flex-wrap gap-2">
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search videos"
@@ -207,15 +304,14 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
                 <div className="col-start-2 flex flex-wrap items-center gap-1.5 @min-[40rem]:col-start-3 @min-[40rem]:justify-end">
                   <button type="button" aria-label={`Preview ${video.title}`} title="Preview" className={iconButton} onClick={() => showPreview(video)}><Eye aria-hidden="true" className="size-4" /></button>
                   <button type="button" aria-label={`Edit ${video.title}`} title="Edit" className={iconButton} disabled={busy} onClick={() => openEditor(video)}><Pencil aria-hidden="true" className="size-4" /></button>
-                  <button type="button" aria-label={`${publication} ${video.title}`} disabled={busy} className={`${promotionSecondary} min-h-11 w-26`}
-                    onClick={() => save({ videos: videos.map((entry) => entry.id === video.id ? { ...entry, published: !entry.published } : entry) },
-                      video.published ? 'Video unpublished.' : 'Video published.')}>{publication}</button>
+                  <button type="button" aria-haspopup="dialog" aria-label={`${publication} ${video.title}`} disabled={busy} className={`${promotionSecondary} min-h-11 w-26`}
+                    onClick={() => requestAction(video.published ? 'unpublish' : 'publish', video)}>{publication}</button>
                   {canManageSidebar && (video.published
                     ? <Link className={iconButton} to={sidebarHref(video.id)} aria-label={`Use ${video.title} in SideBar Banners`} title="Use in SideBar Banners">{sidebarButtonContent}</Link>
                     : <button type="button" className={iconButton} disabled aria-label={`Publish ${video.title} to use it in SideBar Banners`}
                       title="Publish this video to use it in SideBar Banners">{sidebarButtonContent}</button>)}
-                  <button type="button" aria-label={`Remove ${video.title}`} className={`${promotionSecondary} min-h-11 text-rose-700 dark:text-rose-300`}
-                    onClick={() => { setError(''); setRemoval(video); }} disabled={busy}><Trash2 aria-hidden="true" className="size-4" />Remove</button>
+                  <button type="button" aria-haspopup="dialog" aria-label={`Delete ${video.title}`} data-apex-action="delete" className={deleteButton}
+                    onClick={() => requestAction('delete', video)} disabled={busy}><Trash2 aria-hidden="true" className="size-4" />Delete</button>
                 </div>
               </li>;
             })}
@@ -227,10 +323,8 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
           <Play aria-hidden="true" className="size-4" />Open saved video in SideBar Banners
         </Link>}
       </div>
-    </div>
-    {removal && <ConfirmDeleteModal native open title="Remove video?" itemLabel={removal.title}
-      message="This video will be removed from student guides. Linked sidebar placements will stop showing it."
-      confirmLabel="Remove video" busy={saving} error={error} onCancel={() => { setRemoval(null); setError(''); }}
-      onConfirm={() => save({ videos: videos.filter(({ id }) => id !== removal.id) }, 'Video removed.')} />}
+    </div>}
+    {confirmation && <ConfirmDeleteModal native open {...videoActions[confirmation.kind]} itemLabel={confirmation.video.title}
+      busy={saving} error={error} onCancel={() => setConfirmation(null)} onConfirm={confirmAction} />}
   </section>;
 }

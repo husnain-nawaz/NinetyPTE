@@ -1,3 +1,4 @@
+import { DASHBOARD_CONTENT_KEY } from '../../../backend/shared/dashboardContent.js';
 import { apiRequest } from '../../services/adminApiRequest';
 
 function uiRecycleCollection(controlKey, collection) {
@@ -12,3 +13,4 @@ function uiRecycleCollection(controlKey, collection) {
 export const promotionsRecycleBin = uiRecycleCollection('site_promotions', 'promotions');
 export const customThemesRecycleBin = uiRecycleCollection('site_theme', 'customThemes');
 export const eventSchedulesRecycleBin = uiRecycleCollection('site_theme', 'eventSchedules');
+export const videosRecycleBin = uiRecycleCollection(DASHBOARD_CONTENT_KEY, 'videos');

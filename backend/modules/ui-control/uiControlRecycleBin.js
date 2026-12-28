@@ -1,4 +1,5 @@
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
+import { DASHBOARD_CONTENT_KEY, DASHBOARD_VIDEO_LIMIT } from '../../shared/dashboardContent.js';
 import { DEFAULT_THEME, PREBUILT_THEME_TEMPLATES } from '../../shared/siteThemeDefaults.js';
 import { EVENT_THEME_PRESETS } from '../../shared/eventThemePresets.js';
 import { validateThemeSchedules } from '../../shared/themeSchedules.js';
@@ -6,8 +7,9 @@ import { validateThemeSchedules } from '../../shared/themeSchedules.js';
 const collections = {
   site_theme: ['customThemes', 'eventSchedules'],
   site_promotions: ['promotions'],
+  [DASHBOARD_CONTENT_KEY]: ['videos'],
 };
-const limits = { customThemes: 24, promotions: 40 };
+const limits = { customThemes: 24, promotions: 40, videos: DASHBOARD_VIDEO_LIMIT };
 
 export const isRecyclableCollection = (key, collection) => Object.hasOwn(collections, key) && collections[key].includes(collection);
 export const readUiRecycleBin = (row) => parseJsonColumn(row?.recycle_bin_json, {}) || {};
@@ -54,7 +56,8 @@ export function restoreUiItem(current, bin, collection, id) {
     throw recycleError('This list is full. Move an item to the Recycle Bin before restoring another.');
   }
   const updatedAt = new Date().toISOString();
-  const record = collection === 'customThemes' ? original : { ...original, enabled: false };
+  const record = collection === 'videos' ? { ...original, published: false }
+    : collection === 'customThemes' ? original : { ...original, enabled: false };
   let items = [...active, record];
   if (collection === 'eventSchedules') {
     const availableThemes = themeIds(current);

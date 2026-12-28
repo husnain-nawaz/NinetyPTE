@@ -207,7 +207,7 @@ export async function saveSupportConnection({ chatUrl, isEnabled, revision }) {
   }
 }
 
-/** Serializes theme edits so simultaneous saves cannot overwrite or overlap schedules. */
+/** Serializes changes to active settings and their archived entries. */
 let recycleSchemaReady;
 
 function ensureRecycleSchema() {
@@ -259,14 +259,16 @@ export async function saveRecyclableUiControl({ controlKey, config, eventSchedul
 }
 
 export async function saveDashboardContent({ videos, community, social, revision }) {
-  const updated = await updateRecyclableControl(DASHBOARD_CONTENT_KEY, (previous) => {
+  const updated = await updateRecyclableControl(DASHBOARD_CONTENT_KEY, (previous, bin) => {
     if (revision !== (previous.revision ?? 0)) {
       throw Object.assign(new Error('Dashboard content changed. Reload it and review the latest changes.'), { statusCode: 409 });
     }
     const publishedDates = new Map(previous.videos?.map(({ id, publishedAt }) => [id, publishedAt]));
-    return { next: { videos: videos.map((video) => ({ ...video,
+    const next = { videos: videos.map((video) => ({ ...video,
       publishedAt: publishedDates.get(video.id) || (video.published ? new Date().toISOString() : null),
-    })), community, social, revision: revision + 1 } };
+    })), community, social, revision: revision + 1 };
+    archiveRemovedItems(DASHBOARD_CONTENT_KEY, bin, previous, next);
+    return { next };
   });
   return updated.config;
 }
