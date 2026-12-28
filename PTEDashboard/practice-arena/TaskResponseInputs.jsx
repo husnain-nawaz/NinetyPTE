@@ -342,6 +342,7 @@ export default function TaskResponseInputs({
             const value = showAnswer ? answerWord : blankSelections[slotIdx] || '';
             return (
               <input
+                {...PRACTICE_INPUT_PROPS}
                 key={answerWord}
                 type="text"
                 value={value}

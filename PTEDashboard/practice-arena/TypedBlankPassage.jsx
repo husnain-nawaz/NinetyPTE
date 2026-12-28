@@ -13,7 +13,7 @@ function normalizeBlankWord(value = '') {
 /**
  * Renders Listening Fill in the Blanks with inline underline text inputs inside the passage.
  */
-export default function TypedBlankPassage({ question, promptDocument, selections, onChange, showAnswer, darkMode }) {
+export default function TypedBlankPassage({ question, promptDocument, selections, onChange, showAnswer, darkMode, allowWritingAssistance = false }) {
   const { text, answers = [] } = question;
   const ids = passageBlankIds(text);
   const slotById = new Map(ids.map((id, index) => [id, index]));
@@ -42,7 +42,7 @@ export default function TypedBlankPassage({ question, promptDocument, selections
       <span key={partIndex} className="mx-1.5 inline-flex max-w-full flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <span className="relative inline-block max-w-full">
           <input
-            {...PRACTICE_INPUT_PROPS}
+            {...(allowWritingAssistance ? {} : PRACTICE_INPUT_PROPS)}
             type="text"
             value={typedValue}
             readOnly={showAnswer}

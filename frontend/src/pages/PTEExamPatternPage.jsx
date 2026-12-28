@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { PRACTICE_INPUT_PROPS } from '../utils/writingAssistance.js';
 import { 
   Clock, 
   RotateCcw, 
@@ -1106,7 +1105,6 @@ export default function PTEExamPatternPage() {
                 {currentTask.id === 'write-from-dictation' && (
                   <div className="space-y-3">
                     <textarea
-                      {...PRACTICE_INPUT_PROPS}
                       value={dictationText}
                       onChange={(e) => setDictationText(e.target.value)}
                       placeholder="Write here"
@@ -1122,7 +1120,6 @@ export default function PTEExamPatternPage() {
                     <p>
                       {currentMock.parts?.[0]}
                       <input
-                        {...PRACTICE_INPUT_PROPS}
                         type="text"
                         value={listeningBlanks[0] || ''}
                         onChange={(e) => setListeningBlanks({ ...listeningBlanks, 0: e.target.value })}
@@ -1130,7 +1127,6 @@ export default function PTEExamPatternPage() {
                       />
                       {currentMock.parts?.[1]}
                       <input
-                        {...PRACTICE_INPUT_PROPS}
                         type="text"
                         value={listeningBlanks[1] || ''}
                         onChange={(e) => setListeningBlanks({ ...listeningBlanks, 1: e.target.value })}
@@ -1138,7 +1134,6 @@ export default function PTEExamPatternPage() {
                       />
                       {currentMock.parts?.[2]}
                       <input
-                        {...PRACTICE_INPUT_PROPS}
                         type="text"
                         value={listeningBlanks[2] || ''}
                         onChange={(e) => setListeningBlanks({ ...listeningBlanks, 2: e.target.value })}
@@ -1241,7 +1236,6 @@ export default function PTEExamPatternPage() {
                         </div>
                       </div>
                       <textarea
-                        {...PRACTICE_INPUT_PROPS}
                         value={sstText}
                         onChange={handleSstChange}
                         placeholder="Type summary here..."
@@ -1273,7 +1267,6 @@ export default function PTEExamPatternPage() {
                     <div className="font-semibold text-white/95 text-xs">{writingWordCount} word</div>
                   </div>
                   <textarea
-                    {...PRACTICE_INPUT_PROPS}
                     ref={textareaRef}
                     value={writingText}
                     onChange={handleWritingTextChange}

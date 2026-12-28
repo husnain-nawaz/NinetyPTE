@@ -99,7 +99,7 @@ export default function PublishedMockQuestion({ question, response, onChange, on
       {question.choices && <DragDropBlankPassage question={{ text: passage, choices: question.choices, answers: [] }}
         promptDocument={promptDocument} selections={blanks} onChange={updateBlanks('blankSelections', blanks)} stableOrder />}
       {editorMode === 'blanks-typed' && <TypedBlankPassage question={{ text: passage }} promptDocument={promptDocument}
-        selections={blanks} onChange={updateBlanks('blankSelections', blanks)} darkMode={darkMode} />}
+        selections={blanks} onChange={updateBlanks('blankSelections', blanks)} darkMode={darkMode} allowWritingAssistance={preview} />}
       {question.paragraphs && <ReorderParagraphBoards attempt={{ source: question.paragraphs, targetIds: response.reorderTargetIds ?? [] }}
         onChangeTarget={(reorderTargetIds) => onChange({ reorderTargetIds, reorderSourceIds: question.paragraphs.map(({ id }) => id) })}
         disabled={disabled} darkMode={darkMode} surfaceClass="rounded-xl border border-slate-200 dark:border-zinc-700" textClass="text-sm leading-relaxed" />}
