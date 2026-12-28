@@ -17,6 +17,7 @@ import {
   isStemlessListeningChoice,
 } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
+import { PRACTICE_INPUT_PROPS } from '../../frontend/src/utils/writingAssistance.js';
 import QuestionPassage from '../shared/QuestionPassage';
 import PracticeStatusRow from './PracticeStatusRow';
 import AudioPromptPlayer from './AudioPromptPlayer';
@@ -201,6 +202,7 @@ export default function TaskResponseInputs({
   );
   const responseEditor = (
     <textarea
+      {...PRACTICE_INPUT_PROPS}
       ref={editorRef}
       id={responseId}
       rows={isWriteEssay || isSpokenSummary ? 8 : 5}

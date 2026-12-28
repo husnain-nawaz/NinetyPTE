@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { ClipboardPaste, Copy, Redo2, Scissors, Undo2 } from 'lucide-react';
+import { PRACTICE_INPUT_PROPS } from '../../../frontend/src/utils/writingAssistance.js';
 
 /**
  * Pearson-authentic Writing stage used for Summarize Written Text, Write Essay,
@@ -149,6 +150,7 @@ export default function PearsonWritingStage({
         </div>
 
         <textarea
+          {...PRACTICE_INPUT_PROPS}
           ref={textareaRef}
           rows={8}
           value={value}

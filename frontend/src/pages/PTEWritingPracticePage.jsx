@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { PRACTICE_INPUT_PROPS } from '../utils/writingAssistance.js';
 import { 
   PenTool, 
   ChevronDown, 
@@ -223,6 +224,7 @@ Consequently, comprehensive green urban planning is no longer regarded as an opt
                 </div>
 
                 <textarea
+                  {...PRACTICE_INPUT_PROPS}
                   rows={6}
                   placeholder="Type your response here..."
                   value={textInput}

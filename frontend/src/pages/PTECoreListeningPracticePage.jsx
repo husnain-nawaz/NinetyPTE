@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { PRACTICE_INPUT_PROPS } from '../utils/writingAssistance.js';
 import {
   Mic,
   PenTool,
@@ -991,6 +992,7 @@ export default function PTECoreListeningPracticePage() {
                     </span>
                   </div>
                   <textarea
+                    {...PRACTICE_INPUT_PROPS}
                     rows={5}
                     value={sstInput}
                     onChange={(e) => setSstInput(e.target.value)}
@@ -1035,6 +1037,7 @@ export default function PTECoreListeningPracticePage() {
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs sm:text-sm leading-loose text-slate-800">
                   <span>Neighborhood clinics now schedule </span>
                   <input
+                    {...PRACTICE_INPUT_PROPS}
                     type="text"
                     value={lfibInputs[0]}
                     onChange={(e) => {
@@ -1047,6 +1050,7 @@ export default function PTECoreListeningPracticePage() {
                   />
                   <span> checkups during </span>
                   <input
+                    {...PRACTICE_INPUT_PROPS}
                     type="text"
                     value={lfibInputs[1]}
                     onChange={(e) => {
@@ -1059,6 +1063,7 @@ export default function PTECoreListeningPracticePage() {
                   />
                   <span> shifts to ease daytime </span>
                   <input
+                    {...PRACTICE_INPUT_PROPS}
                     type="text"
                     value={lfibInputs[2]}
                     onChange={(e) => {
@@ -1071,6 +1076,7 @@ export default function PTECoreListeningPracticePage() {
                   />
                   <span> pressure and help commuters maintain consistent </span>
                   <input
+                    {...PRACTICE_INPUT_PROPS}
                     type="text"
                     value={lfibInputs[3]}
                     onChange={(e) => {
@@ -1168,6 +1174,7 @@ export default function PTECoreListeningPracticePage() {
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-slate-800">Type the exact spoken sentence below:</div>
                   <textarea
+                    {...PRACTICE_INPUT_PROPS}
                     rows={3}
                     value={wfdInput}
                     onChange={(e) => setWfdInput(e.target.value)}

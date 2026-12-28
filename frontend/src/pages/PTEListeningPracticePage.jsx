@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { PRACTICE_INPUT_PROPS } from '../utils/writingAssistance.js';
 import { 
   ChevronDown, 
   Clock, 
@@ -374,6 +375,7 @@ export default function PTEListeningPracticePage() {
                 </div>
 
                 <textarea
+                  {...PRACTICE_INPUT_PROPS}
                   rows={5}
                   placeholder="Draft your lecture summary here in 50 to 70 words..."
                   value={sstInput}
@@ -579,6 +581,7 @@ export default function PTEListeningPracticePage() {
                     <span className="font-mono text-slate-700 font-bold">{wfdWordCount} words</span>
                   </div>
                   <input
+                    {...PRACTICE_INPUT_PROPS}
                     type="text"
                     value={dictationInput}
                     onChange={(e) => setDictationInput(e.target.value)}

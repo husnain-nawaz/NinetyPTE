@@ -1,5 +1,6 @@
 import { Check, Info, X } from 'lucide-react';
 import { countFormattedBlankMarkers, passageBlankIds } from '../../backend/modules/question-bank/dropdownBlanks.js';
+import { PRACTICE_INPUT_PROPS } from '../../frontend/src/utils/writingAssistance.js';
 import QuestionPassage from '../shared/QuestionPassage';
 
 function normalizeBlankWord(value = '') {
@@ -41,12 +42,10 @@ export default function TypedBlankPassage({ question, promptDocument, selections
       <span key={partIndex} className="mx-1.5 inline-flex max-w-full flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <span className="relative inline-block max-w-full">
           <input
+            {...PRACTICE_INPUT_PROPS}
             type="text"
             value={typedValue}
             readOnly={showAnswer}
-            spellCheck={false}
-            autoComplete="off"
-            autoCapitalize="off"
             aria-label={`Blank ${slotIdx + 1}${showAnswer ? `, ${status}` : ''}`}
             onChange={(event) => {
               const nextValue = event.target.value;

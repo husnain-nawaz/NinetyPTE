@@ -14,6 +14,7 @@ import { usePortal } from '../../../PTEDashboard/shared/portalContext';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import ScrollRestoration from '../../../frontend/src/components/common/ScrollRestoration';
 import { notify } from '../../../frontend/src/notifications';
+import { disableWritingAssistance } from '../../../frontend/src/utils/writingAssistance.js';
 import { ApexPanelPagePin } from '../../components/ApexPanelPagePin';
 import BlogScheduleDialog from './BlogScheduleDialog';
 import BuiltInPagePreview from './BuiltInPagePreview';
@@ -267,6 +268,9 @@ function PageEditor({
     const builtInPath = getPublicPagePath(path);
     return function PagePreview({ children, document: previewDocument }) {
       usePuckPreviewTheme(previewDocument);
+      useEffect(() => {
+        if (previewDocument) return disableWritingAssistance(previewDocument);
+      }, [previewDocument]);
       return (
         <>
           <ScrollRestoration targetDocument={previewDocument ?? null} scope="puck-canvas" />

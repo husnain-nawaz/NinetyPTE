@@ -1,5 +1,6 @@
 import PearsonAudioClipPlayer from './PearsonAudioClipPlayer';
 import PearsonWritingStage from './PearsonWritingStage';
+import { PRACTICE_INPUT_PROPS } from '../../../frontend/src/utils/writingAssistance.js';
 import {
   HIGHLIGHT_INCORRECT_WORDS_PASSAGES,
   LISTENING_CHOICE_BANK,
@@ -187,6 +188,7 @@ export default function PearsonListeningStage({
               const val = blankSelections[seg.id] || '';
               return (
                 <input
+                  {...PRACTICE_INPUT_PROPS}
                   key={seg.id}
                   type="text"
                   value={val}

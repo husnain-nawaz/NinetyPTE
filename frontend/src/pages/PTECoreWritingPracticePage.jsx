@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { checkWrittenSummaryForm } from '../../../backend/shared/writtenSummary.js';
+import { PRACTICE_INPUT_PROPS } from '../utils/writingAssistance.js';
 import {
   Mic,
   PenTool,
@@ -690,6 +691,7 @@ export default function PTECoreWritingPracticePage() {
               </div>
 
               <textarea
+                {...PRACTICE_INPUT_PROPS}
                 ref={textareaRef}
                 rows={7}
                 value={textInput}
