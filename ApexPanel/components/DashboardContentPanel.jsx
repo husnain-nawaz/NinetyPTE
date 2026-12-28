@@ -115,7 +115,7 @@ export default function DashboardContentPanel() {
 
   return <section aria-labelledby="dashboard-content-heading" className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <ApexPanelPageHeading id="dashboard-content-heading" className="text-2xl font-bold sm:text-3xl">Dashboard Content</ApexPanelPageHeading>
+      <ApexPanelPageHeading id="dashboard-content-heading" className="text-2xl font-bold sm:text-3xl">Videos</ApexPanelPageHeading>
       <button type="button" disabled={saving || !content || content.videos.length >= DASHBOARD_VIDEO_LIMIT} onClick={() => { setError(''); setEdit(NEW_VIDEO); }} className={PRIMARY}><Plus aria-hidden="true" className="size-4" />Add video</button>
     </div>
     {error && !edit && !removal && <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">

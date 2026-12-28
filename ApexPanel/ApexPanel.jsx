@@ -33,6 +33,7 @@ import PagesPanel from './components/pages/PagesPanel';
 import PaymentsPanel from './components/payments/PaymentsPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import DashboardContentPanel from './components/DashboardContentPanel';
+import ReferralsPanel from './components/ReferralsPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import VouchersPanel from './components/vouchers/VouchersPanel';
@@ -484,6 +485,7 @@ export default function ApexPanel() {
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
             {activeView === 'dashboard-content' && <DashboardContentPanel />}
+            {activeView === 'referrals' && <ReferralsPanel />}
 
             {activeView === 'payments' && (
               <PaymentsPanel darkMode={darkMode} canRecycle={superAdmin} />
