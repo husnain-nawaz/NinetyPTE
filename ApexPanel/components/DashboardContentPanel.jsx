@@ -9,7 +9,7 @@ import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDele
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { notify } from '../../frontend/src/notifications';
 import { readDashboardContentEditor, saveDashboardContentEditor } from '../../PTEDashboard/shared/home/dashboardHomeApi';
-import { DashboardVideoPlayback, VideoCover } from '../../PTEDashboard/shared/videos/DashboardVideos';
+import { DashboardVideoPlayback, DashboardVideoPlayer, VideoCover } from '../../PTEDashboard/shared/videos/DashboardVideos';
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { promotionInput, promotionPanel, promotionPrimary, promotionSecondary } from './promotions/PromotionEditorLayout';
 import RecycleBinToggle from './recycle-bin/RecycleBinToggle';
@@ -69,6 +69,9 @@ function VideoPreview({ video }) {
 }
 
 function VideoRecycleBin({ bin }) {
+  const [previewId, setPreviewId] = useState(null);
+  const preview = bin.items.find(({ id }) => id === previewId);
+
   return <section className={`${promotionPanel} space-y-3 p-4`} aria-labelledby="video-recycle-bin-heading" aria-busy={bin.loading}>
     <h2 id="video-recycle-bin-heading" className="text-base font-bold">Recycle Bin</h2>
     {bin.loading ? <ListRowsSkeleton label="Loading deleted videos" count={3} /> : bin.error ? (
@@ -86,6 +89,8 @@ function VideoRecycleBin({ bin }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
+            <button type="button" aria-haspopup="dialog" aria-label={`Preview ${video.title}`} title="Preview" className={iconButton}
+              onClick={() => setPreviewId(video.id)}><Eye aria-hidden="true" className="size-4" /></button>
             <button type="button" aria-haspopup="dialog" aria-label={`Restore ${video.title}`} className={`${promotionSecondary} min-h-11`}
               onClick={() => bin.requestRestore(video)}><RotateCcw aria-hidden="true" className="size-4" />Restore</button>
             <button type="button" aria-haspopup="dialog" aria-label={`Delete ${video.title} permanently`} data-apex-action="delete" className={deleteButton}
@@ -94,6 +99,7 @@ function VideoRecycleBin({ bin }) {
         </li>)}
       </ul>
     )}
+    {preview && <DashboardVideoPlayer video={preview} onClose={() => setPreviewId(null)} />}
     {bin.target && <RecycleRecordConfirmation action={bin.target.action} label={bin.target.item.title}
       message={bin.target.action === 'restore' ? 'The video will return to the library as a draft.' : 'This deletes the video guide from the library and its Recycle Bin.'}
       onClose={bin.closeConfirmation} onConfirm={bin.confirmAction} />}
