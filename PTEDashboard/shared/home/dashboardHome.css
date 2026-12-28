@@ -17,7 +17,6 @@
     --home-violet-ink: #5438b8;
     --home-gold: #f2c83e;
     --home-gold-ink: #775600;
-    --home-red-ink: #cb2a37;
     --home-edge: color-mix(in srgb, var(--home-surface) 82%, #94a3b8);
     --home-subtle: color-mix(in srgb, var(--home-surface) 94%, #94a3b8);
     --home-track: color-mix(in srgb, var(--home-surface) 74%, #94a3b8);
@@ -43,7 +42,6 @@
     --home-orchid-ink: #f6a7e1;
     --home-violet-ink: #d2c6ff;
     --home-gold-ink: #ffe18a;
-    --home-red-ink: #ff8b94;
     --home-muted: var(--theme-dark-muted-text, #9caabd);
     --home-track: var(--home-edge);
     --home-shadow: none;
@@ -59,7 +57,7 @@
     --home-tone: var(--home-peach);
     --home-tone-ink: var(--home-peach-ink);
   }
-  .student-home :is([data-home-skill="Reading"], [data-home-tone="green"], [data-home-network="whatsapp"]) {
+  .student-home :is([data-home-skill="Reading"], [data-home-tone="green"]) {
     --home-tone: var(--home-green);
     --home-tone-ink: var(--home-green-ink);
   }
@@ -71,7 +69,7 @@
     --home-tone: var(--home-secondary-accent);
     --home-tone-ink: var(--home-accent-ink);
   }
-  .student-home :is([data-home-tone="orchid"], [data-home-network="instagram"]) {
+  .student-home [data-home-tone="orchid"] {
     --home-tone: var(--home-orchid);
     --home-tone-ink: var(--home-orchid-ink);
   }
@@ -79,8 +77,6 @@
     --home-tone: var(--home-violet);
     --home-tone-ink: var(--home-violet-ink);
   }
-  .student-home [data-home-network="youtube"] { --home-tone-ink: var(--home-red-ink); }
-  .student-home [data-home-network="x"] { --home-tone-ink: var(--home-muted); }
 
   .home-panel {
     border: 1px solid var(--home-edge);

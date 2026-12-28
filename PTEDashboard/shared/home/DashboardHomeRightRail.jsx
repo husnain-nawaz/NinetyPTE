@@ -1,7 +1,8 @@
-import { AtSign, Briefcase, Camera, ChevronRight, Clapperboard, Gift, Link2, MessageCircle, Send, UserPlus, Users } from 'lucide-react';
+import { Gift, Link2, UserPlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DASHBOARD_SOCIALS } from '../../../backend/shared/dashboardContent.js';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import SocialBrandIcon from '../../../frontend/src/components/common/SocialBrandIcon';
 import { PitchAnalyzerCard } from './PitchAnalyzerCard';
 import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
 import DashboardHomeSettings from './DashboardHomeSettings';
@@ -13,11 +14,13 @@ const REFERRAL_STEPS = [
   { Icon: UserPlus, title: 'Invite a friend', detail: 'Your friend can use the link to sign up.', tone: 'green' },
   { Icon: Gift, title: 'Track your points', detail: 'View your referral balance.', tone: 'secondary' },
 ];
-const SOCIAL_ICONS = { youtube: Clapperboard, instagram: Camera, whatsapp: MessageCircle, linkedin: Briefcase, x: AtSign, facebook: Users };
 
 export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, preferences, preferencesPending,
   onSavePreferences, studyPlanAccess, subscriptionPending, buyPath }) {
-  const social = Object.entries(DASHBOARD_SOCIALS).filter(([key]) => content?.social?.[key]);
+  const links = [
+    ...Object.entries(DASHBOARD_SOCIALS).map(([network, { label }]) => ({ network, label, url: content?.social?.[network] })),
+    { network: 'telegram', label: 'Telegram community', url: content?.communityUrl },
+  ].filter(({ url }) => url);
 
   return <aside className="min-w-0 space-y-5">
     <DashboardSidebarBanners track={track} />
@@ -50,26 +53,14 @@ export default function DashboardHomeRightRail({ track, data, realtime, pending,
     <PitchAnalyzerCard />
     <SpeechListeningTestCard />
 
-    {(contentPending || content?.communityUrl) && <section className="home-panel p-4 sm:p-5" aria-busy={contentPending}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-bold sm:text-lg">Telegram Community</h2>
-        {contentPending ? <Shimmer className="h-11 w-36 rounded-xl" />
-          : <a href={content.communityUrl} target="_blank" rel="noopener noreferrer" className="home-button home-primary">
-            <Send aria-hidden="true" className="size-4" />Join Community<ChevronRight aria-hidden="true" className="size-4" />
-          </a>}
-      </div>
-      <p className="home-muted mt-3 text-sm">{track === 'core' ? 'PTE Core' : 'PTE Academic'}</p>
-    </section>}
-    {(contentPending || social.length > 0) && <section className="home-panel p-4 sm:p-5" aria-busy={contentPending}>
+    {(contentPending || links.length > 0) && <section className="home-panel p-4 sm:p-5" aria-busy={contentPending}>
       <h2 className="mb-3 text-base font-bold sm:text-lg">Stay Connected</h2>
       <div className="flex flex-wrap gap-2">
         {contentPending ? Array.from({ length: 4 }, (_, index) => <Shimmer key={index} className="size-11 rounded-xl" />)
-          : social.map(([key, { label }]) => {
-            const Icon = SOCIAL_ICONS[key];
-            return <a key={key} data-home-network={key} href={content.social[key]} target="_blank" rel="noopener noreferrer" aria-label={label} title={label} className="home-icon-button home-secondary">
-              <Icon aria-hidden="true" className="home-tone-ink size-5" />
-            </a>;
-          })}
+          : links.map(({ network, label, url }) => <a key={network} href={url} target="_blank" rel="noopener noreferrer"
+            aria-label={label} title={label} className="home-icon-button home-secondary">
+            <SocialBrandIcon network={network} className="size-5" />
+          </a>)}
       </div>
     </section>}
   </aside>;

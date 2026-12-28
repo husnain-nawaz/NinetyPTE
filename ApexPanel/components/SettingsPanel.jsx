@@ -2,6 +2,7 @@ import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { useEffect, useRef } from 'react';
 import { ChevronRight, Cpu, Moon, Palette, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sun, UserRound } from 'lucide-react';
 import { usePortal } from '../../PTEDashboard/shared/portalContext';
+import DashboardLinksSettings from './DashboardLinksSettings';
 import FaviconSettings from './FaviconSettings';
 import SearchVisibilitySettings from './SearchVisibilitySettings';
 import WebsiteAdministratorSettings from './WebsiteAdministratorSettings';
@@ -94,6 +95,7 @@ export default function SettingsPanel({ canUse, canManageWebsite, canManageAdmin
             ))}
           </ul>
         </section>}
+        {canUse('dashboard-content') && <DashboardLinksSettings className={`${cardClass} space-y-4 xl:col-span-2`} />}
         {canManageAdministrators && <section aria-labelledby="apex-administrators-heading" className={`${cardClass} space-y-3`}>
           <h2 id="apex-administrators-heading" className="text-base font-bold">Website administrators</h2>
           <WebsiteAdministratorSettings />
