@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Copy, X } from 'lucide-react';
+import { isDashboardSubscriptionActive } from '../../../backend/shared/dashboardSubscription';
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import { fetchRealtimeAnalytics } from '../analytics/realtimeAnalyticsApi';
 import useStudentLiveData from '../analytics/useStudentLiveData';
@@ -8,7 +9,7 @@ import PortalDialog from '../PortalDialog';
 import { DashboardVideoPlayer, useDashboardContent } from '../videos/DashboardVideos';
 import DashboardHomeMain from './DashboardHomeMain';
 import DashboardHomeRightRail from './DashboardHomeRightRail';
-import { isDashboardSubscriptionActive, readDashboardPreferences, readDashboardReferrals, readDashboardSubscription } from './dashboardHomeApi';
+import { readDashboardPreferences, readDashboardReferrals, readDashboardSubscription } from './dashboardHomeApi';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardCountUp } from './DashboardMetric';
 import './dashboardHome.css';
@@ -66,7 +67,8 @@ export default function DashboardHomeShell({ track, data }) {
           content={content} contentPending={contentPending} contentError={contentError} onRefreshContent={refreshContent}
           onSelectVideo={(video) => setActiveVideoId(video.id)} />
         <DashboardHomeRightRail track={track} data={data} realtime={realtime} pending={pending} content={content} contentPending={contentPending} contentError={contentError}
-          preferences={savedPreferences ?? preferences} preferencesPending={preferencesPending && !savedPreferences} onSavePreferences={setSavedPreferences}
+          preferences={savedPreferences ?? preferences} preferencesPending={preferencesPending && !savedPreferences}
+          onSavePreferences={(value) => { setSavedPreferences(value); refresh(); }}
           studyPlanAccess={studyPlanAccess} subscriptionPending={subscriptionPending} referralPending={referralPending} referralUrl={referralUrl}
           copied={referralCopied} onShare={copyReferral} onSelectVideo={(video) => setActiveVideoId(video.id)} buyPath={buyPath} />
       </div>

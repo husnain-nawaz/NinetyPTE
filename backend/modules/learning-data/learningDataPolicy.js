@@ -18,6 +18,7 @@ export const learningTables = {
   question_appearances: { database: 'practice', age: 'exam_date', composite: ['track', 'question_id', 'exam_date', 'user_id'] },
   practice_notes: { database: 'practice', age: 'updated_at', replaceUnique: ['uq_user_question_note', ['user_id', 'question_code']] },
   daily_progress_stats: { database: 'stats', age: 'stat_date', replaceUnique: ['uq_user_date_track', ['user_id', 'stat_date', 'track']] },
+  daily_study_plans: { database: 'stats', replaceUnique: ['uq_user_study_date_track', ['user_id', 'track', 'stat_date']] },
   skill_analytics_snapshots: { database: 'stats', age: 'updated_at', replaceUnique: ['uq_user_track_period', ['user_id', 'track', 'period_key']] },
   media_assets: { database: 'media', owner: 'owner_user_id', recording: true },
 };

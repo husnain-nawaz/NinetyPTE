@@ -69,9 +69,13 @@ export async function getRealtimePortalAnalytics(userId, { track, timeframe, que
     readWithSchemaRecovery(() => readPractice(userId, safeTrack), ensureAnalyticsSources),
     readMockProgress(userId, safeTrack),
   ]);
-  const summary = summarizePractice({ track: safeTrack, questions, attempts, timeframe, questionFilter, homeTimeframe, includeDailyPractice,
-    nowMs: Date.now(), offsetMs });
-  return { ...summary, mockTests };
+  const options = { track: safeTrack, questions, attempts, timeframe, questionFilter, homeTimeframe, includeDailyPractice,
+    nowMs: Date.now(), offsetMs };
+  const summary = summarizePractice(options);
+  const studyAnalytics = includeDailyPractice && (timeframe !== 'Last 30 days' || questionFilter !== 'All Questions')
+    ? summarizePractice({ ...options, timeframe: 'Last 30 days', questionFilter: 'All Questions', includeDailyPractice: false }).analytics
+    : summary.analytics;
+  return { ...summary, mockTests, studyAnalytics };
 }
 
 async function readMockProgress(userId, track) {

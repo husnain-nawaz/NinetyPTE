@@ -1,5 +1,5 @@
 import { AiEvaluations, CommunityRecordings, AdminAiConfig } from '../modules/ai-evaluation/aiEvaluation.entities.js';
-import { DailyProgressStats, SkillAnalyticsSnapshots } from '../modules/analytics/analytics.entities.js';
+import { DailyProgressStats, DailyStudyPlans, SkillAnalyticsSnapshots } from '../modules/analytics/analytics.entities.js';
 import { User } from '../modules/auth/user.entity.js';
 import { UserProfiles, PasswordResets, UserModerationEvents } from '../modules/auth/auth.entities.js';
 import { MockPackUnlocks, SubscriptionPlans, UserSubscriptions } from '../modules/billing/billing.entities.js';
@@ -23,7 +23,7 @@ import { LearningDataResets, LearningRecoveryReferrals, LearningRecoveryDecision
 export const entitiesByDatabase = {
   aiEval: [AiEvaluations, CommunityRecordings],
   admin: [AdminAiConfig, UiControls, AdminAnnouncements],
-  stats: [DailyProgressStats, SkillAnalyticsSnapshots],
+  stats: [DailyProgressStats, DailyStudyPlans, SkillAnalyticsSnapshots],
   auth: [User, UserProfiles, PasswordResets, UserModerationEvents, DashboardRole, DashboardRoleAssignment,
     SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota,
     LearningDataResets, LearningRecoveryReferrals, LearningRecoveryDecisions],

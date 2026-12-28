@@ -1,7 +1,8 @@
 import { scalarFields } from '../../database/parameters.js';
-import { ensureTables } from '../../database/schema.js';
+import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { findDirectoryAccount } from '../auth/auth.model.js';
 
 /**
  * Ensures subscription plans, active user memberships, transactions, and exam vouchers exist in `u340392193_npte_billing`.
@@ -60,4 +61,10 @@ export async function getUserActiveSubscription(userId) {
     .limit(1)
     .getRawMany();
   return rows[0] || null;
+}
+
+export async function getDashboardMembership(user) {
+  const staffAccess = user.role === 'superadmin' || Boolean((await findDirectoryAccount(user.id, false))?.isStaff);
+  const subscription = staffAccess ? null : await readWithSchemaRecovery(() => getUserActiveSubscription(user.id), ensureBillingTables);
+  return { staffAccess, subscription };
 }

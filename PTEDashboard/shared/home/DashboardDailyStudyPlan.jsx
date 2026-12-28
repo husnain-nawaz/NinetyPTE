@@ -1,17 +1,15 @@
 import { Link } from 'react-router-dom';
-import { formatCalendarDate } from '../../../ApexPanel/components/adminCalendarDates';
 import { DashboardLoadingLabel, DashboardMetric, DashboardProgressBar } from './DashboardMetric';
 import { buildDashboardStudyPlan } from './dashboardStudyPlan';
 
-function recommendation({ focus, isExamDay, isFinalWeek, recentAverage, targetScore }) {
-  if (isExamDay) return 'Keep practice to a short review before your exam.';
-  if (focus) return <>Focus on <strong>{focus.name}</strong> and review your feedback.</>;
-  if (isFinalWeek) return 'Keep practice sets short and review recent mistakes.';
+function recommendation({ focus, daysUntilExam, recentAverage, targetScore }) {
+  if (focus) return <>Focus on <strong>{focus.name}</strong>. Recent score <DashboardMetric value={focus.score} format="score" /> against a target of <DashboardMetric value={targetScore} format="score" />.</>;
+  if (daysUntilExam !== null && daysUntilExam >= 0 && daysUntilExam <= 7) return 'Use the extra practice to review recent mistakes before your exam.';
   if (recentAverage !== null && recentAverage >= targetScore) return 'Keep your score steady with mixed practice.';
   return 'Complete scored practice to see which question types need more attention.';
 }
 
-function StudyPlanOverview({ plan, examDate }) {
+function StudyPlanOverview({ plan }) {
   const { daysUntilExam, recentAverage, targetSaved, targetLabel, targetScore } = plan;
   return <div className="home-tile space-y-1 rounded-lg p-3 text-xs">
     <p className="home-muted">
@@ -19,12 +17,10 @@ function StudyPlanOverview({ plan, examDate }) {
       {recentAverage !== null && <> · Recent average <strong><DashboardMetric value={recentAverage} format="score" /></strong></>}
     </p>
     <p className="home-muted">
-      {daysUntilExam === null ? 'Set an exam date to time your practice.' : <>
-        Exam <time dateTime={examDate}>{formatCalendarDate(examDate)}</time>
-        {daysUntilExam === 0 && ' · Today'}
-        {daysUntilExam > 0 && <> · <DashboardMetric value={daysUntilExam} format="count" /> {daysUntilExam === 1 ? 'day' : 'days'} left</>}
-        {daysUntilExam < 0 && ' · Set a new date to plan your next exam'}
-      </>}
+      {daysUntilExam === null && 'Set an exam date to time your practice.'}
+      {daysUntilExam === 0 && 'Exam today'}
+      {daysUntilExam > 0 && <><DashboardMetric value={daysUntilExam} format="count" /> {daysUntilExam === 1 ? 'day' : 'days'} until your exam</>}
+      {daysUntilExam < 0 && 'Set a new date to plan your next exam.'}
     </p>
     <p className="home-muted">{recommendation(plan)}</p>
   </div>;
@@ -32,26 +28,39 @@ function StudyPlanOverview({ plan, examDate }) {
 
 export default function DashboardDailyStudyPlan({ track, skill, tasks, selectedDay, today, preferences, realtime, pending }) {
   const plan = buildDashboardStudyPlan({ track, skill, tasks, selectedDay, today, preferences, realtime });
+  if (!plan) return null;
+
+  const { isToday, hasSnapshot, rows } = plan;
+  const assigned = rows.filter(({ goal }) => goal !== null);
+  const completed = assigned.filter(({ count, goal }) => count >= goal).length;
 
   return <div className="space-y-3">
-    {plan.hasPracticeGoal && (pending ? <div className="home-tile space-y-1 rounded-lg p-3 text-xs" aria-hidden="true">
+    {isToday && (pending ? <div className="home-tile space-y-1 rounded-lg p-3 text-xs" aria-hidden="true">
       <p><DashboardLoadingLabel pending>Score target</DashboardLoadingLabel></p>
       <p><DashboardLoadingLabel pending>Exam countdown</DashboardLoadingLabel></p>
       <p><DashboardLoadingLabel pending>Suggested practice</DashboardLoadingLabel></p>
-    </div> : <StudyPlanOverview plan={plan} examDate={preferences?.examDate} />)}
-    {plan.isAfterExam && <p className="home-muted text-xs">This date is after your scheduled exam.</p>}
+    </div> : <StudyPlanOverview plan={plan} />)}
     {!pending && !realtime && <p className="home-muted text-xs">Practice progress could not be loaded.</p>}
-    <p className="home-muted text-right text-xs">{plan.hasPracticeGoal ? 'Attempts / suggested goal' : 'Attempts'}</p>
+    {!pending && realtime && !hasSnapshot && <p className="home-muted text-xs">
+      {isToday || realtime.studyPlans == null ? 'Daily goals could not be loaded.' : 'No daily goal was saved for this day.'}
+    </p>}
+    <div className="home-muted flex flex-wrap items-center gap-2 text-xs">
+      {!pending && assigned.length > 0 && <span className="home-tone-ink font-semibold">
+        {completed === assigned.length ? 'All goals met' : <><DashboardMetric value={completed} total={assigned.length} format="progress" /> goals met</>}
+      </span>}
+      <span className="ml-auto">{assigned.length > 0 || (isToday && pending) ? 'Attempts / daily goal' : 'Attempts'}</span>
+    </div>
     <ul className="space-y-3">
-      {plan.rows.map(({ name, to, count, available, goal }) => (
+      {rows.map(({ name, to, count, credited, available, goal }) => (
         <li key={to} className="space-y-1.5">
           <div className="flex items-start justify-between gap-2 text-xs">
-            <Link to={to} className="min-w-0 font-semibold hover:text-(--home-accent-ink)"><DashboardLoadingLabel pending={pending}>{name}</DashboardLoadingLabel></Link>
-            <span className="home-muted shrink-0">
-              {!pending && available === 0 && plan.hasPracticeGoal ? 'No questions available' : <DashboardMetric pending={pending} value={count} total={goal} format={goal ? 'progress' : 'count'} className="w-[5ch]" />}
+            {isToday && available !== 0 ? <Link to={to} className="min-w-0 font-semibold hover:text-(--home-accent-ink)"><DashboardLoadingLabel pending={pending}>{name}</DashboardLoadingLabel></Link>
+              : <span className="min-w-0 font-semibold"><DashboardLoadingLabel pending={pending}>{name}</DashboardLoadingLabel></span>}
+            <span className="home-muted shrink-0" title={count > goal && goal !== null ? `${count} total attempts` : undefined}>
+              {!pending && available === 0 && isToday && goal === null ? 'No questions available' : <DashboardMetric pending={pending} value={credited} total={goal} format={goal ? 'progress' : 'count'} className="w-[5ch]" />}
             </span>
           </div>
-          {(goal || (pending && plan.hasPracticeGoal)) && <DashboardProgressBar pending={pending} pct={goal ? Math.min(100, count / goal * 100) : 0}
+          {(goal || (pending && isToday)) && <DashboardProgressBar pending={pending} pct={goal ? credited / goal * 100 : 0}
             className="home-progress-track" fillClassName="home-progress-fill" />}
         </li>
       ))}

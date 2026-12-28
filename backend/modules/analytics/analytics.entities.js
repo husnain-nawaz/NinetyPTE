@@ -41,3 +41,19 @@ export const SkillAnalyticsSnapshots = new EntitySchema({
     { name: 'uq_user_track_period', columns: ['user_id', 'track', 'period_key'], unique: true },
   ],
 });
+
+export const DailyStudyPlans = new EntitySchema({
+  name: 'daily_study_plans',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    user_id: { type: 'int', unsigned: true },
+    stat_date: { type: 'date' },
+    track: { type: 'enum', enum: ['academic', 'core'] },
+    plan_json: { type: 'json' },
+    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+    learning_reset_id: { type: 'bigint', unsigned: true, default: 0 },
+  },
+  indices: [
+    { name: 'uq_user_study_date_track_reset', columns: ['user_id', 'track', 'stat_date', 'learning_reset_id'], unique: true },
+  ],
+});

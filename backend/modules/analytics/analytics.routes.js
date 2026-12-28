@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { DASHBOARD_TARGETS } from '../../shared/dashboardPreferences.js';
+import { isDashboardSubscriptionActive } from '../../shared/dashboardSubscription.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
+import { getDashboardMembership } from '../billing/billing.model.js';
 import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import {
@@ -11,6 +13,7 @@ import {
 } from './analytics.model.js';
 import { getRealtimePortalAnalytics, getSitePracticeActivity } from './performance/realtime.model.js';
 import { readDashboardPreferences, updateDashboardPreferences } from './dashboardPreferences.model.js';
+import { readDailyStudyPlans } from './dashboardStudyPlans.model.js';
 
 const analyticsRouter = Router();
 
@@ -20,14 +23,26 @@ analyticsRouter.get(
   requireLiveLearning,
   asyncHandler(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-    const summary = await getRealtimePortalAnalytics(req.user.id, {
+    const includeDailyPractice = req.query.dailyPractice === '1';
+    const { studyAnalytics, ...summary } = await getRealtimePortalAnalytics(req.user.id, {
       track: req.query.track,
       timeframe: req.query.timeframe,
       questionFilter: req.query.questionFilter,
       homeTimeframe: req.query.homeTimeframe,
-      includeDailyPractice: req.query.dailyPractice === '1',
+      includeDailyPractice,
       tzOffsetMin: req.query.tzOffsetMin,
     });
+    if (includeDailyPractice) {
+      try {
+        const { staffAccess, subscription } = await getDashboardMembership(req.user);
+        if (staffAccess || isDashboardSubscriptionActive(subscription)) {
+          summary.studyPlans = await readDailyStudyPlans(req.user.id, { ...summary, analytics: studyAnalytics }, req.learningStartedAt);
+        }
+      } catch (error) {
+        console.warn('[NinetyPTE analytics] Daily study plans unavailable.', error.code ?? error.statusCode ?? error.name);
+        summary.studyPlans = null;
+      }
+    }
     return sendSuccess(res, summary, 'Loaded real-time portal analytics');
   })
 );

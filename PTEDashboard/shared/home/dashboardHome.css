@@ -159,6 +159,7 @@
   .home-diagnostic-selected { background: #684acc; color: #fff; }
 
   .home-calendar-day[data-day-status="completed"] { background: color-mix(in srgb, var(--home-accent) 20%, var(--home-surface)); color: var(--home-accent-ink); }
+  .home-calendar-day[data-day-status="practiced"] { background: color-mix(in srgb, var(--home-accent) 8%, var(--home-surface)); color: var(--home-accent-ink); }
   .home-calendar-day[data-day-status="pending"] { background: color-mix(in srgb, var(--home-gold) 37%, var(--home-surface)); color: var(--home-gold-ink); }
   .dark .home-calendar-day[data-day-status="pending"] { background: color-mix(in srgb, var(--home-gold) 23%, var(--home-surface)); }
   .home-calendar-day[data-adjacent] { opacity: .67; }

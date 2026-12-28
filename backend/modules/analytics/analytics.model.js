@@ -8,7 +8,7 @@ import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
  * Ensures analytics & daily progress snapshot tables exist inside `u340392193_npte_stats`.
  */
 export async function ensureStatsTables() {
-  await ensureTables('stats', ['daily_progress_stats', 'skill_analytics_snapshots']);
+  await ensureTables('stats', ['daily_progress_stats', 'skill_analytics_snapshots', 'daily_study_plans']);
 }
 
 export async function getUserDashboardStats(userId, track = 'academic') {

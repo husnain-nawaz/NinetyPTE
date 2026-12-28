@@ -24,8 +24,3 @@ export const readDashboardContentEditor = (signal) => dashboardRequest('ui-contr
 export const saveDashboardContentEditor = (content) => dashboardRequest('ui-control/dashboard-content/editor', { method: 'PUT', body: content });
 export const readDashboardSubscription = (signal) => dashboardRequest('billing/subscription', { signal });
 export const readDashboardReferrals = (signal) => dashboardRequest('promo/referrals/me', { signal });
-
-export function isDashboardSubscriptionActive(subscription, now = Date.now()) {
-  return subscription?.status === 'active' && Date.parse(subscription.expiresAt) > now &&
-    (!subscription.startsAt || Date.parse(subscription.startsAt) <= now);
-}
