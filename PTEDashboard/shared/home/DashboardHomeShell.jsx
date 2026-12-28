@@ -32,9 +32,12 @@ export default function DashboardHomeShell({ track, data }) {
   const { data: membership, pending: subscriptionPending } = useStudentLiveData(readDashboardSubscription, { refreshMs: 0, timeoutMs: HOME_TIMEOUT_MS });
   const { data: referral, pending: referralPending } = useStudentLiveData(readDashboardReferrals, { refreshMs: 0, timeoutMs: HOME_TIMEOUT_MS });
   const subscription = membership?.subscription;
+  const staffAccess = membership?.staffAccess === true;
   const now = Date.now();
   const paid = isDashboardSubscriptionActive(subscription, now);
-  const expiresInDays = paid ? Math.ceil((Date.parse(subscription.expiresAt) - now) / 86_400_000) : 0;
+  const studyPlanAccess = subscription === undefined && !staffAccess ? undefined : staffAccess || paid;
+  const plan = staffAccess ? 'Staff' : membership ? (paid ? 'Premium' : 'Free') : null;
+  const expiresInDays = paid && !staffAccess ? Math.ceil((Date.parse(subscription.expiresAt) - now) / 86_400_000) : 0;
   const showExpiryToast = !expiryDismissed && expiresInDays > 0 && expiresInDays <= 3;
   const referralUrl = referral?.referralCode ? `${window.location.origin}/signup?${new URLSearchParams({ ref: referral.referralCode })}` : '';
   const activeVideo = content?.videos?.find(({ id }) => id === activeVideoId);
@@ -54,8 +57,7 @@ export default function DashboardHomeShell({ track, data }) {
 
   return <div data-event-student-home className="student-home flex min-h-screen flex-col font-sans text-slate-800">
     <PTEDashboardHeader onOpenReferModal={() => setShowReferModal(true)}
-      homeAccount={{ plan: membership ? (paid ? 'Premium' : 'Free') : null, subscriptionPending,
-        referralPoints: referral?.pointsBalance, referralPending }} />
+      homeAccount={{ plan, subscriptionPending, referralPoints: referral?.pointsBalance, referralPending }} />
 
     <main className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2.15fr)_minmax(20rem,1fr)] xl:gap-6">
@@ -65,7 +67,7 @@ export default function DashboardHomeShell({ track, data }) {
           onSelectVideo={(video) => setActiveVideoId(video.id)} />
         <DashboardHomeRightRail track={track} data={data} realtime={realtime} pending={pending} content={content} contentPending={contentPending} contentError={contentError}
           preferences={savedPreferences ?? preferences} preferencesPending={preferencesPending && !savedPreferences} onSavePreferences={setSavedPreferences}
-          subscription={subscription} subscriptionPending={subscriptionPending} referralPending={referralPending} referralUrl={referralUrl}
+          studyPlanAccess={studyPlanAccess} subscriptionPending={subscriptionPending} referralPending={referralPending} referralUrl={referralUrl}
           copied={referralCopied} onShare={copyReferral} onSelectVideo={(video) => setActiveVideoId(video.id)} buyPath={buyPath} />
       </div>
     </main>

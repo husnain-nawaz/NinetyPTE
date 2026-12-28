@@ -5,7 +5,6 @@ import { dayKey, formatCalendarDate, parseCalendarDay } from '../../../ApexPanel
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardMetric, DashboardProgressBar } from './DashboardMetric';
 import { localDashboardDay } from './DashboardHomeSettings';
-import { isDashboardSubscriptionActive } from './dashboardHomeApi';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_LABEL = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -16,7 +15,7 @@ const TASK_SLUGS = {
   'Re-order Paragraphs': 'reorder-paragraphs', 'Write From Dictation': 'write-from-dictation', 'Fill in the Blanks': 'fill-in-the-blanks',
 };
 
-export default function DashboardPracticeCalendar({ data, realtime, pending, subscription, subscriptionPending, buyPath }) {
+export default function DashboardPracticeCalendar({ data, realtime, pending, studyPlanAccess, subscriptionPending, buyPath }) {
   const [expanded, setExpanded] = useState(false);
   const [viewMonth, setViewMonth] = useState(null);
   const [selectedDay, setSelectedDay] = useState(null);
@@ -39,7 +38,6 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, sub
   const practiceDates = new Set(realtime?.practicedDateKeys);
   const datedTotals = realtime?.practiceByDate?.[selected];
   const todayTasks = data.todaysTasksBySkill[skill] || [];
-  const premium = isDashboardSubscriptionActive(subscription);
   const taskPending = pending || subscriptionPending;
 
   function moveMonth(offset) {
@@ -92,8 +90,8 @@ export default function DashboardPracticeCalendar({ data, realtime, pending, sub
           className={`home-button min-h-9 px-1.5 text-[11px] ${skill === label ? 'home-selected' : 'home-secondary'}`}>{label}</button>)}
       </div>
       {taskPending ? <div className="space-y-3 py-2"><Shimmer className="h-4 w-3/5" /><Shimmer className="h-2 w-full" /><Shimmer className="h-4 w-1/2" /><Shimmer className="h-2 w-full" /></div>
-        : subscription === undefined ? <p className="home-muted py-2 text-sm">Study plan access could not be loaded.</p>
-        : premium ? <div className="space-y-3">
+        : studyPlanAccess === undefined ? <p className="home-muted py-2 text-sm">Study plan access could not be loaded.</p>
+        : studyPlanAccess ? <div className="space-y-3">
           {todayTasks.map(({ label, total }) => {
             const slug = TASK_SLUGS[label];
             const key = `${skill.toLowerCase()}:${slug}`;

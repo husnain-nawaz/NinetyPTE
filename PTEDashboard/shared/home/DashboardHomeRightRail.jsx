@@ -16,7 +16,7 @@ const REFERRAL_STEPS = [
 const SOCIAL_ICONS = { youtube: Clapperboard, instagram: Camera, whatsapp: MessageCircle, linkedin: Briefcase, x: AtSign, facebook: Users };
 
 export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, contentError, preferences, preferencesPending,
-  onSavePreferences, subscription, subscriptionPending, referralPending, referralUrl, copied, onShare, onSelectVideo, buyPath }) {
+  onSavePreferences, studyPlanAccess, subscriptionPending, referralPending, referralUrl, copied, onShare, onSelectVideo, buyPath }) {
   const videos = content?.videos || [];
   const featured = videos.find((video) => video.featured) ?? videos[0];
   const social = Object.entries(DASHBOARD_SOCIALS).filter(([key]) => content?.social?.[key]);
@@ -61,7 +61,7 @@ export default function DashboardHomeRightRail({ track, data, realtime, pending,
       </div>
     </section>
 
-    <DashboardPracticeCalendar data={data} realtime={realtime} pending={pending} subscription={subscription} subscriptionPending={subscriptionPending} buyPath={buyPath} />
+    <DashboardPracticeCalendar data={data} realtime={realtime} pending={pending} studyPlanAccess={studyPlanAccess} subscriptionPending={subscriptionPending} buyPath={buyPath} />
     <PitchAnalyzerCard />
     <SpeechListeningTestCard />
 
