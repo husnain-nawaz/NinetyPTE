@@ -18,7 +18,7 @@ import { ApexPanelPagePin } from './ApexPanelPagePin';
 import DifficultyBadge, { DifficultySelect } from './DifficultyBadge';
 import MockTestBuilder from './mock-tests/MockTestBuilder';
 import { iconButton } from './mock-tests/mockTestControls';
-import { useMockReorder } from './mock-tests/useMockReorder';
+import { useRowReorder } from './useRowReorder';
 
 const modeTabs = Object.entries(MOCK_MODE_LABELS).map(([id, label]) => ({ id, label }));
 const skillTabs = Object.values(MOCK_SKILLS);
@@ -110,7 +110,7 @@ function MockCatalogList({
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const start = (currentPage - 1) * pageSize;
-  const reorderRow = useMockReorder(filtered, (next) => onOrder(ordered, next), { listRef, enabled: rowsDraggable });
+  const reorderRow = useRowReorder(filtered, (next) => onOrder(ordered, next), { listRef, enabled: rowsDraggable });
 
   function setFilter(name, value) {
     setFilters((previous) => ({ ...previous, [name]: value }));

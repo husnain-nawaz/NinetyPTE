@@ -8,7 +8,7 @@ import DifficultyBadge from '../DifficultyBadge';
 import PredictionBadge from '../PredictionBadge';
 import MockPreviewSections from './MockPreviewSections';
 import { iconButton } from './mockTestControls';
-import { useMockReorder } from './useMockReorder';
+import { useRowReorder } from '../useRowReorder';
 
 export function QuestionMix({ counts, percentages = false }) {
   return <dl className="flex flex-wrap gap-2 text-xs font-semibold tabular-nums">
@@ -24,7 +24,7 @@ export default function MockQuestionReview({ mode, track, questions, onChange, o
   const listRef = useRef(null);
   const reorderHelp = useId();
   const canReorder = canEdit && !disabled && questions.length > 1;
-  const reorderRow = useMockReorder(questions, onChange, {
+  const reorderRow = useRowReorder(questions, onChange, {
     listRef, enabled: canReorder,
     canDrop: mode === 'full' ? (source, target) => fullMockPart(source.skill) === fullMockPart(target.skill) : undefined,
   });
@@ -42,13 +42,13 @@ export default function MockQuestionReview({ mode, track, questions, onChange, o
     const reference = getQuestionReference(question);
     const url = new URLSearchParams({ view: 'questions', track, skill, task: taskSlug, questionCode });
     return <li key={id} value={index + 1} {...reorderRow(index)} aria-describedby={canReorder ? reorderHelp : undefined}
-      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary data-[mock-draggable=true]:cursor-grab data-[mock-draggable=true]:select-none data-[mock-dragging=true]:cursor-grabbing data-[mock-dragging=true]:opacity-60 data-[drop-target=true]:bg-theme-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-theme-primary">
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary data-[row-draggable=true]:cursor-grab data-[row-draggable=true]:select-none data-[row-dragging=true]:cursor-grabbing data-[row-dragging=true]:opacity-60 data-[drop-target=true]:bg-theme-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-theme-primary">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <span className="min-w-8 text-center text-xs font-bold tabular-nums text-slate-500 dark:text-zinc-400">{index + 1}</span>
         <div className="min-w-0">
           {canOpenQuestionBank ? <a href={`/apexpanel?${url}`} target="_blank" rel="noopener"
-            draggable={canReorder ? false : undefined} data-mock-drag-origin={canReorder || undefined}
-            className="wrap-anywhere text-sm font-semibold text-cyan-800 hover:underline data-[mock-drag-origin]:[-webkit-touch-callout:none] dark:text-cyan-300">{title}</a>
+            draggable={canReorder ? false : undefined} data-row-drag-origin={canReorder || undefined}
+            className="wrap-anywhere text-sm font-semibold text-cyan-800 hover:underline data-[row-drag-origin]:[-webkit-touch-callout:none] dark:text-cyan-300">{title}</a>
             : <p className="wrap-anywhere text-sm font-semibold">{title}</p>}
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-zinc-400">
             <span>{reference}{canEdit && ` · ${task}`}</span>

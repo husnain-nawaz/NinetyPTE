@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Eye, Image, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Eye, GripVertical, Image, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
 import {
   DASHBOARD_VIDEO_LIMIT, DASHBOARD_VIDEO_PLACEMENTS,
   DASHBOARD_VIDEO_TRACK_LABELS, dashboardVideoPlacements, dashboardVideoSource,
 } from '../../backend/shared/dashboardContent.js';
+import { mergeOrderedSubset } from '../../backend/shared/mergeOrderedSubset.js';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { notify } from '../../frontend/src/notifications';
@@ -13,9 +14,11 @@ import { readDashboardContentEditor, saveDashboardContentEditor } from '../../PT
 import { DashboardVideoPlayback, VideoCover } from '../../PTEDashboard/shared/videos/DashboardVideos';
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { promotionInput, promotionPanel, promotionPrimary, promotionSecondary } from './promotions/PromotionEditorLayout';
+import { useRowReorder } from './useRowReorder';
 import VideoGuideEditor from './VideoGuideEditor';
 
 const iconButton = `${promotionSecondary} min-h-11 min-w-11 px-2`;
+const sidebarButtonContent = <><Image aria-hidden="true" className="size-4" /><span className="hidden sm:inline">SideBar</span></>;
 function sidebarHref(id) {
   return `${APEX_PANEL_PATH}?view=sidebar-banners&video=${encodeURIComponent(id)}`;
 }
@@ -55,8 +58,11 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
   const [draft, setDraft] = useState(null);
   const [previewId, setPreviewId] = useState(null);
   const [removal, setRemoval] = useState(null);
+  const listRef = useRef(null);
   const previewRef = useRef(null);
   const openedRequested = useRef(false);
+  const saveInFlight = useRef(false);
+  const reorderHelp = useId();
 
   useEffect(() => {
     const request = new AbortController();
@@ -86,6 +92,11 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
   const publishedCount = videos.filter(({ published }) => published).length;
   const chosen = draft ?? videos.find(({ id }) => id === previewId) ?? visible[0];
   const savedDraft = draft?.id ? videos.find(({ id }) => id === draft.id) : null;
+  const canReorder = visible.length > 1;
+  const rowsDraggable = canReorder && !busy && !draft && !removal;
+  const reorderRow = useRowReorder(visible, reorderVideos, {
+    listRef, enabled: rowsDraggable, scope: visible.map(({ id }) => id).join(','),
+  });
 
   function openEditor(video) {
     setError('');
@@ -98,15 +109,18 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
     previewRef.current?.focus({ preventScroll: true });
   }
 
-  async function save(changes, message, savedVideo = null) {
-    if (!content || busy) return;
+  async function save(changes, message, { video, optimistic = false } = {}) {
+    if (!content || loading || saveInFlight.current) return;
+    const next = { ...content, ...changes };
+    saveInFlight.current = true;
     setSaving(true);
     setError('');
+    if (optimistic) setContent(next);
     try {
-      const data = await saveDashboardContentEditor({ ...content, ...changes });
+      const data = await saveDashboardContentEditor(next);
       setContent(data);
-      if (savedVideo) {
-        setPreviewId(savedVideo.id ?? data.videos[0]?.id);
+      if (video) {
+        setPreviewId(video.id ?? data.videos[0]?.id);
         setQuery('');
         setStatus('all');
         setTrack('all');
@@ -115,18 +129,18 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
       setRemoval(null);
       notify.success(message);
     } catch (failure) {
+      if (optimistic) setContent(content);
       setError(failure.message || 'Could not save the video library.');
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   }
 
-  function move(from, to) {
-    const next = [...videos];
-    const a = next.indexOf(from);
-    const b = next.indexOf(to);
-    [next[a], next[b]] = [next[b], next[a]];
-    save({ videos: next }, 'Video order saved.');
+  function reorderVideos(ordered) {
+    const videoById = new Map(videos.map((video) => [video.id, video]));
+    const nextOrder = mergeOrderedSubset([...videoById.keys()], ordered.map(({ id }) => id));
+    if (nextOrder) save({ videos: nextOrder.map((id) => videoById.get(id)) }, 'Video Guide order saved.', { optimistic: true });
   }
 
   return <section aria-labelledby="dashboard-content-heading" className="space-y-5">
@@ -153,8 +167,8 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
       {draft ? <VideoGuideEditor key={draft.id ?? 'new'} draft={draft} saving={saving} error={error}
         onChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
         onBack={() => setDraft(null)} onSave={(video) => save({ videos: video.id
-          ? videos.map((item) => item.id === video.id ? video : item) : [video, ...videos] }, 'Video saved.', video)} /> :
-        <div className={`${promotionPanel} space-y-3 p-4`} aria-busy={loading}>
+          ? videos.map((item) => item.id === video.id ? video : item) : [video, ...videos] }, 'Video saved.', { video })} /> :
+        <div className={`${promotionPanel} space-y-3 p-4`} aria-busy={busy}>
           <div className="flex flex-wrap gap-2">
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search videos"
               aria-label="Search video library" className={`${promotionInput} min-w-36 flex-1`} />
@@ -170,31 +184,37 @@ export default function DashboardContentPanel({ canManageSidebar, requestedVideo
           {!loading && content && visible.length === 0 && <p className="py-4 text-sm text-slate-500 dark:text-zinc-400">
             {videos.length ? 'No videos match these filters.' : 'Add a YouTube video or upload an MP4 or WebM.'}
           </p>}
-          <ol className="divide-y divide-slate-100 dark:divide-zinc-800">
+          {canReorder && <p id={reorderHelp} className="text-xs text-slate-600 dark:text-zinc-400">
+            <span className="hidden pointer-fine:inline">Drag a video row to change its order in the Video Guide.</span>
+            <span className="pointer-fine:hidden">Press and hold a video row, then drag to change its order.</span>
+            <span className="sr-only"> With the keyboard, use Alt+Up or Alt+Down on a row.</span>
+          </p>}
+          <ol ref={listRef} aria-label="Video order" className="@container divide-y divide-slate-100 dark:divide-zinc-800">
             {visible.map((video, index) => {
               const places = dashboardVideoPlacements(video);
               const labels = Object.entries(DASHBOARD_VIDEO_PLACEMENTS).filter(([key]) => places[key]).map(([, label]) => label);
               const publication = video.published ? 'Unpublish' : 'Publish';
-              return <li key={video.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              return <li key={video.id} tabIndex={canReorder ? -1 : undefined} {...reorderRow(index)} aria-describedby={rowsDraggable ? reorderHelp : undefined}
+                className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2 px-1 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary data-[row-draggable=true]:cursor-grab data-[row-draggable=true]:select-none data-[row-dragging=true]:cursor-grabbing data-[row-dragging=true]:opacity-60 data-[drop-target=true]:bg-theme-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-theme-primary @min-[40rem]:grid-cols-[1.25rem_minmax(0,1fr)_auto]">
+                <span aria-hidden="true" className="self-start pt-0.5 text-slate-400 dark:text-zinc-400 @min-[40rem]:self-center">
+                  {canReorder && <GripVertical className="size-4" />}
+                </span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold wrap-anywhere">{video.title}</p>
                   <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{DASHBOARD_VIDEO_TRACK_LABELS[video.track]} · {video.published ? 'Published' : 'Draft'}{video.category ? ` · ${video.category}` : ''}</p>
-                  {video.published && <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{labels.join(' · ') || 'Available for sidebar'}</p>}
+                  <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{labels.join(' · ') || 'Sidebar only'}</p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <button type="button" aria-label={`Move ${video.title} up`} title="Move up" className={iconButton} disabled={busy || index === 0}
-                    onClick={() => move(video, visible[index - 1])}><ArrowUp aria-hidden="true" className="size-4" /></button>
-                  <button type="button" aria-label={`Move ${video.title} down`} title="Move down" className={iconButton} disabled={busy || index === visible.length - 1}
-                    onClick={() => move(video, visible[index + 1])}><ArrowDown aria-hidden="true" className="size-4" /></button>
+                <div className="col-start-2 flex flex-wrap items-center gap-1.5 @min-[40rem]:col-start-3 @min-[40rem]:justify-end">
                   <button type="button" aria-label={`Preview ${video.title}`} title="Preview" className={iconButton} onClick={() => showPreview(video)}><Eye aria-hidden="true" className="size-4" /></button>
                   <button type="button" aria-label={`Edit ${video.title}`} title="Edit" className={iconButton} disabled={busy} onClick={() => openEditor(video)}><Pencil aria-hidden="true" className="size-4" /></button>
-                  <button type="button" aria-label={`${publication} ${video.title}`} disabled={busy} className={promotionSecondary}
+                  <button type="button" aria-label={`${publication} ${video.title}`} disabled={busy} className={`${promotionSecondary} min-h-11 w-26`}
                     onClick={() => save({ videos: videos.map((entry) => entry.id === video.id ? { ...entry, published: !entry.published } : entry) },
                       video.published ? 'Video unpublished.' : 'Video published.')}>{publication}</button>
-                  {canManageSidebar && video.published && <Link className={iconButton} to={sidebarHref(video.id)} aria-label={`Use ${video.title} in SideBar Banners`} title="Use in SideBar Banners">
-                    <Image aria-hidden="true" className="size-4" /><span className="hidden sm:inline">SideBar</span>
-                  </Link>}
-                  <button type="button" aria-label={`Remove ${video.title}`} className={`${promotionSecondary} text-rose-700 dark:text-rose-300`}
+                  {canManageSidebar && (video.published
+                    ? <Link className={iconButton} to={sidebarHref(video.id)} aria-label={`Use ${video.title} in SideBar Banners`} title="Use in SideBar Banners">{sidebarButtonContent}</Link>
+                    : <button type="button" className={iconButton} disabled aria-label={`Publish ${video.title} to use it in SideBar Banners`}
+                      title="Publish this video to use it in SideBar Banners">{sidebarButtonContent}</button>)}
+                  <button type="button" aria-label={`Remove ${video.title}`} className={`${promotionSecondary} min-h-11 text-rose-700 dark:text-rose-300`}
                     onClick={() => { setError(''); setRemoval(video); }} disabled={busy}><Trash2 aria-hidden="true" className="size-4" />Remove</button>
                 </div>
               </li>;

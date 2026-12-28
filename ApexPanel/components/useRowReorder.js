@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
 function rowAt(group, x, y) {
-  const row = document.elementFromPoint(x, y)?.closest('[data-mock-reorder]');
-  return row?.dataset.mockReorder === group ? Number(row.dataset.mockIndex) : null;
+  const row = document.elementFromPoint(x, y)?.closest('[data-row-reorder]');
+  return row?.dataset.rowReorder === group ? Number(row.dataset.rowIndex) : null;
 }
 
 function clearTouch(touch) {
@@ -19,10 +19,10 @@ function scrollParent(list) {
 }
 
 function isRowAction(target) {
-  return Boolean(target.closest('button, a:not([data-mock-drag-origin])'));
+  return Boolean(target.closest('button, a:not([data-row-drag-origin])'));
 }
 
-export function useMockReorder(items, onChange, { listRef, enabled, canDrop } = {}) {
+export function useRowReorder(items, onChange, { listRef, enabled, canDrop, scope } = {}) {
   const dragged = useRef(null);
   const actionStart = useRef(false);
   const touch = useRef(null);
@@ -72,15 +72,16 @@ export function useMockReorder(items, onChange, { listRef, enabled, canDrop } = 
       dragged.current = null;
       clearTouch(touch);
     };
-  }, [listRef, enabled, group]);
+  }, [listRef, enabled, group, scope]);
 
   const canMove = (from, to) => Number.isInteger(from) && Number.isInteger(to) &&
     from >= 0 && from < items.length && to >= 0 && to < items.length && from !== to && (!canDrop || canDrop(items[from], items[to]));
   function move(from, to) {
-    if (!canMove(from, to)) return;
+    if (!canMove(from, to)) return false;
     const reordered = [...items];
     reordered.splice(to, 0, ...reordered.splice(from, 1));
     onChange(reordered);
+    return true;
   }
   function endDrag() {
     dragged.current = null;
@@ -90,8 +91,8 @@ export function useMockReorder(items, onChange, { listRef, enabled, canDrop } = 
   return (index) => {
     if (!enabled) return {};
     return {
-      'data-mock-reorder': group,
-      'data-mock-index': index,
+      'data-row-reorder': group,
+      'data-row-index': index,
       'data-drop-target': dropIndex === index && canMove(dragged.current, index) || undefined,
       onDragOver: (event) => {
         if (dragged.current === null) return;
@@ -116,14 +117,19 @@ export function useMockReorder(items, onChange, { listRef, enabled, canDrop } = 
         event.dataTransfer.setData('text/plain', String(index + 1));
       },
       onDragEnd: endDrag,
-      'data-mock-draggable': true,
-      'data-mock-dragging': dragged.current === index || undefined,
+      'data-row-draggable': true,
+      'data-row-dragging': dragged.current === index || undefined,
       tabIndex: 0,
       'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown',
       onKeyDown: (event) => {
-        if (event.target !== event.currentTarget || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        const row = event.currentTarget;
+        if (event.target !== row || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
         event.preventDefault();
-        move(index, index + (event.key === 'ArrowUp' ? -1 : 1));
+        if (move(index, index + (event.key === 'ArrowUp' ? -1 : 1))) {
+          requestAnimationFrame(() => {
+            if (row.isConnected && document.activeElement === document.body) row.focus({ preventScroll: true });
+          });
+        }
       },
       onTouchStart: (event) => {
         if (event.touches.length !== 1) { endDrag(); return; }
