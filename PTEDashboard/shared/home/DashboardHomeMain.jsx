@@ -342,7 +342,7 @@ export default function DashboardHomeMain({
           </div>
         </div>
 
-        <div className="mb-5 grid grid-cols-2 gap-2 border-b border-(--home-edge) pb-3 sm:grid-cols-4 sm:gap-3">
+        <div className="mb-5 grid grid-cols-2 gap-2 pb-3 sm:grid-cols-4 sm:gap-3">
           {Object.keys(data.practiceTasks).map((skillName) => {
             const Icon = SKILL_ICON[skillName];
             const isActive = activeSkillTab === skillName;
