@@ -2,25 +2,16 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Flame } from 'lucide-react';
 import { dayKey, parseCalendarDay } from '../../../ApexPanel/components/adminCalendarDates';
-import { studyGoalProgress } from '../../../backend/shared/dashboardStudyGoals';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardMetric } from './DashboardMetric';
 import DashboardDailyStudyPlan from './DashboardDailyStudyPlan';
 import { localDashboardDay } from './DashboardHomeSettings';
+import { practiceDayStatus } from './dashboardStudyPlan';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_LABEL = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const DAY_LABEL = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
 const DAY_STATUSES = [['pending', 'Pending'], ['completed', 'Completed'], ['practiced', 'Practiced'], ['unopened', 'Not opened']];
-
-function practiceDayStatus(realtime, day, today, practiceDates) {
-  if (day > today) return 'unopened';
-  const goals = realtime?.studyPlans?.[day];
-  const { total, completed } = studyGoalProgress(goals, realtime?.practiceByDate?.[day]);
-  if (total) return completed === total ? 'completed' : 'pending';
-  if (practiceDates.has(day)) return 'practiced';
-  return day === today ? 'pending' : 'unopened';
-}
 
 export default function DashboardPracticeCalendar({ track, data, realtime, pending, preferences, preferencesPending, studyPlanAccess, subscriptionPending, buyPath }) {
   const [expanded, setExpanded] = useState(false);
@@ -46,7 +37,7 @@ export default function DashboardPracticeCalendar({ track, data, realtime, pendi
   const cells = Array.from({ length: expanded ? totalCells : 14 }, (_, index) => new Date(Date.UTC(year, monthNumber, fromCell + index + 1 - firstWeekday)));
   const practiceDates = new Set(realtime?.practicedDateKeys);
   const tasks = data.practiceTasks[skill];
-  const planPending = pending || (selected === today && preferencesPending);
+  const planPending = pending || preferencesPending;
   const taskPending = !isFuture && (subscriptionPending || (studyPlanAccess === true && planPending));
 
   function moveMonth(offset) {

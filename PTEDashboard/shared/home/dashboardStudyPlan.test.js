@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ACADEMIC_HOME_DATA } from '../../PTEAcademic/home/homeData.js';
 import { CORE_HOME_DATA } from '../../PTECore/home/coreHomeData.js';
-import { dailyStudyGoals, studyGoalProgress } from '../../../backend/shared/dashboardStudyGoals.js';
+import { dailyStudyGoals } from '../../../backend/shared/dashboardStudyGoals.js';
 import { getPracticeSkillGroupsForTrack } from '../../../backend/shared/practiceTasksMeta.js';
-import { buildDashboardStudyPlan } from './dashboardStudyPlan.js';
+import { buildDashboardStudyPlan, practiceDayStatus } from './dashboardStudyPlan.js';
 
 const today = '2026-12-28';
 const base = {
@@ -59,14 +59,32 @@ test('current practice highlights the lowest score and stops credit at its assig
   assert.equal(changed.focus, undefined);
 });
 
-test('history keeps its saved goals, and future days have no plan to open', () => {
-  const previous = buildDashboardStudyPlan({ ...base, selectedDay: '2026-12-27', preferences: { ...base.preferences, examDate: '2027-02-08' } });
-  assert.equal(previous.isToday, false);
-  assert.equal(previous.focus, null);
-  const row = previous.rows.find(({ name }) => name === 'Repeat Sentence');
-  assert.deepEqual({ count: row.count, credited: row.credited, goal: row.goal }, { count: 5, credited: 3, goal: 3 });
+test('history uses the current overview and goal, with attempts fixed when the goal goes up or down', () => {
+  const selectedDay = '2026-12-27';
+  const practicedDates = new Set([selectedDay]);
+  const completed = [];
+  for (const goal of [4, 7, 3]) {
+    const realtime = { ...base.realtime, studyPlans: { ...base.realtime.studyPlans, [today]: { 'speaking:repeat-sentence': goal } } };
+    const previous = buildDashboardStudyPlan({ ...base, selectedDay, realtime });
+    assert.equal(previous.isToday, false);
+    assert.equal(previous.focus.name, 'Repeat Sentence');
+    assert.equal(previous.targetScore, 88);
+    const row = previous.rows.find(({ name }) => name === 'Repeat Sentence');
+    assert.deepEqual({ count: row.count, credited: row.credited, goal: row.goal }, { count: 5, credited: Math.min(5, goal), goal });
+    completed.push(practiceDayStatus(realtime, selectedDay, today, practicedDates));
+  }
+  assert.deepEqual(completed, ['completed', 'pending', 'completed']);
+});
+
+test('history without a saved plan uses the latest goal, while future days stay unopened', () => {
+  const selectedDay = '2026-12-26';
+  const realtime = { ...base.realtime, practiceByDate: { ...base.realtime.practiceByDate, [selectedDay]: { 'speaking:repeat-sentence': 4 } } };
+  const previous = buildDashboardStudyPlan({ ...base, selectedDay, realtime });
+  assert.equal(previous.rows.find(({ name }) => name === 'Repeat Sentence').goal, 4);
+  assert.equal(practiceDayStatus(realtime, selectedDay, today, new Set([selectedDay])), 'pending');
+  assert.equal(practiceDayStatus(realtime, '2026-12-25', today, new Set()), 'unopened');
+  assert.equal(practiceDayStatus(realtime, '2026-12-29', today, new Set()), 'unopened');
   assert.equal(buildDashboardStudyPlan({ ...base, selectedDay: '2026-12-29' }), null);
-  assert.deepEqual(studyGoalProgress(base.realtime.studyPlans['2026-12-27'], base.realtime.practiceByDate['2026-12-27']), { completed: 1, total: 2 });
 });
 
 test('missing practice data is not shown as zero and a default target is a suggestion', () => {
