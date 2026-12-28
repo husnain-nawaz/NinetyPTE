@@ -37,14 +37,7 @@ const GRAPH_TABS = [
 
 const QUESTION_FILTER_OPTIONS = ['All Questions', 'Prediction', 'New'];
 
-const TIMELINE_COLUMNS = {
-  'Last 1 day': 6,
-  'Last 7 days': 7,
-  'Last 15 days': 15,
-  'Last 30 days': 30,
-  'Last 60 days': 10,
-};
-const TIMEFRAME_OPTIONS = Object.keys(TIMELINE_COLUMNS);
+const TIMEFRAME_OPTIONS = ['Last 1 day', 'Last 7 days', 'Last 15 days', 'Last 30 days', 'Last 60 days'];
 
 const SKILL_PILL_LIST = ['Speaking', 'Writing', 'Reading', 'Listening'];
 
@@ -225,10 +218,9 @@ export default function PortalAnalyticsView({ track }) {
           {hasAttempts && practiceError}
           <div aria-busy={pending} className={progressTab ? undefined : 'grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12'}>
             <div className="min-w-0 space-y-4 rounded-2xl border border-slate-200/90 p-5 sm:p-6 lg:col-span-9">
-              <SkillLegend />
+              <SkillLegend pending={pending} />
               {!hasAttempts ? (
-                <AnalyticsChartPlaceholder type={progressTab ? 'progress' : 'tasks'} loading={pending}
-                  columns={progressTab ? TIMELINE_COLUMNS[timeframe] : chartTasks.length}>
+                <AnalyticsChartPlaceholder type={progressTab ? 'progress' : 'tasks'} loading={pending}>
                   {practiceError || <p>No saved practice attempts for this selection.</p>}
                 </AnalyticsChartPlaceholder>
               ) : progressTab ? (
@@ -374,7 +366,7 @@ export default function PortalAnalyticsView({ track }) {
               <h2 className="text-base sm:text-lg font-bold text-slate-800">Total questions practiced in the last 24 hours</h2>
               <p className="mt-1 text-xs text-slate-500">All students · {isCoreMode ? 'PTE Core' : 'PTE Academic / UKVI'}</p>
             </div>
-            <SkillLegend />
+            <SkillLegend pending={activity.pending} />
           </div>
 
           {activity.pending && <span role="status" className="sr-only">Loading site-wide practice</span>}
@@ -383,7 +375,7 @@ export default function PortalAnalyticsView({ track }) {
               {activityError}
               <Last24HoursCommunityChart tasks={liveCommunityTasks} />
             </> : (
-              <AnalyticsChartPlaceholder type="community" columns={chartTasks.length} loading={activity.pending}>
+              <AnalyticsChartPlaceholder type="community" loading={activity.pending}>
                 {activityError}
               </AnalyticsChartPlaceholder>
             )}

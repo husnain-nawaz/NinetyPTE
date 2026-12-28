@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { Shimmer } from '../../../../frontend/src/components/common/LoadingSkeleton';
 import { usePortal } from '../../portalContext';
 import {
@@ -12,12 +12,11 @@ const CHART_LAYOUTS = {
   tasks: { width: 760, height: 310, minWidth: 600, padL: 48, padR: 16, padT: 24, padB: 56 },
   community: { width: 1220, height: 270, minWidth: 820, padL: 56, padR: 24, padT: 18, padB: 56 },
 };
-const BAR_HEIGHTS = [0.32, 0.49, 0.28, 0.64, 0.42, 0.3, 0.58, 0.36, 0.72, 0.46];
 const GAUGE_PATH = 'M 16 70 A 54 54 0 0 1 124 70';
 
 function ChartFrame({ layout, decorative, children }) {
   return (
-    <div className="w-full overflow-x-auto" aria-hidden={decorative}>
+    <div className={`w-full overflow-x-auto${decorative ? ' invisible' : ''}`} aria-hidden={decorative}>
       <div style={{ minWidth: layout.minWidth }}>
         <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className="w-full h-auto overflow-visible">
           {children}
@@ -27,85 +26,34 @@ function ChartFrame({ layout, decorative, children }) {
   );
 }
 
-function ChartShimmer({ width, height, children }) {
-  const id = useId();
-  return <>
-    <defs>
-      <mask id={`${id}-shape`}>
-        <g fill="white">{children}</g>
-      </mask>
-      <linearGradient id={`${id}-sweep`} className="text-white dark:text-zinc-500">
-        <stop offset="25%" stopColor="currentColor" stopOpacity="0" />
-        <stop offset="50%" stopColor="currentColor" stopOpacity="0.65" />
-        <stop offset="75%" stopColor="currentColor" stopOpacity="0" />
-      </linearGradient>
-    </defs>
-    <g mask={`url(#${id}-shape)`}>
-      <rect width={width} height={height} className="fill-slate-300 dark:fill-zinc-700" />
-      <rect width={width} height={height} fill={`url(#${id}-sweep)`} className="analytics-chart-sweep motion-reduce:hidden" />
-    </g>
-  </>;
-}
-
-export function AnalyticsChartPlaceholder({ type, columns, loading, children }) {
-  const layout = CHART_LAYOUTS[type];
-  if (!loading) {
-    return <div className="relative">
-      <ChartFrame layout={layout} decorative />
+export function AnalyticsChartPlaceholder({ type, loading, children }) {
+  return <div className="relative">
+    <ChartFrame layout={CHART_LAYOUTS[type]} decorative />
+    {loading ? <Shimmer className="analytics-shimmer absolute inset-0 rounded-xl" /> : (
       <div className="absolute inset-0 grid place-items-center px-4 text-center text-sm text-slate-600 dark:text-zinc-300">
         {children}
       </div>
-    </div>;
-  }
-
-  const { width, height, padL, padR, padT, padB } = layout;
-  const plotWidth = width - padL - padR;
-  const baseline = height - padB;
-  const plotHeight = baseline - padT;
-  const area = type === 'progress';
-  const areaLine = 'M 0 66 C 14 66 17 36 29 36 S 46 54 57 54 S 73 60 81 49 S 94 27 100 29';
-
-  return <ChartFrame layout={layout} decorative>
-    <ChartShimmer width={width} height={height}>
-      {Array.from({ length: 10 }, (_, index) => {
-        const y = padT + plotHeight * index / 9;
-        return <g key={index}>
-          <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="white" strokeOpacity={index === 9 ? 0.8 : 0.55}
-            strokeDasharray={area && index !== 9 ? '4 4' : undefined} />
-          <rect x={padL - 23} y={y - 3} width={15} height={6} rx={3} opacity={0.75} />
-        </g>;
-      })}
-      {area && <svg x={padL} y={padT} width={plotWidth} height={plotHeight} viewBox="0 0 100 100" preserveAspectRatio="none">
-        <path d={`${areaLine} V 100 H 0 Z`} opacity={0.5} />
-        <path d={areaLine} fill="none" stroke="white" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-      </svg>}
-      {Array.from({ length: columns }, (_, index) => {
-        const x = padL + plotWidth * (area ? index / Math.max(1, columns - 1) : (index + 0.5) / columns);
-        const barHeight = BAR_HEIGHTS[index % BAR_HEIGHTS.length] * plotHeight;
-        const labelWidth = area ? 35 : 22;
-        const labelY = baseline + (type === 'community' ? 16 : 14);
-        return <g key={index}>
-          {!area && <rect x={x - 7} y={baseline - barHeight} width={14} height={barHeight} rx={7} />}
-          <rect x={x - labelWidth} y={labelY - 5} width={labelWidth} height={6} rx={3} opacity={0.75}
-            transform={`rotate(-35 ${x} ${labelY})`} />
-        </g>;
-      })}
-    </ChartShimmer>
-  </ChartFrame>;
+    )}
+  </div>;
 }
 
-export function SkillLegend() {
+export function SkillLegend({ pending = false }) {
   const { portalDarkMode: darkMode } = usePortal();
   return (
-    <div
+    <div aria-hidden={pending || undefined}
       className={`flex flex-wrap items-center justify-center gap-5 text-xs sm:text-sm font-medium ${
         darkMode ? 'text-zinc-300' : 'text-slate-600'
       }`}
     >
       {Object.entries(ANALYTICS_SKILL_COLORS).map(([skill, color]) => (
         <span key={skill} className="inline-flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
-          <span>{skill}</span>
+          {pending ? <Shimmer className="analytics-shimmer size-2.5 rounded-full" /> : (
+            <span className="size-2.5 rounded-full" style={{ backgroundColor: color }} />
+          )}
+          <span className="relative">
+            <span className={pending ? 'invisible' : undefined}>{skill}</span>
+            {pending && <Shimmer className="analytics-shimmer absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2" />}
+          </span>
         </span>
       ))}
     </div>
@@ -397,18 +345,17 @@ export function HalfCircleGauge({
   const dashOffset = arcLen * (1 - clamped);
 
   return (
-    <div className="flex flex-col items-center">
-      <svg className="w-40 h-24" viewBox="0 0 140 80" aria-hidden="true">
-        {pending ? <ChartShimmer width={140} height={80}>
-          <path d={GAUGE_PATH} fill="none" stroke="white" strokeWidth={7} strokeLinecap="round" />
-        </ChartShimmer> : <path
+    <div className="relative flex flex-col items-center">
+      {pending && <Shimmer className="analytics-shimmer absolute inset-y-0 w-40 rounded-xl" />}
+      <svg className={`h-24 w-40${pending ? ' invisible' : ''}`} viewBox="0 0 140 80" aria-hidden="true">
+        <path
           d={GAUGE_PATH}
           fill="none"
           stroke={darkMode ? '#262c38' : '#eef2f6'}
           strokeWidth="7"
           strokeLinecap="round"
-        />}
-        {!pending && clamped > 0 && (
+        />
+        {clamped > 0 && (
           <path
             d={GAUGE_PATH}
             fill="none"
@@ -421,7 +368,7 @@ export function HalfCircleGauge({
         )}
       </svg>
       <div className="-mt-8 flex h-7 items-baseline justify-center">
-        {pending ? <Shimmer className="h-3 w-12 self-center rounded-full" /> : <>
+        {!pending && <>
           <span className={`text-xl font-extrabold ${darkMode ? 'text-white' : 'text-slate-800'}`}>{centerText}</span>
           {subText && <span className="text-xs font-medium text-slate-400 ml-1">/ {subText}</span>}
         </>}

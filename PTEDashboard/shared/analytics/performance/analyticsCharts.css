@@ -1,10 +1,6 @@
-@media (prefers-reduced-motion: no-preference) {
-  .analytics-chart-sweep {
-    animation: analytics-chart-sweep 2.6s linear infinite;
+@layer components {
+  html:not(.dark) .analytics-shimmer {
+    --skeleton-base: #e9e9e9;
+    --skeleton-highlight: #f6f6f6;
   }
-}
-
-@keyframes analytics-chart-sweep {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(100%); }
 }
