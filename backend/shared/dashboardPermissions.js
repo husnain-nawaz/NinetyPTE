@@ -22,6 +22,7 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'file-manager', label: 'File Manager', group: 'Website content', description: 'Browse, upload, and download shared dashboard media.', view: 'file-manager' },
   { id: 'file-manager.delete', label: 'Delete media', group: 'Website content', requires: 'file-manager', description: 'Move shared media to the Recycle Bin, restore it, or permanently delete it.' },
   { id: 'promotions', label: 'Promotions', group: 'Marketing and SEO', description: 'Manage promotional modals, banners, and announcements.', view: 'promotions' },
+  { id: 'sidebar-banners', label: 'SideBar Banners', group: 'Marketing and SEO', description: 'Manage image and video banners on student dashboards.', view: 'sidebar-banners' },
   { id: 'dashboard-content', label: 'Videos and community links', group: 'Learning tools', description: 'Manage video guides and student community links.', view: 'dashboard-content' },
   { id: 'power-seo', label: 'Power SEO', group: 'Marketing and SEO', description: 'Preview public pages and review search, social, and audit results.', view: 'power-seo' },
   { id: 'power-seo.edit', label: 'Edit SEO settings', group: 'Marketing and SEO', requires: 'power-seo', description: 'Edit page SEO and manage website redirects.' },

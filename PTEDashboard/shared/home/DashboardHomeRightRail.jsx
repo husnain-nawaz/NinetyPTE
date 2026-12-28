@@ -7,7 +7,7 @@ import { PitchAnalyzerCard } from './PitchAnalyzerCard';
 import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
 import DashboardHomeSettings from './DashboardHomeSettings';
 import DashboardPracticeCalendar from './DashboardPracticeCalendar';
-import { DashboardVideoSkeleton, VideoCover } from '../videos/DashboardVideos';
+import DashboardSidebarBanners from './DashboardSidebarBanners';
 
 const REFERRAL_STEPS = [
   { Icon: Link2, title: 'Share your link', detail: 'Send your personal referral link.', tone: 'brand' },
@@ -16,26 +16,13 @@ const REFERRAL_STEPS = [
 ];
 const SOCIAL_ICONS = { youtube: Clapperboard, instagram: Camera, whatsapp: MessageCircle, linkedin: Briefcase, x: AtSign, facebook: Users };
 
-export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, contentError, preferences, preferencesPending,
-  onSavePreferences, studyPlanAccess, subscriptionPending, onSelectVideo, buyPath }) {
-  const videos = content?.videos || [];
-  const featured = videos.find((video) => video.featured) ?? videos[0];
+export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, preferences, preferencesPending,
+  onSavePreferences, studyPlanAccess, subscriptionPending, buyPath }) {
   const social = Object.entries(DASHBOARD_SOCIALS).filter(([key]) => content?.social?.[key]);
-  const spotlight = featured ? <button type="button" className="group block w-full cursor-pointer text-left" aria-label={`Play ${featured.title}`} onClick={() => onSelectVideo(featured)}>
-    <VideoCover key={`${featured.url}:${featured.thumbnailUrl ?? ''}`} video={featured} featured />
-  </button> : contentPending ? <DashboardVideoSkeleton featured /> : (
-    <section aria-label="Featured video" className="home-panel grid aspect-[2.35] min-h-40 w-full place-items-center rounded-xl p-4 text-center">
-      <div className="space-y-2">
-        <span className="home-colored-well mx-auto grid size-10 place-items-center rounded-xl"><Clapperboard aria-hidden="true" className="size-5" /></span>
-        <h2 className="text-sm font-bold">Featured Video</h2>
-        <p className="home-muted text-xs">{contentError ? 'Video guides could not be loaded.' : 'No featured video yet.'}</p>
-      </div>
-    </section>
-  );
 
   return <aside className="min-w-0 space-y-5">
     <DashboardPromoSlot placement="right-rail-card" />
-    {spotlight}
+    <DashboardSidebarBanners />
 
     <DashboardHomeSettings track={track} preferences={preferences} pending={preferencesPending} onSave={onSavePreferences} />
 

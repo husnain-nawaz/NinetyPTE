@@ -6,6 +6,7 @@ import { createDefaultSiteThemeConfig, resolveLegacySiteThemeDefault, upgradeRoy
 import { validateThemeSchedules } from '../../shared/themeSchedules.js';
 import { getTawkChatUrl, SITE_SUPPORT_CONTROL } from '../../shared/siteSupport.js';
 import { DASHBOARD_CONTENT_KEY } from '../../shared/dashboardContent.js';
+import { SIDEBAR_BANNERS_KEY } from '../../shared/sidebarBanners.js';
 import { archiveRemovedItems, readUiRecycleBin, removeUiRecycleItem, restoreUiItem, themeIds } from './uiControlRecycleBin.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
@@ -266,6 +267,21 @@ export async function saveDashboardContent({ videos, community, social, revision
     return { next: { videos: videos.map((video) => ({ ...video,
       publishedAt: publishedDates.get(video.id) || (video.published ? new Date().toISOString() : null),
     })), community, social, revision: revision + 1 } };
+  });
+  return updated.config;
+}
+
+export async function saveSidebarBanners({ banners, revision }) {
+  await ensureRecycleSchema();
+  const source = await getDataSource('admin');
+  await writeUiControl(source, {
+    controlKey: SIDEBAR_BANNERS_KEY, featureGroup: 'dashboard', label: 'SideBar Banners', config: { banners: [], revision: 0 },
+  }).orIgnore().updateEntity(false).execute();
+  const updated = await updateRecyclableControl(SIDEBAR_BANNERS_KEY, (previous) => {
+    if (revision !== (previous.revision ?? 0)) {
+      throw Object.assign(new Error('The banners changed in another session. Reload the list before saving.'), { statusCode: 409 });
+    }
+    return { next: { banners, revision: revision + 1 } };
   });
   return updated.config;
 }

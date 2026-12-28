@@ -59,7 +59,6 @@ function VideoGuideEditor({ video, saving, error, onClose, onSave }) {
         </select></label>
         <label className="block text-sm font-semibold">Category<input maxLength={48} value={draft.category} onChange={(event) => update('category', event.target.value)} className={FIELD} disabled={busy} /></label>
       </div>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.featured} onChange={(event) => update('featured', event.target.checked)} disabled={busy} />Feature on Home</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.published} onChange={(event) => update('published', event.target.checked)} disabled={busy} />Publish to students</label>
       {(mediaError || error) && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{mediaError || error}</p>}
       <div className="flex justify-end gap-2">
@@ -130,7 +129,7 @@ export default function DashboardContentPanel() {
         {content?.videos.map((video) => <li key={video.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold wrap-break-word">{video.title}</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">{TRACK_LABELS[video.track]} · {video.published ? 'Published' : 'Draft'}{video.featured ? ' · Featured' : ''}</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">{TRACK_LABELS[video.track]} · {video.published ? 'Published' : 'Draft'}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={SECONDARY} disabled={saving} onClick={() => save({ videos: content.videos.map((item) => item.id === video.id ? { ...item, published: !item.published } : item) }, video.published ? 'Guide unpublished.' : 'Guide published.')}>

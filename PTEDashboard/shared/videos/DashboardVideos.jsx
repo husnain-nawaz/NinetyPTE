@@ -15,22 +15,22 @@ export function useDashboardContent(track) {
   return useStudentLiveData(load, { refreshMs: 60_000 });
 }
 
-export function VideoCover({ video, featured = false }) {
+export function VideoCover({ video, banner = false }) {
   const source = dashboardVideoSource(video.url);
   const [imageState, setImageState] = useState('loading');
   const imageUrl = dashboardImageUrl(video.thumbnailUrl) || (source?.type === 'youtube' ? `https://i.ytimg.com/vi/${source.id}/hqdefault.jpg` : '');
   const showImage = imageUrl && imageState !== 'error';
 
-  return <div className={`relative isolate grid w-full place-items-center overflow-hidden rounded-xl bg-theme-secondary text-white ${featured ? 'aspect-[2.35] min-h-40' : 'aspect-video'}`}>
+  return <div className={`relative isolate grid w-full place-items-center overflow-hidden rounded-xl bg-theme-secondary text-white ${banner ? 'aspect-[2.75]' : 'aspect-video'}`}>
     {showImage && <>
       <img src={imageUrl} alt="" decoding="async" onLoad={() => setImageState('ready')} onError={() => setImageState('error')}
-        className={`absolute inset-0 size-full object-cover ${imageState === 'ready' ? 'opacity-100' : 'opacity-0'}`} />
+        className={`absolute inset-0 size-full ${banner ? 'object-contain' : 'object-cover'} ${imageState === 'ready' ? 'opacity-100' : 'opacity-0'}`} />
       {imageState === 'loading' && <Shimmer variant="media" className="absolute inset-0 size-full rounded-none" />}
     </>}
     {(!showImage || imageState === 'ready') && <span className="relative grid size-10 place-items-center rounded-full bg-black/55 ring-1 ring-white/55 group-hover:bg-black/75">
       <Play aria-hidden="true" className="ml-0.5 size-4 fill-current" />
     </span>}
-    {featured && <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/90 to-transparent px-4 pt-6 pb-3 text-sm font-semibold leading-snug">
+    {banner && <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/90 to-transparent px-4 pt-6 pb-3 text-sm font-semibold leading-snug">
       <span className="line-clamp-2">{video.title}</span>
     </div>}
   </div>;
@@ -50,8 +50,7 @@ export function DashboardVideoTile({ video, onSelect, compact = false }) {
   </button>;
 }
 
-export function DashboardVideoSkeleton({ compact = false, featured = false }) {
-  if (featured) return <Shimmer variant="media" className="aspect-[2.35] min-h-40 w-full rounded-xl" />;
+export function DashboardVideoSkeleton({ compact = false }) {
   return <div className={compact ? 'grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3 sm:gap-4' : 'space-y-2.5'}>
     <Shimmer variant="media" className="aspect-video w-full rounded-xl" />
     <div className="w-full space-y-1.5"><Shimmer className="h-3.5 w-11/12" /><Shimmer className="h-3.5 w-4/5" /><Shimmer className="mt-2 h-2.5 w-16" /></div>

@@ -34,6 +34,7 @@ import PaymentsPanel from './components/payments/PaymentsPanel';
 import PromotionsManagerPanel from './components/promotions/PromotionsManagerPanel';
 import DashboardContentPanel from './components/DashboardContentPanel';
 import ReferralsPanel from './components/ReferralsPanel';
+import SidebarBannersPanel from './components/SidebarBannersPanel';
 import ThemeManagerPanel from './components/theme/ThemeManagerPanel';
 import UsersDirectoryPanel from './components/UsersDirectoryPanel';
 import VouchersPanel from './components/vouchers/VouchersPanel';
@@ -484,6 +485,7 @@ export default function ApexPanel() {
               canOpenQuestionBank={canUse('questions')} />}
 
             {activeView === 'promotions' && <PromotionsManagerPanel darkMode={darkMode} canSeeDiscounts={canUse('discounts')} />}
+            {activeView === 'sidebar-banners' && <SidebarBannersPanel />}
             {activeView === 'dashboard-content' && <DashboardContentPanel />}
             {activeView === 'referrals' && <ReferralsPanel />}
 

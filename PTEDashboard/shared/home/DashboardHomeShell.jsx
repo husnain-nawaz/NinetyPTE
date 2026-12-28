@@ -47,11 +47,10 @@ export default function DashboardHomeShell({ track, data }) {
           timeframe={homeTimeframe} onTimeframeChange={setHomeTimeframe} onRefreshRealtime={refresh}
           content={content} contentPending={contentPending} contentError={contentError} onRefreshContent={refreshContent}
           onSelectVideo={(video) => setActiveVideoId(video.id)} />
-        <DashboardHomeRightRail track={track} data={data} realtime={realtime} pending={pending} content={content} contentPending={contentPending} contentError={contentError}
+        <DashboardHomeRightRail track={track} data={data} realtime={realtime} pending={pending} content={content} contentPending={contentPending}
           preferences={savedPreferences ?? preferences} preferencesPending={preferencesPending && !savedPreferences}
           onSavePreferences={(value) => { setSavedPreferences(value); refresh(); }}
-          studyPlanAccess={studyPlanAccess} subscriptionPending={subscriptionPending}
-          onSelectVideo={(video) => setActiveVideoId(video.id)} buyPath={buyPath} />
+          studyPlanAccess={studyPlanAccess} subscriptionPending={subscriptionPending} buyPath={buyPath} />
       </div>
     </main>
 
