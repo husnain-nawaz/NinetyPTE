@@ -35,6 +35,7 @@ export default function PromoCountdownClock({
   rollingHours = 6,
   compact = false,
   showLabelDividers = true,
+  inlineOnMobile = false,
 }) {
   const [mountedAt] = useState(() => Date.now());
   const [parts, setParts] = useState(() =>
@@ -51,25 +52,35 @@ export default function PromoCountdownClock({
   }, [countdownEndsAt, rollingHours, mountedAt]);
 
   return (
-    <div className="flex flex-col items-center shrink-0">
-      <div className="mb-2 flex w-full items-center justify-center gap-2">
-        {showLabelDividers && <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-white/35" />}
-        <span className="text-center text-[10px] font-bold tracking-wider text-white/95 uppercase sm:text-[11px]">
-          {label || 'OFFER ENDS IN'}
-        </span>
-        {showLabelDividers && <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-white/35" />}
-      </div>
+    <>
+      {inlineOnMobile && (
+        <div className="dashboard-promo-inline-clock hidden items-baseline gap-1.5 text-[10px] leading-tight text-white/95">
+          <span className="min-w-0 truncate font-semibold">{label || 'OFFER ENDS IN'}</span>
+          <span className="shrink-0 font-counter text-xs font-bold whitespace-nowrap tabular-nums">
+            {pad2(parts.d)}d {pad2(parts.h)}h {pad2(parts.m)}m {pad2(parts.s)}s
+          </span>
+        </div>
+      )}
+      <div className={`flex flex-col items-center shrink-0 ${inlineOnMobile ? 'dashboard-promo-flip-clock' : ''}`}>
+        <div className="mb-2 flex w-full items-center justify-center gap-2">
+          {showLabelDividers && <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-white/35" />}
+          <span className="text-center text-[10px] font-bold tracking-wider text-white/95 uppercase sm:text-[11px]">
+            {label || 'OFFER ENDS IN'}
+          </span>
+          {showLabelDividers && <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-white/35" />}
+        </div>
 
-      <div className="flex items-start gap-1 font-counter min-[380px]:gap-1.5 sm:gap-2">
-        <DigitPair value={parts.d} label="Day" compact={compact} />
-        <span className={`font-black text-white/75 ${compact ? 'pt-1 text-base' : 'pt-1.5 text-xl'}`}>:</span>
-        <DigitPair value={parts.h} label="Hours" compact={compact} />
-        <span className={`font-black text-white/75 ${compact ? 'pt-1 text-base' : 'pt-1.5 text-xl'}`}>:</span>
-        <DigitPair value={parts.m} label="Min" compact={compact} />
-        <span className={`font-black text-white/75 ${compact ? 'pt-1 text-base' : 'pt-1.5 text-xl'}`}>:</span>
-        <DigitPair value={parts.s} label="Sec" compact={compact} />
+        <div className="flex items-start gap-1 font-counter min-[380px]:gap-1.5 sm:gap-2">
+          <DigitPair value={parts.d} label="Day" compact={compact} />
+          <span className={`font-black text-white/75 ${compact ? 'pt-1 text-base' : 'pt-1.5 text-xl'}`}>:</span>
+          <DigitPair value={parts.h} label="Hours" compact={compact} />
+          <span className={`font-black text-white/75 ${compact ? 'pt-1 text-base' : 'pt-1.5 text-xl'}`}>:</span>
+          <DigitPair value={parts.m} label="Min" compact={compact} />
+          <span className={`font-black text-white/75 ${compact ? 'pt-1 text-base' : 'pt-1.5 text-xl'}`}>:</span>
+          <DigitPair value={parts.s} label="Sec" compact={compact} />
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

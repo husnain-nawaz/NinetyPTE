@@ -3,6 +3,7 @@ import { ArrowRight, Crown, FileText, Hourglass, Sparkles, X } from 'lucide-reac
 import PromoCountdownClock from './PromoCountdownClock';
 import PromoGiftArtwork from './PromoGiftArtwork';
 import PromotionDiscountCode from './PromotionDiscountCode';
+import './dashboardPromoBanner.css';
 
 const FEATURE_ICONS = [Crown, Sparkles, Hourglass, FileText];
 
@@ -26,27 +27,27 @@ function PromoEyebrowHeadline({ promo, compact = false }) {
   const restWords = parts.slice(1).join(' ');
 
   return (
-    <div className="space-y-1.5 min-w-0">
+    <div className="promo-headline min-w-0 space-y-1.5">
       {promo.eyebrow && (
-        <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider leading-tight">
+        <p className="promo-eyebrow text-[11px] sm:text-xs font-extrabold uppercase tracking-wider leading-tight">
           <span style={{ color: promo.eyebrowColor || '#22d3ee' }}>{firstWord}</span>
           {restWords ? <span className="text-white"> {restWords}</span> : null}
         </p>
       )}
-      <h3 className={`font-black text-white leading-tight ${compact ? 'text-lg sm:text-xl' : 'text-xl sm:text-[26px]'}`}>
+      <h3 className={`promo-title font-black text-white leading-tight ${compact ? 'text-lg sm:text-xl' : 'text-xl sm:text-[26px]'}`}>
         {promo.headlinePrefix ? <span>{promo.headlinePrefix} </span> : null}
         {promo.headlineHighlight ? (
           <span
-            className={compact ? 'text-2xl sm:text-3xl font-black' : 'text-2xl sm:text-[32px] font-black'}
+            className={`promo-highlight font-black ${compact ? 'text-2xl sm:text-3xl' : 'text-2xl sm:text-[32px]'}`}
             style={{ color: promo.highlightColor || '#d946ef' }}
           >
             {promo.headlineHighlight}{' '}
           </span>
         ) : null}
-        {promo.headlineSuffix ? <span className="text-sm sm:text-base font-bold text-white/95">{promo.headlineSuffix}</span> : null}
+        {promo.headlineSuffix ? <span className="promo-suffix text-sm sm:text-base font-bold text-white/95">{promo.headlineSuffix}</span> : null}
       </h3>
       {promo.description && (
-        <p className="text-xs sm:text-[13px] text-white/85 leading-relaxed max-w-xl">
+        <p className="promo-description text-xs sm:text-[13px] text-white/85 leading-relaxed max-w-xl">
           {promo.description}
         </p>
       )}
@@ -102,7 +103,7 @@ export function DashboardPromoBanner({ promo, isPreview = false }) {
   if (promo.imageMode === 'full-banner-image' && promo.imageUrl) {
     return (
       <div
-        className="relative isolate overflow-hidden rounded-2xl shadow-sm cursor-pointer group"
+        className="dashboard-promo-banner dashboard-promo-poster relative isolate overflow-hidden rounded-2xl shadow-sm cursor-pointer group"
         style={gradientStyle}
         onClick={() => !isPreview && openTarget(promo.ctaUrl)}
       >
@@ -112,8 +113,8 @@ export function DashboardPromoBanner({ promo, isPreview = false }) {
           className="w-full max-h-56 object-cover block"
         />
         {(promo.showCountdown || promo.ctaLabel || promo.discount?.code) && (
-          <div className="bg-black/55 backdrop-blur-xs px-3.5 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3 text-white">
-            <div>
+          <div className="dashboard-promo-poster-footer bg-black/55 backdrop-blur-xs px-3.5 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3 text-white">
+            <div className="dashboard-promo-poster-copy">
               {promo.eyebrow && (
                 <p className="text-[11px] font-extrabold uppercase" style={{ color: promo.eyebrowColor }}>
                   {promo.eyebrow}
@@ -125,11 +126,12 @@ export function DashboardPromoBanner({ promo, isPreview = false }) {
                 </p>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="dashboard-promo-poster-actions flex flex-wrap items-center gap-4">
               <PromotionDiscountCode discount={promo.discount} />
               {promo.showCountdown && (
                 <PromoCountdownClock
                   compact
+                  inlineOnMobile
                   showLabelDividers={false}
                   label={promo.countdownLabel}
                   countdownEndsAt={promo.countdownEndsAt}
@@ -156,11 +158,13 @@ export function DashboardPromoBanner({ promo, isPreview = false }) {
     );
   }
 
+  const artwork = renderBannerArtwork(promo);
+
   return (
     <div
       style={gradientStyle}
       onClick={() => !isPreview && promo.ctaUrl && openTarget(promo.ctaUrl)}
-      className={`@container relative isolate overflow-hidden rounded-2xl px-4 py-4 sm:px-6 sm:py-5 text-white shadow-sm ${
+      className={`dashboard-promo-banner dashboard-promo-offer @container relative isolate overflow-hidden rounded-2xl px-4 py-4 sm:px-6 sm:py-5 text-white shadow-sm ${
         promo.ctaUrl && !isPreview ? 'cursor-pointer' : ''
       }`}
     >
@@ -168,18 +172,19 @@ export function DashboardPromoBanner({ promo, isPreview = false }) {
       <div className="pointer-events-none absolute -top-16 -left-10 w-52 h-52 rounded-full border-[18px] border-white/[0.06]" />
       <div className="pointer-events-none absolute -top-24 -left-16 w-72 h-72 rounded-full border-[18px] border-white/[0.04]" />
 
-      <div className="relative z-1 flex flex-col gap-4 sm:gap-6 @min-[44rem]:flex-row @min-[44rem]:items-center @min-[44rem]:justify-between">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
-          {renderBannerArtwork(promo)}
-          <div className="space-y-3 min-w-0">
+      <div className="dashboard-promo-layout relative z-1 flex flex-col gap-4 sm:gap-6 @min-[44rem]:flex-row @min-[44rem]:items-center @min-[44rem]:justify-between">
+        <div className="dashboard-promo-copy flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
+          {artwork && <div className="dashboard-promo-artwork shrink-0">{artwork}</div>}
+          <div className="dashboard-promo-info space-y-3 min-w-0">
             <PromoEyebrowHeadline promo={promo} />
-            <PromoFeaturePills features={promo.features} />
+            {Boolean(promo.features?.length) && <div className="dashboard-promo-features"><PromoFeaturePills features={promo.features} /></div>}
           </div>
         </div>
 
         {promo.showCountdown && (
-          <div className="self-center @min-[44rem]:shrink-0">
+          <div className="dashboard-promo-timer self-center @min-[44rem]:shrink-0">
             <PromoCountdownClock
+              inlineOnMobile
               showLabelDividers={false}
               label={promo.countdownLabel}
               countdownEndsAt={promo.countdownEndsAt}

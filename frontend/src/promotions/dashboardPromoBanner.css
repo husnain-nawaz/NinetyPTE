@@ -1,0 +1,175 @@
+@media (width < 48rem), (pointer: coarse) and (height < 32rem) {
+  .dashboard-promo-banner {
+    max-block-size: 15svh;
+  }
+
+  .dashboard-promo-offer {
+    padding: clamp(3px, 1svh, 8px) 0.75rem;
+  }
+
+  .dashboard-promo-layout {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.125rem 0;
+    align-items: center;
+  }
+
+  .dashboard-promo-copy {
+    display: contents;
+  }
+
+  .dashboard-promo-artwork {
+    grid-area: 1 / 1 / span 2 / 2;
+    margin-inline-end: 0.625rem;
+  }
+
+  .dashboard-promo-artwork > :is(svg, img) {
+    width: min(2.75rem, 10svh);
+    height: min(2.75rem, 10svh);
+  }
+
+  .dashboard-promo-info,
+  .dashboard-promo-timer {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .dashboard-promo-info .promo-headline {
+    display: grid;
+    gap: 0.125rem;
+    margin: 0;
+  }
+
+  .dashboard-promo-info .promo-headline > * {
+    margin: 0;
+  }
+
+  .dashboard-promo-info .promo-eyebrow {
+    overflow: hidden;
+    font-size: 0.625rem;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dashboard-promo-info .promo-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    line-height: 1.2;
+  }
+
+  .dashboard-promo-info .promo-highlight {
+    font-size: 1rem;
+  }
+
+  .dashboard-promo-info .promo-suffix {
+    font-size: inherit;
+  }
+
+  .dashboard-promo-features,
+  .dashboard-promo-banner .promo-description,
+  .dashboard-promo-flip-clock {
+    display: none;
+  }
+
+  .dashboard-promo-banner .promo-discount-code {
+    width: max-content;
+    overflow: hidden;
+    padding: 0 0.25rem;
+    font-size: 0.625rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dashboard-promo-inline-clock {
+    display: flex;
+  }
+
+  .dashboard-promo-poster > img {
+    max-height: 15svh;
+    object-fit: contain;
+  }
+
+  .dashboard-promo-poster:has(.dashboard-promo-poster-footer) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    max-height: 15svh;
+  }
+
+  .dashboard-promo-poster-footer {
+    display: flex;
+    min-width: 0;
+    padding: clamp(3px, 0.85svh, 8px) 0.5rem;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.125rem;
+  }
+
+  .dashboard-promo-poster-copy {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .dashboard-promo-poster-copy > p {
+    overflow: hidden;
+    font-size: 0.625rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dashboard-promo-poster-actions {
+    min-width: 0;
+    max-width: 100%;
+    gap: 0.125rem 0.375rem;
+  }
+
+  .dashboard-promo-poster-actions .dashboard-promo-inline-clock {
+    order: 1;
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .dashboard-promo-poster-actions > button {
+    max-width: 100%;
+    overflow: hidden;
+    padding: 0.125rem 0.375rem;
+    font-size: 0.625rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media ((width < 48rem) or (pointer: coarse)) and (height < 36rem) {
+  .dashboard-promo-info .promo-eyebrow,
+  .dashboard-promo-poster-copy > p:first-child:not(:last-child) {
+    display: none;
+  }
+
+  .dashboard-promo-info .promo-title {
+    -webkit-line-clamp: 1;
+  }
+
+  .dashboard-promo-info .promo-headline {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.375rem;
+    align-items: center;
+  }
+
+  .dashboard-promo-info .promo-discount-code {
+    max-width: min(30vw, 9rem);
+  }
+}
+
+@media ((width < 48rem) or (pointer: coarse)) and (height < 23rem) {
+  .dashboard-promo-poster-copy {
+    display: none;
+  }
+}
