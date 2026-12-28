@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Clapperboard, Play } from 'lucide-react';
+import { Clapperboard, LoaderCircle, Play } from 'lucide-react';
 import { dashboardImageUrl, dashboardVideoSource } from '../../../backend/shared/dashboardContent.js';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import useStudentLiveData from '../analytics/useStudentLiveData';
@@ -67,7 +67,11 @@ export function DashboardVideoPlayback({ video }) {
           src={`https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1`} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />
           : <video controls playsInline preload="metadata" aria-label={video.title} className="aspect-video w-full rounded-xl bg-slate-950" src={source.url}
             poster={dashboardImageUrl(video.thumbnailUrl) || undefined} onLoadedMetadata={() => setStatus('ready')} onError={() => setStatus('error')} />}
-        {status === 'loading' && <Shimmer variant="media" className="pointer-events-none absolute inset-0 rounded-xl" />}
+        {status === 'loading' && <div role="status" aria-label="Loading video" className="pointer-events-none absolute inset-0 grid place-items-center">
+          <span className="grid size-12 place-items-center rounded-full bg-slate-950/80 text-white ring-1 ring-white/20">
+            <LoaderCircle aria-hidden="true" className="size-6 motion-safe:animate-spin" />
+          </span>
+        </div>}
       </div>}
       {status === 'error' && <p role="status" className="mt-3 text-sm">The video could not be played here.</p>}
       {source ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-theme-primary underline [.student-home_&]:no-underline">
