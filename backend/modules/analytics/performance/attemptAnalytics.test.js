@@ -66,6 +66,8 @@ test('a linked question counts in each eligible bank and other-track tasks stay 
   assert.equal(academic.topSummaryCounts.predictions.count, 1);
   assert.equal(core.topSummaryCounts.predictions.count, 2);
   assert.equal(academic.todayTotalCount, 0);
+  assert.equal(academic.todayAverageScore, null);
+  assert.equal(academic.todaysSkills.speaking.avgScore, null);
   assert.equal(core.todayTotalCount, 1);
   assert(!Object.hasOwn(academic.practiceByTask, 'writing:write-email'));
   assert(!Object.hasOwn(core.practiceByTask, 'writing:write-essay'));

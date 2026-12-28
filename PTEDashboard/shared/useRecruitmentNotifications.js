@@ -13,9 +13,11 @@ export default function useRecruitmentNotifications(userId) {
 
   useEffect(() => {
     if (userId == null) return;
+    const finishWithoutItems = () => setInbox((previous) => previous?.userId === userId ? previous : { userId, items: [] });
     return pollJobData((signal) => jobRequest(endpoint, { signal, cache: 'no-store' }), (items) => {
       if (Array.isArray(items)) setInbox({ userId, items });
-    }, { refreshMs: 30_000 });
+      else finishWithoutItems();
+    }, { refreshMs: 30_000, onError: finishWithoutItems });
   }, [userId, revision]);
 
   useEffect(() => {
@@ -49,5 +51,5 @@ export default function useRecruitmentNotifications(userId) {
     ...item, id: `job-update-${item.id}`, recruitmentId: item.id,
     avatarInitials: 'NP', kind: 'system', date: dateFormat.format(new Date(item.createdAt)),
   })) : [];
-  return { notifications, refresh, update };
+  return { notifications, pending: userId != null && inbox?.userId !== userId, refresh, update };
 }

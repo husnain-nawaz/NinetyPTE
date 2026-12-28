@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
+import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 import { APEX_PANEL_NAME, APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
 import DashboardPromoSlot from '../../frontend/src/promotions/DashboardPromoSlot';
 import { canAccessApexPanel, clearUserSession, verifyDashboardSession } from '../../frontend/src/utils/auth';
@@ -28,7 +29,7 @@ import CorePracticeMegaMenu from '../PTECore/navigation/CorePracticeMegaMenu';
 import LogoutConfirmModal from './profile/LogoutConfirmModal';
 import NotificationsDrawer from './NotificationsDrawer';
 import { INITIAL_NOTIFICATIONS } from './notificationsData';
-import { usePortal } from './portalContext';
+import { isPortalHomePath, usePortal } from './portalContext';
 import useRecruitmentNotifications from './useRecruitmentNotifications';
 
 const EXAM_TRACK_OPTIONS = [
@@ -132,12 +133,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
     setPortalDarkMode((prev) => !prev);
   };
 
-  const isHomeRoute =
-    location.pathname === '/dashboard' ||
-    location.pathname === '/v1/dashboard' ||
-    location.pathname === '/pte-dashboard' ||
-    location.pathname === '/v1/core/dashboard' ||
-    location.pathname === '/core-dashboard';
+  const isHomeRoute = isPortalHomePath(location.pathname);
 
   const homePath = isCoreMode ? '/v1/core/dashboard' : '/dashboard';
   const mockTestsPath = isCoreMode
@@ -311,6 +307,9 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
                 <Bell className="w-[18px] h-[18px]" />
                 {unreadCount > 0 && (
                   <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#0d0f12]" />
+                )}
+                {isHomeRoute && unreadCount === 0 && recruitmentInbox.pending && (
+                  <Shimmer className="absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-white dark:ring-[#0d0f12]" />
                 )}
               </button>
 
@@ -655,6 +654,7 @@ export default function PTEDashboardHeader({ onOpenReferModal }) {
         isOpen={notifOpen}
         onClose={() => setNotifOpen(false)}
         notifications={allNotifications}
+        pending={isHomeRoute && recruitmentInbox.pending}
         onDeleteOne={deleteNotification}
         onDeleteAll={deleteAllNotifications}
         onMarkOneRead={markNotificationRead}

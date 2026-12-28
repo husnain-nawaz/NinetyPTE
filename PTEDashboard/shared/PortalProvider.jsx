@@ -5,6 +5,7 @@ import { useTheme } from '../../frontend/src/theme/themeContext';
 import { applyAppearanceToDocument } from '../../frontend/src/theme/themeEngine';
 import {
   getPortalDarkMode,
+  isCorePortalHomePath,
   PORTAL_DARK_MODE_KEY,
   PORTAL_DARK_REVISION_KEY,
   PORTAL_MODE_KEY,
@@ -40,7 +41,7 @@ export default function PortalProvider({ children }) {
     : null;
   const scoringRoute = /^\/v1\/(core\/)?(?:practice|mock-test|mock-tests)(?:\/|$)/.exec(pathname);
   const explicitTrack = trackParam === 'academic' || trackParam === 'core' ? trackParam : null;
-  const linkedMode = scoringRoute?.[1] ? 'core' : explicitTrack ?? (scoringRoute ? 'academic' : null);
+  const linkedMode = isCorePortalHomePath(pathname) || scoringRoute?.[1] ? 'core' : explicitTrack ?? (scoringRoute ? 'academic' : null);
   const [savedMode, setModeState] = useState(() => linkedMode ?? readInitialMode());
   const portalMode = linkedMode ?? savedMode;
   const [savedAppearance, setSavedAppearance] = useState(readSavedAppearance);

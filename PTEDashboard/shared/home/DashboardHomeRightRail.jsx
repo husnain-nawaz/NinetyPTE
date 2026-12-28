@@ -13,7 +13,9 @@ import {
   Trophy,
   UserPlus,
 } from 'lucide-react';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
+import { DashboardMetric, DashboardProgressBar } from './DashboardMetric';
 import { PitchAnalyzerCard } from './PitchAnalyzerCard';
 import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
 
@@ -22,7 +24,7 @@ const pad2 = (num) => String(num).padStart(2, '0');
 /**
  * Parameterized right-hand utility rail shared by PTEAcademic and PTECore home dashboards.
  */
-export default function DashboardHomeRightRail({ data, realtime = null, onSelectVideo }) {
+export default function DashboardHomeRightRail({ data, realtime = null, pending, onSelectVideo }) {
   const [target, setTarget] = useState(data.defaultTarget);
   const [editingTarget, setEditingTarget] = useState(false);
 
@@ -117,7 +119,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
     [data.todaysTasksBySkill]
   );
   const todayTotalDone = realtime?.todayTotalCount || 0;
-  const bestStreakDays = realtime?.bestStreakDays || 0;
+  const bestStreakDays = realtime?.bestStreakDays;
   const targetPct = Math.min(100, Math.round((todayTotalDone / dailyGoalTotal) * 100));
 
   return (
@@ -282,7 +284,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
       </div>
 
       {/* 4. Build Your First Streak + Calendar + Today's Task */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-5">
+      <div aria-busy={pending} className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-5">
         <div className="rounded-xl border border-[#d5eef5] bg-[#f4fbfd] p-4 space-y-3.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5 text-[#00a896] font-bold text-base">
@@ -297,7 +299,7 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
           <p className="text-xs sm:text-sm font-medium text-slate-600">
             Best Streak:{' '}
             <strong className="text-slate-900">
-              {bestStreakDays} {bestStreakDays === 1 ? 'day' : 'days'}
+              <DashboardMetric pending={pending} value={realtime ? `${bestStreakDays} ${bestStreakDays === 1 ? 'day' : 'days'}` : null} className="w-[6ch]" />
             </strong>{' '}
             🔥
           </p>
@@ -309,18 +311,13 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
             </div>
             <div className="flex items-center gap-2.5">
               <span className="text-base font-extrabold text-slate-800 tabular-nums">
-                {todayTotalDone}/{dailyGoalTotal}
+                <DashboardMetric pending={pending} value={realtime ? `${todayTotalDone}/${dailyGoalTotal}` : null} className="w-[6ch]" />
               </span>
-              <span
-                className="w-7 h-7 rounded-full border-[5px] border-slate-200 inline-block"
-                style={
-                  targetPct > 0
-                    ? {
-                        borderColor: '#00a896',
-                      }
-                    : undefined
-                }
-              />
+              {pending ? (
+                <Shimmer className="size-7 rounded-full [mask-image:radial-gradient(circle_closest-side,transparent_62%,black_65%_98%,transparent_100%)]" />
+              ) : (
+                <span className="size-7 rounded-full border-[5px] border-slate-200 inline-block" style={targetPct > 0 ? { borderColor: '#00a896' } : undefined} />
+              )}
             </div>
           </div>
         </div>
@@ -356,15 +353,16 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
             {shownCalendarDays.map((day, idx) => (
               <div
                 key={`${day.num}-${idx}`}
-                className={`h-9 rounded-lg flex items-center justify-center font-semibold ${
-                  day.status === 'completed'
+                className={`relative h-9 rounded-lg flex items-center justify-center font-semibold ${
+                  !pending && day.status === 'completed'
                     ? 'bg-emerald-100 text-emerald-700'
-                    : day.status === 'pending'
+                    : !pending && day.status === 'pending'
                       ? 'bg-[#fef3c7] text-[#b45309]'
                       : 'bg-slate-50 text-slate-600'
                 }`}
               >
-                {day.num}
+                {pending && <Shimmer className="absolute inset-0 rounded-lg" />}
+                <span className="relative">{day.num}</span>
               </div>
             ))}
           </div>
@@ -423,15 +421,10 @@ export default function DashboardHomeRightRail({ data, realtime = null, onSelect
                   <div className="flex items-center justify-between text-xs text-slate-600 mb-1.5">
                     <span className="truncate pr-1">{t.label}</span>
                     <span className="font-semibold text-slate-500 tabular-nums">
-                      {realtime ? `${t.done}/${t.total}` : '—'}
+                      <DashboardMetric pending={pending} value={realtime ? `${t.done}/${t.total}` : null} className="w-[5ch]" />
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#d97736] transition-all"
-                      style={{ width: `${taskPct}%` }}
-                    />
-                  </div>
+                  <DashboardProgressBar pending={pending} pct={taskPct} className="bg-slate-200" fillClassName="bg-[#d97736] transition-all" />
                 </div>
               );
             })}

@@ -77,7 +77,7 @@ export function summarizePractice({ track, questions, attempts, timeframe, quest
     const todaySkill = todayRows.filter((row) => row.skill === skill);
     const { average, seconds } = metrics(todaySkill);
     todaysSkills[skill] = {
-      practiced: todaySkill.length, avgScoreNum: average ?? 0, avgScore: average === null ? '—' : `${average}/90`,
+      practiced: todaySkill.length, avgScoreNum: average ?? 0, avgScore: average === null ? null : `${average}/90`,
       scorePct: Math.round((average ?? 0) / 90 * 100), totalSeconds: seconds, time: durationLabel(seconds),
     };
     const rangeSkill = visibleRows.filter((row) => row.skill === skill);
@@ -124,7 +124,7 @@ export function summarizePractice({ track, questions, attempts, timeframe, quest
   const todayAverageTimeSec = todayRows.length ? Math.round(todayMetrics.seconds / todayRows.length) : 0;
   return {
     track, todayKey: today, lastUpdatedLabel: longDate.format(localNow), topSummaryCounts, todaysSkills, practiceByTask,
-    todayAverageScore: todayMetrics.average === null ? '—' : `${todayMetrics.average}/90`, todayAverageScoreNum: todayMetrics.average ?? 0,
+    todayAverageScore: todayMetrics.average === null ? null : `${todayMetrics.average}/90`, todayAverageScoreNum: todayMetrics.average ?? 0,
     todayAverageTime: durationLabel(todayAverageTimeSec), todayAverageTimeSec, todayTotalCount: todayRows.length,
     bestStreakDays: bestStreak(activityDates), practicedDateKeys: activityDates,
     analytics: { timeframe, questionFilter, attemptCount: visibleRows.length,

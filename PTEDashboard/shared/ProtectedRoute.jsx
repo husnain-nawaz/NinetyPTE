@@ -5,7 +5,7 @@ import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
 import usePortalSession from '../../frontend/src/hooks/usePortalSession';
 import { getDashboardHomePath } from '../../frontend/src/utils/auth';
 import { PortalLoadGate } from './CyanBarsLoader';
-import { usePortal } from './portalContext';
+import { isPortalHomePath, usePortal } from './portalContext';
 
 export default function ProtectedRoute({ children }) {
   const location = useLocation();
@@ -20,7 +20,9 @@ export default function ProtectedRoute({ children }) {
   if (isPortalRestricted(user, 'student')) return <Navigate to={getDashboardHomePath(user)} replace />;
   const { reset, purgedThrough } = user.learningHistory ?? {};
   const learningKey = `${user.id}:${reset?.id ?? ''}:${reset?.status ?? ''}:${purgedThrough ?? ''}`;
-  if (/^\/v1\/(?:core\/)?practice\//.test(location.pathname)) return <Fragment key={learningKey}>{children}</Fragment>;
+  if (isPortalHomePath(location.pathname) || /^\/v1\/(?:core\/)?practice\//.test(location.pathname)) {
+    return <Fragment key={learningKey}>{children}</Fragment>;
+  }
 
   return (
     <PortalLoadGate key={learningKey} refreshKey={portalMode}>

@@ -22,8 +22,10 @@ import {
   Video,
 } from 'lucide-react';
 import { usePortal } from '../portalContext';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardPromoSlot } from '../../../frontend/src/promotions';
 import SubscriptionOfferCard from '../subscription/SubscriptionOfferCard';
+import { DashboardMetric, DashboardProgressBar, DASHBOARD_RING_SHIMMER } from './DashboardMetric';
 
 const SKILL_ICON = {
   Speaking: Mic,
@@ -43,7 +45,9 @@ const QUICK_TOOL_ICON = {
   'timed-mock': Timer,
 };
 
-function DonutRing({ pct, darkMode = false }) {
+function DonutRing({ pending, pct, darkMode = false }) {
+  if (pending) return <Shimmer className={`size-12 ${DASHBOARD_RING_SHIMMER}`} />;
+
   const radius = 15;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (pct / 100) * circumference;
@@ -100,7 +104,7 @@ export default function DashboardHomeMain({
       const live = liveMap[stat.key];
       return {
         ...stat,
-        count: live ? live.count.toLocaleString() : '—',
+        count: live?.count.toLocaleString(),
         pct: live?.pct,
       };
     });
@@ -110,15 +114,8 @@ export default function DashboardHomeMain({
     const liveMap = realtime?.todaysSkills || {};
     return data.todaysSkills.map((skill) => {
       const live = liveMap[skill.key.toLowerCase()];
-      return live
-        ? {
-            ...skill,
-            time: live.time,
-            practiced: live.practiced,
-            avgScore: live.avgScore,
-            scorePct: live.scorePct,
-          }
-        : { ...skill, time: '—', practiced: '—', avgScore: '—', scorePct: 0 };
+      return { ...skill, time: live?.time, practiced: live?.practiced,
+        avgScore: live?.avgScore, scorePct: live?.scorePct ?? 0 };
     });
   }, [data.todaysSkills, realtime]);
 
@@ -150,8 +147,8 @@ export default function DashboardHomeMain({
   }, [data.mockTestCards, realtime]);
 
   const todayAvgNum = realtime?.todayAverageScoreNum || 0;
-  const todayAvgLabel = realtime?.todayAverageScore || '—';
-  const todayAvgTime = realtime?.todayAverageTime || '—';
+  const todayAvgLabel = realtime?.todayAverageScore;
+  const todayAvgTime = realtime?.todayAverageTime;
   const todayTimeActive = (realtime?.todayAverageTimeSec || 0) > 0;
   const lastUpdatedText = realtime?.lastUpdatedLabel;
 
@@ -195,7 +192,7 @@ export default function DashboardHomeMain({
       </div>
 
       {/* 2. Top 5 Question Bank Donut Summary Cards */}
-      <div data-event-dashboard-stats className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
+      <div data-event-dashboard-stats aria-busy={pending} className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
         {liveTopSummaryStats.map((stat) => (
           <button
             key={stat.key}
@@ -203,14 +200,20 @@ export default function DashboardHomeMain({
             onClick={() => setActiveSkillTab(stat.targetTab)}
             className="text-left bg-white rounded-xl border border-slate-200/80 p-4 shadow-2xs hover:border-cyan-400 transition flex items-center justify-between gap-2 cursor-pointer"
           >
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-slate-500 leading-snug">{stat.label}</p>
-              <div className="mt-2.5 flex items-baseline gap-1.5">
-                <span className="text-lg font-extrabold text-slate-900">{stat.count}</span>
-                {stat.pct != null && <span className="text-xs font-bold text-[#0c4a7e]">{stat.pct}%</span>}
+              <div className="mt-2.5 flex min-h-7 items-baseline gap-1.5">
+                <span className="text-lg font-extrabold text-slate-900">
+                  <DashboardMetric pending={pending} value={stat.count} className="w-[4ch]" />
+                </span>
+                {(pending || stat.pct != null) && (
+                  <span className="text-xs font-bold text-[#0c4a7e]">
+                    <DashboardMetric pending={pending} value={`${stat.pct}%`} />
+                  </span>
+                )}
               </div>
             </div>
-            <DonutRing pct={stat.pct ?? 0} darkMode={darkMode} />
+            <DonutRing pending={pending} pct={stat.pct ?? 0} darkMode={darkMode} />
           </button>
         ))}
       </div>
@@ -229,7 +232,7 @@ export default function DashboardHomeMain({
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div aria-busy={pending} className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {liveTodaysSkills.map((skill) => {
             const Icon = SKILL_ICON[skill.key];
             return (
@@ -243,41 +246,40 @@ export default function DashboardHomeMain({
                     <span className="text-sm font-bold text-slate-800">{skill.key}</span>
                   </div>
                   <div className="flex items-center gap-2.5 text-xs text-slate-500 font-medium">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      {skill.time}
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span className="min-w-[5ch] tabular-nums"><DashboardMetric pending={pending} value={skill.time} className="w-[5ch]" /></span>
                     </span>
                     <span className="text-slate-300">|</span>
-                    <span>Que Practiced: {skill.practiced}</span>
+                    <span>Que Practiced: <DashboardMetric pending={pending} value={skill.practiced} className="w-[2ch]" /></span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-xs sm:text-[13px] font-medium text-slate-600 shrink-0">
-                    Average Score: <strong className="text-slate-800">{skill.avgScore}</strong>
+                    Average Score: <strong className="inline-block min-w-[5ch] text-slate-800 tabular-nums">
+                      <DashboardMetric pending={pending} value={skill.avgScore} className="w-[5ch]" />
+                    </strong>
                   </span>
-                  <div className="h-2 flex-1 rounded-full bg-slate-300/70 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#00a8b5] transition-all"
-                      style={{ width: `${Math.min(100, Math.max(0, skill.scorePct || 0))}%` }}
-                    />
-                  </div>
+                  <DashboardProgressBar pending={pending} pct={skill.scorePct} className="flex-1 bg-slate-300/70" fillClassName="bg-[#00a8b5] transition-all" />
                 </div>
               </div>
             );
           })}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+        <div aria-busy={pending} className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
           <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-4 sm:p-5 flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500">
                 <Award className="w-4 h-4 text-[#00a8b5]" />
                 <span>Total Average Score</span>
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">{todayAvgLabel}</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+                <DashboardMetric pending={pending} value={todayAvgLabel} className="w-[5ch]" />
+              </p>
             </div>
-            <DonutRing pct={Math.round((todayAvgNum / 90) * 100)} darkMode={darkMode} />
+            <DonutRing pending={pending} pct={Math.round((todayAvgNum / 90) * 100)} darkMode={darkMode} />
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-4 sm:p-5 flex items-center justify-between">
@@ -286,9 +288,11 @@ export default function DashboardHomeMain({
                 <Clock className="w-4 h-4 text-[#2cc9ba]" />
                 <span>Average Practice Time</span>
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">{todayAvgTime}</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+                <DashboardMetric pending={pending} value={todayAvgTime} className="w-[5ch]" />
+              </p>
             </div>
-            <DonutRing pct={todayTimeActive ? 100 : 0} darkMode={darkMode} />
+            <DonutRing pending={pending} pct={todayTimeActive ? 100 : 0} darkMode={darkMode} />
           </div>
         </div>
       </section>
@@ -309,9 +313,12 @@ export default function DashboardHomeMain({
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
-            {error ? <span role="status">Could not load practice progress.</span>
-              : lastUpdatedText ? <span>Last updated on {lastUpdatedText}</span>
-                : pending && <span role="status">Loading practice progress…</span>}
+            <span role="status">
+              {pending ? <>
+                <span className="sr-only">Loading practice progress</span>
+                <span aria-hidden="true">Last updated on <DashboardMetric pending className="w-20" /></span>
+              </> : error ? 'Could not load practice progress.' : lastUpdatedText && `Last updated on ${lastUpdatedText}`}
+            </span>
             <div className="relative">
               <select
                 value={timeframe}
@@ -359,9 +366,11 @@ export default function DashboardHomeMain({
         </div>
 
         {visibleSkillTasks.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div aria-busy={pending} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {visibleSkillTasks.map((task) => {
-              const pct = task.total > 0 ? Math.min(100, Math.round((task.done / task.total) * 100)) : 0;
+              const pct = task.done > 0 && task.total > 0
+                ? Math.max(4, Math.min(100, Math.round((task.done / task.total) * 100)))
+                : 0;
               const meta = data.skillTabMeta[activeSkillTab];
               return (
                 <Link
@@ -374,14 +383,9 @@ export default function DashboardHomeMain({
                   </p>
                   <div className="mt-3 flex items-center gap-3">
                     <span className="text-xs font-semibold text-slate-500 w-20 shrink-0 tabular-nums">
-                      {realtime ? `${task.done}/${task.total}` : '—'}
+                      <DashboardMetric pending={pending} value={realtime ? `${task.done}/${task.total}` : null} className="w-[7ch]" />
                     </span>
-                    <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${meta.barColor}`}
-                        style={{ width: `${task.done === 0 || task.total === 0 ? 0 : Math.max(4, pct)}%` }}
-                      />
-                    </div>
+                    <DashboardProgressBar pending={pending} pct={pct} className="flex-1 bg-slate-100" fillClassName={meta.barColor} />
                   </div>
                 </Link>
               );
@@ -397,7 +401,7 @@ export default function DashboardHomeMain({
       {/* 5. Mock Test Progress Row */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs">
         <h2 className="text-base sm:text-lg font-bold text-slate-800 mb-4">Mock Test</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div aria-busy={pending} className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {liveMockCards.map((card) => {
             const pct =
               card.done === 0 || card.total === 0
@@ -416,13 +420,11 @@ export default function DashboardHomeMain({
                   <div>
                     <p className="text-sm font-semibold text-slate-800">{card.name}</p>
                     <p className="text-xs font-medium text-slate-500 mt-0.5">
-                      {realtime ? `${card.done}/${card.total}` : '—'}
+                      <DashboardMetric pending={pending} value={realtime ? `${card.done}/${card.total}` : null} className="w-[5ch]" />
                     </p>
                   </div>
                 </div>
-                <div className="mt-3.5 h-2 rounded-full bg-[#eeddf0] overflow-hidden">
-                  <div className="h-full rounded-full bg-[#d946ef]" style={{ width: `${pct}%` }} />
-                </div>
+                <DashboardProgressBar pending={pending} pct={pct} className="mt-3.5 bg-[#eeddf0]" fillClassName="bg-[#d946ef]" />
               </Link>
             );
           })}

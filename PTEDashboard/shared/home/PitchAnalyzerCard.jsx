@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { AudioLines, BookOpen, Check, Gauge, Loader2, Mic, RotateCcw, Square, X } from 'lucide-react';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import {
   MAX_VOICE_PITCH_HZ,
   MIN_VOICE_PITCH_HZ,
@@ -45,7 +46,7 @@ const VOLUME_GUIDE = [
 const LEVEL_TICKS = [0, -12, -24, -36, -48, -60];
 const DIAL_TICKS = 33;
 
-function PitchDial({ hz, compact = false }) {
+function PitchDial({ hz, compact = false, pending = false }) {
   const ratio = Math.max(0, Math.min(1, (hz - MIN_VOICE_PITCH_HZ) / (MAX_VOICE_PITCH_HZ - MIN_VOICE_PITCH_HZ)));
   return (
     <div className={compact ? 'vp-dial vp-dial-compact' : 'vp-dial'} aria-hidden="true">
@@ -55,8 +56,14 @@ function PitchDial({ hz, compact = false }) {
         const band = PITCH_BANDS.find(({ max }) => tickHz < max) ?? PITCH_BANDS.at(-1);
         return <span key={index} className="vp-dial-tick" style={{ '--vp-angle': (position * 180 - 90) + 'deg', '--vp-tick-color': `var(--vp-band-${band.id})` }} />;
       })}
-      <span className="vp-dial-needle" style={{ '--vp-angle': (ratio * 180 - 90) + 'deg' }} />
-      <span className="vp-dial-hub" />
+      {pending ? (
+        <Shimmer className="absolute inset-x-[18%] bottom-[12%] h-[64%] rounded-t-full rounded-b-none" />
+      ) : (
+        <>
+          <span className="vp-dial-needle" style={{ '--vp-angle': (ratio * 180 - 90) + 'deg' }} />
+          <span className="vp-dial-hub" />
+        </>
+      )}
     </div>
   );
 }
@@ -470,17 +477,20 @@ export function PitchAnalyzerCard() {
     setLookup('ready');
   };
   const hz = latest?.summary.averageHz ?? 0;
+  const pending = lookup === 'loading' && !latest;
 
   return (
     <section className="vp-card">
       <h3>Pitch Analyzer</h3>
-      <div className="vp-card-body">
+      <div className="vp-card-body" aria-busy={pending}>
         <div className="vp-card-dial">
-          <PitchDial hz={hz} compact />
+          <PitchDial hz={hz} compact pending={pending} />
         </div>
         <div className="vp-card-summary">
-          <p className="vp-reading">{hz || '—'} <span>Hz</span></p>
-          <p>{latest ? 'Latest saved average' : 'Measure your pitch live.'}</p>
+          <p className="vp-reading">
+            {pending ? <Shimmer className="inline-block h-[22px] w-12" /> : hz || 'N/A'} <span>Hz</span>
+          </p>
+          <p>{pending ? <Shimmer className="inline-block h-2.5 w-28 max-w-full" /> : latest ? 'Latest saved average' : 'Measure your pitch live.'}</p>
           <div className="vp-card-actions">
             <button type="button" onClick={() => setDialog('record')} className="vp-button vp-button-primary">
               Start Analysis

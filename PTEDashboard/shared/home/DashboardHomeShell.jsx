@@ -51,6 +51,7 @@ export default function DashboardHomeShell({ track, data, showExpiryToast = fals
             <DashboardHomeRightRail
               data={data}
               realtime={realtime}
+              pending={pending}
               onSelectVideo={setActiveVideo}
             />
           </div>

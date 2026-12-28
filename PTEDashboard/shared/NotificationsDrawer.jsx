@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MessageSquare, ThumbsUp, Trash2, X } from 'lucide-react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
+import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 import { notify } from '../../frontend/src/notifications';
 
 /**
@@ -11,6 +12,7 @@ export default function NotificationsDrawer({
   isOpen,
   onClose,
   notifications,
+  pending,
   onDeleteOne,
   onDeleteAll,
   onMarkOneRead,
@@ -129,7 +131,20 @@ export default function NotificationsDrawer({
           </div>
         </div>
 
-        <div ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-4">
+        <div ref={listRef} aria-busy={pending} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-4">
+          {pending && (
+            <div className="-mx-2 flex items-start justify-between gap-3 rounded-xl p-2">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <Shimmer className="size-10 shrink-0 rounded-full" />
+                <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                  <Shimmer className="h-3 w-3/5" />
+                  <Shimmer className="h-3 w-full" />
+                  <Shimmer className="h-2.5 w-20" />
+                </div>
+              </div>
+              <div className="p-1.5"><Shimmer className="size-4" /></div>
+            </div>
+          )}
           {visibleItems.length > 0 ? (
             visibleItems.map((item) => (
               <div
@@ -196,7 +211,7 @@ export default function NotificationsDrawer({
                 </div>
               </div>
             ))
-          ) : (
+          ) : !pending && (
             <div className="py-16 text-center space-y-1">
               <p className="text-sm font-semibold text-slate-500">
                 {filterTab === 'unread' ? 'No unread notifications' : 'No notifications'}
