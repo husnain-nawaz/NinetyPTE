@@ -1,5 +1,5 @@
 @layer components {
-  .student-home {
+  .student-home, .vocab-bank {
     --home-canvas: var(--theme-light-bg, #f5f7fb);
     --home-surface: var(--theme-light-surface, #fff);
     --home-accent: var(--theme-primary, #00a8b5);
@@ -28,7 +28,7 @@
     background-color: var(--home-canvas);
   }
 
-  .dark .student-home {
+  .dark :is(.student-home, .vocab-bank) {
     --home-canvas: var(--theme-dark-canvas, #090b0f);
     --home-surface: var(--theme-dark-surface, #14171c);
     --home-edge: var(--theme-dark-border, #252b37);
@@ -57,11 +57,11 @@
     --home-tone: var(--home-peach);
     --home-tone-ink: var(--home-peach-ink);
   }
-  .student-home :is([data-home-skill="Reading"], [data-home-tone="green"]) {
+  :is(.student-home, .vocab-bank) :is([data-home-skill="Reading"], [data-home-tone="green"]) {
     --home-tone: var(--home-green);
     --home-tone-ink: var(--home-green-ink);
   }
-  .student-home [data-home-skill="Listening"] {
+  :is(.student-home, .vocab-bank) [data-home-skill="Listening"] {
     --home-tone: var(--home-slate-blue);
     --home-tone-ink: var(--home-slate-blue-ink);
   }

@@ -10,9 +10,12 @@ import { speakDictionaryWord, stopPronunciation } from '../../practice-arena/ser
 import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import PortalDialog from '../PortalDialog';
+import { DashboardProgressBar } from '../home/DashboardMetric';
+import '../home/dashboardHome.css';
 import { fetchVocabulary, saveVocabWord } from './vocabApi';
 
 const deckIcons = { 'my-list': Bookmark, 'drag-drop': BookOpen, dropdown: BookOpen, dictation: PencilLine, 'listening-blanks': Headphones };
+const deckSkills = { reading: 'Reading', listening: 'Listening' };
 const filters = ['all', 'known', 'unknown'];
 const number = new Intl.NumberFormat('en');
 const surface = 'rounded-xl border border-slate-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900';
@@ -63,24 +66,35 @@ function DeckCards({ track }) {
       {VOCAB_DECKS.map(deck => {
         const Icon = deckIcons[deck.id];
         const counts = bank.data?.decks.find(item => item.id === deck.id);
-        return <Link key={deck.id} to={`?deck=${deck.id}`}
-          className={`${surface} group flex min-h-48 flex-col gap-4 p-5 transition hover:border-teal-600/50 dark:hover:border-teal-500/70`}>
+        const total = counts?.total ?? 0;
+        const known = counts?.known ?? 0;
+        return <Link key={deck.id} to={`?deck=${deck.id}`} data-home-skill={deckSkills[deck.skill]}
+          className="home-panel home-tinted flex min-h-48 flex-col gap-4 p-5 transition-colors hover:border-[color:var(--home-tone)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--home-tone-ink)]">
           <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-200">
+            <span className="home-colored-well grid size-10 shrink-0 place-items-center rounded-lg">
               <Icon className="size-5" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
               <h2 className="font-bold">{deck.title}</h2>
               <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">{deck.description || 'Vocabulary from published practice questions.'}</p>
             </div>
-            <ArrowRight className="mt-1 size-4 shrink-0 text-teal-700 dark:text-teal-300" aria-hidden="true" />
+            <ArrowRight className="home-tone-ink mt-1 size-4 shrink-0" aria-hidden="true" />
           </div>
           <div className="mt-auto space-y-2 text-sm text-slate-600 dark:text-zinc-300">
             <div className="flex justify-between gap-2">
               <span>{counts || bank.loading ? <Count value={counts?.total} /> : '—'} {counts?.total === 1 ? 'word' : 'words'}</span>
-              <span>{counts || bank.loading ? <Count value={counts?.known} /> : '—'} known</span>
+              <span className="home-tone-ink font-semibold">{counts || bank.loading ? <Count value={counts?.known} /> : '—'} known</span>
             </div>
-            <progress className="block h-1.5 w-full accent-teal-700" value={counts?.known || 0} max={counts?.total || 1} aria-label={`Known words in ${deck.title}`} />
+            <div role={counts ? 'progressbar' : undefined}
+              aria-label={counts ? `Known words in ${deck.title}` : undefined}
+              aria-valuemin={counts ? 0 : undefined}
+              aria-valuemax={counts ? (total || 1) : undefined}
+              aria-valuenow={counts ? known : undefined}
+              aria-valuetext={counts ? `${number.format(known)} of ${number.format(total)} words known` : undefined}>
+              <DashboardProgressBar pending={!counts && bank.loading} pct={total ? known * 100 / total : 0}
+                className="bg-[color:color-mix(in_srgb,var(--home-surface),var(--home-tone)_19%)]"
+                fillClassName={`home-progress-fill ${known > 0 ? 'min-w-0.5' : ''}`} />
+            </div>
           </div>
         </Link>;
       })}
@@ -386,7 +400,7 @@ export default function VocabBankShell({ track, videoGuidePath }) {
   const [params] = useSearchParams();
   const deck = VOCAB_DECKS.find(item => item.id === params.get('deck'));
   return (
-    <div className="flex min-h-screen flex-col bg-[#f5f7fb] text-slate-900 dark:bg-[#11151a] dark:text-zinc-100">
+    <div className="vocab-bank flex min-h-screen flex-col text-slate-900 dark:text-zinc-100">
       <PTEDashboardHeader />
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         {deck ? <DeckWords key={`${track}/${deck.id}`} track={track} deck={deck} videoGuidePath={videoGuidePath} /> : <>
