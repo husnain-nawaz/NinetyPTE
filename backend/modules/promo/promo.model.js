@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
-import { normalizeReferralCode } from '../../shared/referralRewards.js';
+import { normalizeReferralCode, SIGNUP_REFERRAL_PREFIX } from '../../shared/referralRewards.js';
 import { readPremiumAccounts } from '../billing/premiumAccess.model.js';
 import { getDiscountSource } from '../discounts/discounts.model.js';
 
@@ -35,24 +35,33 @@ export async function getOrCreateReferralProfile(userId) {
 }
 
 export async function readStudentReferral(userId) {
-  const [profile, access] = await Promise.all([
-    readWithSchemaRecovery(() => getOrCreateReferralProfile(userId), () => ensureTables('promo', ['referral_profiles'])),
-    readPremiumAccounts([userId]),
+  const auth = await getDataSource('auth');
+  const [[account], access] = await Promise.all([
+    readWithSchemaRecovery(() => auth.query('SELECT referral_code AS referralCode FROM users WHERE id = ?', [userId]),
+      () => ensureTables('auth', ['users'])), readPremiumAccounts([userId]),
   ]);
-  return { referralCode: profile.referralCode, ...access.get(Number(userId)).referral };
+  const referralCode = account?.referralCode ?? (await readWithSchemaRecovery(() => getOrCreateReferralProfile(userId),
+    () => ensureTables('promo', ['referral_profiles'])))?.referralCode;
+  return { referralCode, ...access.get(Number(userId)).referral };
 }
 
 export async function resolveSignupReferral(value) {
   if (value == null || value === '') return {};
   const code = normalizeReferralCode(value);
   if (code) {
-    const [promo, auth] = await Promise.all([getDataSource('promo'), getDataSource('auth')]);
-    const [profile] = await readWithSchemaRecovery(() => promo.query(
-      'SELECT user_id AS id FROM referral_profiles WHERE referral_code = ? LIMIT 1', [code]),
-    () => ensureTables('promo', ['referral_profiles']));
-    if (profile) {
-      const [account] = await auth.query('SELECT id FROM users WHERE id = ? AND account_deleted_at IS NULL', [profile.id]);
-      if (account) return { referrerUserId: account.id, signupReferralCode: code };
+    const auth = await getDataSource('auth');
+    if (code.startsWith(SIGNUP_REFERRAL_PREFIX)) {
+      const [owner] = await auth.query('SELECT id FROM users WHERE referral_code = ? AND account_deleted_at IS NULL', [code]);
+      if (owner) return { referrerUserId: owner.id, signupReferralCode: code };
+    } else {
+      const promo = await getDataSource('promo');
+      const [profile] = await readWithSchemaRecovery(() => promo.query(
+        'SELECT user_id AS id FROM referral_profiles WHERE referral_code = ? LIMIT 1', [code]),
+      () => ensureTables('promo', ['referral_profiles']));
+      if (profile) {
+        const [account] = await auth.query('SELECT id FROM users WHERE id = ? AND account_deleted_at IS NULL', [profile.id]);
+        if (account) return { referrerUserId: account.id, signupReferralCode: code };
+      }
     }
   }
   throw Object.assign(new Error('This referral link is invalid or unavailable. You can remove the code to continue.'), { statusCode: 400 });

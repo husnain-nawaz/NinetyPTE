@@ -1,5 +1,6 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
+import { SIGNUP_REFERRAL_PREFIX } from '../../shared/referralRewards.js';
 import { getPremiumBillingSource, readPremiumAccounts } from '../billing/premiumAccess.model.js';
 import { readAccountOrders } from '../payments/paymentHistory.model.js';
 
@@ -11,26 +12,33 @@ const accountColumns = `id, name, email, phone, phone_code AS phoneCode, created
 
 const byId = (rows) => new Map(rows.map((row) => [Number(row.id), row]));
 const currentAccount = 'account_deleted_at IS NULL';
+const usedReferralLink = `(owner.referral_first_used_at IS NOT NULL OR EXISTS (
+  SELECT 1 FROM users signup WHERE signup.referrer_user_id = owner.id
+))`;
 const textMatches = (account, search, code) => [String(account.id), account.name, account.email, code]
   .some((field) => field?.toLowerCase().includes(search));
 
 async function dataSources() {
-  const [auth, promo, billing] = await Promise.all([getDataSource('auth'), getDataSource('promo'), getPremiumBillingSource()]);
-  return { auth, promo, billing };
+  const [auth, billing] = await Promise.all([getDataSource('auth'), getPremiumBillingSource()]);
+  return { auth, billing };
 }
 
 const authRead = (auth, sql, values = []) => readWithSchemaRecovery(() => auth.query(sql, values), () => ensureTables('auth', ['users']));
-const promoRead = (promo, sql, values = []) => readWithSchemaRecovery(() => promo.query(sql, values),
-  () => ensureTables('promo', ['referral_profiles']));
+async function legacyReferralCodes(ids) {
+  if (!ids.length) return new Map();
+  const promo = await getDataSource('promo');
+  return byId(await readWithSchemaRecovery(() => promo.query(`SELECT user_id AS id, referral_code AS referralCode
+    FROM referral_profiles WHERE user_id IN (${placeholders(ids)})`, ids), () => ensureTables('promo', ['referral_profiles'])));
+}
 
 function pageOf(items) {
   const page = items.slice(0, PAGE_SIZE);
   return { items: page, nextBeforeId: items.length > PAGE_SIZE ? page.at(-1).id : null };
 }
 
-function accountSummary(account, profile, access, invited = 0) {
+function accountSummary(account, legacyCode, access, invited = 0) {
   const { referral, subscription, paidSubscription, subscriptions, timeline } = access;
-  return { ...account, referralCode: profile?.referralCode ?? null, totalInvited: Number(invited),
+  return { ...account, referralCode: account.referralCode ?? legacyCode?.referralCode ?? null, totalInvited: Number(invited),
     converted: timeline.length, subscription, paidSubscription, latestPlan: subscriptions[0] ?? null, referral };
 }
 
@@ -42,57 +50,60 @@ async function countInvitees(auth, userIds) {
 }
 
 export async function listReferralAccounts({ beforeId, search, accountId, status, conversion, plan }) {
-  const { auth, promo } = await dataSources();
+  const auth = await getDataSource('auth');
   const items = [];
   let cursor = beforeId || 4_294_967_296;
   while (items.length <= PAGE_SIZE) {
-    const profiles = await promoRead(promo, `SELECT user_id AS id, referral_code AS referralCode FROM referral_profiles
-      WHERE user_id < ? ${accountId ? 'AND user_id = ?' : ''} ORDER BY user_id DESC LIMIT ?`,
+    const owners = await authRead(auth, `SELECT ${accountColumns}, referral_code AS referralCode FROM users owner
+      WHERE owner.${currentAccount} AND ${usedReferralLink} AND owner.id < ? ${accountId ? 'AND owner.id = ?' : ''}
+      ORDER BY owner.id DESC LIMIT ?`,
     [cursor, ...(accountId ? [accountId] : []), BATCH_SIZE]);
-    if (!profiles.length) break;
-    const ids = profiles.map(({ id }) => id);
-    const accounts = byId(await authRead(auth, `SELECT ${accountColumns} FROM users
-      WHERE ${currentAccount} AND id IN (${placeholders(ids)})`, ids));
-    const matches = profiles.filter((profile) => {
-      const account = accounts.get(Number(profile.id));
-      return account && (!search || accountId || textMatches(account, search, profile.referralCode));
-    });
+    if (!owners.length) break;
+    const searchingLegacyCode = search?.startsWith('npte') && !search.startsWith(SIGNUP_REFERRAL_PREFIX.toLowerCase());
+    const legacy = await legacyReferralCodes(owners.filter(({ referralCode }) => !referralCode || searchingLegacyCode).map(({ id }) => id));
+    const matches = owners.filter((account) => !search || accountId || textMatches(account, search, account.referralCode) ||
+      legacy.get(Number(account.id))?.referralCode.toLowerCase().includes(search));
     const matchedIds = matches.map(({ id }) => id);
     const [access, counts] = await Promise.all([readPremiumAccounts(matchedIds), countInvitees(auth, matchedIds)]);
-    for (const profile of matches) {
-      const id = Number(profile.id);
+    for (const account of matches) {
+      const id = Number(account.id);
       const member = access.get(id);
       if ((status && member.referral.status !== status) || (conversion === 'converted' && !member.timeline.length) ||
           (conversion === 'unconverted' && member.timeline.length) || (plan && !member.timeline.some((award) => award.planCode === plan))) continue;
-      items.push(accountSummary(accounts.get(id), profile, member, counts.get(id)?.total));
+      items.push(accountSummary(account, legacy.get(id), member, counts.get(id)?.total));
     }
-    if (profiles.length < BATCH_SIZE) break;
-    cursor = profiles.at(-1).id;
+    if (owners.length < BATCH_SIZE) break;
+    cursor = owners.at(-1).id;
   }
   return pageOf(items);
 }
 
 export async function readReferralTotals() {
-  const { auth, promo, billing } = await dataSources();
+  const { auth, billing } = await dataSources();
   const [[profiles], [invites], [rewards]] = await Promise.all([
-    promoRead(promo, 'SELECT COUNT(*) AS total FROM referral_profiles'),
-    authRead(auth, `SELECT COUNT(*) AS total FROM users WHERE ${currentAccount} AND referrer_user_id IS NOT NULL`),
+    authRead(auth, `SELECT COUNT(*) AS total FROM users owner WHERE owner.${currentAccount} AND ${usedReferralLink}`),
+    authRead(auth, `SELECT COUNT(*) AS total FROM users signup JOIN users owner ON owner.id = signup.referrer_user_id
+      WHERE signup.${currentAccount} AND owner.${currentAccount}`),
     billing.query('SELECT COUNT(*) AS conversions, COALESCE(SUM(days), 0) AS days FROM referral_rewards'),
   ]);
   return { profiles: Number(profiles.total), invited: Number(invites.total), converted: Number(rewards.conversions), days: Number(rewards.days) };
 }
 
 export async function readReferralAccount(id) {
-  const { auth, promo } = await dataSources();
-  const [account] = await authRead(auth, `SELECT ${accountColumns} FROM users WHERE ${currentAccount} AND id = ?`, [id]);
-  if (!account) return null;
-  const [[profile], access, counts, upstream] = await Promise.all([
-    promoRead(promo, 'SELECT referral_code AS referralCode FROM referral_profiles WHERE user_id = ?', [id]),
+  const auth = await getDataSource('auth');
+  const [row] = await authRead(auth, `SELECT ${accountColumns}, ${usedReferralLink} AS referralLinkUsed, referral_code AS referralCode
+    FROM users owner WHERE owner.${currentAccount} AND owner.id = ?`, [id]);
+  if (!row) return null;
+  const { referralLinkUsed, referralCode, ...identity } = row;
+  const used = Boolean(Number(referralLinkUsed));
+  const account = { ...identity, referralCode: used ? referralCode : null };
+  const [legacy, access, counts, upstream] = await Promise.all([
+    legacyReferralCodes(used && !referralCode ? [id] : []),
     readPremiumAccounts([id]), countInvitees(auth, [id]),
     account.referrerId ? authRead(auth, `SELECT id, name, email FROM users WHERE ${currentAccount} AND id = ?`, [account.referrerId]) : [],
   ]);
   const member = access.get(Number(id));
-  return { ...accountSummary(account, profile, member, counts.get(Number(id))?.total), referredBy: upstream[0] ?? null,
+  return { ...accountSummary(account, legacy.get(Number(id)), member, counts.get(Number(id))?.total), referredBy: upstream[0] ?? null,
     subscriptions: member.subscriptions };
 }
 

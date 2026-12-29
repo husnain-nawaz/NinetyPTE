@@ -5,6 +5,7 @@ import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
 import { APEX_PANEL_NAME, APEX_PANEL_PROFILE_PATH } from '../../shared/apexPanel.js';
+import { SIGNUP_REFERRAL_PREFIX } from '../../shared/referralRewards.js';
 import { ensureDashboardRoleTables } from '../roles/roles.model.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 import { User } from './user.entity.js';
@@ -235,12 +236,27 @@ export async function setWebsiteAdministrator(owner, id, { enabled, version }) {
   });
 }
 
-export async function createLocalUser({ name, email, phoneCode = '+92', phone = '', passwordHash, referral = {} }) {
+async function insertSignupUser(account, referral) {
   const users = await getUsers();
-  const result = await users.insert({
-    ...scalarFields({ name: name.trim(), email: email.trim(), phoneCode: phoneCode || '+92', phone: phone.trim(), passwordHash, ...referral }),
-    authProvider: 'local', role: 'student', emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
+  // Older links start with a numeric account ID. Use a separate prefix for codes issued at signup.
+  const row = { ...account, ...referral, referralCode: `${SIGNUP_REFERRAL_PREFIX}${crypto.randomBytes(8).toString('hex').toUpperCase()}` };
+  if (!referral?.referrerUserId) return users.insert(row);
+
+  return users.manager.transaction(async (manager) => {
+    const [owner] = await manager.query(`SELECT referral_first_used_at AS firstUsedAt FROM users
+      WHERE id = ? AND account_deleted_at IS NULL FOR UPDATE`, [referral.referrerUserId]);
+    if (!owner) throw Object.assign(new Error('This referral link is no longer available.'), { statusCode: 400 });
+    const signup = await manager.getRepository(User).insert(row);
+    if (!owner.firstUsedAt) await manager.query('UPDATE users SET referral_first_used_at = UTC_TIMESTAMP(3) WHERE id = ?', [referral.referrerUserId]);
+    return signup;
   });
+}
+
+export async function createLocalUser({ name, email, phoneCode = '+92', phone = '', passwordHash, referral = {} }) {
+  const result = await insertSignupUser({
+    ...scalarFields({ name: name.trim(), email: email.trim(), phoneCode: phoneCode || '+92', phone: phone.trim(), passwordHash }),
+    authProvider: 'local', role: 'student', emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
+  }, referral);
   return findUserById(result.identifiers[0].id);
 }
 
@@ -280,10 +296,10 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }, res
 
   const assignedRole = isSuperAdminEmail(email) ? 'superadmin' : 'student';
   const referral = assignedRole === 'student' ? await resolveReferral?.() : {};
-  const inserted = await users.insert({
-    ...scalarFields({ name: name.trim(), email: email.trim(), googleId, avatarUrl, ...referral }),
+  const inserted = await insertSignupUser({
+    ...scalarFields({ name: name.trim(), email: email.trim(), googleId, avatarUrl }),
     authProvider: 'google', role: assignedRole, emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
-  });
+  }, referral);
   return findUserById(inserted.identifiers[0].id);
 }
 

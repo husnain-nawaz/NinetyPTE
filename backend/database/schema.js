@@ -63,7 +63,7 @@ const addedColumns = {
   users: ['flagged_at', 'account_deleted_at', 'dashboard_restricted', 'dashboard_restricted_until',
     'student_restricted', 'student_restricted_until', 'moderation_version', 'session_version',
     'profile_address', 'profile_photo_key', 'profile_photo', 'website_administrator', 'profile_restarted',
-    'referrer_user_id', 'signup_referral_code'],
+    'referrer_user_id', 'signup_referral_code', 'referral_code', 'referral_first_used_at'],
   user_profiles: ['dashboard_preferences_json'],
   questions: ['audio_url', 'image_url', 'image_type', 'video_url', 'prompt_document_json', 'published_tracks', 'core_inherited', 'core_link_draft'],
   media_assets: ['storage_path', 'original_name', 'trashed_at', 'purge_started_at', 'recording_origin_owner_id'],
@@ -124,11 +124,14 @@ export async function ensureTables(dbKey, names) {
           if (error.code !== 'ER_DUP_FIELDNAME') throw error;
         }
       }
-      if (name === 'users' && !existing.indices.some(({ name }) => name === 'idx_users_referrer')) {
-        try {
-          await runner.createIndex(name, table.indices.find(({ name }) => name === 'idx_users_referrer'));
-        } catch (error) {
-          if (error.code !== 'ER_DUP_KEYNAME') throw error;
+      if (name === 'users') {
+        for (const index of table.indices) {
+          if (existing.indices.some(({ name }) => name === index.name)) continue;
+          try {
+            await runner.createIndex(name, index);
+          } catch (error) {
+            if (error.code !== 'ER_DUP_KEYNAME') throw error;
+          }
         }
       }
       if (name === 'support_case_events' && !existing.indices.some(({ name }) => name === 'idx_support_event_author_date')) {

@@ -1,4 +1,5 @@
 export const DAY_MS = 86_400_000;
+export const SIGNUP_REFERRAL_PREFIX = 'NPTER';
 
 export const REFERRAL_PLAN_DAYS = Object.freeze({
   plan_10d: 3,

@@ -125,6 +125,8 @@ export async function purgeProfileAccount(connection, job, restoredOwners) {
     const history = profileHistoryScope(job, restoredOwners);
     const pendingCaseIds = await purgeProfileSupportCases(connection, job, emailScope, history);
     await connection.query('DELETE FROM user_moderation_events WHERE user_id = ?', [job.user_id]);
+    await connection.query(`UPDATE users owner JOIN users signup ON signup.referrer_user_id = owner.id
+      SET owner.referral_first_used_at = signup.created_at WHERE signup.id = ? AND owner.referral_first_used_at IS NULL`, [job.user_id]);
     await connection.query('UPDATE users SET referrer_user_id = NULL, signup_referral_code = NULL WHERE referrer_user_id = ?', [job.user_id]);
     await retireRecoveryHistory(connection, job, history, pendingCaseIds);
     const deleted = await connection.query("DELETE FROM users WHERE id = ? AND role = 'student' AND account_deleted_at = ?",

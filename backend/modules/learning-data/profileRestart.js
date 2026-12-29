@@ -117,6 +117,8 @@ export async function finishRestartedProfileRecovery(connection, job) {
   await connection.startTransaction();
   try {
     await lockRecoverySupportCase(connection, job.id);
+    const [previous] = await connection.query('SELECT referral_code AS referralCode FROM users WHERE id = ? FOR UPDATE', [job.user_id]);
+    if (previous?.referralCode) await connection.query('UPDATE users SET referral_code = NULL WHERE id = ?', [job.user_id]);
     const merged = await connection.query(`UPDATE users current JOIN users old ON old.id = ?
       SET current.name = IF(current.name = ?, old.name, current.name),
         current.phone_code = COALESCE(current.phone_code, old.phone_code), current.phone = COALESCE(current.phone, old.phone),
@@ -124,10 +126,13 @@ export async function finishRestartedProfileRecovery(connection, job) {
         current.profile_address = COALESCE(current.profile_address, old.profile_address),
         current.profile_photo = COALESCE(current.profile_photo, old.profile_photo),
         current.profile_photo_key = COALESCE(current.profile_photo_key, old.profile_photo_key),
+        current.referral_code = COALESCE(current.referral_code, ?),
+        current.referral_first_used_at = COALESCE(LEAST(current.referral_first_used_at, old.referral_first_used_at),
+          current.referral_first_used_at, old.referral_first_used_at),
         current.signup_referral_code = COALESCE(current.signup_referral_code, IF(old.referrer_user_id <> current.id, old.signup_referral_code, NULL)),
         current.referrer_user_id = COALESCE(current.referrer_user_id, IF(old.referrer_user_id <> current.id, old.referrer_user_id, NULL))
       WHERE current.id = ? AND current.account_deleted_at IS NULL AND current.email = ?`,
-    [job.user_id, FRESH_PROFILE_NAME, job.replacement_user_id, job.recovery_email]);
+    [job.user_id, FRESH_PROFILE_NAME, previous?.referralCode ?? null, job.replacement_user_id, job.recovery_email]);
     if (!merged.affectedRows) throw new Error('The live profile changed during recovery.');
     await connection.query(`UPDATE users SET signup_referral_code = IF(id = ?, NULL, signup_referral_code),
       referrer_user_id = IF(id = ?, NULL, ?) WHERE referrer_user_id = ?`,

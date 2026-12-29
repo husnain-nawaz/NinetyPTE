@@ -36,7 +36,7 @@ export default function ReferralsPanel() {
     }, { replace: true, preventScrollReset: true });
   }
 
-  const metrics = [['Referral links', 'profiles', Link2], ['Invited accounts', 'invited', Users],
+  const metrics = [['Used referral links', 'profiles', Link2], ['Invited accounts', 'invited', Users],
     ['Paid conversions', 'converted', Gift], ['Premium days awarded', 'days', CalendarDays]];
   return <section aria-labelledby="referrals-heading" className="space-y-5">
     <ApexPanelPageHeading id="referrals-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">Referrals</ApexPanelPageHeading>
@@ -55,7 +55,7 @@ export default function ReferralsPanel() {
     <section className={`${promotionPanel} overflow-hidden`} aria-label="Referral accounts">
       <ReferralSearch filters={filters} onChange={setFilters} label="Search referral accounts" placeholder="Name, email, account ID or referral code" status />
       <ReferralTable title="Referral accounts" columns={['Account', 'Referral code', 'Invited', 'Converted', 'Reward days', 'Current access', 'Preview']}
-        records={records} empty="No referral accounts match these filters.">
+        records={records} empty={Object.values(filters).some(Boolean) ? 'No referral accounts match these filters.' : 'Accounts appear here after someone signs up through their referral link.'}>
         {(account) => <tr key={account.id}>
           <td className={cell}><AccountIdentity account={account} /></td>
           <td className={`${cell} font-mono text-xs`}>{account.referralCode}</td>
