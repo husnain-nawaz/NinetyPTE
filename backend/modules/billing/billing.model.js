@@ -1,15 +1,17 @@
 import { scalarFields } from '../../database/parameters.js';
-import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
+import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { findDirectoryAccount } from '../auth/auth.model.js';
+import { readAccountOrders } from '../payments/paymentHistory.model.js';
+import { getPremiumBillingSource, readPremiumAccounts } from './premiumAccess.model.js';
 
 /**
  * Ensures subscription plans, active user memberships, transactions, and exam vouchers exist in `u340392193_npte_billing`.
  */
 export async function ensureBillingTables() {
-  await ensureTables('billing', ['subscription_plans', 'user_subscriptions', 'payment_transactions', 'exam_voucher_orders']);
-  const source = await getDataSource('billing');
+  const source = await getPremiumBillingSource();
+  await ensureTables('billing', ['exam_voucher_orders']);
 
   const starterPlans = [
     ['plan_10d', '10 Days Sprint Plan', 10, 2900, 12.0, ['AI Scoring', 'Unlimited Practice', '3 Full Mock Tests']],
@@ -49,22 +51,15 @@ export async function listSubscriptionPlans() {
   return rows.map((row) => ({ ...row, features: parseJsonColumn(row.features, []) }));
 }
 
-export async function getUserActiveSubscription(userId) {
-  const source = await getDataSource('billing');
-  const rows = await source.getRepository('user_subscriptions').createQueryBuilder()
-    .select([
-      'id', 'plan_code AS planCode', 'status',
-      'starts_at AS startsAt', 'expires_at AS expiresAt', 'created_at AS createdAt',
-    ])
-    .where('user_id = :userId', scalarFields({ userId }))
-    .orderBy('id', 'DESC')
-    .limit(1)
-    .getRawMany();
-  return rows[0] || null;
-}
-
 export async function getDashboardMembership(user) {
   const staffAccess = user.role === 'superadmin' || Boolean((await findDirectoryAccount(user.id, false))?.isStaff);
-  const subscription = staffAccess ? null : await readWithSchemaRecovery(() => getUserActiveSubscription(user.id), ensureBillingTables);
-  return { staffAccess, subscription };
+  const access = (await readPremiumAccounts([user.id])).get(Number(user.id));
+  return { staffAccess, subscription: access.subscription, referralDaysRemaining: access.referral.daysRemaining };
+}
+
+export async function readStudentPayments(userId) {
+  const source = await getPremiumBillingSource();
+  const orders = await readAccountOrders(source, [userId], { limit: 50 });
+  return orders.map(({ id, planName, amount, currency, status, orderedAt, paidAt, receiptReference }) =>
+    ({ id, planName, amount, currency, status, orderedAt, paidAt, receiptReference }));
 }

@@ -438,7 +438,7 @@ export default function ApexPanel() {
         <main data-event-admin-main={editorActive ? undefined : ''} data-question-bank-scroll={questionBankActive ? '' : undefined} className={`min-w-0 flex-1 ${editorActive ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto p-5 sm:p-8'} ${
           activeView === 'power-seo' ? '[scrollbar-gutter:stable]' : questionBankActive || activeView === 'payments' ? 'lg:[scrollbar-gutter:stable]' : ''
         }`}>
-          <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `apexpanel-panel-enter mx-auto ${plugin?.wide || ['payments', 'sidebar-banners', 'dashboard-content'].includes(activeView) ? 'max-w-[1440px]' : 'max-w-5xl'} ${
+          <div key={activeView} className={editorActive ? 'flex min-h-0 flex-1 flex-col' : `apexpanel-panel-enter mx-auto ${plugin?.wide || ['payments', 'referrals', 'sidebar-banners', 'dashboard-content'].includes(activeView) ? 'max-w-[1440px]' : 'max-w-5xl'} ${
             questionBankActive ? 'lg:flex lg:h-full lg:flex-col' : ''
           }`}>
             {routeView && !canOpenRequestedView && !retiredView && !editorActive && <p role="status" className="mb-4 text-sm">You do not have access to the requested dashboard area.</p>}
@@ -462,7 +462,7 @@ export default function ApexPanel() {
 
             {activeView === 'users' && <UsersDirectoryPanel darkMode={darkMode} canManageRoles={superAdmin}
               canSeeBilling={canUse('users.billing')} canSeeLearningContent={canUse('users.learning-content')}
-              canReviewMocks={canUse('users.mock-review')} canSeeSupport={canUse('users.support')}
+              canReviewMocks={canUse('users.mock-review')} canSeeSupport={canUse('users.support')} canSeeReferrals={canUse('referrals')}
               canRecoverLearning={canUse('users.learning-recovery')} />}
 
             {activeView === 'profile' && <ApexPanelProfile key={user.id} />}
@@ -492,7 +492,7 @@ export default function ApexPanel() {
             {activeView === 'referrals' && <ReferralsPanel />}
 
             {activeView === 'payments' && (
-              <PaymentsPanel darkMode={darkMode} canRecycle={superAdmin} />
+              <PaymentsPanel darkMode={darkMode} canRecycle={superAdmin} canConfirm={canUse('payments.confirm')} />
             )}
 
             {activeView === 'vouchers' && <VouchersPanel canManage={canUse('vouchers.manage')} canRecycle={superAdmin} />}

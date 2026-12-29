@@ -2,7 +2,7 @@ import { AiEvaluations, CommunityRecordings, AdminAiConfig } from '../modules/ai
 import { DailyProgressStats, DailyStudyPlans, SkillAnalyticsSnapshots } from '../modules/analytics/analytics.entities.js';
 import { User } from '../modules/auth/user.entity.js';
 import { UserProfiles, PasswordResets, UserModerationEvents } from '../modules/auth/auth.entities.js';
-import { MockPackUnlocks, SubscriptionPlans, UserSubscriptions } from '../modules/billing/billing.entities.js';
+import { BillingAccountLocks, MockPackUnlocks, PaymentConfirmations, ReferralRewards, SubscriptionPlans, UserSubscriptions } from '../modules/billing/billing.entities.js';
 import { BlogPosts, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
 import { DiscountRedemptions, PromoCoupons, SystemDiscountOffers } from '../modules/discounts/discounts.entities.js';
 import { JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes } from '../modules/jobs/jobs.entities.js';
@@ -27,7 +27,8 @@ export const entitiesByDatabase = {
   auth: [User, UserProfiles, PasswordResets, UserModerationEvents, DashboardRole, DashboardRoleAssignment,
     SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota,
     LearningDataResets, LearningRecoveryReferrals, LearningRecoveryDecisions],
-  billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders, MockPackUnlocks],
+  billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders, MockPackUnlocks,
+    BillingAccountLocks, PaymentConfirmations, ReferralRewards],
   cms: [BlogPosts, JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],
   media: [MediaAssets],

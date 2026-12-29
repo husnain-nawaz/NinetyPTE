@@ -1,16 +1,10 @@
 import crypto from 'node:crypto';
-import { In, IsNull } from 'typeorm';
 import { scalarFields } from '../../database/parameters.js';
-import { ensureTables } from '../../database/schema.js';
+import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
-import { User } from '../auth/user.entity.js';
+import { normalizeReferralCode } from '../../shared/referralRewards.js';
+import { readPremiumAccounts } from '../billing/premiumAccess.model.js';
 import { getDiscountSource } from '../discounts/discounts.model.js';
-
-const referralProfileColumns = [
-  'user_id AS userId', 'referral_code AS referralCode', 'points_balance AS pointsBalance',
-  'total_invited AS totalInvited',
-];
-const referralPageSize = 20;
 
 /**
  * Ensures referrals, promo coupons, and B2B institute sales lead tables exist in `u340392193_npte_promo`.
@@ -23,7 +17,7 @@ export async function ensurePromoTables() {
 export async function getOrCreateReferralProfile(userId) {
   const source = await getDataSource('promo');
   const profile = source.getRepository('referral_profiles').createQueryBuilder()
-    .select(referralProfileColumns)
+    .select(['user_id AS userId', 'referral_code AS referralCode'])
     .where('user_id = :userId', scalarFields({ userId }))
     .limit(1);
   const existing = await profile.getRawOne();
@@ -40,35 +34,28 @@ export async function getOrCreateReferralProfile(userId) {
   return profile.getRawOne();
 }
 
-export async function listReferralProfiles({ beforeId, search, userId }) {
-  const [promo, auth] = await Promise.all([getDataSource('promo'), getDataSource('auth')]);
-  const profiles = promo.getRepository('referral_profiles').createQueryBuilder()
-    .select(referralProfileColumns)
-    .orderBy('user_id', 'DESC')
-    .limit(referralPageSize + 1);
-  if (userId) profiles.where('user_id = :userId', { userId });
-  else if (search) profiles.where("referral_code LIKE :code ESCAPE '='", { code: `${search.replace(/[=%_]/g, '=$&')}%` });
+export async function readStudentReferral(userId) {
+  const [profile, access] = await Promise.all([
+    readWithSchemaRecovery(() => getOrCreateReferralProfile(userId), () => ensureTables('promo', ['referral_profiles'])),
+    readPremiumAccounts([userId]),
+  ]);
+  return { referralCode: profile.referralCode, ...access.get(Number(userId)).referral };
+}
 
-  // Auth and referral data can live on separate servers. Filter by current accounts in batches.
-  const items = [];
-  let cursor = beforeId;
-  while (items.length <= referralPageSize) {
-    const query = profiles.clone();
-    if (cursor) query.andWhere('user_id < :cursor', { cursor });
-    const rows = await query.getRawMany();
-    if (!rows.length) break;
-    const accounts = await auth.getRepository(User).find({
-      select: { id: true },
-      where: { id: In(rows.map(row => row.userId)), deletedAt: IsNull() },
-    });
-    const currentIds = new Set(accounts.map(account => String(account.id)));
-    items.push(...rows.filter(row => currentIds.has(String(row.userId))));
-    if (rows.length <= referralPageSize) break;
-    cursor = rows.at(-1).userId;
+export async function resolveSignupReferral(value) {
+  if (value == null || value === '') return {};
+  const code = normalizeReferralCode(value);
+  if (code) {
+    const [promo, auth] = await Promise.all([getDataSource('promo'), getDataSource('auth')]);
+    const [profile] = await readWithSchemaRecovery(() => promo.query(
+      'SELECT user_id AS id FROM referral_profiles WHERE referral_code = ? LIMIT 1', [code]),
+    () => ensureTables('promo', ['referral_profiles']));
+    if (profile) {
+      const [account] = await auth.query('SELECT id FROM users WHERE id = ? AND account_deleted_at IS NULL', [profile.id]);
+      if (account) return { referrerUserId: account.id, signupReferralCode: code };
+    }
   }
-
-  const page = items.slice(0, referralPageSize);
-  return { items: page, nextBeforeId: items.length > referralPageSize ? page.at(-1).userId : null };
+  throw Object.assign(new Error('This referral link is invalid or unavailable. You can remove the code to continue.'), { statusCode: 400 });
 }
 
 export async function submitInstituteLead(payload) {

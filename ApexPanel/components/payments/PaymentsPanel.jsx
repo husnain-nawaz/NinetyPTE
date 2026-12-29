@@ -78,7 +78,7 @@ function TransactionRow({ payment, trashed, canRecycle, loading, onOpen, onRecyc
   );
 }
 
-export default function PaymentsPanel({ darkMode, canRecycle }) {
+export default function PaymentsPanel({ darkMode, canRecycle, canConfirm }) {
   const [request, setRequest] = useState({ filters: initialFilters, page: 1, pageSize: 20, trashed: false });
   const [response, setResponse] = useState(null);
   const [search, setSearch] = useState('');
@@ -253,7 +253,7 @@ export default function PaymentsPanel({ darkMode, canRecycle }) {
           onPageSizeChange={(pageSize) => setRequest((current) => ({ ...current, page: 1, pageSize }))}
         />
       </section>
-      {selected && <PaymentDetailsDialog key={selected.id} transaction={selected} onClose={() => setSelected(null)} />}
+      {selected && <PaymentDetailsDialog key={selected.id} transaction={selected} canConfirm={canConfirm} onConfirmed={reload} onClose={() => setSelected(null)} />}
       {canRecycle && target && <RecycleRecordConfirmation action={target.action} label={`Payment #${target.payment.id}`}
         message={actionMessages[target.action].confirmation}
         onClose={() => setTarget(null)} onConfirm={async () => {

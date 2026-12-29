@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Award,
   CheckCircle2,
-  ChevronRight,
   ClipboardCheck,
   FileCheck2,
   FileText,
@@ -26,8 +25,7 @@ import PTEDashboardHeader from '../PTEDashboardHeader';
 import PTEDashboardTealFooter from '../PTEDashboardTealFooter';
 import { usePortal } from '../portalContext';
 import TawkSupportLink from '../contact/TawkSupportLink';
-import PaymentReceiptModal from '../profile/PaymentReceiptModal';
-import { PAYMENT_HISTORY_RECORDS } from '../profile/profileData';
+import { ProfilePaymentHistorySection } from '../profile/ProfileSections';
 import QuerySupportModal from './QuerySupportModal';
 import InstituteSalesModal from './InstituteSalesModal';
 import { subscriptionRequest } from './subscriptionApi';
@@ -202,7 +200,7 @@ function ActionDialog({ title, subtitle, children, onClose }) {
 /**
  * In-portal Buy Subscription workspace (/v1/buy-subscription & /v1/core/buy-subscription),
  * showing student subscription plans, mock packs, discount eligibility,
- * premium feature showcase, Stripe payment history, and FAQ layout.
+ * premium feature showcase, payment history, and FAQ layout.
  */
 export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const { portalMode, setPortalMode } = usePortal();
@@ -215,7 +213,6 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const contactPath = portalMode === 'core' ? '/v1/core/contact' : '/v1/contact';
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') === 'mock-tests' ? 'mock-tests' : 'subscription');
   const [selectedPlan, setSelectedPlan] = useState(null);
-  const [selectedReceipt, setSelectedReceipt] = useState(null);
   const [discountModalOpen, setDiscountModalOpen] = useState(() => searchParams.get('discount') === '1');
   const [discountCode, setDiscountCode] = useState('');
   const [discount, setDiscount] = useState(null);
@@ -256,7 +253,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
         selectedPlan ||
         discountModalOpen ||
         salesModalOpen ||
-        selectedReceipt
+        document.querySelector('dialog[data-page-scroll-lock][open]')
       ) {
         return;
       }
@@ -277,7 +274,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [salesModalOpen, selectedPlan, selectedReceipt, discountModalOpen, requestedOffer]);
+  }, [salesModalOpen, selectedPlan, discountModalOpen, requestedOffer]);
 
   const plans = activeTab === 'mock-tests' ? MOCK_TEST_PACKS : SUBSCRIPTION_PLANS;
 
@@ -552,43 +549,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
           </div>
         </section>
 
-        {/* Payment History */}
-        <section className="max-w-3xl mx-auto space-y-4">
-          <div className="text-center">
-            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-700">Payment History</h2>
-            <p className="text-xs text-slate-400 mt-1">Your PTE Plan Transactions</p>
-          </div>
-
-          <div className="space-y-3">
-            {PAYMENT_HISTORY_RECORDS.map((record) => (
-              <button
-                key={record.id}
-                type="button"
-                onClick={() => setSelectedReceipt(record)}
-                className="w-full rounded-xl border border-slate-200/90 bg-white px-5 py-4 hover:border-[#00b4c6] transition flex flex-wrap items-center justify-between gap-4 text-left shadow-2xs cursor-pointer"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <span className="text-lg font-black tracking-tight text-[#635bff] shrink-0">
-                    stripe
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#0c4a7e] truncate">{record.displayId}</p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">{record.date}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 sm:gap-4 shrink-0 text-xs">
-                  <span className="text-slate-500">{record.item}</span>
-                  <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-600">
-                    {record.status}
-                  </span>
-                  <span className="font-extrabold text-[#0c4a7e]">{record.amountDisplay}</span>
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
+        <div className="mx-auto max-w-3xl"><ProfilePaymentHistorySection newOrderId={checkoutOrder?.transactionId} /></div>
 
         {/* Frequently Asked Questions */}
         <section className="max-w-3xl mx-auto space-y-5 pb-6">
@@ -639,8 +600,6 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
       </main>
 
       <PTEDashboardTealFooter />
-
-      <PaymentReceiptModal receipt={selectedReceipt} onClose={() => setSelectedReceipt(null)} />
 
       {selectedPlan && !discountModalOpen && (
         <ActionDialog

@@ -16,7 +16,7 @@ const schema = {
   stats: ['daily_progress_stats'],
   billing: ['subscription_plans', 'user_subscriptions', 'payment_transactions', 'exam_voucher_orders'],
   notify: ['user_notifications', 'support_tickets'],
-  promo: ['referral_profiles', 'referral_events', 'discount_redemptions'],
+  promo: ['discount_redemptions'],
   logs: ['auth_security_logs', 'admin_audit_logs'],
 };
 const readiness = new Map();
@@ -113,12 +113,6 @@ const collections = new Map(Object.entries({
     domain: 'notify', table: 'user_notifications', permission: support, date: 'r.created_at', search: ['r.title'],
     fields: "r.title, r.category AS type, IF(r.is_read, 'read', 'unread') AS status", detail: 'r.body AS message',
     filters: { status: { read: 'r.is_read = 1', unread: 'r.is_read = 0' } },
-  },
-  referrals: {
-    domain: 'promo', table: 'referral_events', permission: support, date: 'r.created_at',
-    owner: '(r.referrer_user_id = ? OR r.referred_user_id = ?)', ownerArgs: ({ id }) => [id, id],
-    fields: 'r.referrer_user_id AS referrerId, r.referred_user_id AS referredId, r.points_awarded AS count, r.status',
-    filters: { status: ['pending', 'credited'] },
   },
   'sign-ins': {
     domain: 'logs', table: 'auth_security_logs', adminOnly: true, date: 'r.created_at', owner: 'r.email = ?',
@@ -328,9 +322,8 @@ export async function getWorkspaceOverview(account, actor, learningTransition) {
       FROM mock_sessions WHERE user_id = ? AND ${visibleLearningData('mock_sessions')} GROUP BY track`, [id]),
     hasDashboardPermission(actor, support) && read('notify', "SELECT COUNT(*) AS total FROM support_tickets WHERE user_id = ? AND status <> 'resolved'", [id]),
     hasDashboardPermission(actor, billing) && getAccountPlan(id),
-    hasDashboardPermission(actor, support) && read('promo', 'SELECT referral_code AS code, points_balance AS points, total_invited AS invited FROM referral_profiles WHERE user_id = ?', [id]),
   ]);
-  const [profile, practice, mocks, tickets, plan, referrals] = queries.map((result) => result.value);
+  const [profile, practice, mocks, tickets, plan] = queries.map((result) => result.value);
   return {
     profile: profile?.[0] ?? null,
     tracks: tracks.map((track) => {
@@ -344,9 +337,9 @@ export async function getWorkspaceOverview(account, actor, learningTransition) {
         inProgress: mocks && Number(sessions?.inProgress ?? 0),
       };
     }),
-    ...(hasDashboardPermission(actor, support) && { openTickets: tickets ? Number(tickets[0].total) : null, referrals: referrals?.[0] ?? null }),
+    ...(hasDashboardPermission(actor, support) && { openTickets: tickets ? Number(tickets[0].total) : null }),
     ...(hasDashboardPermission(actor, billing) && { plan: plan ?? null }),
-    unavailable: ['exam preferences', 'practice', 'mocks', 'tickets', 'billing', 'referrals'].filter((_, index) => queries[index].status === 'rejected'),
+    unavailable: ['exam preferences', 'practice', 'mocks', 'tickets', 'billing'].filter((_, index) => queries[index].status === 'rejected'),
   };
 }
 

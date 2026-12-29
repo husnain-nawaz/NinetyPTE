@@ -39,3 +39,38 @@ export const MockPackUnlocks = new EntitySchema({
   },
   uniques: [{ name: 'uq_mock_pack_user_blueprint', columns: ['user_id', 'blueprint_code'] }],
 });
+
+export const BillingAccountLocks = new EntitySchema({
+  name: 'billing_account_locks',
+  columns: { user_id: { type: 'int', unsigned: true, primary: true } },
+});
+
+export const PaymentConfirmations = new EntitySchema({
+  name: 'payment_confirmations',
+  columns: {
+    payment_id: { type: 'int', unsigned: true, primary: true },
+    user_id: { type: 'int', unsigned: true },
+    subscription_id: { type: 'int', unsigned: true, nullable: true, unique: true },
+    plan_code: { type: 'varchar', length: 64 },
+    amount: { type: 'decimal', precision: 10, scale: 2 },
+    currency: { type: 'varchar', length: 12 },
+    receipt_reference: { type: 'varchar', length: 120, nullable: true, unique: true },
+    confirmed_by: { type: 'int', unsigned: true },
+    confirmed_at: { type: 'datetime', precision: 3 },
+  },
+  indices: [{ name: 'idx_payment_confirmation_user', columns: ['user_id', 'confirmed_at'] }],
+});
+
+export const ReferralRewards = new EntitySchema({
+  name: 'referral_rewards',
+  columns: {
+    payment_id: { type: 'int', unsigned: true, primary: true },
+    user_id: { type: 'int', unsigned: true },
+    referred_user_id: { type: 'int', unsigned: true, nullable: true, unique: true },
+    referral_code: { type: 'varchar', length: 32 },
+    plan_code: { type: 'varchar', length: 64 },
+    days: { type: 'int', unsigned: true },
+    awarded_at: { type: 'datetime', precision: 3 },
+  },
+  indices: [{ name: 'idx_referral_rewards_user', columns: ['user_id', 'awarded_at'] }],
+});

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BarChart2,
@@ -16,12 +16,16 @@ import {
   Video,
 } from 'lucide-react';
 import { getStoredUser } from '../../../frontend/src/utils/auth';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { DAY_MS } from '../../../backend/shared/referralRewards.js';
+import { isDashboardSubscriptionActive } from '../../../backend/shared/dashboardSubscription.js';
+import useStudentLiveData from '../analytics/useStudentLiveData';
+import { readDashboardPayments, readDashboardSubscription } from '../home/dashboardHomeApi';
 import { usePortal } from '../portalContext';
-import PaymentReceiptModal from './PaymentReceiptModal';
+import PaymentReceiptModal, { formatReceiptAmount, formatReceiptDate } from './PaymentReceiptModal';
 import {
   COUNTRY_DIAL_CODES,
   FREE_PLAN_FEATURES,
-  PAYMENT_HISTORY_RECORDS,
   PREMIUM_PLAN_FEATURES,
   PROFILE_USER_DEFAULTS,
 } from './profileData';
@@ -173,11 +177,14 @@ function PlanComparisonCard({ title, badgeLabel, features, isActivePlan, ctaLabe
 
 export function ProfileDetailsSection() {
   const user = getStoredUser() || {};
+  const { data: membership, pending: planPending } = useStudentLiveData(readDashboardSubscription);
+  const expiry = !membership?.staffAccess && isDashboardSubscriptionActive(membership?.subscription)
+    ? new Date(membership.subscription.expiresAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) : null;
   const saved = loadSavedPrefs();
 
   const [name, setName] = useState(saved.name ?? user.name ?? 'NinetyPTE Student');
-  const [countryCode, setCountryCode] = useState(saved.countryCode || PROFILE_USER_DEFAULTS.countryCode);
-  const [phone, setPhone] = useState(saved.phone ?? PROFILE_USER_DEFAULTS.phoneNumber);
+  const [countryCode, setCountryCode] = useState(saved.countryCode || user.phoneCode || PROFILE_USER_DEFAULTS.countryCode);
+  const [phone, setPhone] = useState(saved.phone ?? user.phone ?? '');
   const [email, setEmail] = useState(saved.email ?? user.email ?? 'student@ninetypte.com');
   const [address, setAddress] = useState(saved.address ?? PROFILE_USER_DEFAULTS.address);
   const [savedMessage, setSavedMessage] = useState('');
@@ -202,9 +209,9 @@ export function ProfileDetailsSection() {
 
         <div className="leading-snug">
           <h2 className="text-base sm:text-lg font-extrabold text-[#0c4a7e]">{name || 'Student'}</h2>
-          <p className="text-xs text-slate-600 mt-0.5">User {PROFILE_USER_DEFAULTS.studentId}</p>
-          <p className="text-xs text-slate-500">Expiry Date: {PROFILE_USER_DEFAULTS.expiryDate}</p>
-          <p className="text-xs text-slate-500">Login Type: {PROFILE_USER_DEFAULTS.loginType}</p>
+          {user.id && <p className="mt-0.5 text-xs text-slate-600">Account #{user.id}</p>}
+          {planPending ? <Shimmer className="mt-1 h-3 w-28" /> : expiry && <p className="text-xs text-slate-500">Premium expires {expiry}</p>}
+          {user.authProvider && <p className="text-xs text-slate-500">{({ local: 'Email sign-in', google: 'Google sign-in', both: 'Email and Google sign-in' })[user.authProvider]}</p>}
         </div>
       </div>
 
@@ -330,6 +337,11 @@ export function ProfileNotificationSection() {
 }
 
 export function ProfilePlanInfoSection() {
+  const { data: membership, pending, error, refresh } = useStudentLiveData(readDashboardSubscription);
+  const now = Date.now();
+  const premium = isDashboardSubscriptionActive(membership?.subscription, now);
+  const staff = membership?.staffAccess === true;
+  const expiresAt = premium && !staff ? new Date(membership.subscription.expiresAt) : null;
   return (
     <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-7 shadow-2xs space-y-5">
       <h2 className="text-base font-extrabold text-slate-800">Plan Information</h2>
@@ -338,48 +350,56 @@ export function ProfilePlanInfoSection() {
         <div>
           <p className="text-[11px] font-medium text-slate-600">Active Plan</p>
           <p className="text-sm sm:text-base font-extrabold text-[#0c4a7e]">
-            {PROFILE_USER_DEFAULTS.planName}
+            {pending ? <Shimmer className="h-4 w-24" /> : membership ? (staff ? 'Staff' : premium ? 'Premium' : 'Free') : 'Unavailable'}
           </p>
         </div>
 
-        <div className="text-right">
+        {expiresAt && <div className="text-right">
           <p className="text-[11px] font-medium text-slate-600">
-            Expiry On {PROFILE_USER_DEFAULTS.expiryDate}
+            Expires {expiresAt.toLocaleDateString(undefined, { dateStyle: 'medium' })}
           </p>
           <span className="mt-1 inline-block rounded-lg bg-white px-3 py-0.5 text-xs font-extrabold text-[#0c4a7e] shadow-2xs">
-            {PROFILE_USER_DEFAULTS.daysRemaining}
+            {Math.ceil((expiresAt.getTime() - now) / DAY_MS)} days remaining
           </span>
-        </div>
+        </div>}
       </div>
+
+      {error && !membership && <button type="button" onClick={refresh} className="text-sm font-semibold underline">Retry loading plan</button>}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <PlanComparisonCard
           title="PREMIUM"
-          badgeLabel="Active Plan"
+          badgeLabel={premium || staff ? 'Active Plan' : undefined}
           features={PREMIUM_PLAN_FEATURES}
-          isActivePlan
-          ctaLabel="Renew Now"
+          isActivePlan={premium || staff}
+          ctaLabel={staff ? undefined : premium ? 'Renew Now' : 'Explore Plans'}
         />
         <PlanComparisonCard
           title="FREE"
           features={FREE_PLAN_FEATURES}
-          isActivePlan={false}
+          isActivePlan={Boolean(membership) && !premium && !staff}
         />
       </div>
     </section>
   );
 }
 
-export function ProfilePaymentHistorySection() {
+export function ProfilePaymentHistorySection({ newOrderId }) {
   const [selectedReceipt, setSelectedReceipt] = useState(null);
+  const { data: payments, pending, error, refresh } = useStudentLiveData(readDashboardPayments);
+  useEffect(() => { if (newOrderId) refresh(); }, [newOrderId, refresh]);
 
   return (
     <>
       <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-7 shadow-2xs space-y-4">
-        <h2 className="text-base font-extrabold text-slate-800">Payment History</h2>
+        <h2 className="text-base font-extrabold text-slate-800">Recent payment orders</h2>
 
         <div className="space-y-3">
-          {PAYMENT_HISTORY_RECORDS.map((record) => (
+          {pending && <Shimmer className="h-14 w-full rounded-xl" />}
+          {error && <p className="text-sm text-rose-700" role="alert">Could not load payment orders.{' '}
+            <button type="button" className="font-semibold underline" onClick={refresh}>Retry</button></p>}
+          {!pending && !error && !payments?.length && <p className="text-sm text-slate-600">No payment orders yet.</p>}
+          {payments?.map((record) => (
             <button
               key={record.id}
               type="button"
@@ -387,21 +407,18 @@ export function ProfilePaymentHistorySection() {
               className="w-full rounded-xl border border-slate-200/90 px-4 sm:px-5 py-4 hover:border-[#00b4c6] hover:bg-slate-50/50 transition flex flex-wrap items-center justify-between gap-4 text-left cursor-pointer"
             >
               <div className="flex items-center gap-4 min-w-0">
-                <span className="text-lg font-black tracking-tight text-[#635bff] shrink-0">
-                  stripe
-                </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#0c4a7e] truncate">{record.displayId}</p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">{record.date}</p>
+                  <p className="truncate text-xs font-bold text-[#0c4a7e]">Order #{record.id}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">{formatReceiptDate(record.paidAt ?? record.orderedAt)}</p>
                 </div>
               </div>
 
               <div className="flex items-center gap-3 sm:gap-4 shrink-0 text-xs">
-                <span className="text-slate-500">{record.item}</span>
-                <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-600">
+                <span className="text-slate-600">{record.planName}</span>
+                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold capitalize text-slate-700">
                   {record.status}
                 </span>
-                <span className="font-extrabold text-[#0c4a7e]">{record.amountDisplay}</span>
+                <span className="font-extrabold text-[#0c4a7e]">{formatReceiptAmount(record)}</span>
                 <ChevronRight className="w-4 h-4 text-slate-400" />
               </div>
             </button>

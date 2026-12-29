@@ -42,7 +42,7 @@ export async function stageProfileRestart(connection, user) {
 }
 
 const profileDataTables = {
-  billing: ['user_subscriptions', 'payment_transactions', 'exam_voucher_orders'],
+  billing: ['user_subscriptions', 'payment_transactions', 'exam_voucher_orders', 'payment_confirmations', 'referral_rewards'],
   cms: ['job_application_updates', 'job_application_recycle_bin', 'job_resumes'],
   notify: ['user_notifications', 'support_tickets'],
 };
@@ -78,6 +78,8 @@ export async function mergeRestartedProfileData(job) {
       if (domain === 'billing') {
         await manager.query('UPDATE IGNORE mock_pack_unlocks SET user_id = ? WHERE user_id = ?', [current, archived]);
         await manager.query('DELETE FROM mock_pack_unlocks WHERE user_id = ?', [archived]);
+        await manager.query('UPDATE IGNORE referral_rewards SET referred_user_id = ? WHERE referred_user_id = ?', [current, archived]);
+        await manager.query('UPDATE referral_rewards SET referred_user_id = NULL WHERE referred_user_id = ?', [archived]);
       }
       if (domain === 'cms') {
         await manager.query('UPDATE IGNORE job_applications SET user_id = ? WHERE user_id = ?', [current, archived]);
@@ -121,15 +123,21 @@ export async function finishRestartedProfileRecovery(connection, job) {
         current.avatar_url = COALESCE(current.avatar_url, old.avatar_url),
         current.profile_address = COALESCE(current.profile_address, old.profile_address),
         current.profile_photo = COALESCE(current.profile_photo, old.profile_photo),
-        current.profile_photo_key = COALESCE(current.profile_photo_key, old.profile_photo_key)
+        current.profile_photo_key = COALESCE(current.profile_photo_key, old.profile_photo_key),
+        current.signup_referral_code = COALESCE(current.signup_referral_code, IF(old.referrer_user_id <> current.id, old.signup_referral_code, NULL)),
+        current.referrer_user_id = COALESCE(current.referrer_user_id, IF(old.referrer_user_id <> current.id, old.referrer_user_id, NULL))
       WHERE current.id = ? AND current.account_deleted_at IS NULL AND current.email = ?`,
     [job.user_id, FRESH_PROFILE_NAME, job.replacement_user_id, job.recovery_email]);
     if (!merged.affectedRows) throw new Error('The live profile changed during recovery.');
+    await connection.query(`UPDATE users SET signup_referral_code = IF(id = ?, NULL, signup_referral_code),
+      referrer_user_id = IF(id = ?, NULL, ?) WHERE referrer_user_id = ?`,
+    [job.replacement_user_id, job.replacement_user_id, job.replacement_user_id, job.user_id]);
     await connection.query('UPDATE IGNORE user_profiles SET user_id = ? WHERE user_id = ?', [job.replacement_user_id, job.user_id]);
     await connection.query('DELETE FROM user_profiles WHERE user_id = ?', [job.user_id]);
     await connection.query('DELETE FROM password_resets WHERE user_id = ?', [job.user_id]);
     await connection.query(`UPDATE users SET name = 'Retired profile', phone = NULL, phone_code = NULL,
-      avatar_url = NULL, profile_address = NULL, profile_photo = NULL, profile_photo_key = NULL WHERE id = ?`, [job.user_id]);
+      avatar_url = NULL, profile_address = NULL, profile_photo = NULL, profile_photo_key = NULL,
+      referrer_user_id = NULL, signup_referral_code = NULL WHERE id = ?`, [job.user_id]);
     await connection.query(`UPDATE learning_data_resets SET replacement_user_id = ?
       WHERE replacement_user_id = ? AND status = 'restored'`, [job.replacement_user_id, job.user_id]);
     const updated = await connection.query(`UPDATE learning_data_resets SET status = 'restored', restored_at = UTC_TIMESTAMP(3),

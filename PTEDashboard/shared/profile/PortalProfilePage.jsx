@@ -96,7 +96,7 @@ export default function PortalProfilePage({ defaultSection = 'my-profile' }) {
 
             {showShareInfo && meta.showInfo && (
               <div className="absolute left-0 top-full mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600 shadow-lg z-30">
-                Invite friends to NinetyPTE with your referral link to earn free credit points on every plan purchase.
+                Earn Premium days when someone joins through your link and completes their first eligible paid plan purchase.
               </div>
             )}
           </div>

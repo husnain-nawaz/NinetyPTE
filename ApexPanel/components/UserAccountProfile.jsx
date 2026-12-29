@@ -82,7 +82,7 @@ function SummaryLink({ children, to }) {
   </Link>;
 }
 
-function Overview({ account, searchParams, canSeeBilling, canSeeSupport, canManageRoles }) {
+function Overview({ account, searchParams, canSeeBilling, canSeeSupport, canSeeReferrals, canManageRoles }) {
   const { moderation } = account;
   const request = useWorkspaceRequest(account.id, 'workspace');
   const summary = request.data;
@@ -128,15 +128,12 @@ function Overview({ account, searchParams, canSeeBilling, canSeeSupport, canMana
               <WorkspacePlan plan={summary.plan} />
               <SummaryLink to={workspaceUrl(searchParams, 'billing', 'payments')}>Open billing history</SummaryLink>
             </section>}
-            {canSeeSupport && <section className={`${card} space-y-3 p-4 sm:p-5`}>
-              <h2 className="text-base font-bold">Support and referrals</h2>
-              <SummaryLink to={workspaceUrl(searchParams, 'support', 'tickets')}>
+            {(canSeeSupport || canSeeReferrals) && <section className={`${card} space-y-3 p-4 sm:p-5`}>
+              <h2 className="text-base font-bold">{canSeeSupport && canSeeReferrals ? 'Support and referrals' : canSeeSupport ? 'Support' : 'Referrals'}</h2>
+              {canSeeSupport && <SummaryLink to={workspaceUrl(searchParams, 'support', 'tickets')}>
                 {summary.openTickets == null ? 'Open ticket count unavailable' : `${summary.openTickets} unresolved tickets`}
-              </SummaryLink>
-              {summary.referrals && <SummaryLink to={workspaceUrl(searchParams, 'support', 'referrals')}>
-                <span className="block break-all font-semibold">{summary.referrals.code}</span>
-                <span className={`text-xs ${muted}`}>{summary.referrals.invited} invited · {summary.referrals.points} points</span>
               </SummaryLink>}
+              {canSeeReferrals && <SummaryLink to={`?view=referrals&referralAccount=${account.id}`}>Open referral details</SummaryLink>}
             </section>}
           </div>
           {summary.profile && <section className={`${card} space-y-3 p-4 sm:p-5`}>
@@ -226,7 +223,7 @@ function Access({ account, onUpdated, onRolesSaved }) {
   );
 }
 
-export default function UserAccountProfile({ accountId, searchParams, canSeeBilling, canSeeLearningContent, canReviewMocks, canSeeSupport, canManageRoles, canRecoverLearning, onDirectoryChanged }) {
+export default function UserAccountProfile({ accountId, searchParams, canSeeBilling, canSeeLearningContent, canReviewMocks, canSeeSupport, canSeeReferrals, canManageRoles, canRecoverLearning, onDirectoryChanged }) {
   const request = useAccountSection(accountId);
   const account = request.data;
   const headingRef = useRef(null);
@@ -291,7 +288,7 @@ export default function UserAccountProfile({ accountId, searchParams, canSeeBill
       {!account ? <SectionState request={request} label="user account" /> : (
         <>
           {currentTab === 'overview' && <Overview account={account} searchParams={searchParams}
-            canSeeBilling={canSeeBilling} canSeeSupport={canSeeSupport} canManageRoles={canManageRoles} />}
+            canSeeBilling={canSeeBilling} canSeeSupport={canSeeSupport} canSeeReferrals={canSeeReferrals} canManageRoles={canManageRoles} />}
           {currentTab === 'billing' && <BillingSummary account={account} />}
           {currentTab === 'access' && <Access account={account}
             onUpdated={(moderation) => { request.update({ moderation }); onDirectoryChanged(); }}

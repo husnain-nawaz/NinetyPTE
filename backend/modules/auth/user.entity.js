@@ -27,9 +27,12 @@ export const User = new EntitySchema({
     moderationVersion: { name: 'moderation_version', type: 'int', unsigned: true, default: 0 },
     sessionVersion: { name: 'session_version', type: 'int', unsigned: true, default: 0 },
     profileRestarted: { name: 'profile_restarted', type: Boolean, default: false },
+    referrerUserId: { name: 'referrer_user_id', type: 'int', unsigned: true, nullable: true, select: false },
+    signupReferralCode: { name: 'signup_referral_code', type: 'varchar', length: 32, nullable: true, select: false },
     emailVerified: { name: 'email_verified', type: Boolean, default: false },
     lastLoginAt: { name: 'last_login_at', type: 'timestamp', nullable: true },
     createdAt: { name: 'created_at', type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
     updatedAt: { name: 'updated_at', type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP', select: false },
   },
+  indices: [{ name: 'idx_users_referrer', columns: ['referrerUserId', 'id'] }],
 });

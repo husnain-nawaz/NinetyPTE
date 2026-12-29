@@ -8,7 +8,7 @@ export const BUILT_IN_DASHBOARD_ROLES = [
   },
   {
     key: 'support-agent', name: 'Student Support Reviewer', previousName: 'Support Agent',
-    description: 'Review student portal tickets, issue reports, notifications, and referrals from user profiles, and update ticket status.',
+    description: 'Review student portal tickets, issue reports, and notifications from user profiles, and update ticket status.',
     permissions: ['users', 'users.support'],
   },
   {

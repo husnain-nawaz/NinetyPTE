@@ -3,7 +3,7 @@ import { asyncHandler, sendSuccess } from '../../shared/apiResponse.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
 import paymentsRouter from '../payments/payments.routes.js';
 import vouchersRouter from '../vouchers/vouchers.routes.js';
-import { ensureBillingTables, getDashboardMembership, listSubscriptionPlans } from './billing.model.js';
+import { ensureBillingTables, getDashboardMembership, listSubscriptionPlans, readStudentPayments } from './billing.model.js';
 
 const billingRouter = Router();
 
@@ -27,5 +27,10 @@ billingRouter.get(
     return sendSuccess(res, await getDashboardMembership(req.user), 'Loaded user subscription status');
   })
 );
+
+billingRouter.get('/payment-history', requireStudentPortal, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await readStudentPayments(req.user.id));
+}));
 
 export default billingRouter;

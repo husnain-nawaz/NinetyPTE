@@ -24,6 +24,7 @@ export const saveDashboardPreferences = (track, changes) => dashboardRequest('st
 export const readDashboardContentEditor = (signal) => dashboardRequest('ui-control/dashboard-content/editor', { signal });
 export const saveDashboardContentEditor = (content) => dashboardRequest('ui-control/dashboard-content/editor', { method: 'PUT', body: content });
 export const readDashboardSubscription = (signal) => dashboardRequest('billing/subscription', { signal });
+export const readDashboardPayments = (signal) => dashboardRequest('billing/payment-history', { signal });
 export const readDashboardReferrals = (signal) => dashboardRequest('promo/referrals/me', { signal });
 
 export function getReferralSignupUrl(code) {

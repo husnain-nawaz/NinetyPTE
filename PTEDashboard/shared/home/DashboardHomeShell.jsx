@@ -9,7 +9,7 @@ import useStudentLiveData from '../analytics/useStudentLiveData';
 import { DashboardVideoPlayer, useDashboardContent } from '../videos/DashboardVideos';
 import DashboardHomeMain from './DashboardHomeMain';
 import DashboardHomeRightRail from './DashboardHomeRightRail';
-import { readDashboardPreferences, readDashboardReferrals, readDashboardSubscription } from './dashboardHomeApi';
+import { readDashboardPreferences, readDashboardSubscription } from './dashboardHomeApi';
 import { DashboardCountUp } from './DashboardMetric';
 import './dashboardHome.css';
 
@@ -27,8 +27,7 @@ export default function DashboardHomeShell({ track, data }) {
   const { data: realtime, pending, error, refresh } = useStudentLiveData(load, { timeoutMs: HOME_TIMEOUT_MS });
   const { data: preferences, pending: preferencesPending } = useStudentLiveData(loadPreferences, { refreshMs: 0, timeoutMs: HOME_TIMEOUT_MS });
   const { data: content, pending: contentPending, error: contentError, refresh: refreshContent } = useDashboardContent(track);
-  const { data: membership, pending: subscriptionPending } = useStudentLiveData(readDashboardSubscription, { refreshMs: 0, timeoutMs: HOME_TIMEOUT_MS });
-  const { data: referral, pending: referralPending } = useStudentLiveData(readDashboardReferrals, { refreshMs: 0, timeoutMs: HOME_TIMEOUT_MS });
+  const { data: membership, pending: subscriptionPending } = useStudentLiveData(readDashboardSubscription, { timeoutMs: HOME_TIMEOUT_MS });
   const subscription = membership?.subscription;
   const staffAccess = membership?.staffAccess === true;
   const now = Date.now();
@@ -40,7 +39,7 @@ export default function DashboardHomeShell({ track, data }) {
   const activeVideo = dashboardHomeVideos(content).find(({ id }) => id === activeVideoId);
 
   return <div data-event-student-home className="student-home flex min-h-screen flex-col font-sans text-slate-800">
-    <PTEDashboardHeader homeAccount={{ plan, subscriptionPending, referralPoints: referral?.pointsBalance, referralPending }} />
+    <PTEDashboardHeader homeAccount={{ plan, subscriptionPending, referralDays: membership?.referralDaysRemaining }} />
 
     <main className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2.15fr)_minmax(20rem,1fr)] xl:gap-6">

@@ -39,7 +39,6 @@ const views = {
     { id: 'question-reports', label: 'Question reports', search: 'Question code, reason, or #ID', filters: { status: ['open', 'resolved'] } },
     mockReports,
     { id: 'notifications', label: 'Notifications', search: 'Title or #ID', filters: { status: ['unread', 'read'] } },
-    { id: 'referrals', label: 'Referrals', filters: { status: ['pending', 'credited'] } },
   ],
   access: [
     { id: 'sign-ins', label: 'Sign-in history' },
@@ -128,7 +127,6 @@ const fieldNames = {
 };
 
 function titleFor(row, section) {
-  if (section === 'referrals') return `Referral #${row.id}`;
   if (section === 'practice' || section === 'evaluations' || section === 'sign-ins' || section === 'admin-history' || section === 'mock-reports') return label(row.title);
   return row.title || `Record #${row.id}`;
 }
@@ -140,7 +138,7 @@ function rowValue(row, section) {
     if (section === 'progress') return `${score} avg`;
     return row.maxScore > 0 ? `${score} / ${Number(row.maxScore)}` : score;
   }
-  if (row.count != null) return `${row.count} ${section === 'referrals' ? 'points' : section === 'community' ? 'likes' : 'attempts'}`;
+  if (row.count != null) return `${row.count} ${section === 'community' ? 'likes' : 'attempts'}`;
   if (row.discount != null) return money(row.discount, 'PKR');
   return '';
 }
@@ -298,8 +296,6 @@ function RecordDetail({ account, config, recordId, back, recovery, archivePath, 
           <DetailText title="Evaluation breakdown" value={breakdown} />
           {config.id === 'mock-reports' && row.sessionId && <Link className={workspaceButton}
             to={relatedMock}>Open related mock session</Link>}
-          {config.id === 'referrals' && <Link className={workspaceButton}
-            to={`?view=users&account=${row.referrerId === account.id ? row.referredId : row.referrerId}`}>Open related user profile</Link>}
           {hasRecording && (playRecording ? (
             <audio controls preload="metadata" className="max-w-full"
               src={archivePath ? `${archivePath}/${recordPath}/recording` : `/api/auth/users/${account.id}/workspace/evaluations/${row.id}/recording${mode}`}

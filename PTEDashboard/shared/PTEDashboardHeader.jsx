@@ -23,6 +23,7 @@ import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
 import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardMetric } from './home/DashboardMetric';
 import { APEX_PANEL_NAME, APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
+import { isDashboardSubscriptionActive } from '../../backend/shared/dashboardSubscription.js';
 import DashboardPromoSlot from '../../frontend/src/promotions/DashboardPromoSlot';
 import { canAccessApexPanel, clearUserSession, verifyDashboardSession } from '../../frontend/src/utils/auth';
 import AcademicPracticeMegaMenu from '../PTEAcademic/navigation/AcademicPracticeMegaMenu';
@@ -32,6 +33,8 @@ import NotificationsDrawer from './NotificationsDrawer';
 import { INITIAL_NOTIFICATIONS } from './notificationsData';
 import { isPortalHomePath, usePortal } from './portalContext';
 import useRecruitmentNotifications from './useRecruitmentNotifications';
+import useStudentLiveData from './analytics/useStudentLiveData';
+import { readDashboardSubscription } from './home/dashboardHomeApi';
 
 const EXAM_TRACK_OPTIONS = [
   { id: 'academic', label: 'PTE A / UKVI' },
@@ -47,6 +50,11 @@ export default function PTEDashboardHeader({ homeAccount }) {
   const location = useLocation();
   const { portalMode, setPortalMode, portalDarkMode: darkMode, setPortalDarkMode } = usePortal();
   const currentUser = useStoredAuthUser();
+  const { data: membership, pending: membershipPending } = useStudentLiveData(readDashboardSubscription, { enabled: !homeAccount });
+  const subscriptionPending = homeAccount?.subscriptionPending ?? membershipPending;
+  const referralDays = homeAccount?.referralDays ?? membership?.referralDaysRemaining;
+  const plan = homeAccount ? homeAccount.plan : membership && (membership.staffAccess ? 'Staff'
+    : isDashboardSubscriptionActive(membership.subscription) ? 'Premium' : 'Free');
   const user = currentUser || {};
   const studentId = user.id ? `#${String(user.id).padStart(9, '0')}` : '';
   const [verifiedAdminUser, setVerifiedAdminUser] = useState(null);
@@ -381,7 +389,7 @@ export default function PTEDashboardHeader({ homeAccount }) {
                 <span>Refer &amp; Earn</span>
                 <Gift aria-hidden="true" className={`w-4 h-4 ${darkMode ? 'text-zinc-300' : 'text-slate-500'}`} />
                 <span className={`font-counter font-bold ${darkMode ? 'text-white' : 'text-slate-800'}`}>
-                  {homeAccount ? <DashboardMetric pending={homeAccount.referralPending} value={homeAccount.referralPoints == null ? null : Number(homeAccount.referralPoints)} format="count" className="w-4" /> : 0}
+                  <DashboardMetric pending={subscriptionPending} value={referralDays} format="count" className="w-4" />
                 </span>
               </Link>
 
@@ -398,10 +406,10 @@ export default function PTEDashboardHeader({ homeAccount }) {
                 >
                   <div className="hidden sm:block text-right leading-tight">
                     <div className={`text-xs font-bold ${darkMode ? 'text-theme-dark-accent' : 'text-theme-secondary'}`}>{studentId}</div>
-                    {homeAccount?.subscriptionPending ? <Shimmer className="mt-1 ml-auto h-2.5 w-12" />
-                      : (homeAccount ? homeAccount.plan : 'Premium') && <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-theme-secondary dark:text-theme-dark-accent">
-                        {(!homeAccount || homeAccount.plan === 'Premium') && <Crown aria-hidden="true" className="size-3" />}
-                        {homeAccount?.plan ?? 'Premium'}
+                    {subscriptionPending ? <Shimmer className="mt-1 ml-auto h-2.5 w-12" />
+                      : plan && <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-theme-secondary dark:text-theme-dark-accent">
+                        {plan === 'Premium' && <Crown aria-hidden="true" className="size-3" />}
+                        {plan}
                       </div>}
                   </div>
                   <div className="grid size-10 place-items-center rounded-full border-2 border-theme-primary bg-theme-secondary text-sm font-bold text-theme-on-secondary shadow-xs">

@@ -7,6 +7,8 @@ import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.m
 import { ensureBillingTables } from '../billing/billing.model.js';
 import { findAdminPayment, listAdminPayments } from './adminPayments.model.js';
 import { createPaymentOrder } from './paymentOrders.model.js';
+import { confirmPaymentOrder } from './paymentConfirmation.model.js';
+import { writeAdminAuditLog } from '../logs/logs.model.js';
 
 const paymentsRouter = Router();
 const requirePayments = requireDashboardPermission('payments');
@@ -31,6 +33,17 @@ paymentsRouter.get('/admin/payments/:id', requirePayments, asyncHandler(async (r
   if (!id) return sendError(res, 'Invalid transaction ID.');
   const payment = await findAdminPayment(id);
   return payment ? sendSuccess(res, payment) : sendError(res, 'Transaction not found.', 404);
+}));
+
+paymentsRouter.post('/admin/payments/:id/confirm', requireDashboardPermission('payments.confirm'), asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = readCommerceRecordId(req.params.id);
+  if (!id) return sendError(res, 'Invalid transaction ID.');
+  const result = await confirmPaymentOrder(id, req.user.id, req.body || {});
+  if (!result.alreadyConfirmed) writeAdminAuditLog({ adminUserId: req.user.id, action: 'confirm_payment_order',
+    targetType: 'payment_transactions', targetKey: String(id), ipAddress: req.ip,
+    details: { subscriptionId: result.subscriptionId, rewardDays: result.rewardDays } }).catch(() => {});
+  return sendSuccess(res, result, 'Payment confirmed');
 }));
 
 paymentsRouter.post(

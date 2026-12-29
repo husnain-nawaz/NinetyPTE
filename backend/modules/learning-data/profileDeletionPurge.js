@@ -4,7 +4,8 @@ import { ensureSupportTables } from '../support/supportAccess.js';
 
 const batchSize = 200;
 const ownedRecords = {
-  billing: ['mock_pack_unlocks', 'exam_voucher_orders', 'payment_transactions', 'user_subscriptions'],
+  billing: ['mock_pack_unlocks', 'exam_voucher_orders', 'payment_transactions', 'user_subscriptions',
+    'payment_confirmations', 'referral_rewards', 'billing_account_locks'],
   cms: ['job_application_updates', 'job_application_recycle_bin', 'job_applications'],
   notify: ['user_notifications', 'support_tickets'],
   promo: ['system_discount_offers', 'discount_redemptions', 'referral_profiles'],
@@ -98,6 +99,10 @@ export async function purgeProfileAccount(connection, job, restoredOwners) {
       const result = await source.query(`DELETE FROM ${table} WHERE user_id = ? LIMIT ?`, [job.user_id, batchSize]);
       more ||= result.affectedRows >= batchSize;
     }
+    if (domain === 'billing') {
+      const detached = await source.query('UPDATE referral_rewards SET referred_user_id = NULL WHERE referred_user_id = ? LIMIT ?', [job.user_id, batchSize]);
+      more ||= detached.affectedRows >= batchSize;
+    }
     if (domain === 'notify') {
       const result = await source.query(`DELETE FROM contact_messages WHERE email = ?${archivedEmailWindow} LIMIT ?`, [...emailScope, batchSize]);
       more ||= result.affectedRows >= batchSize;
@@ -120,6 +125,7 @@ export async function purgeProfileAccount(connection, job, restoredOwners) {
     const history = profileHistoryScope(job, restoredOwners);
     const pendingCaseIds = await purgeProfileSupportCases(connection, job, emailScope, history);
     await connection.query('DELETE FROM user_moderation_events WHERE user_id = ?', [job.user_id]);
+    await connection.query('UPDATE users SET referrer_user_id = NULL, signup_referral_code = NULL WHERE referrer_user_id = ?', [job.user_id]);
     await retireRecoveryHistory(connection, job, history, pendingCaseIds);
     const deleted = await connection.query("DELETE FROM users WHERE id = ? AND role = 'student' AND account_deleted_at = ?",
       [job.user_id, job.requested_at]);

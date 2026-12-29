@@ -235,16 +235,16 @@ export async function setWebsiteAdministrator(owner, id, { enabled, version }) {
   });
 }
 
-export async function createLocalUser({ name, email, phoneCode = '+92', phone = '', passwordHash }) {
+export async function createLocalUser({ name, email, phoneCode = '+92', phone = '', passwordHash, referral = {} }) {
   const users = await getUsers();
   const result = await users.insert({
-    ...scalarFields({ name: name.trim(), email: email.trim(), phoneCode: phoneCode || '+92', phone: phone.trim(), passwordHash }),
+    ...scalarFields({ name: name.trim(), email: email.trim(), phoneCode: phoneCode || '+92', phone: phone.trim(), passwordHash, ...referral }),
     authProvider: 'local', role: 'student', emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
   });
   return findUserById(result.identifiers[0].id);
 }
 
-export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
+export async function upsertGoogleUser({ googleId, email, name, avatarUrl }, resolveReferral) {
   const users = await getUsers();
   const normalizedEmail = email.trim().toLowerCase();
   const matches = await users.createQueryBuilder('user')
@@ -279,8 +279,9 @@ export async function upsertGoogleUser({ googleId, email, name, avatarUrl }) {
   }
 
   const assignedRole = isSuperAdminEmail(email) ? 'superadmin' : 'student';
+  const referral = assignedRole === 'student' ? await resolveReferral?.() : {};
   const inserted = await users.insert({
-    ...scalarFields({ name: name.trim(), email: email.trim(), googleId, avatarUrl }),
+    ...scalarFields({ name: name.trim(), email: email.trim(), googleId, avatarUrl, ...referral }),
     authProvider: 'google', role: assignedRole, emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
   });
   return findUserById(inserted.identifiers[0].id);

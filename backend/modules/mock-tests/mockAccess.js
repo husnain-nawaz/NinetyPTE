@@ -1,7 +1,7 @@
-import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { hasMockCatalogPermission } from '../../shared/dashboardPermissions.js';
 import { withDashboardPermissions } from '../roles/roles.model.js';
+import { getPremiumBillingSource, readPremiumAccounts } from '../billing/premiumAccess.model.js';
 
 const packSizes = { 'mock-1': 1, 'mock-3': 3, 'mock-5': 5 };
 let billingReady;
@@ -12,13 +12,11 @@ async function billingSource() {
     throw error;
   });
   await billingReady;
-  return getDataSource('billing');
+  return getPremiumBillingSource();
 }
 
 async function readAccess(manager, userId, lockPacks = false) {
-  const now = new Date();
-  const subscription = await manager.getRepository('user_subscriptions').createQueryBuilder('s')
-    .where("s.user_id = :userId AND s.status = 'active' AND s.starts_at <= :now AND s.expires_at > :now", { userId, now }).getExists();
+  const subscription = Boolean((await readPremiumAccounts([userId], manager)).get(Number(userId)).subscription);
   if (subscription) return { subscription, credits: 0, unlockedCodes: [] };
 
   const payments = manager.getRepository('payment_transactions').createQueryBuilder('p')

@@ -340,6 +340,7 @@ export async function registerUserAccount({
   password,
   confirmPassword,
   rememberMe = true,
+  referralCode,
 }) {
   const result = await apiFetchJson('/api/auth/register', {
     method: 'POST',
@@ -351,6 +352,7 @@ export async function registerUserAccount({
       password,
       confirmPassword,
       rememberMe,
+      referralCode,
     }),
   });
 
@@ -401,6 +403,7 @@ export async function authenticateUser({
   phoneCode,
   phone,
   rememberMe = true,
+  referralCode,
 }) {
   if (mode === 'signup') {
     return registerUserAccount({
@@ -411,6 +414,7 @@ export async function authenticateUser({
       password,
       confirmPassword,
       rememberMe,
+      referralCode,
     });
   }
   return loginUserAccount({ email, password, rememberMe });
@@ -419,10 +423,10 @@ export async function authenticateUser({
 /**
  * Sends a verified Google ID token or OAuth2 Access Token to POST /api/auth/google.
  */
-export async function authenticateWithGoogle({ credential, accessToken, rememberMe = true }) {
+export async function authenticateWithGoogle({ credential, accessToken, rememberMe = true, referralCode }) {
   const result = await apiFetchJson('/api/auth/google', {
     method: 'POST',
-    body: JSON.stringify({ credential, accessToken, rememberMe }),
+    body: JSON.stringify({ credential, accessToken, rememberMe, referralCode }),
   });
 
   if (!result.ok || !result.data?.user) {
@@ -591,7 +595,7 @@ export function loadGoogleIdentityScript() {
  * Triggers Google Direct Auth OAuth2 token popup and exchanges the token on the backend.
  * Call `loadGoogleIdentityScript()` beforehand so `requestAccessToken` runs inside the click gesture.
  */
-export async function startGoogleDirectLogin({ googleClientId, rememberMe = true } = {}) {
+export async function startGoogleDirectLogin({ googleClientId, rememberMe = true, referralCode } = {}) {
   const clientId = String(googleClientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
   if (!clientId) {
     return {
@@ -631,6 +635,7 @@ export async function startGoogleDirectLogin({ googleClientId, rememberMe = true
           const authResult = await authenticateWithGoogle({
             accessToken: tokenResponse.access_token,
             rememberMe,
+            referralCode,
           });
           finish(authResult);
         },

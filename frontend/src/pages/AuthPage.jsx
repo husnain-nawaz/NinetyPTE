@@ -20,6 +20,7 @@ import {
 export default function AuthPage({ initialMode = 'signin' }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const referralCode = new URLSearchParams(location.search).get('ref')?.trim().slice(0, 64);
   const activeUser = useStoredAuthUser();
   const [profileRestarted] = useState(() => {
     try {
@@ -100,6 +101,7 @@ export default function AuthPage({ initialMode = 'signin' }) {
         phoneCode: formData.phoneCode,
         phone: formData.phone,
         rememberMe: formData.rememberMe ?? true,
+        referralCode,
       });
 
       if (result.error) {
@@ -122,6 +124,7 @@ export default function AuthPage({ initialMode = 'signin' }) {
       const result = await startGoogleDirectLogin({
         googleClientId: authConfig.googleClientId,
         rememberMe: formData.rememberMe ?? true,
+        referralCode,
       });
 
       if (result.error) {
@@ -157,6 +160,13 @@ export default function AuthPage({ initialMode = 'signin' }) {
   };
 
   const isSignUp = mode === 'signup';
+
+  function removeReferral() {
+    const params = new URLSearchParams(location.search);
+    params.delete('ref');
+    setAuthError('');
+    navigate({ search: params.toString() }, { replace: true, state: location.state });
+  }
 
   if (activeUser) {
     return (
@@ -250,6 +260,10 @@ export default function AuthPage({ initialMode = 'signin' }) {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              {referralCode && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-theme-primary/10 px-3 py-2">
+                <span className="min-w-0 wrap-anywhere font-semibold">Referral code {referralCode}</span>
+                <button type="button" onClick={removeReferral} disabled={isSubmitting} className="min-h-8 px-2 font-semibold underline">Remove</button>
+              </div>}
               
               {/* Sign Up Specific: Name & Email Row */}
               {isSignUp ? (

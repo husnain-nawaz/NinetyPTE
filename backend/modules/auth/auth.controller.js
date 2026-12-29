@@ -6,6 +6,7 @@ import { readRequestNetwork } from '../../shared/requestNetwork.js';
 import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import { writeAdminAuditLog, writeAuthSecurityLog } from '../logs/logs.model.js';
 import { withSessionDashboardPermissions } from '../roles/roles.model.js';
+import { resolveSignupReferral } from '../promo/promo.model.js';
 import { extractTokenFromRequest } from './auth.middleware.js';
 import {
   createLocalUser,
@@ -108,7 +109,7 @@ export const getAuthConfig = asyncHandler(async (_req, res) => {
  * POST /api/auth/register — creates a new student account in MySQL.
  */
 export const registerUser = asyncHandler(async (req, res) => {
-  const { name, email, phoneCode = '+92', phone = '', password, confirmPassword, rememberMe = true } = req.body || {};
+  const { name, email, phoneCode = '+92', phone = '', password, confirmPassword, rememberMe = true, referralCode } = req.body || {};
 
   const trimmedName = typeof name === 'string' ? name.trim() : '';
   const trimmedEmail = typeof email === 'string' ? email.trim() : '';
@@ -138,6 +139,7 @@ export const registerUser = asyncHandler(async (req, res) => {
     return sendError(res, 'An account with this email already exists.', 409);
   }
 
+  const referral = await resolveSignupReferral(referralCode);
   const passwordHash = hashPassword(password);
   const user = await createLocalUser({
     name: trimmedName,
@@ -145,6 +147,7 @@ export const registerUser = asyncHandler(async (req, res) => {
     phoneCode,
     phone,
     passwordHash,
+    referral,
   });
 
   const expiresInSec = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
@@ -206,7 +209,7 @@ export const loginUser = asyncHandler(async (req, res) => {
  * POST /api/auth/google — authenticates a verified Google ID token or Access Token directly.
  */
 export const googleDirectAuth = asyncHandler(async (req, res) => {
-  const { credential, accessToken, rememberMe = true } = req.body || {};
+  const { credential, accessToken, rememberMe = true, referralCode } = req.body || {};
   const tokenToVerify = credential || accessToken;
   if (typeof tokenToVerify !== 'string' || !tokenToVerify || tokenToVerify.length > 8192) {
     return sendError(res, 'A valid Google credential or access token is required.', 400);
@@ -226,7 +229,7 @@ export const googleDirectAuth = asyncHandler(async (req, res) => {
     return sendError(res, safeMsg, 401);
   }
 
-  const user = await withSessionDashboardPermissions(await upsertGoogleUser(googleProfile));
+  const user = await withSessionDashboardPermissions(await upsertGoogleUser(googleProfile, () => resolveSignupReferral(referralCode)));
   if (!user) return sendError(res, 'Google sign-in is unavailable for this account.', 401);
   const expiresInSec = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
   const token = signAuthToken(user, expiresInSec);
