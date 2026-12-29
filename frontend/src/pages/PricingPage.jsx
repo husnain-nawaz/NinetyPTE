@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
+import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
 import { FREE_DAILY_PRACTICE_LIMIT } from '../../../backend/shared/practiceSubmissionLimit';
 import { PUBLIC_SUPPORT_EMAIL, SAMPLE_WHATSAPP_NUMBER } from '../data/publicContactData';
+import PricingPromotionNotice from '../promotions/PricingPromotionNotice.jsx';
+import usePricingPromotion from '../promotions/usePricingPromotion.js';
 import { 
   Check, 
   X, 
@@ -24,13 +26,31 @@ import {
   Monitor
 } from 'lucide-react';
 
+function PricingCardPrice({ planId, discount }) {
+  const { amount, subtotal } = checkoutAmounts(CHECKOUT_PRICES_PKR[planId], discount?.discountType, discount?.discountValue);
+  return (
+    <div className="pt-2">
+      <span className="block text-xs font-bold uppercase tracking-wider text-slate-500">PKR</span>
+      {amount !== subtotal && <del className="text-sm font-medium text-slate-500">{subtotal}</del>}
+      <div className="text-3xl font-black tracking-tight text-slate-900">{amount}</div>
+    </div>
+  );
+}
+
 export default function PricingPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const checkoutPath = location.state?.practiceTrack === 'core' ? '/v1/core/buy-subscription' : '/v1/buy-subscription';
   const [activeTab, setActiveTab] = useState('subscription'); // 'subscription' | 'mock-test'
-  const [currency, setCurrency] = useState('PKR');
   const [openFaq, setOpenFaq] = useState(null);
+  const { promotion } = usePricingPromotion();
+
+  function openCheckout(planId) {
+    const params = new URLSearchParams({ plan: planId });
+    if (planId.startsWith('mock-')) params.set('tab', 'mock-tests');
+    if (promotion) params.set('promotion', promotion.id);
+    navigate(`${checkoutPath}?${params}`);
+  }
 
   // Sync tab with URL search params (e.g. /pricing?tab=mock-test)
   useEffect(() => {
@@ -57,26 +77,22 @@ export default function PricingPage() {
     {
       id: 'plan_10d',
       days: '10 Days',
-      price: CHECKOUT_PRICES_PKR.plan_10d.toFixed(2),
       popular: false,
     },
     {
       id: 'plan_30d',
       days: '30 Days',
-      price: CHECKOUT_PRICES_PKR.plan_30d.toFixed(2),
       popular: false,
     },
     {
       id: 'plan_60d',
       days: '60 Days',
-      price: CHECKOUT_PRICES_PKR.plan_60d.toFixed(2),
       popular: true,
       badge: 'Most Popular'
     },
     {
       id: 'plan_90d',
       days: '90 Days',
-      price: CHECKOUT_PRICES_PKR.plan_90d.toFixed(2),
       popular: false,
     }
   ];
@@ -84,21 +100,21 @@ export default function PricingPage() {
   // Mock Test Unit Plans (Page 1 in Mock Test PDF)
   const mockTestPlans = [
     {
+      id: 'mock-3',
       units: '3 x Mock test in units',
-      price: CHECKOUT_PRICES_PKR['mock-3'].toFixed(2),
       popular: true,
       badge: 'Most Popular',
       expiry: 'No Expiry'
     },
     {
+      id: 'mock-5',
       units: '5 x Mock test in units',
-      price: CHECKOUT_PRICES_PKR['mock-5'].toFixed(2),
       popular: false,
       expiry: 'No Expiry'
     },
     {
+      id: 'mock-1',
       units: '1 x Mock test in units',
-      price: CHECKOUT_PRICES_PKR['mock-1'].toFixed(2),
       popular: false,
       expiry: 'No Expiry'
     }
@@ -258,13 +274,14 @@ export default function PricingPage() {
         {/* ========================================================================= */}
         {/* 3. Pricing Cards Grid (Dynamic: 4 Subscription Cards vs 3 Mock Cards)     */}
         {/* ========================================================================= */}
+        {promotion && <PricingPromotionNotice promotion={promotion} />}
         {isMockTest ? (
           /* MOCK TEST VIEW: 3 Cards (3x, 5x, 1x) as shown in mocktest button.pdf */
           <div className="space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end max-w-4xl mx-auto">
-              {mockTestPlans.map((plan, idx) => (
+              {mockTestPlans.map((plan) => (
                 <div
-                  key={idx}
+                  key={plan.id}
                   className={`rounded-3xl bg-white border p-6 flex flex-col justify-between text-center relative transition-all ${
                     plan.popular
                       ? 'border-cyan-500 ring-2 ring-cyan-500/20 shadow-xl'
@@ -287,14 +304,7 @@ export default function PricingPage() {
                     </div>
 
                     {/* Price Display */}
-                    <div className="pt-2">
-                      <span className="text-xs font-bold text-slate-500 block uppercase tracking-wider">
-                        {currency}
-                      </span>
-                      <div className="text-3xl font-black text-slate-900 tracking-tight">
-                        {plan.price}
-                      </div>
-                    </div>
+                    <PricingCardPrice planId={plan.id} discount={promotion?.discount} />
 
                     {/* Validity Info */}
                     <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 font-medium">
@@ -305,7 +315,8 @@ export default function PricingPage() {
 
                   {/* Buy Button */}
                   <div className="pt-6">
-                    <button className="w-full py-2.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-white font-extrabold text-xs tracking-wide shadow-md shadow-cyan-500/20 transition">
+                    <button type="button" onClick={() => openCheckout(plan.id)} aria-label={`Buy ${plan.units}`}
+                      className="w-full py-2.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-white font-extrabold text-xs tracking-wide shadow-md shadow-cyan-500/20 transition">
                       Buy
                     </button>
                   </div>
@@ -356,20 +367,13 @@ export default function PricingPage() {
                     </div>
 
                     {/* Price Display */}
-                    <div className="pt-2">
-                      <span className="text-xs font-bold text-slate-500 block uppercase tracking-wider">
-                        {currency}
-                      </span>
-                      <div className="text-3xl font-black text-slate-900 tracking-tight">
-                        {plan.price}
-                      </div>
-                    </div>
+                    <PricingCardPrice planId={plan.id} discount={promotion?.discount} />
                   </div>
 
                   {/* Buy Button */}
                   <div className="pt-6">
                     <button type="button" aria-label={`Buy the ${plan.days} plan`}
-                      onClick={() => navigate(`${checkoutPath}?plan=${plan.id}`)}
+                      onClick={() => openCheckout(plan.id)}
                       className="w-full py-2.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-white font-extrabold text-xs tracking-wide shadow-md shadow-cyan-500/20 transition">
                       Buy
                     </button>

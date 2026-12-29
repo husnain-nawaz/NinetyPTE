@@ -12,6 +12,8 @@ export async function subscriptionRequest(path, data, signal) {
     signal,
   }, { readOnly, timeoutMs: 15_000 }).catch(() => null);
   const payload = await response?.json().catch(() => null);
-  if (!response?.ok || !payload?.success) throw new Error(payload?.message || 'Could not reach checkout. Please try again.');
+  if (!response?.ok || !payload?.success) {
+    throw Object.assign(new Error(payload?.message || 'Could not reach checkout. Please try again.'), { status: response?.status });
+  }
   return payload.data;
 }

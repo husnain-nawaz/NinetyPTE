@@ -36,6 +36,9 @@ export async function createPaymentOrder(account, payload) {
   const coupon = offerId ? (await readSystemDiscountOffer(account, offerId, { planCode })).coupon
     : code ? await validatePromoCoupon(code, account) : null;
   const { amount, amountSaved } = checkoutAmounts(CHECKOUT_PRICES_PKR[planCode], coupon?.discount_type, coupon?.discount_value);
+  if (payload.quotedAmount != null && payload.quotedAmount !== amount) {
+    throw couponError('The price has changed. Reopen checkout to review the current total.', 409);
+  }
   const row = {
     user_id: account.id, plan_code: planCode, provider: 'local', currency: 'PKR', status: 'pending', amount,
     checkout_key: checkoutKey, discount_coupon_id: coupon?.id ?? null, discount_code: coupon?.code ?? null,

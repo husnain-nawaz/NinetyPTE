@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
+import PricingPromotionNotice from '../../../frontend/src/promotions/PricingPromotionNotice.jsx';
+import usePricingPromotion from '../../../frontend/src/promotions/usePricingPromotion.js';
 import {
   ArrowLeft,
   ArrowRight,
@@ -75,8 +77,10 @@ const FEATURE_ICON_MAP = {
   target: { Icon: Target, cls: 'bg-[#fef3ea] text-[#e07a2f]' },
 };
 
-function PlanOptionCard({ plan, onSelect }) {
+function PlanOptionCard({ plan, discount, onSelect }) {
   const theme = PLAN_THEME_STYLES[plan.theme] || PLAN_THEME_STYLES.teal;
+  const { amount, subtotal } = checkoutAmounts(CHECKOUT_PRICES_PKR[plan.id], discount?.discountType, discount?.discountValue);
+  const [whole, cents] = amount.split('.');
 
   return (
     <div className="relative pt-4 flex flex-col">
@@ -102,14 +106,15 @@ function PlanOptionCard({ plan, onSelect }) {
             </span>
           </div>
 
-          <div className="mt-4 flex items-baseline justify-center gap-1 text-slate-700">
+          {amount !== subtotal && <del className="mt-4 block text-center text-xs font-medium text-slate-500">PKR {subtotal}</del>}
+          <div className={`${amount === subtotal ? 'mt-4' : 'mt-0.5'} flex items-baseline justify-center gap-1 text-slate-700`}>
             <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               PKR
             </span>
             <span className="text-3xl font-extrabold tracking-tight text-slate-800">
-              {plan.whole}
+              {whole}
             </span>
-            <span className="text-xs font-bold text-slate-500">{plan.cents}</span>
+            <span className="text-xs font-bold text-slate-500">.{cents}</span>
           </div>
 
           <div
@@ -205,6 +210,9 @@ function ActionDialog({ title, subtitle, children, onClose }) {
 export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const { portalMode, setPortalMode } = usePortal();
   const [searchParams] = useSearchParams();
+  const requestedPromotion = searchParams.get('promotion');
+  const { promotion, pending: checkingPromotion, error: promotionError } = usePricingPromotion(requestedPromotion);
+  const [usePromotion, setUsePromotion] = useState(true);
   const requestedOffer = searchParams.get('offer');
   const [offerResult, setOfferResult] = useState(null);
   const [appliedOfferId, setAppliedOfferId] = useState(null);
@@ -213,7 +221,8 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const contactPath = portalMode === 'core' ? '/v1/core/contact' : '/v1/contact';
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') === 'mock-tests' ? 'mock-tests' : 'subscription');
   const [selectedPlan, setSelectedPlan] = useState(() =>
-    SUBSCRIPTION_PLANS.find(({ id }) => id === searchParams.get('plan')) ?? null);
+    (searchParams.get('tab') === 'mock-tests' ? MOCK_TEST_PACKS : SUBSCRIPTION_PLANS)
+      .find(({ id }) => id === searchParams.get('plan')) ?? null);
   const [discountModalOpen, setDiscountModalOpen] = useState(() => searchParams.get('discount') === '1');
   const [discountCode, setDiscountCode] = useState('');
   const [discount, setDiscount] = useState(null);
@@ -279,10 +288,25 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
 
   const plans = activeTab === 'mock-tests' ? MOCK_TEST_PACKS : SUBSCRIPTION_PLANS;
 
+  function planDiscount(planId) {
+    if (offerApplied && offer.planCodes.includes(planId)) return offer;
+    return discount ?? (usePromotion ? promotion?.discount : null);
+  }
+
   const selectedOffer = selectedPlan && offerApplied && offer.planCodes.includes(selectedPlan.id) ? offer : null;
-  const orderDiscount = selectedOffer || discount;
+  const orderDiscount = selectedPlan ? planDiscount(selectedPlan.id) : null;
   const amounts = selectedPlan && checkoutAmounts(CHECKOUT_PRICES_PKR[selectedPlan.id], orderDiscount?.discountType, orderDiscount?.discountValue);
+  const awaitingPromotion = usePromotion && !selectedOffer && !discount && checkingPromotion;
+  const unavailablePromotion = usePromotion && !selectedOffer && !discount && promotionError;
+  const displayedDiscount = checkoutOrder ? checkoutOrder.discount : orderDiscount;
   const recommendedPlan = SUBSCRIPTION_PLANS.find(({ id }) => id === offer?.recommendedPlanCode);
+
+  function clearCheckoutDiscounts() {
+    setDiscount(null);
+    setAppliedOfferId(null);
+    setCheckoutKey(null);
+    setCheckoutError('');
+  }
 
   function toggleOffer() {
     setAppliedOfferId(offerApplied ? null : offer.offerId);
@@ -324,16 +348,18 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   }
 
   async function submitOrder() {
-    if (creatingOrder || checkoutOrder) return;
-    const key = checkoutKey ?? crypto.randomUUID();
-    setCheckoutKey(key);
+    if (creatingOrder || checkoutOrder || awaitingPromotion || unavailablePromotion) return;
+    const selection = JSON.stringify([selectedPlan.id, orderDiscount?.code, selectedOffer?.offerId, amounts.amount]);
+    const key = checkoutKey?.selection === selection ? checkoutKey.key : crypto.randomUUID();
+    setCheckoutKey({ selection, key });
     setCreatingOrder(true);
     setCheckoutError('');
     try {
       const order = await subscriptionRequest('/api/billing/orders', {
         planCode: selectedPlan.id, checkoutKey: key, discountCode: orderDiscount?.code, offerId: selectedOffer?.offerId,
+        quotedAmount: amounts.amount,
       });
-      setCheckoutOrder(order);
+      setCheckoutOrder({ ...order, subtotal: amounts.subtotal, discount: orderDiscount });
     } catch (error) {
       setCheckoutError(error.message);
     } finally {
@@ -435,6 +461,16 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
             </div>
           </div>
 
+          {promotion && (
+            <PricingPromotionNotice promotion={promotion}>
+              {(!usePromotion || discount || offerApplied) && (
+                <button type="button" className="min-h-9 text-xs font-semibold underline" onClick={() => {
+                  clearCheckoutDiscounts();
+                  setUsePromotion(true);
+                }}>Use this promotion</button>
+              )}
+            </PricingPromotionNotice>
+          )}
           {offer && activeTab === 'subscription' && (
             <section aria-label={offer.name} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
               <div>
@@ -461,6 +497,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
               <PlanOptionCard
                 key={plan.id}
                 plan={plan}
+                discount={planDiscount(plan.id)}
                 onSelect={(chosen) => {
                   setCheckoutKey(null);
                   setCheckoutOrder(null);
@@ -609,8 +646,8 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
           onClose={() => { if (!creatingOrder) setSelectedPlan(null); }}
         >
           <dl className="space-y-2 rounded-xl border border-slate-200/80 bg-[#f4f8fc] p-4 text-sm">
-            <div className="flex justify-between gap-3"><dt>{selectedPlan.badge}</dt><dd>PKR {amounts.subtotal}</dd></div>
-            {orderDiscount && <div className="flex justify-between gap-3 text-emerald-800"><dt>{orderDiscount.name || orderDiscount.code}</dt><dd>− PKR {checkoutOrder?.amountSaved ?? amounts.amountSaved}</dd></div>}
+            <div className="flex justify-between gap-3"><dt>{selectedPlan.badge}</dt><dd>PKR {checkoutOrder?.subtotal ?? amounts.subtotal}</dd></div>
+            {displayedDiscount && <div className="flex justify-between gap-3 text-emerald-800"><dt>{displayedDiscount.name || displayedDiscount.code}</dt><dd>− PKR {checkoutOrder?.amountSaved ?? amounts.amountSaved}</dd></div>}
             <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-extrabold text-[#0b4a7b]"><dt>Total</dt><dd>PKR {checkoutOrder?.amount ?? amounts.amount}</dd></div>
           </dl>
           {checkoutOrder ? (
@@ -621,11 +658,20 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
             <>
               <div className="flex gap-3 text-xs font-semibold text-[#0b4a7b]">
                 <button type="button" disabled={creatingOrder} onClick={openDiscount}>{discount ? 'Change discount code' : 'Add a discount code'}</button>
-                {orderDiscount && <button type="button" disabled={creatingOrder} onClick={() => { setDiscount(null); setAppliedOfferId(null); setCheckoutError(''); setCheckoutKey(null); }}>Remove</button>}
+                {orderDiscount && <button type="button" disabled={creatingOrder} onClick={() => { clearCheckoutDiscounts(); setUsePromotion(false); }}>Remove discount</button>}
               </div>
-              {offerApplied && !selectedOffer && <p className="text-xs text-slate-600">This plan is available at its regular price.</p>}
+              {offerApplied && !selectedOffer && <p className="text-xs text-slate-600">This offer applies to eligible subscription plans.</p>}
+              {awaitingPromotion && <p role="status" className="text-xs text-slate-600">Checking promotion eligibility…</p>}
+              {unavailablePromotion && (
+                <div className="space-y-1 text-xs">
+                  <p role="alert" className="text-red-700">{promotionError}</p>
+                  <button type="button" className="font-semibold text-[#0b4a7b] underline" onClick={() => setUsePromotion(false)}>
+                    Continue at the regular price
+                  </button>
+                </div>
+              )}
               {checkoutError && <p role="alert" className="text-sm text-red-700">{checkoutError}</p>}
-              <button type="button" onClick={submitOrder} disabled={creatingOrder}
+              <button type="button" onClick={submitOrder} disabled={creatingOrder || awaitingPromotion || Boolean(unavailablePromotion)}
                 className="w-full rounded-full bg-[#0b4a7b] py-2.5 text-xs font-bold text-white transition hover:bg-[#08385f] disabled:opacity-60">
                 {creatingOrder ? 'Creating order…' : 'Create order'}
               </button>

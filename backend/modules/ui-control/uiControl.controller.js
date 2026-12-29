@@ -230,7 +230,16 @@ async function promotionResponse(control, discounts) {
       ...control.config,
       promotions: promotions.map((promo) => {
         const discount = eligiblePromos.has(promo) && available.get(promo.discountId);
-        return discount ? { ...promo, discount: { code: discount.code, expiresAt: discount.expires_at } } : promo;
+        return discount ? {
+          ...promo,
+          discount: {
+            code: discount.code,
+            discountType: discount.discount_type,
+            discountValue: discount.discount_value,
+            audience: discount.audience,
+            expiresAt: discount.expires_at,
+          },
+        } : promo;
       }),
     },
   };
