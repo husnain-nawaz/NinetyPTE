@@ -59,6 +59,37 @@ export function ensureMockPreparationFolders() {
     fs.promises.mkdir(path.join(MEDIA_STORAGE_ROOT, MOCK_PREPARATION_DIRECTORY, folder), { recursive: true })));
 }
 
+export async function removeEmptyLegacyImageFolder() {
+  const root = path.join(MEDIA_STORAGE_ROOT, libraryFolders.image);
+  const stat = await fs.promises.lstat(root).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (!stat?.isDirectory()) return;
+
+  const canonicalRoot = path.join(await fs.promises.realpath(MEDIA_STORAGE_ROOT), libraryFolders.image);
+  const emptyDirectories = [];
+  async function collectEmptyDirectories(directory) {
+    if (await fs.promises.realpath(directory) !== directory) return false;
+    const entries = await fs.promises.readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !await collectEmptyDirectories(path.join(directory, entry.name))) return false;
+    }
+    emptyDirectories.push(directory);
+    return true;
+  }
+
+  try {
+    if (!await collectEmptyDirectories(canonicalRoot)) return;
+    for (const directory of emptyDirectories) {
+      if (await fs.promises.realpath(directory) !== directory) return;
+      await fs.promises.rmdir(directory);
+    }
+  } catch (error) {
+    if (!['ENOENT', 'ENOTEMPTY', 'ENOTDIR', 'EEXIST'].includes(error.code)) throw error;
+  }
+}
+
 function sanitizeSegment(raw = '', fallback = 'general') {
   const clean = String(raw || '')
     .toLowerCase()
@@ -222,6 +253,9 @@ export async function saveMediaFileToSsdStorage(userId, payload = {}) {
   const mimeType = decodedMime.toLowerCase();
   const inferredPurpose = { image: 'image', audio: 'question_audio', video: 'video' }[mimeType.split('/')[0]];
   const requestedPurpose = payload.purpose ?? inferredPurpose ?? 'resource';
+  if (gradingOnly && (requestedPurpose === 'image' || inferredPurpose === 'image')) {
+    throw Object.assign(new Error('Upload question images from the Question Bank editor. Private image uploads have been retired.'), { statusCode: 400 });
+  }
   const matchesType = gradingOnly ? validLegacyMedia(buffer, mimeType, requestedPurpose) : isUploadedMediaFormat(buffer, mimeType, requestedPurpose);
   const purpose = general && payload.allowDownloadFallback === true && !matchesType ? 'resource' : requestedPurpose;
   if (!Object.hasOwn(MEDIA_PURPOSE_LABELS, purpose) || (!general && purpose === 'resource')) {
