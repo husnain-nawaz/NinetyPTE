@@ -1,12 +1,13 @@
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import {
-  MOCK_PREPARATION_FOLDER, MOCK_PREPARATION_MODES, isMockRecordingPath, mockRecordingKey, mockRecordingPath,
+  MOCK_PREPARATION_DIRECTORY, MOCK_PREPARATION_MODES, isMockRecordingPath, mockRecordingKey, mockRecordingPath,
 } from '../../shared/mockPreparationStorage.js';
 import { User } from '../auth/user.entity.js';
 import { listBlockedLearningOwners } from '../learning-data/learningDataAccess.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { ensureMediaLibrarySchema } from '../media/media.model.js';
+import { describeRecordingStorageFolders, pageRecordingFiles } from '../media/mediaStorageFolders.js';
 import { ensureMockPreparationFolders } from '../media/voiceStorage.service.js';
 import { examSource } from './mockExamRuns.model.js';
 
@@ -87,47 +88,11 @@ async function loadRecordings() {
 
 export async function describeMockPreparationFolders() {
   const files = await loadRecordings();
-  const folders = new Map();
-  const add = (id, parentId, label) => {
-    if (!folders.has(id)) {
-      folders.set(id, { id, parentId, label, children: [], count: 0, counts: { question_audio: 0 } });
-      folders.get(parentId)?.children.push(id);
-    }
-    return folders.get(id);
-  };
-  add(MOCK_PREPARATION_FOLDER, '/media-storage', MOCK_PREPARATION_FOLDER.split('/').at(-1));
-  for (const mode of Object.values(MOCK_PREPARATION_MODES)) add(`${MOCK_PREPARATION_FOLDER}/${mode}`, MOCK_PREPARATION_FOLDER, mode);
-  for (const file of files) {
-    let parent = '/media-storage';
-    for (const part of file.folder.slice(parent.length + 1).split('/')) {
-      const id = `${parent}/${part}`;
-      const node = add(id, parent, part);
-      node.count += 1;
-      node.counts.question_audio += 1;
-      parent = id;
-    }
-  }
   await ensureMockPreparationFolders();
-  return [...folders.values()];
+  return describeRecordingStorageFolders(MOCK_PREPARATION_DIRECTORY, files, Object.values(MOCK_PREPARATION_MODES));
 }
 
-export async function listMockPreparationFiles({ folder, purpose, page, pageSize, search, sort, days, mimeType }) {
-  const query = search.toLowerCase();
-  const since = days ? Date.now() - days * 86_400_000 : 0;
-  const files = !purpose || purpose === 'question_audio' ? (await loadRecordings()).filter((file) =>
-    (file.folder === folder || (query && file.folder.startsWith(folder + '/'))) &&
-    (!query || `${file.folder}/${file.originalName}`.toLowerCase().includes(query)) &&
-    (!mimeType || file.mimeType === mimeType) && (!days || new Date(file.createdAt).getTime() >= since)) : [];
-  const compare = {
-    name: (a, b) => a.originalName.localeCompare(b.originalName),
-    reverseName: (a, b) => b.originalName.localeCompare(a.originalName),
-    largest: (a, b) => b.byteSize - a.byteSize, smallest: (a, b) => a.byteSize - b.byteSize,
-    oldest: (a, b) => a.id - b.id, newest: (a, b) => b.id - a.id,
-  };
-  files.sort(Object.hasOwn(compare, sort) ? compare[sort] : compare.newest);
-  const total = files.length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const start = (currentPage - 1) * pageSize;
-  return { items: files.slice(start, start + pageSize), total, totalPages, page: currentPage, pageSize, formats: [] };
+export async function listMockPreparationFiles(options) {
+  const files = !options.purpose || options.purpose === 'question_audio' ? await loadRecordings() : [];
+  return pageRecordingFiles(files, options);
 }

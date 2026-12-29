@@ -12,6 +12,7 @@ import {
   restoreMediaLibraryFile,
   streamMediaBlob,
   streamMockPreparationRecording,
+  streamUserPracticeRecording,
   streamVoiceStorageFile,
   trashMediaLibraryFile,
   uploadMediaBlob,
@@ -31,6 +32,7 @@ function protectGradingMedia(req, res, next) {
 mediaRouter.get('/library', requireLibraryAccess, getMediaLibrary);
 mediaRouter.get('/library/download', requireDashboardPermission('file-manager'), downloadMediaLibraryArchive);
 mediaRouter.get('/library/mock-recordings/:attemptId/:assetKey', requireDashboardPermission('file-manager'), streamMockPreparationRecording);
+mediaRouter.get('/library/practice-recordings/:assetKey', requireDashboardPermission('file-manager'), streamUserPracticeRecording);
 mediaRouter.get('/library/recycle-bin', requireFileDeletion, getMediaRecycleBin);
 mediaRouter.post('/library/:id/trash', requireFileDeletion, trashMediaLibraryFile);
 mediaRouter.delete('/library/:id', requireFileDeletion, trashMediaLibraryFile);

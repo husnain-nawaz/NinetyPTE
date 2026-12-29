@@ -1,7 +1,11 @@
 import { PRACTICE_SKILL_GROUPS, QUESTION_TRACK_LABELS } from '../../shared/practiceTasksMeta.js';
 
 export const USER_PRACTICE_DIRECTORY = 'USER-Practice';
+export const USER_PRACTICE_FOLDER = '/media-storage/' + USER_PRACTICE_DIRECTORY;
+export const isUserPracticeFolder = (value) => typeof value === 'string' &&
+  (value === USER_PRACTICE_FOLDER || value.startsWith(USER_PRACTICE_FOLDER + '/'));
 const voiceKey = /^voice_([1-9]\d*)_[a-f0-9]{20}$/;
+export const isVoiceRecordingKey = (value) => typeof value === 'string' && voiceKey.test(value);
 const label = (value, fallback, limit) => String(value ?? '').normalize('NFKD').replace(/\p{Mark}/gu, '')
   .replace(/[^a-z0-9@._-]+/gi, '_').slice(0, limit).replace(/^[._-]+|[._-]+$/g, '') || fallback;
 

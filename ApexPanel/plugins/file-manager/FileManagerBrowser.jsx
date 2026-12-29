@@ -3,6 +3,7 @@ import { RotateCcw, Trash2 } from 'lucide-react';
 import { hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
 import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { isMockPreparationFolder } from '../../../backend/shared/mockPreparationStorage.js';
+import { isUserPracticeFolder } from '../../../backend/modules/media/practiceRecordingPaths.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import { updateMediaRecycleBin } from '../../services/apexPanelApi';
@@ -26,7 +27,7 @@ export default function FileManagerBrowser({
   recycled: showRecycleBin = false,
 }) {
   const user = useStoredAuthUser();
-  const readOnlyFolder = advanced && (folderId === JOB_RESUME_FOLDER || isMockPreparationFolder(folderId));
+  const readOnlyFolder = advanced && (folderId === JOB_RESUME_FOLDER || isMockPreparationFolder(folderId) || isUserPracticeFolder(folderId));
   const canDelete = !readOnlyFolder && hasDashboardPermission(user, 'file-manager.delete') && allowDelete !== false;
   const recycled = showRecycleBin && !readOnlyFolder;
   const canReadUsage = !readOnlyFolder && (hasDashboardPermission(user, 'questions') || hasDashboardPermission(user, 'file-manager'));

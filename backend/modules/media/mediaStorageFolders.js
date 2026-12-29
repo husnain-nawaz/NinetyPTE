@@ -118,3 +118,36 @@ export function describeMediaStorageFolders({ folders, checkedAt }) {
     })),
   };
 }
+
+export function describeRecordingStorageFolders(directory, files, defaultBranches = []) {
+  const local = { id: '/media-storage', children: new Set() };
+  const folders = new Map();
+  const branch = storageFolder(folders, local, directory);
+  branch.counts.question_audio = 0;
+  for (const label of defaultBranches) storageFolder(folders, branch, label).counts.question_audio = 0;
+  for (const file of files) {
+    addPath(folders, local, file.folder.slice(local.id.length + 1).split('/'), file);
+  }
+  return describeMediaStorageFolders({ folders }).folders;
+}
+
+export function pageRecordingFiles(files, { folder, page, pageSize, search, sort, days, mimeType }) {
+  const query = search.toLowerCase();
+  const since = days ? Date.now() - days * 86_400_000 : 0;
+  const matches = files.filter((file) =>
+    (file.folder === folder || (query && file.folder.startsWith(folder + '/'))) &&
+    (!query || `${file.folder}/${file.originalName}`.toLowerCase().includes(query)) &&
+    (!mimeType || file.mimeType === mimeType) && (!days || new Date(file.createdAt).getTime() >= since));
+  const compare = {
+    name: (a, b) => a.originalName.localeCompare(b.originalName),
+    reverseName: (a, b) => b.originalName.localeCompare(a.originalName),
+    largest: (a, b) => b.byteSize - a.byteSize, smallest: (a, b) => a.byteSize - b.byteSize,
+    oldest: (a, b) => a.id - b.id, newest: (a, b) => b.id - a.id,
+  };
+  matches.sort(Object.hasOwn(compare, sort) ? compare[sort] : compare.newest);
+  const total = matches.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * pageSize;
+  return { items: matches.slice(start, start + pageSize), total, totalPages, page: currentPage, pageSize, formats: [] };
+}

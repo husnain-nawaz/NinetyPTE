@@ -3,6 +3,7 @@ import { CyanBarsLoader } from '../PTEDashboard/shared/CyanBarsLoader';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Globe, LogOut, Megaphone, Menu, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { getRequiredQuestionTrack } from '../backend/modules/question-bank/questionTracks.js';
+import { isUserPracticeFolder } from '../backend/modules/media/practiceRecordingPaths.js';
 import { APEX_PANEL_NAME } from '../backend/shared/apexPanel.js';
 import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPages.js';
 import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission, hasMockCatalogPermission } from '../backend/shared/dashboardPermissions.js';
@@ -132,7 +133,8 @@ export default function ApexPanel() {
   const PluginPanel = plugin?.Panel;
   const advancedFiles = activeView === 'file-manager' && canOpenRequestedView && searchParams.get('mode') === 'advanced';
   const requestedFileFolder = advancedFiles ? searchParams.get('folder') || '/' : '/';
-  const fileFolderId = requestedFileFolder === JOB_RESUME_FOLDER && !superAdmin ? '/' : requestedFileFolder;
+  const privateFileFolder = requestedFileFolder === JOB_RESUME_FOLDER || isUserPracticeFolder(requestedFileFolder);
+  const fileFolderId = privateFileFolder && !superAdmin ? '/' : requestedFileFolder;
   const fileCollection = getFileCollection(searchParams.get('media')).id;
   const fileStorage = useFileManagerStorage(advancedFiles, superAdmin);
   const activeFileFolder = fileStorage.tree?.get(fileFolderId) ?? fileStorage.tree?.get('/');

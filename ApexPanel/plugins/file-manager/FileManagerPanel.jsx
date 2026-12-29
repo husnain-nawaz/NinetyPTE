@@ -4,6 +4,7 @@ import { FolderOpen, SlidersHorizontal, Upload } from 'lucide-react';
 import { questionUploadFolder } from '../../../backend/modules/media/mediaUploadTargets.js';
 import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
 import { isMockPreparationFolder } from '../../../backend/shared/mockPreparationStorage.js';
+import { isUserPracticeFolder } from '../../../backend/modules/media/practiceRecordingPaths.js';
 import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import RecycleBinToggle from '../../components/recycle-bin/RecycleBinToggle';
 import FileManagerBrowser from './FileManagerBrowser';
@@ -21,7 +22,8 @@ export default function FileManagerPanel({
   const [refreshVersion, setRefreshVersion] = useState(0);
   const jobResumes = advanced && folderId === JOB_RESUME_FOLDER;
   const mockRecordings = advanced && isMockPreparationFolder(folderId);
-  const readOnlyFolder = jobResumes || mockRecordings;
+  const practiceRecordings = advanced && isUserPracticeFolder(folderId);
+  const readOnlyFolder = jobResumes || mockRecordings || practiceRecordings;
   const canOpenRecycleBin = canDelete && !readOnlyFolder;
   const showRecycleBin = canOpenRecycleBin && recycleBinOpen;
   const refreshFiles = () => {
@@ -33,7 +35,8 @@ export default function FileManagerPanel({
     destination: advanced ? questionUploadFolder(folderId) : null,
   });
   const { dragging, handlers } = useFileDrop(openUpload, Boolean(upload) || showRecycleBin || readOnlyFolder);
-  const currentCollection = readOnlyFolder ? { ...getFileCollection('all'), label: jobResumes ? 'Job CVs' : 'Mock test recordings' }
+  const folderLabel = jobResumes ? 'Job CVs' : practiceRecordings ? 'Practice recordings' : 'Mock test recordings';
+  const currentCollection = readOnlyFolder ? { ...getFileCollection('all'), label: folderLabel }
     : getFileCollection(advanced ? advancedCollection : basicCollection);
   const folderPath = [];
   for (let folder = activeFolder; folder?.parent; folder = folder.parent) folderPath.unshift(folder.label);

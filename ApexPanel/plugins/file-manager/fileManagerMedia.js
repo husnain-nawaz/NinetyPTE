@@ -8,6 +8,7 @@ import { apiRequest } from '../../services/adminApiRequest';
 
 const MEDIA_FILE_URL = /^\/api\/media\/file\/[a-z0-9_-]{6,96}$/i;
 const MOCK_RECORDING_URL = /^\/api\/media\/library\/mock-recordings\/[1-9]\d*\/voice_[1-9]\d*_[a-f0-9]{20}$/;
+const PRACTICE_RECORDING_URL = /^\/api\/media\/library\/practice-recordings\/voice_[1-9]\d*_[a-f0-9]{20}$/;
 export const MEDIA_TYPES = {
   image: { label: 'Image', accept: 'image/*' },
   question_audio: { label: 'Audio', accept: 'audio/*,.webm,.m4a,.opus' },
@@ -48,7 +49,8 @@ function toFile(asset, id, name, timestamp = asset.trashedAt || asset.createdAt)
 
 function managedFile(asset) {
   return Object.hasOwn(MEDIA_TYPES, asset.purpose) && (MEDIA_FILE_URL.test(asset.fileUrl) ||
-    (asset.mockRecording && MOCK_RECORDING_URL.test(asset.fileUrl)));
+    (asset.mockRecording && MOCK_RECORDING_URL.test(asset.fileUrl)) ||
+    (asset.practiceRecording && PRACTICE_RECORDING_URL.test(asset.fileUrl)));
 }
 
 export async function fetchFileManagerPage({ recycled, ...options }) {
@@ -120,7 +122,7 @@ function toUniqueFiles(assets) {
   const filePath = uniqueFilePaths();
   return assets.filter(managedFile).map((asset) => {
     const id = filePath(displayName(asset));
-    return { ...toFile(asset, id, id.slice(1)), ...(asset.mockRecording && { storage: asset.storage }) };
+    return { ...toFile(asset, id, id.slice(1)), ...((asset.mockRecording || asset.practiceRecording) && { storage: asset.storage }) };
   });
 }
 

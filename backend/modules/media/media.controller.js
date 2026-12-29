@@ -9,7 +9,10 @@ import { listQuestionAttachments, listQuestionMediaReferences } from '../questio
 import { isGradingMediaKey } from './managedMediaReference.js';
 import { describeMediaStorageFolders, getMediaFileUsage, getMediaStorageIndex, invalidateMediaStorageIndex } from './mediaStorageFolders.js';
 import { questionUploadTarget } from './mediaUploadTargets.js';
-import { isLegacyPracticeRecordingPath } from './practiceRecordingPaths.js';
+import { describeUserPracticeFolders, listUserPracticeFiles } from './practiceRecordingLibrary.js';
+import {
+  isLegacyPracticeRecordingPath, isPracticeRecordingPath, isUserPracticeFolder, isVoiceRecordingKey, USER_PRACTICE_FOLDER,
+} from './practiceRecordingPaths.js';
 import { describeQuestionFileUsage } from './questionMediaUsage.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
@@ -153,15 +156,17 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid upload date or file format filter.', 400);
   }
   res.setHeader('Cache-Control', 'private, no-store');
-  if (isMockPreparationFolder(folder)) {
+  const practiceFolder = isUserPracticeFolder(folder);
+  if (practiceFolder || isMockPreparationFolder(folder)) {
     if (req.user.role !== 'superadmin' || req.query.view !== 'browser') {
       return sendError(res, 'This folder requires ApexPanel administrator access.', 403);
     }
-    const result = await listMockPreparationFiles({
+    const listRecordings = practiceFolder ? listUserPracticeFiles : listMockPreparationFiles;
+    const result = await listRecordings({
       folder, purpose, page, pageSize, days, mimeType,
       sort: req.query.sort, search: String(req.query.search || '').trim().slice(0, 150),
     });
-    return sendSuccess(res, result, 'Loaded mock test recordings');
+    return sendSuccess(res, result, 'Loaded recordings');
   }
   const includeStorage = req.query.includeStorage === 'true' && hasDashboardPermission(req.user, 'file-manager');
   const includeGradingMedia = req.user.role === 'superadmin';
@@ -173,8 +178,9 @@ export const getMediaLibrary = asyncHandler(async (req, res) => {
   if (storageFolders) {
     const description = describeMediaStorageFolders(index);
     if (req.user.role === 'superadmin' && req.query.view === 'browser') {
-      description.folders.find(({ id }) => id === '/media-storage').children.push(MOCK_PREPARATION_FOLDER);
-      description.folders.push(...await describeMockPreparationFolders());
+      const [mocks, practice] = await Promise.all([describeMockPreparationFolders(), describeUserPracticeFolders()]);
+      description.folders.find(({ id }) => id === '/media-storage').children.push(MOCK_PREPARATION_FOLDER, USER_PRACTICE_FOLDER);
+      description.folders.push(...mocks, ...practice);
     }
     return sendSuccess(res, description, 'Loaded media storage folders');
   }
@@ -380,16 +386,25 @@ export const streamMediaBlob = handleStreamAsset('application/octet-stream', 'Me
  */
 export const streamVoiceStorageFile = handleStreamAsset('audio/webm', 'Recorded voice file not found.', true);
 
-export const streamMockPreparationRecording = asyncHandler(async (req, res) => {
+const streamLibraryRecording = (loadRecording, notFoundMessage) => asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   if (req.user.role !== 'superadmin') return sendError(res, 'This recording requires ApexPanel administrator access.', 403);
-  const { attemptId, assetKey } = req.params;
-  const ownerId = await mockRecordingOwner(attemptId, assetKey);
-  const found = ownerId && await resolveStoredMediaFile(assetKey);
-  if (!found?.fullPath || Number(found.meta.ownerUserId) !== ownerId || found.meta.purpose !== 'user_recording' || found.meta.trashedAt) {
-    return sendError(res, 'Mock recording not found.', 404);
+  const found = isVoiceRecordingKey(req.params.assetKey) && await loadRecording(req.params);
+  if (!found?.fullPath || found.meta.purpose !== 'user_recording' || found.meta.trashedAt) {
+    return sendError(res, notFoundMessage, 404);
   }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const mime = /^audio\/[a-z0-9.+-]+$/i.test(found.meta.mimeType) ? found.meta.mimeType : 'application/octet-stream';
   return streamFileWithRange(req, res, found.fullPath, mime, 'private, no-store');
 });
+
+export const streamMockPreparationRecording = streamLibraryRecording(async ({ attemptId, assetKey }) => {
+  const ownerId = await mockRecordingOwner(attemptId, assetKey);
+  const found = ownerId && await resolveStoredMediaFile(assetKey);
+  return Number(found?.meta?.ownerUserId) === ownerId ? found : null;
+}, 'Mock recording not found.');
+
+export const streamUserPracticeRecording = streamLibraryRecording(async ({ assetKey }) => {
+  const found = await resolveStoredMediaFile(assetKey);
+  return Number(found?.meta?.ownerUserId) > 0 && isPracticeRecordingPath(found?.meta?.storagePath, assetKey) ? found : null;
+}, 'Practice recording not found.');
