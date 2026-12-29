@@ -8,9 +8,10 @@ import { SYSTEM_DISCOUNTS } from '../../shared/systemDiscounts.js';
 import { findUserById } from '../auth/auth.model.js';
 import { findAccountIdsByNumber, findActiveAccountIdByNumber, loadAccountNumbers } from '../auth/accountNumbers.model.js';
 import { User } from '../auth/user.entity.js';
+import { getPremiumBillingSource } from '../billing/premiumAccess.model.js';
 import { findUiControlByKey, listUiRecycleItems } from '../ui-control/uiControl.model.js';
-import { assertDiscountAccountEligibility, couponError, getDiscountSource, readDiscountDate, resolveEligibleAccountNumbers } from './discounts.model.js';
-import { readSystemDiscountOffer } from './systemDiscountOffers.model.js';
+import { assertDiscountAccountEligibility, assertUnusedDiscount, couponError, getDiscountSource, hasPriorPlanPurchase, readDiscountDate, resolveEligibleAccountNumbers } from './discounts.model.js';
+import { lockDiscountAccount, readDiscountAccountScope } from './discountUsage.model.js';
 
 const statusSql = `CASE
   WHEN coupon.trashed_at IS NOT NULL THEN 'archived'
@@ -194,7 +195,7 @@ async function redemptionEvidence(input, sourceType) {
   if (!paymentId) throw couponError(external ? 'Enter a checkout order ID.' : 'Enter a paid transaction ID.');
   const billing = await getDataSource('billing');
   const payment = await billing.getRepository('payment_transactions').createQueryBuilder('payment')
-    .select(['id', 'user_id', 'plan_code', 'status', 'currency', 'checkout_key', 'discount_coupon_id', 'discount_saved', 'discount_offer_id', 'trashed_at', 'metadata_json'])
+    .select(['id', 'user_id', 'plan_code', 'status', 'currency', 'checkout_key', 'discount_coupon_id', 'discount_code', 'discount_saved', 'discount_offer_id', 'trashed_at', 'metadata_json'])
     .addSelect('UNIX_TIMESTAMP(payment.created_at)', 'purchase_epoch')
     .where('payment.id = :paymentId', { paymentId }).getRawOne();
   if (!payment) throw couponError('Payment transaction not found.', 404);
@@ -203,7 +204,7 @@ async function redemptionEvidence(input, sourceType) {
     if (!payment.discount_offer_id || payment.trashed_at || !['paid', 'pending'].includes(payment.status)) throw couponError('Choose a valid checkout order for this built-in offer.', 409);
   } else if (payment.status !== 'paid') throw couponError('Only a paid transaction can confirm a redemption.', 409);
   const order = payment.checkout_key ? {
-    couponId: payment.discount_coupon_id, amountSaved: payment.discount_saved,
+    couponId: payment.discount_coupon_id, code: payment.discount_code, amountSaved: payment.discount_saved,
     offerId: payment.discount_offer_id, planCode: payment.plan_code,
     discountSnapshot: parseJsonColumn(payment.metadata_json)?.checkoutDiscount,
   } : null;
@@ -246,41 +247,55 @@ export async function recordDiscountRedemption(couponId, actorId, input) {
   }
 
   const source = await getDiscountSource();
+  const billing = await getPremiumBillingSource();
+  const scope = await readDiscountAccountScope(evidence.account);
   try {
-    return await source.transaction(async (manager) => {
-      const coupons = manager.getRepository('promo_coupons');
-      const ledger = manager.getRepository('discount_redemptions');
-      const coupon = await coupons.findOne({ where: { id: couponId, trashed_at: IsNull() }, lock: { mode: 'pessimistic_write' } });
-      if (!coupon) throw couponError('Current discount code not found.', 404);
-      if (Number(coupon.is_draft) === 1) throw couponError('Activate this draft before recording any uses.', 409);
-      if (evidence.order && !discountSnapshot && !coupon.system_key && !Number(coupon.is_active)) throw couponError('This discount is paused.', 409);
-      if ((coupon.starts_at && coupon.starts_at > appliedAt) || (coupon.expires_at && coupon.expires_at <= appliedAt)) {
-        throw couponError('The recorded use is outside this discount’s validity period.', 409);
-      }
-      if (coupon.max_uses != null && coupon.used_count >= coupon.max_uses) throw couponError('This discount has reached its total usage limit.', 409);
-      const accountId = evidence.account.id;
-      const offerId = evidence.order?.offerId;
-      if (coupon.system_key) {
-        if (!offerId) throw couponError('Choose the checkout order that received this built-in offer.', 409);
-        await readSystemDiscountOffer(evidence.account, offerId, { manager, coupon: { ...coupon, is_active: 1 }, planCode: evidence.order.planCode,
-          at: evidence.purchasedAt, paymentId: evidence.paymentId });
-      } else {
-        await assertDiscountAccountEligibility(coupon, evidence.account, manager, { at: appliedAt, paymentId: evidence.paymentId });
-      }
-      const welcome = coupon.audience === 'new_users';
-      const historicalPrice = coupon.system_key && CHECKOUT_PRICES_PKR[evidence.order?.planCode];
-      const discountValue = discountSnapshot?.value ?? (historicalPrice
-        ? (Number(amount) * 100 / historicalPrice).toFixed(2) : coupon.discount_value);
-      const created = await ledger.insert({
-        coupon_id: couponId, coupon_code: coupon.code, user_id: accountId,
-        source_type: sourceType, payment_id: evidence.paymentId, reference: evidence.reference, active_reference: evidence.activeReference,
-        promotion_id: promotion?.id ?? null, promotion_name: promotion?.name ?? null, promotion_placement: promotion?.placement ?? null,
-        amount_saved: amount, currency, discount_type: discountSnapshot?.type ?? coupon.discount_type, discount_value: discountValue,
-        total_limit: coupon.max_uses, per_user_limit: welcome ? 1 : coupon.max_uses_per_user, redeemed_at: redeemedAt, recorded_by: actorId,
-        audience: coupon.audience, welcome_user_id: welcome ? accountId : null, offer_id: offerId ?? null,
+    return await billing.transaction('READ COMMITTED', async (billingManager) => {
+      await lockDiscountAccount(billingManager, scope.accountKey);
+      const payment = evidence.paymentId && await billingManager.getRepository('payment_transactions').findOneBy({ id: evidence.paymentId });
+      return source.transaction(async (manager) => {
+        const coupons = manager.getRepository('promo_coupons');
+        const ledger = manager.getRepository('discount_redemptions');
+        const coupon = await coupons.findOne({ where: { id: couponId, trashed_at: IsNull() }, lock: { mode: 'pessimistic_write' } });
+        if (!coupon) throw couponError('Current discount code not found.', 404);
+        if (evidence.paymentId && await ledger.existsBy({ payment_id: evidence.paymentId, voided_at: IsNull() })) {
+          throw couponError('This payment already has a confirmed redemption.', 409);
+        }
+        const audience = discountSnapshot?.audience ?? coupon.audience;
+        const welcome = audience === 'new_users';
+        const accountId = evidence.account.id;
+        const offerId = evidence.order?.offerId;
+        const usage = { at: appliedAt, paymentId: evidence.paymentId, scope, billingManager };
+        if (coupon.system_key && !offerId) throw couponError('Choose the checkout order that received this built-in offer.', 409);
+        if (!evidence.order) {
+          if (Number(coupon.is_draft) === 1) throw couponError('Activate this draft before recording any uses.', 409);
+          if ((coupon.starts_at && coupon.starts_at > appliedAt) || (coupon.expires_at && coupon.expires_at <= appliedAt)) {
+            throw couponError('The recorded use is outside this discount’s validity period.', 409);
+          }
+          if (coupon.max_uses != null && coupon.used_count >= coupon.max_uses) throw couponError('This discount has reached its total usage limit.', 409);
+          await assertDiscountAccountEligibility(coupon, evidence.account, manager, usage);
+        } else if (payment?.status !== 'paid') {
+          if (payment?.status !== 'pending' || payment.trashed_at) throw couponError('Choose a valid checkout order.', 409);
+          await assertUnusedDiscount({ id: couponId, audience }, scope, manager, usage);
+          if (welcome && await hasPriorPlanPurchase(scope.userIds, audience, now, evidence.paymentId, billingManager)) {
+            throw couponError('The welcome discount applies to the first completed plan purchase.', 409);
+          }
+        }
+        const historicalPrice = coupon.system_key && CHECKOUT_PRICES_PKR[evidence.order?.planCode];
+        const discountValue = discountSnapshot?.value ?? (historicalPrice
+          ? (Number(amount) * 100 / historicalPrice).toFixed(2) : coupon.discount_value);
+        const created = await ledger.insert({
+          coupon_id: couponId, coupon_code: evidence.order?.code ?? coupon.code, user_id: accountId,
+          source_type: sourceType, payment_id: evidence.paymentId, reference: evidence.reference, active_reference: evidence.activeReference,
+          promotion_id: promotion?.id ?? null, promotion_name: promotion?.name ?? null, promotion_placement: promotion?.placement ?? null,
+          amount_saved: amount, currency, discount_type: discountSnapshot?.type ?? coupon.discount_type, discount_value: discountValue,
+          total_limit: discountSnapshot && Object.hasOwn(discountSnapshot, 'totalLimit') ? discountSnapshot.totalLimit : coupon.max_uses,
+          per_user_limit: discountSnapshot?.perUserLimit ?? 1, redeemed_at: redeemedAt, recorded_by: actorId,
+          audience, welcome_user_id: welcome ? accountId : null, offer_id: offerId ?? null,
+        });
+        await coupons.increment({ id: couponId }, 'used_count', 1);
+        return { id: created.identifiers[0].id, couponId, userId: accountId, promotionId: promotion?.id ?? null, offerId: offerId ?? null };
       });
-      await coupons.increment({ id: couponId }, 'used_count', 1);
-      return { id: created.identifiers[0].id, couponId, userId: accountId, promotionId: promotion?.id ?? null, offerId: offerId ?? null };
     });
   } catch (error) {
     if ((error.driverError?.code || error.code) === 'ER_DUP_ENTRY') {

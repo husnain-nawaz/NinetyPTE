@@ -57,8 +57,15 @@ export const PaymentConfirmations = new EntitySchema({
     receipt_reference: { type: 'varchar', length: 120, nullable: true, unique: true },
     confirmed_by: { type: 'int', unsigned: true },
     confirmed_at: { type: 'datetime', precision: 3 },
+    discount_coupon_id: { type: 'int', unsigned: true, nullable: true },
+    discount_account_key: { type: 'int', unsigned: true, nullable: true },
+    welcome_discount_account_key: { type: 'int', unsigned: true, nullable: true },
   },
-  indices: [{ name: 'idx_payment_confirmation_user', columns: ['user_id', 'confirmed_at'] }],
+  indices: [
+    { name: 'idx_payment_confirmation_user', columns: ['user_id', 'confirmed_at'] },
+    { name: 'uq_payment_confirmation_discount', columns: ['discount_account_key', 'discount_coupon_id'], unique: true },
+    { name: 'uq_payment_confirmation_welcome', columns: ['welcome_discount_account_key'], unique: true },
+  ],
 });
 
 export const ReferralRewards = new EntitySchema({

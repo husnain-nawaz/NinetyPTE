@@ -22,6 +22,13 @@ export const PromoCoupons = new EntitySchema({
   },
 });
 
+export const DiscountCodeReservations = new EntitySchema({
+  name: 'discount_code_reservations',
+  columns: {
+    code: { type: 'varchar', length: 48, primary: true },
+  },
+});
+
 export const DiscountRedemptions = new EntitySchema({
   name: 'discount_redemptions',
   columns: {

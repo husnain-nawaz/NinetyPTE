@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowUpRight, ImageOff, Pause, Play, Tag } from 'lucide-react';
+import { ArrowUpRight, ImageOff, Tag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { sidebarBannerDestination } from '../../../backend/shared/sidebarBanners.js';
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -69,8 +69,6 @@ export default function DashboardSidebarBanners({ track }) {
   const { data, pending, error } = useStudentLiveData(load, { refreshMs: 60_000 });
   const [selectedId, setSelectedId] = useState(null);
   const [playing, setPlaying] = useState(null);
-  const [paused, setPaused] = useState(false);
-  const [hovering, setHovering] = useState(false);
   const [coverFocused, setCoverFocused] = useState(false);
   const now = new Date();
   const slides = (data?.banners ?? []).flatMap((banner) => {
@@ -83,7 +81,7 @@ export default function DashboardSidebarBanners({ track }) {
   const current = slides[index];
   const currentId = current?.banner.id;
   const nextId = slides.length > 1 ? slides[(index + 1) % slides.length].banner.id : null;
-  const rotating = !pending && !paused && !hovering && !coverFocused && !playing;
+  const rotating = !pending && !coverFocused && !playing;
   useEffect(() => {
     if (!rotating || !nextId) return;
 
@@ -114,13 +112,7 @@ export default function DashboardSidebarBanners({ track }) {
   return <div className="space-y-5 empty:hidden">
     <DashboardPromoSlot placement="right-rail-card" eligiblePromotions={rightRailPromotions} />
     {current && <section aria-label="Sidebar banners" aria-roledescription={nextId ? 'carousel' : undefined} className="relative isolate">
-      {nextId && <button type="button" onClick={() => setPaused((value) => !value)}
-        aria-label={paused ? 'Resume banner rotation' : 'Pause banner rotation'} title={paused ? 'Resume rotation' : 'Pause rotation'}
-        className="absolute top-1.5 right-1.5 z-10 grid size-11 cursor-pointer place-items-center rounded-lg bg-slate-950/70 text-white hover:bg-slate-950/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary">
-        {paused ? <Play aria-hidden="true" className="size-4" /> : <Pause aria-hidden="true" className="size-4" />}
-      </button>}
-      <div onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovering(true); }}
-        onPointerLeave={() => setHovering(false)} onFocus={() => setCoverFocused(true)}
+      <div onFocus={(event) => setCoverFocused(event.target.matches(':focus-visible'))}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setCoverFocused(false); }}>
         {destination?.startsWith('/') ? (
           <Link to={destination} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-theme-primary">{cover}</Link>

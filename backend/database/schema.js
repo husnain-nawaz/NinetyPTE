@@ -73,6 +73,7 @@ const addedColumns = {
   discount_redemptions: ['audience', 'welcome_user_id', 'offer_id'],
   exam_voucher_orders: ['trashed_at'],
   payment_transactions: ['trashed_at', 'checkout_key', 'discount_coupon_id', 'discount_code', 'discount_saved', 'discount_offer_id'],
+  payment_confirmations: ['discount_coupon_id', 'discount_account_key', 'welcome_discount_account_key'],
   user_subscriptions: [],
   ui_controls: ['recycle_bin_json'],
   dashboard_roles: ['trashed_at', 'system_key'],
@@ -124,7 +125,7 @@ export async function ensureTables(dbKey, names) {
           if (error.code !== 'ER_DUP_FIELDNAME') throw error;
         }
       }
-      if (name === 'users') {
+      if (name === 'users' || name === 'payment_confirmations') {
         for (const index of table.indices) {
           if (existing.indices.some(({ name }) => name === index.name)) continue;
           try {

@@ -4,7 +4,8 @@ import { getDataSource } from '../../config/database.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../shared/subscriptionCheckout.js';
-import { couponError, normalizeDiscountCode, validatePromoCoupon } from '../discounts/discounts.model.js';
+import { couponError, getDiscountSource, normalizeDiscountCode, validatePromoCoupon } from '../discounts/discounts.model.js';
+import { discountStatus } from '../discounts/discountStatus.js';
 import { readSystemDiscountOffer } from '../discounts/systemDiscountOffers.model.js';
 
 export async function createPaymentOrder(account, payload, { countryCode } = {}) {
@@ -53,13 +54,29 @@ export async function createPaymentOrder(account, payload, { countryCode } = {})
     checkout_key: checkoutKey, discount_coupon_id: coupon?.id ?? null, discount_code: coupon?.code ?? null,
     discount_saved: coupon ? amountSaved : null, discount_offer_id: offerId,
     ...(promotion && { metadata_json: serializeJsonParam({ checkoutDiscount: {
-      type: coupon.discount_type, value: coupon.discount_value,
+      type: coupon.discount_type, value: coupon.discount_value, audience: coupon.audience,
+      totalLimit: coupon.max_uses, perUserLimit: 1,
       promotion: { id: promotion.id, name: promotion.name, placement: promotion.placement },
     } }) }),
   };
-  try {
+  async function insertOrder() {
     const result = await payments.insert(row);
     return orderResponse({ ...row, id: result.identifiers[0].id });
+  }
+  try {
+    if (!coupon) return await insertOrder();
+    const discounts = await getDiscountSource();
+    return await discounts.transaction(async (manager) => {
+      const current = await manager.getRepository('promo_coupons').findOne({
+        where: { id: coupon.id, trashed_at: IsNull() }, lock: { mode: 'pessimistic_read' },
+      });
+      if (!current || discountStatus(current) !== 'Available' ||
+          ['code', 'discount_type', 'discount_value', 'audience', 'new_user_days'].some(key => current[key] !== coupon[key]) ||
+          JSON.stringify(current.eligible_user_ids) !== JSON.stringify(coupon.eligible_user_ids)) {
+        throw couponError('This discount was updated. Check the current offer before creating your order.', 409);
+      }
+      return insertOrder();
+    });
   } catch (error) {
     if ((error.driverError?.code || error.code) !== 'ER_DUP_ENTRY') throw error;
     return orderResponse(await payments.findOneBy(lookup));

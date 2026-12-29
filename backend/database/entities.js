@@ -4,7 +4,7 @@ import { User } from '../modules/auth/user.entity.js';
 import { UserProfiles, PasswordResets, UserModerationEvents } from '../modules/auth/auth.entities.js';
 import { BillingAccountLocks, MockPackUnlocks, PaymentConfirmations, ReferralRewards, SubscriptionPlans, UserSubscriptions } from '../modules/billing/billing.entities.js';
 import { BlogPosts, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos } from '../modules/cms/cms.entities.js';
-import { DiscountRedemptions, PromoCoupons, SystemDiscountOffers } from '../modules/discounts/discounts.entities.js';
+import { DiscountCodeReservations, DiscountRedemptions, PromoCoupons, SystemDiscountOffers } from '../modules/discounts/discounts.entities.js';
 import { JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes } from '../modules/jobs/jobs.entities.js';
 import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/logs/logs.entities.js';
 import { MediaAssets } from '../modules/media/media.entities.js';
@@ -36,7 +36,7 @@ export const entitiesByDatabase = {
   mocks: [MockSessions, MockResponses, MockScoreReports, MockIssueReports],
   notify: [UserNotifications, ContactMessages, SupportTickets],
   practice: [PracticeAttempts, PracticeNotes, CommunityAnswers, QuestionIssueReports, QuestionAppearances, VoicePitchResults],
-  promo: [ReferralProfiles, ReferralEvents, PromoCoupons, DiscountRedemptions, SystemDiscountOffers, InstituteSalesLeads],
+  promo: [ReferralProfiles, ReferralEvents, PromoCoupons, DiscountCodeReservations, DiscountRedemptions, SystemDiscountOffers, InstituteSalesLeads],
   qAcad: [Questions, QuestionBankTags, QuestionRecycleBin],
   qCore: [Questions, QuestionBankTags, QuestionRecycleBin],
 };

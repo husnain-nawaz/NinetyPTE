@@ -2,7 +2,10 @@ import { getDataSource } from '../../config/database.js';
 import { readWithSchemaRecovery, ensureTables } from '../../database/schema.js';
 import { DAY_MS, REFERRAL_PLAN_DAYS, nextSubscriptionStart } from '../../shared/referralRewards.js';
 import { CHECKOUT_PRICES_PKR } from '../../shared/subscriptionCheckout.js';
+import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { getPremiumBillingSource, readSubscriptionTerms } from '../billing/premiumAccess.model.js';
+import { assertUnusedDiscount, getDiscountSource, hasPriorPlanPurchase } from '../discounts/discounts.model.js';
+import { lockDiscountAccount, readDiscountAccountScope } from '../discounts/discountUsage.model.js';
 
 const eligiblePlans = Object.keys(REFERRAL_PLAN_DAYS);
 const error = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
@@ -14,7 +17,7 @@ function cents(value) {
 
 async function readBuyer(userId) {
   const auth = await getDataSource('auth');
-  const [buyer] = await readWithSchemaRecovery(() => auth.query(`SELECT u.id, u.signup_referral_code AS referralCode,
+  const [buyer] = await readWithSchemaRecovery(() => auth.query(`SELECT u.id, u.account_number_key AS accountNumberKey, u.signup_referral_code AS referralCode,
     ref.id AS referrerId FROM users u LEFT JOIN users ref ON ref.id = u.referrer_user_id
       AND ref.account_deleted_at IS NULL AND ref.id <> u.id
     WHERE u.id = ? AND u.account_deleted_at IS NULL`, [userId]), () => ensureTables('auth', ['users']));
@@ -27,6 +30,7 @@ export async function confirmPaymentOrder(id, actorId, { receiptReference, amoun
   if (!snapshot || snapshot.trashed_at) throw error('Order not found.', 404);
   const buyer = await readBuyer(snapshot.user_id);
   if (!buyer) throw error('The customer account is unavailable.', 409);
+  const scope = await readDiscountAccountScope(buyer);
 
   try {
     return await source.transaction('READ COMMITTED', async (manager) => {
@@ -34,7 +38,7 @@ export async function confirmPaymentOrder(id, actorId, { receiptReference, amoun
       const confirmations = manager.getRepository('payment_confirmations');
       const rewards = manager.getRepository('referral_rewards');
       // Serialize confirmations for the buyer even when they have no previous subscription.
-      await manager.query('INSERT INTO billing_account_locks (user_id) VALUES (?) ON DUPLICATE KEY UPDATE user_id = user_id', [buyer.id]);
+      await lockDiscountAccount(manager, scope.accountKey);
       const payment = await payments.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!payment || payment.trashed_at || payment.user_id !== snapshot.user_id) throw error('Order not found.', 404);
       const existing = await confirmations.findOneBy({ payment_id: id });
@@ -51,6 +55,23 @@ export async function confirmPaymentOrder(id, actorId, { receiptReference, amoun
       if (amount > 0 && !/^[A-Z0-9][A-Z0-9 ./_-]{2,119}$/.test(receipt)) throw error('Enter a valid payment receipt reference.');
 
       const now = Date.now();
+      let redeemedDiscount = {};
+      if (payment.discount_coupon_id) {
+        const promo = await getDiscountSource();
+        const applied = parseJsonColumn(payment.metadata_json)?.checkoutDiscount;
+        const originalCoupon = applied?.audience ? null : await promo.getRepository('promo_coupons').findOneBy({ id: payment.discount_coupon_id });
+        const coupon = { id: payment.discount_coupon_id, audience: applied?.audience ?? originalCoupon?.audience };
+        await assertUnusedDiscount(coupon, scope, promo.manager, { billingManager: manager, paymentId: id });
+        const welcome = coupon.audience === 'new_users';
+        if (welcome && await hasPriorPlanPurchase(scope.userIds, 'new_users', new Date(now), id, manager)) {
+          throw error('The welcome discount applies to the first completed plan purchase.', 409);
+        }
+        redeemedDiscount = {
+          discount_coupon_id: coupon.id,
+          discount_account_key: scope.accountKey,
+          welcome_discount_account_key: welcome ? scope.accountKey : null,
+        };
+      }
       let subscriptionId = null;
       let rewardDays = 0;
       const planCode = payment.plan_code;
@@ -78,12 +99,17 @@ export async function confirmPaymentOrder(id, actorId, { receiptReference, amoun
 
       await confirmations.insert({ payment_id: id, user_id: buyer.id, subscription_id: subscriptionId,
         plan_code: planCode, amount: payment.amount, currency: payment.currency, receipt_reference: amount > 0 ? receipt : null,
-        confirmed_by: actorId, confirmed_at: new Date(now) });
+        confirmed_by: actorId, confirmed_at: new Date(now), ...redeemedDiscount });
       await payments.update(id, { status: 'paid', ...(amount > 0 && { provider_ref: receipt }) });
       return { paymentId: id, status: 'paid', subscriptionId, rewardDays, alreadyConfirmed: false };
     });
   } catch (failure) {
-    if ((failure.driverError?.code ?? failure.code) === 'ER_DUP_ENTRY') throw error('This payment receipt was already used.', 409);
+    if ((failure.driverError?.code ?? failure.code) === 'ER_DUP_ENTRY') {
+      if (/uq_payment_confirmation_(discount|welcome)/.test(failure.driverError?.sqlMessage ?? failure.message)) {
+        throw error('This discount has already been used by this account.', 409);
+      }
+      throw error('This payment receipt was already used.', 409);
+    }
     throw failure;
   }
 }

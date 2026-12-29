@@ -191,7 +191,7 @@ function SystemOfferSettings({ coupon, delivery }) {
     <h2 className="text-base font-bold">Fixed offer settings</h2>
     <dl className="grid gap-3 text-sm sm:grid-cols-2">
       <div><dt className="font-semibold">Eligibility</dt><dd className={discountMuted}>{renewal
-        ? `Paid plan expired within the last ${SYSTEM_OFFER_WINDOW_DAYS} days, with no current plan or completed renewal.`
+        ? `A paid plan expired within the last ${SYSTEM_OFFER_WINDOW_DAYS} days. One renewal discount per account.`
         : `First paid plan within ${SYSTEM_OFFER_WINDOW_DAYS} days of account creation. One welcome discount per account.`}</dd></div>
       <div><dt className="font-semibold">Eligible plans</dt><dd className={discountMuted}>{renewal
         ? 'Recommends the previous plan or a longer plan at random. All eligible plans remain selectable.'
@@ -245,7 +245,7 @@ function CouponDetails({ data, params, access, onEdit, onArchive, onStatus, onCh
             {coupon.audience === 'selected_users' && <dd className={`break-words ${discountMuted}`}>{coupon.eligibleAccountNumbers?.map((number) => `#${number}`).join(', ')}</dd>}
           </div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Total usage limit</dt><dd className="mt-1"><UsageMeter used={coupon.used_count} limit={coupon.max_uses} /></dd></div>
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Per-user limit</dt><dd className="mt-1 text-sm font-bold">{coupon.system_key === 'renewal' ? 'Once per expired plan' : coupon.max_uses_per_user ?? 'Unlimited'}</dd><dd className={`mt-1 ${discountMuted}`}>{summary.users} tracked {summary.users === 1 ? 'user' : 'users'}</dd></div>
+          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Per-account limit</dt><dd className="mt-1 text-sm font-bold">Once per account</dd><dd className={`mt-1 ${discountMuted}`}>{summary.users} tracked {summary.users === 1 ? 'user' : 'users'}</dd></div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Validity</dt><dd className="mt-1 text-sm font-bold">{discountDate(coupon.starts_at, 'Starts immediately')}</dd><dd className={`mt-1 ${discountMuted}`}>{coupon.expires_at ? `Expires ${discountDate(coupon.expires_at)}` : 'No expiry'}</dd></div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Confirmed redemptions</dt><dd className="mt-1 text-sm font-bold">{formatNumber(summary.uses)}</dd><dd className={`mt-1 ${discountMuted}`}>{formatNumber(summary.promotionUses)} attributed to promotions</dd></div>
         </dl>

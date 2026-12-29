@@ -15,7 +15,6 @@ function initialDraft(record) {
     discountType: record?.discount_type ?? 'percent',
     discountValue: record?.discount_value ?? '',
     maxUses: record?.max_uses ?? '',
-    maxUsesPerUser: record ? record.max_uses_per_user ?? '' : 1,
     audience: record?.audience ?? 'everyone',
     newUserDays: record?.new_user_days ?? DEFAULT_NEW_USER_DAYS,
     eligibleAccountNumbers: record?.eligibleAccountNumbers?.map(formatAccountNumber).join(', ') ?? '',
@@ -34,9 +33,8 @@ function DiscountFields({ draft, update, record }) {
         <input
           className={fieldClass}
           required
-          readOnly={Boolean(record)}
           maxLength={48}
-          pattern={record ? undefined : '[A-Za-z0-9][A-Za-z0-9_\\-]{0,47}'}
+          pattern={'[A-Za-z0-9][A-Za-z0-9_\\-]{0,47}'}
           placeholder="WELCOME15"
           autoComplete="off"
           value={draft.code}
@@ -59,10 +57,7 @@ function DiscountFields({ draft, update, record }) {
           Maximum uses
           <input className={fieldClass} type="number" min="1" max={MAX_COMMERCE_INTEGER} step="1" placeholder="Unlimited" value={draft.maxUses} onChange={(event) => update('maxUses', event.target.value)} />
         </label>
-        <label className={labelClass}>
-          Maximum uses per user
-          <input className={fieldClass} type="number" min="1" max={MAX_COMMERCE_INTEGER} step="1" placeholder="Unlimited" readOnly={draft.audience === 'new_users'} value={draft.audience === 'new_users' ? 1 : draft.maxUsesPerUser} onChange={(event) => update('maxUsesPerUser', event.target.value)} />
-        </label>
+        <div className={labelClass}>Uses per account<span className={fieldClass}>1</span></div>
       </div>
       <div className="space-y-2">
         <AdminDateRangeField title="Discount validity dates" label="Validity dates"
@@ -122,7 +117,6 @@ function prepareSave(draft, record) {
     discountType: draft.discountType,
     discountValue: draft.discountValue,
     maxUses: draft.maxUses === '' ? null : Number(draft.maxUses),
-    maxUsesPerUser: draft.audience === 'new_users' ? 1 : draft.maxUsesPerUser === '' ? null : Number(draft.maxUsesPerUser),
     audience: draft.audience,
     newUserDays: draft.audience === 'new_users' ? Number(draft.newUserDays) : null,
     eligibleAccountNumbers,
@@ -132,12 +126,17 @@ function prepareSave(draft, record) {
     expiresAt: expiresAt === toDatetimeLocalValue(record?.expires_at)
       ? record?.expires_at ?? null
       : expiresAt ? expiry.toISOString() : null,
-    ...(!record && { code: draft.code.trim() }),
+    code: draft.code.trim().toUpperCase(),
   };
   if (fields.startsAt && fields.expiresAt && Date.parse(fields.startsAt) >= Date.parse(fields.expiresAt)) {
     return { error: 'Expiry must be later than the start date and time.' };
   }
-  return { fields };
+  const prompt = record && record.code !== fields.code ? {
+    title: 'Replace discount code?',
+    description: `New checkouts will use ${fields.code}. Saving retires ${record.code} from future use.`,
+    confirmLabel: 'Replace code',
+  } : null;
+  return { fields, prompt };
 }
 
 export default function DiscountEditor({ record, onSave, onClose }) {

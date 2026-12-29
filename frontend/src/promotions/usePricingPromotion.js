@@ -9,10 +9,10 @@ const unavailableMessage = 'This promotion is no longer available for your order
 
 async function checkPricingCoupons(terms, signal) {
   let error;
-  for (const [promotionId, code] of terms) {
+  for (const [promotionId] of terms) {
     signal.throwIfAborted();
     try {
-      const discount = await subscriptionRequest('/api/promo/coupons/validate', { code, promotionId }, signal);
+      const discount = await subscriptionRequest('/api/promo/coupons/validate', { promotionId }, signal);
       return { discount };
     } catch (failure) {
       if (!ineligibleStatuses.has(failure.status)) throw failure;

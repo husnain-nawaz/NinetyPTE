@@ -99,6 +99,9 @@ export default function SidebarBannerEditor({ draft, source, sourceHref, activat
       <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{campaign
         ? 'Uses the campaign’s linked discount, artwork, link, schedule and audience.'
         : 'Uses the published video and thumbnail from the video library.'}</p>
+      {video && source && source.track !== 'both' && <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">
+        This video can appear on {sidebarTrackLabels[source.track]}. Set the source video to Both tracks to show it on both dashboards.
+      </p>}
       {discountLabel && <p className="mt-1 text-sm font-semibold">Linked discount · {discountLabel}</p>}
       {sourceHref && <Link to={sourceHref} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-theme-secondary underline dark:text-theme-dark-accent">
         {campaign ? 'Manage promotion discount' : 'Edit source video'}
