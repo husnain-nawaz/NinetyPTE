@@ -7,12 +7,12 @@ import { matchesPromoAudience, matchesPromoCountry, matchesPromoDiscount, matche
 const ineligibleStatuses = new Set([403, 404, 409]);
 const unavailableMessage = 'This promotion is no longer available for your order.';
 
-async function checkPricingCoupons(codes, signal) {
+async function checkPricingCoupons(terms, signal) {
   let error;
-  for (const code of codes) {
+  for (const [promotionId, code] of terms) {
     signal.throwIfAborted();
     try {
-      const discount = await subscriptionRequest('/api/promo/coupons/validate', { code }, signal);
+      const discount = await subscriptionRequest('/api/promo/coupons/validate', { code, promotionId }, signal);
       return { discount };
     } catch (failure) {
       if (!ineligibleStatuses.has(failure.status)) throw failure;
@@ -31,7 +31,8 @@ export default function usePricingPromotion(requestedId = null) {
 
   useEffect(() => {
     const midnight = new Date(clock);
-    midnight.setHours(24, 0, 0, 0);
+    midnight.setUTCHours(19, 0, 0, 0);
+    if (midnight <= clock) midnight.setUTCDate(midnight.getUTCDate() + 1);
     const dates = promotions.filter(({ enabled, discountId }) => enabled && discountId)
       .flatMap(({ startsAt, endsAt, discount }) =>
         [Date.parse(startsAt), Date.parse(endsAt) + 1, Date.parse(discount?.expiresAt)])
@@ -65,15 +66,14 @@ export default function usePricingPromotion(requestedId = null) {
     .filter((promo) => matchesPromoCountry(promo, visitorCountry) && matchesPromoSchedule(promo, clock) && matchesPromoDiscount(promo, clock))
     .sort((a, b) => Number(b.countryScope === 'specific') - Number(a.countryScope === 'specific') || a.priority - b.priority),
   [promotions, requestedId, user, visitorCountry, clock]);
-  const couponTerms = JSON.stringify(candidates.map(({ discount }) =>
-    [discount.code, discount.discountType, discount.discountValue]));
+  const couponTerms = JSON.stringify(candidates.map(({ id, discount }) =>
+    [id, discount.code, discount.discountType, discount.discountValue]));
 
   useEffect(() => {
     if (!userId || couponTerms === '[]') return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
-    const codes = new Set(JSON.parse(couponTerms).map(([code]) => code));
-    checkPricingCoupons(codes, signal)
+    checkPricingCoupons(JSON.parse(couponTerms), signal)
       .then((result) => {
         if (!controller.signal.aborted) setChecked({ userId, couponTerms, ...result });
       })
@@ -86,8 +86,8 @@ export default function usePricingPromotion(requestedId = null) {
   if (!userId) return { promotion: candidates[0] ?? null, pending: false, error: '' };
 
   const result = couponTerms !== '[]' && checked?.userId === userId && checked?.couponTerms === couponTerms ? checked : null;
-  const pending = (Boolean(requestedId) && promotionsLoading) || (candidates.length > 0 && !result);
-  const match = candidates.find(({ discount }) => discount.code === result?.discount?.code);
+  const pending = promotionsLoading || (candidates.length > 0 && !result);
+  const match = candidates.find(({ id }) => id === result?.discount?.promotionId);
   return {
     promotion: match ? { ...match, discount: { ...match.discount, ...result.discount } } : null,
     pending,

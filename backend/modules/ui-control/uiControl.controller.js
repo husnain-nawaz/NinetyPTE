@@ -218,10 +218,10 @@ async function promotionResponse(control, discounts) {
   if (!eligible.length) return control;
 
   const ids = [...new Set(eligible.map((promo) => promo.discountId))];
-  // Keep promotions without discounts available during a coupon database outage.
+  // Account-specific offers are delivered through the authenticated offer endpoint.
   const records = discounts || await readPromotionDiscounts(ids).catch(() => []);
   const available = new Map(records
-    .filter((discount) => discount.audience !== 'selected_users' && discountStatus(discount, now) === 'Available')
+    .filter((discount) => !discount.system_key && discount.audience !== 'selected_users' && discountStatus(discount, now) === 'Available')
     .map((discount) => [discount.id, discount]));
   const eligiblePromos = new Set(eligible);
   return {

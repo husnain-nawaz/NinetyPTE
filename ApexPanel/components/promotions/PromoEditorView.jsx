@@ -482,7 +482,8 @@ export default function PromoEditorView({ initialPromo, discountOptions, darkMod
         {section === 'schedule' && (
           <>
             <label className="flex items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" checked={Boolean(draft.enabled)} onChange={(event) => updateDraft({ enabled: event.target.checked })} className="size-4 accent-cyan-700" />
+              <input type="checkbox" checked={Boolean(draft.enabled)} disabled={!previewDiscount && !draft.enabled}
+                onChange={(event) => updateDraft({ enabled: event.target.checked })} className="size-4 accent-cyan-700" />
               Enable promotion
             </label>
             <div className="space-y-2">
@@ -494,10 +495,10 @@ export default function PromoEditorView({ initialPromo, discountOptions, darkMod
               options={discountOptions}
               startsAt={draft.startsAt}
               endsAt={draft.endsAt}
-              onChange={(discountId) => updateDraft({ discountId })}
+              onChange={(discountId) => updateDraft({ discountId, ...(!discountId && { enabled: false }) })}
             />
             <div className="space-y-2">
-              <h3 className="text-sm font-semibold">Days of the week</h3>
+              <h3 className="text-sm font-semibold">Days of the week (Pakistan time)</h3>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Schedule shortcuts">
                 <button type="button" aria-pressed={!draft.scheduleDays.length} onClick={() => updateDraft({ scheduleDays: [] })} className={chipClass}>Every day</button>
                 <button type="button" onClick={() => updateDraft({ scheduleDays: [5] })} className={chipClass}>Fridays only</button>

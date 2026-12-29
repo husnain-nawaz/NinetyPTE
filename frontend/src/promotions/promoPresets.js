@@ -1,4 +1,8 @@
 import { isApexPanelPath } from '../../../backend/shared/apexPanel.js';
+import { matchesPromotionSchedule } from '../../../backend/shared/promotionSchedule.js';
+import { SYSTEM_DISCOUNTS } from '../../../backend/shared/systemDiscounts.js';
+
+const welcomePercent = Number(SYSTEM_DISCOUNTS.welcome.percent);
 
 export const PROMO_COUNTRIES = [
   { code: 'IN', name: 'India' },
@@ -170,7 +174,7 @@ export function createPromoObject(overrides = {}) {
     name: 'Limited Time 20% Off Offer',
     campaignCategory: 'limited-offer',
     festivalName: '',
-    enabled: true,
+    enabled: false,
     discountId: null,
     placement: 'dashboard-banner',
     countryScope: 'all',
@@ -265,23 +269,23 @@ export const PROMO_STARTER_TEMPLATES = [
   {
     templateId: 'new-joining-welcome',
     templateTitle: 'New Joining Welcome Gift',
-    templateSubtitle: 'Shown to new/guest visitors across public pages & pricing.',
+    templateSubtitle: 'Offer for eligible new accounts on their first premium plan.',
     badge: 'New Users',
     promo: createPromoObject({
       name: 'New Joining Welcome Discount',
       campaignCategory: 'new-joining',
       placement: 'popup-modal',
       countryScope: 'all',
-      audience: 'guests',
+      audience: 'logged-in',
       targetScope: 'landing',
       eyebrow: 'WELCOME TO NINETYPTE',
       headlinePrefix: 'New User Gift:',
-      headlineHighlight: '15% Off',
+      headlineHighlight: `${welcomePercent}% Off`,
       headlineSuffix: 'First Plan',
       description: 'Start your PTE preparation today with instant AI scoring and full mock exams.',
       features: ['First-Time Bonus', 'Instant AI Score', 'Free Sample Test'],
-      ctaLabel: 'Start With 15% Off',
-      ctaUrl: '/signup',
+      ctaLabel: 'View plans',
+      ctaUrl: '/v1/buy-subscription',
       imageMode: 'gift-art',
       showCountdown: true,
       rollingHours: 24,
@@ -837,24 +841,11 @@ export function preferRegionalPromotions(promotions) {
 }
 
 export function matchesPromoSchedule(promo, now = new Date()) {
-  if (!promo) return false;
-  const days = Array.isArray(promo.scheduleDays) ? promo.scheduleDays : [];
-  if (days.length > 0 && !days.includes(now.getDay())) {
-    return false;
-  }
-  if (promo.startsAt) {
-    const startMs = new Date(promo.startsAt).getTime();
-    if (Number.isFinite(startMs) && now.getTime() < startMs) return false;
-  }
-  if (promo.endsAt) {
-    const endMs = new Date(promo.endsAt).getTime();
-    if (Number.isFinite(endMs) && now.getTime() > endMs) return false;
-  }
-  return true;
+  return matchesPromotionSchedule(promo, now);
 }
 
 export function matchesPromoDiscount(promo, now = new Date()) {
-  if (!promo.discountId) return true;
+  if (!promo.discountId) return promo.placement === 'top-bar';
   const discount = promo.discount;
   return Boolean(discount?.code && (!discount.expiresAt || Date.parse(discount.expiresAt) > now.getTime()));
 }

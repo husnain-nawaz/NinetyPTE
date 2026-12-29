@@ -226,6 +226,7 @@ export default function AnnouncementBarEditor({ initialPromo, discountOptions, d
             <p className="text-xs text-slate-600 dark:text-zinc-400">Leave both dates blank to keep the bar visible until paused. Dates use your device’s time zone.</p>
           </div>
           <PromotionDiscountField
+            optional
             discountId={draft.discountId}
             options={discountOptions}
             startsAt={draft.startsAt}

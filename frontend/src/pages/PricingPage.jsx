@@ -5,6 +5,7 @@ import { FREE_DAILY_PRACTICE_LIMIT } from '../../../backend/shared/practiceSubmi
 import { PUBLIC_SUPPORT_EMAIL, SAMPLE_WHATSAPP_NUMBER } from '../data/publicContactData';
 import PricingPromotionNotice from '../promotions/PricingPromotionNotice.jsx';
 import usePricingPromotion from '../promotions/usePricingPromotion.js';
+import useSubscriptionOffer from '../../../PTEDashboard/shared/subscription/useSubscriptionOffer.js';
 import { 
   Check, 
   X, 
@@ -27,12 +28,13 @@ import {
 } from 'lucide-react';
 
 function PricingCardPrice({ planId, discount }) {
-  const { amount, subtotal } = checkoutAmounts(CHECKOUT_PRICES_PKR[planId], discount?.discountType, discount?.discountValue);
+  const { amount, subtotal, amountSaved } = checkoutAmounts(CHECKOUT_PRICES_PKR[planId], discount?.discountType, discount?.discountValue);
   return (
     <div className="pt-2">
       <span className="block text-xs font-bold uppercase tracking-wider text-slate-500">PKR</span>
-      {amount !== subtotal && <del className="text-sm font-medium text-slate-500">{subtotal}</del>}
+      {amount !== subtotal && <del className="text-sm font-medium text-slate-500"><span className="sr-only">Original price </span>{subtotal}</del>}
       <div className="text-3xl font-black tracking-tight text-slate-900">{amount}</div>
+      {amount !== subtotal && <p className="text-xs font-semibold text-emerald-800">Save PKR {amountSaved}{discount.discountType === 'percent' && ` (${Number(discount.discountValue)}% off)`}</p>}
     </div>
   );
 }
@@ -44,11 +46,18 @@ export default function PricingPage() {
   const [activeTab, setActiveTab] = useState('subscription'); // 'subscription' | 'mock-test'
   const [openFaq, setOpenFaq] = useState(null);
   const { promotion } = usePricingPromotion();
+  const { offer } = useSubscriptionOffer();
+
+  function planOffer(planId) {
+    return offer?.planCodes.includes(planId) ? offer : null;
+  }
 
   function openCheckout(planId) {
     const params = new URLSearchParams({ plan: planId });
     if (planId.startsWith('mock-')) params.set('tab', 'mock-tests');
-    if (promotion) params.set('promotion', promotion.id);
+    const eligibleOffer = planOffer(planId);
+    if (eligibleOffer) params.set('offer', eligibleOffer.offerId);
+    else if (promotion) params.set('promotion', promotion.id);
     navigate(`${checkoutPath}?${params}`);
   }
 
@@ -367,7 +376,7 @@ export default function PricingPage() {
                     </div>
 
                     {/* Price Display */}
-                    <PricingCardPrice planId={plan.id} discount={promotion?.discount} />
+                    <PricingCardPrice planId={plan.id} discount={planOffer(plan.id) ?? promotion?.discount} />
                   </div>
 
                   {/* Buy Button */}

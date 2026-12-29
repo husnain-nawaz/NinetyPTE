@@ -13,6 +13,7 @@ import useRecycleBin from '../recycle-bin/useRecycleBin';
 import { notify } from '../../../frontend/src/notifications';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { fetchPromotionDiscounts } from '../discounts/discountApi';
+import { SYSTEM_DISCOUNTS } from '../../../backend/shared/systemDiscounts';
 import useSuccessNotice from '../useSuccessNotice';
 import AnnouncementBarEditor from './AnnouncementBarEditor';
 import PromoEditorView from './PromoEditorView';
@@ -210,6 +211,10 @@ export default function PromotionsManagerPanel({ darkMode, canSeeDiscounts }) {
   }
 
   function requestEditorSave(promo) {
+    if (promo.enabled && promo.placement !== 'top-bar' && !promo.discountId) {
+      setErrorMessage('Choose a linked discount before publishing this promotion.');
+      return;
+    }
     if (promo.countryScope === 'specific' && !promo.targetCountries?.length) {
       setErrorMessage('Select at least one target country.');
       return;
@@ -358,7 +363,7 @@ export default function PromotionsManagerPanel({ darkMode, canSeeDiscounts }) {
               const showOverlay = ['popup-modal', 'floating-card'].includes(promo.placement);
               const PlacementIcon = isAnnouncements ? PanelTop : Megaphone;
               const linkedDiscount = discountById.get(promo.discountId);
-              const discountCode = linkedDiscount?.code || promo.discount?.code;
+              const discountCode = SYSTEM_DISCOUNTS[linkedDiscount?.system_key]?.name ?? (linkedDiscount?.code || promo.discount?.code);
               return (
                 <li key={promo.id} className="px-3 py-4 sm:px-4">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -395,10 +400,17 @@ export default function PromotionsManagerPanel({ darkMode, canSeeDiscounts }) {
                       previewOpen={previewOpen}
                       onEdit={() => openEditor(promo.placement, promo)}
                       onPreview={() => setPreviewPromoId(previewOpen ? null : promo.id)}
-                      onToggleEnabled={() => setPendingStatusChange({
-                        promo: { ...promo, enabled: !promo.enabled },
-                        action: promo.enabled ? 'Pause' : 'Resume',
-                      })}
+                      onToggleEnabled={() => {
+                        if (!promo.enabled && !isAnnouncements && !promo.discountId) {
+                          openEditor(promo.placement, promo);
+                          setErrorMessage('Choose a linked discount before resuming this promotion.');
+                          return;
+                        }
+                        setPendingStatusChange({
+                          promo: { ...promo, enabled: !promo.enabled },
+                          action: promo.enabled ? 'Pause' : 'Resume',
+                        });
+                      }}
                       onDelete={() => setPendingDeletePromo(promo)}
                       onRestore={showDeleted ? () => bin.requestRestore(promo) : undefined}
                       onPurge={showDeleted ? () => bin.requestPurge(promo) : undefined}

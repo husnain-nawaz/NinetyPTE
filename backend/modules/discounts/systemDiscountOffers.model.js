@@ -7,6 +7,7 @@ import {
 } from '../../shared/systemDiscounts.js';
 import { assertDiscountAccountEligibility, couponError, getDiscountSource } from './discounts.model.js';
 import { discountStatus } from './discountStatus.js';
+import { findActiveDiscountPromotion, readDiscountPromotions } from './discountPromotions.model.js';
 
 const DAY_MS = 86_400_000;
 
@@ -65,26 +66,32 @@ async function eligiblePlans(coupon, account, manager, options) {
   return { subscriptionId: previous?.id ?? 0, planCodes };
 }
 
-function offerSummary(offer, coupon, plans) {
+function offerSummary(offer, coupon, plans, promotion) {
   return {
     offerId: offer.id, name: SYSTEM_DISCOUNTS[coupon.system_key].name,
     discountType: coupon.discount_type, discountValue: coupon.discount_value, planCodes: plans.planCodes,
+    promotionId: promotion?.id ?? null,
     recommendedPlanCode: plans.planCodes.includes(offer.recommended_plan_code) ? offer.recommended_plan_code : plans.planCodes[0],
   };
 }
 
-export async function claimSystemDiscountOffer(account, { reminder = true } = {}) {
+export async function claimSystemDiscountOffer(account, { reminder = true, countryCode } = {}) {
   if (account.role === 'superadmin') return null;
   const source = await getDiscountSource();
   const coupons = await source.getRepository('promo_coupons').findBy({ is_active: 1, system_key: Not(IsNull()), trashed_at: IsNull() });
   const now = new Date();
-  if (!coupons.some((coupon) => discountStatus(coupon) === 'Available') || (reminder && !await hasRecentPractice(account.id, now))) return null;
+  const available = coupons.filter((coupon) => discountStatus(coupon, now.getTime()) === 'Available');
+  if (!available.length) return null;
+  const control = await readDiscountPromotions();
+  const linked = available.map((coupon) => ({ coupon, promotion: findActiveDiscountPromotion(control, coupon.id, { at: now, countryCode }) }))
+    .filter(({ promotion }) => promotion);
+  if (!linked.length || (reminder && !await hasRecentPractice(account.id, now))) return null;
   const offers = source.getRepository('system_discount_offers');
   const nextDisplay = new Date(now.getTime() - SYSTEM_OFFER_COOLDOWN_DAYS * DAY_MS);
   const recent = reminder && await offers.createQueryBuilder('offer').where('offer.user_id = :userId AND offer.last_shown_at > :nextDisplay', { userId: account.id, nextDisplay }).getExists();
   if (recent) return null;
-  for (const coupon of coupons) {
-    if (await offers.existsBy({ user_id: account.id, coupon_id: coupon.id, dismissed_at: Not(IsNull()) })) continue;
+  for (const { coupon, promotion } of linked) {
+    if (reminder && await offers.existsBy({ user_id: account.id, coupon_id: coupon.id, dismissed_at: Not(IsNull()) })) continue;
     let plans;
     try {
       plans = await eligiblePlans(coupon, account, source.manager, { at: now });
@@ -96,29 +103,31 @@ export async function claimSystemDiscountOffer(account, { reminder = true } = {}
     const planIndex = coupon.system_key === 'renewal' ? Math.floor(Math.random() * plans.planCodes.length) : 0;
     await offers.createQueryBuilder().insert().values({ ...key, recommended_plan_code: plans.planCodes[planIndex] }).orIgnore().updateEntity(false).execute();
     const offer = await offers.findOneByOrFail(key);
-    if (offer.dismissed_at || await source.getRepository('discount_redemptions').existsBy({ offer_id: offer.id, voided_at: IsNull() })) continue;
-    if (!reminder) return offerSummary(offer, coupon, plans);
+    if (await source.getRepository('discount_redemptions').existsBy({ offer_id: offer.id, voided_at: IsNull() })) continue;
+    if (!reminder) return offerSummary(offer, coupon, plans, promotion);
     const claimed = await offers.createQueryBuilder().update().set({ last_shown_at: now, impressions: () => 'impressions + 1' })
       .where('id = :id AND dismissed_at IS NULL AND impressions < :limit', { id: offer.id, limit: SYSTEM_OFFER_MAX_IMPRESSIONS })
       .andWhere('(last_shown_at IS NULL OR last_shown_at <= :nextDisplay)', { nextDisplay }).execute();
-    if (claimed.affected) return offerSummary(offer, coupon, plans);
+    if (claimed.affected) return offerSummary(offer, coupon, plans, promotion);
   }
   return null;
 }
 
-export async function readSystemDiscountOffer(account, id, { manager, coupon, planCode, at = new Date(), paymentId } = {}) {
+export async function readSystemDiscountOffer(account, id, { manager, coupon, planCode, at = new Date(), paymentId, countryCode, promotionId } = {}) {
   manager ??= (await getDiscountSource()).manager;
   const assignment = await manager.getRepository('system_discount_offers').findOneBy({ id, user_id: account.id });
   if (!assignment) throw couponError('This offer is unavailable.', 404);
   coupon ??= await manager.getRepository('promo_coupons').findOneBy({ id: assignment.coupon_id, trashed_at: IsNull() });
   if (!coupon?.system_key || coupon.id !== assignment.coupon_id) throw couponError('This offer is unavailable.', 404);
+  const promotion = paymentId ? null : findActiveDiscountPromotion(await readDiscountPromotions(), coupon.id, { at, countryCode, promotionId });
+  if (!paymentId && !promotion) throw couponError('This offer has no active promotion for this order.', 404);
   const plans = await eligiblePlans(coupon, account, manager, { at, paymentId });
   if (assignment.subscription_id !== plans.subscriptionId) throw couponError('This offer does not apply to the current subscription.', 409);
   if (planCode && !plans.planCodes.includes(planCode)) throw couponError('Choose an eligible plan to use this offer.', 403);
   if (await manager.getRepository('discount_redemptions').existsBy({ offer_id: id, voided_at: IsNull() })) {
     throw couponError('This offer has already been used.', 409);
   }
-  return { coupon, summary: offerSummary(assignment, coupon, plans) };
+  return { coupon, promotion, summary: offerSummary(assignment, coupon, plans, promotion) };
 }
 
 export async function dismissSystemDiscountOffer(account, id) {

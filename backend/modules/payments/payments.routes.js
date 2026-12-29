@@ -9,6 +9,7 @@ import { findAdminPayment, listAdminPayments } from './adminPayments.model.js';
 import { createPaymentOrder } from './paymentOrders.model.js';
 import { confirmPaymentOrder } from './paymentConfirmation.model.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
+import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
 
 const paymentsRouter = Router();
 const requirePayments = requireDashboardPermission('payments');
@@ -53,7 +54,8 @@ paymentsRouter.post(
   asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     await ensureBillingTables();
-    const order = await createPaymentOrder(req.user, req.body || {});
+    const { countryCode } = await resolveVisitorCountry(req);
+    const order = await createPaymentOrder(req.user, req.body || {}, { countryCode });
     return sendSuccess(res, order, 'Created payment order record', 201);
   })
 );

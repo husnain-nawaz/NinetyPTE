@@ -7,6 +7,7 @@ import { validateThemeSchedules } from '../../shared/themeSchedules.js';
 import { getTawkChatUrl, SITE_SUPPORT_CONTROL } from '../../shared/siteSupport.js';
 import { DASHBOARD_CONTENT_KEY } from '../../shared/dashboardContent.js';
 import { SIDEBAR_BANNERS_KEY } from '../../shared/sidebarBanners.js';
+import { discountStatus } from '../discounts/discountStatus.js';
 import { archiveRemovedItems, readUiRecycleBin, removeUiRecycleItem, restoreUiItem, themeIds } from './uiControlRecycleBin.js';
 
 const DEFAULT_SITE_PROMOTIONS_CONFIG = {
@@ -247,10 +248,16 @@ export async function saveRecyclableUiControl({ controlKey, config, eventSchedul
     if (controlKey === 'site_theme') {
       next.eventSchedules = validateThemeSchedules(eventSchedules === undefined ? previous.eventSchedules ?? [] : eventSchedules, themeIds(config));
     } else {
-      const knownIds = new Set(linkedDiscounts.map(({ id }) => id));
-      const previousLinks = new Map((previous.promotions || []).map(({ id, discountId }) => [id, discountId]));
-      if (next.promotions.some(({ id, discountId }) => discountId && !knownIds.has(discountId) && previousLinks.get(id) !== discountId)) {
-        throw Object.assign(new Error('Select an existing discount code for the promotion.'), { statusCode: 400 });
+      const activeIds = new Set(linkedDiscounts.filter((discount) => discountStatus(discount) === 'Available').map(({ id }) => id));
+      const previousPromotions = new Map((previous.promotions || []).map((promotion) => [promotion.id, promotion]));
+      for (const { id, enabled, placement, discountId } of next.promotions) {
+        if (enabled && placement !== 'top-bar' && !discountId) {
+          throw Object.assign(new Error('Select a linked discount before enabling the promotion.'), { statusCode: 400 });
+        }
+        const previous = previousPromotions.get(id);
+        if (discountId && !activeIds.has(discountId) && (previous?.discountId !== discountId || (enabled && !previous?.enabled))) {
+          throw Object.assign(new Error('Select an active discount for the promotion.'), { statusCode: 400 });
+        }
       }
     }
     archiveRemovedItems(controlKey, bin, previous, next);

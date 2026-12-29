@@ -8,6 +8,7 @@ import { isPortalRestricted } from '../../shared/accountAccess.js';
 import { accountKeyFromNumber, accountNumberFor } from '../../shared/accountNumber.js';
 import { loadAccountNumbers, loadActiveAccountNumbers } from '../auth/accountNumbers.model.js';
 import { SYSTEM_DISCOUNTS, SYSTEM_DISCOUNT_CODE_PREFIX, SYSTEM_OFFER_WINDOW_DAYS } from '../../shared/systemDiscounts.js';
+import { findActiveDiscountPromotion, readDiscountPromotions } from './discountPromotions.model.js';
 import { discountStatus } from './discountStatus.js';
 
 export function couponError(message, statusCode = 400) {
@@ -28,9 +29,9 @@ async function initializeDiscounts() {
   await ensureTables('promo', ['promo_coupons', 'discount_redemptions', 'system_discount_offers']);
   const source = await getDataSource('promo');
   const coupons = source.getRepository('promo_coupons');
-  const existing = await coupons.find({ select: { system_key: true }, where: { system_key: In(Object.keys(SYSTEM_DISCOUNTS)) } });
-  const savedKeys = new Set(existing.map(({ system_key }) => system_key));
-  const missing = Object.entries(SYSTEM_DISCOUNTS).filter(([key]) => !savedKeys.has(key));
+  const existing = await coupons.find({ select: { system_key: true, discount_value: true }, where: { system_key: In(Object.keys(SYSTEM_DISCOUNTS)) } });
+  const savedValues = new Map(existing.map(({ system_key, discount_value }) => [system_key, discount_value]));
+  const missing = Object.entries(SYSTEM_DISCOUNTS).filter(([key]) => !savedValues.has(key));
   if (missing.length) {
     await coupons.createQueryBuilder().insert().values(missing.map(([key, preset]) => ({
       code: `${SYSTEM_DISCOUNT_CODE_PREFIX}${key.toUpperCase()}-${randomUUID().slice(0, 8).toUpperCase()}`,
@@ -38,6 +39,11 @@ async function initializeDiscounts() {
       new_user_days: key === 'welcome' ? SYSTEM_OFFER_WINDOW_DAYS : null,
       max_uses_per_user: key === 'welcome' ? 1 : null, is_active: 0, is_draft: 1,
     }))).orIgnore().updateEntity(false).execute();
+  }
+  for (const [key, value] of savedValues) {
+    if (Number(value) !== Number(SYSTEM_DISCOUNTS[key].percent)) {
+      await coupons.update({ system_key: key }, { discount_value: SYSTEM_DISCOUNTS[key].percent });
+    }
   }
   return source;
 }
@@ -187,10 +193,10 @@ export async function readPromotionDiscounts(ids) {
   const source = await getDiscountSource();
   return source.getRepository('promo_coupons').find({
     select: {
-      id: true, code: true, discount_type: true, discount_value: true,
+      id: true, code: true, discount_type: true, discount_value: true, system_key: true,
       is_active: true, is_draft: true, starts_at: true, expires_at: true, max_uses: true, used_count: true, audience: true,
     },
-    where: { ...(ids && { id: In(ids) }), trashed_at: IsNull(), system_key: IsNull() },
+    where: { ...(ids && { id: In(ids) }), trashed_at: IsNull() },
     order: { code: 'ASC' },
   });
 }
@@ -248,7 +254,7 @@ export async function assertDiscountAccountEligibility(coupon, account, manager,
   }
 }
 
-export async function validatePromoCoupon(code, account) {
+export async function validatePromoCoupon(code, account, { countryCode, promotionId } = {}) {
   const normalized = normalizeDiscountCode(code);
   if (!normalized) throw couponError('Enter a valid discount code.');
   const source = await getDiscountSource();
@@ -257,6 +263,8 @@ export async function validatePromoCoupon(code, account) {
   if (coupon.audience === 'selected_users' && !await selectedAudienceIncludes(coupon, account)) {
     throw couponError('This discount code is unavailable.', 404);
   }
+  const promotion = findActiveDiscountPromotion(await readDiscountPromotions(), coupon.id, { countryCode, promotionId });
+  if (!promotion) throw couponError('This discount code has no active promotion for this order.', 404);
   await assertDiscountAccountEligibility(coupon, account, source.manager);
-  return coupon;
+  return { ...coupon, promotion };
 }

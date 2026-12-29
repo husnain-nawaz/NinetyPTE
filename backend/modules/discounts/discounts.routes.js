@@ -7,10 +7,12 @@ import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
 import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
+import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
 import {
   getDiscountDetails, listDiscountCodes, listDiscountRedemptions, recordDiscountRedemption, voidDiscountRedemption,
 } from './discountRedemptions.model.js';
 import { readPromotionDiscounts, saveAdminCoupon, setAdminCouponActive, validatePromoCoupon } from './discounts.model.js';
+import { discountStatus } from './discountStatus.js';
 import { claimSystemDiscountOffer, dismissSystemDiscountOffer, readSystemDiscountOffer } from './systemDiscountOffers.model.js';
 
 const discountsRouter = Router();
@@ -64,7 +66,9 @@ discountsRouter.get(
   requireDashboardPermission('promotions'),
   asyncHandler(async (_req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    return sendSuccess(res, await readPromotionDiscounts());
+    const discounts = await readPromotionDiscounts();
+    return sendSuccess(res, discounts.filter((discount) => discountStatus(discount) === 'Available')
+      .map((discount) => discount.system_key ? { ...discount, code: null } : discount));
   })
 );
 
@@ -116,26 +120,31 @@ discountsRouter.post(
   limitAccountChecks,
   asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    const coupon = await validatePromoCoupon(req.body?.code, req.user);
-    return sendSuccess(res, { code: coupon.code, discountType: coupon.discount_type, discountValue: coupon.discount_value }, 'Discount code is eligible.');
+    const { countryCode } = await resolveVisitorCountry(req);
+    const coupon = await validatePromoCoupon(req.body?.code, req.user, { countryCode, promotionId: req.body?.promotionId });
+    return sendSuccess(res, { code: coupon.code, discountType: coupon.discount_type, discountValue: coupon.discount_value,
+      promotionId: coupon.promotion.id }, 'Discount code is eligible.');
   })
 );
 
 discountsRouter.post('/coupons/offers/display', requireStudentPortal, limitAccountChecks, asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  return sendSuccess(res, await claimSystemDiscountOffer(req.user));
+  const { countryCode } = await resolveVisitorCountry(req);
+  return sendSuccess(res, await claimSystemDiscountOffer(req.user, { countryCode }));
 }));
 
 discountsRouter.post('/coupons/offers/available', requireStudentPortal, limitAccountChecks, asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  return sendSuccess(res, await claimSystemDiscountOffer(req.user, { reminder: false }));
+  const { countryCode } = await resolveVisitorCountry(req);
+  return sendSuccess(res, await claimSystemDiscountOffer(req.user, { reminder: false, countryCode }));
 }));
 
 discountsRouter.get('/coupons/offers/:id', requireStudentPortal, limitAccountChecks, asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const id = readCommerceRecordId(req.params.id);
   if (!id) return sendError(res, 'Invalid offer ID.');
-  const { summary } = await readSystemDiscountOffer(req.user, id);
+  const { countryCode } = await resolveVisitorCountry(req);
+  const { summary } = await readSystemDiscountOffer(req.user, id, { countryCode });
   return sendSuccess(res, summary);
 }));
 

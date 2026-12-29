@@ -2,19 +2,24 @@ import { randomUUID } from 'node:crypto';
 import { IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../shared/subscriptionCheckout.js';
 import { couponError, normalizeDiscountCode, validatePromoCoupon } from '../discounts/discounts.model.js';
 import { readSystemDiscountOffer } from '../discounts/systemDiscountOffers.model.js';
 
-export async function createPaymentOrder(account, payload) {
+export async function createPaymentOrder(account, payload, { countryCode } = {}) {
   const planCode = payload.planCode ?? 'plan_30d';
   const checkoutKey = payload.checkoutKey ?? randomUUID();
   const code = payload.discountCode == null ? null : normalizeDiscountCode(payload.discountCode);
   const offerId = readCommerceRecordId(payload.offerId);
+  const promotionId = payload.promotionId ?? null;
   if (typeof planCode !== 'string' || !Object.hasOwn(CHECKOUT_PRICES_PKR, planCode)) throw couponError('Choose a valid checkout plan.');
   if (payload.currency != null && payload.currency !== 'PKR') throw couponError('This checkout uses PKR.');
   if (payload.discountCode != null && !code) throw couponError('Enter a valid discount code.');
   if (payload.offerId != null && (!offerId || code)) throw couponError('Choose one offer or discount code for this order.');
+  if (promotionId !== null && (typeof promotionId !== 'string' || !promotionId || promotionId.length > 64 || (!offerId && !code))) {
+    throw couponError('Choose a valid promotion for this discount.');
+  }
   if (typeof checkoutKey !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(checkoutKey)) {
     throw couponError('Invalid checkout reference.');
   }
@@ -22,7 +27,9 @@ export async function createPaymentOrder(account, payload) {
   const payments = source.getRepository('payment_transactions');
   const lookup = { checkout_key: checkoutKey, user_id: account.id, trashed_at: IsNull() };
   function orderResponse(row) {
-    if (!row || row.plan_code !== planCode || row.discount_offer_id !== offerId || (!offerId && row.discount_code !== code)) {
+    const promotion = parseJsonColumn(row?.metadata_json)?.checkoutDiscount?.promotion;
+    if (!row || row.plan_code !== planCode || row.discount_offer_id !== offerId || (!offerId && row.discount_code !== code) ||
+      (promotionId && promotion?.id !== promotionId)) {
       throw couponError('Start a new checkout for this selection.', 409);
     }
     return { transactionId: row.id, status: row.status, amount: row.amount, amountSaved: row.discount_saved ?? '0.00', currency: row.currency, discountCode: offerId ? null : row.discount_code, offerId };
@@ -33,8 +40,10 @@ export async function createPaymentOrder(account, payload) {
     throw couponError('This subscription plan is unavailable.', 409);
   }
 
-  const coupon = offerId ? (await readSystemDiscountOffer(account, offerId, { planCode })).coupon
-    : code ? await validatePromoCoupon(code, account) : null;
+  const selection = { countryCode, promotionId };
+  const offer = offerId ? await readSystemDiscountOffer(account, offerId, { ...selection, planCode }) : null;
+  const coupon = offer?.coupon ?? (code ? await validatePromoCoupon(code, account, selection) : null);
+  const promotion = offer?.promotion ?? coupon?.promotion;
   const { amount, amountSaved } = checkoutAmounts(CHECKOUT_PRICES_PKR[planCode], coupon?.discount_type, coupon?.discount_value);
   if (payload.quotedAmount != null && payload.quotedAmount !== amount) {
     throw couponError('The price has changed. Reopen checkout to review the current total.', 409);
@@ -43,6 +52,10 @@ export async function createPaymentOrder(account, payload) {
     user_id: account.id, plan_code: planCode, provider: 'local', currency: 'PKR', status: 'pending', amount,
     checkout_key: checkoutKey, discount_coupon_id: coupon?.id ?? null, discount_code: coupon?.code ?? null,
     discount_saved: coupon ? amountSaved : null, discount_offer_id: offerId,
+    ...(promotion && { metadata_json: serializeJsonParam({ checkoutDiscount: {
+      type: coupon.discount_type, value: coupon.discount_value,
+      promotion: { id: promotion.id, name: promotion.name, placement: promotion.placement },
+    } }) }),
   };
   try {
     const result = await payments.insert(row);

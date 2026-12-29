@@ -80,8 +80,8 @@ export function RecordRedemptionForm({ coupon, promotions, onCancel, onSaved }) 
           onChange={(event) => update('orderId', event.target.value)} />
       </label>}
       {!system && <label className={labelClass}>Promotion
-        <select aria-label="Promotion" className={fieldClass} value={draft.promotionId} onChange={(event) => update('promotionId', event.target.value)}>
-          <option value="">Direct or unknown</option>
+        <select aria-label="Promotion" required={!paid} className={fieldClass} value={draft.promotionId} onChange={(event) => update('promotionId', event.target.value)}>
+          <option value="">{paid ? 'Use checkout promotion' : 'Choose a linked promotion'}</option>
           {promotions.filter(({ linked }) => linked).map((promotion) => (
             <option key={promotion.id} value={promotion.id}>{promotion.name}{promotion.archived ? ' (archived)' : ''}</option>
           ))}

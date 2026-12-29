@@ -253,8 +253,8 @@ function CouponDetails({ data, params, access, onEdit, onArchive, onStatus, onCh
       </section>
       {recording && <RecordRedemptionForm coupon={coupon} promotions={promotions} onCancel={() => setRecording(false)}
         onSaved={() => { setRecording(false); onChanged('Redemption recorded.'); }} />}
-      {system ? <SystemOfferSettings coupon={coupon} delivery={data.delivery} />
-        : <LinkedPromotions promotions={promotions} unavailable={promotionsUnavailable} canSeePromotions={access.canSeePromotions} />}
+      {system && <SystemOfferSettings coupon={coupon} delivery={data.delivery} />}
+      <LinkedPromotions promotions={promotions} unavailable={promotionsUnavailable} canSeePromotions={access.canSeePromotions} />
       <DiscountRedemptions key={params.get('promotion') || 'all'} couponId={coupon.id} promotions={promotions}
         initialPromotion={params.get('promotion') || ''} revision={revision} {...access} onChanged={onChanged} />
     </div>
