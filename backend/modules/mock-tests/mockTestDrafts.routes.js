@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { getMockTestPlan, MOCK_DIFFICULTY_LABELS } from '../../shared/mockTestPlans.js';
+import {
+  getMockTestPlan, isMockDifficultyTarget, MAX_AUTOMATIC_HARD_PERCENT, MOCK_DIFFICULTY_LABELS,
+  MOCK_DIFFICULTY_PERCENT_STEP, MOCK_GENERATION_PRESETS,
+} from '../../shared/mockTestPlans.js';
 import { MOCK_CATALOG_KINDS } from '../../shared/mockCatalogKinds.js';
 import { hasMockCatalogPermission, MOCK_CATALOG_PERMISSIONS } from '../../shared/dashboardPermissions.js';
 import { getMockPlanTiming, resizeMockTestPlan } from '../../shared/mockPresetPlans.js';
@@ -31,6 +34,16 @@ const getPlan = (track, mode, skillSection) => typeof track === 'string' && type
   getMockTestPlan(track, mode, skillSection);
 const validDifficulty = (value) => typeof value === 'string' && Object.hasOwn(MOCK_DIFFICULTY_LABELS, value);
 const validId = (id) => Number.isSafeInteger(id) && id > 0 && id <= MAX_QUESTION_REFERENCE_ID;
+const generationMessage = `Choose a generation preset and set percentages in ${MOCK_DIFFICULTY_PERCENT_STEP}% steps totaling 100%. Difficult is capped at ${MAX_AUTOMATIC_HARD_PERCENT}%.`;
+
+function readGenerationSettings({ difficulty, generationPreset, difficultyMix } = {}) {
+  if (generationPreset === undefined && difficultyMix === undefined) return {};
+  const preset = generationPreset === undefined ? difficulty : generationPreset;
+  if (typeof preset !== 'string' || !Object.hasOwn(MOCK_GENERATION_PRESETS, preset)) return null;
+  const mix = difficultyMix === undefined ? MOCK_GENERATION_PRESETS[preset].mix : difficultyMix;
+  return isMockDifficultyTarget(mix) ? { generationPreset: preset, difficultyMix: mix } : null;
+}
+
 const fullRangeMessage = `A Full Mock Test needs ${FULL_MOCK_QUESTION_RANGE.min}–${FULL_MOCK_QUESTION_RANGE.max} questions.`;
 
 router.get('/', canView, asyncHandler(async (req, res) => {
@@ -117,13 +130,16 @@ router.post('/preview', canAuthor, asyncHandler(async (req, res) => {
       previousQuestionIds.length > 120 || !previousQuestionIds.every(validId)) {
     return sendError(res, 'Choose a supported exam track, mock type and difficulty.');
   }
-  const { sections, shortages, availableMix, predictionCoverage } = await generateMockSections({
-    track, plan, difficulty, catalogKind, avoid: new Set(previousQuestionIds),
+  const generation = readGenerationSettings(req.body);
+  if (!generation) return sendError(res, generationMessage);
+  const { sections, shortages, availableMix, predictionCoverage, targetAdjusted } = await generateMockSections({
+    track, plan, difficulty, catalogKind, difficultyMix: generation.difficultyMix, avoid: new Set(previousQuestionIds),
   });
   if (shortages) return sendError(res, 'Some tasks have too few published questions with difficulty ratings.', 422, { shortages });
-  if (!sections) return sendError(res, `The bank cannot produce a mixed ${MOCK_DIFFICULTY_LABELS[difficulty]} mock for these settings.`, 422, { availableMix });
+  if (!sections) return sendError(res, generation.difficultyMix ? 'The Question Bank cannot produce a set with this difficulty mix.'
+    : `The bank cannot produce a mixed ${MOCK_DIFFICULTY_LABELS[difficulty]} mock for these settings.`, 422, { availableMix });
   return sendSuccess(res, {
-    blueprintCode: newMockDraftCode(), track, mode, skillSection, difficulty, catalogKind, predictionCoverage,
+    blueprintCode: newMockDraftCode(), track, mode, skillSection, difficulty, catalogKind, predictionCoverage, targetAdjusted,
     durationMinutes: getMockPlanTiming(track, mode, plan).durationMinutes,
     questions: sections.flatMap(({ skill, tasks }) => tasks.flatMap(({ taskSlug, questions }) =>
       questions.map((question) => ({ ...question, skill, taskSlug })))),
@@ -152,6 +168,8 @@ router.put('/:code', canAuthor, asyncHandler(async (req, res) => {
       !questionIds.every(validId) || new Set(questionIds).size !== questionIds.length) {
     return sendError(res, 'Enter a name and select up to 120 unique questions.');
   }
+  const generation = readGenerationSettings(req.body);
+  if (!generation) return sendError(res, generationMessage);
   const eligible = await getEligibleMockQuestions(track, questionIds);
   const questions = validateMockDraftSelection(plan, questionIds.map((id) => eligible.get(id)));
   if (!questions) return sendError(res, 'One or more questions are unavailable for this mock. Replace them before saving.', 409);
@@ -159,6 +177,7 @@ router.put('/:code', canAuthor, asyncHandler(async (req, res) => {
   const { durationMinutes } = getMockTiming(track, mode, ordered);
   const saved = await saveMockDraft({
     blueprintCode, track, mode, skillSection, title, durationMinutes, difficulty, catalogKind, revision, questions: ordered.map(mockQuestionReference),
+    ...generation,
   });
   if (!saved) return sendError(res, 'This draft changed since you opened it. Reopen it from the catalog and try again.', 409);
   return sendSuccess(res, saved, 'Saved mock draft', revision ? 200 : 201);

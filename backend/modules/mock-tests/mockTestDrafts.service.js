@@ -53,7 +53,7 @@ export async function withCurrentMockPredictions(draft) {
   };
 }
 
-export async function generateMockSections({ track, plan, difficulty, avoid, prefer, questionPool, catalogKind = 'preset' }) {
+export async function generateMockSections({ track, plan, difficulty, difficultyMix, avoid, prefer, questionPool, catalogKind = 'preset' }) {
   const isPrediction = catalogKind === 'prediction';
   const dates = getPredictionCalendar();
   const [rows, appearances] = await Promise.all([
@@ -74,7 +74,7 @@ export async function generateMockSections({ track, plan, difficulty, avoid, pre
   }
   const verified = new Map();
   for (;;) {
-    const result = selectMockQuestions(plan, pool, difficulty, { avoid, prefer, predictionSignals });
+    const result = selectMockQuestions(plan, pool, difficulty, { avoid, prefer, predictionSignals, difficultyMix });
     if (!result.questions) return result;
 
     const unchecked = result.questions.filter(({ id }) => !verified.has(id));
@@ -96,6 +96,7 @@ export async function generateMockSections({ track, plan, difficulty, avoid, pre
       const selectedSignals = selected.map(({ id }) => predictionSignals.get(id)).filter(Boolean);
       return {
         sections: organizeMockQuestions(plan, selected),
+        targetAdjusted: result.targetAdjusted,
         ...(isPrediction && { predictionCoverage: {
           month: dates.month,
           count: selectedSignals.length,

@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ClipboardList, Plus, Save, Shuffle } from 'lucide-react';
 import { QUESTION_TRACK_LABELS } from '../../../backend/shared/practiceTasksMeta.js';
 import { MOCK_CATALOG_KINDS } from '../../../backend/shared/mockCatalogKinds.js';
 import { getMockPlanTiming, resizeMockTestPlan } from '../../../backend/shared/mockPresetPlans.js';
 import { FULL_MOCK_QUESTION_RANGE, getMockTiming, isFullMockQuestionCount, orderFullMockQuestions } from '../../../backend/shared/mockTestTiming.js';
 import {
-  getMockTestPlan, MAX_AUTOMATIC_HARD_PERCENT, MOCK_DIFFICULTY_LABELS, MOCK_DIFFICULTY_MIXES, MOCK_MODE_LABELS, MOCK_SKILLS,
+  getMockTestPlan, isMockDifficultyTarget, MAX_AUTOMATIC_HARD_PERCENT, MOCK_DIFFICULTY_LABELS, MOCK_DIFFICULTY_PERCENT_STEP,
+  MOCK_GENERATION_PRESETS, MOCK_MODE_LABELS, MOCK_SKILLS,
 } from '../../../backend/shared/mockTestPlans.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -21,6 +22,52 @@ import { actionButton, field, primaryButton, SelectFilter } from './mockTestCont
 const endpoint = '/api/mock-tests/drafts';
 const subtle = 'text-xs text-slate-600 dark:text-zinc-400';
 const ids = (questions) => questions.map(({ id }) => id);
+const difficultyLevels = Object.entries(MOCK_DIFFICULTY_LABELS);
+
+function generationSettings(mock) {
+  const { difficulty = 'medium', generationPreset = difficulty, difficultyMix } = mock ?? {};
+  const preset = Object.hasOwn(MOCK_GENERATION_PRESETS, generationPreset) ? generationPreset : 'medium';
+  return {
+    generationPreset: preset,
+    difficultyMix: isMockDifficultyTarget(difficultyMix) ? difficultyMix : MOCK_GENERATION_PRESETS[preset].mix,
+  };
+}
+
+function DifficultyMixFields({ preset, mix, valid, disabled, onPreset, onMix }) {
+  const help = useId();
+  const total = Object.values(mix).reduce((sum, value) => sum + value, 0);
+  const customized = difficultyLevels.some(([level]) => mix[level] !== MOCK_GENERATION_PRESETS[preset].mix[level]);
+
+  return <fieldset aria-describedby={help} className="space-y-2">
+    <legend className="sr-only">Automatic difficulty mix</legend>
+    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+      <label className="col-span-3 min-w-0 space-y-1 text-xs font-semibold sm:col-span-1">
+        <span className="block">Generation preset</span>
+        <select className={`${field} px-2 sm:px-3`} value={preset} disabled={disabled} onChange={(event) => onPreset(event.target.value)}>
+          {Object.entries(MOCK_GENERATION_PRESETS).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      {difficultyLevels.map(([level, label]) => {
+        const maximum = level === 'hard' ? MAX_AUTOMATIC_HARD_PERCENT : 100;
+        const values = Array.from({ length: maximum / MOCK_DIFFICULTY_PERCENT_STEP + 1 }, (_, index) => index * MOCK_DIFFICULTY_PERCENT_STEP);
+        return <label key={level} className="min-w-0 space-y-1 text-xs font-semibold">
+          <span className="block">{label} %</span>
+          <select className={`${field} px-2 sm:px-3`} data-apex-difficulty={level} value={mix[level]} disabled={disabled}
+            aria-invalid={!valid} onChange={(event) => onMix(level, Number(event.target.value))}>
+            {values.map((value) => <option key={value} value={value}>{value}%</option>)}
+          </select>
+        </label>;
+      })}
+    </div>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p id={help} aria-live="polite" className={valid ? subtle : 'text-xs text-rose-700 dark:text-rose-300'}>
+        <strong>Total {total}%.</strong> {!valid && 'Set the total to 100%. '}Difficult has a {MAX_AUTOMATIC_HARD_PERCENT}% limit for automatic sets.
+      </p>
+      {customized && <button type="button" className="min-h-11 text-xs font-semibold underline" disabled={disabled}
+        onClick={() => onPreset(preset)}>Reset mix to preset</button>}
+    </div>
+  </fieldset>;
+}
 
 export default function MockTestBuilder({ mode, code, initialScope, template, summary, preview = false, canPublish = true, canOpenQuestionBank, onClose, onSaved }) {
   const initialTrack = initialScope?.track ?? 'core';
@@ -31,9 +78,10 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
   const [form, setForm] = useState(() => ({
     track: initialTrack, skillSection: initialSkill, difficulty: template?.difficulty ?? 'medium', title: template?.title ?? '',
     catalogKind: template?.catalogKind ?? 'preset', questionCount: template?.questionCount,
+    ...generationSettings(template),
   }));
   const [questions, setQuestions] = useState([]);
-  const [generatedCoverage, setGeneratedCoverage] = useState(null);
+  const [generated, setGenerated] = useState(null);
   const [saved, setSaved] = useState(null);
   const [draftCode, setDraftCode] = useState(code);
   const [operation, setOperation] = useState(code ? 'load' : '');
@@ -48,16 +96,20 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
   const basePlan = getMockTestPlan(form.track, mode, form.skillSection);
   const targetCount = form.questionCount ?? basePlan.questionCount;
   const canGenerate = !isFull || isFullMockQuestionCount(Number(targetCount));
+  const validMix = isMockDifficultyTarget(form.difficultyMix);
   const plan = (canGenerate && resizeMockTestPlan(basePlan, Number(targetCount), form.track)) || basePlan;
   const plannedTiming = getMockPlanTiming(form.track, mode, plan);
   const timing = questions.length ? getMockTiming(form.track, mode, questions) : plannedTiming;
+  const savedGeneration = generationSettings(saved);
   const changed = !saved || saved.title !== form.title.trim() || saved.difficulty !== form.difficulty || (saved.catalogKind ?? 'preset') !== form.catalogKind ||
+    savedGeneration.generationPreset !== form.generationPreset ||
+    difficultyLevels.some(([level]) => savedGeneration.difficultyMix[level] !== form.difficultyMix[level]) ||
     saved.durationMinutes !== timing.durationMinutes || JSON.stringify(ids(saved.questions)) !== JSON.stringify(ids(questions));
   const needsPublish = saved && (!saved.isPublished || saved.publishedRevision !== saved.revision);
   const fullCountIncomplete = isFull && !isFullMockQuestionCount(questions.length);
   const lockedScope = Boolean(saved || code || operation);
-  const coverage = generatedCoverage && form.catalogKind === 'prediction' &&
-    generatedCoverage.ids === JSON.stringify(ids(questions)) ? generatedCoverage : null;
+  const selectedGeneration = generated?.ids === JSON.stringify(ids(questions)) ? generated : null;
+  const coverage = form.catalogKind === 'prediction' ? selectedGeneration?.predictionCoverage : null;
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -79,6 +131,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
       track: test.track, skillSection: test.skillSection, difficulty: test.difficulty,
       title: test.title, catalogKind: test.catalogKind ?? 'preset',
       questionCount: test.mode === 'full' && !isFullMockQuestionCount(test.questions.length) ? undefined : test.questions.length,
+      ...generationSettings(test),
     });
   }
 
@@ -108,7 +161,14 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
     setIssue(null);
   }
 
+  function selectPreset(generationPreset) {
+    const { difficulty, mix } = MOCK_GENERATION_PRESETS[generationPreset];
+    setForm((current) => ({ ...current, difficulty, generationPreset, difficultyMix: mix }));
+    setIssue(null);
+  }
+
   async function generate() {
+    if (!canGenerate || !validMix || operation) return;
     setOperation('generate');
     setIssue(null);
     try {
@@ -116,7 +176,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
         method: 'POST', body: JSON.stringify({ ...form, mode, questionCount: plan.questionCount, previousQuestionIds: ids(questions) }),
       });
       setQuestions(next.questions);
-      setGeneratedCoverage(next.predictionCoverage ? { ...next.predictionCoverage, ids: JSON.stringify(ids(next.questions)) } : null);
+      setGenerated({ ids: JSON.stringify(ids(next.questions)), predictionCoverage: next.predictionCoverage, targetAdjusted: next.targetAdjusted });
       if (!draftCode) setDraftCode(next.blueprintCode);
       if (!form.title.trim()) setForm((current) => ({
         ...current,
@@ -188,7 +248,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
   const showPendingAction = preview && canPublish && operation === 'load';
   const actionsBar = (!preview || (canPublish && (saved || showPendingAction))) && <div className="flex flex-wrap justify-end gap-2">
     {showPendingAction && <Shimmer variant="block" className="h-11 w-24 rounded-xl" />}
-    {!preview && <button type="button" className={primaryButton} disabled={Boolean(code && !saved) || !changed || !questions.length || questions.length > questionLimit || !form.title.trim() || Boolean(operation)}
+    {!preview && <button type="button" className={primaryButton} disabled={Boolean(code && !saved) || !changed || !validMix || !questions.length || questions.length > questionLimit || !form.title.trim() || Boolean(operation)}
       onClick={() => setConfirm('save')}><Save aria-hidden="true" className="size-4" />Save draft</button>}
     {canPublish && needsPublish && <button type="button" className={primaryButton} disabled={(!preview && changed) || fullCountIncomplete || Boolean(operation)} onClick={() => setConfirm('publish')}>{saved.isPublished ? 'Publish changes' : 'Publish'}</button>}
     {canPublish && saved?.isPublished && <button type="button" className={actionButton} disabled={Boolean(operation)} onClick={() => setConfirm('unpublish')}>Unpublish</button>}
@@ -211,7 +271,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
           <label className="min-w-0 space-y-1 text-xs font-semibold">
             <span className="block">Overall difficulty</span>
             <DifficultySelect className={`${field} px-2 sm:px-3`} value={form.difficulty}
-              onChange={(event) => changeField('difficulty', event.target.value)} disabled={Boolean(operation)} />
+              onChange={(event) => selectPreset(event.target.value)} disabled={Boolean(operation)} />
           </label>
           <SelectFilter label="Mock category" options={MOCK_CATALOG_KINDS} value={form.catalogKind}
             onChange={(value) => changeField('catalogKind', value)} disabled={Boolean(operation)} />
@@ -234,8 +294,11 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
         {isFull && <p className={subtle}>
           {fullCountIncomplete ? `Select ${rangeLabel} questions to publish. ` : ''}Questions are grouped by exam part and can be moved within that part.
         </p>}
-        <div className="flex flex-wrap items-center gap-2"><span className={subtle}>Automatic mix target</span><QuestionMix counts={MOCK_DIFFICULTY_MIXES[form.difficulty]} percentages /></div>
-        <p className={subtle}>Automatic sets cap Difficult questions at {MAX_AUTOMATIC_HARD_PERCENT}%. Manual selections can use any mix.</p>
+        <DifficultyMixFields preset={form.generationPreset} mix={form.difficultyMix} valid={validMix} disabled={Boolean(operation)}
+          onPreset={selectPreset} onMix={(level, value) => changeField('difficultyMix', { ...form.difficultyMix, [level]: value })} />
+        {selectedGeneration?.targetAdjusted && <p role="status" className="text-xs text-amber-800 dark:text-amber-300">
+          Generated the closest available mix. Review the selected question counts below.
+        </p>}
         {form.catalogKind === 'prediction' && <div className="space-y-1 text-sm" aria-live="polite">
           <p className={subtle}>Generation prioritizes this month’s manual predictions and questions reported by at least two students in the past 30 days.</p>
           {coverage && <p className={coverage.count * 2 < questions.length ? 'text-amber-800 dark:text-amber-300' : subtle}>
@@ -244,7 +307,7 @@ export default function MockTestBuilder({ mode, code, initialScope, template, su
           </p>}
         </div>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={actionButton} disabled={Boolean(operation) || !canGenerate} onClick={() => questions.length ? setConfirm('generate') : generate()}>
+          <button type="button" className={actionButton} disabled={Boolean(operation) || !canGenerate || !validMix} onClick={() => questions.length ? setConfirm('generate') : generate()}>
             <Shuffle aria-hidden="true" className="size-4" />{operation === 'generate' ? 'Selecting questions…' : 'Generate question set'}
           </button>
           <button type="button" className={actionButton} disabled={Boolean(operation) || questions.length >= questionLimit} onClick={() => setPicker({ index: null })}>

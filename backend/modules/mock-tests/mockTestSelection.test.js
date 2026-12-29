@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getPracticeSkillGroupsForTrack } from '../../shared/practiceTasksMeta.js';
-import { getMockTestPlan, hasMockDifficultyMix, MAX_AUTOMATIC_HARD_PERCENT, MOCK_DIFFICULTY_MIXES } from '../../shared/mockTestPlans.js';
+import {
+  getMockTestPlan, hasMockDifficultyMix, isMockDifficultyTarget, MAX_AUTOMATIC_HARD_PERCENT, MOCK_DIFFICULTY_MIXES, MOCK_GENERATION_PRESETS,
+} from '../../shared/mockTestPlans.js';
 import { countMockDifficulties, organizeMockQuestions, selectMockQuestions } from './mockTestSelection.js';
 
 function makePool(plan, levels = ['easy', 'medium', 'hard']) {
@@ -110,4 +112,54 @@ test('missing tasks and unavailable difficulty mixes are reported separately', (
   const result = selectMockQuestions(plan, withoutHard, 'hard');
   assert.equal(result.questions, undefined);
   assert.deepEqual(result.availableMix, { easy: 124, medium: 124, hard: 0 });
+});
+
+test('all four presets and custom targets work on both exam tracks', () => {
+  const presets = Object.values(MOCK_GENERATION_PRESETS).map(({ mix }) => mix);
+  assert.equal(presets.length, 4);
+  assert.equal(new Set(presets.map((mix) => JSON.stringify(mix))).size, 4);
+  const custom = { easy: 15, medium: 70, hard: 15 };
+  for (const track of ['core', 'academic']) {
+    const plan = getMockTestPlan(track, 'full');
+    const pool = makePool(plan);
+    const predictionSignals = new Map(pool.filter(({ difficulty }) => difficulty === 'hard').map(({ id }) => [id, { weight: 5 }]));
+    for (const mix of [...presets, custom]) {
+      assert(isMockDifficultyTarget(mix));
+      const result = selectMockQuestions(plan, pool, 'medium', { difficultyMix: mix, predictionSignals });
+      const counts = countMockDifficulties(result.questions);
+      assert.equal(result.questions.length, plan.questionCount);
+      assert.equal(result.targetAdjusted, false);
+      assert(counts.hard * 100 <= plan.questionCount * MAX_AUTOMATIC_HARD_PERCENT);
+      for (const [level, percent] of Object.entries(mix)) assert(Math.abs(counts[level] - plan.questionCount * percent / 100) <= 1);
+    }
+  }
+});
+
+test('custom targets require five-point steps, a total of 100 and the automatic Difficult cap', () => {
+  assert(isMockDifficultyTarget({ easy: 0, medium: 100, hard: 0 }));
+  for (const mix of [
+    { easy: 31, medium: 44, hard: 25 },
+    { easy: 25, medium: 35, hard: 45 },
+    { easy: 20, medium: 35, hard: 45 },
+    { easy: '30', medium: 45, hard: 25 },
+    { easy: 30, medium: 45 },
+  ]) assert(!isMockDifficultyTarget(mix));
+});
+
+test('custom mixes explain bank shortages and keep zero-percent difficulty levels excluded', () => {
+  const plan = getMockTestPlan('core', 'full');
+  const pool = makePool(plan);
+  const adjusted = selectMockQuestions(plan, pool.filter(({ difficulty }) => difficulty !== 'medium'), 'medium', {
+    difficultyMix: MOCK_GENERATION_PRESETS.medium.mix,
+  });
+  assert.equal(adjusted.targetAdjusted, true);
+  assert.equal(adjusted.questions.length, plan.questionCount);
+
+  const difficultyMix = { easy: 40, medium: 60, hard: 0 };
+  const exact = selectMockQuestions(plan, pool, 'hard', { difficultyMix });
+  assert.equal(countMockDifficulties(exact.questions).hard, 0);
+  const result = selectMockQuestions(plan, pool.filter(({ taskSlug, difficulty }) => taskSlug !== 'write-email' || difficulty === 'hard'),
+    'medium', { difficultyMix });
+  assert.equal(result.questions, undefined);
+  assert(result.availableMix.hard > 0);
 });

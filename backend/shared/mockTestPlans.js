@@ -2,12 +2,28 @@ import { getPracticeSkillGroupsForTrack } from './practiceTasksMeta.js';
 import { getScoringRule } from './scoring/index.js';
 
 export const MOCK_DIFFICULTY_LABELS = { easy: 'Easy', medium: 'Medium', hard: 'Difficult' };
+export const MOCK_DIFFICULTY_PERCENT_STEP = 5;
 export const MAX_AUTOMATIC_HARD_PERCENT = 40;
 export const MOCK_DIFFICULTY_MIXES = {
   easy: { easy: 45, medium: 40, hard: 15 },
   medium: { easy: 30, medium: 45, hard: 25 },
   hard: { easy: 25, medium: 35, hard: MAX_AUTOMATIC_HARD_PERCENT },
 };
+
+export const MOCK_GENERATION_PRESETS = {
+  easy: { label: 'Easy Focus', difficulty: 'easy', mix: MOCK_DIFFICULTY_MIXES.easy },
+  medium: { label: 'Balanced', difficulty: 'medium', mix: MOCK_DIFFICULTY_MIXES.medium },
+  even: { label: 'Even Mix', difficulty: 'medium', mix: { easy: 35, medium: 35, hard: 30 } },
+  hard: { label: 'Difficult Focus', difficulty: 'hard', mix: MOCK_DIFFICULTY_MIXES.hard },
+};
+
+export function isMockDifficultyTarget(mix) {
+  if (!mix || typeof mix !== 'object' || Object.keys(mix).length !== 3 ||
+      !['easy', 'medium', 'hard'].every((level) => Object.hasOwn(mix, level))) return false;
+  const { easy, medium, hard } = mix;
+  return [easy, medium, hard].every((value) => Number.isInteger(value) && value >= 0 && value % MOCK_DIFFICULTY_PERCENT_STEP === 0) &&
+    easy + medium + hard === 100 && hard <= MAX_AUTOMATIC_HARD_PERCENT;
+}
 
 export const MOCK_SKILLS = { speaking: 'Speaking', writing: 'Writing', reading: 'Reading', listening: 'Listening' };
 export const MOCK_MODE_LABELS = { full: 'Full Mock Test', sectional: 'Sectional Mock Test', timed_sectional: 'Timed Sectional Mock Test' };

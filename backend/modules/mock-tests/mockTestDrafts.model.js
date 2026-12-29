@@ -51,7 +51,7 @@ async function savePositions(repository, rows, codes) {
 }
 
 function readDraft(row) {
-  const { difficulty, questions, sections, revision, catalogKind } = parseJsonColumn(row.sections_json, {});
+  const { difficulty, questions, sections, revision, catalogKind, generationPreset, difficultyMix } = parseJsonColumn(row.sections_json, {});
   const ordered = questions ?? sections?.flatMap(({ skill, tasks }) =>
     tasks.flatMap(({ taskSlug, questions }) => questions.map((question) => ({ ...question, skill, taskSlug })))) ?? [];
   return {
@@ -64,6 +64,7 @@ function readDraft(row) {
     durationMinutes: row.duration_minutes,
     questionCount: ordered.length,
     difficulty,
+    ...(generationPreset !== undefined && { generationPreset, difficultyMix }),
     catalogKind: normalizeCatalogKind(catalogKind),
     questions: ordered,
     revision,
@@ -152,11 +153,13 @@ export async function getMockDraft(code) {
   return { ...readDraft(row), publishedRevision: parseJsonColumn(row.published_json)?.revision ?? null };
 }
 
-function draftFields({ blueprintCode, track, mode, skillSection, title, difficulty, catalogKind, questions, durationMinutes }, revision) {
+function draftFields({
+  blueprintCode, track, mode, skillSection, title, difficulty, catalogKind, questions, durationMinutes, generationPreset, difficultyMix,
+}, revision) {
   return scalarFields({
     blueprint_code: blueprintCode, track, mode, title, skill_section: skillSection,
     question_count: questions.length, duration_minutes: durationMinutes,
-    sections_json: serializeJsonParam({ difficulty, catalogKind: normalizeCatalogKind(catalogKind), questions, revision }),
+    sections_json: serializeJsonParam({ difficulty, catalogKind: normalizeCatalogKind(catalogKind), questions, revision, generationPreset, difficultyMix }),
   });
 }
 
@@ -184,7 +187,7 @@ export async function archiveMockDraft(code, { revision, published, publishedRev
 export async function saveMockDraft(draft) {
   const { blueprintCode, track, mode, skillSection, title, durationMinutes, revision } = draft;
   const repository = (await catalogSource()).getRepository('mock_blueprints');
-  const next = draftFields(draft, revision + 1);
+  let next = draftFields(draft, revision + 1);
   if (revision === 0) {
     try {
       const inserted = await repository.insert({ ...next, is_active: 0 });
@@ -196,11 +199,15 @@ export async function saveMockDraft(draft) {
   const current = await inScope(managed(repository), { track, mode, skillSection })
     .andWhere('m.blueprint_code = :blueprintCode', { blueprintCode }).getOne();
   if (!current) return null;
+  const saved = readDraft(current);
+  if (draft.generationPreset === undefined && saved.generationPreset !== undefined && draft.difficulty === saved.difficulty) {
+    next = draftFields({ ...draft, generationPreset: saved.generationPreset, difficultyMix: saved.difficultyMix }, revision + 1);
+  }
   const publishedRevision = current.is_active ? parseJsonColumn(current.published_json)?.revision ?? null : null;
   if (current.title === title && current.duration_minutes === durationMinutes && current.sections_json === next.sections_json) {
     return { ...readDraft(current), publishedRevision };
   }
-  if (readDraft(current).revision !== revision) return null;
+  if (saved.revision !== revision) return null;
   const update = await repository.createQueryBuilder().update().set(next)
     .where('blueprint_code = :blueprintCode AND archived_at IS NULL AND sections_json = :previous', { blueprintCode, previous: current.sections_json }).execute();
   return update.affected === 1 ? { ...readDraft({ ...current, ...next }), publishedRevision } : null;

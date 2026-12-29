@@ -1,4 +1,4 @@
-import { hasMockDifficultyMix, MOCK_DIFFICULTY_MIXES } from '../../shared/mockTestPlans.js';
+import { hasMockDifficultyMix, MAX_AUTOMATIC_HARD_PERCENT, MOCK_DIFFICULTY_MIXES } from '../../shared/mockTestPlans.js';
 
 const levels = Object.keys(MOCK_DIFFICULTY_MIXES);
 const taskKey = (skill, taskSlug) => `${skill}/${taskSlug}`;
@@ -38,8 +38,10 @@ function taskOptions(task, mix, random, predictionSignals) {
   return options;
 }
 
-export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(), prefer = new Set(), predictionSignals = new Map(), random = Math.random } = {}) {
-  const mix = MOCK_DIFFICULTY_MIXES[difficulty];
+export function selectMockQuestions(plan, pool, difficulty, {
+  avoid = new Set(), prefer = new Set(), predictionSignals = new Map(), difficultyMix, random = Math.random,
+} = {}) {
+  const mix = difficultyMix ?? MOCK_DIFFICULTY_MIXES[difficulty];
   const tasks = plan.sections.flatMap(({ skill, tasks }) => tasks.map((task) => ({
     ...task, skill, pools: { easy: [], medium: [], hard: [] },
   })));
@@ -82,16 +84,24 @@ export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(),
   }
 
   let best;
-  let bestDistance = Infinity;
+  let bestPrimary = Infinity;
+  let bestSecondary = Infinity;
   for (const state of states.values()) {
     const { easy, hard } = state;
     const counts = { easy, medium: plan.questionCount - easy - hard, hard };
-    if (!hasMockDifficultyMix(counts, difficulty)) continue;
+    if (difficultyMix) {
+      if (hard * 100 > plan.questionCount * MAX_AUTOMATIC_HARD_PERCENT ||
+          levels.some((level) => mix[level] === 0 && counts[level] !== 0)) continue;
+    } else if (!hasMockDifficultyMix(counts, difficulty)) continue;
+
     const deviation = distance(counts, plan.questionCount, mix);
-    if (!best || state.predicted > best.predicted ||
-        (state.predicted === best.predicted && (deviation < bestDistance || (deviation === bestDistance && state.cost < best.cost)))) {
+    const primary = difficultyMix ? deviation : -state.predicted;
+    const secondary = difficultyMix ? -state.predicted : deviation;
+    if (primary < bestPrimary || (primary === bestPrimary &&
+        (secondary < bestSecondary || (secondary === bestSecondary && state.cost < best.cost)))) {
       best = state;
-      bestDistance = deviation;
+      bestPrimary = primary;
+      bestSecondary = secondary;
     }
   }
   if (!best) return { availableMix: countMockDifficulties([...byTask.values()].flatMap(({ pools }) => Object.values(pools).flat())) };
@@ -108,7 +118,11 @@ export function selectMockQuestions(plan, pool, difficulty, { avoid = new Set(),
     selections.push(shuffle(selected, random));
     best = best.previous;
   }
-  return { questions: selections.reverse().flat() };
+  const questions = selections.reverse().flat();
+  if (!difficultyMix) return { questions };
+  const counts = countMockDifficulties(questions);
+  const targetAdjusted = levels.some((level) => Math.abs(counts[level] - questions.length * mix[level] / 100) > 1);
+  return { questions, targetAdjusted };
 }
 
 export function organizeMockQuestions(plan, questions) {
