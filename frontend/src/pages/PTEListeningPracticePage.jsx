@@ -347,7 +347,7 @@ export default function PTEListeningPracticePage() {
                 {current.instruction}
               </p>
 
-              {/* SHARED AUDIO PLAYER BOX (Authentic Pearson & AlfaPTE layout) */}
+              {/* Shared audio player */}
               <div className="border border-slate-200/90 rounded-lg p-3.5 bg-white shadow-2xs max-w-lg mx-auto">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                   <span>Audio Player</span>

@@ -1,3 +1,5 @@
+import { SAMPLE_OFFICE_ADDRESSES } from './publicContactData';
+
 export const FAQ_LIST = [
   {
     q: "Who can take the PTE exam?",
@@ -62,50 +64,43 @@ export const GLOBAL_OFFICES = [
     country: "Australia",
     flag: "🇦🇺",
     name: "NinetyPTE",
-    address: "Level 19, 263 William Street Melbourne VIC 3000, Australia",
-    phone: "+61 470 260 221"
+    address: SAMPLE_OFFICE_ADDRESSES.melbourne
   },
   {
     country: "India",
     flag: "🇮🇳",
     name: "NinetyPTE Global Technologies",
-    address: "Suite 514, SBR CV Towers, Madhapur, Hyderabad, Telangana 500081, India",
-    phone: "+91 88664 96537"
+    address: SAMPLE_OFFICE_ADDRESSES.hyderabad
   },
   {
     country: "UAE",
     flag: "🇦🇪",
     name: "NinetyPTE EdTech Solutions",
-    address: "Premises No IH-00-01-01-OF-01, Level 1, Innovation One, Dubai International Financial Centre, UAE",
-    phone: "+971 4 582 9100"
+    address: SAMPLE_OFFICE_ADDRESSES.dubai
   },
   {
     country: "Bangladesh",
     flag: "🇧🇩",
     name: "NinetyPTE Edu Bangladesh",
-    address: "20/1, Indira Road, Farmgate, Dhaka 1230",
-    phone: "+880 18325-85969 / +880 17120-15065"
+    address: SAMPLE_OFFICE_ADDRESSES.dhaka
   },
   {
     country: "Pakistan",
     flag: "🇵🇰",
-    name: "Opal Institute (NinetyPTE Regional Partner)",
-    address: "55P3+4FC, Service Rd Shaheenabad, Gujranwala",
-    phone: "+92 325 8603436"
+    name: "NinetyPTE Pakistan",
+    address: SAMPLE_OFFICE_ADDRESSES.gujranwala
   },
   {
     country: "Turkey",
     flag: "🇹🇷",
     name: "NinetyPTE Education Teknoloji",
-    address: "Osmanaga mahallesi murvercicegi sokak no: 19/24 Kadikoy / Istanbul",
-    phone: "+90 5548579361"
+    address: SAMPLE_OFFICE_ADDRESSES.istanbul
   },
   {
     country: "Indonesia",
     flag: "🇮🇩",
-    name: "Yayasan Berdayakan Anak Bangsa (NinetyPTE Partner)",
-    address: "Jalan Merdeka Gg., Merak No 4A-B, Indonesia",
-    phone: "+62 8115603210"
+    name: "NinetyPTE Indonesia",
+    address: SAMPLE_OFFICE_ADDRESSES.jakarta
   }
 ];
 

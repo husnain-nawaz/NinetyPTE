@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { PUBLIC_SUPPORT_EMAIL, SAMPLE_WHATSAPP_NUMBER } from '../data/publicContactData';
 import { 
   Headphones, 
   MessageSquare, 
@@ -65,7 +66,7 @@ export default function ContactPage() {
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
             
-            {/* Card 1: Chat with Us */}
+            {/* Card 1: WhatsApp and email support */}
             <div className="bg-white rounded-3xl p-7 border-2 border-slate-100 hover:border-cyan-200 shadow-sm hover:shadow-xl transition-all duration-200 flex flex-col justify-between space-y-6 group">
               <div className="space-y-4">
                 <div className="w-12 h-12 rounded-2xl bg-cyan-50 border border-cyan-100 flex items-center justify-center text-cyan-600 shadow-xs group-hover:scale-105 transition-transform">
@@ -73,22 +74,20 @@ export default function ContactPage() {
                 </div>
                 
                 <h3 className="text-lg font-black text-slate-900 tracking-tight">
-                  Chat with Us
+                  WhatsApp
                 </h3>
                 
                 <p className="text-xs text-slate-500 leading-relaxed font-normal">
-                  Get in touch and let us know how we can help.
+                  Sample number <span className="font-semibold">{SAMPLE_WHATSAPP_NUMBER}</span>
                 </p>
               </div>
 
               <div>
                 <a
-                  href="https://wa.me/923001234567"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={`mailto:${PUBLIC_SUPPORT_EMAIL}`}
                   className="inline-flex items-center gap-1 px-5 py-2.5 rounded-full bg-[#00c2cb] hover:bg-[#00a8b5] text-white font-extrabold text-xs shadow-xs transition active:scale-95"
                 >
-                  <span>Chat Now</span>
+                  <span>Email Support</span>
                   <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
                 </a>
               </div>
@@ -281,20 +280,8 @@ export default function ContactPage() {
               </div>
 
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-normal">
-                Stay up-to-date with PTE news, study resources, and guidance from experienced trainers.
+                WhatsApp channel details will be posted here when available.
               </p>
-
-              <div className="pt-1 text-xs font-bold text-cyan-600">
-                <a 
-                  href="https://whatsapp.com/channel/ninetypte" 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
-                  className="hover:underline flex items-center gap-1"
-                >
-                  <span>•</span>
-                  <span>To join the WhatsApp channel</span>
-                </a>
-              </div>
             </div>
 
           </div>

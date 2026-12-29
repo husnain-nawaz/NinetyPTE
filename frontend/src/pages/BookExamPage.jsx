@@ -865,7 +865,7 @@ export default function BookExamPage() {
                     </span>
                     <input
                       type="tel"
-                      placeholder="300 1234567"
+                      placeholder="Enter mobile number"
                       value={enquiryForm.phone}
                       onChange={(e) => setEnquiryForm({ ...enquiryForm, phone: e.target.value })}
                       className="w-full p-2.5 border border-slate-200 rounded-xl focus:border-cyan-500 focus:outline-hidden"

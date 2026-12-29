@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { PUBLIC_SUPPORT_EMAIL, SAMPLE_WHATSAPP_NUMBER } from '../data/publicContactData';
 import { 
   Video, 
   BookOpen, 
@@ -355,18 +356,15 @@ export default function PTEOnlineCoursePage() {
             </Link>
           </div>
 
-          {/* WhatsApp Helper */}
-          <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-500 font-medium">
-            <span>Have questions?</span>
-            <a 
-              href="https://wa.me/?text=Hello%20NinetyPTE%2C%20I%20am%20interested%20in%20the%20PTE%20Online%20Course" 
-              target="_blank" 
-              rel="noopener noreferrer" 
-              className="text-emerald-600 font-bold hover:underline flex items-center gap-1"
-            >
-              <span>Chat with us on WhatsApp</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            </a>
+          {/* Course support */}
+          <div className="mt-4 space-y-1 text-center text-xs text-slate-500 font-medium">
+            <p>
+              Have questions?{' '}
+              <a href={`mailto:${PUBLIC_SUPPORT_EMAIL}`} className="text-emerald-600 font-bold hover:underline">
+                Email Support
+              </a>
+            </p>
+            <p>Sample WhatsApp number {SAMPLE_WHATSAPP_NUMBER}</p>
           </div>
 
         </div>

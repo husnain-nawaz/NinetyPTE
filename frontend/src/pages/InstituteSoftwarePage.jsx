@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SAMPLE_OFFICE_ADDRESSES } from '../data/publicContactData';
 import { 
   Check, 
   ChevronRight, 
@@ -131,29 +132,25 @@ export default function InstituteSoftwarePage() {
     {
       country: 'Australia',
       name: 'NinetyPTE Australia Hub',
-      address: 'Level 19, 263 William Street, Melbourne VIC 3000, Australia',
-      phone: '+61 470 260 221',
+      addresses: [SAMPLE_OFFICE_ADDRESSES.melbourne],
       flag: '🇦🇺'
     },
     {
       country: 'Pakistan',
       name: 'NinetyPTE Pakistan Head Office',
-      address: 'Blue Area, Sector G-7/1, Islamabad & DHA Phase 5, Lahore, Pakistan',
-      phone: '+92 300 1234567',
+      addresses: [SAMPLE_OFFICE_ADDRESSES.islamabad, SAMPLE_OFFICE_ADDRESSES.lahore],
       flag: '🇵🇰'
     },
     {
       country: 'United Arab Emirates',
       name: 'NinetyPTE Middle East',
-      address: 'Business Bay, Iris Bay Tower, Dubai, United Arab Emirates',
-      phone: '+971 4 234 5678',
+      addresses: [SAMPLE_OFFICE_ADDRESSES.dubai],
       flag: '🇦🇪'
     },
     {
       country: 'India',
       name: 'NinetyPTE Tech Center',
-      address: 'Suite 514, SBR CV Towers, Madhapur, Hyderabad, Telangana 500081',
-      phone: '+91 99980 88235',
+      addresses: [SAMPLE_OFFICE_ADDRESSES.hyderabad],
       flag: '🇮🇳'
     }
   ];
@@ -957,23 +954,24 @@ export default function InstituteSoftwarePage() {
             ))}
           </div>
 
-          {/* Our Partners Global Offices Section (Page 5) */}
+          {/* Regional office examples */}
           <div className="pt-12 space-y-6">
             <h3 className="text-xl sm:text-2xl font-black text-slate-900 text-center tracking-tight">
-              Our Partners & Global Offices
+              Sample Office Addresses
             </h3>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {globalOffices.map((office, idx) => (
+              {globalOffices.map((office) => (
                 <div 
-                  key={idx}
+                  key={office.country}
                   className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition text-center space-y-2"
                 >
                   <div className="text-3xl mb-1">{office.flag}</div>
                   <div className="text-xs font-black text-slate-900 uppercase tracking-wider">{office.country}</div>
                   <div className="text-xs font-bold text-cyan-600">{office.name}</div>
-                  <p className="text-[11px] text-slate-500 leading-relaxed">{office.address}</p>
-                  <div className="font-mono text-xs font-bold text-slate-700 pt-1">{office.phone}</div>
+                  {office.addresses.map((address) => (
+                    <p key={address} className="text-[11px] text-slate-500 leading-relaxed">{address}</p>
+                  ))}
                 </div>
               ))}
             </div>

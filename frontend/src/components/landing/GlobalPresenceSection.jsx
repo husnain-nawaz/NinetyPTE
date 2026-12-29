@@ -1,4 +1,4 @@
-import { MapPin, Phone } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { GLOBAL_OFFICES } from '../../data/landingData';
 
 export default function GlobalPresenceSection() {
@@ -15,34 +15,27 @@ export default function GlobalPresenceSection() {
             Supporting PTE Candidates Worldwide
           </h2>
           <p className="text-slate-600 text-xs sm:text-sm">
-            Reach out to our international support centers and affiliated training academies in your region.
+            Sample office addresses by region.
           </p>
         </div>
 
         {/* Office Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {GLOBAL_OFFICES.map((office, idx) => (
+          {GLOBAL_OFFICES.map((office) => (
             <div 
-              key={idx}
-              className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs hover:shadow-md transition flex flex-col justify-between"
+              key={office.country}
+              className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs hover:shadow-md transition"
             >
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="text-2xl">{office.flag}</span>
-                  <h3 className="font-extrabold text-slate-900 text-base">{office.country}</h3>
-                </div>
-
-                <div className="text-xs font-bold text-slate-800 mb-2">{office.name}</div>
-                
-                <div className="flex items-start gap-2 text-xs text-slate-500 mb-4 leading-relaxed">
-                  <MapPin className="w-3.5 h-3.5 shrink-0 text-cyan-600 mt-0.5" />
-                  <span>{office.address}</span>
-                </div>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-2xl">{office.flag}</span>
+                <h3 className="font-extrabold text-slate-900 text-base">{office.country}</h3>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center gap-2 text-xs font-bold text-cyan-700">
-                <Phone className="w-3.5 h-3.5" />
-                <span>{office.phone}</span>
+              <div className="text-xs font-bold text-slate-800 mb-2">{office.name}</div>
+
+              <div className="flex items-start gap-2 text-xs text-slate-500 leading-relaxed">
+                <MapPin className="w-3.5 h-3.5 shrink-0 text-cyan-600 mt-0.5" />
+                <span>{office.address}</span>
               </div>
             </div>
           ))}

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 
 import SocialBrandIcon from '../common/SocialBrandIcon';
+import { SAMPLE_OFFICE_ADDRESSES, SAMPLE_WHATSAPP_NUMBER } from '../../data/publicContactData';
 
 export default function Footer() {
   return (
@@ -35,21 +36,26 @@ export default function Footer() {
               <span>English (English)</span>
             </div>
 
-            {/* Addresses (Melbourne, Adelaide, India) */}
             <div className="space-y-3 text-[11px] text-slate-500 leading-relaxed pt-1">
+              <h4 className="font-extrabold text-slate-800">Sample office addresses</h4>
               <div>
-                <span className="font-extrabold text-slate-800 block">Melbourne:</span>
-                <span>Level 19, 263 William Street, Melbourne VIC 3000, Australia</span>
+                <span className="font-extrabold text-slate-800 block">Melbourne</span>
+                <span>{SAMPLE_OFFICE_ADDRESSES.melbourne}</span>
               </div>
               
               <div>
-                <span className="font-extrabold text-slate-800 block">Adelaide:</span>
-                <span>Level 30, Westpac House, 91 King William Street, Adelaide SA - 5000</span>
+                <span className="font-extrabold text-slate-800 block">Adelaide</span>
+                <span>{SAMPLE_OFFICE_ADDRESSES.adelaide}</span>
               </div>
 
               <div>
-                <span className="font-extrabold text-slate-800 block">India:</span>
-                <span>Suite 514, Unit No 203, SBR CV Towers, Madhapur, Hyderabad, India</span>
+                <span className="font-extrabold text-slate-800 block">Hyderabad</span>
+                <span>{SAMPLE_OFFICE_ADDRESSES.hyderabad}</span>
+              </div>
+
+              <div>
+                <span className="font-extrabold text-slate-800 block">Sample WhatsApp number</span>
+                <span>{SAMPLE_WHATSAPP_NUMBER}</span>
               </div>
             </div>
 

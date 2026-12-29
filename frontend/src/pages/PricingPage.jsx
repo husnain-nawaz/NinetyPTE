@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
+import { PUBLIC_SUPPORT_EMAIL, SAMPLE_WHATSAPP_NUMBER } from '../data/publicContactData';
 import { 
   Check, 
   X, 
@@ -813,10 +814,15 @@ export default function PricingPage() {
             })}
           </div>
 
-          <p className="text-[11px] text-slate-500 pt-2 leading-relaxed">
-            If you have any questions or need more information, please contact us at{' '}
-            <strong className="text-slate-800">support@ninetypte.com</strong> or chat with our support team on WhatsApp. We are happy to help you.
-          </p>
+          <div className="text-[11px] text-slate-500 pt-2 leading-relaxed">
+            <p>
+              For pricing questions, email{' '}
+              <a href={`mailto:${PUBLIC_SUPPORT_EMAIL}`} className="font-bold text-slate-800 hover:underline">
+                {PUBLIC_SUPPORT_EMAIL}
+              </a>.
+            </p>
+            <p>Sample WhatsApp number {SAMPLE_WHATSAPP_NUMBER}</p>
+          </div>
         </div>
 
         {/* ========================================================================= */}

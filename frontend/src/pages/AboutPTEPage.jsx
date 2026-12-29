@@ -1705,7 +1705,7 @@ export default function AboutPTEPage() {
                       </span>
                       <input
                         type="tel"
-                        placeholder="300 1234567"
+                        placeholder="Enter mobile number"
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                         className="flex-1 px-3.5 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-cyan-500"
