@@ -11,6 +11,8 @@ import { getTawkChatUrl, SITE_SUPPORT_CONTROL } from '../../shared/siteSupport.j
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { discountStatus } from '../discounts/discountStatus.js';
 import { readPromotionDiscounts } from '../discounts/discounts.model.js';
+import { readDiscountPromotions } from '../discounts/discountPromotions.model.js';
+import { readActivePromotionDiscounts, readEligiblePromotionDiscounts } from '../discounts/promotionEligibility.model.js';
 import {
   findUiControlByKey,
   listUiControls,
@@ -33,6 +35,19 @@ import { resolveVisitorCountry } from './visitorCountry.js';
 export const getVisitorGeoInfo = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   return sendSuccess(res, await resolveVisitorCountry(req), 'Resolved visitor geo metadata');
+});
+
+export const getAccountPromotionDiscounts = asyncHandler(async (req, res) => {
+  const control = await readDiscountPromotions();
+  if (!control?.isEnabled) return sendSuccess(res, []);
+  const ids = Array.isArray(req.query.id) ? req.query.id : [req.query.id];
+  const wanted = new Set(ids.filter((id) => typeof id === 'string' && id.length <= 64).slice(0, 40));
+  const campaigns = (control.config?.promotions ?? []).filter(({ id, enabled }) => enabled && wanted.has(id));
+  const active = await readActivePromotionDiscounts(campaigns);
+  const privateDiscounts = new Map([...active].filter(([, coupon]) => coupon.system_key || coupon.audience === 'selected_users'));
+  if (!privateDiscounts.size) return sendSuccess(res, []);
+  const { countryCode } = await resolveVisitorCountry(req);
+  return sendSuccess(res, await readEligiblePromotionDiscounts(req.user, campaigns, privateDiscounts, { countryCode }));
 });
 
 /**

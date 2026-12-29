@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchSitePromotions, saveSitePromotions } from './promoApi';
+import { useLocation } from 'react-router-dom';
+import useStudentLiveData from '../../../PTEDashboard/shared/analytics/useStudentLiveData';
+import { fetchAccountPromotionDiscounts, fetchSitePromotions, saveSitePromotions } from './promoApi';
 import { PromotionsContext } from './promoContext';
+import { promotionCheckoutUrl } from './promotionCheckoutUrl';
 import { PROMOTION_GEO_CACHE_KEY, readPromotionLocation, rememberPromotionGeo } from './promotionLocation';
 import {
   createDefaultSitePromotionsConfig,
+  matchesPromoRoute,
   normalizePromotionsConfig,
 } from './promoPresets';
 
@@ -51,6 +55,7 @@ function loadInitialDismissals() {
  * Loads, caches, synchronizes, and saves promotional banners & popup modals stored in MySQL.
  */
 export default function PromotionsProvider({ children }) {
+  const { pathname } = useLocation();
   const [loadedConfig, setPromotionsConfig] = useState(readCachedPromotions);
   const [initialLoadFinished, setInitialLoadFinished] = useState(false);
   const promotionsConfig = loadedConfig ?? DEFAULT_PROMOTIONS_CONFIG;
@@ -63,6 +68,24 @@ export default function PromotionsProvider({ children }) {
   const refreshRequestRef = useRef(null);
   const configVersionRef = useRef(0);
   const lastGeoRequestRef = useRef(0);
+  const discountQuery = useMemo(() => new URLSearchParams(promotionsConfig.promotions
+    .filter((promo) => promo.enabled && promo.discountId && !promo.discount?.code &&
+      promo.placement !== 'right-rail-card' && promo.audience !== 'guests' && matchesPromoRoute(promo, pathname))
+    .map(({ id }) => ['id', id])).toString(), [promotionsConfig.promotions, pathname]);
+  const loadDiscounts = useCallback((signal) => fetchAccountPromotionDiscounts(discountQuery, signal), [discountQuery]);
+  const { data: accountDiscounts, error: discountError } = useStudentLiveData(loadDiscounts, {
+    enabled: Boolean(discountQuery), refreshMs: 60_000,
+  });
+  const visiblePromotions = useMemo(() => {
+    if (discountError || !accountDiscounts?.length) return promotionsConfig.promotions;
+    const terms = new Map(accountDiscounts.map(({ id, discountId, discount }) => [id, { discountId, discount }]));
+    return promotionsConfig.promotions.map((promotion) => {
+      const accountTerm = terms.get(promotion.id);
+      if (!accountTerm || accountTerm.discountId !== promotion.discountId) return promotion;
+      const resolved = { ...promotion, discount: accountTerm.discount };
+      return { ...resolved, ctaUrl: promotionCheckoutUrl(promotion.ctaUrl, resolved) };
+    });
+  }, [promotionsConfig.promotions, accountDiscounts, discountError]);
 
   const refreshWebsitePromotions = useCallback(async ({ signal, force = false } = {}) => {
     const now = Date.now();
@@ -213,6 +236,7 @@ export default function PromotionsProvider({ children }) {
     () => ({
       promotionsConfig,
       promotions: promotionsConfig.promotions || [],
+      visiblePromotions,
       promotionsAvailable,
       promotionsLoading,
       visitorCountry,
@@ -225,6 +249,7 @@ export default function PromotionsProvider({ children }) {
     }),
     [
       promotionsConfig,
+      visiblePromotions,
       promotionsAvailable,
       promotionsLoading,
       visitorCountry,

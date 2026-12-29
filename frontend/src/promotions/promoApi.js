@@ -26,6 +26,21 @@ export async function fetchSitePromotions({ signal } = {}) {
   };
 }
 
+export async function fetchAccountPromotionDiscounts(query, signal) {
+  const token = getAuthToken();
+  const response = await fetchWithServiceRetry(`${PROMOTIONS_ENDPOINT}/eligible?${query}`, {
+    credentials: 'include',
+    cache: 'no-store',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload?.success || !Array.isArray(payload.data)) {
+    throw Object.assign(new Error(payload?.message || 'Promotion eligibility could not be loaded.'), { status: response.status });
+  }
+  return payload.data;
+}
+
 export async function saveSitePromotions(promotionsConfig) {
   const normalized = normalizePromotionsConfig(promotionsConfig);
   const token = getAuthToken();

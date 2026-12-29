@@ -38,7 +38,7 @@ export default function PromotionDiscountField({ discountId, options, startsAt, 
           {discountId && !selected ? (
             <p>The saved discount is unavailable. Choose an active discount or <button type="button" className="font-semibold underline" onClick={() => onChange(null)}>remove the link</button>.</p>
           ) : <p>{!records.length ? 'Activate a discount in Discounts to link it here.'
-            : selected?.system_key ? 'Eligible accounts receive this offer through the subscription flow.'
+            : selected?.system_key ? 'This offer appears to eligible student accounts. Use Preview to check the banner in ApexPanel.'
               : optional ? 'A linked code must be available for this announcement to show.'
                 : 'Choose an active discount before publishing.'}</p>}
         </div>

@@ -26,7 +26,7 @@ function isPromoHidden(promo, dismissedIds) {
 export default function PromoOverlayRenderer() {
   const { pathname } = useLocation();
   const currentUser = useStoredAuthUser();
-  const { promotions, visitorCountry, dismissedIds, dismissPromotion } = usePromotions();
+  const { visiblePromotions, visitorCountry, dismissedIds, dismissPromotion } = usePromotions();
   const [locallyHiddenIds, setLocallyHiddenIds] = useState({});
   const [readyDelayIds, setReadyDelayIds] = useState({});
   const [clockDate, setClockDate] = useState(() => new Date());
@@ -37,7 +37,7 @@ export default function PromoOverlayRenderer() {
   }, []);
 
   const matchingOverlays = useMemo(() => {
-    return [...(promotions || [])]
+    return [...visiblePromotions]
       .filter((promo) => promo.enabled)
       .filter((promo) => promo.placement === 'popup-modal' || promo.placement === 'floating-card')
       .filter((promo) => matchesPromoAudience(promo, currentUser))
@@ -46,7 +46,7 @@ export default function PromoOverlayRenderer() {
       .filter((promo) => matchesPromoDiscount(promo, clockDate))
       .filter((promo) => matchesPromoRoute(promo, pathname))
       .sort((a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99));
-  }, [promotions, visitorCountry, currentUser, pathname, clockDate]);
+  }, [visiblePromotions, visitorCountry, currentUser, pathname, clockDate]);
 
   const visible = (promo) => !locallyHiddenIds[promo.id] && !isPromoHidden(promo, dismissedIds);
   const activePopup = preferRegionalPromotions(matchingOverlays.filter((promo) => promo.placement === 'popup-modal')).find(visible);

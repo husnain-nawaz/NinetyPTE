@@ -1,12 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { DASHBOARD_CONTENT_KEY, dashboardVideoSource } from '../../shared/dashboardContent.js';
 import { ACTIVE_SIDEBAR_BANNER_LIMIT, SIDEBAR_BANNER_LIBRARY_LIMIT, SIDEBAR_BANNER_TRACKS, SIDEBAR_BANNERS_KEY, sidebarBannerDestination, sidebarBannerMediaUrl } from '../../shared/sidebarBanners.js';
-import { matchesPromotionSchedule } from '../../shared/promotionSchedule.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
-import { readPromotionDiscounts, validatePromoCoupon } from '../discounts/discounts.model.js';
 import { readDiscountPromotions } from '../discounts/discountPromotions.model.js';
-import { discountStatus } from '../discounts/discountStatus.js';
-import { claimSystemDiscountOffer } from '../discounts/systemDiscountOffers.model.js';
+import { promotionDiscountDetails, readActivePromotionDiscounts, readEligiblePromotionDiscounts } from '../discounts/promotionEligibility.model.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { isGradingMediaKey, libraryAssetKey } from '../media/managedMediaReference.js';
 import { findUiControlByKey, saveSidebarBanners } from './uiControl.model.js';
@@ -23,48 +20,21 @@ async function readVideoSources() {
 
 async function readSidebarPromotionSources() {
   const control = await readDiscountPromotions();
-  const campaigns = (control?.config.promotions ?? []).filter(({ placement, audience }) => placement !== 'top-bar' && audience !== 'guests');
-  const ids = [...new Set(campaigns.map(({ discountId }) => discountId).filter(Boolean))];
-  const records = await readPromotionDiscounts(ids);
-  const discounts = new Map(records.filter((discount) => discountStatus(discount) === 'Available').map((discount) => [discount.id, discount]));
+  const campaigns = (control?.config?.promotions ?? []).filter(({ placement, audience }) => placement !== 'top-bar' && audience !== 'guests');
+  const discounts = await readActivePromotionDiscounts(campaigns);
   return { enabled: control?.isEnabled, campaigns, discounts };
-}
-
-function sidebarDiscount(coupon, { includeCode = false, offerId = null } = {}) {
-  return {
-    code: includeCode ? coupon.code : null,
-    systemKey: coupon.system_key,
-    discountType: coupon.discount_type,
-    discountValue: coupon.discount_value,
-    expiresAt: coupon.expires_at,
-    offerId,
-  };
 }
 
 async function readEligibleSidebarPromotions(req, managedIds, selectedIds) {
   const { enabled, campaigns, discounts } = await readSidebarPromotionSources();
   if (!enabled || !discounts.size) return [];
+  const candidates = campaigns.filter(({ id, placement }) =>
+    selectedIds.has(id) || (placement === 'right-rail-card' && !managedIds.has(id)));
+  if (!candidates.length) return [];
   const { countryCode } = await resolveVisitorCountry(req);
-  const now = new Date();
-  const eligible = campaigns.filter((promotion) => promotion.enabled && discounts.has(promotion.discountId) &&
-    (selectedIds.has(promotion.id) || (promotion.placement === 'right-rail-card' && !managedIds.has(promotion.id))) &&
-    (promotion.countryScope !== 'specific' || promotion.targetCountries?.includes(countryCode)) &&
-    matchesPromotionSchedule(promotion, now));
-  return (await Promise.all(eligible.map(async (promotion) => {
-    const coupon = discounts.get(promotion.discountId);
-    const selection = { countryCode, promotionId: promotion.id };
-    try {
-      if (coupon.system_key) {
-        const offer = await claimSystemDiscountOffer(req.user, { ...selection, reminder: false });
-        return offer && { ...promotion, discount: sidebarDiscount(coupon, { offerId: offer.offerId }) };
-      }
-      const discount = await validatePromoCoupon(coupon.code, req.user, selection);
-      return { ...promotion, discount: sidebarDiscount(discount, { includeCode: true }) };
-    } catch (error) {
-      if (error.statusCode >= 400 && error.statusCode < 500) return null;
-      throw error;
-    }
-  }))).filter(Boolean);
+  const terms = await readEligiblePromotionDiscounts(req.user, candidates, discounts, { countryCode });
+  const byId = new Map(candidates.map((promotion) => [promotion.id, promotion]));
+  return terms.map(({ id, discount }) => ({ ...byId.get(id), discount }));
 }
 
 export const readActiveSidebarBanners = asyncHandler(async (req, res) => {
@@ -107,7 +77,7 @@ export const readSidebarBannersEditor = asyncHandler(async (_req, res) => {
   const promotions = campaigns.map((promotion) => {
     const coupon = discounts.get(promotion.discountId);
     return { ...promotion, enabled: Boolean(enabled && promotion.enabled),
-      discount: coupon ? sidebarDiscount(coupon, { includeCode: !coupon.system_key && coupon.audience !== 'selected_users' }) : null };
+      discount: coupon ? promotionDiscountDetails(coupon, { includeCode: !coupon.system_key && coupon.audience !== 'selected_users' }) : null };
   });
   return sendSuccess(res, { ...(control?.config ?? emptyLineup), videos, promotions });
 });

@@ -19,7 +19,7 @@ import TopAnnouncementBar from './TopAnnouncementBar';
 export default function DashboardPromoSlot({ placement = 'dashboard-banner', fallback = null, eligiblePromotions }) {
   const { pathname } = useLocation();
   const currentUser = useStoredAuthUser();
-  const { promotions, visitorCountry, dismissedIds, dismissPromotion } = usePromotions();
+  const { visiblePromotions, visitorCountry, dismissedIds, dismissPromotion } = usePromotions();
   const [hiddenMap, setHiddenMap] = useState({});
   const [clockDate, setClockDate] = useState(() => new Date());
 
@@ -29,7 +29,7 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner', fal
   }, []);
 
   const matchingPromos = useMemo(() => {
-    const eligible = [...(eligiblePromotions ?? promotions ?? [])]
+    const eligible = [...(eligiblePromotions ?? visiblePromotions)]
       .filter((promo) => promo.enabled && promo.placement === placement)
       .filter((promo) => eligiblePromotions || (matchesPromoAudience(promo, currentUser) && matchesPromoCountry(promo, visitorCountry)))
       .filter((promo) => matchesPromoSchedule(promo, clockDate))
@@ -43,7 +43,7 @@ export default function DashboardPromoSlot({ placement = 'dashboard-banner', fal
         return promo.frequency === 'always-per-load' || !dismissedIds[key];
       })
       .sort((a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99));
-  }, [promotions, eligiblePromotions, visitorCountry, placement, currentUser, pathname, hiddenMap, dismissedIds, clockDate]);
+  }, [visiblePromotions, eligiblePromotions, visitorCountry, placement, currentUser, pathname, hiddenMap, dismissedIds, clockDate]);
 
   if (!matchingPromos.length) return fallback;
 

@@ -6,6 +6,7 @@ import { sendError } from '../../shared/apiResponse.js';
 import { readDashboardContent, readDashboardContentEditor, updateDashboardContent } from './dashboardContent.controller.js';
 import { readActiveSidebarBanners, readSidebarBannersEditor, updateSidebarBanners } from './sidebarBanners.controller.js';
 import {
+  getAccountPromotionDiscounts,
   getAllUiControls,
   getUiControlByKey,
   getUiRecycleBin,
@@ -17,6 +18,10 @@ import {
 const uiControlRouter = Router();
 
 uiControlRouter.get('/visitor-geo', getVisitorGeoInfo);
+uiControlRouter.get('/site_promotions/eligible', (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+}, requireStudentPortal, getAccountPromotionDiscounts);
 const requireDashboardContent = requireDashboardPermission('dashboard-content');
 uiControlRouter.get('/dashboard-content', requireStudentPortal, readDashboardContent);
 uiControlRouter.get('/dashboard-content/editor', requireDashboardContent, readDashboardContentEditor);

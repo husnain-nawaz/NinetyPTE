@@ -5,6 +5,7 @@ import { sidebarBannerDestination } from '../../../backend/shared/sidebarBanners
 import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardPromoSlot, matchesPromoSchedule } from '../../../frontend/src/promotions';
 import { matchesPromoDiscount, promotionDiscountLabel } from '../../../frontend/src/promotions/promoPresets';
+import { promotionCheckoutUrl } from '../../../frontend/src/promotions/promotionCheckoutUrl';
 import useStudentLiveData from '../analytics/useStudentLiveData';
 import { DashboardVideoPlayer, VideoCover } from '../videos/DashboardVideos';
 import { readActiveSidebarBanners } from './dashboardHomeApi';
@@ -62,17 +63,6 @@ export function SidebarBannerCover({ banner, promotion, onPlay }) {
 }
 
 const bannerRotationMs = 6000;
-const checkoutPaths = new Set(['/pricing', '/v1/buy-subscription', '/v1/core/buy-subscription']);
-
-function promotionDestination(destination, promotion) {
-  if (!destination?.startsWith('/') || !promotion?.discount) return destination;
-  const url = new URL(destination, window.location.origin);
-  if (!checkoutPaths.has(url.pathname)) return destination;
-  url.searchParams.set('promotion', promotion.id);
-  if (promotion.discount.offerId) url.searchParams.set('offer', promotion.discount.offerId);
-  else url.searchParams.delete('offer');
-  return `${url.pathname}${url.search}${url.hash}`;
-}
 
 export default function DashboardSidebarBanners({ track }) {
   const load = useCallback((signal) => readActiveSidebarBanners(track, signal), [track]);
@@ -116,9 +106,9 @@ export default function DashboardSidebarBanners({ track }) {
   if (pending) return <LoadingSkeleton label="Loading sidebar banners"><Shimmer variant="media" className="aspect-[2.75] w-full rounded-xl" /></LoadingSkeleton>;
 
   const cover = current && <SidebarBannerCover banner={current.banner} promotion={current.promotion} onPlay={setPlaying} />;
-  const destination = promotionDestination(current?.banner.destination || sidebarBannerDestination(current?.promotion?.ctaUrl), current?.promotion);
+  const destination = promotionCheckoutUrl(current?.banner.destination || sidebarBannerDestination(current?.promotion?.ctaUrl), current?.promotion);
   const rightRailPromotions = error ? [] : (data?.rightRailPromotions ?? []).map((promotion) => ({
-    ...promotion, ctaUrl: promotionDestination(sidebarBannerDestination(promotion.ctaUrl), promotion),
+    ...promotion, ctaUrl: promotionCheckoutUrl(sidebarBannerDestination(promotion.ctaUrl), promotion),
   }));
 
   return <div className="space-y-5 empty:hidden">
