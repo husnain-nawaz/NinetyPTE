@@ -3,6 +3,7 @@ import { ArrowRight, Crown, FileText, Hourglass, Sparkles, X } from 'lucide-reac
 import PromoCountdownClock from './PromoCountdownClock';
 import PromoGiftArtwork from './PromoGiftArtwork';
 import PromotionDiscountCode from './PromotionDiscountCode';
+import { promotionDiscountLabel } from './promoPresets';
 import './dashboardPromoBanner.css';
 
 const FEATURE_ICONS = [Crown, Sparkles, Hourglass, FileText];
@@ -202,6 +203,8 @@ export function DashboardPromoBanner({ promo, isPreview = false }) {
  */
 export function RightRailPromoCard({ promo, onDismiss, isPreview = false }) {
   const openTarget = usePromoNavigation();
+  const savings = promotionDiscountLabel(promo.discount);
+  const headline = [promo.headlinePrefix, promo.headlineHighlight, promo.headlineSuffix].filter(Boolean).join(' ');
   const gradientStyle = {
     background: `linear-gradient(135deg, ${promo.bgFrom || '#090d16'} 0%, ${promo.bgVia || '#111827'} 55%, ${promo.bgTo || '#1f2937'} 100%)`,
   };
@@ -246,6 +249,7 @@ export function RightRailPromoCard({ promo, onDismiss, isPreview = false }) {
           {promo.headlinePrefix} <span style={{ color: promo.highlightColor || '#ffffff' }}>{promo.headlineHighlight}</span> {promo.headlineSuffix}
         </h3>
         {promo.description && <p className="text-xs text-white/80">{promo.description}</p>}
+        {savings && !headline.toLowerCase().includes(savings.toLowerCase()) && <p className="text-xs font-semibold text-white/90">{savings}</p>}
         <PromotionDiscountCode discount={promo.discount} />
         {promo.ctaLabel && (
           <div className="pt-1">

@@ -45,19 +45,27 @@ export default function PricingPage() {
   const checkoutPath = location.state?.practiceTrack === 'core' ? '/v1/core/buy-subscription' : '/v1/buy-subscription';
   const [activeTab, setActiveTab] = useState('subscription'); // 'subscription' | 'mock-test'
   const [openFaq, setOpenFaq] = useState(null);
-  const { promotion } = usePricingPromotion();
-  const { offer } = useSubscriptionOffer();
+  const query = new URLSearchParams(location.search);
+  const requestedPromotion = query.get('promotion');
+  const requestedOffer = query.get('offer');
+  const { promotion } = usePricingPromotion(requestedOffer ? null : requestedPromotion);
+  const { offer, pending: checkingOffer } = useSubscriptionOffer(requestedOffer, requestedOffer ? requestedPromotion : null);
 
   function planOffer(planId) {
-    return offer?.planCodes.includes(planId) ? offer : null;
+    return (!requestedPromotion || requestedOffer) && offer?.planCodes.includes(planId) ? offer : null;
   }
 
   function openCheckout(planId) {
     const params = new URLSearchParams({ plan: planId });
     if (planId.startsWith('mock-')) params.set('tab', 'mock-tests');
     const eligibleOffer = planOffer(planId);
-    if (eligibleOffer) params.set('offer', eligibleOffer.offerId);
-    else if (promotion) params.set('promotion', promotion.id);
+    if (eligibleOffer || (requestedOffer && checkingOffer && planId.startsWith('plan_'))) {
+      params.set('offer', eligibleOffer?.offerId ?? requestedOffer);
+      const offerPromotionId = eligibleOffer?.promotionId ?? requestedPromotion;
+      if (offerPromotionId) params.set('promotion', offerPromotionId);
+    } else if (promotion || (requestedPromotion && !requestedOffer)) {
+      params.set('promotion', promotion?.id ?? requestedPromotion);
+    }
     navigate(`${checkoutPath}?${params}`);
   }
 

@@ -215,13 +215,13 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const { portalMode, setPortalMode } = usePortal();
   const [searchParams] = useSearchParams();
   const requestedPromotion = searchParams.get('promotion');
-  const { promotion, pending: checkingPromotion, error: promotionError } = usePricingPromotion(requestedPromotion);
-  const [usePromotion, setUsePromotion] = useState(true);
   const requestedOffer = searchParams.get('offer');
-  const { offer, pending: checkingOffer, error: offerError, retry: retryOffer } = useSubscriptionOffer(requestedOffer);
+  const { promotion, pending: checkingPromotion, error: promotionError } = usePricingPromotion(requestedOffer ? null : requestedPromotion);
+  const [usePromotion, setUsePromotion] = useState(true);
+  const { offer, pending: checkingOffer, error: offerError, retry: retryOffer } = useSubscriptionOffer(requestedOffer, requestedOffer ? requestedPromotion : null);
   const [appliedOfferId, setAppliedOfferId] = useState();
   const [hiddenOfferId, setHiddenOfferId] = useState(null);
-  const useOffer = appliedOfferId === undefined ? !requestedPromotion : appliedOfferId !== null;
+  const useOffer = appliedOfferId === undefined ? Boolean(requestedOffer || !requestedPromotion) : appliedOfferId !== null;
   const offerApplied = offer && useOffer && (appliedOfferId === undefined || appliedOfferId === offer.offerId);
   const contactPath = portalMode === 'core' ? '/v1/core/contact' : '/v1/contact';
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') === 'mock-tests' ? 'mock-tests' : 'subscription');

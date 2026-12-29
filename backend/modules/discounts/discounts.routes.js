@@ -123,7 +123,7 @@ discountsRouter.post(
     const { countryCode } = await resolveVisitorCountry(req);
     const coupon = await validatePromoCoupon(req.body?.code, req.user, { countryCode, promotionId: req.body?.promotionId });
     return sendSuccess(res, { code: coupon.code, discountType: coupon.discount_type, discountValue: coupon.discount_value,
-      promotionId: coupon.promotion.id }, 'Discount code is eligible.');
+      audience: coupon.audience, promotionId: coupon.promotion.id, promotionName: coupon.promotion.name }, 'Discount code is eligible.');
   })
 );
 
@@ -144,7 +144,7 @@ discountsRouter.get('/coupons/offers/:id', requireStudentPortal, limitAccountChe
   const id = readCommerceRecordId(req.params.id);
   if (!id) return sendError(res, 'Invalid offer ID.');
   const { countryCode } = await resolveVisitorCountry(req);
-  const { summary } = await readSystemDiscountOffer(req.user, id, { countryCode });
+  const { summary } = await readSystemDiscountOffer(req.user, id, { countryCode, promotionId: req.query.promotion });
   return sendSuccess(res, summary);
 }));
 

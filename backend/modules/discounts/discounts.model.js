@@ -256,14 +256,21 @@ export async function assertDiscountAccountEligibility(coupon, account, manager,
 
 export async function validatePromoCoupon(code, account, { countryCode, promotionId } = {}) {
   const normalized = normalizeDiscountCode(code);
-  if (!normalized) throw couponError('Enter a valid discount code.');
+  if (!normalized && (code != null || typeof promotionId !== 'string' || !promotionId || promotionId.length > 64)) {
+    throw couponError('Enter a valid discount code.');
+  }
+  const control = await readDiscountPromotions();
+  const linkedId = !normalized && control?.config?.promotions?.find(({ id }) => id === promotionId)?.discountId;
+  if (!normalized && !linkedId) throw couponError('This discount code is unavailable.', 404);
   const source = await getDiscountSource();
-  const coupon = await source.getRepository('promo_coupons').findOneBy({ code: normalized, trashed_at: IsNull() });
+  const coupon = await source.getRepository('promo_coupons').findOneBy({
+    ...(normalized ? { code: normalized } : { id: linkedId }), trashed_at: IsNull(),
+  });
   if (!coupon || coupon.system_key || discountStatus(coupon) !== 'Available') throw couponError('This discount code is unavailable.', 404);
   if (coupon.audience === 'selected_users' && !await selectedAudienceIncludes(coupon, account)) {
     throw couponError('This discount code is unavailable.', 404);
   }
-  const promotion = findActiveDiscountPromotion(await readDiscountPromotions(), coupon.id, { countryCode, promotionId });
+  const promotion = findActiveDiscountPromotion(control, coupon.id, { countryCode, promotionId });
   if (!promotion) throw couponError('This discount code has no active promotion for this order.', 404);
   await assertDiscountAccountEligibility(coupon, account, source.manager);
   return { ...coupon, promotion };

@@ -7,8 +7,7 @@ import { ACTIVE_SIDEBAR_BANNER_LIMIT, SIDEBAR_BANNER_LIBRARY_LIMIT, sidebarBanne
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
 import { notify } from '../../frontend/src/notifications';
-import { usePromotions } from '../../frontend/src/promotions';
-import { matchesPromoDiscount, matchesPromoSchedule } from '../../frontend/src/promotions/promoPresets';
+import { matchesPromoSchedule, promotionDiscountLabel } from '../../frontend/src/promotions/promoPresets';
 import { SidebarBannerCover } from '../../PTEDashboard/shared/home/DashboardSidebarBanners';
 import { DashboardVideoPlayback } from '../../PTEDashboard/shared/videos/DashboardVideos';
 import { apiRequest } from '../services/adminApiRequest';
@@ -41,10 +40,9 @@ const bannerActions = {
 };
 
 function campaignStatus(promotion) {
+  if (!promotion.discount) return 'Active discount required';
   if (!promotion.enabled) return 'Paused';
-  if (promotion.audience === 'guests') return 'Guests only';
   if (!matchesPromoSchedule(promotion)) return Date.parse(promotion.startsAt) > Date.now() ? 'Scheduled' : 'Outside schedule';
-  if (!matchesPromoDiscount(promotion)) return 'Discount unavailable';
   return promotion.countryScope === 'specific' ? 'Regional audience' : 'Available';
 }
 
@@ -73,7 +71,6 @@ function BannerPreview({ banner, source }) {
 }
 
 export default function SidebarBannersPanel({ canManagePromotions, canManageVideos, requestedVideoId }) {
-  const { promotions, promotionsLoading, promotionsAvailable, refreshWebsitePromotions } = usePromotions();
   const [content, setContent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -113,6 +110,7 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
 
   const banners = content?.banners ?? [];
   const videos = content?.videos ?? [];
+  const promotions = content?.promotions ?? [];
   const activeCount = banners.filter(({ active }) => active).length;
   const full = activeCount >= ACTIVE_SIDEBAR_BANNER_LIMIT;
   const busy = saving || loading;
@@ -129,6 +127,10 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
   const videoById = new Map(videos.map((video) => [video.id, video]));
   const promotionById = new Map(promotions.map((promotion) => [promotion.id, promotion]));
   const sourceOf = (entry) => entry?.type === 'promotion' ? promotionById.get(entry.sourceId) : videoById.get(entry?.sourceId);
+  const canShowPromotion = (entry) => {
+    const campaign = sourceOf(entry);
+    return Boolean(campaign?.enabled && campaign.discount);
+  };
   const chosen = draft ?? (preview?.id ? byId.get(preview.id) : preview) ?? banners.find(({ active }) => active) ?? banners[0];
   const source = sourceOf(chosen);
 
@@ -210,8 +212,8 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
 
   const sourceType = tab === 'videos' ? 'video' : 'promotion';
   const sources = tab === 'videos' ? videos.filter((entry) => matches(entry.title, sidebarTrackLabels[entry.track])) :
-    promotions.filter((entry) => matches(entry.name, entry.headlineHighlight, campaignStatus(entry)));
-  const sourcesLoading = tab === 'videos' ? loading && !content : promotionsLoading && !promotionsAvailable;
+    promotions.filter((entry) => entry.discount && matches(entry.name, entry.headlineHighlight, campaignStatus(entry)));
+  const sourcesLoading = loading && !content;
   const linkedBySource = new Map(banners.filter(({ type, sourceId }) => type === sourceType && sourceId).map((entry) => [entry.sourceId, entry]));
 
   return <section aria-labelledby="sidebar-banners-heading" className="space-y-5">
@@ -240,8 +242,12 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
     </div>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
       {draft ? <SidebarBannerEditor key={draft.id || `${draft.type}:${draft.sourceId}`} draft={draft} source={source} saving={saving} error={confirmation ? '' : error}
-        sourceHref={canManageVideos && draft.type === 'video' && source ? `${APEX_PANEL_PATH}?view=dashboard-content&video=${encodeURIComponent(source.id)}` : ''}
-        canActivate={!full || Boolean(byId.get(draft.id)?.active)} onChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
+        sourceHref={draft.type === 'promotion' && canManagePromotions ? `${APEX_PANEL_PATH}?view=promotions`
+          : canManageVideos && draft.type === 'video' && source ? `${APEX_PANEL_PATH}?view=dashboard-content&video=${encodeURIComponent(source.id)}` : ''}
+        activationBlock={draft.type === 'promotion' && !canShowPromotion(draft) ? 'Enable the campaign and link an active discount in Promotions.'
+          : full && !byId.get(draft.id)?.active ? 'Deactivate a banner to free up a slot.' : ''}
+        discountLabel={draft.type === 'promotion' ? promotionDiscountLabel(source?.discount) : ''}
+        onChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
         onBack={backToList}
         onSave={(banner) => requestAction('save', banner)} /> :
         tab === 'lineup' ? <div className={`${promotionPanel} @container p-4`} aria-busy={busy}>
@@ -258,7 +264,7 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
           </p>}
           <ol ref={lineupRef} className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
             {visible.map((entry, index) => {
-              const unavailable = entry.sourceId && !sourceOf(entry);
+              const unavailable = entry.type === 'promotion' ? !canShowPromotion(entry) : entry.sourceId && !sourceOf(entry);
               const action = entry.active ? 'Deactivate' : 'Activate';
               return <li key={entry.id} tabIndex={visible.length > 1 ? -1 : undefined} {...reorderRow(index)} aria-describedby={rowsDraggable ? reorderHelp : undefined}
                 className="grid grid-cols-[minmax(0,1fr)] items-center gap-3 px-1 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary data-[row-draggable=true]:cursor-grab data-[row-draggable=true]:select-none data-[row-dragging=true]:cursor-grabbing data-[row-dragging=true]:opacity-60 data-[drop-target=true]:bg-theme-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-theme-primary @min-[35rem]:grid-cols-[minmax(0,1fr)_auto]">
@@ -268,8 +274,8 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
                   <div className="min-w-0">
                     <p className="text-sm font-semibold wrap-anywhere">{entry.title}</p>
                     <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">
-                      {typeLabels[entry.type]} · {sidebarTrackLabels[entry.track ?? 'both']} · {entry.active ? 'Active' : 'Inactive'}
-                      {unavailable ? ' · Source unavailable' : ''}
+                      {typeLabels[entry.type]} · {sidebarTrackLabels[entry.track ?? 'both']} · {entry.active ? (unavailable ? 'Hidden' : 'Active') : 'Inactive'}
+                      {unavailable ? ` · ${entry.type === 'promotion' ? 'Campaign or discount unavailable' : 'Source unavailable'}` : ''}
                     </p>
                   </div>
                 </div>
@@ -299,8 +305,6 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={promotionInput}
             placeholder={tab === 'videos' ? 'Search published videos' : 'Search campaigns'} aria-label={tab === 'videos' ? 'Search published videos' : 'Search campaigns'} />
           {sourcesLoading && <ListRowsSkeleton label="Loading banner sources" count={3} />}
-          {tab === 'promotions' && !promotionsLoading && !promotionsAvailable &&
-            <button type="button" className={promotionSecondary} onClick={() => refreshWebsitePromotions({ force: true })}>Retry loading promotions</button>}
           <ul className="divide-y divide-slate-100 dark:divide-zinc-800">
             {sources.map((entry) => {
               const existing = linkedBySource.get(entry.id);
@@ -308,7 +312,7 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
               return <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold wrap-anywhere">{candidate.title}</p>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{tab === 'videos' ? sidebarTrackLabels[entry.track] : campaignStatus(entry)}
+                  <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{tab === 'videos' ? sidebarTrackLabels[entry.track] : `${promotionDiscountLabel(entry.discount)} · ${campaignStatus(entry)}`}
                     {existing ? ` · ${existing.active ? 'Active' : 'Inactive'} in lineup` : ''}
                   </p>
                 </div>
@@ -322,9 +326,9 @@ export default function SidebarBannersPanel({ canManagePromotions, canManageVide
               </li>;
             })}
           </ul>
-          {!sourcesLoading && !sources.length && (tab === 'videos' ? Boolean(content) : promotionsAvailable) &&
+          {!sourcesLoading && !sources.length && content &&
             <p className="py-3 text-sm text-slate-500 dark:text-zinc-400">{search ? 'No sources match your search.' :
-              tab === 'videos' ? 'Publish a guide in Videos or add a video URL here.' : 'No promotion campaigns yet.'}</p>}
+              tab === 'videos' ? 'Publish a guide in Videos or add a video URL here.' : 'Link an active discount to a campaign in Promotions.'}</p>}
           {tab === 'videos' && canManageVideos && <Link to="?view=dashboard-content" className={promotionSecondary}>Manage video guides</Link>}
         </div>}
       <div ref={previewRef} tabIndex={-1} className="min-w-0 xl:sticky xl:top-0 xl:self-start">

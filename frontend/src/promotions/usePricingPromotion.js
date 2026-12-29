@@ -66,7 +66,7 @@ export default function usePricingPromotion(requestedId = null) {
     .filter((promo) => matchesPromoCountry(promo, visitorCountry) && matchesPromoSchedule(promo, clock) && matchesPromoDiscount(promo, clock))
     .sort((a, b) => Number(b.countryScope === 'specific') - Number(a.countryScope === 'specific') || a.priority - b.priority),
   [promotions, requestedId, user, visitorCountry, clock]);
-  const couponTerms = JSON.stringify(candidates.map(({ id, discount }) =>
+  const couponTerms = JSON.stringify(requestedId ? [[requestedId, null]] : candidates.map(({ id, discount }) =>
     [id, discount.code, discount.discountType, discount.discountValue]));
 
   useEffect(() => {
@@ -86,8 +86,9 @@ export default function usePricingPromotion(requestedId = null) {
   if (!userId) return { promotion: candidates[0] ?? null, pending: false, error: '' };
 
   const result = couponTerms !== '[]' && checked?.userId === userId && checked?.couponTerms === couponTerms ? checked : null;
-  const pending = promotionsLoading || (candidates.length > 0 && !result);
-  const match = candidates.find(({ id }) => id === result?.discount?.promotionId);
+  const pending = promotionsLoading || (couponTerms !== '[]' && !result);
+  const match = candidates.find(({ id }) => id === result?.discount?.promotionId) ??
+    (requestedId && result?.discount ? { id: requestedId, name: result.discount.promotionName } : null);
   return {
     promotion: match ? { ...match, discount: { ...match.discount, ...result.discount } } : null,
     pending,

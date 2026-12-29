@@ -847,7 +847,13 @@ export function matchesPromoSchedule(promo, now = new Date()) {
 export function matchesPromoDiscount(promo, now = new Date()) {
   if (!promo.discountId) return promo.placement === 'top-bar';
   const discount = promo.discount;
-  return Boolean(discount?.code && (!discount.expiresAt || Date.parse(discount.expiresAt) > now.getTime()));
+  return Boolean((discount?.code || discount?.offerId) && (!discount.expiresAt || Date.parse(discount.expiresAt) > now.getTime()));
+}
+
+export function promotionDiscountLabel(discount) {
+  const value = Number(discount?.discountValue);
+  if (!(value > 0)) return '';
+  return discount.discountType === 'percent' ? `${value}% off` : `PKR ${value.toLocaleString('en-PK')} off`;
 }
 
 export function computeRemainingParts(countdownEndsAt, rollingHours, mountedAtMs) {

@@ -75,7 +75,7 @@ function offerSummary(offer, coupon, plans, promotion) {
   };
 }
 
-export async function claimSystemDiscountOffer(account, { reminder = true, countryCode } = {}) {
+export async function claimSystemDiscountOffer(account, { reminder = true, countryCode, promotionId } = {}) {
   if (account.role === 'superadmin') return null;
   const source = await getDiscountSource();
   const coupons = await source.getRepository('promo_coupons').findBy({ is_active: 1, system_key: Not(IsNull()), trashed_at: IsNull() });
@@ -83,7 +83,7 @@ export async function claimSystemDiscountOffer(account, { reminder = true, count
   const available = coupons.filter((coupon) => discountStatus(coupon, now.getTime()) === 'Available');
   if (!available.length) return null;
   const control = await readDiscountPromotions();
-  const linked = available.map((coupon) => ({ coupon, promotion: findActiveDiscountPromotion(control, coupon.id, { at: now, countryCode }) }))
+  const linked = available.map((coupon) => ({ coupon, promotion: findActiveDiscountPromotion(control, coupon.id, { at: now, countryCode, promotionId }) }))
     .filter(({ promotion }) => promotion);
   if (!linked.length || (reminder && !await hasRecentPractice(account.id, now))) return null;
   const offers = source.getRepository('system_discount_offers');
@@ -100,9 +100,12 @@ export async function claimSystemDiscountOffer(account, { reminder = true, count
       throw error;
     }
     const key = { user_id: account.id, coupon_id: coupon.id, subscription_id: plans.subscriptionId };
-    const planIndex = coupon.system_key === 'renewal' ? Math.floor(Math.random() * plans.planCodes.length) : 0;
-    await offers.createQueryBuilder().insert().values({ ...key, recommended_plan_code: plans.planCodes[planIndex] }).orIgnore().updateEntity(false).execute();
-    const offer = await offers.findOneByOrFail(key);
+    let offer = await offers.findOneBy(key);
+    if (!offer) {
+      const planIndex = coupon.system_key === 'renewal' ? Math.floor(Math.random() * plans.planCodes.length) : 0;
+      await offers.createQueryBuilder().insert().values({ ...key, recommended_plan_code: plans.planCodes[planIndex] }).orIgnore().updateEntity(false).execute();
+      offer = await offers.findOneByOrFail(key);
+    }
     if (await source.getRepository('discount_redemptions').existsBy({ offer_id: offer.id, voided_at: IsNull() })) continue;
     if (!reminder) return offerSummary(offer, coupon, plans, promotion);
     const claimed = await offers.createQueryBuilder().update().set({ last_shown_at: now, impressions: () => 'impressions + 1' })

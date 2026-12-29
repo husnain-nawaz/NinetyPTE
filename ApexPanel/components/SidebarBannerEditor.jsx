@@ -39,7 +39,7 @@ function BannerMediaField({ label, type, value, onChange, busy, uploading, onUpl
   </div>;
 }
 
-export default function SidebarBannerEditor({ draft, source, sourceHref, canActivate, saving, error, onChange, onSave, onBack }) {
+export default function SidebarBannerEditor({ draft, source, sourceHref, activationBlock, discountLabel, saving, error, onChange, onSave, onBack }) {
   const [uploading, setUploading] = useState('');
   const [uploadError, setUploadError] = useState('');
   const mounted = useRef(false);
@@ -97,9 +97,12 @@ export default function SidebarBannerEditor({ draft, source, sourceHref, canActi
     {linked && <div className="rounded-xl bg-slate-100 p-3 dark:bg-zinc-800">
       <p className="text-sm font-semibold">{source?.name || source?.title || 'Source unavailable'}</p>
       <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{campaign
-        ? 'Uses the campaign’s current artwork, link, schedule and audience.'
+        ? 'Uses the campaign’s linked discount, artwork, link, schedule and audience.'
         : 'Uses the published video and thumbnail from the video library.'}</p>
-      {sourceHref && <Link to={sourceHref} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-theme-secondary underline dark:text-theme-dark-accent">Edit source video</Link>}
+      {discountLabel && <p className="mt-1 text-sm font-semibold">Linked discount · {discountLabel}</p>}
+      {sourceHref && <Link to={sourceHref} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-theme-secondary underline dark:text-theme-dark-accent">
+        {campaign ? 'Manage promotion discount' : 'Edit source video'}
+      </Link>}
     </div>}
     <div className="grid gap-4 sm:grid-cols-2">
       <label className="block space-y-1 text-sm font-semibold">Title
@@ -123,10 +126,10 @@ export default function SidebarBannerEditor({ draft, source, sourceHref, canActi
     </details>}
     {!video && !campaign && <>{imageField}{destinationField}<p className="text-xs text-slate-500 dark:text-zinc-400">Add an image, a destination link, or both.</p></>}
     <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
-      <input type="checkbox" checked={draft.active} disabled={busy || (!draft.active && !canActivate)}
+      <input type="checkbox" checked={draft.active} disabled={busy || (!draft.active && Boolean(activationBlock))}
         onChange={(event) => onChange({ active: event.target.checked })} />Show on student dashboards
     </label>
-    {!draft.active && !canActivate && <p className="text-xs text-slate-500 dark:text-zinc-400">Deactivate a banner to free up a slot.</p>}
+    {activationBlock && <p className="text-xs text-slate-500 dark:text-zinc-400">{activationBlock}</p>}
     {(uploadError || error) && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{uploadError || error}</p>}
     <button type="submit" aria-haspopup="dialog" disabled={busy || !valid} className={promotionPrimary}>{saving ? 'Saving…' : 'Save banner'}</button>
   </form>;
