@@ -2,6 +2,7 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { communityPageInput } from '../../shared/communityPages.js';
 import { COMMUNITY_TIERS } from './communityScoreList.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
+import { practiceSubmissionHandler, savePracticeSubmission } from '../practice/practiceSubmissionQuota.js';
 import {
   ensureAiEvaluationTables,
   listUserAiEvaluations,
@@ -82,11 +83,12 @@ export const getScoringEngineStatus = asyncHandler(async (req, res) => {
   return sendSuccess(res, status, 'Loaded AI scoring status');
 });
 
-export const evaluatePracticeAttempt = asyncHandler(async (req, res) => {
+export const evaluatePracticeAttempt = practiceSubmissionHandler(async (req, res) => {
   if (!req.body?.skill) {
     return sendError(res, 'skill is required to score this attempt.', 400);
   }
-  const scored = await scoreAndPersistAttempt(req.user, req.body);
+  if (req.body.sourceType === 'mock') return sendError(res, 'Open the mock test to submit an answer.', 400);
+  const scored = await scoreAndPersistAttempt(req.user, req.body, { startedAt: req.learningStartedAt });
   return sendSuccess(res, scored, 'Attempt scored successfully', 201);
 });
 
@@ -113,11 +115,13 @@ export const runQuickAudioCheck = asyncHandler(async (req, res) => {
   return sendSuccess(res, result, 'Completed real-time Gemini diagnostic');
 });
 
-export const createDirectEvaluation = asyncHandler(async (req, res) => {
+export const createDirectEvaluation = practiceSubmissionHandler(async (req, res) => {
   if (!req.body?.skill) {
     return sendError(res, 'skill is required for AI evaluation.', 400);
   }
   await ensureAiEvaluationTables();
-  const saved = await saveLearningChange(req.user.id, req.learningStartedAt, () => saveAiEvaluation(req.user.id, req.body));
+  if (req.body.sourceType === 'mock') return sendError(res, 'Open the mock test to submit an answer.', 400);
+  const saved = await savePracticeSubmission(req.user, req.learningStartedAt,
+    (createdAt) => saveAiEvaluation(req.user.id, req.body, { createdAt }));
   return sendSuccess(res, saved, 'Saved AI scoring evaluation', 201);
 });

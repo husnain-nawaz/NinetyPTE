@@ -257,7 +257,7 @@ function toFiniteScoreOrNull(value) {
   return Number.isFinite(num) ? num : null;
 }
 
-export async function saveAiEvaluation(userId, payload) {
+export async function saveAiEvaluation(userId, payload, { createdAt } = {}) {
   const source = await getDataSource('aiEval');
   const res = await source.createQueryBuilder().insert().into('ai_evaluations')
     .values(scalarFields({
@@ -278,6 +278,7 @@ export async function saveAiEvaluation(userId, payload) {
       feedback_summary: payload.feedbackSummary ? String(payload.feedbackSummary) : null,
       breakdown_json: payload.breakdown ? serializeJsonParam(payload.breakdown, null) : null,
       model_version: String(payload.modelVersion || 'ninetypte-v1').slice(0, 48),
+      ...(createdAt && { created_at: createdAt }),
     }))
     .updateEntity(false).execute();
   return { evaluationId: res.raw.insertId };

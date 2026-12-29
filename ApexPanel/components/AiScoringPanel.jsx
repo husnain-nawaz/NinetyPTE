@@ -1,6 +1,7 @@
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Cpu, Play, Save, ShieldAlert } from 'lucide-react';
+import { FREE_DAILY_PRACTICE_LIMIT } from '../../backend/shared/practiceSubmissionLimit.js';
 import { notify } from '../../frontend/src/notifications';
 import {
   fetchAiScoringStatus,
@@ -10,7 +11,7 @@ import {
 import useSuccessNotice from './useSuccessNotice';
 
 /**
- * ApexPanel settings for Gemini Free Tier status, live free-user daily limits,
+ * ApexPanel settings for Gemini status, the mock AI limit,
  * and a quick evaluation tester backed by `u340392193_npte_ai_eval`.
  */
 export default function AiScoringPanel({ darkMode }) {
@@ -68,7 +69,7 @@ export default function AiScoringPanel({ darkMode }) {
       });
       setStatus(updated);
       setApiKeyInput('');
-      setNotice('Saved Gemini configuration & free daily limit securely in u340392193_npte_admin.');
+      setNotice('Saved Gemini configuration and the mock AI daily cap.');
       notify.updated('Saved Gemini AI scoring configuration.', { recordAdmin: true, section: 'AI Scoring' });
     } catch (err) {
       setError(err.message || 'Failed to save AI configuration.');
@@ -165,7 +166,7 @@ export default function AiScoringPanel({ darkMode }) {
         </div>
 
         <div className={cardClass} aria-busy={statusPending}>
-          <p className="text-[11px] font-bold uppercase text-cyan-500">Free User Daily Cap</p>
+          <p className="text-[11px] font-bold uppercase text-cyan-500">Free Mock AI Daily Cap</p>
           <p className={`mt-2 min-h-7 text-xl font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             {!statusPending && (dailyLimit == null ? 'Unavailable' : `${dailyLimit} / day`)}
           </p>
@@ -204,7 +205,7 @@ export default function AiScoringPanel({ darkMode }) {
             />
           </div>
           <div>
-            <label htmlFor="apexpanel-ai-daily-cap" className="block text-[11px] font-bold mb-1 opacity-80">Free User Daily Cap</label>
+            <label htmlFor="apexpanel-ai-daily-cap" className="block text-[11px] font-bold mb-1 opacity-80">Free Mock AI Daily Cap</label>
             <div className="flex items-center gap-2">
               <input
                 id="apexpanel-ai-daily-cap"
@@ -228,6 +229,7 @@ export default function AiScoringPanel({ darkMode }) {
             </div>
           </div>
         </div>
+        <p className="text-xs opacity-80">Free Practice Arena accounts have {FREE_DAILY_PRACTICE_LIMIT} submissions per day.</p>
       </form>
 
       <div className={`${cardClass} space-y-4`}>

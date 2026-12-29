@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { env } from '../../config/env.js';
 import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
+import { requirePracticeSubmissionCredit, savePracticeSubmission } from '../practice/practiceSubmissionQuota.js';
 import { getEssayQuestionText, isWriteEssayTask } from '../question-bank/essayQuestion.js';
 import { DROPDOWN_TASK, dropdownQuestionError, readDropdownQuestion } from '../question-bank/dropdownBlanks.js';
 import { DRAG_DROP_TASK, dragDropQuestionError, readDragDropQuestion } from '../question-bank/dragDropBlanks.js';
@@ -182,8 +183,7 @@ function requiresAiModel(skill, taskSlug) {
 
 /**
  * Evaluates a PTE practice or mock attempt cleanly:
- * - Objective Reading & Listening tasks run deterministically at $0 API cost.
- * - Speaking, Writing, and SST run via Gemini Free Tier with per-user daily quota enforcement.
+ * Objective tasks run deterministically. The practice limit applies to every saved score.
  */
 export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, startedAt = new Date(), savedMockRecordingUrl } = {}) {
   await ensureAiEvaluationTables();
@@ -194,6 +194,7 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, st
   const rule = getScoringRule(track, skill, taskSlug);
   if (!rule) throw Object.assign(new Error('Choose a valid PTE track and task for scoring.'), { statusCode: 400 });
   const sourceType = mockQuestion || body.sourceType === 'mock' ? 'mock' : 'practice';
+  if (sourceType === 'practice') await requirePracticeSubmissionCredit(user);
   const usesSavedTask = sourceType === 'practice' || Boolean(mockQuestion);
   const isPracticeWriting = usesSavedTask && skill === 'writing';
   const isPracticeSpokenSummary = usesSavedTask && skill === 'listening' && taskSlug === 'summarize-spoken-text';
@@ -393,16 +394,13 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, st
     // 2. Call Gemini if pre-check passed
     if (!evaluated) {
       activeRuntimeCfg = await resolveRuntimeAiConfig();
-      const isUnlimited = user?.role === 'superadmin' || String(user?.plan || '').toLowerCase() === 'premium';
-      usedBeforeSave = await countTodayUserAiEvaluations(user.id);
-      const dailyLimit = activeRuntimeCfg.freeDailyLimit;
-
-      if (!isUnlimited && usedBeforeSave >= dailyLimit) {
-        const err = new Error(
-          `Free daily AI scoring limit (${dailyLimit}/${dailyLimit}) reached for today. Objective Reading/Listening tasks remain unlimited.`
-        );
-        err.statusCode = 429;
-        throw err;
+      if (sourceType === 'mock') {
+        const isUnlimited = user?.role === 'superadmin' || String(user?.plan || '').toLowerCase() === 'premium';
+        usedBeforeSave = await countTodayUserAiEvaluations(user.id);
+        const dailyLimit = activeRuntimeCfg.freeDailyLimit;
+        if (!isUnlimited && usedBeforeSave >= dailyLimit) {
+          throw Object.assign(new Error(`Free daily AI scoring limit (${dailyLimit}/${dailyLimit}) reached for today.`), { statusCode: 429 });
+        }
       }
 
       const imagePart = isPracticeSpeaking && taskSlug === 'describe-image'
@@ -503,7 +501,7 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, st
 
   evaluated.breakdown = { ...evaluated.breakdown, scoredSkills: rule.skills };
 
-  const saved = await saveLearningChange(user.id, startedAt, async () => {
+  const persistAttempt = async (createdAt) => {
     const storedVoice = !savedMockRecordingUrl && skill === 'speaking' && response.audioBase64 ? await saveUserVoiceAttemptFile(user.id, {
       audioBase64: response.audioBase64,
       mimeType: response.audioMimeType || 'audio/webm',
@@ -525,16 +523,24 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, st
       feedbackSummary: evaluated.feedbackSummary,
       breakdown: evaluated.breakdown,
       modelVersion: evaluated.modelVersion,
-    });
+    }, { createdAt });
     return { ...result, recordingUrl };
-  });
-
-  const runtimeCfg = activeRuntimeCfg || (await resolveRuntimeAiConfig().catch(() => ({ freeDailyLimit: env.aiScoreFreeDailyLimit || 10 })));
-  const dailyLimit = runtimeCfg.freeDailyLimit;
-  const usedToday =
-    usedBeforeSave != null
+  };
+  const saved = sourceType === 'practice'
+    ? await savePracticeSubmission(user, startedAt, persistAttempt)
+    : await saveLearningChange(user.id, startedAt, () => persistAttempt());
+  let quota = saved.quota;
+  if (!quota) {
+    const runtimeCfg = activeRuntimeCfg || (await resolveRuntimeAiConfig().catch(() => ({ freeDailyLimit: env.aiScoreFreeDailyLimit || 10 })));
+    const dailyLimit = runtimeCfg.freeDailyLimit;
+    const usedToday = usedBeforeSave != null
       ? usedBeforeSave + (evaluated?.usedAiQuota ? 1 : 0)
       : await countTodayUserAiEvaluations(user.id).catch(() => 0);
+    quota = {
+      usedToday, dailyLimit, remaining: Math.max(0, dailyLimit - usedToday),
+      unlimited: user?.role === 'superadmin' || String(user?.plan || '').toLowerCase() === 'premium',
+    };
+  }
 
   return {
     evaluationId: saved.evaluationId,
@@ -543,12 +549,7 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, st
     skill,
     taskSlug,
     ...evaluated,
-    quota: {
-      usedToday,
-      dailyLimit,
-      remaining: Math.max(0, dailyLimit - usedToday),
-      unlimited: user?.role === 'superadmin' || String(user?.plan || '').toLowerCase() === 'premium',
-    },
+    quota,
   };
 }
 

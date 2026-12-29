@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
+import { FREE_DAILY_PRACTICE_LIMIT } from '../../../backend/shared/practiceSubmissionLimit';
 import { PUBLIC_SUPPORT_EMAIL, SAMPLE_WHATSAPP_NUMBER } from '../data/publicContactData';
 import { 
   Check, 
@@ -26,6 +27,7 @@ import {
 export default function PricingPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const checkoutPath = location.state?.practiceTrack === 'core' ? '/v1/core/buy-subscription' : '/v1/buy-subscription';
   const [activeTab, setActiveTab] = useState('subscription'); // 'subscription' | 'mock-test'
   const [currency, setCurrency] = useState('PKR');
   const [openFaq, setOpenFaq] = useState(null);
@@ -53,22 +55,26 @@ export default function PricingPage() {
   // Subscription Plans (Page 1 in Subscription PDF)
   const subscriptionPlans = [
     {
+      id: 'plan_10d',
       days: '10 Days',
       price: CHECKOUT_PRICES_PKR.plan_10d.toFixed(2),
       popular: false,
     },
     {
+      id: 'plan_30d',
       days: '30 Days',
       price: CHECKOUT_PRICES_PKR.plan_30d.toFixed(2),
       popular: false,
     },
     {
+      id: 'plan_60d',
       days: '60 Days',
       price: CHECKOUT_PRICES_PKR.plan_60d.toFixed(2),
       popular: true,
       badge: 'Most Popular'
     },
     {
+      id: 'plan_90d',
       days: '90 Days',
       price: CHECKOUT_PRICES_PKR.plan_90d.toFixed(2),
       popular: false,
@@ -178,6 +184,12 @@ export default function PricingPage() {
               : 'Choose the best plan for your PTE preparation and get access to unlimited mock tests, AI scoring, instant score feedback, and more.'
             }
           </p>
+
+          {!isMockTest && location.state?.practiceLimitReached && (
+            <p role="status" className="mx-auto max-w-2xl rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-slate-700">
+              You've used all {FREE_DAILY_PRACTICE_LIMIT} free practice submissions today. Practice again after midnight Pakistan time or choose a subscription below.
+            </p>
+          )}
 
           {/* 3 Segmented Tabs */}
           <div className="flex items-center justify-center pt-3">
@@ -315,9 +327,9 @@ export default function PricingPage() {
           /* SUBSCRIPTION VIEW: 4 Cards (10, 30, 60, 90 Days) */
           <div className="space-y-8">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-end">
-              {subscriptionPlans.map((plan, idx) => (
+              {subscriptionPlans.map((plan) => (
                 <div
-                  key={idx}
+                  key={plan.id}
                   className={`rounded-3xl bg-white border p-6 flex flex-col justify-between text-center relative transition-all ${
                     plan.popular
                       ? 'border-cyan-500 ring-2 ring-cyan-500/20 shadow-xl'
@@ -356,7 +368,9 @@ export default function PricingPage() {
 
                   {/* Buy Button */}
                   <div className="pt-6">
-                    <button className="w-full py-2.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-white font-extrabold text-xs tracking-wide shadow-md shadow-cyan-500/20 transition">
+                    <button type="button" aria-label={`Buy the ${plan.days} plan`}
+                      onClick={() => navigate(`${checkoutPath}?plan=${plan.id}`)}
+                      className="w-full py-2.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-white font-extrabold text-xs tracking-wide shadow-md shadow-cyan-500/20 transition">
                       Buy
                     </button>
                   </div>

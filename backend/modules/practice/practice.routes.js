@@ -4,6 +4,7 @@ import { communityPageInput } from '../../shared/communityPages.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
 import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
+import { practiceSubmissionHandler, savePracticeSubmission } from './practiceSubmissionQuota.js';
 import { lookupDictionaryEntry } from './dictionary.service.js';
 import { getPrivateAiConfig } from '../ai-evaluation/aiEvaluation.model.js';
 import { translateSentences } from '../ai-evaluation/providers/gemini.provider.js';
@@ -123,13 +124,14 @@ practiceRouter.post(
   '/attempts',
   requireStudentPortal,
   requireLiveLearning,
-  asyncHandler(async (req, res) => {
+  practiceSubmissionHandler(async (req, res) => {
     const { skill, taskSlug, questionCode } = req.body || {};
     if (!skill || !taskSlug || !questionCode) {
       return sendError(res, 'skill, taskSlug, and questionCode are required.', 400);
     }
     await ensurePracticeTables();
-    const saved = await saveLearningChange(req.user.id, req.learningStartedAt, () => savePracticeAttempt(req.user.id, req.body));
+    const saved = await savePracticeSubmission(req.user, req.learningStartedAt,
+      (createdAt) => savePracticeAttempt(req.user.id, req.body, { createdAt }));
     return sendSuccess(res, saved, 'Saved practice attempt', 201);
   })
 );

@@ -39,7 +39,7 @@ async function authFetchJson(url, options = {}) {
       res.status >= 500
         ? 'Something went wrong while processing your request. Please try again in a moment.'
         : 'Unable to complete your request. Please try again.';
-    throw new Error(toFriendlyUserError(body?.message || '', fallback));
+    throw Object.assign(new Error(toFriendlyUserError(body?.message || '', fallback)), { code: body?.details?.code });
   }
 
   return body?.data;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
 import { getLearningHistoryViewKey } from '../../frontend/src/utils/auth';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
@@ -11,6 +11,7 @@ import QuestionBankSidebarDrawer from './QuestionBankSidebarDrawer';
 import QuestionFooterControls from './QuestionFooterControls';
 import { getEssayDisplayTitle } from '../../backend/modules/question-bank/essayQuestion.js';
 import { getScoringRule } from '../../backend/shared/scoring/index.js';
+import { PRACTICE_DAILY_LIMIT_REACHED } from '../../backend/shared/practiceSubmissionLimit.js';
 import { getDragDropReview } from '../../backend/modules/question-bank/dragDropBlanks.js';
 import { getTypedBlanksReview, isListeningTypedBlanks } from '../../backend/modules/question-bank/typedBlanks.js';
 import { getHiwReview, isHighlightIncorrectTask } from '../../backend/modules/question-bank/highlightIncorrect.js';
@@ -86,6 +87,7 @@ export default function PracticeArenaShell(props) {
 
 function PracticeArena({ skill, taskSlug, isCoreMode = false }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const requestedQuestionId = useMemo(() => {
     const stateId = location.state?.questionId;
     const queryId = new URLSearchParams(location.search).get('qid');
@@ -589,6 +591,10 @@ function PracticeArena({ skill, taskSlug, isCoreMode = false }) {
       } : newAttempt;
       setSubmittedScoreModal(buildModalPayload(taskMeta, activeQuestion, reviewAttempt));
     } catch (err) {
+      if (err.code === PRACTICE_DAILY_LIMIT_REACHED) {
+        navigate('/pricing?tab=subscription', { state: { practiceLimitReached: true, practiceTrack } });
+        return;
+      }
       setBannerToastType('error');
       setBannerToast(toFriendlyUserError(err, 'Unable to submit your response right now. Please try again.'));
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);

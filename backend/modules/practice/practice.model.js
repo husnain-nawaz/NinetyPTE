@@ -34,7 +34,7 @@ export async function listPracticeAttempts(userId, skill) {
   return rows.map((row) => ({ ...row, isAiScored: Boolean(row.isAiScored) }));
 }
 
-export async function savePracticeAttempt(userId, payload) {
+export async function savePracticeAttempt(userId, payload, { createdAt } = {}) {
   const source = await getDataSource('practice');
   const res = await source.createQueryBuilder().insert().into('practice_attempts')
     .values(scalarFields({
@@ -49,6 +49,7 @@ export async function savePracticeAttempt(userId, payload) {
       score_obtained: Number(payload.scoreObtained) || 0,
       score_max: Number(payload.scoreMax) || 90,
       is_ai_scored: payload.isAiScored === false ? 0 : 1,
+      ...(createdAt && { created_at: createdAt }),
     }))
     .updateEntity(false).execute();
   return { attemptId: res.raw.insertId };
