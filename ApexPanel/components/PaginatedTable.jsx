@@ -37,6 +37,7 @@ export function TablePagination({
   const last = data ? first + data.items.length - 1 : 0;
   const showRange = data && (!loading || (data.page === page && data.pageSize === pageSize));
   const unavailable = loading || Boolean(error) || !data;
+  const navigationButton = onPageSizeChange ? buttonClass : `${buttonClass} max-sm:min-h-11 max-sm:min-w-11`;
   const plural = `${itemName}s`;
   const range = data?.items.length
     ? `${first}–${last} of ${data.total} ${data.total === 1 ? itemName : plural}`
@@ -49,7 +50,7 @@ export function TablePagination({
   return (
     <nav aria-label={label} className="flex flex-col justify-between gap-2.5 border-t border-slate-200 px-4 py-3 text-xs sm:flex-row sm:items-center dark:border-zinc-800">
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <label className="inline-flex shrink-0 items-center gap-2 font-medium">
+        {onPageSizeChange && <label className="inline-flex shrink-0 items-center gap-2 font-medium">
           {pageSizeLabel}
           <select
             value={pageSize}
@@ -58,13 +59,13 @@ export function TablePagination({
           >
             {pageSizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
-        </label>
+        </label>}
         <p role="status" className="min-h-4 min-w-0 truncate tabular-nums text-slate-500 dark:text-zinc-400">
           <LoadingNumber loading={loading && !showRange} value={error ? 'Results unavailable' : showRange ? range : null} fallback="" className="w-16 max-w-full" />
         </p>
       </div>
-      <div className={`flex shrink-0 items-center justify-end gap-1 ${hideSinglePage && totalPages === 1 ? 'invisible' : ''}`} aria-label={`Page ${page} of ${totalPages}`}>
-        <button type="button" aria-label="Previous page" aria-disabled={unavailable || page <= 1} onClick={() => goTo(page - 1)} className={buttonClass}>
+      <div className={`flex shrink-0 items-center justify-end gap-1 ${onPageSizeChange ? '' : 'flex-wrap'} ${hideSinglePage && totalPages === 1 ? 'invisible' : ''}`} aria-label={`Page ${page} of ${totalPages}`}>
+        <button type="button" aria-label="Previous page" aria-disabled={unavailable || page <= 1} onClick={() => goTo(page - 1)} className={navigationButton}>
           <ChevronLeft aria-hidden="true" className="size-4" />
         </button>
         {pages.map((number, index) => (
@@ -76,13 +77,13 @@ export function TablePagination({
               aria-current={number === page ? 'page' : undefined}
               aria-disabled={unavailable && number !== page}
               onClick={() => goTo(number)}
-              className={`${buttonClass} ${number === page ? 'border-cyan-600 bg-cyan-700 text-white dark:border-cyan-500' : ''}`}
+              className={`${navigationButton} ${number === page ? 'border-cyan-600 bg-cyan-700 text-white dark:border-cyan-500' : ''}`}
             >
               {number}
             </button>
           </Fragment>
         ))}
-        <button type="button" aria-label="Next page" aria-disabled={unavailable || page >= totalPages} onClick={() => goTo(page + 1)} className={buttonClass}>
+        <button type="button" aria-label="Next page" aria-disabled={unavailable || page >= totalPages} onClick={() => goTo(page + 1)} className={navigationButton}>
           <ChevronRight aria-hidden="true" className="size-4" />
         </button>
       </div>

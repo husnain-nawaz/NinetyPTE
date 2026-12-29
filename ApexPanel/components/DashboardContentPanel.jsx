@@ -11,6 +11,7 @@ import { notify } from '../../frontend/src/notifications';
 import { readDashboardContentEditor, saveDashboardContentEditor } from '../../PTEDashboard/shared/home/dashboardHomeApi';
 import { DashboardVideoPlayback, VideoCover } from '../../PTEDashboard/shared/videos/DashboardVideos';
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
+import { TablePagination } from './PaginatedTable';
 import { promotionInput, promotionPanel, promotionPrimary, promotionSecondary } from './promotions/PromotionEditorLayout';
 import RecycleBinToggle from './recycle-bin/RecycleBinToggle';
 import RecycleRecordConfirmation from './recycle-bin/RecycleRecordConfirmation';
@@ -21,6 +22,7 @@ import VideoGuideEditor from './VideoGuideEditor';
 
 const iconButton = `${promotionSecondary} min-h-11 min-w-11 px-2`;
 const deleteButton = `${promotionSecondary} min-h-11 text-rose-700 dark:text-rose-300`;
+const VIDEO_PAGE_SIZE = 12;
 const libraryStatuses = [['published', 'Published'], ['draft', 'Drafts']];
 const deletedDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const videoActions = {
@@ -74,8 +76,8 @@ export default function DashboardContentPanel({ requestedVideoId, initialTrack }
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [libraryView, setLibraryView] = useState({ query: '', track: initialTrack || 'all', previewId: null });
-  const [deletedView, setDeletedView] = useState({ query: '', track: 'all', previewId: null });
+  const [libraryView, setLibraryView] = useState({ query: '', track: initialTrack || 'all', previewId: null, page: 1 });
+  const [deletedView, setDeletedView] = useState({ query: '', track: 'all', previewId: null, page: 1 });
   const [status, setStatus] = useState('published');
   const [draft, setDraft] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
@@ -116,16 +118,32 @@ export default function DashboardContentPanel({ requestedVideoId, initialTrack }
   const setView = showDeleted ? setDeletedView : setLibraryView;
   const term = query.trim().toLowerCase();
   const listed = showDeleted ? bin.items : videos.filter(({ published }) => Boolean(published) === (status === 'published'));
-  const visible = listed.filter((video) => (track === 'all' || video.track === track || video.track === 'both') &&
+  const filtered = listed.filter((video) => (track === 'all' || video.track === track || video.track === 'both') &&
     (!term || `${video.title} ${video.category ?? ''} ${video.description ?? ''}`.toLowerCase().includes(term)));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / VIDEO_PAGE_SIZE));
+  const page = Math.min(view.page, totalPages);
+  const start = (page - 1) * VIDEO_PAGE_SIZE;
+  const visible = filtered.slice(start, start + VIDEO_PAGE_SIZE);
   const publishedCount = videos.filter(({ published }) => published).length;
   const chosen = draft ?? visible.find(({ id }) => id === previewId) ?? visible[0];
   const savedDraft = draft?.id ? videos.find(({ id }) => id === draft.id) : null;
-  const canReorder = !showDeleted && visible.length > 1;
+  const canReorder = !showDeleted && filtered.length > 1;
   const rowsDraggable = canReorder && !busy && !draft && !confirmation;
-  const reorderRow = useRowReorder(visible, reorderVideos, {
+  const reorderRow = useRowReorder(filtered, reorderVideos, {
     listRef, enabled: rowsDraggable, scope: visible.map(({ id }) => id).join(','),
   });
+
+  function changeStatus(nextStatus) {
+    if (nextStatus === status) return;
+    setStatus(nextStatus);
+    setLibraryView((previous) => ({ ...previous, page: 1 }));
+  }
+
+  function changePage(nextPage) {
+    setView((previous) => ({ ...previous, page: nextPage, previewId: null }));
+    listRef.current?.focus({ preventScroll: true });
+    listRef.current?.scrollIntoView({ block: 'start' });
+  }
 
   function openEditor(video) {
     setError('');
@@ -155,7 +173,10 @@ export default function DashboardContentPanel({ requestedVideoId, initialTrack }
       const data = await saveDashboardContentEditor(next);
       setContent(data);
       if (video) {
-        setLibraryView({ query: '', track: 'all', previewId: video.id ?? data.videos[0]?.id });
+        const savedId = video.id ?? data.videos[0]?.id;
+        const savedIndex = data.videos.filter(({ published }) => Boolean(published) === video.published)
+          .findIndex(({ id }) => id === savedId);
+        setLibraryView({ query: '', track: 'all', previewId: savedId, page: Math.floor(Math.max(0, savedIndex) / VIDEO_PAGE_SIZE) + 1 });
         setStatus(video.published ? 'published' : 'draft');
       }
       setDraft(null);
@@ -240,12 +261,12 @@ export default function DashboardContentPanel({ requestedVideoId, initialTrack }
           {showDeleted ? <h2 className="flex min-h-11 items-center text-base font-bold">Recycle Bin</h2> :
             <div role="group" aria-label="Video status" className="flex flex-wrap gap-2">
               {libraryStatuses.map(([value, label]) => <button key={value} type="button" aria-pressed={status === value}
-                className={`${status === value ? promotionPrimary : promotionSecondary} min-h-11`} onClick={() => setStatus(value)}>{label}</button>)}
+                className={`${status === value ? promotionPrimary : promotionSecondary} min-h-11`} onClick={() => changeStatus(value)}>{label}</button>)}
             </div>}
           <div className="flex flex-wrap gap-2">
-            <input type="search" value={query} onChange={(event) => setView({ ...view, query: event.target.value })} placeholder="Search videos"
+            <input type="search" value={query} onChange={(event) => setView({ ...view, query: event.target.value, page: 1 })} placeholder="Search videos"
               aria-label={showDeleted ? 'Search deleted videos' : 'Search video library'} className={`${promotionInput} min-w-36 flex-1`} />
-            <select aria-label="Filter by exam track" value={track} onChange={(event) => setView({ ...view, track: event.target.value })}
+            <select aria-label="Filter by exam track" value={track} onChange={(event) => setView({ ...view, track: event.target.value, page: 1 })}
               className={`${promotionInput} w-auto!`}>
               <option value="all">All tracks</option>
               {Object.entries(DASHBOARD_VIDEO_TRACK_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -263,13 +284,14 @@ export default function DashboardContentPanel({ requestedVideoId, initialTrack }
             <span className="pointer-fine:hidden">Press and hold a video row, then drag to change its order.</span>
             <span className="sr-only"> With the keyboard, use Alt+Up or Alt+Down on a row.</span>
           </p>}
-          <ol ref={listRef} aria-label={showDeleted ? 'Deleted videos' : 'Video order'} className="@container divide-y divide-slate-100 dark:divide-zinc-800">
+          <ol ref={listRef} tabIndex={-1} aria-label={showDeleted ? 'Deleted videos' : 'Video order'}
+            className="@container divide-y divide-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-primary dark:divide-zinc-800">
             {visible.map((video, index) => {
               const places = dashboardVideoPlacements(video);
               const labels = Object.entries(DASHBOARD_VIDEO_PLACEMENTS).filter(([key]) => places[key]).map(([, label]) => label);
               const publication = video.published ? 'Unpublish' : 'Publish';
               const videoStatus = showDeleted ? 'Deleted' : video.published ? 'Published' : 'Draft';
-              return <li key={video.id} tabIndex={canReorder ? -1 : undefined} {...reorderRow(index)} aria-describedby={rowsDraggable ? reorderHelp : undefined}
+              return <li key={video.id} tabIndex={canReorder ? -1 : undefined} {...reorderRow(start + index)} aria-describedby={rowsDraggable ? reorderHelp : undefined}
                 className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2 px-1 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary data-[row-draggable=true]:cursor-grab data-[row-draggable=true]:select-none data-[row-dragging=true]:cursor-grabbing data-[row-dragging=true]:opacity-60 data-[drop-target=true]:bg-theme-primary/10 data-[drop-target=true]:ring-1 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-theme-primary @min-[40rem]:grid-cols-[1.25rem_minmax(0,1fr)_auto]">
                 <span aria-hidden="true" className="self-start pt-0.5 text-slate-400 dark:text-zinc-400 @min-[40rem]:self-center">
                   {canReorder && <GripVertical className="size-4" />}
@@ -299,6 +321,9 @@ export default function DashboardContentPanel({ requestedVideoId, initialTrack }
               </li>;
             })}
           </ol>
+          {totalPages > 1 && <TablePagination label={showDeleted ? 'Deleted video pages' : 'Video library pages'} itemName="video"
+            page={page} pageSize={VIDEO_PAGE_SIZE} data={{ items: visible, page, pageSize: VIDEO_PAGE_SIZE, total: filtered.length, totalPages }}
+            onPageChange={changePage} />}
         </div>}
       <div ref={previewRef} tabIndex={-1} className="min-w-0 xl:sticky xl:top-0 xl:self-start">
         <VideoPreview key={`${showDeleted}:${chosen?.id}:${chosen?.url}`} video={chosen} emptyLabel={showDeleted ? 'Select a video to preview.' : undefined} />
