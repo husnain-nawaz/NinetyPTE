@@ -13,14 +13,15 @@ import { BUTTON, CARD, MUTED, PRIMARY, SUPPORT_API, useSupportData } from './sup
 export default function SupportPanel({ isAdmin, canRecover }) {
   const [params, setParams] = useSearchParams();
   const requestedAgent = params.get('agent') ?? '';
-  const agent = isAdmin && /^\d+$/.test(requestedAgent) && Number(requestedAgent) > 0 && Number(requestedAgent) <= 0xffffffff
-    ? requestedAgent : '';
   const [revision, setRevision] = useState(0);
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
   const [inboxOpen, setInboxOpen] = useState(false);
   const refresh = () => setRevision((value) => value + 1);
   const refreshWorkspace = () => setWorkspaceRevision((value) => value + 1);
   const { data, error, pending } = useSupportData(`${SUPPORT_API}/workspace`, workspaceRevision + (isAdmin ? 0 : revision));
+  const matchedAgent = data?.agents.find(({ accountNumber }) => accountNumber === requestedAgent);
+  const previousAgentLink = /^[1-9]\d{0,9}$/.test(requestedAgent) && Number(requestedAgent) <= 0xffffffff ? requestedAgent : '';
+  const agent = isAdmin ? (matchedAgent ? String(matchedAgent.userId) : previousAgentLink) : '';
   const today = data?.today ?? supportDay();
   const performance = params.get('tab') === 'performance';
   if (isAdmin && params.get('tab') === 'agents') return <Navigate to="?view=roles" replace />;

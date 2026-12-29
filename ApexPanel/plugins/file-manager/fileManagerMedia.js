@@ -122,7 +122,9 @@ function toUniqueFiles(assets) {
   const filePath = uniqueFilePaths();
   return assets.filter(managedFile).map((asset) => {
     const id = filePath(displayName(asset));
-    return { ...toFile(asset, id, id.slice(1)), ...((asset.mockRecording || asset.practiceRecording) && { storage: asset.storage }) };
+    return { ...toFile(asset, id, id.slice(1)), ...((asset.mockRecording || asset.practiceRecording) && {
+      storage: asset.storage, accountNumber: asset.accountNumber,
+    }) };
   });
 }
 

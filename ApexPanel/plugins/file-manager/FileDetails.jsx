@@ -170,6 +170,10 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
       </dl>}
       {file.storage && (
         <dl className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-950/50">
+          {file.accountNumber && <div>
+            <dt className="text-slate-500 dark:text-zinc-400">Account number</dt>
+            <dd className="mt-0.5 font-semibold">{formatAccountNumber(file.accountNumber)}</dd>
+          </div>}
           <div>
             <dt className="text-slate-500 dark:text-zinc-400">Storage source</dt>
             <dd className="mt-0.5 font-semibold">{STORAGE_SOURCES[file.storage.source] || 'Unverified location'}</dd>

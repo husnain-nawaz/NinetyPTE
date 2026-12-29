@@ -1,8 +1,9 @@
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import {
-  MOCK_PREPARATION_DIRECTORY, MOCK_PREPARATION_MODES, isMockRecordingPath, mockRecordingKey, mockRecordingPath,
+  MOCK_PREPARATION_DIRECTORY, MOCK_PREPARATION_MODES, isAccountMockRecordingPath, mockRecordingKey, mockRecordingPath, updateMockRecordingPath,
 } from '../../shared/mockPreparationStorage.js';
+import { loadAccountNumbers } from '../auth/accountNumbers.model.js';
 import { User } from '../auth/user.entity.js';
 import { listBlockedLearningOwners } from '../learning-data/learningDataAccess.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
@@ -17,6 +18,17 @@ const recordedAnswers = (source) => source.createQueryBuilder()
   .where(visibleLearningData('mock_sessions', 's'))
   .andWhere('s.exam_json IS NOT NULL');
 
+export async function readMockRecordingContexts(urls) {
+  const query = recordedAnswers(await examSource()).select([
+    's.id AS attemptId', 's.user_id AS userId', 's.blueprint_code AS blueprintCode', 's.title AS title', 's.mode AS mode',
+    'r.ordinal AS ordinal', `${recordingUrl} AS recordingUrl`,
+    "JSON_EXTRACT(s.exam_json, '$.recordingOwner') AS owner",
+    "JSON_EXTRACT(s.exam_json, CONCAT('$.questions[', r.ordinal, ']')) AS question",
+  ]);
+  return (urls ? query.andWhere(`${recordingUrl} IN (:...urls)`, { urls })
+    : query.andWhere(`${recordingUrl} LIKE '/api/media/voice/%'`)).getRawMany();
+}
+
 export async function mockRecordingOwner(attemptId, assetKey) {
   if (!/^[1-9]\d{0,9}$/.test(attemptId) || !mockRecordingKey(`/api/media/voice/${assetKey}`)) return null;
   const row = await recordedAnswers(await examSource()).select('s.user_id', 'id')
@@ -27,13 +39,7 @@ export async function mockRecordingOwner(attemptId, assetKey) {
 
 async function loadRecordings() {
   await ensureMediaLibrarySchema();
-  const [source, media, auth] = await Promise.all([examSource(), getDataSource('media'), getDataSource('auth')]);
-  const rows = await recordedAnswers(source).select([
-    's.id AS attemptId', 's.user_id AS userId', 's.blueprint_code AS blueprintCode', 's.title AS title', 's.mode AS mode',
-    'r.ordinal AS ordinal', `${recordingUrl} AS recordingUrl`,
-    "JSON_EXTRACT(s.exam_json, '$.recordingOwner') AS owner",
-    "JSON_EXTRACT(s.exam_json, CONCAT('$.questions[', r.ordinal, ']')) AS question",
-  ]).andWhere(`${recordingUrl} LIKE '/api/media/voice/%'`).getRawMany();
+  const [rows, media, auth] = await Promise.all([readMockRecordingContexts(), getDataSource('media'), getDataSource('auth')]);
   const links = new Map();
   for (const row of rows) {
     const assetKey = mockRecordingKey(row.recordingUrl);
@@ -51,34 +57,40 @@ async function loadRecordings() {
       .andWhere('m.asset_key IN (:...keys)', { keys: keys.slice(offset, offset + 250) }).getRawMany());
   }
 
-  // Pre-existing files retain their original location and are represented in the folder tree through the saved attempt.
-  const legacy = assets.filter(({ assetKey, storagePath }) => !isMockRecordingPath(storagePath, assetKey));
-  const ownerIds = [...new Set(legacy.map(({ ownerId }) => ownerId))];
+  const legacy = new Set(assets.filter(({ assetKey, storagePath }) => !isAccountMockRecordingPath(storagePath, assetKey))
+    .map(({ ownerId }) => Number(ownerId)));
   const observedOwners = [...new Set(assets.map(({ ownerId }) => Number(ownerId)))];
   const blocked = new Set();
-  for (let offset = 0; offset < observedOwners.length; offset += 250) {
-    for (const id of await listBlockedLearningOwners(observedOwners.slice(offset, offset + 250))) blocked.add(id);
-  }
+  const numbers = new Map();
   const users = new Map();
-  for (let offset = 0; offset < ownerIds.length; offset += 250) {
-    const batch = await auth.getRepository(User).createQueryBuilder('u').select(['u.id', 'u.name', 'u.email'])
-      .where('u.id IN (:...ids)', { ids: ownerIds.slice(offset, offset + 250) }).getMany();
-    for (const user of batch) users.set(Number(user.id), user);
+  for (let offset = 0; offset < observedOwners.length; offset += 250) {
+    const batch = observedOwners.slice(offset, offset + 250);
+    const legacyIds = batch.filter((id) => legacy.has(id));
+    const [hidden, accounts, profiles] = await Promise.all([
+      listBlockedLearningOwners(batch), loadAccountNumbers(batch),
+      legacyIds.length ? auth.getRepository(User).createQueryBuilder('u').select(['u.id', 'u.name', 'u.email'])
+        .where('u.id IN (:...ids)', { ids: legacyIds }).getMany() : [],
+    ]);
+    for (const id of hidden) blocked.add(id);
+    for (const [id, number] of accounts) numbers.set(Number(id), number);
+    for (const user of profiles) users.set(Number(user.id), user);
   }
 
   return assets.flatMap(({ storagePath, ownerId, originalOwnerId, ...asset }) => {
     const row = links.get(asset.assetKey);
     if (Number(ownerId) !== Number(row.userId) || blocked.has(Number(ownerId))) return [];
     const question = parseJsonColumn(row.question);
-    const owner = { ...(parseJsonColumn(row.owner) ?? users.get(Number(ownerId))), id: ownerId };
-    const relativePath = isMockRecordingPath(storagePath, asset.assetKey) ? storagePath : question && mockRecordingPath({
+    const accountNumber = numbers.get(Number(ownerId));
+    const owner = { ...(users.get(Number(ownerId)) ?? parseJsonColumn(row.owner)), id: ownerId, accountNumber };
+    const relativePath = isAccountMockRecordingPath(storagePath, asset.assetKey) ? storagePath
+      : updateMockRecordingPath(storagePath, asset.assetKey, owner) ?? (question && mockRecordingPath({
       owner, exam: row, attemptId: row.attemptId, ordinal: Number(row.ordinal), question,
-    }, asset.assetKey, /\.([a-z0-9]{2,8})$/.exec(storagePath)?.[1] ?? 'webm', originalOwnerId);
+    }, asset.assetKey, /\.([a-z0-9]{2,8})$/.exec(storagePath)?.[1] ?? 'webm', originalOwnerId));
     if (!relativePath) return [];
     const parts = relativePath.split('/');
     const originalName = parts.pop();
     return [{
-      ...asset, originalName, folder: '/media-storage/' + parts.join('/'),
+      ...asset, originalName, accountNumber, folder: '/media-storage/' + parts.join('/'),
       purpose: 'question_audio', mockRecording: true,
       fileUrl: `/api/media/library/mock-recordings/${row.attemptId}/${asset.assetKey}`,
       storage: { source: 'media-storage', relativePath: storagePath, status: 'registered', registeredProvider: 'local' },

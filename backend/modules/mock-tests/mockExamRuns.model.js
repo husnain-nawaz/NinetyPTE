@@ -31,12 +31,14 @@ export async function examSource() {
 }
 
 function recordingOwner(user) {
-  return { id: user.id, name: user.name, email: user.email };
+  return { id: user.id, name: user.name, email: user.email, accountNumber: user.accountNumber };
 }
 
 async function saveRecording(user, exam, attemptId, ordinal, question, response) {
   const { audioBase64, audioMimeType, ...rest } = response;
-  const owner = String(exam.recordingOwner?.id) === String(user.id) ? exam.recordingOwner : recordingOwner(user);
+  const owner = String(exam.recordingOwner?.id) === String(user.id)
+    ? { ...exam.recordingOwner, accountNumber: user.accountNumber ?? exam.recordingOwner.accountNumber }
+    : recordingOwner(user);
   const file = await saveUserVoiceAttemptFile(user.id, {
     audioBase64, mimeType: audioMimeType || 'audio/webm', durationSeconds: rest.durationSeconds,
     transcriptText: (question.transcriptText || question.promptText || '').slice(0, 500),

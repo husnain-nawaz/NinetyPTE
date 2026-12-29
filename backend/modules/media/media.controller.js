@@ -11,7 +11,7 @@ import { describeMediaStorageFolders, getMediaFileUsage, getMediaStorageIndex, i
 import { questionUploadTarget } from './mediaUploadTargets.js';
 import { describeUserPracticeFolders, listUserPracticeFiles } from './practiceRecordingLibrary.js';
 import {
-  isLegacyPracticeRecordingPath, isPracticeRecordingPath, isUserPracticeFolder, isVoiceRecordingKey, USER_PRACTICE_FOLDER,
+  isPracticeRecordingPath, isUserPracticeFolder, isVoiceRecordingKey, USER_PRACTICE_FOLDER,
 } from './practiceRecordingPaths.js';
 import { describeQuestionFileUsage } from './questionMediaUsage.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
@@ -27,6 +27,7 @@ import {
 } from './media.model.js';
 import {
   inspectManagedMediaStorage,
+  isMovableRecordingPath,
   removeManagedMediaFiles,
   resolveStoredMediaFile,
   saveMediaFileToSsdStorage,
@@ -364,7 +365,7 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
         return await streamFileWithRange(req, res, found.fullPath, mimeType, cacheControl);
       } catch (error) {
         if (error.code !== 'ENOENT' || !isVoiceRoute ||
-            !(found.meta.recordingMovePath || isLegacyPracticeRecordingPath(found.meta.storagePath, assetKey))) throw error;
+            !(found.meta.recordingMovePath || isMovableRecordingPath(found.meta.storagePath, assetKey))) throw error;
         const moved = await resolveStoredMediaFile(assetKey, { recovery });
         if (!moved?.fullPath || moved.meta.ownerUserId !== found.meta.ownerUserId) return sendError(res, notFoundMessage, 404);
         return streamFileWithRange(req, res, moved.fullPath, mimeType, cacheControl);
@@ -395,7 +396,14 @@ const streamLibraryRecording = (loadRecording, notFoundMessage) => asyncHandler(
   }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const mime = /^audio\/[a-z0-9.+-]+$/i.test(found.meta.mimeType) ? found.meta.mimeType : 'application/octet-stream';
-  return streamFileWithRange(req, res, found.fullPath, mime, 'private, no-store');
+  try {
+    return await streamFileWithRange(req, res, found.fullPath, mime, 'private, no-store');
+  } catch (error) {
+    if (error.code !== 'ENOENT' || res.headersSent) throw error;
+    const moved = await loadRecording(req.params);
+    if (!moved?.fullPath || moved.fullPath === found.fullPath) return sendError(res, notFoundMessage, 404);
+    return streamFileWithRange(req, res, moved.fullPath, mime, 'private, no-store');
+  }
 });
 
 export const streamMockPreparationRecording = streamLibraryRecording(async ({ attemptId, assetKey }) => {
