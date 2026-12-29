@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { getMockTestPlan, MOCK_DIFFICULTY_LABELS } from '../../shared/mockTestPlans.js';
 import { MOCK_CATALOG_KINDS } from '../../shared/mockCatalogKinds.js';
-import { MOCK_CATALOG_PERMISSIONS } from '../../shared/dashboardPermissions.js';
+import { hasMockCatalogPermission, MOCK_CATALOG_PERMISSIONS } from '../../shared/dashboardPermissions.js';
 import { getMockPlanTiming, resizeMockTestPlan } from '../../shared/mockPresetPlans.js';
 import { FULL_MOCK_QUESTION_RANGE, getMockTiming, isFullMockQuestionCount, orderFullMockQuestions } from '../../shared/mockTestTiming.js';
 import { MAX_QUESTION_REFERENCE_ID } from '../../shared/questionReference.js';
@@ -11,7 +11,7 @@ import { listPracticeQuestionPage } from '../question-bank/questionBank.model.js
 import { staffMockQuestionPreview } from './mockExamContent.js';
 import { withMockMedia } from './mockExamMedia.js';
 import {
-  getMockDraft, getPublishedMock, isMockDraftCode, listMockDrafts, newMockDraftCode, reorderMockCatalog, saveMockDraft, setMockPublication,
+  archiveMockDraft, getMockDraft, getPublishedMock, isMockDraftCode, listMockDrafts, newMockDraftCode, reorderMockCatalog, saveMockDraft, setMockPublication,
 } from './mockTestDrafts.model.js';
 import {
   generateMockSections, getEligibleMockQuestions, mockQuestionReference, validateMockDraftSelection, withCurrentMockPredictions,
@@ -89,6 +89,22 @@ router.get('/:code/questions/:id', canView, asyncHandler(async (req, res) => {
 router.get('/:code', canView, asyncHandler(async (req, res) => {
   const draft = isMockDraftCode(req.params.code) && await getMockDraft(req.params.code);
   return draft ? sendSuccess(res, await withCurrentMockPredictions(draft)) : sendError(res, 'Mock draft not found.', 404);
+}));
+
+router.delete('/:code', canView, asyncHandler(async (req, res) => {
+  const { code } = req.params;
+  const { revision, published, publishedRevision } = req.body ?? {};
+  if (!isMockDraftCode(code) || !Number.isSafeInteger(revision) || revision < 1 || typeof published !== 'boolean') {
+    return sendError(res, 'Refresh the mock before deleting it.', 400);
+  }
+  if (published && (!Number.isSafeInteger(publishedRevision) || publishedRevision < 1)) {
+    return sendError(res, 'Refresh the published version before deleting it.', 400);
+  }
+  const result = await archiveMockDraft(code, { revision, published, publishedRevision, canPublish: hasMockCatalogPermission(req.user, 'publish') });
+  if (result === 'missing') return sendError(res, 'Mock test not found.', 404);
+  if (result === 'forbidden') return sendError(res, 'Publishing permission is required to delete a live mock.', 403);
+  if (result === 'changed') return sendError(res, 'The mock changed. Refresh the catalog and try again.', 409);
+  return sendSuccess(res, { archived: true });
 }));
 
 router.post('/preview', canAuthor, asyncHandler(async (req, res) => {

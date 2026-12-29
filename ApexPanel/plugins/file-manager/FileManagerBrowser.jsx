@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { hasDashboardPermission } from '../../../backend/shared/dashboardPermissions.js';
 import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
+import { isMockPreparationFolder } from '../../../backend/shared/mockPreparationStorage.js';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import { updateMediaRecycleBin } from '../../services/apexPanelApi';
@@ -25,10 +26,10 @@ export default function FileManagerBrowser({
   recycled: showRecycleBin = false,
 }) {
   const user = useStoredAuthUser();
-  const jobResumes = advanced && folderId === JOB_RESUME_FOLDER;
-  const canDelete = !jobResumes && hasDashboardPermission(user, 'file-manager.delete') && allowDelete !== false;
-  const recycled = showRecycleBin && !jobResumes;
-  const canReadUsage = !jobResumes && (hasDashboardPermission(user, 'questions') || hasDashboardPermission(user, 'file-manager'));
+  const readOnlyFolder = advanced && (folderId === JOB_RESUME_FOLDER || isMockPreparationFolder(folderId));
+  const canDelete = !readOnlyFolder && hasDashboardPermission(user, 'file-manager.delete') && allowDelete !== false;
+  const recycled = showRecycleBin && !readOnlyFolder;
+  const canReadUsage = !readOnlyFolder && (hasDashboardPermission(user, 'questions') || hasDashboardPermission(user, 'file-manager'));
   const [previewFile, setPreviewFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
   const [deleteFile, setDeleteFile] = useState(null);
@@ -99,7 +100,7 @@ export default function FileManagerBrowser({
         page={{ ...page, refresh }}
         className={explorerClassName}
         darkMode={darkMode}
-        loadFileDetails={!recycled && !jobResumes && (canReadUsage || advanced) ? loadDetails : undefined}
+        loadFileDetails={!recycled && !readOnlyFolder && (canReadUsage || advanced) ? loadDetails : undefined}
         showQuestionUsage={!recycled && canReadUsage}
         onUpload={recycled ? undefined : onUpload}
         onPreview={setPreviewFile}

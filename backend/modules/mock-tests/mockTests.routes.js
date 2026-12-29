@@ -37,7 +37,6 @@ mockTestsRouter.get(
   requireDashboardPermission(...MOCK_CATALOG_PERMISSIONS.view),
   asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    await ensureMockTestTables();
     const blueprints = await listMockBlueprints(req.query.track);
     const rows = hasDashboardPermission(req.user, 'mock-tests') ? blueprints : blueprints.map(({ sections: _sections, ...row }) => row);
     return sendSuccess(res, rows, 'Loaded mock test blueprints');
@@ -52,10 +51,9 @@ mockTestsRouter.post(
     if (typeof blueprintCode !== 'string' || !blueprintCode || !title) {
       return sendError(res, 'blueprintCode and title are required.', 400);
     }
-    if (blueprintCode.toLowerCase().startsWith('apex-mock-')) {
+    if (blueprintCode.toLowerCase().startsWith('apex-mock-') || ['core-full-free', 'academic-full-free'].includes(blueprintCode.toLowerCase())) {
       return sendError(res, 'Use the mock draft workflow for this test.', 400);
     }
-    await ensureMockTestTables();
     const saved = await saveMockBlueprint(req.body);
     return sendSuccess(res, saved, 'Saved mock blueprint', 201);
   })

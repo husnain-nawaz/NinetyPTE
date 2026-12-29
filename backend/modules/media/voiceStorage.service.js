@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JOB_RESUME_DIRECTORY } from '../../shared/jobListings.js';
+import { isMockRecordingPath, MOCK_PREPARATION_DIRECTORY, MOCK_PREPARATION_MODES, mockRecordingPath } from '../../shared/mockPreparationStorage.js';
 import { getLearningAccessBlock } from '../learning-data/learningDataAccess.js';
 import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX } from './managedMediaReference.js';
 import { isQuestionMediaStoragePath } from './questionMediaPaths.js';
@@ -52,6 +53,11 @@ export function resolveMediaStorageRoot() {
 
 export const MEDIA_STORAGE_ROOT = resolveMediaStorageRoot();
 export const VOICE_STORAGE_ROOT = path.join(MEDIA_STORAGE_ROOT, 'voice-attempts');
+
+export function ensureMockPreparationFolders() {
+  return Promise.all(Object.values(MOCK_PREPARATION_MODES).map((folder) =>
+    fs.promises.mkdir(path.join(MEDIA_STORAGE_ROOT, MOCK_PREPARATION_DIRECTORY, folder), { recursive: true })));
+}
 
 function sanitizeSegment(raw = '', fallback = 'general') {
   const clean = String(raw || '')
@@ -112,29 +118,38 @@ export async function saveUserVoiceAttemptFile(
     track = 'academic',
     skill = 'speaking',
     taskSlug = 'read-aloud',
+    mock,
   }
 ) {
   if (!String(audioBase64 || '').trim()) return null;
 
   const { buffer, mimeType: resolvedMime } = decodeBase64Payload(audioBase64, mimeType);
+  if (mock && !isUploadedMediaFormat(buffer, resolvedMime, 'question_audio')) {
+    throw Object.assign(new Error('The recording format could not be read. Please record again.'), { statusCode: 400 });
+  }
   await ensureMediaTables();
 
   const now = new Date();
   const monthFolder = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-  const assetKey = `voice_${userId || 'u'}_${crypto.randomBytes(10).toString('hex')}`;
+  const token = mock
+    ? crypto.createHash('sha256').update(`mock:${userId}:${mock.attemptId}:${mock.ordinal}:${resolvedMime}:`).update(buffer).digest('hex').slice(0, 20)
+    : crypto.randomBytes(10).toString('hex');
+  const assetKey = `voice_${userId || 'u'}_${token}`;
   const ext = extensionForMime(resolvedMime);
-  const fileName = `${assetKey}.${ext}`;
 
-  const relativeStoragePath = path.posix.join(
+  const relativeStoragePath = mock ? mockRecordingPath(mock, assetKey, ext) : path.posix.join(
     'voice-attempts',
     sanitizeSegment(track, 'academic'),
     sanitizeSegment(skill, 'speaking'),
     sanitizeSegment(taskSlug, 'general'),
     monthFolder,
-    fileName
+    `${assetKey}.${ext}`
   );
+  if (!relativeStoragePath || (mock && !isMockRecordingPath(relativeStoragePath, assetKey))) throw new Error('Invalid mock recording location.');
+  const fileName = path.posix.basename(relativeStoragePath);
   const fullPath = path.join(MEDIA_STORAGE_ROOT, relativeStoragePath);
   const fileUrl = `/api/media/voice/${assetKey}`;
+  let installed = false;
   const saved = await registerLibraryMedia(userId, {
     assetKey,
     purpose: 'user_recording',
@@ -147,10 +162,38 @@ export async function saveUserVoiceAttemptFile(
     transcriptText: transcriptText || null,
     originalName: fileName,
   }, async () => {
-    await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
-    await fs.promises.writeFile(fullPath, buffer, { flag: 'wx' });
+    const directory = path.dirname(fullPath);
+    await fs.promises.mkdir(directory, { recursive: true });
+    if (mock) {
+      const [root, canonical] = await Promise.all([fs.promises.realpath(MEDIA_STORAGE_ROOT), fs.promises.realpath(directory)]);
+      if (path.relative(root, canonical).split(path.sep).join('/') !== path.posix.dirname(relativeStoragePath)) {
+        throw new Error('The mock recording storage path has changed.');
+      }
+    }
+    try {
+      const handle = await fs.promises.open(fullPath, 'wx');
+      try {
+        await handle.writeFile(buffer);
+      } catch (error) {
+        await handle.close().catch(() => {});
+        await fs.promises.unlink(fullPath).catch(() => {});
+        throw error;
+      }
+      await handle.close();
+      installed = true;
+    } catch (error) {
+      // A disconnected writer can leave the exact file in place before its metadata commits.
+      if (!mock || error.code !== 'EEXIST' || !(await fs.promises.lstat(fullPath)).isFile() ||
+          !(await fs.promises.readFile(fullPath)).equals(buffer)) throw error;
+    }
   }).catch(async error => {
-    if (error.code !== 'EEXIST') await fs.promises.unlink(fullPath).catch(() => {});
+    if (mock) {
+      const existing = await getMediaAssetByKey(assetKey).catch(() => null);
+      if (existing?.purpose === 'user_recording' && String(existing.ownerUserId) === String(userId) &&
+          existing.storagePath === relativeStoragePath && Number(existing.learningVisible) &&
+          await resolveLocalMediaFile(relativeStoragePath, assetKey, [MEDIA_STORAGE_ROOT])) return existing;
+      // Retain a successfully installed file for a safe retry if the DB result was ambiguous.
+    } else if (installed || error.code !== 'EEXIST') await fs.promises.unlink(fullPath).catch(() => {});
     throw error;
   });
 
@@ -304,12 +347,12 @@ function registeredMediaPath(storagePath, assetKey) {
   if (typeof storagePath !== 'string' || !storagePath) return null;
   const relative = storagePath.replaceAll('\\', '/');
   if (path.isAbsolute(relative) || relative.includes(':') || relative.split('/').includes('..') ||
-      path.parse(relative).name !== assetKey) return null;
+      (path.parse(relative).name !== assetKey && !isMockRecordingPath(relative, assetKey))) return null;
   return relative;
 }
 
 const managedStorageRoots = new Set([MEDIA_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR]);
-const privateStorageFolders = new Set(['voice-attempts', 'question-bank-updates', JOB_RESUME_DIRECTORY]);
+const privateStorageFolders = new Set(['voice-attempts', 'question-bank-updates', JOB_RESUME_DIRECTORY, MOCK_PREPARATION_DIRECTORY.toLowerCase()]);
 
 function isManagedPath(relative) {
   return relative && relative.split('/').every((segment) => segment && segment !== '.') &&
@@ -323,8 +366,11 @@ async function resolveLocalMediaFile(relative, assetKey, roots, { strict = false
       const filePath = await fs.promises.realpath(path.resolve(root, relative));
       const canonicalRoot = await fs.promises.realpath(root);
       const fromRoot = path.relative(canonicalRoot, filePath);
+      const canonicalRelative = fromRoot.split(path.sep).join('/');
+      const mock = isMockRecordingPath(relative, assetKey);
       if (!fromRoot || path.isAbsolute(fromRoot) || fromRoot.startsWith(`..${path.sep}`) || fromRoot === '..' ||
-          fromRoot.split(path.sep)[0].toLowerCase() === JOB_RESUME_DIRECTORY || path.parse(filePath).name !== assetKey) continue;
+          fromRoot.split(path.sep)[0].toLowerCase() === JOB_RESUME_DIRECTORY ||
+          (mock ? canonicalRelative !== relative : path.parse(filePath).name !== assetKey)) continue;
       const stat = await fs.promises.stat(filePath);
       if (stat.isFile()) return { fullPath: filePath, relativePath: fromRoot.split(path.sep).join('/'), root, stat };
     } catch (error) {
@@ -462,7 +508,7 @@ export async function removeUserVoiceFiles({ storageProvider, storagePath, asset
   const registered = registeredMediaPath(storagePath, assetKey);
   if (!registered || !/^voice_\d+_[a-f0-9]{20}$/.test(assetKey) ||
       registered.split('/').some(segment => !segment || segment === '.')) throw new Error('Invalid registered recording path.');
-  const relative = registered.startsWith('voice-attempts/') ? registered : `voice-attempts/${registered}`;
+  const relative = registered.startsWith('voice-attempts/') || isMockRecordingPath(registered, assetKey) ? registered : `voice-attempts/${registered}`;
   await unlinkStoredMedia(relative, assetKey);
 }
 
@@ -491,7 +537,8 @@ export async function resolveStoredMediaFile(assetKey, { recovery } = {}) {
     (!Number(meta.learningVisible) || (meta.ownerUserId && await getLearningAccessBlock(meta.ownerUserId)))) return null;
 
   if (meta?.storageProvider === 'local' && meta.storagePath) {
-    const roots = new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);
+    const roots = isMockRecordingPath(meta.storagePath, assetKey) ? [MEDIA_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR]
+      : new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);
     const localFile = await resolveLocalMediaFile(registeredMediaPath(meta.storagePath, assetKey), assetKey, roots);
     if (localFile) return { meta, fullPath: localFile.fullPath, legacyBuffer: null };
   }

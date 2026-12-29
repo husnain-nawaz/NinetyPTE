@@ -185,7 +185,7 @@ function requiresAiModel(skill, taskSlug) {
  * - Objective Reading & Listening tasks run deterministically at $0 API cost.
  * - Speaking, Writing, and SST run via Gemini Free Tier with per-user daily quota enforcement.
  */
-export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, startedAt = new Date() } = {}) {
+export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, startedAt = new Date(), savedMockRecordingUrl } = {}) {
   await ensureAiEvaluationTables();
 
   const track = body.track;
@@ -504,14 +504,14 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, st
   evaluated.breakdown = { ...evaluated.breakdown, scoredSkills: rule.skills };
 
   const saved = await saveLearningChange(user.id, startedAt, async () => {
-    const storedVoice = skill === 'speaking' && response.audioBase64 ? await saveUserVoiceAttemptFile(user.id, {
+    const storedVoice = !savedMockRecordingUrl && skill === 'speaking' && response.audioBase64 ? await saveUserVoiceAttemptFile(user.id, {
       audioBase64: response.audioBase64,
       mimeType: response.audioMimeType || 'audio/webm',
       durationSeconds: response.durationSeconds || 0,
       transcriptText: (referencePassage ?? (transcriptText || promptText)).slice(0, 500),
       track, skill, taskSlug,
     }).catch(() => null) : null;
-    const recordingUrl = storedVoice?.fileUrl || null;
+    const recordingUrl = savedMockRecordingUrl || storedVoice?.fileUrl || null;
     const result = await saveAiEvaluation(user.id, {
       sourceType, sourceRefId, track, skill, taskSlug, recordingUrl,
       overallScore: evaluated.overallScore,

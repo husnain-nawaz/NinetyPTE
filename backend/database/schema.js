@@ -58,7 +58,7 @@ async function ensureLearningColumns(runner, name) {
 const addedColumns = {
   learning_data_resets: ['recovery_reference', 'purged_at', 'kind', 'active_profile_user_id', 'replacement_user_id', 'recovery_email',
     'requested_by_name', 'archive_storage', 'purge_storage', 'archive_measured_at'],
-  mock_blueprints: ['published_json', 'display_order'],
+  mock_blueprints: ['published_json', 'display_order', 'archived_at'],
   mock_sessions: ['exam_json', 'exam_key', 'expires_at'],
   users: ['flagged_at', 'account_deleted_at', 'dashboard_restricted', 'dashboard_restricted_until',
     'student_restricted', 'student_restricted_until', 'moderation_version', 'session_version',

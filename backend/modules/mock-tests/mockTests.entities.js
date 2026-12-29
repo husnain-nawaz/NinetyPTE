@@ -16,6 +16,7 @@ export const MockBlueprints = new EntitySchema({
     display_order: { type: 'int', unsigned: true, default: 0 },
     is_free: { type: 'tinyint', width: 1, default: 0 },
     is_active: { type: 'tinyint', width: 1, default: 1 },
+    archived_at: { type: 'datetime', nullable: true },
     created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
   },
 });

@@ -1,14 +1,17 @@
+import { readFile } from 'node:fs/promises';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { advanceMockTiming, expireMockTiming, mockTimingDeadlines } from '../../shared/mockTestTiming.js';
+import { mockRecordingKey } from '../../shared/mockPreparationStorage.js';
 import { scoreAndPersistAttempt } from '../ai-evaluation/aiScoring.service.js';
 import { assertOpenedMockAccess, withMockStartAccess } from './mockAccess.js';
-import { getPublishedMock } from './mockTestDrafts.model.js';
+import { getPublishedMock, withPublishedMockVersion } from './mockTestDrafts.model.js';
 import { withMockMedia } from './mockExamMedia.js';
 import { buildManagedMockReport, hasMockResponse, publicMockQuestion } from './mockExamContent.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { listSavedMockScores, readSavedMockScore } from './scores/mockScoreHistory.model.js';
+import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
 
 let ready;
 const sessionRepository = (manager) => manager.getRepository('mock_sessions');
@@ -18,13 +21,29 @@ const examError = (message, statusCode) => Object.assign(new Error(message), { s
 const runPosition = (row) => parseJsonColumn(row.answers_json, { ordinal: 0 });
 const examTiming = (exam) => exam.mode === 'sectional' ? null : exam.timing;
 
-async function examSource() {
+export async function examSource() {
   ready ??= ensureTables('mocks', ['mock_sessions', 'mock_responses', 'mock_score_reports']).catch((error) => {
     ready = undefined;
     throw error;
   });
   await ready;
   return getDataSource('mocks');
+}
+
+function recordingOwner(user) {
+  return { id: user.id, name: user.name, email: user.email };
+}
+
+async function saveRecording(user, exam, attemptId, ordinal, question, response) {
+  const { audioBase64, audioMimeType, ...rest } = response;
+  const owner = String(exam.recordingOwner?.id) === String(user.id) ? exam.recordingOwner : recordingOwner(user);
+  const file = await saveUserVoiceAttemptFile(user.id, {
+    audioBase64, mimeType: audioMimeType || 'audio/webm', durationSeconds: rest.durationSeconds,
+    transcriptText: (question.transcriptText || question.promptText || '').slice(0, 500),
+    track: exam.track, skill: question.skill, taskSlug: question.taskSlug,
+    mock: { owner, exam, attemptId, ordinal, question },
+  });
+  return { ...rest, recordingUrl: file.fileUrl };
 }
 
 async function findRun(manager, userId, id, lock = false) {
@@ -95,13 +114,13 @@ async function openManagedMock(user, code, version, key) {
   const startedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
   const timed = exam.mode !== 'sectional';
   try {
-    const inserted = await withMockMedia(exam.questions, () => repository.insert({
-      exam_key: key, exam_json: serializeJsonParam(exam),
+    const inserted = await withMockMedia(exam.questions, () => withPublishedMockVersion(code, version, () => repository.insert({
+      exam_key: key, exam_json: serializeJsonParam({ ...exam, recordingOwner: recordingOwner(user) }),
       blueprint_code: code, user_id: userId, title: exam.title, track: exam.track,
       mode: exam.mode, skill_section: exam.skillSection, status: 'in_progress',
       answers_json: serializeJsonParam({ ordinal: 0, questionStartedAt: startedAt.getTime(), partStartedAt: startedAt.getTime() }), started_at: startedAt,
       expires_at: timed ? new Date(startedAt.getTime() + exam.durationMinutes * 60_000) : null,
-    }));
+    })));
     return loadManagedMock(user, inserted.raw.insertId, false);
   } catch (error) {
     if ((error.driverError?.code ?? error.code) !== 'ER_DUP_ENTRY') throw error;
@@ -144,11 +163,28 @@ export async function checkpointManagedMock(user, id, { ordinal, response, advan
     if (ordinal !== current && !finish) return publicRun(row);
     if (response && ordinal === current) {
       const answers = responseRepository(manager);
-      if (hasMockResponse(response)) {
+      const question = exam.questions[ordinal];
+      let stored = response;
+      if (question.skill === 'speaking') {
+        if (response.audioBase64?.trim()) {
+          if (String(exam.recordingOwner?.id) !== String(user.id)) {
+            exam.recordingOwner = recordingOwner(user);
+            await sessionRepository(manager).update(id, { exam_json: serializeJsonParam(exam) });
+          }
+          stored = await saveRecording(user, exam, id, ordinal, question, response);
+        } else {
+          const existing = await answers.findOneBy({ session_id: id, ordinal });
+          stored = parseJsonColumn(existing?.response_json, {});
+        }
+      } else {
+        const { audioBase64: _audio, audioMimeType: _mime, ...answer } = response;
+        stored = answer;
+      }
+      if (hasMockResponse(stored)) {
         const questionStartedAt = position.questionStartedAt ?? row.started_at.getTime();
         const timeSpentSeconds = Math.max(0, Math.floor((now.getTime() - questionStartedAt) / 1000));
         await answers.createQueryBuilder().insert().values({
-          session_id: id, ordinal, response_json: serializeJsonParam({ ...response, timeSpentSeconds }),
+          session_id: id, ordinal, response_json: serializeJsonParam({ ...stored, timeSpentSeconds }),
         }).orUpdate(['response_json']).updateEntity(false).execute();
       } else {
         await answers.delete({ session_id: id, ordinal });
@@ -184,20 +220,28 @@ export async function gradeManagedQuestion(user, id, ordinal) {
     return { exam, question, key, reservation, response: parseJsonColumn(answer.response_json, {}) };
   });
   if (!reserved || reserved.busy) return { busy: Boolean(reserved?.busy) };
-  const { exam, question, key, reservation, response } = reserved;
+  const { exam, question, key, reservation } = reserved;
   const repository = responseRepository(source);
   try {
+    let response = reserved.response;
+    if (question.skill === 'speaking' && response.audioBase64) {
+      response = await saveRecording(user, exam, id, ordinal, question, response);
+      await repository.update({ ...key, grading_at: reservation }, { response_json: serializeJsonParam(response) });
+    }
+    const recordingUrl = response.recordingUrl;
+    if (recordingUrl) {
+      const assetKey = mockRecordingKey(recordingUrl);
+      const recording = assetKey && await resolveStoredMediaFile(assetKey);
+      if (!recording || recording.meta.purpose !== 'user_recording' || String(recording.meta.ownerUserId) !== String(user.id)) {
+        throw examError('The saved recording is unavailable.', 409);
+      }
+      const audio = recording.legacyBuffer ?? await readFile(recording.fullPath);
+      response = { ...response, audioBase64: audio.toString('base64'), audioMimeType: recording.meta.mimeType };
+    }
     const evaluated = await scoreAndPersistAttempt(user, {
       sourceType: 'mock', track: exam.track, skill: question.skill, taskSlug: question.taskSlug, response,
-    }, { mockQuestion: question, startedAt });
-    const storedResponse = { ...response };
-    if (evaluated.recordingUrl && storedResponse.audioBase64) {
-      delete storedResponse.audioBase64;
-      delete storedResponse.audioMimeType;
-      storedResponse.recordingUrl = evaluated.recordingUrl;
-    }
+    }, { mockQuestion: question, startedAt, savedMockRecordingUrl: recordingUrl });
     await repository.update({ ...key, grading_at: reservation }, {
-      ...(storedResponse.recordingUrl && { response_json: serializeJsonParam(storedResponse) }),
       result_json: serializeJsonParam({
         overallScore: Number(evaluated.overallScore) || 0,
         readingScore: evaluated.breakdown?.writtenSummary?.readingScore,

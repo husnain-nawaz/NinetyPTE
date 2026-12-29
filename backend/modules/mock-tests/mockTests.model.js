@@ -1,19 +1,20 @@
+import { randomUUID } from 'node:crypto';
 import { scalarFields } from '../../database/parameters.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
+import { catalogSource } from './mockTestDrafts.model.js';
 
 /**
- * Ensures Mock Catalog tables (`u340392193_NinetyPteMock`) and Student Mock Attempt tables (`u340392193_npte_mocks`).
+ * Ensures the student mock attempt and score tables.
  */
 export async function ensureMockTestTables() {
-  await ensureTables('mockCatalog', ['mock_blueprints']);
   await ensureTables('mocks', ['mock_sessions', 'mock_score_reports', 'mock_issue_reports']);
 }
 
 export async function listMockBlueprints(track) {
-  const source = await getDataSource('mockCatalog');
+  const source = await catalogSource();
   const query = source.getRepository('mock_blueprints').createQueryBuilder()
     .select([
       'id', 'blueprint_code AS blueprintCode', 'track',
@@ -21,7 +22,7 @@ export async function listMockBlueprints(track) {
       'duration_minutes AS durationMinutes', 'question_count AS questionCount', 'sections_json AS sections',
       'is_free AS isFree', 'created_at AS createdAt',
     ])
-    .where('is_active = 1 AND blueprint_code NOT LIKE :managed', { managed: 'apex-mock-%' })
+    .where('archived_at IS NULL AND is_active = 1 AND blueprint_code NOT LIKE :managed', { managed: 'apex-mock-%' })
     .orderBy('id', 'ASC');
   if (track === 'academic' || track === 'core') query.andWhere('track = :track', { track });
   const rows = await query.getRawMany();
@@ -33,7 +34,7 @@ export async function listMockBlueprints(track) {
 }
 
 export async function saveMockBlueprint(bp) {
-  const source = await getDataSource('mockCatalog');
+  const source = await catalogSource();
   await source.createQueryBuilder().insert().into('mock_blueprints')
     .values(scalarFields({
       blueprint_code: bp.blueprintCode,
@@ -84,7 +85,7 @@ export async function createUserMockAttempt(userId, payload) {
     const inserted = await manager.createQueryBuilder().insert().into('mock_sessions')
       .values(scalarFields({
         user_id: userId,
-        blueprint_code: payload.blueprintCode || `custom-${Date.now()}`,
+        blueprint_code: payload.blueprintCode || `custom-${randomUUID()}`,
         track: payload.track || 'academic',
         mode: payload.mode || 'full',
         skill_section: payload.skillSection || 'all',

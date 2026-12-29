@@ -1,9 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Eye, FileText, Gift, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { Eye, FileText, Gift, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { compareMockCatalogPosition, mergeMockCatalogOrder } from '../../backend/shared/mockCatalogOrder.js';
 import { matchesMockCatalogKind, MOCK_CATALOG_KINDS } from '../../backend/shared/mockCatalogKinds.js';
-import { getMockPresetPlans } from '../../backend/shared/mockPresetPlans.js';
 import { MOCK_MODE_LABELS, MOCK_SKILLS } from '../../backend/shared/mockTestPlans.js';
 import { QUESTION_TRACK_LABELS } from '../../backend/shared/practiceTasksMeta.js';
 import { ListRowsSkeleton, LoadingNumber } from '../../frontend/src/components/common/LoadingSkeleton';
@@ -12,7 +11,7 @@ import {
   MockCatalogPagination, MockCatalogQuestionCount, MockCatalogSearch, MockCatalogSurface, MockCatalogToolbar,
 } from '../../PTEDashboard/mock-tests/MockCatalogUI';
 import { ModuleTabsBar } from '../../PTEDashboard/mock-tests/MockTestSharedUI';
-import { getMockTestsDataset } from '../../PTEDashboard/mock-tests/mockTestsData';
+import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { apiRequest } from '../services/adminApiRequest';
 import { ApexPanelPagePin } from './ApexPanelPagePin';
 import DifficultyBadge, { DifficultySelect } from './DifficultyBadge';
@@ -48,14 +47,6 @@ const sortBy = {
   timeAsc: byNumber('durationMinutes', 1), timeDesc: byNumber('durationMinutes', -1),
 };
 
-const presetsByTrack = Object.fromEntries(Object.keys(QUESTION_TRACK_LABELS).map((track) => {
-  const { freeFullTest: { id, title, questions, durationMinutes } } = getMockTestsDataset(track);
-  return [track, [
-    { blueprintCode: id, title, track, catalogId: 0, mode: 'full', skillSection: 'all', questionCount: questions, durationMinutes, isFree: true },
-    ...getMockPresetPlans(track).map(({ plan: _plan, ...preset }, index) => ({ ...preset, catalogId: index + 1 })),
-  ]];
-}));
-
 const scopeMatches = (mock, scope) => mock.track === scope.track && mock.mode === scope.mode &&
   (scope.mode === 'custom' || mock.skillSection === scope.skillSection);
 const codes = (mocks) => mocks.map(({ blueprintCode }) => blueprintCode);
@@ -84,7 +75,7 @@ function MockTrackSelector({ track, onChange }) {
 
 function MockCatalogList({
   scope, darkMode, drafts, legacy, pending, ordering, notice, error, onSelectMode, canAuthor, canPublish,
-  onSelectSkill, onRefresh, onCreate, onEdit, onPreview, onOrder, hasCustom,
+  onSelectSkill, onRefresh, onCreate, onEdit, onPreview, onDelete, onOrder, hasCustom,
 }) {
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
@@ -125,7 +116,9 @@ function MockCatalogList({
     <MockCatalogToolbar mode={scope.mode} modes={modes} onSelectMode={onSelectMode}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <MockCatalogKinds filters={filters} onChange={setFilter} />
-        {managedMode && select('Mock status', tags, 'status')}
+        {managedMode && select('Mock status', legacy.length ? tags : {
+          created: tags.created, drafts: tags.drafts, published: tags.published,
+        }, 'status')}
         <MockCatalogSearch value={filters.search} onChange={(value) => setFilter('search', value)} />
         <DifficultySelect aria-label="Difficulty" title="Difficulty" className={mockCatalogAction} value={filters.difficulty}
           emptyLabel="All difficulties" onChange={(event) => setFilter('difficulty', event.target.value)} />
@@ -201,6 +194,11 @@ function MockCatalogList({
                 {mock.isManaged ? <Pencil aria-hidden="true" className="size-3.5" /> : <Plus aria-hidden="true" className="size-3.5" />}
                 {mock.isManaged ? 'Edit' : 'Use preset'}
               </button>}
+              {mock.isManaged && (canPublish || (canAuthor && !mock.isPublished)) &&
+                <button type="button" className={`${mockCatalogAction} min-h-11 min-w-11 !border-rose-300 !text-rose-700 dark:!border-rose-900 dark:!text-rose-300`}
+                  title="Delete mock test" aria-label={`Delete ${mock.title}`} onClick={() => onDelete(mock)}>
+                  <Trash2 aria-hidden="true" className="size-4" /> Delete
+                </button>}
             </>} />;
         })}
       </div>
@@ -221,6 +219,9 @@ function TrackMockCatalog({ track, mode, skillSection, updateScope, darkMode, ca
   const [notice, setNotice] = useState('');
   const [orderError, setOrderError] = useState('');
   const [ordering, setOrdering] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const orderRequest = useRef(false);
   const pending = catalog.revision !== revision;
 
@@ -245,15 +246,27 @@ function TrackMockCatalog({ track, mode, skillSection, updateScope, darkMode, ca
     return () => request.abort();
   }, [track, revision]);
 
-  const legacy = useMemo(() => {
-    const byCode = new Map(presetsByTrack[track].map((test) => [test.blueprintCode, test]));
-    for (const test of catalog.items) {
-      if (test.track !== track) continue;
-      const preset = byCode.get(test.blueprintCode);
-      byCode.set(test.blueprintCode, { ...preset, catalogId: test.id, ...test });
+  const legacy = useMemo(() => catalog.items.filter((test) => test.track === track)
+    .map((test) => ({ ...test, catalogId: test.id })), [catalog.items, track]);
+
+  async function deleteMock() {
+    const { blueprintCode, revision, isPublished, publishedRevision, title } = deleteTarget;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await apiRequest(`/api/mock-tests/drafts/${encodeURIComponent(blueprintCode)}`, {
+        method: 'DELETE', body: JSON.stringify({ revision: Number(revision), published: isPublished, publishedRevision: Number(publishedRevision) }),
+      });
+      setCatalog((previous) => ({ ...previous, drafts: previous.drafts.filter((mock) => mock.blueprintCode !== blueprintCode) }));
+      setDeleteTarget(null);
+      setNotice(`Deleted ${title}.`);
+    } catch (error) {
+      setDeleteError(error.message);
+    } finally {
+      setDeleting(false);
+      refresh((value) => value + 1);
     }
-    return [...byCode.values()];
-  }, [catalog.items, track]);
+  }
 
   function selectScope(name, value) {
     setBuilder(null);
@@ -318,6 +331,7 @@ function TrackMockCatalog({ track, mode, skillSection, updateScope, darkMode, ca
         onRefresh={() => { setOrderError(''); refresh((value) => value + 1); }}
         onSelectMode={(value) => selectScope('mockType', value)}
         onSelectSkill={(value) => selectScope('mockSkill', value)} onOrder={reorderMocks}
+        onDelete={(mock) => { setDeleteError(''); setDeleteTarget(mock); }}
         onCreate={(template) => { setNotice(''); setBuilder({ mode, scope, template }); }}
         onPreview={(summary) => { setNotice(''); setBuilder({ mode, scope, code: summary.blueprintCode, summary, preview: true }); }}
         onEdit={(summary) => { setNotice(''); setBuilder({ mode, scope, code: summary.blueprintCode, summary }); }} />
@@ -326,6 +340,10 @@ function TrackMockCatalog({ track, mode, skillSection, updateScope, darkMode, ca
       mode={builder.mode} code={builder.code} initialScope={builder.scope} template={builder.template} summary={builder.summary}
       preview={builder.preview || !canAuthor} canPublish={canPublish} canOpenQuestionBank={canOpenQuestionBank}
       onClose={() => setBuilder(null)} onSaved={handleSaved} />}
+    <ConfirmDeleteModal native open={Boolean(deleteTarget)} title="Delete mock test?"
+      message="This removes the mock from the catalog. Students keep their saved attempts, scores, and recordings."
+      itemLabel={deleteTarget?.title} confirmLabel="Delete mock test" darkMode={darkMode}
+      busy={deleting} error={deleteError} onCancel={() => setDeleteTarget(null)} onConfirm={deleteMock} />
   </>;
 }
 

@@ -77,7 +77,6 @@ export const SKILL_THEME_TOKENS = {
 export function getMockTestsDataset(track) {
   const isCore = track === 'core';
   const basePath = isCore ? '/v1/core/mock-test' : '/v1/mock-test';
-  const demoCount = isCore ? 62 : 78;
 
   return {
     track,
@@ -91,16 +90,6 @@ export function getMockTestsDataset(track) {
       analytics: `${basePath}/mock-test-result-list/full-test-analytics`,
       aiFeedback: `${basePath}/mock-test-result-list/ai-feedback`,
       history: `${basePath}/score-history`,
-    },
-    freeFullTest: {
-      id: `${isCore ? 'core' : 'academic'}-full-free`,
-      mode: 'full',
-      title: 'Free Mock Test',
-      questions: demoCount,
-      attempts: 0,
-      trackLabel: isCore ? 'PTE Core' : 'PTE Academic',
-      isFree: true,
-      durationMinutes: getFullMockTiming(track, demoCount).durationMinutes,
     },
     customRangeLabel: `Questions: ${FULL_MOCK_QUESTION_RANGE.min}–${FULL_MOCK_QUESTION_RANGE.max}`,
     customDefaultCount: isCore ? 60 : 70,

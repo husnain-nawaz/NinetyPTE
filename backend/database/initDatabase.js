@@ -7,7 +7,9 @@ import { ensureCmsTables } from '../modules/cms/cms.model.js';
 import { ensureJobTables } from '../modules/jobs/jobs.model.js';
 import { ensureLogTables } from '../modules/logs/logs.model.js';
 import { ensureMediaTables } from '../modules/media/media.model.js';
+import { ensureMockPreparationFolders } from '../modules/media/voiceStorage.service.js';
 import { ensureMockTestTables } from '../modules/mock-tests/mockTests.model.js';
+import { catalogSource } from '../modules/mock-tests/mockTestDrafts.model.js';
 import { ensureNotificationTables } from '../modules/notifications/notifications.model.js';
 import { ensurePracticeTables } from '../modules/practice/practice.model.js';
 import { ensurePromoTables } from '../modules/promo/promo.model.js';
@@ -34,7 +36,8 @@ export async function initializeDatabase({ force = false } = {}) {
       ['dashboard roles', ensureDashboardRoleTables],
       ['support workspace', ensureSupportTables],
       ['admin', ensureUiControlsTable],
-      ['mockCatalog+mocks', ensureMockTestTables],
+      ['mock catalog', catalogSource],
+      ['mock attempts', ensureMockTestTables],
       ['qAcad+qCore', ensureQuestionBankTables],
       ['practice', ensurePracticeTables],
       ['aiEval', ensureAiEvaluationTables],
@@ -42,6 +45,7 @@ export async function initializeDatabase({ force = false } = {}) {
       ['cms', ensureCmsTables],
       ['job board', ensureJobTables],
       ['media', ensureMediaTables],
+      ['mock recording folders', ensureMockPreparationFolders],
       ['billing', ensureBillingTables],
       ['promo', ensurePromoTables],
       ['notify', ensureNotificationTables],

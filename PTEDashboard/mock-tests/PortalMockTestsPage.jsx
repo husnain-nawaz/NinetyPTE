@@ -228,7 +228,6 @@ export default function PortalMockTestsPage({
   const hasFullMockAccess = Boolean(access?.staffAccess || access?.subscription);
   const canResumeManagedMock = (id) => hasFullMockAccess || access?.unlockedCodes?.includes(id);
   function canOpenMock(item) {
-    if (item?.id === dataset.freeFullTest.id) return true;
     if (item?.isManaged) return canResumeManagedMock(item.id) || access?.credits > 0;
     return hasFullMockAccess && item?.id?.startsWith(`${activeTrack}-custom-`);
   }
@@ -369,7 +368,7 @@ export default function PortalMockTestsPage({
   const handleCreateCustomMock = (payload) => {
     if (!isFullMockQuestionCount(payload.questions)) return 'Choose a question count within the allowed range.';
     const created = {
-      id: `${activeTrack}-custom-${Date.now()}`,
+      id: `${activeTrack}-custom-${globalThis.crypto.randomUUID()}`,
       mode: 'full',
       title: payload.title,
       questions: payload.questions,
@@ -567,7 +566,6 @@ export default function PortalMockTestsPage({
 
             {mode === 'full' ? (
               <div className="space-y-3">
-                {renderMockCard(dataset.freeFullTest)}
                 <MockCatalogCreate student detail="Choose the length and difficulty of a full mock."
                   range={dataset.customRangeLabel} onCreate={() => setCustomModalOpen(true)} />
               </div>

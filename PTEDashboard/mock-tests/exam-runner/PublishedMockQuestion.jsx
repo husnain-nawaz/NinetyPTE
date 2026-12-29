@@ -63,9 +63,10 @@ function MockVoiceRecorder({ taskSlug, secondsLeft, response, onChange, onBusy, 
       onClick={phase === 'recording' ? stop : start}>
       {phase === 'recording' ? <Square aria-hidden="true" className="size-4 text-rose-600" /> : <Mic aria-hidden="true" className="size-4" />}
       {phase === 'recording' ? 'Stop recording' : phase === 'loading' ? 'Connecting microphone…' :
-        phase === 'encoding' ? 'Preparing audio…' : response.audioBase64 ? 'Record again' : 'Record response'}
+        phase === 'encoding' ? 'Preparing audio…' : (response.audioBase64 || response.recordingUrl) ? 'Record again' : 'Record response'}
     </button>
-    <p role="status" className="text-sm">{message || (response.audioBase64 && !phase ? 'Recording captured.' : '')}</p>
+    <p role="status" className="text-sm">{message || ((response.audioBase64 || response.recordingUrl) && !phase ? 'Recording captured.' : '')}</p>
+    {response.recordingUrl && <audio controls preload="none" src={response.recordingUrl} className="max-w-full" />}
   </div>;
 }
 

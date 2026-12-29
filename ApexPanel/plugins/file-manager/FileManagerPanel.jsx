@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { FolderOpen, SlidersHorizontal, Upload } from 'lucide-react';
 import { questionUploadFolder } from '../../../backend/modules/media/mediaUploadTargets.js';
 import { JOB_RESUME_FOLDER } from '../../../backend/shared/jobListings.js';
+import { isMockPreparationFolder } from '../../../backend/shared/mockPreparationStorage.js';
 import { LoadingNumber } from '../../../frontend/src/components/common/LoadingSkeleton';
 import RecycleBinToggle from '../../components/recycle-bin/RecycleBinToggle';
 import FileManagerBrowser from './FileManagerBrowser';
@@ -19,7 +20,9 @@ export default function FileManagerPanel({
   const [upload, setUpload] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const jobResumes = advanced && folderId === JOB_RESUME_FOLDER;
-  const canOpenRecycleBin = canDelete && !jobResumes;
+  const mockRecordings = advanced && isMockPreparationFolder(folderId);
+  const readOnlyFolder = jobResumes || mockRecordings;
+  const canOpenRecycleBin = canDelete && !readOnlyFolder;
   const showRecycleBin = canOpenRecycleBin && recycleBinOpen;
   const refreshFiles = () => {
     setRefreshVersion((version) => version + 1);
@@ -29,8 +32,9 @@ export default function FileManagerPanel({
     files,
     destination: advanced ? questionUploadFolder(folderId) : null,
   });
-  const { dragging, handlers } = useFileDrop(openUpload, Boolean(upload) || showRecycleBin || jobResumes);
-  const currentCollection = jobResumes ? { ...getFileCollection('all'), label: 'Job CVs' } : getFileCollection(advanced ? advancedCollection : basicCollection);
+  const { dragging, handlers } = useFileDrop(openUpload, Boolean(upload) || showRecycleBin || readOnlyFolder);
+  const currentCollection = readOnlyFolder ? { ...getFileCollection('all'), label: jobResumes ? 'Job CVs' : 'Mock test recordings' }
+    : getFileCollection(advanced ? advancedCollection : basicCollection);
   const folderPath = [];
   for (let folder = activeFolder; folder?.parent; folder = folder.parent) folderPath.unshift(folder.label);
   const storagePath = folderPath.join(' / ');
@@ -40,10 +44,10 @@ export default function FileManagerPanel({
       <FileManagerBrowser
         collection={currentCollection}
         darkMode={darkMode}
-        onUpload={jobResumes ? undefined : () => openUpload()}
-        canDelete={canDelete}
-        allowBulkDownload={!jobResumes}
-        showSummary={!jobResumes}
+        onUpload={readOnlyFolder ? undefined : () => openUpload()}
+        canDelete={canDelete && !readOnlyFolder}
+        allowBulkDownload={!readOnlyFolder}
+        showSummary={!readOnlyFolder}
         recycled={showRecycleBin}
         advanced={advanced}
         folderId={folderId}
@@ -85,7 +89,7 @@ export default function FileManagerPanel({
                         Advanced File Manager
                       </button>
                     )}
-                    {!showRecycleBin && !jobResumes && <button type="button" onClick={() => openUpload()} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#b5f5df] px-4 py-2.5 text-sm font-bold text-[#113d32] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
+                    {!showRecycleBin && !readOnlyFolder && <button type="button" onClick={() => openUpload()} className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-[#b5f5df] px-4 py-2.5 text-sm font-bold text-[#113d32] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200">
                       <Upload aria-hidden="true" className="size-4" />
                       Upload files
                     </button>}
@@ -93,7 +97,7 @@ export default function FileManagerPanel({
                 </div>
               </header>
 
-              <div hidden={showRecycleBin || jobResumes}>
+              <div hidden={showRecycleBin || readOnlyFolder}>
                 <div className="apexpanel-file-collections -mx-1" inert={advanced}>
                   <div className="min-h-0 overflow-hidden">
                     <div role="group" aria-label="File collections" className="grid grid-cols-2 gap-2.5 px-1 pt-3 sm:grid-cols-3 sm:pt-4 lg:grid-cols-5">

@@ -6,6 +6,7 @@ import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { compareMockCatalogPosition, mergeMockCatalogOrder, sameMockCatalogOrder } from '../../shared/mockCatalogOrder.js';
 import { MOCK_CATALOG_KINDS } from '../../shared/mockCatalogKinds.js';
 import { getMockTiming, orderFullMockQuestions } from '../../shared/mockTestTiming.js';
+import { retireMockSamples } from './retireMockSamples.js';
 
 const managedPrefix = 'apex-mock-%';
 export const newMockDraftCode = () => 'apex-mock-' + randomUUID();
@@ -13,17 +14,21 @@ export const isMockDraftCode = (code) => typeof code === 'string' && /^apex-mock
 
 let catalogReady;
 
-async function catalogSource() {
-  catalogReady ??= ensureTables('mockCatalog', ['mock_blueprints']).catch((error) => {
+export function catalogSource() {
+  catalogReady ??= (async () => {
+    await ensureTables('mockCatalog', ['mock_blueprints']);
+    const source = await getDataSource('mockCatalog');
+    await retireMockSamples(source);
+    return source;
+  })().catch((error) => {
     catalogReady = undefined;
     throw error;
   });
-  await catalogReady;
-  return getDataSource('mockCatalog');
+  return catalogReady;
 }
 
 function managed(repository) {
-  return repository.createQueryBuilder('m').where('m.blueprint_code LIKE :managedPrefix', { managedPrefix });
+  return repository.createQueryBuilder('m').where('m.blueprint_code LIKE :managedPrefix AND m.archived_at IS NULL', { managedPrefix });
 }
 
 function inScope(query, { track, mode, skillSection }) {
@@ -100,6 +105,7 @@ function publishedMockQuery(source, track) {
 }
 
 export async function listPublishedMockProgress(track) {
+  await catalogSource();
   return readWithSchemaRecovery(async () => publishedMockQuery(await getDataSource('mockCatalog'), track)
     .select(['m.blueprint_code AS blueprintCode', 'm.mode AS mode']).getRawMany(), catalogSource);
 }
@@ -126,6 +132,19 @@ export async function getPublishedMock(code) {
   return row ? parseJsonColumn(row.published_json) : null;
 }
 
+export async function withPublishedMockVersion(code, version, action) {
+  const source = await catalogSource();
+  return source.transaction(async (manager) => {
+    const row = await managed(manager.getRepository('mock_blueprints'))
+      .andWhere('m.blueprint_code = :code AND m.is_active = 1', { code })
+      .setLock('pessimistic_read').getOne();
+    if (!row || parseJsonColumn(row.published_json)?.version !== version) {
+      throw Object.assign(new Error('This mock changed. Refresh the catalog before starting.'), { statusCode: 409 });
+    }
+    return action();
+  });
+}
+
 export async function getMockDraft(code) {
   const source = await catalogSource();
   const row = await managed(source.getRepository('mock_blueprints')).andWhere('m.blueprint_code = :code', { code }).getOne();
@@ -141,36 +160,24 @@ function draftFields({ blueprintCode, track, mode, skillSection, title, difficul
   });
 }
 
-export async function insertPublishedPreset(preset, questions) {
-  const repository = (await catalogSource()).getRepository('mock_blueprints');
-  const fields = draftFields(preset, 1);
-  const published = buildPublishedMock(readDraft(fields), questions);
-  try {
-    await repository.insert({ ...fields, is_active: 1, published_json: serializeJsonParam(published) });
-    return true;
-  } catch (error) {
-    if ((error.driverError?.code ?? error.code) !== 'ER_DUP_ENTRY') throw error;
-    return false;
-  }
-}
-
 function buildPublishedMock(draft, questions) {
   const ordered = draft.mode === 'full' ? orderFullMockQuestions(questions) : questions;
   const timing = getMockTiming(draft.track, draft.mode, ordered);
   return { ...draft, questions: ordered, timing, durationMinutes: timing.durationMinutes, version: randomUUID(), questionCount: ordered.length };
 }
 
-export async function revisePublishedPreset(preset, questions, revision) {
+export async function archiveMockDraft(code, { revision, published, publishedRevision, canPublish }) {
   const source = await catalogSource();
   return source.transaction(async (manager) => {
     const repository = manager.getRepository('mock_blueprints');
-    const row = await repository.findOne({ where: { blueprint_code: preset.blueprintCode }, lock: { mode: 'pessimistic_write' } });
-    const previous = row?.is_active && parseJsonColumn(row.published_json);
-    if (!previous || previous.revision !== revision || readDraft(row).revision !== revision) return false;
-    const fields = draftFields(preset, revision + 1);
-    const published = buildPublishedMock(readDraft({ ...row, ...fields }), questions);
-    await repository.update(row.id, { ...fields, published_json: serializeJsonParam(published) });
-    return true;
+    const row = await repository.findOne({ where: { blueprint_code: code }, lock: { mode: 'pessimistic_write' } });
+    if (!row) return 'missing';
+    if (row.archived_at) return 'archived';
+    if (row.is_active && !canPublish) return 'forbidden';
+    if (readDraft(row).revision !== revision || Boolean(row.is_active) !== published ||
+        (published && parseJsonColumn(row.published_json)?.revision !== publishedRevision)) return 'changed';
+    await repository.update(row.id, { archived_at: () => 'UTC_TIMESTAMP()', is_active: 0 });
+    return 'archived';
   });
 }
 
@@ -195,7 +202,7 @@ export async function saveMockDraft(draft) {
   }
   if (readDraft(current).revision !== revision) return null;
   const update = await repository.createQueryBuilder().update().set(next)
-    .where('blueprint_code = :blueprintCode AND sections_json = :previous', { blueprintCode, previous: current.sections_json }).execute();
+    .where('blueprint_code = :blueprintCode AND archived_at IS NULL AND sections_json = :previous', { blueprintCode, previous: current.sections_json }).execute();
   return update.affected === 1 ? { ...readDraft({ ...current, ...next }), publishedRevision } : null;
 }
 
