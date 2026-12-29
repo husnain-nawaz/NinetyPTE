@@ -67,7 +67,7 @@ export default function DashboardPracticeCalendar({ track, data, realtime, pendi
           aria-current={key === today ? 'date' : undefined} aria-label={`${DAY_LABEL.format(date)}${isExamDate ? ', exam date' : ''}${pending ? '' : `, ${key > today ? 'upcoming' : status === 'unopened' ? 'no practice recorded' : status}`}`}
           data-day-color={color} data-day-status={pending ? undefined : status} data-adjacent={isOutsideMonth || undefined}
           className="home-calendar-day home-tile relative grid aspect-square min-h-9 cursor-pointer place-items-center rounded-lg font-semibold focus-visible:outline-2 focus-visible:outline-theme-primary sm:min-h-10">
-          {pending ? <Shimmer className="size-3.5" /> : date.getUTCDate()}
+          {date.getUTCDate()}
           {isExamDate && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-theme-primary" />}
         </button>;
       })}

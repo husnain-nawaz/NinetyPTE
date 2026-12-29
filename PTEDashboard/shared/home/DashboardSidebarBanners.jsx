@@ -124,32 +124,34 @@ export default function DashboardSidebarBanners({ data }) {
     ...promotion, ctaUrl: promotionCheckoutUrl(sidebarBannerDestination(promotion.ctaUrl), promotion),
   }));
 
-  return <div className="space-y-5 empty:hidden">
-    <DashboardPromoSlot placement="right-rail-card" eligiblePromotions={rightRailPromotions} showShimmer />
-    {current && <section aria-label="Sidebar banners" aria-roledescription={nextId ? 'carousel' : undefined}
-      className="relative isolate overflow-hidden rounded-xl"
-      onFocus={(event) => setCoverFocused(event.target.matches(':focus-visible'))}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setCoverFocused(false); }}>
-      <div className={`flex ${sliding ? 'transition-transform ease-in-out motion-reduce:transition-none' : ''}`}
-        style={sliding ? { transform: 'translateX(-100%)', transitionDuration: `${bannerSlideMs}ms` } : undefined}
-        onTransitionEnd={(event) => {
-          if (event.target === event.currentTarget && event.propertyName === 'transform') finishSlide();
-        }}>
-        {[current, next].filter(Boolean).map(({ banner, promotion }, position) => {
-          const isNext = position === 1;
-          const bannerCover = <SidebarBannerCover banner={banner} promotion={promotion} onPlay={setPlaying} squareCorners />;
-          const cover = promotion
-            ? <PromoShimmerFrame key={`${banner.url}:${promotion.imageUrl}`} className="rounded-none">{bannerCover}</PromoShimmerFrame>
-            : bannerCover;
-          const destination = promotionCheckoutUrl(banner.destination || sidebarBannerDestination(promotion?.ctaUrl), promotion);
-          const linkStyle = 'block focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary';
-          return <div key={banner.id} className="w-full shrink-0" aria-hidden={isNext || undefined} inert={isNext || sliding}>
-            {destination?.startsWith('/') ? <Link to={destination} className={linkStyle}>{cover}</Link>
-              : destination ? <a href={destination} target="_blank" rel="noopener noreferrer" className={linkStyle}>{cover}</a> : cover}
-          </div>;
-        })}
-      </div>
-    </section>}
-    {player}
+  return <div className="home-banner-slot !mb-0">
+    <div className="home-banner-slot-content space-y-5">
+      <DashboardPromoSlot placement="right-rail-card" eligiblePromotions={rightRailPromotions} showShimmer />
+      {current && <section aria-label="Sidebar banners" aria-roledescription={nextId ? 'carousel' : undefined}
+        className="relative isolate overflow-hidden rounded-xl"
+        onFocus={(event) => setCoverFocused(event.target.matches(':focus-visible'))}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setCoverFocused(false); }}>
+        <div className={`flex ${sliding ? 'transition-transform ease-in-out motion-reduce:transition-none' : ''}`}
+          style={sliding ? { transform: 'translateX(-100%)', transitionDuration: `${bannerSlideMs}ms` } : undefined}
+          onTransitionEnd={(event) => {
+            if (event.target === event.currentTarget && event.propertyName === 'transform') finishSlide();
+          }}>
+          {[current, next].filter(Boolean).map(({ banner, promotion }, position) => {
+            const isNext = position === 1;
+            const bannerCover = <SidebarBannerCover banner={banner} promotion={promotion} onPlay={setPlaying} squareCorners />;
+            const cover = promotion
+              ? <PromoShimmerFrame key={`${banner.url}:${promotion.imageUrl}`} className="rounded-none">{bannerCover}</PromoShimmerFrame>
+              : bannerCover;
+            const destination = promotionCheckoutUrl(banner.destination || sidebarBannerDestination(promotion?.ctaUrl), promotion);
+            const linkStyle = 'block focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary';
+            return <div key={banner.id} className="w-full shrink-0" aria-hidden={isNext || undefined} inert={isNext || sliding}>
+              {destination?.startsWith('/') ? <Link to={destination} className={linkStyle}>{cover}</Link>
+                : destination ? <a href={destination} target="_blank" rel="noopener noreferrer" className={linkStyle}>{cover}</a> : cover}
+            </div>;
+          })}
+        </div>
+      </section>}
+      {player}
+    </div>
   </div>;
 }

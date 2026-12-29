@@ -25,7 +25,7 @@ import { DashboardPromoSlot } from '../../../frontend/src/promotions';
 import { dashboardHomeVideos } from '../../../backend/shared/dashboardContent.js';
 import { HOME_PRACTICE_DAYS } from '../../../backend/shared/dashboardPreferences.js';
 import SubscriptionOfferCard from '../subscription/SubscriptionOfferCard';
-import { DashboardLoadingLabel, DashboardMetric, DashboardProgressBar, DASHBOARD_RING_SHIMMER } from './DashboardMetric';
+import { DashboardMetric, DashboardProgressBar, DASHBOARD_RING_SHIMMER } from './DashboardMetric';
 import { DashboardVideoEmpty, DashboardVideoSkeleton, DashboardVideoTile } from '../videos/DashboardVideos';
 import useDashboardHomePromotions from './useDashboardHomePromotions';
 
@@ -104,7 +104,7 @@ export default function DashboardHomeMain({
   const [activeSkillTab, setActiveSkillTab] = useState('Speaking');
   const [activeGuideTab, setActiveGuideTab] = useState(data.guideTabs[0]);
   const [openFaqIdx, setOpenFaqIdx] = useState(null);
-  const { banners, reminder, pending: placementPending } = useDashboardHomePromotions();
+  const { banners, reminder } = useDashboardHomePromotions();
 
   const liveTopSummaryStats = useMemo(() => {
     const liveMap = realtime?.topSummaryCounts || {};
@@ -162,13 +162,16 @@ export default function DashboardHomeMain({
   const videos = dashboardHomeVideos(content).slice(0, HOME_VIDEO_LIMIT);
 
   return (
-    <div data-event-dashboard-content aria-busy={placementPending} inert={placementPending}
-      className={`space-y-5 ${placementPending ? 'invisible' : ''}`}>
+    <div data-event-dashboard-content className="space-y-5">
       {/* Admin-managed Promotional Offer Banners */}
-      <DashboardPromoSlot placement="dashboard-banner" eligiblePromotions={banners} showShimmer
-        fallback={reminder && <SubscriptionOfferCard key={reminder.offerId} offer={reminder}
-          buyPath={isCoreMode ? '/v1/core/buy-subscription' : '/v1/buy-subscription'} />}
-      />
+      <div className="home-banner-slot !mb-0">
+        <div className="home-banner-slot-content">
+          <DashboardPromoSlot placement="dashboard-banner" eligiblePromotions={banners} showShimmer
+            fallback={reminder && <SubscriptionOfferCard key={reminder.offerId} offer={reminder}
+              buyPath={isCoreMode ? '/v1/core/buy-subscription' : '/v1/buy-subscription'} />}
+          />
+        </div>
+      </div>
 
       {/* 1. Pill Switcher + Search Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -211,7 +214,7 @@ export default function DashboardHomeMain({
             onClick={() => setActiveSkillTab(stat.targetTab)}
             className="home-panel flex min-h-28 min-w-0 cursor-pointer flex-col justify-between gap-2 px-3 py-3.5 text-left last:col-span-2 hover:border-theme-primary focus-visible:outline-2 focus-visible:outline-theme-primary sm:px-4 sm:last:col-span-1 xl:min-h-32 xl:py-4"
           >
-            <p className="home-muted min-h-5 text-xs leading-tight font-semibold sm:text-sm"><DashboardLoadingLabel pending={pending}>{stat.label}</DashboardLoadingLabel></p>
+            <p className="home-muted min-h-5 text-xs leading-tight font-semibold sm:text-sm">{stat.label}</p>
             <div className="flex min-w-0 items-end justify-between gap-1.5">
               <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <span className="home-accent-ink text-lg leading-tight font-bold tabular-nums sm:text-xl min-[1450px]:text-[1.4rem]">
@@ -232,15 +235,12 @@ export default function DashboardHomeMain({
       {/* 3. Today's Progress */}
       <section className="home-panel p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <h2 className="text-lg font-bold sm:text-xl">
-            <DashboardLoadingLabel pending={pending}>Today&apos;s Progress</DashboardLoadingLabel>
-          </h2>
+          <h2 className="text-lg font-bold sm:text-xl">Today&apos;s Progress</h2>
           <Link
             to={isCoreMode ? '/v1/core/practice-history' : '/v1/practice-history'}
-            className={`home-button relative ${pending ? 'home-secondary' : 'home-primary'}`}
+            className="home-button home-primary"
           >
-            <span className={pending ? 'opacity-0' : ''}>Show Full Practice History</span>
-            {pending && <Shimmer className="pointer-events-none absolute inset-0 rounded-[inherit]" />}
+            Show Full Practice History
           </Link>
         </div>
 
@@ -255,22 +255,22 @@ export default function DashboardHomeMain({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    {pending ? <Shimmer className="size-8 shrink-0 rounded-lg" /> : <span className="home-colored-well grid size-8 shrink-0 place-items-center rounded-lg"><Icon aria-hidden="true" className="size-4" /></span>}
-                    <span className="text-sm font-bold"><DashboardLoadingLabel pending={pending}>{skill.key}</DashboardLoadingLabel></span>
+                    <span className="home-colored-well grid size-8 shrink-0 place-items-center rounded-lg"><Icon aria-hidden="true" className="size-4" /></span>
+                    <span className="text-sm font-bold">{skill.key}</span>
                   </div>
-                  <div className={`home-muted flex items-center gap-2 text-xs font-medium${pending ? '' : ' home-skill-meta'}`}>
+                  <div className="home-muted home-skill-meta flex items-center gap-2 text-xs font-medium">
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      {pending ? <Shimmer className="size-3.5 shrink-0 rounded-full" /> : <Clock aria-hidden="true" className="size-3.5 shrink-0" />}
+                      <Clock aria-hidden="true" className="size-3.5 shrink-0" />
                       <span className="min-w-[5ch] tabular-nums"><DashboardMetric pending={pending} value={skill.time} format="time" className="w-[5ch]" /></span>
                     </span>
                     <span className="h-3 border-l border-(--home-edge)" />
-                    <span><DashboardLoadingLabel pending={pending}>Practiced</DashboardLoadingLabel>{' '}<DashboardMetric pending={pending} value={skill.practiced} format="count" className="w-[2ch]" /></span>
+                    <span>Practiced <DashboardMetric pending={pending} value={skill.practiced} format="count" className="w-[2ch]" /></span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
                   <span className="home-muted shrink-0 text-xs font-medium sm:text-[13px]">
-                    <DashboardLoadingLabel pending={pending}>Average Score</DashboardLoadingLabel>{' '}<strong className="inline-block min-w-[5ch] tabular-nums">
+                    Average Score <strong className="inline-block min-w-[5ch] tabular-nums">
                       <DashboardMetric pending={pending} value={skill.avgScore} format="score" fallback={realtime ? 'No score' : null} className="w-[5ch]" />
                     </strong>
                   </span>
@@ -285,8 +285,8 @@ export default function DashboardHomeMain({
           <div className="home-tile flex items-center justify-between rounded-xl p-4 sm:p-5">
             <div>
               <div className="home-muted flex items-center gap-2 text-xs font-medium sm:text-sm">
-                {pending ? <Shimmer className="size-4" /> : <Award className="home-accent-ink size-4" />}
-                <DashboardLoadingLabel pending={pending}>Total Average Score</DashboardLoadingLabel>
+                <Award aria-hidden="true" className="home-accent-ink size-4" />
+                Total Average Score
               </div>
               <p className="mt-2 min-h-8 text-2xl font-bold tabular-nums">
                 <DashboardMetric pending={pending} value={todayAvgScore} format="score" fallback={realtime ? 'No score' : null} className="w-[5ch]" />
@@ -298,8 +298,8 @@ export default function DashboardHomeMain({
           <div className="home-tile flex items-center justify-between rounded-xl p-4 sm:p-5">
             <div>
               <div className="home-muted flex items-center gap-2 text-xs font-medium sm:text-sm">
-                {pending ? <Shimmer className="size-4" /> : <Clock className="home-accent-ink size-4" />}
-                <DashboardLoadingLabel pending={pending}>Average Practice Time</DashboardLoadingLabel>
+                <Clock aria-hidden="true" className="home-accent-ink size-4" />
+                Average Practice Time
               </div>
               <p className="mt-2 min-h-8 text-2xl font-bold tabular-nums">
                 <DashboardMetric pending={pending} value={todayAvgTime} format="time" className="w-[5ch]" />
@@ -317,10 +317,7 @@ export default function DashboardHomeMain({
           <div className="home-muted flex flex-wrap items-center gap-2 text-xs sm:gap-3">
             <button
               type="button"
-              onClick={() => {
-                setSearchQuery('');
-                onRefreshRealtime?.();
-              }}
+              onClick={onRefreshRealtime}
               title="Refresh practice progress"
               aria-label="Refresh practice progress" className="home-icon-button home-secondary"
             >
@@ -372,7 +369,7 @@ export default function DashboardHomeMain({
                   className="home-tile block rounded-xl p-4 transition hover:border-(--home-tone)"
                 >
                   <p className="text-sm font-semibold">
-                    <DashboardLoadingLabel pending={pending}>{task.name}</DashboardLoadingLabel>
+                    {task.name}
                   </p>
                   <div className="mt-3 flex items-center gap-3">
                     <span className="home-muted w-20 shrink-0 text-xs font-semibold tabular-nums">
@@ -393,7 +390,7 @@ export default function DashboardHomeMain({
 
       {/* 5. Mock Test Progress Row */}
       <section className="home-panel p-4 sm:p-6">
-        <h2 className="mb-4 text-lg font-bold sm:text-xl"><DashboardLoadingLabel pending={pending}>Mock Test</DashboardLoadingLabel></h2>
+        <h2 className="mb-4 text-lg font-bold sm:text-xl">Mock Test</h2>
         {realtime && realtime.mockTests == null && <p role="status" className="home-muted mb-3 text-sm">Mock test progress is temporarily unavailable.</p>}
         <div aria-busy={pending} data-home-tone="orchid" className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {liveMockCards.map((card) => {
@@ -408,9 +405,9 @@ export default function DashboardHomeMain({
                 className="home-tile home-tinted block rounded-xl p-4 transition hover:border-(--home-tone) sm:p-5"
               >
                 <div className="flex items-center gap-3.5">
-                  {pending ? <Shimmer className="size-10 shrink-0 rounded-xl" /> : <span className="home-colored-well grid size-10 shrink-0 place-items-center rounded-xl"><FileCheck2 aria-hidden="true" className="size-5" /></span>}
+                  <span className="home-colored-well grid size-10 shrink-0 place-items-center rounded-xl"><FileCheck2 aria-hidden="true" className="size-5" /></span>
                   <div>
-                    <p className="text-sm font-semibold"><DashboardLoadingLabel pending={pending}>{card.name}</DashboardLoadingLabel></p>
+                    <p className="text-sm font-semibold">{card.name}</p>
                     <p className="home-muted mt-0.5 min-h-4 text-xs font-medium">
                       <DashboardMetric pending={pending} value={card.done} total={card.total} format="progress" className="w-[5ch]" />
                     </p>

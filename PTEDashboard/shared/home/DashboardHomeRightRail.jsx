@@ -21,14 +21,14 @@ const REFERRAL_STEPS = [
 export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, preferences, preferencesPending,
   onSavePreferences, studyPlanAccess, subscriptionPending, buyPath }) {
   const readBanners = useCallback((signal) => readActiveSidebarBanners(track, signal), [track]);
-  const sidebar = useStudentLiveData(readBanners, { refreshMs: 60_000, timeoutMs: 8000 });
+  const { data: banners } = useStudentLiveData(readBanners, { refreshMs: 60_000, timeoutMs: 8000 });
   const links = [
     ...Object.entries(DASHBOARD_SOCIALS).map(([network, { label }]) => ({ network, label, url: content?.social?.[network] })),
     { network: 'telegram', label: 'Telegram community', url: content?.communityUrl },
   ].filter(({ url }) => url);
 
-  return <aside className={`min-w-0 space-y-5 ${sidebar.pending ? 'invisible' : ''}`} aria-busy={sidebar.pending} inert={sidebar.pending}>
-    <DashboardSidebarBanners data={sidebar.data} />
+  return <aside className="min-w-0 space-y-5">
+    <DashboardSidebarBanners data={banners} />
 
     <DashboardHomeSettings track={track} preferences={preferences} pending={preferencesPending} onSave={onSavePreferences} />
 

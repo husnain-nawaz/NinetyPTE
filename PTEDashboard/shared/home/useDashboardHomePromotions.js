@@ -43,5 +43,5 @@ export default function useDashboardHomePromotions() {
     };
   }, [accountId, pathname]);
 
-  return { ...(current?.layout ?? initialLayout), pending: Boolean(accountId && !current) };
+  return current?.layout ?? initialLayout;
 }
