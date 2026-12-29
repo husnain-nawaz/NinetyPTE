@@ -3,8 +3,10 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
 import { FREE_DAILY_PRACTICE_LIMIT } from '../../../backend/shared/practiceSubmissionLimit';
 import { PUBLIC_SUPPORT_EMAIL, SAMPLE_WHATSAPP_NUMBER } from '../data/publicContactData';
+import { Shimmer } from '../components/common/LoadingSkeleton';
 import PricingPromotionNotice from '../promotions/PricingPromotionNotice.jsx';
 import usePricingPromotion from '../promotions/usePricingPromotion.js';
+import { restoreOrVerifySession } from '../utils/auth';
 import useSubscriptionOffer from '../../../PTEDashboard/shared/subscription/useSubscriptionOffer.js';
 import { 
   Check, 
@@ -27,14 +29,26 @@ import {
   Monitor
 } from 'lucide-react';
 
-function PricingCardPrice({ planId, discount }) {
+function PricingCardPrice({ planId, discount, pending }) {
   const { amount, subtotal, amountSaved } = checkoutAmounts(CHECKOUT_PRICES_PKR[planId], discount?.discountType, discount?.discountValue);
+  const hasSavings = amount !== subtotal;
   return (
-    <div className="pt-2">
+    <div className="pt-2" aria-busy={pending}>
       <span className="block text-xs font-bold uppercase tracking-wider text-slate-500">PKR</span>
-      {amount !== subtotal && <del className="text-sm font-medium text-slate-500"><span className="sr-only">Original price </span>{subtotal}</del>}
-      <div className="text-3xl font-black tracking-tight text-slate-900">{amount}</div>
-      {amount !== subtotal && <p className="text-xs font-semibold text-emerald-800">Save PKR {amountSaved}{discount.discountType === 'percent' && ` (${Number(discount.discountValue)}% off)`}</p>}
+      <div className="grid grid-rows-[1.25rem_2.25rem_2rem] justify-items-center">
+        <div className="grid w-full place-items-center">
+          {pending ? <Shimmer className="h-3 w-16 max-w-full motion-reduce:animate-none" />
+            : hasSavings && <del className="text-sm font-medium text-slate-500"><span className="sr-only">Original price </span>{subtotal}</del>}
+        </div>
+        <div className="grid w-full place-items-center">
+          {pending ? <Shimmer className="h-7 w-28 max-w-full motion-reduce:animate-none" />
+            : <span className="text-3xl font-black leading-none tracking-tight text-slate-900">{amount}</span>}
+        </div>
+        <div className="grid w-full justify-items-center pt-0.5">
+          {pending ? <Shimmer className="mt-0.5 h-3 w-36 max-w-full motion-reduce:animate-none" />
+            : hasSavings && <p className="text-xs font-semibold leading-4 text-emerald-800">Save PKR {amountSaved}{discount.discountType === 'percent' && ` (${Number(discount.discountValue)}% off)`}</p>}
+        </div>
+      </div>
     </div>
   );
 }
@@ -45,14 +59,38 @@ export default function PricingPage() {
   const checkoutPath = location.state?.practiceTrack === 'core' ? '/v1/core/buy-subscription' : '/v1/buy-subscription';
   const [activeTab, setActiveTab] = useState('subscription'); // 'subscription' | 'mock-test'
   const [openFaq, setOpenFaq] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
   const query = new URLSearchParams(location.search);
   const requestedPromotion = query.get('promotion');
   const requestedOffer = query.get('offer');
-  const { promotion } = usePricingPromotion(requestedOffer ? null : requestedPromotion);
+  const { promotion, pending: checkingPromotion } = usePricingPromotion(requestedOffer ? null : requestedPromotion);
   const { offer, pending: checkingOffer } = useSubscriptionOffer(requestedOffer, requestedOffer ? requestedPromotion : null);
+
+  useEffect(() => {
+    let active = true;
+    const finish = () => { if (active) setCheckingSession(false); };
+    const timeout = window.setTimeout(finish, 8000);
+    restoreOrVerifySession().catch(() => null).finally(() => {
+      window.clearTimeout(timeout);
+      finish();
+    });
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, []);
 
   function planOffer(planId) {
     return (!requestedPromotion || requestedOffer) && offer?.planCodes.includes(planId) ? offer : null;
+  }
+
+  function planPricing(planId) {
+    const canUsePlanOffer = planId.startsWith('plan_') && (!requestedPromotion || Boolean(requestedOffer));
+    const eligibleOffer = canUsePlanOffer ? planOffer(planId) : null;
+    return {
+      discount: eligibleOffer ?? promotion?.discount,
+      pending: Boolean(checkingSession || (canUsePlanOffer && checkingOffer) || (!eligibleOffer && checkingPromotion)),
+    };
   }
 
   function openCheckout(planId) {
@@ -266,7 +304,7 @@ export default function PricingPage() {
         {/* ========================================================================= */}
         <div 
           id="free-trial"
-          className="rounded-3xl p-6 sm:p-8 bg-gradient-to-r from-cyan-100/90 via-teal-100/70 to-emerald-100/80 border border-cyan-200/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-6"
+          className="!mb-0 rounded-3xl p-6 sm:p-8 bg-gradient-to-r from-cyan-100/90 via-teal-100/70 to-emerald-100/80 border border-cyan-200/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-6"
         >
           <div className="space-y-1 text-center sm:text-left">
             <h3 className="text-lg sm:text-xl font-extrabold text-slate-900">
@@ -291,7 +329,11 @@ export default function PricingPage() {
         {/* ========================================================================= */}
         {/* 3. Pricing Cards Grid (Dynamic: 4 Subscription Cards vs 3 Mock Cards)     */}
         {/* ========================================================================= */}
-        {promotion && <PricingPromotionNotice promotion={promotion} />}
+        <div className="!mb-0 flex h-20 items-center sm:h-16">
+          {promotion && !checkingSession && !checkingPromotion && (
+            <div className="max-h-full w-full overflow-y-auto"><PricingPromotionNotice promotion={promotion} /></div>
+          )}
+        </div>
         {isMockTest ? (
           /* MOCK TEST VIEW: 3 Cards (3x, 5x, 1x) as shown in mocktest button.pdf */
           <div className="space-y-8">
@@ -321,7 +363,7 @@ export default function PricingPage() {
                     </div>
 
                     {/* Price Display */}
-                    <PricingCardPrice planId={plan.id} discount={promotion?.discount} />
+                    <PricingCardPrice planId={plan.id} {...planPricing(plan.id)} />
 
                     {/* Validity Info */}
                     <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 font-medium">
@@ -384,7 +426,7 @@ export default function PricingPage() {
                     </div>
 
                     {/* Price Display */}
-                    <PricingCardPrice planId={plan.id} discount={planOffer(plan.id) ?? promotion?.discount} />
+                    <PricingCardPrice planId={plan.id} {...planPricing(plan.id)} />
                   </div>
 
                   {/* Buy Button */}

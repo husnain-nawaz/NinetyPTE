@@ -13,7 +13,8 @@ export default function useSubscriptionOffer(requestedOffer = null, promotionId 
     const key = { accountId, requestedOffer, promotionId, attempt };
     const query = promotionId ? `?${new URLSearchParams({ promotion: promotionId })}` : '';
     const path = requestedOffer ? `/api/promo/coupons/offers/${encodeURIComponent(requestedOffer)}${query}` : '/api/promo/coupons/offers/available';
-    subscriptionRequest(path, requestedOffer ? undefined : {}, controller.signal)
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
+    subscriptionRequest(path, requestedOffer ? undefined : {}, signal)
       .then((offer) => {
         if (!controller.signal.aborted) setResult({ ...key, offer });
       })

@@ -95,7 +95,7 @@ export default function PromotionsProvider({ children }) {
     refreshRequestRef.current?.abort();
     const request = new AbortController();
     refreshRequestRef.current = request;
-    const requestSignal = signal ? AbortSignal.any([signal, request.signal]) : request.signal;
+    const requestSignal = AbortSignal.any([request.signal, AbortSignal.timeout(12_000), ...(signal ? [signal] : [])]);
     lastFetchedAtRef.current = now;
     const version = ++configVersionRef.current;
     const { timeZone } = readPromotionLocation();
@@ -241,6 +241,7 @@ export default function PromotionsProvider({ children }) {
       visiblePromotions,
       promotionsAvailable,
       promotionsLoading,
+      initialPromotionsPending: !initialLoadFinished,
       visitorCountry,
       regionalThemeCountry,
       promotionsSaving,
@@ -254,6 +255,7 @@ export default function PromotionsProvider({ children }) {
       visiblePromotions,
       promotionsAvailable,
       promotionsLoading,
+      initialLoadFinished,
       visitorCountry,
       regionalThemeCountry,
       promotionsSaving,

@@ -25,7 +25,7 @@ async function checkPricingCoupons(terms, signal) {
 export default function usePricingPromotion(requestedId = null) {
   const user = useStoredAuthUser();
   const userId = user?.id;
-  const { promotions, promotionsLoading, visitorCountry, refreshWebsitePromotions } = usePromotions();
+  const { promotions, initialPromotionsPending, visitorCountry, refreshWebsitePromotions } = usePromotions();
   const [clock, setClock] = useState(() => new Date());
   const [checked, setChecked] = useState(null);
 
@@ -68,9 +68,10 @@ export default function usePricingPromotion(requestedId = null) {
   [promotions, requestedId, user, visitorCountry, clock]);
   const couponTerms = JSON.stringify(requestedId ? [[requestedId, null]] : candidates.map(({ id, discount }) =>
     [id, discount.code, discount.discountType, discount.discountValue]));
+  const waitingForCatalog = initialPromotionsPending && !requestedId;
 
   useEffect(() => {
-    if (!userId || couponTerms === '[]') return;
+    if (!userId || waitingForCatalog || couponTerms === '[]') return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
     checkPricingCoupons(JSON.parse(couponTerms), signal)
@@ -81,12 +82,16 @@ export default function usePricingPromotion(requestedId = null) {
         if (!controller.signal.aborted) setChecked({ userId, couponTerms, error: error.message });
       });
     return () => controller.abort();
-  }, [userId, couponTerms]);
+  }, [userId, couponTerms, waitingForCatalog]);
 
-  if (!userId) return { promotion: candidates[0] ?? null, pending: false, error: '' };
+  if (!userId) return {
+    promotion: initialPromotionsPending ? null : candidates[0] ?? null,
+    pending: initialPromotionsPending,
+    error: '',
+  };
 
   const result = couponTerms !== '[]' && checked?.userId === userId && checked?.couponTerms === couponTerms ? checked : null;
-  const pending = promotionsLoading || (couponTerms !== '[]' && !result);
+  const pending = waitingForCatalog || (couponTerms !== '[]' && !result);
   const match = candidates.find(({ id }) => id === result?.discount?.promotionId) ??
     (requestedId && result?.discount ? { id: requestedId, name: result.discount.promotionName } : null);
   return {
