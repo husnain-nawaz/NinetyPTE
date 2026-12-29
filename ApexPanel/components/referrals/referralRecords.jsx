@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Eye, Search } from 'lucide-react';
+import { APEX_PANEL_PATH } from '../../../backend/shared/apexPanel.js';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { SUBSCRIPTION_PLANS } from '../../../PTEDashboard/shared/subscription/buySubscriptionData';
 import { apiRequest } from '../../services/adminApiRequest';
@@ -10,6 +12,13 @@ export const referralApi = '/api/promo/referrals/admin';
 export const muted = 'text-slate-600 dark:text-zinc-400';
 export const cell = 'px-3 py-3 align-top sm:px-4';
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+export function referralPageUrl(accountId, tab) {
+  const params = new URLSearchParams({ view: 'referrals' });
+  if (accountId) params.set('referralAccount', accountId);
+  if (tab && tab !== 'invites') params.set('referralTab', tab);
+  return `${APEX_PANEL_PATH}?${params}`;
+}
 
 export const referralDate = (value) => value ? dateFormat.format(new Date(value)) : '—';
 export const rewardLabel = { none: 'None', active: 'Active', queued: 'Queued', expired: 'Expired' };
@@ -111,9 +120,11 @@ export function AccountPreviewButton({ account, onClick }) {
   </button>;
 }
 
-export function AccountIdentity({ account }) {
+export function AccountIdentity({ account, detailsTo }) {
   return <>
-    <span className="block font-bold wrap-anywhere">{account.name}</span>
+    {detailsTo ? <Link to={detailsTo} className="inline-block rounded-sm font-bold wrap-anywhere text-theme-secondary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-theme-primary dark:text-theme-dark-accent">
+      {account.name}
+    </Link> : <span className="block font-bold wrap-anywhere">{account.name}</span>}
     <span className={`block text-xs wrap-anywhere ${muted}`}>{account.email}</span>
     <span className="mt-1 block font-mono text-xs text-theme-secondary dark:text-theme-dark-accent">#{account.id}</span>
   </>;

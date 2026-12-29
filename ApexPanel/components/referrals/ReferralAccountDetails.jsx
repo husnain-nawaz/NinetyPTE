@@ -1,12 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Copy, X } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, ArrowUpRight, Copy, X } from 'lucide-react';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { getReferralSignupUrl } from '../../../PTEDashboard/shared/home/dashboardHomeApi';
 import { apiRequest } from '../../services/adminApiRequest';
 import { formatAmount } from '../payments/paymentDisplay';
-import { promotionPanel, promotionSecondary } from '../promotions/PromotionEditorLayout';
+import { promotionPanel, promotionPrimary, promotionSecondary } from '../promotions/PromotionEditorLayout';
 import { AccountIdentity, AccountPreviewButton, ReferralSearch, ReferralTable, accessLabel, cell, muted,
-  referralApi, referralDate, rewardLabel, useReferralRecords } from './referralRecords';
+  referralApi, referralDate, referralPageUrl, rewardLabel, useReferralRecords } from './referralRecords';
 
 const tabs = [['invites', 'Invited accounts'], ['rewards', 'Reward history'], ['payments', 'Payments'], ['plans', 'Plan history']];
 const icon = `${promotionSecondary} min-h-11 min-w-11 px-2`;
@@ -18,7 +19,7 @@ function Detail({ label, children }) {
   </div>;
 }
 
-function AccountSummary({ account, onOpen }) {
+function AccountSummary({ account }) {
   const input = useRef(null);
   const [notice, setNotice] = useState('');
   const link = getReferralSignupUrl(account.referralCode);
@@ -46,8 +47,8 @@ function AccountSummary({ account, onOpen }) {
         <Detail label="Last sign-in">{referralDate(account.lastLoginAt)}</Detail>
         <Detail label="Phone">{account.phone ? [account.phoneCode, account.phone].filter(Boolean).join(' ') : null}</Detail>
         <Detail label="Auth provider">{account.authProvider}</Detail>
-        <Detail label="Referred by">{account.referredBy ? <button type="button" className="cursor-pointer text-theme-secondary underline dark:text-theme-dark-accent"
-          onClick={() => onOpen(account.referredBy.id)}>{account.referredBy.name} · #{account.referredBy.id}</button> : account.referrerId ? `Account #${account.referrerId}` : null}</Detail>
+        <Detail label="Referred by">{account.referredBy ? <Link className="text-theme-secondary underline dark:text-theme-dark-accent"
+          to={referralPageUrl(account.referredBy.id)}>{account.referredBy.name} · #{account.referredBy.id}</Link> : account.referrerId ? `Account #${account.referrerId}` : null}</Detail>
         <Detail label="Signup referral code">{account.signupReferralCode}</Detail>
       </dl>
       {link && <div className="space-y-2">
@@ -78,7 +79,7 @@ function AccountSummary({ account, onOpen }) {
   </div>;
 }
 
-function Invitees({ accountId, onOpen }) {
+function Invitees({ accountId, onPreview }) {
   const [filters, setFilters] = useState({});
   const records = useReferralRecords(`${referralApi}/${accountId}/invites`, filters);
   return <>
@@ -86,7 +87,7 @@ function Invitees({ accountId, onOpen }) {
     <ReferralTable title="Invited accounts" columns={['Account', 'Joined using', 'Latest paid plan', 'Current access', 'Reward', 'Preview']}
       records={records} empty="No invited accounts match these filters.">
       {(account) => <tr key={account.id}>
-        <td className={cell}><AccountIdentity account={account} /></td>
+        <td className={cell}><AccountIdentity account={account} detailsTo={referralPageUrl(account.id)} /></td>
         <td className={cell}><p className="font-mono text-xs">{account.signupReferralCode}</p><p className={`text-xs ${muted}`}>{referralDate(account.signedUpAt)}</p></td>
         <td className={cell}>{account.latestPayment ? <><p className="font-semibold">{account.latestPayment.planName}</p>
           <p className={`text-xs ${muted}`}>#{account.latestPayment.id} · {referralDate(account.latestPayment.paidAt)}</p>
@@ -95,19 +96,19 @@ function Invitees({ accountId, onOpen }) {
           {account.subscription && <p className={`text-xs ${muted}`}>Until {referralDate(account.subscription.expiresAt)}</p>}</td>
         <td className={cell}>{account.award ? <><p className="font-semibold">+{account.award.days} days</p>
           <p className={`text-xs ${muted}`}>{rewardLabel[account.award.status]} · {account.award.daysRemaining} left</p></> : '—'}</td>
-        <td className={cell}><AccountPreviewButton account={account} onClick={() => onOpen(account.id)} /></td>
+        <td className={cell}><AccountPreviewButton account={account} onClick={() => onPreview(account.id)} /></td>
       </tr>}
     </ReferralTable>
   </>;
 }
 
-function Rewards({ accountId, onOpen }) {
+function Rewards({ accountId }) {
   const records = useReferralRecords(`${referralApi}/${accountId}/rewards`);
   return <ReferralTable title="Reward history" columns={['Invited account', 'Purchase', 'Days', 'Awarded', 'Reward period', 'Status']}
     records={records} empty="No Premium days have been awarded to this account.">
     {(reward) => <tr key={reward.id}>
-      <td className={cell}>{reward.invitee ? <button type="button" className="cursor-pointer text-left underline-offset-4 hover:underline"
-        onClick={() => onOpen(reward.invitee.id)}><AccountIdentity account={reward.invitee} /></button> : reward.referredId ? `Account #${reward.referredId}` : 'Removed account'}</td>
+      <td className={cell}>{reward.invitee ? <AccountIdentity account={reward.invitee} detailsTo={referralPageUrl(reward.invitee.id)} />
+        : reward.referredId ? `Account #${reward.referredId}` : 'Removed account'}</td>
       <td className={cell}><p className="font-semibold">{reward.planName}</p>
         <p className={`text-xs ${muted}`}>Payment #{reward.paymentId} · {reward.referralCode}</p>
         {reward.receiptReference && <p className={`text-xs ${muted}`}>Receipt {reward.receiptReference}</p>}</td>
@@ -147,16 +148,76 @@ function PlanHistory({ subscriptions }) {
   </ReferralTable>;
 }
 
-export default function ReferralDetailsDialog({ accountId, onClose }) {
-  const [trail, setTrail] = useState([accountId]);
-  const [tab, setTab] = useState('invites');
+function ReferralAccountContent({ accountId, tab, onTabChange, onPreview }) {
   const [response, setResponse] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const current = response?.id === accountId && response.attempt === attempt ? response : null;
+  const account = current?.account;
+
+  useEffect(() => {
+    const request = new AbortController();
+    apiRequest(`${referralApi}/${encodeURIComponent(accountId)}`, { signal: request.signal }).then((data) => {
+      if (!request.signal.aborted) setResponse({ id: accountId, attempt, account: data });
+    }, (error) => {
+      if (!request.signal.aborted) setResponse({ id: accountId, attempt, error: error.message });
+    });
+    return () => request.abort();
+  }, [accountId, attempt]);
+
+  if (!current) return <div role="status" aria-label="Loading referral details" className="grid gap-3 sm:grid-cols-2">
+    <Shimmer className="h-44 w-full" /><Shimmer className="h-44 w-full" />
+  </div>;
+  if (current.error) return <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+    {current.error}<button type="button" className={promotionSecondary} onClick={() => setAttempt(attempt + 1)}>Retry</button>
+  </div>;
+
+  return <>
+    <AccountSummary key={accountId} account={account} />
+    <section className={`${promotionPanel} overflow-hidden`} aria-label="Referral account records">
+      <div role="group" aria-label="Account record view" className="flex flex-wrap gap-2 border-b border-slate-200 p-3 dark:border-zinc-800">
+        {tabs.map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => onTabChange(id)}
+          className={`${promotionSecondary} aria-pressed:border-theme-primary aria-pressed:bg-theme-primary/10`}>{label}</button>)}
+      </div>
+      {tab === 'invites' && <Invitees key={accountId} accountId={accountId} onPreview={onPreview} />}
+      {tab === 'rewards' && <Rewards key={accountId} accountId={accountId} />}
+      {tab === 'payments' && <Payments key={accountId} accountId={accountId} />}
+      {tab === 'plans' && <PlanHistory subscriptions={account.subscriptions} />}
+    </section>
+  </>;
+}
+
+export function ReferralDetailsPage({ accountId, requestedTab, onPreview }) {
+  const navigate = useNavigate();
+  const page = useRef(null);
+  const heading = useRef(null);
+  const headingId = useId();
+  const tab = tabs.some(([id]) => id === requestedTab) ? requestedTab : 'invites';
+
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    page.current?.scrollIntoView({ block: 'start' });
+  }, [accountId]);
+
+  return <section ref={page} aria-labelledby={headingId} className="space-y-5">
+    <header className="space-y-3">
+      <Link to={referralPageUrl()} className={`${promotionSecondary} min-h-11`}>
+        <ArrowLeft aria-hidden="true" className="size-4" />Back to Referrals
+      </Link>
+      <h1 ref={heading} id={headingId} tabIndex={-1} className="text-2xl font-bold tracking-tight outline-none sm:text-3xl">
+        Referral account #{accountId}
+      </h1>
+    </header>
+    <ReferralAccountContent accountId={accountId} tab={tab} onPreview={onPreview}
+      onTabChange={(id) => navigate(referralPageUrl(accountId, id), { replace: true, preventScrollReset: true })} />
+  </section>;
+}
+
+export function ReferralDetailsDialog({ accountId, onClose }) {
+  const [trail, setTrail] = useState([accountId]);
+  const [tab, setTab] = useState('invites');
   const dialog = useRef(null);
   const headingId = useId();
   const activeId = trail.at(-1);
-  const current = response?.id === activeId && response.attempt === attempt ? response : null;
-  const account = current?.account;
   useLayoutEffect(() => {
     const element = dialog.current;
     const opener = document.activeElement;
@@ -166,17 +227,7 @@ export default function ReferralDetailsDialog({ accountId, onClose }) {
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
-  useEffect(() => {
-    const request = new AbortController();
-    apiRequest(`${referralApi}/${encodeURIComponent(activeId)}`, { signal: request.signal }).then((data) => {
-      if (!request.signal.aborted) setResponse({ id: activeId, attempt, account: data });
-    }, (error) => {
-      if (!request.signal.aborted) setResponse({ id: activeId, attempt, error: error.message });
-    });
-    return () => request.abort();
-  }, [activeId, attempt]);
-
-  function openAccount(id) {
+  function previewAccount(id) {
     if (String(id) === String(activeId)) return;
     setTab('invites');
     setTrail((previous) => [...previous, id]);
@@ -186,32 +237,17 @@ export default function ReferralDetailsDialog({ accountId, onClose }) {
   return <dialog ref={dialog} aria-labelledby={headingId} onCancel={(event) => { event.preventDefault(); onClose(); }}
     className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-6xl overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-slate-50 p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-zinc-800 dark:bg-[#13161c] dark:text-zinc-100">
     <div className="space-y-4 p-4 sm:p-6">
-      <header className="flex items-center gap-2">
+      <header className="flex flex-wrap items-center gap-2">
         {trail.length > 1 && <button type="button" aria-label="Back to previous account" className={icon} onClick={() => {
           setTab('invites'); setTrail((previous) => previous.slice(0, -1));
         }}><ArrowLeft aria-hidden="true" className="size-4" /></button>}
-        <h2 id={headingId} className="min-w-0 flex-1 text-xl font-bold">Referral account #{activeId}</h2>
-        <button type="button" aria-label="Close referral details" onClick={onClose} className={icon}><X aria-hidden="true" className="size-4" /></button>
+        <h2 id={headingId} className="min-w-0 flex-1 text-lg font-bold sm:text-xl">Referral account #{activeId}</h2>
+        <Link to={referralPageUrl(activeId, tab)} className={`${promotionPrimary} order-last min-h-11 basis-full sm:order-none sm:basis-auto`}>
+          <ArrowUpRight aria-hidden="true" className="size-4" />Open full details
+        </Link>
+        <button type="button" aria-label="Close referral preview" onClick={onClose} className={icon}><X aria-hidden="true" className="size-4" /></button>
       </header>
-      {!current && <div role="status" aria-label="Loading referral details" className="grid gap-3 sm:grid-cols-2">
-        <Shimmer className="h-44 w-full" /><Shimmer className="h-44 w-full" />
-      </div>}
-      {current?.error && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-        {current.error}<button type="button" className={promotionSecondary} onClick={() => setAttempt(attempt + 1)}>Retry</button>
-      </div>}
-      {account && <>
-        <AccountSummary key={activeId} account={account} onOpen={openAccount} />
-        <section className={`${promotionPanel} overflow-hidden`} aria-label="Referral account records">
-          <div role="group" aria-label="Account record view" className="flex flex-wrap gap-2 border-b border-slate-200 p-3 dark:border-zinc-800">
-            {tabs.map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}
-              className={`${promotionSecondary} aria-pressed:border-theme-primary aria-pressed:bg-theme-primary/10`}>{label}</button>)}
-          </div>
-          {tab === 'invites' && <Invitees key={activeId} accountId={activeId} onOpen={openAccount} />}
-          {tab === 'rewards' && <Rewards key={activeId} accountId={activeId} onOpen={openAccount} />}
-          {tab === 'payments' && <Payments key={activeId} accountId={activeId} />}
-          {tab === 'plans' && <PlanHistory subscriptions={account.subscriptions} />}
-        </section>
-      </>}
+      <ReferralAccountContent accountId={activeId} tab={tab} onTabChange={setTab} onPreview={previewAccount} />
     </div>
   </dialog>;
 }
