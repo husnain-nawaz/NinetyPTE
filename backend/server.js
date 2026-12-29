@@ -5,6 +5,7 @@ import { initializeDatabase } from './database/initDatabase.js';
 import { startJobResumeWorker, stopJobResumeWorker } from './modules/jobs/jobResumes.js';
 import { closeQuestionBankUpdateStreams } from './modules/question-bank/questionBankUpdates.js';
 import { startLearningDataWorker, stopLearningDataWorker } from './modules/learning-data/learningDataReset.js';
+import { startPracticeRecordingMigration, stopPracticeRecordingMigration } from './modules/media/migratePracticeRecordings.js';
 
 let serverInstance = null;
 
@@ -16,6 +17,7 @@ async function startServer() {
   serverInstance = app.listen(env.port, () => {
     console.log(`[NinetyPTE API] Server listening at http://localhost:${env.port}`);
   });
+  startPracticeRecordingMigration();
 
   try {
     const dbInfo = await initializeDatabase();
@@ -39,6 +41,7 @@ async function shutdown(signal) {
     await new Promise((resolve) => serverInstance.close(resolve));
   }
   await stopLearningDataWorker();
+  await stopPracticeRecordingMigration();
   await closeDatabasePool();
   process.exit(0);
 }

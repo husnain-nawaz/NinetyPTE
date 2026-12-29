@@ -11,6 +11,29 @@ const assetFields = `id, asset_key AS assetKey, file_url AS url, owner_user_id A
   COALESCE(recording_origin_owner_id, owner_user_id) AS originalOwnerId, byte_size AS byteSize,
   storage_path AS storagePath, recording_move_path AS movePath`;
 
+let migration;
+let retry;
+let stopped = false;
+
+export function startPracticeRecordingMigration(attempt = 1) {
+  if (stopped || migration) return;
+  migration = migratePracticeRecordings().then(({ deferred }) => deferred > 0).catch((error) => {
+    console.error('[Practice recordings] Storage migration could not finish:', error.code || error.name);
+    return true;
+  }).then((needsRetry) => {
+    if (needsRetry && !stopped && attempt < 3) {
+      retry = setTimeout(() => startPracticeRecordingMigration(attempt + 1), 30_000);
+      retry.unref();
+    }
+  }).finally(() => { migration = undefined; });
+}
+
+export async function stopPracticeRecordingMigration() {
+  stopped = true;
+  clearTimeout(retry);
+  await migration;
+}
+
 async function finishMove(source, record) {
   const readLocked = async (manager) => {
     const [row] = await manager.query(`SELECT ${assetFields} FROM media_assets WHERE id = ? AND ${eligible} FOR UPDATE`, [record.id]);
