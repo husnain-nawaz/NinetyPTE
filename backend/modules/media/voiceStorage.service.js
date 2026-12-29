@@ -55,6 +55,14 @@ export function resolveMediaStorageRoot() {
 export const MEDIA_STORAGE_ROOT = resolveMediaStorageRoot();
 export const VOICE_STORAGE_ROOT = path.join(MEDIA_STORAGE_ROOT, 'voice-attempts');
 const recordingRoots = new Set([MEDIA_STORAGE_ROOT, VOICE_STORAGE_ROOT, LEGACY_BACKEND_STORAGE_DIR, LEGACY_VOICE_STORAGE_ROOT]);
+const historicalRecordingRoots = new Set(recordingRoots);
+const historicalVoiceRoot = String(process.env.VOICE_STORAGE_DIR || '').trim();
+if (historicalVoiceRoot) historicalRecordingRoots.add(path.resolve(historicalVoiceRoot));
+if (process.platform !== 'win32') {
+  const historicalMediaRoot = path.join(os.homedir(), 'ninetypte-storage');
+  historicalRecordingRoots.add(historicalMediaRoot);
+  historicalRecordingRoots.add(path.join(historicalMediaRoot, 'voice-attempts'));
+}
 
 export function ensureUserPracticeFolder() {
   return fs.promises.mkdir(path.join(MEDIA_STORAGE_ROOT, USER_PRACTICE_DIRECTORY), { recursive: true, mode: 0o700 });
@@ -575,9 +583,13 @@ export async function removeManagedMediaFiles({ storageProvider, storagePath, as
   await unlinkStoredMedia(relative, assetKey);
 }
 
+function registeredRecordingRoots(relative, assetKey) {
+  if (isGroupedRecordingPath(relative, assetKey)) return managedStorageRoots;
+  return isLegacyPracticeRecordingPath(relative, assetKey) ? historicalRecordingRoots : recordingRoots;
+}
+
 function recordingLocation(relative, assetKey) {
-  const roots = isGroupedRecordingPath(relative, assetKey) ? managedStorageRoots : recordingRoots;
-  return resolveLocalMediaFile(relative, assetKey, roots);
+  return resolveLocalMediaFile(relative, assetKey, registeredRecordingRoots(relative, assetKey));
 }
 
 async function sameRecordingContent(first, second) {
@@ -669,7 +681,7 @@ export async function removeUserVoiceFiles({ storageProvider, storagePath, recor
     const relative = registeredMediaPath(stored, assetKey);
     if (!relative || !/^voice_\d+_[a-f0-9]{20}$/.test(assetKey) ||
         relative.split('/').some(segment => !segment || segment === '.')) throw new Error('Invalid registered recording path.');
-    await unlinkStoredMedia(relative, assetKey, isGroupedRecordingPath(relative, assetKey) ? managedStorageRoots : recordingRoots);
+    await unlinkStoredMedia(relative, assetKey, registeredRecordingRoots(relative, assetKey));
     if (isGroupedRecordingPath(relative, assetKey)) {
       for (const root of managedStorageRoots) {
         const staging = path.join(root, relative + '.moving');
