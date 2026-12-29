@@ -93,6 +93,8 @@ export async function listMockDrafts(track) {
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.title')) AS publishedTitle",
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.difficulty')) AS publishedDifficulty",
     "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.questionCount')) AS publishedQuestionCount",
+    "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.durationMinutes')) AS publishedDurationMinutes",
+    "JSON_UNQUOTE(JSON_EXTRACT(m.published_json, '$.catalogKind')) AS publishedCatalogKind",
   ]).orderBy('CASE WHEN m.display_order = 0 THEN 1 ELSE 0 END', 'ASC')
     .addOrderBy('m.display_order', 'ASC').addOrderBy('m.id', 'ASC');
   if (track) query.andWhere('m.track = :track', { track });
