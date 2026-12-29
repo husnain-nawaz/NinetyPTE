@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+export { isPortalHomePath } from '../../backend/shared/promotionRoutes.js';
 
 export const PORTAL_MODE_KEY = 'ninetypte_portal_mode';
 export const PORTAL_TRACK_PARAM = 'portalTrack';
@@ -7,10 +8,6 @@ export const PORTAL_DARK_REVISION_KEY = 'ninetypte_portal_dark_revision';
 
 export function isCorePortalHomePath(pathname) {
   return /^\/(?:v1\/core\/dashboard|core-dashboard)\/?$/i.test(pathname);
-}
-
-export function isPortalHomePath(pathname) {
-  return isCorePortalHomePath(pathname) || /^\/(?:dashboard|v1\/dashboard|pte-dashboard)\/?$/i.test(pathname);
 }
 
 export function readSavedAppearance() {

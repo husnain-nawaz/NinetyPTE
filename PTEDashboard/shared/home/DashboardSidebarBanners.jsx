@@ -2,13 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowUpRight, ImageOff, Tag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { sidebarBannerDestination } from '../../../backend/shared/sidebarBanners.js';
-import { LoadingSkeleton, Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardPromoSlot, matchesPromoSchedule } from '../../../frontend/src/promotions';
+import PromoShimmerFrame from '../../../frontend/src/promotions/PromoShimmerFrame';
 import { matchesPromoDiscount, promotionDiscountLabel } from '../../../frontend/src/promotions/promoPresets';
 import { promotionCheckoutUrl } from '../../../frontend/src/promotions/promotionCheckoutUrl';
-import useStudentLiveData from '../analytics/useStudentLiveData';
 import { DashboardVideoPlayer, VideoCover } from '../videos/DashboardVideos';
-import { readActiveSidebarBanners } from './dashboardHomeApi';
 
 function BannerImage({ banner, cornerStyle }) {
   const [failed, setFailed] = useState(false);
@@ -66,9 +64,7 @@ export function SidebarBannerCover({ banner, promotion, onPlay, squareCorners = 
 const bannerRotationMs = 6000;
 const bannerSlideMs = 540;
 
-export default function DashboardSidebarBanners({ track }) {
-  const load = useCallback((signal) => readActiveSidebarBanners(track, signal), [track]);
-  const { data, pending, error } = useStudentLiveData(load, { refreshMs: 60_000 });
+export default function DashboardSidebarBanners({ data }) {
   const [selectedId, setSelectedId] = useState(null);
   const [slideChange, setSlideChange] = useState(null);
   const [playing, setPlaying] = useState(null);
@@ -77,7 +73,7 @@ export default function DashboardSidebarBanners({ track }) {
   const slides = (data?.banners ?? []).flatMap((banner) => {
     if (banner.type !== 'promotion') return [{ banner }];
     const { promotion } = banner;
-    if (error || !promotion?.enabled || !matchesPromoSchedule(promotion, now) || !matchesPromoDiscount(promotion, now)) return [];
+    if (!promotion?.enabled || !matchesPromoSchedule(promotion, now) || !matchesPromoDiscount(promotion, now)) return [];
     return [{ banner, promotion }];
   });
   const index = Math.max(0, slides.findIndex(({ banner }) => banner.id === selectedId));
@@ -86,7 +82,7 @@ export default function DashboardSidebarBanners({ track }) {
   const currentId = current?.banner.id;
   const nextId = next?.banner.id;
   const sliding = Boolean(slideChange && slideChange.from === currentId && slideChange.to === nextId);
-  const rotating = !pending && !coverFocused && !playing && !slideChange;
+  const rotating = !coverFocused && !playing && !slideChange;
   useEffect(() => {
     if (!rotating || !nextId) return;
 
@@ -124,14 +120,12 @@ export default function DashboardSidebarBanners({ track }) {
 
   const player = playing && <DashboardVideoPlayer video={playing} onClose={() => setPlaying(null)} />;
 
-  if (pending) return <LoadingSkeleton label="Loading sidebar banners"><Shimmer variant="media" className="aspect-[2.75] w-full rounded-xl" /></LoadingSkeleton>;
-
-  const rightRailPromotions = error ? [] : (data?.rightRailPromotions ?? []).map((promotion) => ({
+  const rightRailPromotions = (data?.rightRailPromotions ?? []).map((promotion) => ({
     ...promotion, ctaUrl: promotionCheckoutUrl(sidebarBannerDestination(promotion.ctaUrl), promotion),
   }));
 
   return <div className="space-y-5 empty:hidden">
-    <DashboardPromoSlot placement="right-rail-card" eligiblePromotions={rightRailPromotions} />
+    <DashboardPromoSlot placement="right-rail-card" eligiblePromotions={rightRailPromotions} showShimmer />
     {current && <section aria-label="Sidebar banners" aria-roledescription={nextId ? 'carousel' : undefined}
       className="relative isolate overflow-hidden rounded-xl"
       onFocus={(event) => setCoverFocused(event.target.matches(':focus-visible'))}
@@ -143,7 +137,10 @@ export default function DashboardSidebarBanners({ track }) {
         }}>
         {[current, next].filter(Boolean).map(({ banner, promotion }, position) => {
           const isNext = position === 1;
-          const cover = <SidebarBannerCover banner={banner} promotion={promotion} onPlay={setPlaying} squareCorners />;
+          const bannerCover = <SidebarBannerCover banner={banner} promotion={promotion} onPlay={setPlaying} squareCorners />;
+          const cover = promotion
+            ? <PromoShimmerFrame key={`${banner.url}:${promotion.imageUrl}`} className="rounded-none">{bannerCover}</PromoShimmerFrame>
+            : bannerCover;
           const destination = promotionCheckoutUrl(banner.destination || sidebarBannerDestination(promotion?.ctaUrl), promotion);
           const linkStyle = 'block focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary';
           return <div key={banner.id} className="w-full shrink-0" aria-hidden={isNext || undefined} inert={isNext || sliding}>

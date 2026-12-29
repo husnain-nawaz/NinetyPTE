@@ -19,8 +19,11 @@ async function hasRecentPractice(accountId, at) {
     .andWhere('UNIX_TIMESTAMP(activity.created_at) BETWEEN :since AND :now', {
       since: Math.floor(at.getTime() / 1000) - SYSTEM_OFFER_ACTIVITY_WINDOW_DAYS * 86_400,
       now: Math.floor(at.getTime() / 1000),
-    }).getRawOne();
-  return Number(row.days) >= SYSTEM_OFFER_PRACTICE_DAYS;
+    }).getRawOne().catch(error => {
+      if ((error.driverError?.code ?? error.code) === 'ER_NO_SUCH_TABLE') return null;
+      throw error;
+    });
+  return Number(row?.days) >= SYSTEM_OFFER_PRACTICE_DAYS;
 }
 
 async function expiredPaidPlan(billing, accountId, at, paymentId) {

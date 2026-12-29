@@ -5,6 +5,7 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
+import { isPortalHomePath, matchesPromoRoute } from '../../shared/promotionRoutes.js';
 import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { resolveVisitorCountry } from '../ui-control/visitorCountry.js';
@@ -13,6 +14,8 @@ import {
 } from './discountRedemptions.model.js';
 import { readPromotionDiscounts, saveAdminCoupon, setAdminCouponActive, validatePromoCoupon } from './discounts.model.js';
 import { discountStatus } from './discountStatus.js';
+import { readDiscountPromotions } from './discountPromotions.model.js';
+import { readActivePromotionDiscounts, readEligiblePromotionDiscounts } from './promotionEligibility.model.js';
 import { claimSystemDiscountOffer, dismissSystemDiscountOffer, readSystemDiscountOffer } from './systemDiscountOffers.model.js';
 
 const discountsRouter = Router();
@@ -27,6 +30,7 @@ const couponThrottle = {
 };
 const limitNetworkChecks = rateLimit({ ...couponThrottle, limit: 120, keyGenerator: (req) => ipKeyGenerator(req.ip || req.socket.remoteAddress) });
 const limitAccountChecks = rateLimit({ ...couponThrottle, limit: 20, keyGenerator: (req) => String(req.user.id) });
+const limitDashboardOffers = rateLimit({ ...couponThrottle, limit: 60, keyGenerator: (req) => String(req.user.id) });
 
 const saveCoupon = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
@@ -131,6 +135,26 @@ discountsRouter.post('/coupons/offers/display', requireStudentPortal, limitAccou
   res.set('Cache-Control', 'private, no-store');
   const { countryCode } = await resolveVisitorCountry(req);
   return sendSuccess(res, await claimSystemDiscountOffer(req.user, { countryCode }));
+}));
+
+discountsRouter.post('/coupons/offers/dashboard-home', requireStudentPortal, limitDashboardOffers, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const pathname = req.body?.pathname;
+  if (!isPortalHomePath(pathname)) return sendError(res, 'Choose a valid student dashboard.', 400);
+
+  const control = await readDiscountPromotions();
+  if (!control?.isEnabled) return sendSuccess(res, { banners: [], reminder: null });
+  const candidates = (control.config?.promotions ?? []).filter(promo =>
+    promo.enabled && promo.placement === 'dashboard-banner' && promo.audience !== 'guests' && matchesPromoRoute(promo, pathname));
+  const { countryCode } = await resolveVisitorCountry(req);
+  const discounts = await readActivePromotionDiscounts(candidates);
+  const terms = await readEligiblePromotionDiscounts(req.user, candidates, discounts, { countryCode });
+  const byId = new Map(terms.map(({ id, discount }) => [id, discount]));
+  const eligible = candidates.filter(({ id }) => byId.has(id));
+  const regional = eligible.filter(({ countryScope }) => countryScope === 'specific');
+  const banners = (regional.length ? regional : eligible).map(promo => ({ ...promo, discount: byId.get(promo.id) }));
+  const reminder = banners.length ? null : await claimSystemDiscountOffer(req.user, { countryCode });
+  return sendSuccess(res, { banners, reminder });
 }));
 
 discountsRouter.post('/coupons/offers/available', requireStudentPortal, limitAccountChecks, asyncHandler(async (req, res) => {

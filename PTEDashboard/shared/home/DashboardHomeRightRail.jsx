@@ -1,13 +1,16 @@
+import { useCallback } from 'react';
 import { Gift, Link2, UserPlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DASHBOARD_SOCIALS } from '../../../backend/shared/dashboardContent.js';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import SocialBrandIcon from '../../../frontend/src/components/common/SocialBrandIcon';
+import useStudentLiveData from '../analytics/useStudentLiveData';
 import { PitchAnalyzerCard } from './PitchAnalyzerCard';
 import { SpeechListeningTestCard } from './RealtimeAudioDiagnostics';
 import DashboardHomeSettings from './DashboardHomeSettings';
 import DashboardPracticeCalendar from './DashboardPracticeCalendar';
 import DashboardSidebarBanners from './DashboardSidebarBanners';
+import { readActiveSidebarBanners } from './dashboardHomeApi';
 
 const REFERRAL_STEPS = [
   { Icon: Link2, title: 'Share your link', detail: 'Send your personal referral link.', tone: 'brand' },
@@ -17,13 +20,15 @@ const REFERRAL_STEPS = [
 
 export default function DashboardHomeRightRail({ track, data, realtime, pending, content, contentPending, preferences, preferencesPending,
   onSavePreferences, studyPlanAccess, subscriptionPending, buyPath }) {
+  const readBanners = useCallback((signal) => readActiveSidebarBanners(track, signal), [track]);
+  const sidebar = useStudentLiveData(readBanners, { refreshMs: 60_000, timeoutMs: 8000 });
   const links = [
     ...Object.entries(DASHBOARD_SOCIALS).map(([network, { label }]) => ({ network, label, url: content?.social?.[network] })),
     { network: 'telegram', label: 'Telegram community', url: content?.communityUrl },
   ].filter(({ url }) => url);
 
-  return <aside className="min-w-0 space-y-5">
-    <DashboardSidebarBanners track={track} />
+  return <aside className={`min-w-0 space-y-5 ${sidebar.pending ? 'invisible' : ''}`} aria-busy={sidebar.pending} inert={sidebar.pending}>
+    <DashboardSidebarBanners data={sidebar.data} />
 
     <DashboardHomeSettings track={track} preferences={preferences} pending={preferencesPending} onSave={onSavePreferences} />
 

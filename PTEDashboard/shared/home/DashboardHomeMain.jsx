@@ -27,6 +27,7 @@ import { HOME_PRACTICE_DAYS } from '../../../backend/shared/dashboardPreferences
 import SubscriptionOfferCard from '../subscription/SubscriptionOfferCard';
 import { DashboardLoadingLabel, DashboardMetric, DashboardProgressBar, DASHBOARD_RING_SHIMMER } from './DashboardMetric';
 import { DashboardVideoEmpty, DashboardVideoSkeleton, DashboardVideoTile } from '../videos/DashboardVideos';
+import useDashboardHomePromotions from './useDashboardHomePromotions';
 
 const PRACTICE_PERIODS = [...Object.keys(HOME_PRACTICE_DAYS), 'All'].map((value) => [value, value]);
 const HOME_VIDEO_LIMIT = 6;
@@ -103,6 +104,7 @@ export default function DashboardHomeMain({
   const [activeSkillTab, setActiveSkillTab] = useState('Speaking');
   const [activeGuideTab, setActiveGuideTab] = useState(data.guideTabs[0]);
   const [openFaqIdx, setOpenFaqIdx] = useState(null);
+  const { banners, reminder, pending: placementPending } = useDashboardHomePromotions();
 
   const liveTopSummaryStats = useMemo(() => {
     const liveMap = realtime?.topSummaryCounts || {};
@@ -160,11 +162,13 @@ export default function DashboardHomeMain({
   const videos = dashboardHomeVideos(content).slice(0, HOME_VIDEO_LIMIT);
 
   return (
-    <div data-event-dashboard-content className="space-y-5">
+    <div data-event-dashboard-content aria-busy={placementPending} inert={placementPending}
+      className={`space-y-5 ${placementPending ? 'invisible' : ''}`}>
       {/* Admin-managed Promotional Offer Banners */}
-      <DashboardPromoSlot placement="dashboard-banner" fallback={
-        <SubscriptionOfferCard buyPath={isCoreMode ? '/v1/core/buy-subscription' : '/v1/buy-subscription'} />
-      } />
+      <DashboardPromoSlot placement="dashboard-banner" eligiblePromotions={banners} showShimmer
+        fallback={reminder && <SubscriptionOfferCard key={reminder.offerId} offer={reminder}
+          buyPath={isCoreMode ? '/v1/core/buy-subscription' : '/v1/buy-subscription'} />}
+      />
 
       {/* 1. Pill Switcher + Search Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

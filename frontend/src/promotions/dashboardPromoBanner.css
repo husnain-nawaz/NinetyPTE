@@ -1,3 +1,7 @@
+.promo-shimmer-frame :is(.dashboard-promo-poster, .dashboard-promo-rail) > img {
+  aspect-ratio: 4 / 1;
+}
+
 @media (width < 48rem), (pointer: coarse) and (height < 32rem) {
   .dashboard-promo-banner {
     max-block-size: 15svh;

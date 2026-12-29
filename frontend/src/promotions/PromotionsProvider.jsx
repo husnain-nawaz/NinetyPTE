@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { isPortalHomePath } from '../../../backend/shared/promotionRoutes.js';
 import useStudentLiveData from '../../../PTEDashboard/shared/analytics/useStudentLiveData';
 import { fetchAccountPromotionDiscounts, fetchSitePromotions, saveSitePromotions } from './promoApi';
 import { PromotionsContext } from './promoContext';
@@ -70,7 +71,8 @@ export default function PromotionsProvider({ children }) {
   const lastGeoRequestRef = useRef(0);
   const discountQuery = useMemo(() => new URLSearchParams(promotionsConfig.promotions
     .filter((promo) => promo.enabled && promo.discountId && !promo.discount?.code &&
-      promo.placement !== 'right-rail-card' && promo.audience !== 'guests' && matchesPromoRoute(promo, pathname))
+      promo.placement !== 'right-rail-card' && !(promo.placement === 'dashboard-banner' && isPortalHomePath(pathname)) &&
+      promo.audience !== 'guests' && matchesPromoRoute(promo, pathname))
     .map(({ id }) => ['id', id])).toString(), [promotionsConfig.promotions, pathname]);
   const loadDiscounts = useCallback((signal) => fetchAccountPromotionDiscounts(discountQuery, signal), [discountQuery]);
   const { data: accountDiscounts, error: discountError } = useStudentLiveData(loadDiscounts, {

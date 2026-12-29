@@ -213,7 +213,7 @@ export function RightRailPromoCard({ promo, onDismiss, isPreview = false }) {
     <div
       style={gradientStyle}
       onClick={() => !isPreview && promo.ctaUrl && openTarget(promo.ctaUrl)}
-      className={`relative overflow-hidden rounded-2xl p-5 text-white shadow-sm border border-white/10 ${
+      className={`dashboard-promo-rail relative overflow-hidden rounded-2xl p-5 text-white shadow-sm border border-white/10 ${
         promo.ctaUrl && !isPreview ? 'cursor-pointer' : ''
       }`}
     >
